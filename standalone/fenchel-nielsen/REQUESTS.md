@@ -3603,3 +3603,62 @@ under its sheet; the line on the small figure stands in the corner; on a phone o
 narrow while the scissors are on.
 
 → **Looked at and left:** the whole-window key steps left on the Surface tab; the keys do not fade.
+
+## Mon 7 Dec 2026, 21:16, his note with the page open: the Spacesheep copy should be dark
+
+(Session `cca6d512`, on the Intel. A spoken note. README, "In a viewer's frame the page starts dark".)
+
+> the spaceship version is deployed in light mode, but it should be dark mode. Make this in dark mode by default
+> to match the groups. Well, to match the GitHub deployed pages
+
+("Spaceship" is Spacesheep.) Read as: the copy of the page on Spacesheep is to be dark from the start, as the copy
+on GitHub Pages is on his devices.
+
+→ **Built** (Mon 7 Dec 2026, night). Measured first: the Spacesheep copy followed the device, as the GitHub copy
+does; on a device set to light the GitHub copy is dark only where the old sun-and-moon key's choice is kept, and
+the frame, at another site, has none. Inside a frame of another site's page the page is now dark from the start,
+at every start, with nothing kept. By itself, and in a frame of its own site, it follows the device as before.
+
+→ **His to judge:** by itself the page still follows the device (on a device set to light with nothing kept, the
+GitHub copy is light: dark everywhere would be one line, and would leave the light look with no way in); in a
+light viewer on such a device it is a dark page in a light frame; the light ground shows for a moment before the
+script has run.
+
+→ **Found on the way:** the page did not start at all where a browser refuses a framed page its store (two reads
+of `localStorage` behind `typeof`, in the skip log and in the 120 Hz switch, the other session's modules). Both
+reads are guarded; nothing else in them is changed.
+
+## Mon 7 Dec 2026, 21:18, his note with the page open: the views in one or two lines
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree. README, "The views' note says each
+view in one or two lines".)
+
+> the view selector, there's too much detail. It should tell me what I'm doing with just one or two lines. You
+> don't need a paragraph about it.
+
+Read as: of the note that the question mark opens (his note of Sun 6 Dec, 22:54), which said each view in up to
+four sentences.
+
+→ **Built** (Mon 7 Dec 2026, night). Each view is said in one or two short sentences, 80 characters at the most:
+what the picture is and one thing to know of it. On a phone the drawer is 64 px shorter, and the smallest phone
+holds it with the whole picture.
+
+→ **His to judge:** which one thing each view keeps (README lists what is no longer said).
+
+## Mon 7 Dec 2026, 21:28, his note with the page open: the wheel sometimes zooms, sometimes turns
+
+(Session `cca6d512`, on the Intel. A spoken note; one transcript has "the blind", the other "the planet". README,
+"A mouse's wheel spun fast zooms all the way".)
+
+> the scroll wheel on two star two is sometimes zooming in out, and other times it's scrolling, it's rotating the
+> [planet] instead
+
+→ **Built** (Mon 7 Dec 2026, night). A notch that the system speeds up tenfold arrives as 40 px with the old
+count of 120, which is also what a trackpad's fast swipe gives; the morning's reader took it for a trackpad, and
+the rest of the spin with it. Such an event now goes by what told last, a mouse or a trackpad, and is a mouse's
+where nothing has told. The page's record of his spin at 21:28 (4 px, then 40 px) gave the numbers.
+
+→ **His to judge:** what could be either goes by what told last (the first event after changing between a mouse
+and a trackpad may go the other's way); where nothing has told, a mouse.
+
+→ **Not tried by hand:** no mouse was in reach.

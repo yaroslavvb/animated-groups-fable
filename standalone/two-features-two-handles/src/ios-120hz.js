@@ -228,8 +228,11 @@ export function createIos120HzController({
   const hasSw = typeof navigator === 'object' && 'serviceWorker' in navigator;
   const isSecure = typeof window !== 'undefined' && !!window.isSecureContext;
   const actualCoi = typeof window !== 'undefined' && !!window.crossOriginIsolated;
-  const local = typeof localStorage !== 'undefined' ? localStorage : null;
-  const sess = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+  // (inside another site's frame a browser may refuse the very read of a store, "Access is denied for this
+  //  document", and `typeof` does not shield from that: the Fenchel-Nielsen page did not start there, Mon 7 Dec 2026)
+  const storeOf = (read) => { try { return read(); } catch { return null; } };
+  const local = storeOf(() => (typeof localStorage !== 'undefined' ? localStorage : null));
+  const sess = storeOf(() => (typeof sessionStorage !== 'undefined' ? sessionStorage : null));
   // Prefer localStorage so state survives COOP BrowsingContextGroup swaps; fall back to sessionStorage if unavailable.
   const store = local || sess;
 

@@ -1190,3 +1190,16 @@ test('perf.js totalCount, lastFrame, and gpuStats report frame metrics without h
   assert.equal(gs.n, 2);
   assert.equal(gs.max, 7.5);
 });
+
+test('skip-log: where the very read of the device\'s store is refused (another site\'s frame), the logger is made all the same, with no store', () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error("Failed to read the 'localStorage' property from 'Window': Access is denied for this document."); } });
+  try {
+    assert.throws(() => typeof localStorage, /Access is denied/, 'typeof does not shield from a read that throws');
+    let logger = null;
+    assert.doesNotThrow(() => { logger = createSkipLogger({ hostname: 'ed8be094.spacesheep.app', protocol: 'https:', webdriver: false, send: () => {} }); });
+    assert.ok(logger && typeof logger === 'object');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
+  }
+});

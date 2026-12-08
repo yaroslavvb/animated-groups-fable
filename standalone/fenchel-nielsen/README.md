@@ -10829,6 +10829,9 @@ what is said of them beside the picture. The key at the top does the same, and t
 |  | Log-polar strip | The rosette unrolled about its point: across is the angle round the point, up is the distance from it, by its logarithm. A turn becomes a slide across and a zoom a slide up; angles are true. |
 |  | Riemann sphere | The whole plane wrapped onto a ball, the far distance gathered into one point of it. Angles are true on the ball, and the ball can be turned. |
 
+(Since his note of Mon 7 Dec 2026, 21:18, each view is said in one or two lines: the words as they stand are in "The
+views' note says each view in one or two lines".)
+
 **Where it opens.**
 
 | the screen | the note |
@@ -11224,7 +11227,8 @@ The whole suite, on the mini, on top of main `c6110262` (the other session pushe
   comes in notches (the old `wheelDeltaY` in 120s whatever `deltaY` says; lines in Firefox), a trackpad in pixels,
   three to the old count, and sooner or later a little sideways. One swipe is one stream: once anything in it has
   looked like a trackpad it is one to its end. A mouse with a touch surface on top (a Magic Mouse) sends what a
-  trackpad sends and slides.
+  trackpad sends and slides. (Since his note of 21:28 the same day, three to the old count on a notch could be
+  either device's, and goes by what told last: "A mouse's wheel spun fast zooms all the way".)
 - **On a frieze's ring two fingers turn it by where the pointer is,** as one finger does that drags there: by the
   part of their way that goes round the middle. Fingers going down at the right and at the left of the middle turn
   it opposite ways; fingers going straight out from the middle turn nothing. Until now only their sideways part
@@ -11920,8 +11924,167 @@ The whole suite, on the mini, on top of main `ea40a4a9`: `node --test`, 1097 of 
 touch); his phone, which was not driven; an iPad; Safari; a screen reader. The browser ran on the mini; the Intel
 ran node only. `npm run test:120hz` was not run, at his word of 3 Dec.
 
+**Live,** as commit `024def98` (Mon 7 Dec 2026, pushed at 22:05): GitHub Pages served it byte for byte at 22:08, and the Spacesheep copy the same. Against the Pages address its new section passed, 24 of 24.
+
+## The wheel spun fast, the views in two lines, dark in a viewer's frame (Mon 7 Dec 2026)
+
+Three of his notes of Mon 7 Dec 2026, spoken with the page open, 21:16 to 21:28.
+
+### A mouse's wheel spun fast zooms all the way
+
+> the scroll wheel on two star two is sometimes zooming in out, and other times it's scrolling, it's rotating the
+> [planet] instead
+
+(21:28. One transcript has "the blind", the other "the planet": `2∗2` is a sphere, shown as a globe.)
+
+**What it was.** Chrome on a Mac hands a mouse's notch over in pixels, with the old count of 120 beside it: 4 px
+for a slow notch (4.0002), and 40 px for one that the system speeds up tenfold, as it does when the wheel is
+spun. A trackpad's fast swipe gives 40 px with 120 too: three to the old count. The reader made that morning
+("A mouse's wheel zooms", his note of 10:14) took three to the count for a trackpad, and held a stream to that to
+its end. So a spin whose second notch came fast zoomed by its first notch, and with the rest slid the picture or
+turned the globe. The page's own record of that minute has such a spin on `2∗2`: 44 px in 16 ms, 4 and 40. (That
+morning's section ends: "If a trackpad swipe ever zooms, or a mouse's wheel slides, the numbers of that device are
+what I need." These are they.)
+
+**What is built** (`src/wheel-kind.js`). An event on a notch that is three to the count exactly could be either
+device's, and is taken for what told last: the last event that could only be a mouse's (4.0002 px; 80 px for one
+notch; 40.0024 px, a notch sped up that carries the system's fixed-point dust) or only a trackpad's (anything
+sideways; a count off the notch). Where nothing has told yet, it is a mouse's. A stream that has once been a
+trackpad's stays one to its end, as before. What told is remembered across rests, for as long as the page is
+open.
+
+So a spin is the wheel all through; a spin that goes on after a rest, fast from its first notch, zooms; and two
+fingers still slide through the 40 px of a fast swipe. The Surface's figure reads the wheel with the same reader.
+
+**Choices of mine he has not judged.**
+
+- *What could be either goes by what told last.* With a mouse and a trackpad both in use on one machine, the
+  first event after changing hands may go the other device's way, when it is exactly 40 px (or 80, 120) and
+  straight: one notch of zoom for a swipe, or one event of slide for a spin. The next event of any other size
+  puts it right.
+- *Where nothing has told, a mouse.* On a page just opened, a swipe of two fingers that is exactly straight and
+  starts at 40 px zooms until an event tells.
+
+**Not tried by hand.** No mouse was in reach. The events are made as Chrome's source says a Mac's mouse gives
+them (`components/input/web_input_event_builders_mac.mm`: a trackpad's old count is its pixels, three to one, and
+a wheel's is 120 a notch beside 40 px a line, of which the system gives a tenth for a slow notch and more for a
+fast one), and as the page recorded his own spin. Safari and Firefox were not tried.
+
+### The views' note says each view in one or two lines
+
+> the view selector, there's too much detail. It should tell me what I'm doing with just one or two lines. You
+> don't need a paragraph about it.
+
+(21:18.)
+
+**What it was.** The note that the question mark opens ("A question mark says what the views are") said each
+view in up to four sentences, 205 characters at the most: what the picture is, what is true in it, where the far
+distance went, what moves.
+
+**What is built** (`src/views-note.js`). Each view is said in one or two short sentences, 80 characters at the
+most: what the picture is, and the one thing to know of it.
+
+| the surface | the view | what the note says now |
+| --- | --- | --- |
+| hyperbolic | Poincaré disc | The hyperbolic plane in a disc. Angles are true; the rim is infinitely far. |
+|  | Upper half-plane | The same plane above a line, which is its rim. Angles are true. |
+|  | Klein disc | The plane in a disc, every straight line drawn straight. Angles are not true. |
+| a sphere | 3D Globe | The sphere as a ball seen from outside: the near half of it is in sight. |
+|  | Stereographic | The whole sphere laid flat from one of its points. Angles are true. |
+|  | Peirce Quincuncial | The whole sphere unfolded into a square, which repeats over the plane. |
+| a wallpaper | Flat plane | The pattern as it lies in the plane: lengths and angles are true. |
+|  | Projective disc | The whole plane pressed into a disc: the far distance is the rim. |
+|  | Riemann sphere | The whole plane wrapped onto a ball, the far distance gathered into one point. |
+| a frieze | Conformal ring | The strip bent round until it closes on itself. Angles are true. |
+|  | Flat strip | The strip as it lies in the plane: lengths and angles are true. |
+| a rosette | Flat plane | The rosette as it lies in the plane: lengths and angles are true. |
+|  | Log-polar strip | The rosette unrolled about its point: a turn slides it across, a zoom up. |
+|  | Riemann sphere | The whole plane wrapped onto a ball, the far distance gathered into one point. |
+
+The three that begin "as it lies in the plane" were one line already and are as they were. In the list on a desk
+a view has two lines under its name. On a phone the drawer has two lines of words where it had four, and is 64 px
+shorter: on the smallest phone (375 by 553) the drawer, the bar and the whole picture are on the screen together,
+where the top of the picture had to make way before (588 px of 553).
+
+**What the note no longer says:** that a straight line of the Poincaré disc is an arc that meets the rim
+squarely; the upright lines of the half-plane, and that a slide along them is a zoom; that things are squashed
+toward the Klein disc's rim; that the globe and the ball can be turned; that circles stay circles on the
+stereographic view and are drawn larger away from its middle; the four points of the Peirce square where angles
+are not true; the arcs of the projective disc; the ring's smaller inner edge; that the log-polar strip's height
+is a logarithm. The key at the top says its own line in its tooltip as before.
+
+**His to judge:** which one thing each view keeps; "infinitely far" for the disc's rim.
+
+### In a viewer's frame the page starts dark
+
+> the spaceship version is deployed in light mode, but it should be dark mode. Make this in dark mode by default
+> to match the groups. Well, to match the GitHub deployed pages
+
+(21:16. "Spaceship" is Spacesheep.)
+
+**What was measured** (the mini's Chrome and the live Spacesheep page, that evening). With the browser set to
+dark, Spacesheep's viewer is dark and so is the page in its frame; with the browser set to light, both are light.
+So the Spacesheep copy followed the device, as the GitHub copy does. On a device set to light the GitHub copy is
+dark only where the choice of the old sun-and-moon key is kept (the key of 2 to 4 Dec: a page it had made dark
+stays dark), and that is kept for one site: the frame, at another site, has none. (This Mac is set to dark. Which
+device he had in hand at 21:16 I do not know.)
+
+**What is built** (`src/page.js`, beside the kept choice). Inside a frame of another site's page (the page
+cannot read the address of the page round it), the page is dark from the start: `<html data-theme="dark">`, at
+every start, with nothing kept. In a frame of a page of its own site, and by itself, it follows the device as
+before.
+
+**His to judge.**
+
+- *By itself the page still follows the device.* On a device set to light where nothing is kept, the GitHub copy
+  is light. If it should be dark there too (dark by default everywhere), that is one line; it would leave the
+  light look with no way in, since the key is gone.
+- *In a light viewer, on a device set to light, the page is now a dark page in a light frame.*
+- On such a device the framed page shows its light ground for a moment, until its script has run (the build
+  allows the page one script, at its end).
+
+**Found on the way: the page did not start where a browser refuses it its store.** Framed for the check under a
+page of no site, Chrome refuses the framed page the very read of `localStorage` ("Failed to read the
+'localStorage' property from 'Window': Access is denied for this document"). Two modules read the store behind
+`typeof localStorage`, which does not shield from a read that throws: the skip log (`src/skip-log.js`) and the
+120 Hz switch (`../two-features-two-handles/src/ios-120hz.js`). The page stopped there, with no surface on it.
+Both reads are guarded now, and the page starts with no store. The two are the other session's modules: nothing
+else in them is changed. The built page of Two features, two handles is not rebuilt for it, and gets the guard
+at its next build. (Whether any browser of his refuses the Spacesheep frame its store I have not seen: the
+mini's Chrome does not.)
+
+### Checks
+
+`test/wheel-kind.test.js`: 8 tests where there were 5. `test/views-note.test.js`: a view's words are 40 to 80
+characters and two sentences at the most, and each still says what the test shows true of its map.
+`test/skip-log.test.js`: one test more, of a store whose read throws. 21 wrong versions of the three modules,
+each refused.
+
+`tools/check.mjs`: two new sections. The wheel's has 12 checks: `2∗2` on its globe in the Jets and `∗237` in the
+disc (a spin whose second notch is sped up, the same back, a spin fast from its first notch after a rest, two
+fingers through 40 px, 40 px after two fingers, a slow notch after that), a page just opened, the Surface. The
+frame's has 7: the page by itself; in another site's frame on a device set to light and on one set to dark;
+nothing kept; in a frame of its own site; in a frame that is refused its store; and by itself with every read of
+a store made to throw. The section of the views' note asks what it asked on a shorter phone (390 by 600 for 390
+by 664), asks that the smallest phone holds the drawer with the whole picture, and keeps a screen shorter than
+the page itself (375 by 489) for the case where the three do not fit: 51 checks where there were 45. Wrong versions of the page: 14 (6 of the wheel's reader against the wheel's section, 1 of the views' words against the note's section, 5 of the dark start and 2 of the store's reads against the frame's section), each run on the mini; all 14 are refused.
+
+The wheel that the older checks drive is a trackpad's since that morning (three to the old count). Where that lands
+on a notch (a driven wheel of 40 px, 80, 120) the new rule would take it for what told last, a mouse's on a page
+just opened: a hand's swipe has told by then with its first few pixels, and a driven wheel begins at its full size.
+So the checks give such a wheel a count one off the notch, as no mouse's is: a driven wheel is two fingers at every
+size. (One check failed without it: two fingers turning the 3D figure, driven 40 px at a time.)
+
+The whole suite, on the mini, on top of main `024def98`: `node --test`, 1101 of 1101; `tools/check.mjs`, 1938 of 1945, and 16 more that the mini did not judge (the checks of frame timing: its frame clock runs late). Of the seven that failed, five fail on main without this change: the sparks' shapes and their strength, the half-plane's lead after a zoom, `oo∗∗`'s blurred frame on the iPad's screen, and `4∗2` zoomed from 1 to 6, which settles soft. Two failed under the ten browsers of the whole run and pass alone: the Jets' sharpness on the frieze `22∞` at 4, and the symmetry of the rosette `∗5•` by night (57 where it is 8 in its section alone, and was in the five whole runs before, to the digit). The whole run before this one, made before the checks' driven wheel was changed, failed two more: the two fingers on the 3D figure, as said above, and a rosette's least zoom that ended at 0.5000000000000001 where the check asks 0.5 (in this run, and in the four before, it ended at 0.5).
+
+**Not tried:** a mouse or a trackpad in hand; Safari and Firefox; an iPad; a phone in hand; the Spacesheep page
+in hand on a device set to light.
+
 ## Choices of mine he has not judged
 
+- His notes of Mon 7 Dec 2026, 21:16 to 21:28: a wheel event that could be a mouse's or a trackpad's goes by what
+  told last, and is a mouse's where nothing has told; which one thing each view's two lines keep; the page is dark
+  in another site's frame and still follows the device by itself. The list is in that section.
 - The pass for polish (Mon 7 Dec 2026): the line under the field lies over the top of the picture while it is
   up; the ⓘ is not lit under its sheet; the line on the small figure stands in its corner; on a phone on its side
   the tabs and the keys narrow while the scissors are on. The list is in that section.

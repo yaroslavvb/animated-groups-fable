@@ -96,6 +96,14 @@ const THEME_KEY = 'fn_theme_v1', rootEl = document.documentElement;
 // (the choice kept from last time is put on the page first of all, so that everything below is drawn in it. The build
 // allows the page one script, this one, so it cannot be done any earlier)
 try { const kept = localStorage.getItem(THEME_KEY); if (kept === 'dark') rootEl.dataset.theme = kept; else if (kept !== null) localStorage.removeItem(THEME_KEY); } catch { /* nothing kept */ }
+// His note of Mon 7 Dec 2026, 21:16: "the spaceship version is deployed in light mode, but it should be dark mode.
+// Make this in dark mode by default ... to match the GitHub deployed pages". Inside another site's page (a viewer's
+// frame, such as Spacesheep's) the page is dark from the start, whatever the device says. Measured that evening in
+// Chrome: Spacesheep's viewer hands the device's scheme on to the page in its frame, so on a device set to light its
+// copy was light; and there the GitHub copy is dark only where the old key's choice is kept, which a frame, another
+// origin, has not. Nothing is kept for it: it is so at every start. Not in a frame of the page's own site.
+const FRAMED_ELSEWHERE = (() => { try { if (window.parent === window) return false; void window.parent.location.href; return false; } catch { return true; } })();
+if (FRAMED_ELSEWHERE) rootEl.dataset.theme = 'dark';
 const isDark = () => (rootEl.dataset.theme === 'dark' ? true : rootEl.dataset.theme === 'light' ? false : !!(mq && mq.matches));
 function setTheme(want) {
   if (want !== 'dark' && want !== 'light') return;

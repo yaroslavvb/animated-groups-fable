@@ -15228,10 +15228,17 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
   }
 
   // 4. a phone held upright: one strip, a drawer of the bar in the page's flow. Nothing is covered and nothing is cut
-  for (const [w, h, slid] of [[390, 844, false], [390, 664, true], [375, 553, true]]) {
+  // (Since his note of Mon 7 Dec 2026, 21:18, "just one or two lines. You don't need a paragraph", a view's words
+  // are two lines where they were four, and the drawer is 64 px shorter. The phone on which the page was slid, 390
+  // by 664, is made shorter by that much, so that it still is. On the smallest phone, 375 by 553, the drawer could
+  // not be had with the whole picture (588 px of 553): it can now, and that is asked. A screen that still cannot
+  // hold the three at once is one shorter than the page itself, 375 by 489: it stays in the list for that case.)
+  for (const [w, h, slid] of [[390, 844, false], [390, 600, true], [375, 553, true], [375, 489, true]]) {
     const { ctx, page: P } = await openBare(PHONE(w, h), 'k=333');
     await rest(P);
     const g0 = await look(P);
+    const own = await P.evaluate(() => Math.max(0, Math.round(document.documentElement.scrollHeight - window.innerHeight)));   // (what the page itself is longer than the screen)
+    if (w === 375) ok(h === 553 ? own === 0 : own > 0, h === 553 ? 'the smallest phone, 375 by 553, holds the page whole' : 'a screen of 375 by 489 is shorter than the page itself', `(the page is ${own} px longer than the screen)`);
     await P.tap('#views-key'); await opened(P);
     let g = await look(P);
     const n = g.note, want = VIEWS.VIEW_SAYS.wallpaper, tops = g.rows.map((r) => r.box[1]);
@@ -15246,11 +15253,12 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
       const span = (g0.bar[3] - g0.slot[1]) + (n[3] - n[1]) + 6, fits = span <= g.vh, short = g0.bar[3] + (n[3] - n[1]) + 6 - g.vh;
       const whole = g.slot[1] >= -0.5 && g.slot[3] <= g.vh + 0.5, words = g.says && g.says[3] <= g.vh + 0.5 && g.says[1] >= 0, barIn = g.bar[1] >= 0 && n[3] <= g.vh + 0.5;
       if (!slid) ok(g0.scrollY === 0 && g.scrollY === 0 && whole && words && barIn && short <= 0, 'the screen has room for it under the bar: the page stays where it was, the picture whole over it', `(the drawer ends at ${r1(n[3])} of ${g.vh})`);
+      else if (own === 0 && !fits) ok(false, `a phone of ${w} by ${h} holds the page, and so the two lines' drawer with the whole picture ("just one or two lines": the paragraph's drawer did not fit on the smallest phone)`, `(${span.toFixed(0)} px of ${g.vh})`);
       else if (fits) ok(g0.scrollY === 0 && Math.abs(g.scrollY - short) <= 1.5 && short > 0 && whole && words && barIn,
-        'the screen ends before the drawer would: the page is slid up by what is missing and no more, and all the words are on the screen under the whole picture (a popover under the bar had room for three of the four lines of the longest sentence there)',
+        'the screen ends before the drawer would: the page is slid up by what is missing and no more, and all the words are on the screen under the whole picture (a popover under the bar had no room for all its words there)',
         `(short of ${short.toFixed(0)} px, slid up ${g.scrollY}; the picture ${r1(g.slot[1])} to ${r1(g.slot[3])}, the words to ${g.says ? r1(g.says[3]) : '?'} of ${g.vh})`);
-      else ok(g0.scrollY === 0 && Math.abs(g.scrollY - short) <= 1.5 && short > 0 && words && barIn && g.slot[1] < 0 && -g.slot[1] <= span - g.vh + 1.5 && g.slot[3] <= g.vh,
-        `the smallest phone: the screen cannot hold the picture, the bar and the drawer at once (${span.toFixed(0)} px of ${g.vh}). The page is slid up by what is missing and no more: all the words are on the screen, the bar with them, and the top of the picture makes way`,
+      else ok(own > 0 && g0.scrollY === 0 && Math.abs(g.scrollY - short) <= 1.5 && short > 0 && words && barIn && g.slot[1] < 0 && -g.slot[1] <= span - g.vh + 1.5 && g.slot[3] <= g.vh,
+        `a screen shorter than the page: it cannot hold the picture, the bar and the drawer at once (${span.toFixed(0)} px of ${g.vh}). The page is slid up by what is missing and no more: all the words are on the screen, the bar with them, and the top of the picture makes way`,
         `(short of ${short.toFixed(0)} px, slid up ${g.scrollY}; the picture ${r1(g.slot[1])} to ${r1(g.slot[3])}, the words to ${g.says ? r1(g.says[3]) : '?'} of ${g.vh})`);
     }
     // (one height for all the views: the words have the room of the longest of them, and nothing moves under a tap)
@@ -15278,8 +15286,8 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
       const d = await look(P);
       await P.tap('#views-key'); await closed(P);
       const c = await look(P);
-      ok(d.open && !d.hidden && d.scrollY < y0 && !c.open && c.hidden && c.scrollY === 0 && Math.abs(c.slot[1] - g0.slot[1]) < 0.6,
-        'a finger\'s drag that starts on the bar scrolls the page and leaves the drawer open; a tap on the question mark shuts the drawer, and the page is back where it was',
+      ok(d.open && !d.hidden && d.scrollY < y0 && !c.open && c.hidden && c.scrollY <= own && Math.abs((c.slot[1] + c.scrollY) - (g0.slot[1] + g0.scrollY)) < 0.6,
+        'a finger\'s drag that starts on the bar scrolls the page and leaves the drawer open; a tap on the question mark shuts the drawer, and the page is back where it was' + (own > 0 ? ` (on this screen, shorter than the page by ${own} px: no farther down than the page's own end)` : ''),
         `(the page at ${y0}, dragged to ${d.scrollY}, shut at ${c.scrollY})`);
     }
     if (w === 390 && h === 844) {
@@ -15323,7 +15331,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await ctx.close();
   }
   {
-    const { ctx, page: P } = await openBare({ ...PHONE(390, 664), reducedMotion: 'reduce' }, 'k=333');
+    const { ctx, page: P } = await openBare({ ...PHONE(390, 600), reducedMotion: 'reduce' }, 'k=333');
     await rest(P);
     const hs = await P.evaluate(async () => {
       const fr = () => new Promise((f) => requestAnimationFrame(f)), n = document.getElementById('views-note'), out = [];
@@ -15340,7 +15348,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
   }
   // (under a band that a viewer lays over the foot of the page, as Spacesheep's does: the drawer is brought clear of it)
   {
-    const { ctx, page: P } = await openBare(PHONE(390, 664), 'k=333');
+    const { ctx, page: P } = await openBare(PHONE(390, 600), 'k=333');
     await rest(P);
     await P.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
     await waitFrames(P, 3);
@@ -17108,6 +17116,147 @@ section('his note of Mon 7 Dec 2026, 19:46: a hand on the picture does not send 
   }
 }, 8);
 
+section('his note of Mon 7 Dec 2026, 21:16: in a viewer\'s frame the page is dark from the start ("the spaceship version is deployed in light mode, but it should be dark mode. Make this in dark mode by default")', async () => {
+  const says = () => ({ theme: document.documentElement.dataset.theme || '', ground: getComputedStyle(document.body).backgroundColor, scheme: getComputedStyle(document.documentElement).colorScheme, dark: !!window.fn.state().dark,
+    kept: (() => { try { return localStorage.getItem('fn_theme_v1'); } catch { return 'no store'; } })(), store: (() => { try { localStorage.setItem('fn_probe', '1'); localStorage.removeItem('fn_probe'); return 'works'; } catch { return 'refused'; } })() });
+  const lum = (rgb) => { const m = /(\d+)[^\d]+(\d+)[^\d]+(\d+)/.exec(String(rgb)); return m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : NaN; };
+  const VIEW = { viewport: { width: 1000, height: 760 } };
+  const started = (f) => f.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving);
+  // (the page by itself, on a device set to light and on one set to dark: the two looks, and that nothing is set)
+  const alone = async (scheme) => { const { ctx, page } = await openBare({ ...VIEW, colorScheme: scheme }, 'k=333'); await rest(page); const s = await page.evaluate(says); await ctx.close(); return s; };
+  const light = await alone('light'), dark = await alone('dark');
+  ok(light.theme === '' && dark.theme === '' && !light.dark && dark.dark && lum(light.ground) > 0.8 && lum(dark.ground) < 0.15, 'by itself the page follows the device, as before: light on a device set to light, dark on one set to dark, and nothing is set on it', `(grounds ${light.ground} and ${dark.ground})`);
+  // In a frame. "another site": a page of another site round it, as Spacesheep's viewer is (here the page's own
+  // server under its other name, localhost, or, against a live address, a page of a made-up site). "no site": a page
+  // of no address, where Chrome refuses the framed page its store. "own": a page of the page's own site.
+  const framedBy = async (scheme, host) => {
+    const ctx = await browser.newContext({ ...VIEW, colorScheme: scheme }), page = await ctx.newPage();
+    page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(e.message));
+    const src = base + '#k=333', frame = `<iframe id="content" src="${src}" style="border:0;display:block;position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99999"></iframe>`;
+    const local = /^http:\/\/127\.0\.0\.1[:/]/.test(base);
+    if (host === 'no site') await page.setContent(`<!doctype html><title>a viewer</title><body style="margin:0;background:#fff">${frame}`, { waitUntil: 'load' });
+    else if (host === 'another site' && !local) {
+      const at = 'https://a-viewer.invalid/';
+      await page.route(at, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><title>a viewer</title><body style="margin:0;background:#fff">${frame}` }));
+      await page.goto(at, { waitUntil: 'load' });
+    } else {
+      // (the page itself is the host, and the frame is laid over it)
+      await page.goto(host === 'own' ? base : base.replace('127.0.0.1', 'localhost'), { waitUntil: 'load' });
+      await started(page);
+      await page.evaluate((html) => document.body.insertAdjacentHTML('beforeend', html), frame);
+    }
+    const fr = await (await page.waitForSelector('#content')).contentFrame();
+    let up = true;
+    await started(fr).catch(() => { up = false; });
+    await page.waitForTimeout(300);
+    const s = up ? await fr.evaluate(says) : { theme: '', ground: '', scheme: '', dark: false, kept: '', store: '' };
+    const inFrame = await fr.evaluate(() => window.parent !== window), apart = await fr.evaluate(() => { try { void window.parent.location.href; return false; } catch { return true; } });
+    await ctx.close();
+    return { ...s, up, inFrame, apart };
+  };
+  const a = await framedBy('light', 'another site');
+  ok(a.up && a.inFrame && a.apart && a.theme === 'dark' && a.dark && a.ground === dark.ground && a.scheme === 'dark', 'in the frame of another site\'s page, on a device set to light, the page is dark from the start: its ground is the dark look\'s, and it draws as dark (it followed the device there, and was light)', `(the page says ${a.theme || 'nothing'}; its ground ${a.ground}, the dark look's ${dark.ground}; its store ${a.store})`);
+  ok(a.up && (a.kept === null || a.kept === 'no store'), 'nothing is kept for it: it is so at every start', `(kept: ${a.kept})`);
+  const b = await framedBy('dark', 'another site');
+  ok(b.up && b.apart && b.theme === 'dark' && b.dark && b.ground === dark.ground, 'and on a device set to dark it is dark there as it was', `(its ground ${b.ground})`);
+  const c = await framedBy('light', 'own');
+  ok(c.up && c.inFrame && !c.apart && c.theme === '' && !c.dark && c.ground === light.ground, 'in a frame of a page of its own site it follows the device still', `(the page says ${c.theme || 'nothing'}; its ground ${c.ground})`);
+  // (found on the way: where the browser refuses a framed page its store, the page did not start at all)
+  const d = await framedBy('light', 'no site');
+  ok(d.up && d.apart && d.theme === 'dark' && d.dark && d.ground === dark.ground, 'in the frame of a page of no site, where Chrome refuses the page its store, the page starts all the same, and dark (two reads of the store there stopped it: "Failed to read the \'localStorage\' property from \'Window\': Access is denied for this document")', `(started: ${d.up ? 'yes' : 'NO'}; its store ${d.store}; its ground ${d.ground})`);
+  {
+    // (the same refusal made by hand, in a page by itself: every read of either store throws)
+    const ctx = await browser.newContext({ ...VIEW }), page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(e.message));
+    await page.addInitScript(() => { for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { configurable: true, get() { throw new DOMException(`Failed to read the '${name}' property from 'Window': Access is denied for this document.`, 'SecurityError'); } }); });
+    await page.goto(base + '#k=333', { waitUntil: 'load' });
+    let up = true;
+    await started(page).catch(() => { up = false; });
+    const st = up ? await page.evaluate(() => { const s = window.fn.state(); return { sig: s.sig, kind: s.kind }; }) : { sig: '', kind: '' };
+    ok(up && st.sig === '333' && errs.length === 0, 'a page that is refused every read of its two stores starts all the same, with its surface up and no error', `(started: ${up ? 'yes' : 'NO'}; ${st.sig}; errors: ${errs.length ? errs[0].slice(0, 120) : 'none'})`);
+    await ctx.close();
+  }
+});
+
+section('his note of Mon 7 Dec 2026, 21:28: a mouse\'s wheel spun fast zooms all the way ("sometimes zooming in out, and other times ... rotating"): a notch the system speeds up is no trackpad', async () => {
+  // (wheel events as Chrome on a Mac tells of a mouse's: a slow notch is 4 px, one sped up tenfold 40 px, and the
+  // old count is 120 for a notch either way. The page takes them as they come. What each event was taken for is
+  // read as it is handed over: a zoom moves the view's own numbers too, so those say nothing of a slide.)
+  const told = (v) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(3) : String(v));
+  const fresh = async (hash) => { const r = await openBare({ viewport: { width: 1280, height: 860 } }, hash); await r.page.evaluate(() => { window.__fnWheelAsIs = true; }); await rest(r.page); return r; };
+  const spin = (P, x, y, events, gapMs = 16) => P.evaluate(async ({ x, y, events, gapMs }) => {
+    const el = document.elementFromPoint(x, y), kinds = [];
+    for (const [dy, w, dx = 0] of events) {
+      const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: dx, deltaY: dy, deltaMode: 0 });
+      Object.defineProperty(e, 'wheelDeltaY', { value: w }); Object.defineProperty(e, 'wheelDeltaX', { value: -3 * dx });
+      el.dispatchEvent(e);
+      kinds.push(window.fn.disc.wheelKind());
+      await new Promise((r) => setTimeout(r, gapMs));
+    }
+    return kinds.join(' ');
+  }, { x, y, events, gapMs });
+  const all = (kinds, k) => kinds.length > 0 && kinds.split(' ').every((x) => x === k);
+  const HIS = [[-4.000244140625, 120], [-40, 120], [-40, 120], [-80, 240]];          // (five notches away from the hand)
+  const BACK = HIS.map(([dy, w]) => [-dy, -w]);
+  const grown = Math.exp(5 * 0.14);
+  const viewOf = (P) => P.evaluate(() => Array.from(window.fn.model().st.view).map((v) => +v));
+  const apart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  const zoomOf = (P) => P.evaluate(() => window.fn.state().zoom);
+  for (const [what, hash] of [['2∗2 on the globe, the Jets, as he had it', 'k=2*2&print=jets'], ['∗237 in the disc', 'k=*237&print=chain']]) {
+    const { ctx, page: P } = await fresh(hash);
+    const b = await P.locator('.stage-disc').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    const z0 = await zoomOf(P);
+    const k1 = await spin(P, cx, cy, HIS); await rest(P);
+    const z1 = await zoomOf(P);
+    ok(all(k1, 'mouse') && Math.abs(z1 / z0 - grown) < 0.02 * grown, `${what}: a spin of five notches, the second already sped up tenfold (40 px), is the wheel all through, and zooms in by all five (the notch of 40 px was taken for two fingers, and the rest of the spin with it: the picture slid or turned)`, `(zoom ${told(z0)} to ${told(z1)}, ${told(grown)} times asked; taken for: ${k1})`);
+    await P.waitForTimeout(300);
+    const k2 = await spin(P, cx, cy, BACK); await rest(P);
+    const z2 = await zoomOf(P);
+    ok(all(k2, 'mouse') && Math.abs(z2 - z0) < 0.02 * z0, `${what}: the same spin toward the hand zooms out to where it was`, `(zoom ${told(z2)}; taken for: ${k2})`);
+    // a spin that goes on after a rest, fast from its first notch
+    await P.waitForTimeout(300);
+    const k3 = await spin(P, cx, cy, [[-40, 120], [-40, 120]]); await rest(P);
+    const z3 = await zoomOf(P);
+    ok(all(k3, 'mouse') && Math.abs(z3 / z2 - Math.exp(0.28)) < 0.02, `${what}: a spin that goes on after a rest, fast from its first notch, zooms too: the wheel is what told last`, `(zoom ${told(z2)} to ${told(z3)}; taken for: ${k3})`);
+    // two fingers still slide, also where their numbers fall on a notch
+    await P.waitForTimeout(300);
+    const v3 = await viewOf(P);
+    const k4 = await spin(P, cx, cy, [[6, -18], [14, -42], [40, -120], [40, -120], [22, -66], [8, -24]]); await rest(P);
+    const z4 = await zoomOf(P), v4 = await viewOf(P);
+    ok(all(k4, 'pad') && Math.abs(z4 - z3) < 1e-9 && apart(v4, v3) > 1e-3, `${what}: two fingers on a trackpad still slide the picture and zoom nothing, through the 40 px of a fast swipe`, `(zoom ${told(z4)}; the view ${apart(v4, v3).toExponential(1)} off; taken for: ${k4})`);
+    // and after two fingers, 40 px after a rest are two fingers; a slow notch is the wheel again
+    await P.waitForTimeout(300);
+    const k5 = await spin(P, cx, cy, [[40, -120], [40, -120]]); await rest(P);
+    const z5 = await zoomOf(P);
+    await P.waitForTimeout(300);
+    const k6 = await spin(P, cx, cy, [[4.000244140625, -120], [40, -120]]); await rest(P);
+    const z6 = await zoomOf(P);
+    ok(all(k5, 'pad') && Math.abs(z5 - z4) < 1e-9 && all(k6, 'mouse') && Math.abs(z6 / z5 - Math.exp(-0.28)) < 0.02, `${what}: after two fingers, 40 px after a rest are two fingers still; a slow notch says it is the wheel again, and the fast notch after it zooms`, `(taken for: ${k5}, zoom ${told(z5)}; then for: ${k6}, zoom ${told(z6)})`);
+    await ctx.close();
+  }
+  { // (a page on which nothing has told yet: what could be either is the wheel)
+    const { ctx, page: P } = await fresh('k=*237&print=chain');
+    const b = await P.locator('.stage-disc').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    const z0 = await zoomOf(P);
+    const k = await spin(P, cx, cy, [[-40, 120], [-40, 120], [-40, 120]]); await rest(P);
+    const z1 = await zoomOf(P);
+    ok(all(k, 'mouse') && Math.abs(z1 / z0 - Math.exp(0.42)) < 0.03, 'a page just opened, and the wheel spun fast at once: nothing has told yet, and 40 px with nothing sideways are the wheel', `(zoom ${told(z0)} to ${told(z1)}; taken for: ${k})`);
+    await ctx.close();
+  }
+  { // (the Surface's figure reads the wheel with the same reader)
+    const { ctx, page: P } = await fresh('k=333&tab=surface');
+    const b = await P.locator('#c3').boundingBox();
+    const cam = () => P.evaluate(() => { const v = window.fn.stage.view; return { zoom: v.zoom, turn: [v.az, v.el, v.roll].map((t) => (+t || 0).toFixed(5)).join() }; });
+    const c0 = await cam();
+    await spin(P, b.x + b.width / 2, b.y + b.height / 2, HIS.slice(0, 3)); await rest(P);
+    const c1 = await cam();
+    ok(c1.zoom > c0.zoom * 1.45 && c1.turn === c0.turn, 'on the Surface the same spin zooms the figure in by its three notches and turns nothing (the notches of 40 px turned it)', `(zoom ${told(c0.zoom)} to ${told(c1.zoom)}; turned: ${c1.turn === c0.turn ? 'no' : 'YES'})`);
+    await ctx.close();
+  }
+});
+
 section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and apply UI polish": what the pass found is mended and stays so (the bar of a phone on its side, the line under the field, a slider\'s ring, the sheet\'s grip and facts, the line on the small figure)', async () => {
   const CUT = 'k=22222&p=01a.a2b.b34&c=2.12255_0_1/2.12255_0_0&print=jets';
   const told = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v * 10) / 10) : String(v));
@@ -17405,13 +17554,19 @@ async function launchBrowser() {
   // checks written before it mean two fingers on a trackpad. So in every page a driven wheel is given the old count a
   // trackpad has (three to the pixel), unless the page says to take it as it comes (window.__fnWheelAsIs: the
   // section of that note).
+  // Since his note of 21:28 the same day, three to the pixel ON a notch (40 px, 80, 120: what a mouse's notch sped
+  // up gives too) is taken for what told last, a mouse's on a page where nothing has told. A hand on a trackpad has
+  // told by then: its swipe begins with a few pixels. These driven wheels begin at their full size, so where their
+  // count lands on a notch it is put one off it, as no mouse's is: a driven wheel is two fingers, whatever its size.
+  // (The section of that note makes its own events, as a Mac gives them.)
   const newContext = b.newContext.bind(b);
   b.newContext = async (...a) => {
     const cx = await newContext(...a);
     await cx.addInitScript(() => {
       window.addEventListener('wheel', (ev) => {
         if (window.__fnWheelAsIs || !ev.isTrusted) return;
-        try { Object.defineProperty(ev, 'wheelDeltaY', { value: -3 * ev.deltaY }); Object.defineProperty(ev, 'wheelDeltaX', { value: -3 * ev.deltaX }); } catch { /* as it comes */ }
+        const off = (v) => (v && v % 120 === 0 ? v + 1 : v);
+        try { Object.defineProperty(ev, 'wheelDeltaY', { value: off(-3 * ev.deltaY) }); Object.defineProperty(ev, 'wheelDeltaX', { value: off(-3 * ev.deltaX) }); } catch { /* as it comes */ }
       }, { capture: true });
     });
     return cx;

@@ -90,10 +90,18 @@ const ACTION_WINDOW_MS = 12_000;
  *  - `idleFlushDelayMs?`: idle flush after motion ends (default `2500`)
  *  - `maxEpisodeMs?`: periodic flush interval for long smooth motion (default `20000`)
  */
+/** The device's store, or none. Inside another site's frame a browser may refuse the very read of `localStorage`
+ *  (Chrome, where the frame may keep nothing: "Failed to read the 'localStorage' property from 'Window': Access is
+ *  denied for this document"), and `typeof` does not shield from that: the page did not start there (found Mon 7 Dec
+ *  2026, framing the page for his note of 21:16). */
+function ownStorage() {
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+}
+
 export function createSkipLogger(deps = {}) {
   const storage = deps.storage !== undefined
     ? deps.storage
-    : (typeof localStorage !== 'undefined' ? localStorage : null);
+    : ownStorage();
   const now = typeof deps.now === 'function' ? deps.now : () => Date.now();
   const perfNow = typeof deps.perfNow === 'function'
     ? deps.perfNow

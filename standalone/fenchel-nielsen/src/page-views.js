@@ -96,9 +96,10 @@ export function createViewsUI(deps) {
   }
 
   /** Where the screen ends before the drawer does, the page is slid up by what is missing: the title's row makes way.
-   *  On the smallest phones the screen cannot hold the picture, the bar and the drawer at once (588 px of 553 on a
-   *  phone of 375 by 553): there the top of the picture makes way too, by what is missing and no more, so that the
-   *  words are all in sight; the bar never leaves the screen. Once, as the drawer opens: afterwards the page is the
+   *  Where the screen cannot hold the picture, the bar and the drawer at once, the top of the picture makes way too,
+   *  by what is missing and no more, so that the words are all in sight; the bar never leaves the screen. (With a
+   *  paragraph to a view that was so on the smallest phone, 588 px of 553 on 375 by 553; with one or two lines to a
+   *  view, since his note of Mon 7 Dec 2026, 21:18, only on a screen shorter than the page itself.) Once, as the drawer opens: afterwards the page is the
    *  reader's to scroll. (Where the page ends too soon for that, under a band that a viewer lays over its foot, the
    *  drawer is given the room under it.) */
   function viewsIntoSight() {
