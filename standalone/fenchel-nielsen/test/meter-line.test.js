@@ -30,9 +30,11 @@ test('the level of detail is two letters, one pair for each of the three levels'
 test('a count of one takes the room of its plural, and no other text is touched', () => {
   assert.equal(evenCount('1 skip'), '1 skip ');
   assert.equal(evenCount('1 pop'), '1 pop ');
+  assert.equal(evenCount('1 ghost'), '1 ghost ');
   assert.equal(measure(evenCount('1 skip'), 1), measure('2 skips', 1));
   assert.equal(measure(evenCount('1 pop'), 1), measure('0 pops', 1));
-  for (const t of ['0 skips', '2 skips', '11 skips', '21 skips', '0 pops', '31 pops', '1 the screen\'s', '', '1', '1 skips']) assert.equal(evenCount(t), t);
+  assert.equal(measure(evenCount('1 ghost'), 1), measure('2 ghosts', 1));
+  for (const t of ['0 skips', '2 skips', '11 skips', '21 skips', '0 pops', '31 pops', '2 ghosts', '12 ghosts', '1 the screen\'s', '', '1', '1 skips']) assert.equal(evenCount(t), t);
 });
 
 test('a part with no slot takes its own width', () => {
@@ -100,6 +102,8 @@ test('a count apart from its word: the number, and the word with the space befor
   assert.deepEqual(countParts('12 skips'), ['12', ' skips']);
   assert.deepEqual(countParts('1 skip'), ['1', ' skip '], 'the word of one is as wide as the plural');
   assert.deepEqual(countParts('1 pop'), ['1', ' pop ']);
+  assert.deepEqual(countParts('1 ghost'), ['1', ' ghost ']);
+  assert.deepEqual(countParts('12 ghosts'), ['12', ' ghosts']);
   assert.deepEqual(countParts('345 pops'), ['345', ' pops']);
   assert.deepEqual(countParts("2 the screen's"), ['2', " the screen's"]);
   for (const t of ['', 'skips', '— skips', '1', '12', 'no skips', ' 3 skips', '1.5 skips']) assert.deepEqual(countParts(t), [t, ''], `"${t}" is no count`);

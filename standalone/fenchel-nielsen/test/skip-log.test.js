@@ -1301,6 +1301,7 @@ test('skip-log: always reports ghosting episodes, backs off recordGhosting, trac
   const epGhostOnly = logger.flush('burst');
   assert.ok(epGhostOnly, 'ghosting-only episode with < 10 frames must not be dropped');
   assert.ok(epGhostOnly.ghostMax >= 0.70);
+  assert.ok(epGhostOnly.ghostFrames >= 1, `ghosting-only episode must report ghostFrames >= 1 (got ${epGhostOnly.ghostFrames})`);
   assert.equal(epGhostOnly.ghostGrade, 'severe');
   assert.ok(epGhostOnly.anomalies.some((a) => a.kind === 'severe-ghosting'));
 
@@ -1338,6 +1339,7 @@ test('skip-log: always reports ghosting episodes, backs off recordGhosting, trac
   assert.equal(epWheel.swipes[0].op, 'wheel');
   assert.equal(epWheel.swipes[0].ptr, 'wheel');
   assert.ok(epWheel.swipes[0].ghostMax >= 0.70);
+  assert.ok(epWheel.swipes[0].ghostFrames >= 1);
 
   // 4. Pointer swipe isolates ghostMax via startGhostSerial (earlier ghosting does not leak; subsequent ghosting is captured)
   clock += 300;
@@ -1350,6 +1352,7 @@ test('skip-log: always reports ghosting episodes, backs off recordGhosting, trac
   const epCleanDrag = logger.flush('manual');
   assert.equal(epCleanDrag.swipes.length, 1);
   assert.ok(epCleanDrag.swipes[0].ghostMax < 0.15, `clean drag after ghosted wheel must not leak old ghostMax (got ${epCleanDrag.swipes[0].ghostMax})`);
+  assert.equal(epCleanDrag.swipes[0].ghostFrames, 0);
 
   // 5. onSyncReset + fid.reset clears ghost serials cleanly
   logger.onSyncReset();

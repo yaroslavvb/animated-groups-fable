@@ -383,17 +383,22 @@ export function createSkipLogger(deps = {}) {
     const fid = snapshotFidelity();
     let gw = null;
     let ghostMax = 0;
+    let ghostFrames = 0;
     if (b.startGhostSerial !== null && typeof deps.getGhostWindowMax === 'function') {
       try {
         gw = deps.getGhostWindowMax(b.startGhostSerial);
         ghostMax = Number(gw && gw.maxScore) || 0;
+        ghostFrames = Math.max(0, Math.round(Number(gw && gw.ghostFrames) || 0));
       } catch { /* ignore */ }
     } else if (fid) {
       const gScore = Number(fid.ghost && fid.ghost.score) || 0;
       const gMaxNow = Number(fid.ghost && fid.ghost.maxScore) || Number(fid.ghostMax) || 0;
+      const gFrNow = Number(fid.ghost && fid.ghost.ghostFrames) || 0;
       ghostMax = Math.max(gScore, gMaxNow > (b.startGhostMax || 0) ? gMaxNow : 0);
+      ghostFrames = Math.max(0, Math.round(gFrNow - (b.startGhostFrames || 0)));
     }
     b.ghostMax = ghostMax;
+    b.ghostFrames = ghostFrames;
     pushTrace(formatWheelStep(b, episodeStartMs));
 
     const endFrames = st ? (Number(st.frames) || 0) : (b.startFrames || 0);
@@ -450,6 +455,7 @@ export function createSkipLogger(deps = {}) {
         vPeakPx: round1(vPeakPx),
         stepMaxPx: round1(stepMaxPx),
         ghostMax,
+        ghostFrames,
       }, {
         frames,
         skips,
@@ -822,13 +828,17 @@ export function createSkipLogger(deps = {}) {
       try {
         const gw = deps.getGhostWindowMax(sw.startGhostSerial);
         const gwMax = Number(gw && gw.maxScore) || 0;
+        const gwFrames = Math.max(0, Math.round(Number(gw && gw.ghostFrames) || 0));
         if (gwMax > sw.ghostMax) sw.ghostMax = gwMax;
+        if (gwFrames > sw.ghostFrames) sw.ghostFrames = gwFrames;
       } catch { /* ignore */ }
     } else {
       const gScore = Number(fid && fid.ghost && fid.ghost.score) || 0;
       const gMaxNow = Number(fid && fid.ghost && fid.ghost.maxScore) || Number(fid && fid.ghostMax) || 0;
+      const gFrDelta = Math.max(0, Math.round((Number(fid && fid.ghost && fid.ghost.ghostFrames) || 0) - (sw.startGhostFrames || 0)));
       if (gScore > sw.ghostMax) sw.ghostMax = gScore;
       if (gMaxNow > sw.startGhostMax && gMaxNow > sw.ghostMax) sw.ghostMax = gMaxNow;
+      if (gFrDelta > sw.ghostFrames) sw.ghostFrames = gFrDelta;
     }
     if (fl && (fl.swipeSurrogateActive || (Number(fl.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0))) {
       sw.surrogate = true;
@@ -1303,6 +1313,7 @@ export function createSkipLogger(deps = {}) {
       displayFilter,
       bloomLevels,
       ghostMax,
+      ghostFrames,
       ghostGrade,
       ghostStepPx,
       ghostCopies,
@@ -1414,6 +1425,7 @@ export function createSkipLogger(deps = {}) {
       displayFilter,
       bloomLevels,
       ghostMax,
+      ghostFrames,
       ghostGrade,
       ghostStepPx,
       ghostCopies,
@@ -1911,11 +1923,13 @@ export function createSkipLogger(deps = {}) {
           startTierEventsIdx: episodeTierEvents.length,
           startGhostSerial: readCurrentGhostSerial(),
           startGhostMax: Number(fid0 && fid0.ghost && fid0.ghost.maxScore) || Number(fid0 && fid0.ghostMax) || 0,
+          startGhostFrames: Number(fid0 && fid0.ghost && fid0.ghost.ghostFrames) || 0,
           startHandoverWorst: (st0 && typeof st0.handoverMs === 'object' && st0.handoverMs !== null)
             ? (Number(st0.handoverMs.worst) || 0)
             : 0,
           firstFrameMs: null,
           ghostMax: 0,
+          ghostFrames: 0,
           surrogate: !!(fl0 && fl0.swipeSurrogateActive),
           startSurrogateFrames: Number(fl0 && fl0.swipeSurrogateFrames) || 0,
           rect,
@@ -2015,9 +2029,11 @@ export function createSkipLogger(deps = {}) {
             startTierEventsIdx: p.startTierEventsIdx,
             startGhostSerial: p.startGhostSerial,
             startGhostMax: p.startGhostMax,
+            startGhostFrames: p.startGhostFrames,
             startHandoverWorst: p.startHandoverWorst,
             firstFrameMs: p.firstFrameMs,
             ghostMax: p.ghostMax,
+            ghostFrames: p.ghostFrames,
             handedMaxMs: 0,
             surrogate: p.surrogate,
             startSurrogateFrames: p.startSurrogateFrames || 0,
@@ -2059,6 +2075,7 @@ export function createSkipLogger(deps = {}) {
             startTierEventsIdx: episodeTierEvents.length,
             startGhostSerial: readCurrentGhostSerial(),
             startGhostMax: Number(fid0 && fid0.ghost && fid0.ghost.maxScore) || Number(fid0 && fid0.ghostMax) || 0,
+            startGhostFrames: Number(fid0 && fid0.ghost && fid0.ghost.ghostFrames) || 0,
             startHandoverWorst: (st0 && typeof st0.handoverMs === 'object' && st0.handoverMs !== null)
               ? (Number(st0.handoverMs.worst) || 0)
               : 0,

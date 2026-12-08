@@ -426,6 +426,7 @@ export function formatWheelStep(b, episodeStartMs) {
   };
   if (b.target && b.target !== 'pattern') step.target = b.target;
   if (Number.isFinite(b.ghostMax) && b.ghostMax > 0) step.ghostMax = round3(b.ghostMax);
+  if (Number.isFinite(b.ghostFrames) && b.ghostFrames > 0) step.ghostFrames = Math.round(b.ghostFrames);
   return step;
 }
 
@@ -576,6 +577,7 @@ export function formatSwipeEntry(sw, {
     pops,
     tierChanges,
     ghostMax: round3(sw.ghostMax),
+    ghostFrames: Math.max(0, Math.round(Number(sw.ghostFrames) || 0)),
     firstFrameMs: firstFrameMs !== null ? round1(firstFrameMs) : null,
     handedMaxMs: round2(handedMaxMs),
     surrogate,
@@ -929,6 +931,7 @@ export function formatFidelityAndDiagnostics({
   const fidGhost = fid && fid.ghost ? fid.ghost : null;
   const useGhost = (gw && gw.samples > 0) ? gw : fidGhost;
   const ghostMax = round3(useGhost ? (useGhost.maxScore ?? useGhost.score ?? 0) : 0);
+  const ghostFrames = Math.max(0, Math.round(useGhost && Number.isFinite(useGhost.ghostFrames) ? useGhost.ghostFrames : 0));
   const ghostGrade = String((useGhost && useGhost.grade) || (ghostMax >= 0.70 ? 'severe' : ghostMax >= 0.40 ? 'moderate' : ghostMax >= 0.15 ? 'mild' : 'none')).slice(0, 16);
   const ghostStepPx = round2(useGhost ? (useGhost.stepPx ?? 0) : 0);
   const ghostCopies = round2(useGhost ? (useGhost.copies ?? 1) : 1);
@@ -993,6 +996,7 @@ export function formatFidelityAndDiagnostics({
     maxDFine: maxPopDFine,
     nearMissPops,
     ghostMax,
+    ghostFrames,
     ghostGrade,
     ghostStepPx,
     ghostCopies,
@@ -1020,7 +1024,7 @@ export function formatFidelityAndDiagnostics({
     addSlowNote(`fid:${fidWorstGrade}${fidWorstPpt ? ` ppt=${fidWorstPpt}` : ''}`);
   }
   if ((GHOST_RANK[ghostGrade] || 0) >= 2) {
-    addSlowNote(`ghost:${ghostGrade} ${ghostStepPx}px`);
+    addSlowNote(`ghost:${ghostGrade}${ghostFrames > 0 ? ` ${ghostFrames}f` : ''} ${ghostStepPx}px`);
   }
   for (let i = 0; i < anomaliesOut.length; i++) {
     addSlowNote(`anom:${anomaliesOut[i].kind}`);
@@ -1077,6 +1081,7 @@ export function formatFidelityAndDiagnostics({
     displayFilter,
     bloomLevels,
     ghostMax,
+    ghostFrames,
     ghostGrade,
     ghostStepPx,
     ghostCopies,

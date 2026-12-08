@@ -428,7 +428,7 @@ export function createPageMeter(deps) {
     return {
       fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm,
       pops, popTone, grade, gradeTone,
-      ghost, ghostTone,
+      ghostFrames: fm.ghostFrames, ghost, ghostTone,
       ghostGrade: fm.ghostGrade, ghostScore: fm.ghostScore, ghostMax: fm.ghostMax, lastGhostAt: fm.lastGhostAt,
       quality, qualityTone,
       text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${ghost ? ` · ${ghost}` : ''}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
@@ -466,6 +466,7 @@ export function createPageMeter(deps) {
     // 18:29: "if the skips increases, I don't want this to affect the text after. So pre-allocate some space").
     // (meter-line.js: partRoom, countParts)
     const [skipN, skipWord] = countParts(f.skips), [popN, popWord] = countParts(f.pops), popPaint = meterPal[f.popTone || 'muted'];
+    const ghostParts = f.ghost ? countParts(f.ghost) : null, ghostPaint = meterPal[f.ghostTone || 'warn'];
     /** The line's parts: with the word of the sharpness or without it, the counts in their slots or as wide as they are. */
     const partsOf = (withGrade, withSlots) => {
       const digits = withSlots ? COUNT_DIGITS : 0;
@@ -473,7 +474,10 @@ export function createPageMeter(deps) {
       if (f.screens) list.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
       list.push([' · ', 0, mu], [popN, 1, popPaint, digits], [popWord, 1, popPaint]);
       if (withGrade) list.push([' · ', 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], ['sharp', 'soft', 'blurry']]);
-      if (f.ghost) list.push([' · ', 0, mu], [f.ghost, 0, meterPal[f.ghostTone || 'warn']]);
+      if (ghostParts) {
+        if (ghostParts[1]) list.push([' · ', 0, mu], [ghostParts[0], 1, ghostPaint, digits], [ghostParts[1], 1, ghostPaint]);
+        else list.push([' · ', 0, mu], [f.ghost, 0, ghostPaint]);
+      }
       if (f.quality) list.push([' · ', 0, mu], [QUALITY_MARKS[f.quality] || f.quality, 1, meterPal[f.qualityTone]]);
       return list;
     };

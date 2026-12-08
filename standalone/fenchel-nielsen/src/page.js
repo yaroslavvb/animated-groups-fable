@@ -3156,7 +3156,9 @@ loop.configure({
       const ghostStepPx = Math.max(camMotion.flowPx, camMotion.zoomPx);
       if ((fstate.didMove || fstate.zoomChanged) && (ghostStepPx > 0.1 || fstate.zoomChanged)) {
         const stSync = syncStats();
-        const bInfo = disc.blurInfo ? disc.blurInfo() : null;
+        const bInfo = (paneBridge.on && pane && pane.state().glInfo)
+          ? pane.state().glInfo
+          : (disc.blurInfo ? disc.blurInfo() : null);
         const flStats = fstate.fluidShutNow && fluid.stats ? fluid.stats() : null;
         const fluidTaps = flStats
           ? ((flStats.flowTaps && flStats.flowTaps.n2) || (flStats.shut && flStats.shut.taps) || 8)
@@ -3173,9 +3175,9 @@ loop.configure({
           blurActive: blurNow || fstate.fluidShutNow,
           blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? bInfo.blurTaps : 0),
         });
-        if (ghostRes && ghostRes.score >= 0.40) {
+        if (ghostRes && ghostRes.counted) {
           meter.markMetaDirty();
-          schedulePaintLatency(true);
+          schedulePaintLatency(ghostRes.ghostFrames === 1);
           if (skipLog && typeof skipLog.recordGhosting === 'function') skipLog.recordGhosting();
         }
       }
