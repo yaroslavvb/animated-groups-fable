@@ -50,7 +50,7 @@
 import { FAMOUS } from './famous-data.js';
 import { sigTextOf as canonicalSigTextOf } from './signature.js';
 import { attachPull } from './sheet-pull.js';
-import { slidePlan, slideFollow, slideGoes, slideSpan, runSlide } from './slide.js';
+import { GLIDE, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slidePace, glidePlan, glidePace, glideBlur, glideTop, glideThrift } from './slide.js';
 
 /** The showcase: every entry has a card there, opened by #id=<its id>. */
 export const SHOWCASE = 'https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html';
@@ -652,9 +652,63 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     });
     return x;
   }
-  /** The board as it stands: the bags, or the trays of one of them. Reuses cached DOM trees across opens & category visits. */
-  function render() {
-    const c = catOf(), now = current(), r = room();
+  /** An open bag's trays as the room has them: the bag's look, the layout, and the rows, built once for a kind and a
+   *  cut of its rows and kept. (They are built ahead for the kinds beside the open one: warmBeside.) */
+  function traysFor(c, now, r) {
+    const look = lookOf(c.id), trays = traysOf(c), L = trayLayout(r.w, r.h, trays);
+    const cut = L.rows.map((row) => row.trays.length).join();
+    const cacheKey = `${c.id}|${cut}`;
+    let cached = trayCache.get(cacheKey);
+    if (!cached) {
+      const rows = [], tiles = [];
+      const count = { i: 0 }, step = trays.length > 1 ? TRAY_TURN / (trays.length - 1) : 0;
+      for (const row of L.rows) {
+        const line = el('div', 'famous-row'); line.dataset.lines = String(row.lines);
+        for (const ti of row.trays) {
+          const te = trayEl(trays[ti], Math.round(step * ti), row.lines, look.hue, count, now);
+          const tileEls = te.querySelectorAll('.famous-tile');
+          let idx = 0;
+          trays[ti].lines.forEach((ln) => {
+            ln.forEach((e) => {
+              if (!e) return;
+              if (tileEls[idx]) tiles.push({ el: tileEls[idx], entry: e });
+              idx++;
+            });
+          });
+          line.append(te);
+        }
+        rows.push(line);
+      }
+      cached = { rows, tiles };
+      trayCache.set(cacheKey, cached);
+    } else {
+      for (let i = 0; i < cached.tiles.length; i++) {
+        const t = cached.tiles[i];
+        syncKeyHere(t.el, t.entry, now, null);
+      }
+    }
+    return { look, L, cut, cached };
+  }
+  // (the kinds beside an open bag have their trays made while the hand rests: a finger that begins to take the board
+  //  across, or a key, finds the next one made, and the first frame of a step has that much less to do)
+  let warming = 0, warmFor = null;                                           // (warmFor: the open kind whose neighbours are made)
+  function warmBeside() {
+    if (warming || !at || typeof window === 'undefined' || typeof setTimeout !== 'function') return;
+    warming = setTimeout(() => {
+      warming = 0;
+      if (!open || !at) return;
+      if (sliding || pair || dragOn) { warmBeside(); return; }
+      const r = room();
+      if (!(r.w > 0 && r.h > 0)) return;
+      for (const d of [1, -1]) { const c = beside(d); if (c) traysFor(c, current(), r); }
+      warmFor = at;
+    }, 260);
+  }
+  /** The board as it stands: the bags, or the trays of one of them. Reuses cached DOM trees across opens & category visits.
+   *  `ahead`: a kind whose trays are laid on the board ahead of a step to it (under a finger: pairUp). The sheet's
+   *  head and the keyboard stay as they are then. */
+  function render(ahead = null) {
+    const c = ahead || catOf(), now = current(), r = room();
     dlg.dataset.level = c ? '1' : '0';
     board.dataset.level = c ? '1' : '0';
     if (!c) {
@@ -696,48 +750,27 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       }
       board.replaceChildren(...bagCache.rows);
     } else {
-      const look = lookOf(c.id), trays = traysOf(c), L = trayLayout(r.w, r.h, trays);
-      const cut = L.rows.map((row) => row.trays.length).join();
+      const { look, L, cut, cached } = traysFor(c, now, r);
       laid = { level: 1, cols: 0, cut, key: L.key, fits: L.fits };
       board.dataset.cat = c.id;
       board.style.setProperty('--h0', String(look.hue)); board.style.setProperty('--tile', L.key + 'px');
+      board.replaceChildren(...cached.rows);
+    }
+    els.body.scrollTop = 0;
+    if (!ahead) head();
+  }
+  /** The sheet's head and the keyboard, for what is open: over an open bag the head glows in the bag's hue and the key
+   *  back is filled in it, the two arrows say which kinds stand beside it, and the keyboard is on a key of the board. */
+  function head() {
+    const c = catOf();
+    if (c) {
+      const look = lookOf(c.id);
       dlg.style.setProperty('--h0', String(look.hue));                       // (the sheet's head glows in the bag's hue)
       fillFor(els.back, look.hue);                                           // (the key back is filled in that hue; the bag's sign is not shown again)
-      const cacheKey = `${c.id}|${cut}`;
-      let cached = trayCache.get(cacheKey);
-      if (!cached) {
-        const rows = [], tiles = [];
-        const count = { i: 0 }, step = trays.length > 1 ? TRAY_TURN / (trays.length - 1) : 0;
-        for (const row of L.rows) {
-          const line = el('div', 'famous-row'); line.dataset.lines = String(row.lines);
-          for (const ti of row.trays) {
-            const te = trayEl(trays[ti], Math.round(step * ti), row.lines, look.hue, count, now);
-            const tileEls = te.querySelectorAll('.famous-tile');
-            let idx = 0;
-            trays[ti].lines.forEach((ln) => {
-              ln.forEach((e) => {
-                if (!e) return;
-                if (tileEls[idx]) tiles.push({ el: tileEls[idx], entry: e });
-                idx++;
-              });
-            });
-            line.append(te);
-          }
-          rows.push(line);
-        }
-        cached = { rows, tiles };
-        trayCache.set(cacheKey, cached);
-      } else {
-        for (let i = 0; i < cached.tiles.length; i++) {
-          const t = cached.tiles[i];
-          syncKeyHere(t.el, t.entry, now, null);
-        }
-      }
-      board.replaceChildren(...cached.rows);
     }
     els.back.hidden = !c;
     syncSteps();
-    els.body.scrollTop = 0;
+    warmBeside();
     // (the focus: the sign of the bag a step back came out of; or the group on the page, or its bag's sign; or the first)
     const all = items();
     const hereBag = board.querySelector('.famous-bag[data-here="1"]');
@@ -750,8 +783,9 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }
   /** The window has another size: the bags and the trays are measured again, and laid again where their rows change. */
   function relay() {
-    lastRoom = null;
+    lastRoom = null; warmFor = null;
     if (!open || !tree) return;
+    if (sliding || pair) endSlide();                                         // (nothing is measured half-way)
     const c = catOf(), r = room(true);
     if (!c) {
       const L = bagLayout(r.w, r.h, tree.cats.length);
@@ -781,15 +815,29 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   // if the left and right worked"; and of Mon 7 Dec 2026, 14:29: "the left and right should be just moving, swiping
   // animations". So a step along is one push: the kind that leaves slides out (a copy of its board, which no press
   // and no reader reaches) while the next slides in beside it, a board's width apart all the way, both with the blur
-  // of their speed along the way. Under a finger the board follows the finger first, and the push begins where the
-  // finger let go. The arrows and the keys make the same push. Where less motion is asked for there is none.
+  // of their speed along the way. The arrows and the keys make the same push. Where less motion is asked for there
+  // is none.
+  //
+  // And of Mon 7 Dec 2026, 22:16: "If I'm in the catalog card view and I swipe left and right, the cards are a
+  // little bit jerky. It should be made more smooth, maybe with motion blur." Since then: the two glide by a spring
+  // that begins at the finger's pace (slide.js, the glide), and the browser plays it, at the screen's own rate,
+  // whatever else the page does; the blur is drawn at a few strengths, a handful of times in a push; and under a
+  // finger the next kind's board stands beside the one that is taken across, from the first (pairUp), so fingers
+  // that let go have nothing to wait for. Until then the board went alone under the finger, and as it was let go
+  // the next appeared beside it, the two stood for two frames and more, and then set off at the push's top speed.
   const noMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let sliding = null, slideN = 0, upN = 0, dragX = 0;
+  let sliding = null, slideN = 0, upN = 0, dragX = 0, pair = null, glideV = 0, glideMs = 0;
+  // (a browser that was seen to lose a frame to a redraw of the blur: from then on the blur is put on once in a
+  //  glide and taken off once. `thriftSet`: the checks set it one way or the other)
+  let dear = false, thriftSet = null;
+  const thrifty = () => (thriftSet === null ? dear : thriftSet);
   // (a push across blurs across, and the push up to the kinds blurs up and down: `up`)
   const blurEl = (up) => (typeof document !== 'undefined' ? document.getElementById(up ? 'fn-slide-blur-vg' : 'fn-slide-blur-g') : null);
+  const axis = (x, up) => (up ? `translate3d(0, ${x.toFixed(2)}px, 0)` : `translate3d(${x.toFixed(2)}px, 0, 0)`);
+  const blurOf = (sigma, up) => (sigma > 0 ? (up ? 'url(#fn-slide-blur-v)' : 'url(#fn-slide-blur)') : '');
   const putAt = (node, x, sigma, up = false) => {
-    node.style.transform = x ? (up ? `translate3d(0, ${x.toFixed(2)}px, 0)` : `translate3d(${x.toFixed(2)}px, 0, 0)`) : '';
-    node.style.filter = sigma > 0 ? (up ? 'url(#fn-slide-blur-v)' : 'url(#fn-slide-blur)') : '';
+    node.style.transform = x ? axis(x, up) : '';
+    node.style.filter = blurOf(sigma, up);
   };
   const setBlur = (sigma, up = false) => { const g = blurEl(up); if (g) g.setAttribute('stdDeviation', up ? `0 ${sigma.toFixed(2)}` : `${sigma.toFixed(2)} 0`); };
   /** How far a thing stands from its place by what a finger has moved it: [x, y] px. */
@@ -812,37 +860,149 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     g.style.left = `${b.left - mx - o.left}px`; g.style.top = `${b.top - my - o.top}px`; g.style.width = `${b.width}px`;
     return g;
   }
-  const endSlide = () => { if (sliding) { const s = sliding; sliding = null; s.cancel(); } };
-  /** Play the push from x0 (where the board stands under a finger, or 0) to the next kind's board, already rendered. */
-  function push(dir, ghost, x0) {
+  /**
+   * The board as it stands, in a frame of its own laid over it: its own trays, taken out of the board, and no copy
+   * of them. For a board that goes along under a finger: the thing a finger came down on has to stay on the page,
+   * or the browser tells nobody of the finger's further moves (a touch is told to what it began on, and from a
+   * thing that is off the page no word reaches the sheet). So the frame keeps the board's own keys, with the finger
+   * on one of them, and the board gets them back if it comes back (unpair). No press reaches it, and no reader.
+   */
+  function frameOf() {
+    if (typeof board.cloneNode !== 'function' || !els.body || typeof board.getBoundingClientRect !== 'function') return null;
+    const g = board.cloneNode(false), b = board.getBoundingClientRect(), o = els.body.getBoundingClientRect(), [mx, my] = movedBy(board);
+    g.removeAttribute('id'); g.removeAttribute('data-from'); g.classList.add('famous-ghost');
+    g.setAttribute('aria-hidden', 'true');
+    g.style.transform = ''; g.style.transition = ''; g.style.filter = '';
+    g.style.left = `${b.left - mx - o.left}px`; g.style.top = `${b.top - my - o.top}px`; g.style.width = `${b.width}px`;
+    g.append(...board.childNodes);
+    return g;
+  }
+  /** Whatever slides stands in its place at once; and a board that had the next kind's beside it is the open bag's again. */
+  const endSlide = () => { if (sliding) { const s = sliding; sliding = null; s.cancel(); } if (pair) unpair(); };
+  /**
+   * Things glide to their places together (slide.js, the glide): each of `parts`, { node, from, to }, goes from
+   * `from` to `to` px across (or down: `up`), all by the one spring, which begins at v0 px a second toward the end.
+   * The browser plays it: the places are handed over as keyframes, so the glide keeps its pace where the page is
+   * busy, and goes at the screen's own rate. The blur of its speed is put on from here, at a few strengths; a frame
+   * after the glide has begun where it goes on from a finger (the frame fingers let go in has nothing to draw); and
+   * at one strength where a redraw of the blur is seen to cost a frame (glideThrift). `done()` when it is over.
+   * Returns { cancel(), running() }: cancelled, the things stand in their places at once.
+   */
+  function glide(parts, { v0 = 0, up = false, done = () => {} } = {}) {
+    const dist = Math.abs(parts[0].to - parts[0].from), anims = [];
+    let on = true, id = 0, timer = 0, was = 0, changed = 0, ticks = 0;
+    const end = () => {
+      if (!on) return;
+      on = false;
+      if (id && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+      clearTimeout(timer);
+      for (const { node, to } of parts) putAt(node, to, 0, up);
+      for (const a of anims) { try { a.cancel(); } catch { /* no matter */ } }
+      setBlur(0, up);
+      done();
+    };
+    if (!(dist > GLIDE.eps) || noMotion() || typeof requestAnimationFrame !== 'function' || parts.some((p) => typeof p.node.animate !== 'function')) { end(); return { cancel() {}, running: () => false }; }
+    const plan = glidePlan(dist, v0), top = glideTop(plan, dist);
+    glideV = v0; glideMs = plan.ms;
+    for (const { node, from, to } of parts) {
+      putAt(node, to, 0, up);                                                // (where it stands once the glide is over, or is cut short)
+      const a = node.animate(plan.left.map((r) => ({ transform: axis(to + (from - to) * r, up) })), { duration: plan.ms, easing: 'linear', fill: 'both' });
+      a.id = 'fn-glide';
+      // (a glide that goes on from a finger begins a frame in: the frame after the finger's last shows it a frame on)
+      if (v0 > 0) { try { a.currentTime = Math.min(GLIDE.lead, plan.ms / 2); } catch { /* no matter */ } }
+      anims.push(a);
+    }
+    anims[0].onfinish = end;
+    timer = setTimeout(end, plan.ms + 400);                                  // (a page out of sight is told of no frame)
+    const tick = (now) => {
+      if (!on) return;
+      // (the frame that redrew the blur: did it take longer than a frame may?)
+      if (changed && now - changed > GLIDE.dear) dear = true;
+      changed = 0;
+      // (the blur of the travel in the frame to come: the pace half a frame on. Not in the frame fingers let go in)
+      const t = Number(anims[0].currentTime) || 0, want = ++ticks === 1 && v0 > 0 ? 0 : glideBlur(slideBlur((Math.abs(glidePace(t + GLIDE.grid, plan.nu)) * dist) / 60));
+      const sigma = thrifty() ? glideThrift(want, top) : want;
+      if (sigma !== was) { was = sigma; setBlur(sigma, up); for (const { node } of parts) node.style.filter = blurOf(sigma, up); changed = now; }
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return { cancel: end, running: () => on };
+  }
+  /**
+   * Under a finger that takes an open bag's board across, the kind it goes toward stands beside it from the first
+   * (his note of Mon 7 Dec 2026, 22:16). The board's trays go along under the finger in a frame of their own
+   * (frameOf), and the board itself is laid with the next kind's trays, a board's width on: the two stand as a push
+   * has them. So fingers that let go have nothing to wait for, and the push goes on from where the two stand. Let
+   * go short of the way, the two go back and the board is the open bag's again (unpair). Which kind is open, the
+   * head and its arrows are as they were until fingers let go.
+   */
+  function pairUp(dir, c) {
+    if (pair && pair.dir === dir) return true;
+    if (noMotion()) return false;
+    const was = pair, a = !was && typeof document !== 'undefined' ? document.activeElement : null;
+    let ghost = was ? was.ghost : null;
+    const scroll = was ? was.scroll : els.body.scrollTop || 0, focus = was ? was.focus : a && a.dataset && board.contains(a) ? a.dataset.id || null : null;
+    if (!ghost) { ghost = frameOf(); if (!ghost) return false; els.body.appendChild(ghost); }
+    pair = { dir, cat: c, ghost, scroll, focus };
+    render(c);
+    board.dataset.from = dir > 0 ? 'right' : 'left';
+    return true;
+  }
+  /** The open bag's board again, where the next kind's stood beside it under a finger: its trays are its own again,
+   *  it is scrolled as it was, the keyboard is where it was, and the frame is gone. */
+  function unpair() {
+    if (!pair) return;
+    const p = pair;
+    pair = null;
+    render();
+    board.dataset.from = p.dir > 0 ? 'left' : 'right';                       // (a board that comes back does not pop)
+    if (p.scroll) els.body.scrollTop = p.scroll;
+    const b = p.focus ? items().find((x) => x.dataset.id === p.focus) : null;
+    if (b && open) { try { b.focus({ preventScroll: true }); } catch { /* no matter */ } }
+    if (p.ghost.parentNode) p.ghost.remove();
+    putAt(board, 0, 0);
+  }
+  /** Play the push from x0 (where the board stands under a finger, or 0) to the next kind's board, already rendered:
+   *  it begins at v0 px a second, the pace the finger left it with. */
+  function push(dir, ghost, x0, v0 = 0) {
     const width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
     if (!ghost || !width || noMotion()) { if (ghost && ghost.parentNode) ghost.remove(); putAt(board, 0, 0); return; }
-    els.body.appendChild(ghost);
+    if (!ghost.parentNode) els.body.appendChild(ghost);
     slideN++;
-    const run = runSlide({
-      width,
-      place: (p, sigma) => { const at2 = slidePlan(x0, dir, width, p); setBlur(sigma); putAt(ghost, at2.out, sigma); putAt(board, at2.in, sigma); },
-      done: () => { if (ghost.parentNode) ghost.remove(); putAt(board, 0, 0); setBlur(0); if (sliding === run) sliding = null; },
-    });
+    const a = slidePlan(x0, dir, width, 0), b = slidePlan(x0, dir, width, 1);
+    let run = null;
+    run = glide([{ node: ghost, from: a.out, to: b.out }, { node: board, from: a.in, to: b.in }], { v0, done: () => { if (ghost.parentNode) ghost.remove(); if (run && sliding === run) sliding = null; } });
     sliding = run.running() ? run : null;
   }
-  /** A step along: from an open bag to the kind before it (-1) or the next (1). Its trays come in from that side. */
-  function step(dir, by = null, x0 = 0) {
+  /** A step along: from an open bag to the kind before it (-1) or the next (1). Its trays come in from that side.
+   *  x0, v0: where a finger left the board, and at what pace toward the next (px a second). */
+  function step(dir, by = null, x0 = 0, v0 = 0) {
     const c = open ? beside(dir) : null;
     if (!c) return false;
-    endSlide();
-    const ghost = noMotion() ? null : ghostOf();
-    at = c.id; keepOn = by;
-    render();
+    let ghost = null;
+    if (pair && pair.dir === dir && pair.cat === c && !noMotion()) {
+      // (the two stand under the finger as a push has them: that kind is open from here, and the push goes on)
+      ghost = pair.ghost; pair = null;
+      ghost.inert = true;
+      if (sliding) { const s = sliding; sliding = null; s.cancel(); }
+      at = c.id; keepOn = by;
+      head();
+    } else {
+      endSlide();
+      ghost = noMotion() ? null : ghostOf();
+      at = c.id; keepOn = by;
+      render();
+    }
     board.removeAttribute('data-from');
     board.dataset.from = dir > 0 ? 'right' : 'left';
-    push(dir, ghost, x0);
+    push(dir, ghost, x0, v0);
     if (by && by.disabled) { const other = by === els.prev ? els.next : els.prev; if (other && !other.disabled) { try { other.focus({ preventScroll: true }); } catch { /* no matter */ } } }
     return true;
   }
   /** Play the push up to the kinds, already rendered: the bag's board (its copy) goes on down from y0 and out, and
-   *  the kinds come in from above, the two a room's height apart all the way (slideSpan), blurred up and down. */
-  function rise(ghost, y0) {
+   *  the kinds come in from above, the two a room's height apart all the way (slideSpan), blurred up and down. It
+   *  begins at v0 px a second, the pace a finger that pulled the board down left it with. */
+  function rise(ghost, y0, v0 = 0) {
     const room = els.body && els.body.clientHeight ? els.body.clientHeight : 0;
     putAt(board, 0, 0);
     if (!ghost || !room || noMotion()) { if (ghost && ghost.parentNode) ghost.remove(); return; }
@@ -850,18 +1010,17 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const o = els.body.getBoundingClientRect(), span = slideSpan(room, ghost.getBoundingClientRect().top - o.top, board.getBoundingClientRect().bottom - o.top);
     els.body.dataset.rising = '1';                                           // (nothing of the two makes the room scroll on its way)
     slideN++; upN++;
-    const run = runSlide({
-      width: span,
-      place: (p, sigma) => { const at2 = slidePlan(y0, -1, span, p); setBlur(sigma, true); putAt(ghost, at2.out, sigma, true); putAt(board, at2.in, sigma, true); },
-      done: () => { if (ghost.parentNode) ghost.remove(); putAt(board, 0, 0); setBlur(0, true); delete els.body.dataset.rising; if (sliding === run) sliding = null; },
-    });
+    const a = slidePlan(y0, -1, span, 0), b = slidePlan(y0, -1, span, 1);
+    let run = null;
+    run = glide([{ node: ghost, from: a.out, to: b.out }, { node: board, from: a.in, to: b.in }], { v0, up: true, done: () => { if (ghost.parentNode) ghost.remove(); delete els.body.dataset.rising; if (run && sliding === run) sliding = null; } });
     sliding = run.running() ? run : null;
   }
   /** A step out: from an open bag up to the kinds. His note of Mon 7 Dec 2026, 14:29: "there's a button to go up. I
    *  should be able to have an animation where I swipe ... down to return to the top card". It is one push, as a step
    *  to the next kind is: the bag's board goes down and out while the kinds come in from above. y0: how far down a
-   *  finger has the board already (a pull); the key Up and the keyboard begin it from the board's place. */
-  function back(y0 = 0) {
+   *  finger has the board already (a pull), and v0 its pace down as it let go, px a second; the key Up and the
+   *  keyboard begin it from the board's place, from rest. */
+  function back(y0 = 0, v0 = 0) {
     if (!open || !at) return;
     endSlide();
     const from = typeof y0 === 'number' && y0 > 0 ? y0 : 0;
@@ -870,11 +1029,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     board.removeAttribute('data-from');
     render();
     if (ghost) board.dataset.from = 'above';                                 // (a board that comes by a push does not pop)
-    rise(ghost, from);
+    rise(ghost, from, typeof v0 === 'number' && v0 > 0 ? v0 : 0);
   }
   function close() {
     if (!open) return;
     open = false;
+    endSlide(); dragOn = false; dragX = 0;                                   // (nothing is left half-way on a sheet that is put away)
     if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
     if (from && typeof from.focus === 'function') { try { from.focus({ preventScroll: true }); } catch { /* no matter */ } }
   }
@@ -914,11 +1074,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   /** Go into a bag (a kind's id), or to the bags. A bag that shows all it has stays shut. */
   function go(cat = null) {
     if (!tree) tree = famousTree(read);
+    endSlide();
     at = cat && opens(cat) ? cat : null;
     if (open) { board.removeAttribute('data-from'); render(); }
   }
   function press(b) {
-    if (b.dataset.open) { if (!b.disabled && opens(b.dataset.open)) { at = b.dataset.open; board.removeAttribute('data-from'); render(); } return; }
+    if (b.dataset.open) { if (!b.disabled && opens(b.dataset.open)) { endSlide(); at = b.dataset.open; board.removeAttribute('data-from'); render(); } return; }
     if (!b.dataset.id) return;
     const e = tree.entries.find((x) => x.id === b.dataset.id);
     if (!e || !e.live) return;                                               // (one the page does not draw is a link: the tap follows it)
@@ -1034,7 +1195,29 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   let touchT0 = 0;
   let touchIn = false;
   let hasTouch0 = false;
+  let dragOn = false;
+  let touchPts = [];                                                         // (the finger's last places across, and when: its pace as it lets go)
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const stamp = (ev) => (ev && typeof ev.timeStamp === 'number' && ev.timeStamp > 0 ? ev.timeStamp : clock());
+  /** The board goes back to its place from x, at v0 px a second toward it (the pace the finger left it with); and
+   *  with it the next kind's board, where that stood beside it: then the board is the open bag's again. */
+  function settle(x, v0 = 0) {
+    const p = pair, width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
+    if (sliding) { const s = sliding; sliding = null; s.cancel(); }
+    if (p && pair === p && width && !noMotion()) {
+      let run = null;
+      run = glide([{ node: p.ghost, from: x, to: 0 }, { node: board, from: x + p.dir * width, to: p.dir * width }], { v0, done: () => { if (pair === p) unpair(); if (run && sliding === run) sliding = null; } });
+      sliding = run.running() ? run : null;
+      return;
+    }
+    if (pair) unpair();
+    if (noMotion()) { putAt(board, 0, 0); return; }
+    let run = null;
+    run = glide([{ node: board, from: x, to: 0 }], { v0, done: () => { if (run && sliding === run) sliding = null; } });
+    sliding = run.running() ? run : null;
+  }
+  /** A board that a finger had goes back to its place: the finger is gone, or is one of two now. */
+  const dropDrag = (v0 = 0) => { const x = dragX; dragOn = false; dragX = 0; if (x || pair) settle(x, v0); };
   dlg.addEventListener('touchstart', (ev) => {
     if (ev.touches && ev.touches.length === 1) {
       touchX0 = ev.touches[0].clientX;
@@ -1042,42 +1225,42 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       touchT0 = clock();
       touchIn = ev.target instanceof Element && !!ev.target.closest('.famous-sheet');
       hasTouch0 = true;
+      touchPts = [{ x: touchX0, t: stamp(ev) }];
     } else {
       hasTouch0 = false;
+      dropDrag();
     }
   }, { passive: true });
   // (a finger that sweeps across an open bag goes to the next kind, or the one before: his note of Sun 6 Dec 2026,
   //  06:56, "The swipe should work on iPad". A sweep: at least SWIPE.far px across, less than SWIPE.slope of that up
-  //  or down, within SWIPE.ms. Past 8 px the touch's moves are held from the page, so no click follows it)
+  //  or down, within SWIPE.ms. Past 8 px the touch's moves are held from the page, so no click follows it.
+  //  A finger that lets go while it comes back, faster than GLIDE.turn, is not going on: the board goes back with it)
   dlg.addEventListener('touchend', (ev) => {
     const was = hasTouch0;
     hasTouch0 = false;
-    if (!was || !touchIn || !at || !ev.changedTouches || ev.changedTouches.length !== 1 || (ev.touches && ev.touches.length)) return;
+    if (!was || !touchIn || !at || !ev.changedTouches || ev.changedTouches.length !== 1 || (ev.touches && ev.touches.length)) { if (!(ev.touches && ev.touches.length)) dropDrag(); return; }
     const dx = ev.changedTouches[0].clientX - touchX0, dy = ev.changedTouches[0].clientY - touchY0;
     const swept = !(Math.abs(dx) < SWIPE.far || Math.abs(dy) > SWIPE.slope * Math.abs(dx) || clock() - touchT0 > SWIPE.ms);
     const held = dragX, dir = dx < 0 ? 1 : -1, width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
+    const vx = slidePace(touchPts, stamp(ev)) * 1000, on = -dir * vx;         // (px a second: to the right, and toward the next kind)
     dragOn = false; dragX = 0;
     // (a board that followed the finger goes on from where it stands, or back to its place)
-    if ((swept || (held && slideGoes(held, width, false))) && step(dir, null, held)) return;
-    if (held) settle(held);
+    if (on > -GLIDE.turn && (swept || (held && slideGoes(held, width, false))) && step(dir, null, held, Math.max(0, on))) return;
+    if (held || pair) settle(held, held > 0 ? -vx : vx);
   }, { passive: true });
-  dlg.addEventListener('touchcancel', () => { hasTouch0 = false; if (dragX) settle(dragX); dragOn = false; dragX = 0; }, { passive: true });
+  dlg.addEventListener('touchcancel', () => { hasTouch0 = false; dropDrag(); }, { passive: true });
   // (under a finger that goes across an open bag its board goes along: all the way where there is a kind that way,
-  //  a part of it where there is none. It is a sweep once it has gone 8 px and more across than down)
-  let dragOn = false;
-  /** The board goes back to its place from x. */
-  function settle(x) {
-    endSlide();
-    if (noMotion()) { putAt(board, 0, 0); return; }
-    const run = runSlide({ width: Math.abs(x), ms: 160, place: (p) => putAt(board, x * (1 - p), 0), done: () => { putAt(board, 0, 0); if (sliding === run) sliding = null; } });
-    sliding = run.running() ? run : null;
-  }
+  //  with that kind's board beside it (pairUp); a part of the way, alone, where there is none. It is a sweep once it
+  //  has gone 8 px and more across than down)
   dlg.addEventListener('touchmove', (ev) => {
     if (!hasTouch0 || !touchIn || !at || !ev.touches || ev.touches.length !== 1 || (pull && pull.state().pulling)) return;
     const dx = ev.touches[0].clientX - touchX0, dy = ev.touches[0].clientY - touchY0;
+    touchPts.push({ x: ev.touches[0].clientX, t: stamp(ev) }); if (touchPts.length > 24) touchPts.shift();
     if (!dragOn) { if (Math.abs(dx) < 8 || Math.abs(dy) > SWIPE.slope * Math.abs(dx)) return; dragOn = true; endSlide(); }
-    dragX = slideFollow(dx, !!beside(dx < 0 ? 1 : -1));
-    putAt(board, dragX, 0);
+    const dir = dx < 0 ? 1 : -1, c = beside(dir), width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
+    dragX = slideFollow(dx, !!c);
+    if (c && width && pairUp(dir, c)) { putAt(pair.ghost, dragX, 0); putAt(board, dragX + dir * width, 0); }
+    else { if (pair) unpair(); putAt(board, dragX, 0); }
   }, { passive: true });
   // (a finger that pulls the sheet down takes it along; let go far enough down, or with a flick, an open bag goes
   //  up to the kinds, and the kinds' sheet goes away: his note of Sun 6 Dec 2026, 15:59, "swipe down to go up the
@@ -1094,7 +1277,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     still: calm,
     el: () => (at ? board : sheetEl),
     begin: () => { if (at) endSlide(); },
-    hand: (dy) => { if (!at) return false; back(dy); return true; },
+    hand: (dy, el, v) => { if (!at) return false; back(dy, (v || 0) * 1000); return true; },
     go: () => { if (at) back(); else close(); },
   }) : null;
   const holdWheel = (ev) => {
@@ -1102,6 +1285,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!inBody || els.body.scrollHeight <= els.body.clientHeight + 1) ev.preventDefault();
   };
   const holdTouch = (ev) => {
+    // (a board that goes across under a finger has the finger to itself: nothing scrolls meanwhile)
+    if (dragOn) { if (ev.cancelable) ev.preventDefault(); return; }
     if (hasTouch0 && ev.touches && ev.touches.length === 1) {
       const dx = ev.touches[0].clientX - touchX0;
       const dy = ev.touches[0].clientY - touchY0;
@@ -1177,6 +1362,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
 
   return {
     open: show, close, back, go, relay, step: (dir) => step(dir < 0 ? -1 : 1),
+    /** For the checks: the blur of a glide at one strength (true), at all of them (false), or as the browser is found to redraw it (null). */
+    thrift: (v = null) => { thriftSet = v === null ? null : !!v; },
     warmStep,
     warm: () => {
       while (!warmStep()) {}
@@ -1193,7 +1380,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     state: () => ({
       open, level: at ? 1 : 0, cat: at, pull: pull ? pull.state() : null,
       before: beside(-1) ? beside(-1).id : null, after: beside(1) ? beside(1).id : null, from: board.dataset.from || '',
-      slide: { on: !!sliding, n: slideN, up: upN, drag: dragX, ghosts: els.body && els.body.querySelectorAll ? els.body.querySelectorAll('.famous-ghost').length : 0 },
+      slide: { on: !!sliding, n: slideN, up: upN, drag: dragX, beside: pair ? pair.cat.id : null, v: glideV, ms: glideMs, thrift: thrifty(), dear, warm: !!at && warmFor === at, ghosts: els.body && els.body.querySelectorAll ? els.body.querySelectorAll('.famous-ghost').length : 0 },
       cols: laid ? laid.cols : 0,
       key: laid && laid.level === 1 ? laid.key : 0,
       fits: laid && laid.level === 1 ? laid.fits : true,

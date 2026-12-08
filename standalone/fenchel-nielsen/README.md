@@ -12277,8 +12277,115 @@ The whole suite, on the mini: `node --test`, 1114 of 1114; `tools/check.mjs`, 19
 **Not tried:** a finger in hand; an iPad or Safari, where the slider is the system's own and may take its press
 otherwise; a screen reader.
 
+**Live,** as commit `84051f3d` (Tue 8 Dec 2026, pushed at 01:12): GitHub Pages served it byte for byte at 01:14, and the Spacesheep copy the same. Against the Pages address its section passed, 15 of 15, and the section of the touch screen on its side 19 of 19 (each with the lines that no error was logged).
+
+## The catalog's boards glide (Tue 8 Dec 2026)
+
+His note of Mon 7 Dec 2026, 22:16, spoken with the page open:
+
+> If I'm in the catalog card view and I swipe left and right, uh, the cards are a little bit jerky. It should be
+> made more smooth, maybe with motion blur
+
+(The boards are the catalog's open bags: a sweep goes from one kind to the next. The blur of their speed was
+there since his note of Sun 6 Dec, 16:19, "with proper motion blur": so they were jerky with it.)
+
+**What it was** (the build of `84051f3d`, in the mini's Chrome on a screen as wide as an iPad's, and in Safari's
+engine, WebKit 26.5, on the M5).
+
+- *As a finger let go, the two boards stood.* The next kind's board was laid only then, and a copy made of the one
+  that leaves: two frames at one place in Chrome.
+- *Then they set off at the push's top speed,* whatever the finger's pace had been. The push ran along a curve
+  that begins at its fastest: after a finger that had gone 20 px a move the steps were 10.2, 68.3, 75.7, 65.4,
+  69.1 px a frame.
+- *The page moved the boards itself,* a step in each frame of its own thread, read off a clock inside the frame,
+  and redrew the blur in every frame. The blur is a filter over the whole board, and Safari's engine redraws it
+  without the graphics card: a push there had 12 or 13 frames in its 320 ms, and 19 with the blur left out.
+
+**What is built** (`src/slide.js`, the glide; `src/famous.js`).
+
+- *One spring.* The two boards go to their places as a spring does that is damped just enough not to swing. What
+  is left of the way, $s$ seconds in, is
+
+  $$\rho(s) = \bigl(1 + (\omega - \nu)\,s\bigr)\,e^{-\omega s},\qquad \omega = 28\ \text{a second},$$
+
+  where $\nu$ is the pace the boards begin with, in ways a second: none under a key or an arrow, and the finger's
+  own under a finger. So a key's push eases out of rest and into its place, with one fastest moment 36 ms in: on a
+  board 700 px wide its steps are 56, 112, 118, 104, 84, 65, 48, 35, 25, 17, 12, 8 px a frame, and so on down. A
+  hundredth of the way is left after 240 ms, and the push is over (half a pixel left) after 350 ms.
+- *The browser plays it.* The page hands the browser the spring's places, 8.33 ms apart, as one animation on each
+  board (the Web Animations call, straight lines between the places), and the browser moves the boards at the
+  screen's own rate. Measured: with the page's thread held busy for 300 ms from the push's second frame on,
+  Chrome drew 15 frames inside the hold, the boards further on their way in each; and in a video of Safari's
+  engine the boards went on to their places during the hold. So what the page does meanwhile (the Jets
+  under the sheet, the blur's redraw) no longer costs the push a frame.
+- *Under a finger the next kind stands beside the board from the first move.* The board goes along under the
+  finger in a frame of its own (its own keys, no copy of them), and the board proper is laid with the next kind's
+  trays a board's width on, as a push has the two. Fingers that let go have nothing to wait for. Which kind is
+  open, the head's hue and its arrows stay as they are until the finger lets go. A finger that goes back past
+  where it began gets the kind before, on the other side.
+- *Let go, the two go on at the finger's pace,* by the spring that begins at it, a frame on in the very frame the
+  finger lets go in: no frame shows them standing. Measured in the mini's Chrome after a finger at 421 px a
+  second: 47.7, 87.1, 90.8, 79.5, 63.6, 49 px a frame. A finger that lay still for 80 ms before it let go has no
+  pace: the two go on from rest, or back.
+- *Let go short of the way, the two go back together,* by the same spring, and the board is the open kind's
+  again: its own keys on it, scrolled as it was, the keyboard where it was.
+- *A finger that comes back as it lets go sends the board back* (faster than 300 px a second), even past a third
+  of the way and within a sweep's time. Until now a sweep was told by how far and how long alone, and such a
+  finger went on to the next kind.
+- *The pull down* (his note of 14:29 that day) hands its pace over too: the push up to the kinds begins at it.
+- *The blur* is redrawn at three strengths (a spread of 2.5, 5 and 10 px; none under 20 px a frame), five times
+  in a key's push where it was redrawn in every frame, and comes on a frame after a finger's push has begun.
+  Where a browser is seen to take longer than 25 ms over a frame in which the blur was redrawn, it is put on once
+  in a push from then on, at one strength, and taken off once. Safari's engine is so: with five redraws the
+  frames of its page's thread at a push's start were 24 to 71 ms long; with one, a single frame of 44 to 69 ms is
+  left there and the rest are on time. (That thread no longer moves the boards. It still redraws the blur.)
+- The kinds beside an open bag have their trays made while the hand rests (a quarter of a second after a board
+  lands), so the first move of a finger, and a key, find the next board made.
+
+**Choices of mine he has not judged.**
+
+- *The spring's stiffness.* A key's push takes about 350 ms where it took 300, with most of the way behind it by
+  240 ms. After a finger the boards speed up from the finger's pace to the spring's (in about two frames) before
+  they slow: a softer spring would speed up less and take longer.
+- *A finger that comes back sends the board back,* from 300 px a second.
+- *The blur at three strengths,* and at one in a browser that is slow at it. Isotropic blur, which browsers draw
+  cheaply, was looked at and left: it reads as out of focus, not as speed.
+- *No press reaches the board under a finger,* and the head changes only as the finger lets go.
+- A sweep is still told as it was (56 px across within 700 ms), also where the finger rested before it let go.
+
+**Not built.** The page's own slide (the head's arrows, the picture going out and the next coming in) is as it
+was: the page moves it, with the blur redrawn in each frame over the picture. Under a pull down the kinds are
+not shown above the board until the finger lets go. A finger that comes down during a push still ends that push
+at once: a moving board cannot be caught.
+
+### Checks
+
+`test/slide.test.js`: 12 tests more (the spring from rest and from a pace, its plan, the blur's strengths, the
+one strength, a finger's pace, the glide's numbers). `test/sheet-pull.test.js`: two more (the pace a pull hands
+over). Wrong versions of the two modules: 31, each refused by its tests.
+
+`tools/check.mjs`: a new section of 20 checks, on a screen as wide as an iPad's and on a phone. A key's push
+stands in every frame where the spring has it at the animation's own time (to a pixel); the animation is the
+browser's, linear between its places; the blur's strengths and redraws; the one strength; a finger's flick goes
+on at its pace, a frame on as it lets go, and the blur comes on the frame after; the neighbours' trays are made
+ahead; a held frame makes the browser slow at the blur; a real finger (the browser's own touches) has the next
+kind beside its board, its own key still on the page, and comes back whole, also from a scrolled board; and
+fingers made in the page, whose pace is known, let go from rest, in a sweep, coming back, past where they began,
+taken away by the system, pulling down, and where less motion is asked for. The two older sections of the
+catalog's push ask what they asked in the new arrangement (the board under the finger is the frame's; the push's
+own animation is not a pop). Wrong versions of the page: 23 (20 of the catalog's script, three of the glide's module), each run on the mini against the section it belongs to; all 23 are refused.
+
+The whole suite, on the mini: `node --test`, 1128 of 1128; `tools/check.mjs`, 1993 of 1998, and 16 more that the mini did not judge (the checks of frame timing: its frame clock runs late). The five that failed fail on main without this change: the sparks' shapes and their strength, the half-plane's lead after a zoom, `oo∗∗`'s blurred frame on the iPad's screen, and the specks through a zoom (since main's `c51121a3`).
+
+**Not tried:** a finger in hand; Safari on an iPad or a phone in hand (what its compositor shows cannot be read
+from the page: measured are the frames of the page's thread and a video at 25 frames a second, in WebKit 26.5 on
+the M5); a 120 Hz screen (his word of 3 Dec); Firefox.
+
 ## Choices of mine he has not judged
 
+- The catalog's boards glide (Tue 8 Dec 2026): the spring's stiffness (a key's push takes 350 ms where it took
+  300); a finger that comes back as it lets go sends the board back; the blur at three strengths, and at one where
+  a browser is slow at it; no press reaches the board under a finger. The list is in that section.
 - The Viscosity line by itself (Tue 8 Dec 2026): it stays alone after the finger lifts; the control stays in the
   list of prints. The list is in that section.
 - The half-plane is not zoomed out (Mon 7 Dec 2026): no zoom out at all, rather than a pinch out that slides the

@@ -90,3 +90,98 @@ export function runSlide({ width, place, done = () => {}, still = false, ms = SL
   id = raf(tick);
   return { cancel() { if (on) { caf(id); end(); } }, running: () => on };
 }
+
+// The glide. His note of Mon 7 Dec 2026, 22:16, with the catalog open: "If I'm in the catalog card view and I swipe
+// left and right, the cards are a little bit jerky. It should be made more smooth, maybe with motion blur." What was
+// measured that night is in the README ("The catalog's boards glide"): the push above (runSlide) stood still for two
+// frames as the finger let go and then began at its top speed, whatever speed the finger had; its steps were uneven,
+// read off a clock inside the frame; and in Safari's engine the blur, redrawn at every frame, cost every other frame.
+//
+// So the catalog's boards go another way. What is left of the way falls as a spring's does that is damped just
+// enough not to swing (glideLeft): it begins at the pace the finger had, or from rest under a key, and slows to its
+// place. The browser plays it (famous.js hands these places over as keyframes, a hundred and twenty to the second),
+// so it keeps its pace where the page is busy, at the screen's own rate. And the blur is redrawn at a few strengths
+// (glideBlur), a handful of times in a push; where a browser is seen to take a frame and more to redraw it (Safari's
+// engine redraws it without the graphics card: 30 to 50 ms a time on a fast Mac), at one strength, put on once and
+// taken off once (glideThrift).
+export const GLIDE = Object.freeze({
+  omega: 28,          // a second: how stiff the spring is. From rest, a hundredth of the way is left after 240 ms
+  eps: 0.5,           // px: so near its place the glide is over
+  grid: 1000 / 120,   // ms between the places handed to the browser
+  most: 700,          // ms: no glide is longer
+  fast: 8000,         // px a second: no finger is taken to be faster
+  lead: 1000 / 60,    // ms: a glide that goes on from a finger begins a frame in, so no frame shows it standing
+  span: 100,          // ms: a finger's pace is read over its last moves, so long
+  rest: 80,           // ms: a finger that lay still so long before it let go has no pace
+  turn: 300,          // px a second: a finger that lets go while it comes back faster than this is not going on
+  dear: 25,           // ms: a frame in which the blur was redrawn and that took longer than this is a frame lost to it
+  steps: Object.freeze([2.5, 5, 10]),   // px: the strengths the blur is drawn at (a Gaussian's sigma); none under 20 px a frame
+});
+
+// (the pace a glide begins with, in ways a second: it may begin going away from its end, no faster than the spring
+//  is stiff; and where it begins faster toward its end than the spring would take it, the spring is as stiff as that)
+const glideNu = (nu, P) => Math.max(-P.omega, nu);
+/**
+ * What is left of the way, t ms into a glide: 1 at first, 0 at the end. nu: the pace it begins with, in ways a
+ * second, toward its end. A spring damped just enough: (1 + (w - nu) s) e^(-w s), s in seconds.
+ */
+export function glideLeft(t, nu = 0, P = GLIDE) {
+  const s = Math.max(0, t) / 1000, n = glideNu(nu, P), w = Math.max(P.omega, n);
+  return (1 + (w - n) * s) * Math.exp(-w * s);
+}
+/** How fast it goes t ms into the glide, in ways a second, toward its end. */
+export function glidePace(t, nu = 0, P = GLIDE) {
+  const s = Math.max(0, t) / 1000, n = glideNu(nu, P), w = Math.max(P.omega, n);
+  return (n + w * (w - n) * s) * Math.exp(-w * s);
+}
+/**
+ * A glide over `dist` px that begins at v0 px a second toward its end (negative: away from it): how long it takes,
+ * and what is left of the way at every P.grid ms of it, from 1 to 0. { ms, nu, left }.
+ */
+export function glidePlan(dist, v0 = 0, P = GLIDE) {
+  const D = Math.abs(dist);
+  if (!(D > 0)) return { ms: 0, nu: 0, left: [0] };
+  const nu = glideNu(Math.min(P.fast, v0) / D, P), left = [1];
+  for (let k = 1; k * P.grid < P.most; k++) {
+    const r = glideLeft(k * P.grid, nu, P);
+    if (r * D < P.eps) break;                                                // (what is left is never under nothing: the spring does not swing)
+    left.push(r);
+  }
+  left.push(0);
+  return { ms: (left.length - 1) * P.grid, nu, left };
+}
+/** The strength the blur is drawn at for a blur of `sigma` px: the nearest of P.steps by ratio, or none. */
+export function glideBlur(sigma, P = GLIDE) {
+  let out = 0, below = P.steps[0] / 2;
+  for (const s of P.steps) { if (sigma < Math.sqrt(below * s)) break; out = s; below = s; }
+  return out;
+}
+/** The strongest blur a glide asks for on its way (plan: glidePlan's, over `dist` px), as one of P.steps or none. */
+export function glideTop(plan, dist, P = GLIDE, S = SLIDE) {
+  let top = 0;
+  for (let i = 0; i < plan.left.length; i++) top = Math.max(top, glideBlur(slideBlur((Math.abs(glidePace(i * P.grid, plan.nu, P)) * Math.abs(dist)) / 60, S), P));
+  return top;
+}
+/**
+ * Where a redraw of the blur costs a frame, the blur is drawn at one strength in a glide: the step under the
+ * strongest it asks for (`top`), on while the glide asks for that much and off otherwise. So it is redrawn once to
+ * come on, while the board is fast, and once to go off, which costs nothing. `want`: what the glide asks for now.
+ */
+export function glideThrift(want, top, P = GLIDE) {
+  const one = top > 0 ? Math.max(P.steps[0], top / 2) : 0;
+  return one > 0 && want >= one ? one : 0;
+}
+/**
+ * A finger's pace across as it lets go, px a millisecond, from its last points [{ x, t }, ...]: over the last
+ * P.span ms of them, and over the last step alone where that took longer. None where the finger lay still for
+ * P.rest ms before it let go (`now`: when it did).
+ */
+export function slidePace(points, now = null, P = GLIDE) {
+  if (!points || points.length < 2) return 0;
+  const last = points[points.length - 1];
+  if (now !== null && now - last.t > P.rest) return 0;
+  let first = points[points.length - 2];
+  for (let i = points.length - 3; i >= 0; i--) { if (last.t - points[i].t > P.span) break; first = points[i]; }
+  const dt = last.t - first.t;
+  return dt > 0 ? (last.x - first.x) / dt : 0;
+}

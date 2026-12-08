@@ -5122,6 +5122,8 @@ registerApi({
     where: () => famous.where(),
     go: (c, s) => famous.go(c, s),
     state: () => famous.state(),
+    /** For the checks: the blur of a glide at one strength (true), at all of them (false), or as the browser is found to redraw it (null). */
+    thrift: (v = null) => famous.thrift(v),
     tree: () => {
       const t = famous.tree();
       return {

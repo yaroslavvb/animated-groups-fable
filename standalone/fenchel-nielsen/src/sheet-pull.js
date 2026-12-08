@@ -56,11 +56,13 @@ export function pullEnd(s, p, state, height, v = 0, P = PULL) {
 
 /**
  * The finger's pace downward, px a millisecond, from its last points [{ y, t }, ...]: over the last 100 ms of them,
- * and over the last step alone where that took longer (a browser that is busy hands over few points).
+ * and over the last step alone where that took longer (a browser that is busy hands over few points). With `now`
+ * (when the finger let go): none where the finger lay still for `rest` ms before that.
  */
-export function pullPace(points, span = 100) {
+export function pullPace(points, span = 100, now = null, rest = 80) {
   if (!points || points.length < 2) return 0;
   const last = points[points.length - 1];
+  if (now !== null && now - last.t > rest) return 0;
   let first = points[points.length - 2];
   for (let i = points.length - 3; i >= 0; i--) { if (last.t - points[i].t > span) break; first = points[i]; }
   const dt = last.t - first.t;
@@ -76,8 +78,9 @@ export function pullPace(points, span = 100) {
  *           things on it);  still(): less motion is asked for (the sheet goes at once);
  *           el(): what this pull moves, asked as the finger comes down: the sheet, unless the page names a thing on
  *           it;  begin(): a pull has begun;
- *           hand(dy, el): the finger has let go far enough. Where the page answers true it has taken the thing from
- *           where it stands, dy px down, and plays the rest itself: no way out is played here, and go() is not called;
+ *           hand(dy, el, v): the finger has let go far enough. Where the page answers true it has taken the thing
+ *           from where it stands, dy px down, and plays the rest itself: no way out is played here, and go() is not
+ *           called. v: the finger's pace down as it let go, px a millisecond (none where it lay still first);
  *           clock(): milliseconds
  * Returns { state(), cancel() }.
  */
@@ -122,7 +125,7 @@ export function attachPull(dlg, sheet, opts = {}) {
     if (what === 'go') {
       gone++;
       // (the page takes the thing from where it stands, and plays the rest)
-      if (hand(dy, el)) { handed++; el.style.transition = ''; rest(); return; }
+      if (hand(dy, el, Math.max(0, pullPace(pts, 100, p.t)))) { handed++; el.style.transition = ''; rest(); return; }
       const done = () => { busy = 0; put(0, ''); rest(); go(); };
       if (still()) { done(); return; }
       put(h + 24, 'cubic-bezier(0.4, 0, 1, 1)');

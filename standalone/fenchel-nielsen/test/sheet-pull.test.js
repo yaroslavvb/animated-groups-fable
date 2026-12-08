@@ -176,3 +176,30 @@ test('less motion asked for: the thing is still handed over, and where the page 
   assert.equal(went, 1, 'at once: no way out to wait for');
   assert.equal(b.sheet.style.transform, '');
 });
+
+// His note of Mon 7 Dec 2026, 22:16 ("the cards are a little bit jerky"): the page takes the board on from the pace
+// the finger had, so the pull hands that over too.
+test('with the time the finger let go, a finger that lay still before that has no pace', () => {
+  const pts = [{ y: 0, t: 0 }, { y: 60, t: 40 }, { y: 120, t: 80 }];
+  assert.equal(pullPace(pts, 100, 90), 1.5);
+  assert.equal(pullPace(pts, 100, 160), 1.5);
+  assert.equal(pullPace(pts, 100, 161), 0);
+  assert.equal(pullPace(pts, 100, 161, 200), 1.5, 'the rest is its own number');
+  assert.equal(pullPace(pts), 1.5, 'and without that time the pace is as it was');
+});
+
+test('the page is handed the finger\'s pace down as it let go: of a finger that went on to the last, its pace; of one that lay still first, none', async () => {
+  const board = thing(300), seen = [];
+  const r = rig({ el: () => board, hand: (dy, el, v) => { seen.push([dy, v]); return true; } });
+  // (down 200 px in ten steps 60 ms apart, and let go 20 ms after the last: 20 px in 60 ms)
+  r.tick(1000); r.fire('touchstart', 200, 300);
+  for (let k = 1; k <= 10; k++) { r.tick(60); r.fire('touchmove', 200, 300 + 20 * k); }
+  r.tick(20); r.fire('touchend', 200, 500);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0][0], 190);
+  assert.ok(Math.abs(seen[0][1] - 20 / 60) < 1e-9, `${seen[0][1]} px a ms`);
+  // (the same, let go 400 ms after the last move)
+  r.tick(500); r.drag(200);
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[1], [190, 0]);
+});

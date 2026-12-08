@@ -3727,3 +3727,30 @@ high.
 
 → **His to judge:** the line stays alone after the finger lifts (another print right after is two taps on the
 key); the control stays in the list of prints, not on the page.
+
+## Mon 7 Dec 2026, 22:16, his note with the page open: the catalog's cards are jerky under a swipe
+
+(Session `cca6d512`, on the Intel. A spoken note. README, "The catalog's boards glide".)
+
+> If I'm in the catalog card view and I swipe left and right, uh, the cards are a little bit jerky. It should be
+> made more smooth, maybe with motion blur
+
+→ **Measured first** (the build of `84051f3d`): as a finger let go the two boards stood for two frames, then set
+off at the push's top speed whatever the finger's pace (10.2, 68.3, 75.7 px a frame after a finger at 20); the
+page moved them itself and redrew the blur in every frame, which in Safari's engine cost a third of the frames
+(12 or 13 in 320 ms, 19 without the blur).
+
+→ **Built** (Tue 8 Dec 2026, night). The two boards go by one spring, which begins at the finger's pace, and the
+browser plays it at the screen's own rate, whatever the page does meanwhile. Under a finger the next kind's board
+stands beside the board from the first move, so nothing waits as the finger lets go; let go short of the way the
+two go back together. The blur is redrawn at three strengths, five times in a push (once where a browser is slow
+at it), not in every frame. The pull down hands its pace over too.
+
+→ **His to judge:** the spring's stiffness (a key's push takes 350 ms where it took 300); a finger that comes
+back as it lets go, faster than 300 px a second, sends the board back even after a sweep; the blur at three
+strengths; no press reaches the board under a finger.
+
+→ **Not built:** the page's own slide (the head's arrows) is as it was; the kinds are not shown above a board
+that is pulled down; a moving board cannot be caught.
+
+→ **Not tried:** a finger in hand; Safari on an iPad in hand.
