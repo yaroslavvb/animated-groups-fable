@@ -5,6 +5,8 @@ import {
   CHART_NAMES,
   ZOOM_MIN,
   ZOOM_MAX,
+  UHP_ZOOM_MIN,
+  chartZoomMin,
   clampZoom,
   chartOf,
   uhpTranslate,
@@ -347,5 +349,62 @@ test('clampZoom, chartGeom, viewRadius, projectInto/unproject round-trip and UHP
         assert.ok(err < 1e-10, `${chart} z=${z} round-trip err=${err}`);
       }
     }
+  }
+});
+
+test('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, so its rim never stands above the foot of the picture ("the bottom one third of the visualization window is just black")', () => {
+  // the least zoom of each chart: the two discs go out to the least there is, the half-plane not at all
+  assert.equal(UHP_ZOOM_MIN, 1);
+  assert.equal(chartZoomMin('uhp'), 1);
+  assert.equal(chartZoomMin(1), 1);
+  assert.equal(chartZoomMin('disc'), ZOOM_MIN);
+  assert.equal(chartZoomMin('klein'), ZOOM_MIN);
+  assert.equal(chartZoomMin(0), ZOOM_MIN);
+  assert.equal(chartZoomMin(2), ZOOM_MIN);
+  assert.equal(chartZoomMin(undefined), ZOOM_MIN);
+  for (const chart of CHARTS) assert.ok(chartZoomMin(chart) >= ZOOM_MIN && chartZoomMin(chart) <= 1, chart);
+
+  // on every shape of picture: from its least zoom on, the half-plane's rim stands at the foot of the picture or
+  // under it, and the foot is the strip the rim's line stands in (10 to 14 px)
+  const shapes = [[798, 752], [1728, 929], [1000, 800], [600, 600], [390, 520], [390, 844], [1194, 834], [320, 200]];
+  for (const [W, H] of shapes) {
+    for (const z of [chartZoomMin('uhp'), 1.0001, 1.5, 2, 8, 32]) {
+      const G = chartGeom('uhp', W, H, 0.3, z);
+      assert.ok(G.y0 >= G.y0Base - 1e-9, `${W} by ${H} at ${z}: the rim at ${G.y0}, the foot at ${G.y0Base}`);
+      assert.ok(H - G.y0Base >= 10 && H - G.y0Base <= 14, `${W} by ${H}: the strip is ${H - G.y0Base} px`);
+    }
+    // at the least zoom the rim is at the foot exactly
+    const G1 = chartGeom('uhp', W, H, 0.3, chartZoomMin('uhp'));
+    assert.equal(G1.y0, G1.y0Base);
+    // what he saw: the rim stood where the place one unit above it was held (cyUhp + S), which at the least zoom
+    // there was (0.35) left a good part of the picture under the rim, where the plane has nothing
+    const rose = (z) => G1.y0Base - G1.SBase + G1.SBase * z;
+    assert.ok((H - rose(ZOOM_MIN)) / H > 0.12, `${W} by ${H}: ${(H - rose(ZOOM_MIN)) / H} of the picture under the rim at ${ZOOM_MIN}`);
+    // the chart keeps the rim at the foot for a zoom under 1 (the other session's c51121a3). Then the place under a
+    // pointer cannot be held: the move that holds it undoes the zoom, and the picture is the one it was. So a zoom
+    // under 1 is none, which is why the page's least zoom for this chart is 1.
+    for (const [z1, z2] of [[1, 0.7], [0.7, 0.35], [0.35, 0.9], [0.5, 1]]) {
+      const Ga = chartGeom('uhp', W, H, 0.3, z1), Gb = chartGeom('uhp', W, H, 0.3, z2);
+      assert.equal(Ga.y0, Ga.y0Base); assert.equal(Gb.y0, Gb.y0Base);
+      for (const [x, y] of [[0.5 * W + 0.2 * W, 0.4 * H], [0.2 * W, 0.7 * H], [0.5 * W, 0.2 * H]]) {
+        const before = [(x - Ga.cx) / Ga.S, (Ga.y0 - y) / Ga.S], after = [(x - Gb.cx) / Gb.S, (Gb.y0 - y) / Gb.S];
+        const hold = uhpBorelMotion(0.3, before, after);
+        assert.ok(hold && Math.abs(hold.beta) < 1e-9 && Math.abs(Math.exp(hold.logLam) - z1 / z2) < 1e-9, `${z1} to ${z2}: the hold is the zoom undone`);
+        for (const X of [ORIGIN, fromDisc(0.2, -0.15), fromDisc(-0.35, 0.25), fromDisc(0.1, 0.42)]) {
+          const a = [0, 0, 0], b = [0, 0, 0];
+          projectInto(Ga, X, a); projectInto(Gb, apply(hold.S, X), b);
+          assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6 * Math.max(W, H), `${W} by ${H}, ${z1} to ${z2}: a point of the pattern moved ${Math.hypot(a[0] - b[0], a[1] - b[1])} px`);
+        }
+      }
+    }
+  }
+  // his picture that evening (798 by 752 px): the rim stood at 558, and 26 in a hundred of the picture under it
+  { const G = chartGeom('uhp', 798, 752, 0, 1), y0 = G.y0Base - G.SBase + 0.35 * G.SBase;
+    assert.ok(Math.abs(y0 - 557.7) < 0.1, String(y0));
+    assert.ok(Math.abs((752 - y0) / 752 - 0.258) < 0.002, String((752 - y0) / 752)); }
+  // the discs at their least zoom are whole in the picture (that is what zooming a disc out is for)
+  for (const chart of ['disc', 'klein']) {
+    const G = chartGeom(chart, 798, 752, 0, chartZoomMin(chart));
+    assert.ok(G.Rpx < 0.5 * Math.min(798, 752) && Math.abs(G.Rpx - ZOOM_MIN * G.RpxBase) < 1e-9, chart);
   }
 });

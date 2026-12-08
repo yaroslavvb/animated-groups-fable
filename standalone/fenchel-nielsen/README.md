@@ -9465,7 +9465,8 @@ pool twice as wide would be half as sharp. I left the pool as it is.
   further past.
 - **No spring back.** "Tied to stay in the center" could also mean that the picture goes back to the middle when
   it is let go. It stays where it is left, and Centre brings it back.
-- **The least zoom**, 0.5. Every other surface goes to 0.35.
+- **The least zoom**, 0.5. Every other surface goes to 0.35. (Since his note of Mon 7 Dec 2026, 21:48, the
+  half-plane is not zoomed out at all: "The half-plane is not zoomed out".)
 - **The pool's end in sight**, as above.
 
 ### Not tried
@@ -12143,8 +12144,77 @@ The whole suite, on the mini, on top of main `4438c9d9`: `node --test`, 1102 of 
 
 **Not tried:** in hand, on his screen, an iPad or a phone.
 
+**Live,** as commit `30373904` (Mon 7 Dec 2026, pushed at 23:39): GitHub Pages served it byte for byte at 23:41, and the Spacesheep copy the same. Against the Pages address its two sections passed: the rosette's 12 of 12, the plain plane's 10 of 10 (each with the line that no error was logged).
+
+## The half-plane is not zoomed out (Mon 7 Dec 2026)
+
+His note of 21:48 that day, spoken with `23f` open in the half-plane:
+
+> There's something weird with navigation of two three F. [...] it's now scrolled off, so it's only showing the
+> second half of the screen. So the bottom, the bottom one third of the visualization window is just black, which
+> is weird.
+
+**What it was.** The picture was not scrolled off: it was zoomed out. The page's record of that minute has `23f`
+in the half-plane at zoom 0.35, the least there was. A zoom of the half-plane held the place one unit above the
+rim, where the disc's middle goes, so as the picture was zoomed out its rim rose from the foot of the picture; and
+under the rim there is nothing to draw, since the plane ends there. On his screen the picture is 798 by 752 px, and
+at 0.35 the rim stood 194 px above its foot: 26 in a hundred of the picture was the page's ground.
+
+**Two changes that night, by two sessions.** The other session's commit `c51121a3` (pushed at 00:02) keeps the
+rim at the foot of the picture for a zoom under 1 (`chartGeom` in `src/chart.js`), so the ground under the rim is
+gone. That left the zoom itself. With the rim kept, a zoom under 1 scales the picture about the middle of its
+foot, which is a motion of the plane ($z \mapsto az$); and the page then moves the pattern so that the place under
+the fingers stays where it was, which undoes it. Measured on that build, `23f` in the half-plane: at each of four
+notches of a pinch out nothing in the picture moved (0.00 px) while the zoom's number went from 1 to 0.35 and into
+the address; and at each of the first three notches of a pinch in nothing moved either, until the number was past 1.
+
+**What is built here.** The half-plane is not zoomed out. Its least zoom is 1, where the rim stands at the foot of
+the picture (`UHP_ZOOM_MIN` and `chartZoomMin` in `src/chart.js`; `patZoomMin` in `src/page.js`).
+
+- A pinch or a wheel out at zoom 1 does nothing: the picture, the zoom's number and the address stay. Zoomed in,
+  the picture comes back out as far as 1 and stops with the rim at the foot.
+- The half-plane taken from a disc that is zoomed out stands at zoom 1, and the zoom stays there for the view taken
+  after it: there is one zoom for the three views.
+- An address that asks for less opens at 1 (his of that evening, with `z=0.35`), and the page's address then
+  says no zoom.
+- The two discs go out to 0.35 as before, where the whole disc stands in the picture. Wallpapers, friezes, spheres
+  and rosettes are as they were.
+
+**Why there is no zoom out to have.** Zooming a disc out brings the whole of it into the picture. The half-plane
+has no whole to bring in: what a zoom out with the rim kept brings in from above and from the sides is what a drag
+down brings. And no place under the fingers can be held through it, as one is in every other zoom: the motions the
+half-plane's picture is moved by ($z \mapsto az + b$) hold a place only when they hold everything.
+
+**Choices of mine he has not judged.**
+
+- *No zoom out at all, rather than a pinch out that slides.* A pinch out could slide the picture down the upright
+  line under the fingers, which is the chart's own zoom and what Play does there. Not built: from such a picture a
+  pinch in would first slide what is under the fingers away from them, back up that line, before it could magnify.
+- *One zoom for the three views.* A disc at 0.35, through the half-plane and back, stands at 1.
+- *An address with a smaller zoom opens as the same address without one.*
+
+**Checks.** `test/chart.test.js`: one test more (the least zoom of each chart; on eight shapes of picture the rim
+at the foot or under it from the least zoom on; where the rim stood for him, 558 of 752; and that with the rim
+kept the move that holds a place undoes a zoom under 1, to a millionth of the picture), and 7 wrong versions of
+the rule, each refused. `tools/check.mjs`: a new section of 8 checks (his address on his screen, with the rows of
+the picture that have nothing drawn in them counted from its foot: 13 px, the strip the rim's line stands in; a
+pinch out at the least, and less asked of the page; in about a place off the middle and out again, back to the
+picture it was; from a disc at 0.35 to the half-plane and on to the other disc; Play going while the half-plane is
+taken; a wallpaper typed over it, which goes out as before, and a hyperbolic surface typed after; the Jets; a
+phone). The other session's check of Sat 5 Dec that the half-plane zoomed to 0.5 keeps its origin and is half as
+large (which its own change of that night no longer passes) now asks that 0.5 gives 1, the origin and the scale as
+they opened. Wrong versions of the page: 12 (11 against the new section, 1 against the older check of the zoom), each run on the mini; all 12 are refused.
+
+The whole suite, on the mini, on top of main `dba2e0a6`: `node --test`, 1114 of 1114; `tools/check.mjs`, 1955 of 1964, and 16 more that the mini did not judge (the checks of frame timing: its frame clock runs late). Of the nine that failed, seven fail on main without this change: the sparks' shapes and their strength, the half-plane's lead after a zoom, `oo∗∗`'s blurred frame on the iPad's screen, and three that came with main's `c51121a3` that night (the list of prints on a touch screen on its side, twice, where the list is taller by the Viscosity line; and the specks through a zoom, where the ink's grid no longer gets finer). The other two pass alone: the scissors' cuffs by degrees, and two fingers that lift on a page hard at work.
+
+**Not tried:** in hand; two fingers on a trackpad or on a screen (the checks pinch with the wheel and Ctrl held,
+which is what a trackpad's pinch sends).
+
 ## Choices of mine he has not judged
 
+- The half-plane is not zoomed out (Mon 7 Dec 2026): no zoom out at all, rather than a pinch out that slides the
+  picture down; one zoom for the three views; an address with a smaller zoom opens nearer than it was made. The
+  list is in that section.
 - A rosette with a point opens whole (Mon 7 Dec 2026): the measure is the fluid's square; one fit whatever the
   print, so its commas are smaller; an address kept with a zoom in it opens smaller than it did; the least zoom is
   still half size. The list is in that section.

@@ -26,7 +26,7 @@ import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { PATH } from './play-path.js';
 import { createPathPop } from './path-pop.js';
 import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
-import { CHARTS, CHART_NAMES, chartOf, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
+import { CHARTS, CHART_NAMES, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
 import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
 import { I3, apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
@@ -273,8 +273,11 @@ const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!mo
 /**
  * How far out a picture may be zoomed. A rosette's: to half size (euclidean.js, ROSETTE_ZOOM_MIN). Until his note of
  * Sun 6 Dec 2026, 12:46 ("still I can't zoom out"), not at all.
+ * A hyperbolic surface's: as its view goes (chart.js, chartZoomMin). The two discs go to the least there is; the upper
+ * half-plane is not zoomed out at all, so that its rim stays at the foot of the picture (his note of Mon 7 Dec 2026,
+ * 21:48: "the bottom one third of the visualization window is just black, which is weird").
  */
-const patZoomMin = () => (isRosette(m) ? Math.max(PAT_ZOOM_MIN, ROSETTE_ZOOM_MIN) : PAT_ZOOM_MIN);
+const patZoomMin = () => (isRosette(m) ? Math.max(PAT_ZOOM_MIN, ROSETTE_ZOOM_MIN) : m && m.kind === 'H' ? Math.max(PAT_ZOOM_MIN, chartZoomMin(chartKind)) : PAT_ZOOM_MIN);
 /**
  * A rosette kept by its point (euclidean.js, rosetteLocked: every rosette but the plain plane). His note of Sun 6 Dec
  * 2026, 16:00: "I still want to keep the center in the center. So navigation gestures should work, but, uh, still
@@ -888,6 +891,9 @@ function setChart(kind, quiet = false) {
     syncLockY();
   } else {
     chartKind = kind;
+    // (a zoom kept from a disc that the half-plane does not go out to is brought up to the half-plane's least: one
+    //  zoom for the three views, and it stays where the half-plane put it)
+    if (patZoom < patZoomMin()) { setZoom(patZoomMin(), true); fidelityLastZoom = patZoom; }
     uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
     disc.setChart(chartKind, uhpAngle);
   }

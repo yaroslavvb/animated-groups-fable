@@ -3683,3 +3683,28 @@ the plane it was.
 → **His to judge:** the measure (the fluid's square: the pool ends 0.96 of the way to the nearer side); one fit
 whatever the print (its commas are 0.62 as large); an address kept with a zoom in it opens smaller than it did; the
 least zoom is still half size.
+
+## Mon 7 Dec 2026, 21:48, his note with the page open: the bottom third of the half-plane is black
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree. README, "The half-plane is not zoomed
+out".)
+
+> There's something weird with navigation of two three F. [...] it's now scrolled off, so it's only showing the
+> second half of the screen. So the bottom, the bottom one third of the visualization window is just black, which
+> is weird.
+
+→ **Found.** Not scrolled off: zoomed out. The page's record has `23f` in the half-plane at zoom 0.35 at that
+minute. A zoom of the half-plane held the place one unit above its rim, so the rim had risen 194 px from the foot
+of his picture (752 px high), and under the rim the plane has nothing to draw.
+
+→ **The other session** (`c51121a3`, 00:02 that night) keeps the rim at the foot for a zoom under 1: no ground
+under the rim. With that alone a pinch out moved nothing in the picture while the zoom's number ran from 1 down to
+0.35 (measured: 0.00 px at each notch), and a pinch in had as far to run back before anything was seen.
+
+→ **Built here** (Mon 7 Dec 2026, night). The half-plane is not zoomed out: its least zoom is 1, with the rim at
+the foot of the picture. A pinch out there does nothing and changes no number; the half-plane taken from a disc
+that is zoomed out stands at 1; his address of that evening opens at 1. The two discs go out to 0.35 as before.
+
+→ **His to judge:** no zoom out at all (rather than a pinch out that slides the picture down its upright line, the
+chart's own zoom); one zoom for the three views (a disc at 0.35, through the half-plane and back, is at 1); an
+address with a smaller zoom opens as the same address without one.
