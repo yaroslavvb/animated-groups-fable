@@ -1302,9 +1302,12 @@ export function createEuclidDrawer() {
     if (!glDrewLines && !over) {
       const mInkE = o.mirrorInk || mirrorInk(dark, isFluid);
       const mW = isFluid ? 1.1 : 1.3;
-      const mirP = new Path2D(), crossP = new Path2D(), openP = new Path2D();
+      const mirP = new Path2D(), crossP = new Path2D();
       const selMirrors = [];
-      let hasMir = false, hasCr = false, hasOp = false;
+      let hasMir = false, hasCr = false;
+      // (an open edge of a frieze's band is no line of the group and is not drawn, on the ring no more than on the
+      //  strip: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator". Until then it was dashed.
+      //  The tint beyond the band, above, is what shows where the band ends.)
 
       if (chartId === 4) {
         // Log-polar: radial mirror lines passing through rosAt appear as vertical dashed lines at α + πk up to r = ROSETTE_VIEW
@@ -1342,9 +1345,6 @@ export function createEuclidDrawer() {
             const target = selK.has(l.c) ? new Path2D() : crossP;
             traceLineInto(target, l.p, l.t);
             if (target === crossP) hasCr = true; else selMirrors.push(target);
-          } else if (l.open) {
-            traceLineInto(openP, l.p, l.t);
-            hasOp = true;
           }
         }
       } else {
@@ -1358,9 +1358,6 @@ export function createEuclidDrawer() {
             const target = selK.has(l.c) ? new Path2D() : crossP;
             traceLineInto(target, l.p, l.t);
             if (target === crossP) hasCr = true; else selMirrors.push(target);
-          } else if (l.open) {
-            traceLineInto(openP, l.p, l.t);
-            hasOp = true;
           }
         }
       }
@@ -1380,14 +1377,6 @@ export function createEuclidDrawer() {
         ctx.lineWidth = mW;
         ctx.strokeStyle = mInkE;
         ctx.stroke(mirP);
-        ctx.restore();
-      }
-      if (hasOp) {
-        ctx.save();
-        ctx.setLineDash([4, 5]);
-        ctx.lineWidth = 1.05;
-        ctx.strokeStyle = dark ? 'rgba(130,190,210,0.48)' : 'rgba(0,114,178,0.38)';
-        ctx.stroke(openP);
         ctx.restore();
       }
       if (hasCr || (glidesShown && glidesShown.length)) {

@@ -151,7 +151,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   /** The picture's half-width and half-height in a flat pattern's own measure, as it now stands. */
   D.halfE = () => { ensureSize(); return [W / (2 * D.scaleE), H / (2 * D.scaleE)]; };
-  const geom = () => chartGeom(D.chart, W, H, D.uhpAngle, D.zoom);
+  // The chart of the hyperbolic plane (the disc, the half-plane, Klein's disc) and the half-plane's turn belong to a
+  // hyperbolic picture alone. D.chart keeps the choice while a flat or a round surface is up, for the next hyperbolic
+  // one; the drawing of the flat one was handed it all the same, and after a surface that stood in the half-plane a
+  // flat pattern in motion was not drawn at all (his notes of Mon 7 Dec 2026, 09:39 and 09:40, on the torus after
+  // `ff`: "I just opened the O animation, and the screen is rendered as black", "when I pressed play, everything
+  // disappeared"). So whatever is not hyperbolic is drawn as if the choice were the disc, which it was when this
+  // was written and tested.
+  const hypChart = () => (D.kind === 'H' ? D.chart : 'disc');
+  const hypAngle = () => (D.kind === 'H' ? D.uhpAngle : 0);
+  const geom = () => chartGeom(hypChart(), W, H, hypAngle(), D.zoom);
   const sphereGeom = () => sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
   D.sphereGeom = () => { ensureSize(); return sphereGeom(); };
   D.setPeircePan = (pan) => { D.peircePan = Array.isArray(pan) && pan.length >= 2 ? [pan[0] || 0, pan[1] || 0] : [0, 0]; };
@@ -175,7 +184,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     });
   };
   function syncUhpViewport(G0 = null) {
-    if (D.chart === 'uhp' && W > 2 && H > 2) {
+    if (hypChart() === 'uhp' && W > 2 && H > 2) {
       const G = G0 || geom();
       setUhpViewport({
         W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
@@ -366,7 +375,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const lod = Math.max(0, Math.min(1, o.lod || 0));
     const drsTier = o.drsTier || 0;
     const fastLod = lod >= 0.25;
-    const chart = D.chart, uhpAngle = D.uhpAngle, isUhp = chart === 'uhp', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein;
+    const chart = hypChart(), uhpAngle = hypAngle(), isUhp = chart === 'uhp', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein;
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
     const isFluid = !!o.fluid;
     // The marks of the group, off (o.marks === false; his note of Fri 4 Dec 2026, 14:45: "an icon next to the patterns
@@ -492,6 +501,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // (with the marks off no line of the group is drawn, a dashed one no more than a mirror's: his notes of Sat 5 Dec
     // 2026, of 2*32 and of the friezes in the Jets, "marks like this are only drawn when I turn on the generator
     // visualization setting". Until then the arcs of a surface and the open edges of a frieze stayed, dashed.)
+    // (the open edges of a frieze are no longer drawn as lines at all: his note of Mon 7 Dec 2026, 17:02, "I don't
+    // understand what this dashed line means. Does it need to be there? It's not a generator". They stay in this
+    // list for the tint beyond the band, which goes with the marks.)
     const linesShown = !marksOff || !sc.lines ? sc.lines || null : sc.lines.filter((l) => selK.has(l.c));
     const segsShown = marksOff ? null : sc.segs || null, glidesShown = marksOff ? null : sc.glides || null;
     const idealShown = !marksOff ? sc.ideal || null : chosen && sc.ideal ? sc.ideal.filter((c) => selC.has(c.f)) : null;
@@ -920,8 +932,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       markUnit: o.markUnit || null,
       gap: o.gap || 0.5,
       levelGap: o.levelGap || 0,
-      chart: o.chart || D.chart,
-      uhpAngle: o.uhpAngle !== undefined ? o.uhpAngle : D.uhpAngle,
+      chart: o.chart || (o.kind === 'E' || o.kind === 'S' ? 'disc' : D.chart),
+      uhpAngle: o.uhpAngle !== undefined ? o.uhpAngle : (o.kind === 'E' || o.kind === 'S' ? 0 : D.uhpAngle),
       lod: 0,
       drsTier: 0,
       sceneR: o.sceneR || 0,

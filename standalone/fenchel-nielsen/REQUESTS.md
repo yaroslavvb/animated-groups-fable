@@ -1440,7 +1440,7 @@ His note of 14:45, the tenth of the entry before this one, which that entry's co
   and a crown's stretches of mirror; the dashed line of a glide or a crosscap; the dot at a point at infinity.
   The print stays, and so do the arcs between a polygon's corners, the funnels' cuffs, a strip's edges and all
   that the scissors show. What the scissors have chosen keeps its mark. A point whose mark is hidden still turns
-  the pattern when pressed.
+  the pattern when pressed. (Until his notes of Mon 7 Dec 2026, 16:59 and 17:00: it turns nothing now.)
 - **The Jets.** Their marks are hidden unless asked for. His choice there and his choice in the other prints are
   kept apart: the Jets come up bare whatever the key said elsewhere, and the print after them is as he left it.
 - **The address.** `marks=0` or `marks=1`, only where the marks are not as the print has them.
@@ -3373,7 +3373,7 @@ show what moves behind (20 px a side on a phone).
 the picture, with its note, is where a view is chosen. README, "The views are chosen under the picture".
 
 → **His to judge:** that the key stays a question mark and does not show the view in front; its 38 px on a phone
-(the old key was 46).
+(the old key was 46). (Judged by his note of 16:54 the same day: the key shows the view in front now.)
 
 ## Mon 7 Dec 2026, 10:46 and 11:40, his notes: Unfold's controls on the left, no reverse play; the key at the lower right
 
@@ -3469,3 +3469,61 @@ on `632`.
 
 → **His to judge:** how thin (1.5 px of radius on a phone as `632` opens, 3 to 4 px on `442`, `2222`, `∗×`);
 two rules where one would do.
+
+## Mon 7 Dec 2026, 16:54, his note: the views' key should show the view's own icon, not a question mark
+
+> the question mark now is in charge of surfaces, but the icon is wrong. You should use the same icon you used
+> for the surface selection before. Uh, so just reuse the icon. I think it, it reflects the current, the
+> current, uh, thing. So it should be, uh, it should be used down there.
+
+→ **Built** (Mon 7 Dec 2026). The key under the picture shows the drawing of the view in front, the one the key
+at the top had. README, "The views' key, hidden marks, a frieze's dashes, and the torus that came up black".
+
+→ **His to judge:** no question mark is left on the key; the drawing is 21 px.
+
+## Mon 7 Dec 2026, 16:59 and 17:00, his notes: with the generators hidden, a click should not rotate the image
+
+> When the generators are not showing, maybe I shouldn't have this rotational, uh, part
+
+> When the generators are off the overlay, uh, I don't need to have the image rotate when I click on the
+> generators
+
+→ **Built** (Mon 7 Dec 2026). While the marks are hidden a tap on a point's place plays nothing. The same README
+section. It reverses my choice of Fri 4 Dec, "a hidden point still turns the pattern".
+
+→ **His to judge:** a cusp's slide round is off too; in the Jets, which open with the marks hidden, no turn can
+be played until the marks are turned on.
+
+## Mon 7 Dec 2026, 17:02, his note: what is the dashed line on a frieze's strip? It is not a generator
+
+> in the film strip view for the [frieze] symmetries, I don't understand what this dashed line means. Does it
+> need to be there? It's not a generator
+
+→ **Built** (Mon 7 Dec 2026). The dashes were the band's two open edges. They are not drawn any more, on the
+strip or on the ring. The same README section.
+
+→ **His to judge:** the faint tint beyond the band stays with the marks.
+
+## Mon 7 Dec 2026, 09:39 and 09:40, his notes: the torus came up black; a new surface should open at a default place
+
+> I just opened the O animation, and the screen is rendered as black. Um, I don't know why that's the case. Uh,
+> oh. Um, when I pressed reload, then it returned to a good location. So maybe when selecting surfaces, it, uh,
+> should either... Yeah, it should remember. Yeah, it should just reset to, uh, when changing surface, it should
+> just reload to a default location.
+
+> I just selected O, um, and, uh, when I pressed play, everything disappeared. I was, uh, using, uh, Voronoi
+> visualization
+
+→ **Mended** (Mon 7 Dec 2026). A new surface did open at its first place; the picture was empty because a flat
+pattern in motion was handed the half-plane the surface before it had stood in (`ff`), and was not drawn until
+it rested. The same README section.
+
+→ **His to judge:** Play still goes on over a change of surface.
+
+## Mon 7 Dec 2026, 09:57, his note: "the three infinity surface ... just looks like three caps"
+
+> The three infinity surface. Maybe I need a better, better indicator for infinity. It just looks like three caps
+
+→ **Not built: asked.** His phone showed `∗∗∗` on the Surface tab as he spoke (three mirrors' rims, no point at
+infinity), after `∗∞∞∞` on the Pattern tab. The figures of `∞∞∞` and `∗∞∞∞` end in three horns. Which surface he
+meant, and what should tell a point at infinity, is his to say.

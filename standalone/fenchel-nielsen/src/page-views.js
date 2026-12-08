@@ -244,6 +244,28 @@ export function createViewsUI(deps) {
     window.addEventListener('resize', placeViewsNote);
   }
 
+  /** The key under the picture shows the view in front, in the drawing the key at the top had for it (his note of
+   *  Mon 7 Dec 2026, 16:54: "the question mark now is in charge of surfaces, but the icon is wrong. You should use
+   *  the same icon you used for the surface selection before. So just reuse the icon. I think it reflects the
+   *  current thing. So it should be used down there"). Its name says which view that is. Where a surface has no
+   *  views (a bad orbifold) the key is away, and the question mark it was made with stays in it. */
+  function syncViewsKey() {
+    if (!viewsKey) return;
+    const v = viewsNow(), id = v.family ? v.family + ':' + v.now : '';
+    const slot = viewsKey.querySelector('.views-keyic');
+    if (slot && viewsKey.dataset.view !== id) {
+      viewsKey.dataset.view = id;
+      slot.textContent = '';
+      const pic = v.family ? viewPic(v.family, v.now) : null;
+      if (pic) { pic.setAttribute('class', 'views-keypic-now'); slot.append(pic); }
+    }
+    const name = v.family ? v.nameOf(v.now) : '';
+    viewsKey.title = name ? `The view in front: ${name}. Tap to choose one of the others` : 'The views of the pattern: choose one';
+    viewsKey.setAttribute('aria-label', name
+      ? `The views of the pattern: ${name} is in front; choose one, and read what each shows`
+      : 'The views of the pattern: choose one, and read what each shows');
+  }
+
   function syncChartUI() {
     const m = deps.getModel();
     const chartKind = deps.getChartKind();
@@ -286,6 +308,7 @@ export function createViewsUI(deps) {
         c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.');
       }
     }
+    syncViewsKey();
     syncViewsNote();
     const tabP = deps.getTabPatternEl();
     if (tabP) {
@@ -334,6 +357,7 @@ export function createViewsUI(deps) {
   return {
     viewsNow,
     viewPic,
+    syncViewsKey,
     syncViewsNote,
     placeViewsNote,
     slideViews,

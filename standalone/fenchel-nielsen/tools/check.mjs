@@ -3483,18 +3483,27 @@ section('the picture first: widths, desktop, simple', async () => {
   ok(Math.abs(d0.cx - d0.mid) < 2 && d0.c2 && !d0.c3 && !d0.cards && !d0.feats && !d0.cut && !d0.lede && d0.bar >= 0 && d0.bar < 4 && d0.winBottom <= d0.vh, 'a wide screen, as the page opens: one picture, in the middle of the page, with the bar under it, all in sight; no paragraph, no second picture, nothing of the cutting', `(the picture ${Math.round(d0.mw)} by ${Math.round(d0.mh)} px; the window ends at ${Math.round(d0.winBottom)} of ${d0.vh})`);
   {
     const pt = await discAt(P, 0);
+    // (the page opens in the Jets, whose marks are hidden: since his notes of Mon 7 Dec 2026, 16:59 and 17:00, a
+    // hidden point is no place to press, and the pointer is no hand over it)
     await P.mouse.move(pt[0], pt[1]); await waitFrames(P, 2);
+    const curH = await P.evaluate(() => document.getElementById('c2').style.cursor), hid = !(await state(P)).marksOn;
+    await P.mouse.click(pt[0], pt[1]); await waitFrames(P, 2);
+    const noneH = (await state(P)).sel.length === 0, playsH = !!(await P.evaluate(() => window.fn.play()));
+    await rest(P);
+    await P.evaluate(() => window.fn.setMarks(true)); await rest(P);
+    await P.mouse.move(pt[0] + 1, pt[1] + 1); await P.mouse.move(pt[0], pt[1]); await waitFrames(P, 2);
     const cur0 = await P.evaluate(() => document.getElementById('c2').style.cursor);
     await P.mouse.click(pt[0], pt[1]); await waitFrames(P, 2);
     const none = (await state(P)).sel.length === 0, plays = !!(await P.evaluate(() => window.fn.play()));
     // (since Fri 4 Dec 2026 a tap on a mark plays that point's turn while the scissors are off, and the pointer is a
     // hand over it for that; until then the pointer stayed as it was. The turn ends on the picture it began as.)
     await rest(P);
+    await P.evaluate(() => window.fn.setMarks(false)); await rest(P);      // (as the page opened: what follows reads it so)
     await scissors(P); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
     const pt2 = await discAt(P, 0);
     await P.mouse.move(pt2[0] + 1, pt2[1] + 1); await P.mouse.move(pt2[0], pt2[1]); await waitFrames(P, 2);
     const cur1 = await P.evaluate(() => document.getElementById('c2').style.cursor);
-    ok(cur0 === 'pointer' && none && plays && cur1 === 'pointer', 'there too a feature is not to be chosen until Decompose is pressed: a click on it chooses nothing (it plays that point\'s turn, and the pointer is a hand over it for that)', `(the pointer over P: "${cur0}", then "${cur1}")`);
+    ok(hid && curH !== 'pointer' && noneH && !playsH && cur0 === 'pointer' && none && plays && cur1 === 'pointer', 'there too a feature is not to be chosen until Decompose is pressed: a click on it chooses nothing. As the page opens, the marks hidden, it plays nothing either and the pointer is no hand over it; with the marks shown it plays that point\'s turn, and the pointer is a hand for that', `(the pointer over P: "${curH}" with the marks hidden, "${cur0}" with them shown, then "${cur1}" with the scissors; a click with the marks hidden played ${playsH ? 'a turn' : 'nothing'})`);
   }
   const d1 = await lay();
   g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), c = r('#cut'), m = r('#slot-main'), c2 = r('#c2'), c3 = r('#c3'); return { beside: c3.left >= c2.right, ratio: c2.width / c3.width, foot: m.bottom - c.bottom, left: c.left - m.left, under: r('#feats').top - r('.win-bar').bottom, cardsBeside: r('#cards').left >= m.right, status: r('#status').bottom }; });
@@ -8949,14 +8958,17 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
     const kk = await key(D);
     await D.keyboard.press('Space'); await rest(D);
     ok(!kk.on && kk.pressed === 'false' && (await key(D)).on, 'with the keys: Enter on the key hides them, the space bar shows them');
-    // ---- a hidden generator still turns the pattern
+    // ---- a hidden generator turns nothing (his notes of Mon 7 Dec 2026, 16:59 and 17:00: "When the generators are off
+    // the overlay, uh, I don't need to have the image rotate when I click on the generators". Until then a point whose
+    // mark was hidden was the same place to press: a choice of Fri 4 Dec that he had not judged)
     {
       const at = await D.evaluate(() => { window.fn.shot(); const b = window.fn.marks().big[3]; return b ? [b.x, b.y] : null; });
       const can0 = at ? await D.evaluate(([x, y]) => window.fn.playable(x, y), at) : null;
       await press(D);
       const can1 = at ? await D.evaluate(([x, y]) => window.fn.playable(x, y), at) : null;
       await press(D);
-      ok(!!at && !!can0 && !!can1 && can1.kind === can0.kind && can1.total === can0.total, 'a point whose mark is hidden is the same place to press: it turns the pattern as it did', `(${can0 ? can0.kind : 'nothing'} with the marks, ${can1 ? can1.kind : 'nothing'} without)`);
+      const can2 = at ? await D.evaluate(([x, y]) => window.fn.playable(x, y), at) : null;
+      ok(!!at && !!can0 && !can1 && !!can2 && can2.kind === can0.kind && can2.total === can0.total, 'a point whose mark is hidden is no place to press: a tap there would turn nothing; with the marks back it turns the pattern as it did', `(${can0 ? can0.kind : 'nothing'} with the marks, ${can1 ? can1.kind : 'nothing'} without, ${can2 ? can2.kind : 'nothing'} with them again)`);
     }
     // ---- mirrors, glides, a crown's stretches, points at infinity, the sphere
     {
@@ -10507,7 +10519,7 @@ section('his notes of Sat 5 Dec 2026: the keys\' row, the whole screen, the line
       said.push(`${name}: ${on.shown ? on.shown[kind] : '?'} with the marks on, ${off.shown ? off.shown.lines : '?'} with them off${jets ? `, ${opened.shown ? opened.shown.lines : '?'} as it opens` : ''}`);
       await ctx.close();
     }
-    ok(good, 'the dashed lines of a surface (the arcs between the mirrors of 2∗32 and ∗2223, the open edges of a frieze) are drawn with the marks and not without them: the Jets, which open with the marks off, open with none', `(${said.join('; ')})`);
+    ok(good, 'the lines of a surface that are no mirrors (the dashed arcs between the mirrors of 2∗32 and ∗2223; the open edges of a frieze, which since his note of Mon 7 Dec 2026, 17:02, are shown by the tint beyond them and not as dashes) are in the picture with the marks and not without them: the Jets, which open with the marks off, open with none', `(${said.join('; ')})`);
   }
   {
     // (as he saw it: read from the screen. The frieze ∞∞ has no point and no mirror, so its marks are its two dashed
@@ -10539,7 +10551,7 @@ section('his notes of Sat 5 Dec 2026: the keys\' row, the whole screen, the line
     for (let i = 1; i <= 6; i++) { await L.mouse.move(box.x + box.width / 2 + 9 * i, box.y + box.height / 2); await L.waitForTimeout(16); }
     await L.mouse.up(); await rest(L); await L.waitForTimeout(300);
     const moved = await beyond();
-    ok(shownOn.open === 2 && on.top >= 1 && on.ground !== off.ground && off.top === 1 && moved.top === 1 && moved.ground === off.ground && off.all <= on.all, 'read from the screen, the frieze ∞∞: with the marks on its two dashed edges and the tint beyond them are there; with the marks off the ground beyond the band is one colour, at rest and after the pattern is slid', `(colours in the rows at the top: ${on.top} with the marks, ${off.top} without, ${moved.top} after a slide)`);
+    ok(shownOn.open === 2 && on.top >= 1 && on.ground !== off.ground && off.top === 1 && moved.top === 1 && moved.ground === off.ground && off.all <= on.all, 'read from the screen, the frieze ∞∞: with the marks on its two edges are there, by the tint beyond them (and as dashes until his note of Mon 7 Dec 2026, 17:02); with the marks off the ground beyond the band is one colour, at rest and after the pattern is slid', `(colours in the rows at the top: ${on.top} with the marks, ${off.top} without, ${moved.top} after a slide)`);
     await ctx.close();
   }
 
@@ -15012,8 +15024,8 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     let g = await look(P);
     const kb = g.key.box;
     ok(g.key.shown && g.key.svg && g.key.text === '' && kb[2] - kb[0] >= 36 && kb[3] - kb[1] >= 36 && g.marks && kb[0] >= g.marks[2] - 0.5 && kb[2] <= g.info[0] + 0.5 && kb[1] >= g.bar[1] - 0.5 && kb[3] <= g.bar[3] + 0.5 && g.bar[2] - g.info[2] < 12
-      && g.hidden && !g.open && g.key.expanded === 'false' && g.key.controls === 'views-note' && g.key.label === 'The views of the pattern: choose one, and read what each shows' && g.key.title === 'The views of the pattern: choose one',
-    'a question mark stands in the bar under the picture, after the marks\' key and before the ⓘ, which is still the last; it is as large as they are, a drawing with no word, with its name for a reader; its note is put away',
+      && g.hidden && !g.open && g.key.expanded === 'false' && g.key.controls === 'views-note' && /^The views of the pattern: .+ is in front; choose one, and read what each shows$/.test(g.key.label) && /^The view in front: .+\. Tap to choose one of the others$/.test(g.key.title),
+    'the views\' key stands in the bar under the picture, after the marks\' key and before the ⓘ, which is still the last; it is as large as they are, a drawing with no word (the view in front, since his note of Mon 7 Dec 2026, 16:54; a question mark until then), with its name for a reader; its note is put away',
     `(the key ${boxSays(kb)}; "${g.key.label}")`);
 
     await P.click('#views-key'); await opened(P);
@@ -16382,6 +16394,368 @@ section('his note of Mon 7 Dec 2026, 16:04: on a wallpaper the pencil draws a ri
   const h = await drawn('k=3333&print=jets');
   ok(h.kind === 'H' && h.radius > 0.1, '... on 3333, whose tile fills the disc, the pencil is as wide as it was', `(a radius of ${h.radius.toFixed(4)})`);
 }, 3);
+
+// -- his note of Mon 7 Dec 2026, 16:54: "the question mark now is in charge of surfaces, but the icon is wrong. You
+// should use the same icon you used for the surface selection before. Uh, so just reuse the icon. I think it, it
+// reflects the current, the current, uh, thing. So it should be, uh, it should be used down there." The key under
+// the picture chooses the view since his note of 11:29 that day, and was a question mark; the key it replaced at
+// the top showed the view in front. The key shows that drawing now, and its name says the view.
+section('his note of Mon 7 Dec 2026, 16:54: the key under the picture shows the view in front, in the drawing the key at the top had for it', async () => {
+  const key = (pg) => pg.evaluate(() => {
+    const k = document.getElementById('views-key'), store = document.getElementById('chart-btn'), v = window.fn.views();
+    const seen = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+    const pic = k.querySelector('.views-keyic svg'), q = k.querySelector('.views-q');
+    const want = store.querySelector('.ic-' + (v.family === 'frieze' && v.now === 'plane' ? 'strip' : v.now));
+    const kb = k.getBoundingClientRect(), b = pic ? pic.getBoundingClientRect() : null;
+    return {
+      now: v.now, family: v.family, there: seen(k) && !k.disabled, open: v.open,
+      pic: seen(pic), pics: k.querySelectorAll('.views-keyic svg').length, q: seen(q),
+      same: !!pic && !!want && pic.innerHTML === want.innerHTML && pic.getAttribute('viewBox') === want.getAttribute('viewBox'),
+      w: b ? b.width : 0, h: b ? b.height : 0,
+      off: b ? Math.hypot(b.left + b.width / 2 - kb.left - kb.width / 2, b.top + b.height / 2 - kb.top - kb.height / 2) : 99,
+      ink: pic ? getComputedStyle(pic).stroke : '', color: getComputedStyle(k).color,
+      label: k.getAttribute('aria-label') || '', title: k.title || '',
+      names: Object.fromEntries(v.rows.map((r) => [r.id, r.name])),
+    };
+  });
+  const up = (pg) => pg.waitForFunction(() => { const v = window.fn.views(); return v.open && !v.sliding; }, null, { timeout: 4000 }).catch(() => null);
+  const shows = (a, id) => a.there && a.now === id && a.pic && a.pics === 1 && !a.q && a.same;
+  for (const [name, view, sig, ids] of [
+    ['a desk', { viewport: { width: 1280, height: 860 } }, '333', ['plane', 'proj', 'riemann']],
+    ['a phone of 390 by 844', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, '3333', ['disc', 'uhp', 'klein']],
+    ['a phone of 320 by 720', { viewport: { width: 320, height: 720 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, '532', ['globe', 'stereo', 'peirce']],
+    ['a phone, a frieze', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, '22i', ['ring', 'plane']],
+    ['a desk, a rosette', { viewport: { width: 1280, height: 860 } }, '5.', ['plane', 'logpolar', 'riemann']],
+  ]) {
+    const { ctx, page: P } = await openBare(view, 'k=' + sig + '&print=chain');
+    await rest(P);
+    const a = await key(P);
+    ok(shows(a, ids[0]) && Math.abs(a.w - 21) < 0.6 && Math.abs(a.h - 21) < 0.6 && a.off < 1 && a.ink === a.color,
+      `${name}, ${sig}: as the page opens the key under the picture shows the drawing of the view in front (${ids[0]}), the one the key at the top had, and no question mark; it stands in the key's middle, in the key's ink`,
+      `(${a.now}: ${a.pic ? Math.round(a.w) + ' px, ' + a.off.toFixed(1) + ' px off the middle' : 'no drawing'}${a.q ? '; the question mark shows' : ''}${a.same ? '' : '; not that drawing'})`);
+    if (view.hasTouch) await P.tap('#views-key'); else await P.click('#views-key');
+    await up(P); await waitFrames(P, 3);
+    const b = await key(P), nm = b.names[ids[0]] || '';
+    ok(b.open && nm.length > 3 && b.label.includes(nm + ' is in front') && /choose one/.test(b.label) && b.title.includes(nm) && shows(b, ids[0]),
+      `${name}: the key's name says which view is in front, and that one is chosen with it; a press opens the views as before`, `("${b.label}")`);
+    const went = [];
+    for (const id of ids.slice(1)) {
+      if (view.hasTouch) await P.tap(`#views-rows .views-row[data-view="${id}"]`); else await P.click(`#views-rows .views-row[data-view="${id}"]`);
+      await rest(P);
+      const c = await key(P);
+      went.push({ id, ok: shows(c, id) && c.label.includes((c.names[id] || '?') + ' is in front') && Math.abs(c.w - 21) < 0.6 && c.off < 1 });
+    }
+    await P.keyboard.press('Escape'); await waitFrames(P, 4);
+    const d = await key(P), last = ids[ids.length - 1];
+    ok(went.every((x) => x.ok) && shows(d, last),
+      `${name}: each view put in front is the one the key shows and names (${ids.slice(1).join(', ')}), and it keeps it when the views are put away`,
+      `(${went.map((x) => x.id + (x.ok ? '' : ' NOT')).join(', ')}; shut: ${d.now})`);
+    await ctx.close();
+  }
+  // an address that names a view; another surface; a surface without views; the two schemes
+  {
+    const { ctx, page: P } = await openBare({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, 'k=3333&chart=klein&print=jets');
+    await rest(P);
+    const a = await key(P);
+    ok(shows(a, 'klein') && /Klein/.test(a.label), 'an address that names a view (3333 in the Klein disc, in the Jets): the key shows it as the page opens', `(${a.now}; "${a.label}")`);
+    await P.fill('#custom-in', '532'); await P.keyboard.press('Enter'); await rest(P);
+    const b = await key(P);
+    ok(shows(b, 'globe') && /Globe/i.test(b.label), '... another surface typed (532): the key shows that surface\'s view, the globe', `(${b.now}; "${b.label}")`);
+    await P.fill('#custom-in', '23'); await P.keyboard.press('Enter'); await rest(P);
+    const c = await key(P);
+    await P.fill('#custom-in', '22i'); await P.keyboard.press('Enter'); await rest(P);
+    const d = await key(P);
+    ok(!c.there && shows(d, 'ring'), '... a bad orbifold has no views and no key; a frieze typed after it has its ring\'s drawing in the key', `(23: ${c.there ? 'the key is there' : 'no key'}; 22∞: ${d.now})`);
+    await ctx.close();
+  }
+  {
+    const inks = [];
+    for (const scheme of ['light', 'dark']) {
+      const { ctx: cx, page: P } = await openBare({ viewport: { width: 1280, height: 860 }, colorScheme: scheme }, 'k=333&print=chain');
+      await rest(P);
+      const a = await key(P);
+      const lum = (c) => { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(c); return m ? (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) / 255 : -1; };
+      inks.push({ scheme, ok: shows(a, 'plane') && a.ink === a.color, lum: lum(a.ink) });
+      await cx.close();
+    }
+    ok(inks.every((x) => x.ok) && inks[0].lum < 0.5 && inks[1].lum > 0.5, 'on a light page and on a dark one the drawing is in the key\'s ink: dark on light, light on dark', `(${inks.map((x) => `${x.scheme}: ${x.lum.toFixed(2)}`).join('; ')})`);
+  }
+}, 10);
+
+// -- his notes of Mon 7 Dec 2026, 16:59: "When the generators are not showing, maybe I shouldn't have this
+// rotational, uh, part", and 17:00: "When the generators are off the overlay, uh, I don't need to have the image
+// rotate when I click on the generators". A tap on a point's mark plays its turn (and a tap by a cusp the slide
+// round it). With the marks hidden, as the Jets open, the points cannot be seen, and a tap that happened to land
+// on one turned the picture. Now nothing is played while the marks are hidden.
+section('his notes of Mon 7 Dec 2026, 16:59 and 17:00: with the marks hidden a tap on a generator\'s place turns nothing; with them shown it plays the turn as before', async () => {
+  const scan = (pg) => pg.evaluate(() => {
+    const r = document.getElementById('c2').getBoundingClientRect();
+    let turn = null, round = null, n = 0;
+    for (let y = 24; y < r.height - 24; y += 4) for (let x = 24; x < r.width - 24; x += 4) {
+      const h = window.fn.playable(x, y);
+      if (!h) continue;
+      n++;
+      const far = Math.hypot(x - r.width / 2, y - r.height / 2);
+      if (h.kind === 'turn' && h.d < 0.03 && far > 30 && (!turn || far < turn.far)) turn = { x: r.left + x, y: r.top + y, lx: x, ly: y, far, total: h.total };
+      if (h.kind === 'round' && (!round || far < round.far)) round = { x: r.left + x, y: r.top + y, lx: x, ly: y, far };
+    }
+    return { turn, round, n };
+  });
+  const NOWHERE = { x: 40, y: 40, lx: 40, ly: 40, far: 0, total: 0 };       // (a wrong version that finds no mark still fails in words)
+  const at = (pg, p) => pg.evaluate(([x, y]) => window.fn.playable(x, y), [p.lx, p.ly]);
+  const view = (pg) => pg.evaluate(() => { const s = window.fn.state(); return { marks: !!s.marksOn, play: window.fn.play(), gone: window.fn.gone() }; });
+  const moved = (a, b) => (Array.isArray(a) && Array.isArray(b) && a.length === b.length ? Math.max(...a.map((x, i) => Math.abs(x - b[i]))) : NaN);
+  const ex = (v) => (Number.isFinite(v) ? v.toExponential(1) : String(v));
+  const began = (pg, kind) => pg.waitForFunction((k) => { const p = window.fn.play(); return p && p.kind === k; }, kind, { timeout: 1500 }).then(() => true, () => false);
+  const marks = async (pg, on) => { await pg.evaluate((on) => window.fn.setMarks(on), on); await rest(pg); };
+  // his screen: 24∞ in the Klein disc, in the Jets, on a phone
+  {
+    const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    const { ctx, page: P } = await openBare(phone, 'k=24i&chart=klein&print=jets');
+    await rest(P);
+    const v0 = await view(P), s0 = await scan(P);
+    ok(!v0.marks && s0.n === 0, '24∞ in the Klein disc, in the Jets, on a phone: the marks are hidden as the Jets open, and no place of the picture would play anything', `(${s0.n} places that would)`);
+    await marks(P, true);
+    const s1 = await scan(P), T = s1.turn || NOWHERE;
+    ok(!!s1.turn && s1.n > 20, 'with the marks shown the points\' marks are there to be tapped: a tap on one would play its turn', `(${s1.n} places; the nearest mark ${s1.turn ? Math.round(T.far) + ' px from the middle, a turn of ' + ((360 * T.total) / (2 * Math.PI)).toFixed(0) + '°' : 'none'})`);
+    await marks(P, false);
+    const g0 = (await view(P)).gone, can0 = await at(P, T);
+    await P.touchscreen.tap(T.x, T.y);
+    const went0 = await began(P, 'turn');
+    await rest(P);
+    const v2 = await view(P);
+    ok(!can0 && !went0 && !v2.play && moved(v2.gone, g0) < 1e-12 && !v2.marks, '... hidden again: a finger\'s tap on the very place of that point plays nothing, and the picture stands as it stood ("I don\'t need to have the image rotate")', `(${went0 ? 'a turn began' : 'no turn'}; the picture moved by ${ex(moved(v2.gone, g0))})`);
+    await marks(P, true);
+    const can1 = await at(P, T);
+    await P.touchscreen.tap(T.x, T.y);
+    const went1 = await began(P, 'turn');
+    await rest(P);
+    const v3 = await view(P);
+    ok(!!can1 && can1.kind === 'turn' && went1 && !v3.play && moved(v3.gone, g0) > 1e-6, '... shown again: the same tap plays the turn about that point, as it did', `(${went1 ? 'the turn played' : 'no turn'}; the picture moved by ${ex(moved(v3.gone, g0))})`);
+    // (a tap by a cusp plays the slide round it: that is a generator's motion too)
+    await P.click('#reset2').catch(() => null); await rest(P);
+    const s2 = await scan(P), R = s2.round || NOWHERE;
+    await marks(P, false);
+    const g1 = (await view(P)).gone;
+    await P.touchscreen.tap(R.x, R.y);
+    const wentR = await began(P, 'round');
+    await rest(P);
+    const v4 = await view(P);
+    ok(!wentR && !v4.play && moved(v4.gone, g1) < 1e-12, '... nor does a tap by a cusp slide the picture round it while the marks are hidden', `(${s2.round ? 'a place by a cusp ' + Math.round(R.far) + ' px from the middle' : 'no cusp within reach: a plain place tapped'}; ${wentR ? 'the slide began' : 'nothing played'})`);
+    await ctx.close();
+  }
+  // a desk, with a mouse: the hand over a mark is a pointing one only while the marks show; a sphere and a wallpaper
+  for (const [sig, kind] of [['532', 'a sphere'], ['632', 'a wallpaper']]) {
+    const { ctx, page: D } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=' + sig + '&print=chain');
+    await rest(D);
+    const v0 = await view(D), s1 = await scan(D), T = s1.turn || NOWHERE;
+    const cursor = () => D.evaluate(() => getComputedStyle(document.getElementById('c2')).cursor);
+    await D.mouse.move(T.x - 3, T.y); await D.mouse.move(T.x, T.y); await waitFrames(D, 3);
+    const c1 = await cursor();
+    await marks(D, false);
+    await D.mouse.move(T.x + 1, T.y); await D.mouse.move(T.x, T.y); await waitFrames(D, 3);
+    const c0 = await cursor(), can0 = await at(D, T);
+    await D.mouse.click(T.x, T.y);
+    const went = await began(D, 'turn');
+    await rest(D);
+    const v1 = await view(D);
+    ok(v0.marks && !!s1.turn && c1 === 'pointer' && c0 !== 'pointer' && !can0 && !went && !v1.play,
+      `${sig}, ${kind}, at a desk in the chainmail: the marks show as it opens and the mouse points at a mark; with the marks hidden it points at nothing there, and a click plays nothing`,
+      `(the hand: ${c1}, then ${c0 || 'the plain one'}; ${went ? 'a turn began' : 'no turn'})`);
+    await marks(D, true);
+    await D.mouse.click(T.x, T.y);
+    const again = await began(D, 'turn'), part = again ? await D.evaluate(() => new Promise((res) => { const t0 = performance.now(); const look = () => { const q = window.fn.play(); if (!q || performance.now() - t0 > 3000) { res(q ? Math.abs(q.done) : -1); return; } if (Math.abs(q.done) > 0.2 * Math.abs(q.total)) { res(Math.abs(q.done)); return; } requestAnimationFrame(look); }; look(); })) : 0;
+    await rest(D);
+    ok(again && part > 0 && !(await view(D)).play, '... and shown again, the click plays the turn, to its end', `(${again ? 'the turn played' : 'no turn'}; seen ${Number.isFinite(part) ? part.toFixed(2) : part} of a turn of ${((T.total || 0)).toFixed(2)} on the way)`);
+    await ctx.close();
+  }
+  // Play is not the marks' business
+  {
+    const { ctx, page: D } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=3333&print=jets');
+    await rest(D);
+    const v0 = await view(D);
+    await D.click('#go2');
+    const going = await D.waitForFunction(() => { const p = window.fn.play(); return !!p && p.kind === 'go' && p.done > 0.02; }, null, { timeout: 6000 }).then(() => true, () => false);
+    await D.evaluate(() => window.fn.goOn(false)); await rest(D);
+    ok(!v0.marks && going, 'the marks hidden: Play still slides the picture (it is the generators\' own motions that the marks rule)', `(${going ? 'the slide went' : 'no slide'})`);
+    await ctx.close();
+  }
+}, 8);
+
+// -- his note of Mon 7 Dec 2026, 17:02: "in the film strip view for the [frieze] symmetries, I don't understand what
+// this dashed line means. Does it need to be there? It's not a generator". The two dashed lines along a frieze's
+// band were its open edges: where the strip runs out, and no motion of the group. They are not drawn any more, on
+// the strip or on the ring. The tint beyond the band, which comes and goes with the marks, stays.
+section('his note of Mon 7 Dec 2026, 17:02: no dashed line along a frieze\'s band, on its strip or on its ring; the tint beyond the band stays', async () => {
+  // Read from the screen: down a column from the top of the picture there is the ground beyond the band (tinted),
+  // then the band's own ground. A dash stood between the two, far from both in colour.
+  const edges = async (pg, x0, x1) => {
+    const b64 = (await pg.locator('#c2').screenshot()).toString('base64');
+    return pg.evaluate(async ([b64, x0, x1]) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data, w = cv.width, h = cv.height;
+      const at = (x, y) => { const i = 4 * (y * w + x); return [d[i], d[i + 1], d[i + 2]]; };
+      const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+      let cols = 0, found = 0, dashed = 0, step = 0, worst = 0;
+      for (let x = Math.round(x0 * w); x < Math.round(x1 * w); x++) {
+        cols++;
+        const top = at(x, 4);
+        let y = 5;
+        while (y < 0.6 * h && far(at(x, y), top) <= 3) y++;
+        if (!(y < 0.6 * h - 8)) continue;                       // (one ground all the way down: no edge of a band in this column)
+        const jump = far(at(x, y + 6), top);
+        if (jump > 28 || jump < 3) continue;                    // (the print or a mark, not the band's ground; or a speck)
+        found++; step = Math.max(step, jump);
+        let m = 0;
+        for (let k = 0; k < 6; k++) m = Math.max(m, far(at(x, y + k), top));
+        worst = Math.max(worst, m);
+        if (m > 24) dashed++;
+      }
+      return { cols, found, dashed, step, worst };
+    }, [b64, x0, x1]);
+  };
+  const setMarks = async (pg, on) => { await pg.evaluate((on) => window.fn.setMarks(on), on); await pg.waitForFunction((on) => { const q = window.fn.marksShown(); return !!q && q.off === !on; }, on, { timeout: 8000 }).catch(() => null); await waitFrames(pg, 3); await rest(pg); };
+  // (the Fluid print has a ground of its own inside the band, so its band shows with the marks off too: `own`)
+  for (const [what, hash, x0, x1, scheme, own] of [
+    ['22∞ on its strip, in the chainmail', 'k=22i&chart=plane&print=chain', 0.05, 0.95, 'dark'],
+    ['22∞ on its strip, in the chainmail, on a light page', 'k=22i&chart=plane&print=chain', 0.05, 0.95, 'light'],
+    ['∞∞ on its strip, in commas', 'k=ii&chart=plane&print=commas', 0.05, 0.95, 'dark'],
+    ['22∞ on its strip, in the Fluid print before a stroke', 'k=22i&chart=plane&print=fluid', 0.05, 0.95, 'dark', true],
+    ['22∞ on its ring, in the chainmail', 'k=22i&print=chain', 0.44, 0.56, 'dark'],
+    ['∗22∞ on its ring, in the chainmail, on a light page', 'k=*22i&print=chain', 0.44, 0.56, 'light'],
+  ]) {
+    const { ctx, page: L } = await openBare({ viewport: { width: 900, height: 800 }, colorScheme: scheme }, hash);
+    await rest(L);
+    await setMarks(L, true);
+    const on = await edges(L, x0, x1), s = await L.evaluate(() => { const q = window.fn.marksShown(); return { off: !q || q.off, open: q ? q.open : -1 }; });
+    // (a first move: the renderer that draws a moving picture is given the same list; then at rest again)
+    const box = await L.locator('#c2').boundingBox();
+    await L.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await L.mouse.down();
+    for (let i = 1; i <= 6; i++) { await L.mouse.move(box.x + box.width / 2 + 9 * i, box.y + box.height / 2); await L.waitForTimeout(16); }
+    await L.mouse.up(); await rest(L); await L.waitForTimeout(300);
+    const moved = await edges(L, x0, x1);
+    await setMarks(L, false);
+    const off = await edges(L, x0, x1);
+    ok(!s.off && on.found >= 0.8 * on.cols && on.dashed === 0 && on.step >= 4 && moved.found >= 0.8 * moved.cols && moved.dashed === 0 && (own ? off.dashed === 0 : off.found <= 0.02 * off.cols),
+      `${what}, with the marks on: down from the top of the picture the tinted ground beyond the band gives way to the band's own, and no dash stands between them, at rest and after the pattern is slid; with the marks off ${own ? 'the print\'s own ground in the band is all that tells it, and no dash there either' : 'the ground is one'}`,
+      `(${on.found} of ${on.cols} columns reach the band's edge, ${on.dashed} with a dash; the two grounds ${on.step} apart, nothing between them more than ${on.worst} from the first; after a slide ${moved.dashed} with a dash of ${moved.found}; marks off: ${off.found} columns with an edge, ${off.dashed} with a dash)`);
+    await ctx.close();
+  }
+  // a browser that gives no WebGL: the page's other painter (2D) draws the lines and the tint, and it had the dashes too
+  {
+    const nctx = await browser.newContext({ viewport: { width: 900, height: 800 }, colorScheme: 'dark' });
+    await nctx.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : g.call(this, kind, ...a); }; });
+    const N = await nctx.newPage();
+    N.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
+    N.on('pageerror', (e) => errors.push(e.message));
+    await N.goto(base + '#k=22i&chart=plane&print=chain', { waitUntil: 'load' });
+    await N.waitForFunction(() => window.fn && window.fn.state && window.fn.state().sig, null, { timeout: 15000 });
+    await rest(N);
+    await setMarks(N, true);
+    const gl = await N.evaluate(() => !!window.fn.disc.chainGL()), s = await N.evaluate(() => { const q = window.fn.marksShown(), st = window.fn.state(); return { off: !q || q.off, sig: st.sig, chart: st.chart, print: st.print }; });
+    const on = await edges(N, 0.05, 0.95);
+    await setMarks(N, false);
+    const off = await edges(N, 0.05, 0.95);
+    ok(!gl && !s.off && s.chart === 'plane' && on.found >= 0.8 * on.cols && on.dashed === 0 && on.step >= 4 && off.found <= 0.02 * off.cols,
+      'a browser that gives no WebGL, 22∞ on its strip in the chainmail: the page\'s 2D painter draws the picture, and it too lays the tint beyond the band and no dash; with the marks off the ground is one',
+      `(WebGL draws: ${gl}; ${s.sig} in the ${s.chart}, ${s.print}; ${on.found} of ${on.cols} columns reach the band's edge, ${on.dashed} with a dash; the two grounds ${on.step} apart, nothing between them more than ${on.worst} from the first; marks off: ${off.found} columns with an edge)`);
+    await nctx.close();
+  }
+  // his screen: 22∞ on its strip in the Jets on a phone, the marks on, zoomed in
+  {
+    const { ctx, page: P } = await openBare({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22i&chart=plane&print=jets&marks=1&z=2.104');
+    await rest(P);
+    const s = await P.evaluate(() => { const q = window.fn.marksShown(), st = window.fn.state(); return { off: !q || q.off, cones: q ? q.cones : 0, chart: st.chart, zoom: st.zoom }; });
+    ok(!s.off && s.cones >= 2 && s.chart === 'plane', 'his screen, 22∞ on its strip in the Jets with the marks on, zoomed in: the half-turn points keep their marks', `(${s.cones} marks of points; the ${s.chart}, zoom ${Number.isFinite(s.zoom) ? s.zoom.toFixed(2) : s.zoom})`);
+    await ctx.close();
+  }
+}, 8);
+
+// -- his notes of Mon 7 Dec 2026, 09:39 ("I just opened the O animation, and the screen is rendered as black ... when I
+// pressed reload, then it returned to a good location. So maybe when selecting surfaces ... when changing surface, it
+// should just reload to a default location") and 09:40 ("I just selected O, and when I pressed play, everything
+// disappeared. I was using Voronoi visualization"). He had come from `ff` in the half-plane. The place was the
+// default one already; what was wrong was the drawing: a flat pattern in motion was handed the half-plane the surface
+// before it had stood in, and nothing of it was drawn until it rested. Now a picture that is not hyperbolic is never
+// handed the hyperbolic plane's chart (disc.js, hypChart), and the choice is kept for the next hyperbolic surface.
+section('his notes of Mon 7 Dec 2026, 09:39 and 09:40: a flat surface chosen after one that stood in the half-plane is drawn while it plays, and opens at its own first place', async () => {
+  // read from the screen: how much of the picture is not its ground
+  const inked = async (pg) => {
+    const b64 = (await pg.locator('#c2').screenshot()).toString('base64');
+    return pg.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data, w = cv.width, h = cv.height, count = new Map(), pts = [];
+      for (let y = 4; y < h - 4; y += 4) for (let x = 4; x < w - 4; x += 4) { const i = 4 * (y * w + x), c = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]; pts.push(c); count.set(c, (count.get(c) || 0) + 1); }
+      let ground = 0, most = 0;
+      for (const [c, k] of count) if (k > most) { most = k; ground = c; }
+      const far = (c) => Math.max(Math.abs((c >> 16) - (ground >> 16)), Math.abs(((c >> 8) & 255) - ((ground >> 8) & 255)), Math.abs((c & 255) - (ground & 255)));
+      let ink = 0;
+      for (const c of pts) if (far(c) > 40) ink++;
+      return pts.length ? ink / pts.length : 0;
+    }, b64);
+  };
+  const pc = (x) => `${(100 * x).toFixed(1)} %`;
+  const sliding = (pg) => pg.waitForFunction(() => { const p = window.fn.play(); return !!p && p.kind === 'go' && p.done > 0.05; }, null, { timeout: 20000 }).then(() => true).catch(() => false);
+  const typed = async (pg, sig, want = sig) => { await pg.fill('#custom-in', sig); await pg.waitForFunction((s) => window.fn.state().sig === s, want, { timeout: 8000 }).catch(() => null); await waitFrames(pg, 2); };
+  const look = (pg) => pg.evaluate(() => { const st = window.fn.state(), p = window.fn.play(); return { sig: st.sig, kind: st.kind, chart: st.chart, zoom: st.zoom, play: p ? p.kind : null, address: st.address || '' }; });
+  const desk = { viewport: { width: 1280, height: 860 } };
+  // (09:39: a surface plays in the half-plane, and a flat one is typed over it. Play goes on over the change.)
+  for (const [what, first, sig] of [
+    ['the torus typed while ff plays in the half-plane, the marks hidden, in the chainmail (as he had it)', 'k=ff&chart=uhp&print=chain&marks=0', 'o'],
+    ['the same with the marks shown', 'k=ff&chart=uhp&print=chain&marks=1', 'o'],
+    ['2222 typed over ff in the half-plane', 'k=ff&chart=uhp&print=chain&marks=0', '2222'],
+    ['the torus typed over ff in the half-plane, in the print of figures', 'k=ff&chart=uhp&print=commas&marks=0', 'o'],
+    ['the torus typed over 3333 in the half-plane', 'k=3333&chart=uhp&print=chain&marks=0', 'o'],
+  ]) {
+    const { ctx, page: L } = await openBare(desk, first);
+    await rest(L);
+    await L.click('#go2'); await L.waitForFunction(() => !!window.fn.play(), null, { timeout: 8000 }).catch(() => null);
+    await typed(L, sig);
+    const went = await sliding(L), ink = await inked(L), s = await look(L);
+    ok(s.sig === sig && s.kind === 'E' && went && ink > 0.03, `${what}: the pattern is in the picture while it slides`, `(${pc(ink)} of the picture is not its ground; Play: ${s.play || 'off'})`);
+    await ctx.close();
+  }
+  // (09:40: the flat surface typed first, at rest, and Play pressed on it)
+  {
+    const { ctx, page: L } = await openBare(desk, 'k=ff&chart=uhp&print=chain&marks=0');
+    await rest(L);
+    await typed(L, 'o'); await rest(L);
+    const still = await inked(L);
+    await L.click('#go2');
+    const went = await sliding(L), ink = await inked(L);
+    ok(still > 0.03 && went && ink > 0.03 && ink > 0.4 * still, 'the torus typed after ff stood in the half-plane, then Play pressed: nothing disappears', `(not ground: ${pc(still)} at rest, ${pc(ink)} while it slides)`);
+    // (the half-plane is still the choice, and the next hyperbolic surface opens in it, drawn as a half-plane: a
+    // corner of the picture is a point of the plane there, and outside the disc)
+    await L.click('#go2'); await L.waitForFunction(() => !window.fn.play(), null, { timeout: 8000 }).catch(() => null);
+    await typed(L, '3333'); await rest(L);
+    const s = await look(L), corner = await L.evaluate(() => !!window.fn.disc.toPoint(3, 3)), ink3 = await inked(L);
+    ok(s.sig === '3333' && s.chart === 'uhp' && corner && ink3 > 0.03, 'and the half-plane is kept for the next hyperbolic surface: 3333 typed after the torus opens in it', `(${s.chart}; a corner of the picture is ${corner ? 'a point of the plane' : 'outside it'}; ${pc(ink3)} not ground)`);
+    await ctx.close();
+  }
+  // (what he asked for: "when changing surface, it should just reload to a default location". A surface zoomed and
+  // slid, then another typed: the new one stands at its own first place and size)
+  for (const [first, sig] of [['k=ff&chart=uhp&print=chain', 'o'], ['k=2222&print=chain', '333'], ['k=3333&print=chain', '2222']]) {
+    const { ctx, page: L } = await openBare(desk, first);
+    await rest(L);
+    await L.evaluate(() => window.fn.setZoom(1.8)); await rest(L);
+    const box = await L.locator('#c2').boundingBox();
+    await L.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await L.mouse.down();
+    for (let i = 1; i <= 8; i++) { await L.mouse.move(box.x + box.width / 2 + 11 * i, box.y + box.height / 2 - 6 * i); await L.waitForTimeout(16); }
+    await L.mouse.up(); await rest(L); await L.waitForTimeout(300);
+    const was = await look(L);
+    await typed(L, sig); await rest(L);
+    const s = await look(L), fresh = await (async () => { const { ctx: c2, page: F } = await openBare(desk, `k=${sig}&print=chain`); await rest(F); const f = await look(F); await c2.close(); return f; })();
+    const place = (a) => (/[?&#]v=([^&]*)/.exec(a) || [])[1] || '';
+    ok(Math.abs(was.zoom - 1.8) < 0.05 && !!place(was.address) && s.sig === sig && Math.abs(s.zoom - fresh.zoom) < 1e-6 && place(s.address) === place(fresh.address) && !place(s.address),
+      `${was.sig} zoomed and slid, then ${sig} typed: the new surface stands at its first place and size, as it does opened from its address`,
+      `(before: zoom ${was.zoom.toFixed(2)}, slid to ${place(was.address) || 'nowhere'}; after: zoom ${s.zoom.toFixed(2)}, ${place(s.address) ? 'slid to ' + place(s.address) : 'not slid'})`);
+    await ctx.close();
+  }
+}, 9);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

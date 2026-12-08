@@ -32,8 +32,6 @@ const HI_CUSP_DARK = [1, 214 / 255, 64 / 255, 0.95];
 const HI_CUSP_LIGHT = [1, 196 / 255, 0, 0.98];
 const OPEN_FILL_DARK = [90 / 255, 140 / 255, 145 / 255, 0.11];
 const OPEN_FILL_LIGHT = [0, 114 / 255, 178 / 255, 0.065];
-const OPEN_COL_E_DARK = [130 / 255, 190 / 255, 210 / 255, 0.48];
-const OPEN_COL_E_LIGHT = [0, 114 / 255, 178 / 255, 0.38];
 const CROSS_COL_E_DARK = [235 / 255, 196 / 255, 136 / 255, 0.72];
 const CROSS_COL_E_LIGHT = [130 / 255, 78 / 255, 38 / 255, 0.62];
 const CROSS_COL_H_DARK = [235 / 255, 196 / 255, 136 / 255, 0.78];
@@ -1320,7 +1318,6 @@ export function drawLinesAndIdealLayer(ctx, frame) {
     const big = Math.hypot(W, H) / Math.max(1e-6, scaleE) + 2;
     const halfDiag = 0.5 * Math.hypot(W, H) + 20;
     const midX = 0.5 * W, midY = 0.5 * H;
-    const openColE = toColor4Over(dark ? OPEN_COL_E_DARK : OPEN_COL_E_LIGHT, sharpLinear, gRgb, gCol);
     const crossColE = toColor4Over(dark ? CROSS_COL_E_DARK : CROSS_COL_E_LIGHT, sharpLinear, gRgb, gCol);
     const pushInfE = (l, halfW, col, dashOn, dashOff) => {
       const px0 = G.cx + scaleE * l.p[0], py0 = G.cy - scaleE * l.p[1];
@@ -1336,7 +1333,7 @@ export function drawLinesAndIdealLayer(ctx, frame) {
         if (!l.p || !l.t) continue;
         if (l.mirror) pushInfE(l, 0.65, mirrorCol, 0, 0);
         else if (l.cross) pushInfE(l, 0.625, crossColE, 7, 5);
-        else if (l.open) pushInfE(l, 0.525, openColE, 4, 5);
+        // (an open edge of a frieze's band is not drawn: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator")
       }
     }
     if (segs && segs.length) {

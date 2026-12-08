@@ -279,6 +279,13 @@ html.no-topline .fps-row { display: none; }
    side has, or a drawer in the page's flow: placeViewsNote.) */
 .work[data-main="surface"] #views-key { display: none; }
 #work[data-kind="B"] #views-key { display: none; }
+/* (the key shows the view in front, in the drawing the key at the top had for it: his note of Mon 7 Dec 2026, 16:54,
+   "the icon is wrong. You should use the same icon you used for the surface selection before ... it reflects the
+   current thing". The question mark the key was made with shows only until a drawing is put in.) */
+#views-key .views-keyic { display: none; }
+#views-key .views-keyic:not(:empty) { display: grid; place-items: center; }
+#views-key .views-keyic:not(:empty) + .views-q { display: none; }
+#views-key .views-keypic-now { display: block; width: 21px; height: 21px; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #views-key { display: inline-grid; } }
 .views-note {
   --views-flip: up;

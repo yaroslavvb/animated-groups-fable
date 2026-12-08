@@ -4826,7 +4826,8 @@ the Cut button). **What the scissors have chosen keeps its mark and its line**, 
 hidden that is the one mark in the picture, and it says which feature is chosen.
 
 **A point whose mark is hidden is the same place to press**: a tap on it still turns the pattern about it ("What
-the page plays").
+the page plays"). (So it was until his notes of Mon 7 Dec 2026, 16:59 and 17:00: while the marks are hidden a tap
+there plays nothing now.)
 
 ### The Jets come up bare
 
@@ -4886,7 +4887,8 @@ logged).
   while off; Enter and the space bar.
 - `3333` in the chainmail: 28 shapes and 20 dots with the key on, none with it off; 0.19 % of the picture
   changes; with the key on again the picture is the first one to the pixel, and the address says nothing again.
-- A point whose mark is hidden still turns the pattern when pressed.
+- A point whose mark is hidden still turns the pattern when pressed. (The rule then; since Mon 7 Dec 2026 the
+  check says the opposite.)
 - Mirrors and the rest, each picture back to the pixel: `∗632` (22 mirrors on the plane), `22×` (20 glides),
   `3∗4` (3060 stretches of a crown's mirror), `23∞` (212 dots at infinity), `∗532` (180 stretches on the sphere),
   `2∗22`.
@@ -4923,7 +4925,8 @@ edge, none in the pattern; `o33` differs from itself by the same 132 px between 
 - **What counts as a mark.** The arcs between a polygon's corners, the funnels' cuffs and a strip's edges stay;
   so do the names and all else of the scissors.
 - **What the scissors have chosen keeps its mark** while the marks are hidden.
-- **A hidden point still turns the pattern** when it is pressed.
+- **A hidden point still turns the pattern** when it is pressed. (Judged by his notes of Mon 7 Dec 2026, 16:59
+  and 17:00: "I don't need to have the image rotate when I click on the generators". It turns nothing now.)
 - **Two choices**, one for the Jets and one for the other prints; Fluid counted with the other prints. (Judged
   by his note of Sat 5 Dec, 23:18: "the generator should be sticky and shouldn't just turn on". One state now.)
 - **The key out of the Surface's bar**, as the prints' key is.
@@ -6146,7 +6149,8 @@ glide or a crosscap. Two kinds of dashed line stayed, as a choice of mine listed
 a surface with a mirror and corners (on `2∗32` and `∗2223`, the sides of the pieces between the mirror's
 corners that are no mirror), and the **open edges** of a frieze, with the tint beyond them. In the Jets, which
 open with the marks off, they were the only lines in the picture. Now no line of the group is drawn while the
-marks are off, and a frieze's tint goes with its edges. What stays: a funnel's cuff, and whatever the scissors
+marks are off, and a frieze's tint goes with its edges. (Since his note of Mon 7 Dec 2026, 17:02, a frieze's edges
+are not dashed at all: the tint alone shows them, with the marks.) What stays: a funnel's cuff, and whatever the scissors
 have chosen.
 
 Counted on the page (`fn.marksShown()`): `2∗32` in the half-plane in the Jets has 302 dashed pieces with the
@@ -11132,6 +11136,8 @@ as this commit's build.
 ### Choices of mine he has not judged
 
 - The key is still a question mark. It does not show which view is in front; the note's tick does, once open.
+  (Judged by his note of 16:54 the same day: "the icon is wrong ... reuse the icon". It shows the view in front
+  now.)
 - On a phone the key is 38 px, as the bar's other keys are. The key at the top was 46 px, made so after he found
   it "kind of hard to click". The views' own keys in the note are 44 px.
 - A view now takes two taps from a closed note (open, choose) where the old key took one; with the note open,
@@ -11497,8 +11503,140 @@ The whole suite, on the mini, on top of main `890cb4f3`: `node --test`, 1057 of 
 
 **Not tried:** his phone in hand; a mouse and a pen (the same code, by the pointer's own events).
 
+**Live,** as commit `35c1275c` (Mon 7 Dec 2026, pushed at 18:22): GitHub Pages served it byte for byte at 18:25, and the Spacesheep copy the same. Against the Pages address the pencil's two sections passed 8 of 8 and 9 of 9 (run at 19:19, when Pages served main's `93a8dfad`, which holds it).
+
+## The views' key, hidden marks, a frieze's dashes, and the torus that came up black (Mon 7 Dec 2026)
+
+Five notes of his, in four parts. Each part has its note, what is built, and what he may question.
+
+### The key under the picture shows the view in front
+
+> the question mark now is in charge of surfaces, but the icon is wrong. You should use the same icon you used
+> for the surface selection before. Uh, so just reuse the icon. I think it, it reflects the current, the
+> current, uh, thing. So it should be, uh, it should be used down there.
+
+(His note of Mon 7 Dec 2026, 16:54, spoken. "Surfaces" is read as the views: since his word of 11:29 that
+morning the question mark under the picture is where a view is chosen, in place of the key at the top, whose
+drawing was the view in front.)
+
+**What is built** (`syncViewsKey` in `src/page-views.js`). The key under the picture shows the drawing of the
+view in front, the very one the key at the top had for it: the disc, the half-plane or Klein's disc; a sphere's
+globe or one of its maps; a flat pattern's plane or another of its views; a frieze's ring or its strip. It
+changes when a view is chosen in the note, when another surface is typed, and when an address opens. The
+question mark is gone from it. A press opens the views' note as before. The key's name for a screen reader and
+its tooltip say which view is in front ("Klein disc is in front; choose one, and read what each shows").
+
+### With the marks hidden, a tap turns nothing
+
+> When the generators are not showing, maybe I shouldn't have this rotational, uh, part
+
+> When the generators are off the overlay, uh, I don't need to have the image rotate when I click on the
+> generators
+
+(His notes of Mon 7 Dec 2026, 16:59 and 17:00, spoken.)
+
+**What is built** (`playable` in `src/page.js`). While the marks of the group are hidden, a tap or a click on the
+place of a cone point or of a cusp plays nothing: the pattern does not turn about a point he cannot see. The
+mouse shows the hand that slides the picture there, not the finger that presses. With the marks shown a tap
+plays the turn as before, and Play slides the picture either way.
+
+This reverses a choice of mine of Fri 4 Dec ("a point whose mark is hidden is the same place to press"), which
+he has now judged. The older lines of this file that state it say so.
+
+### No dashed line along a frieze's band
+
+> in the film strip view for the [frieze] symmetries, I don't understand what this dashed line means. Does it
+> need to be there? It's not a generator
+
+(His note of Mon 7 Dec 2026, 17:02, spoken. He was on `22∞` on its strip in the Jets, the marks shown, zoomed in
+about twice.)
+
+The dashed lines were the two open edges of a frieze's band: where the strip runs out, which is no motion of the
+group. They were drawn with the marks, as two lines on the strip and two circles on the ring. **They are not
+drawn any more**, in any of the three painters that stroked them (`src/disc-paint-2d.js`, `src/euclid-draw.js`,
+`src/chain-gl-layers.js`). The faint tint beyond the band stays, and comes and goes with the marks: it is what
+shows where the band ends. In the Jets, whose fluid has a ground of its own inside the band, the marks of a
+frieze are now its points and its mirrors alone.
+
+### A flat pattern after the half-plane: the torus that came up black
+
+> I just opened the O animation, and the screen is rendered as black. Um, I don't know why that's the case. Uh,
+> oh. Um, when I pressed reload, then it returned to a good location. So maybe when selecting surfaces, it, uh,
+> should either... Yeah, it should remember. Yeah, it should just reset to, uh, when changing surface, it should
+> just reload to a default location.
+
+> I just selected O, um, and, uh, when I pressed play, everything disappeared. I was, uh, using, uh, Voronoi
+> visualization
+
+(His notes of Mon 7 Dec 2026, 09:39 and 09:40, spoken. The page's own record of those minutes: a Mac, the
+chainmail; `ff` in the half-plane with Play on at 09:38:55; the torus `o` at 09:39:21 with Play still on; Play
+off at 09:39:41.)
+
+**The place was not what was wrong.** A newly chosen surface already opens at its own first place and size,
+whatever was done to the one before it (checked now). The picture was empty for another reason. The drawing
+object keeps the chart of the hyperbolic plane (the disc, the half-plane, Klein's disc) while a flat or a round
+surface is up, for the next hyperbolic one; it handed that chart to the painters of the flat pattern all the
+same. After a surface that had stood in the half-plane, a flat pattern in motion was drawn by none of them:
+under Play the torus and `2222` showed their ground alone, in the chainmail and in the print of figures, with
+the marks on or off, whether Play was carried over the change (09:39) or pressed afterwards (09:40). At rest the
+pattern was drawn, which is why the round arrow brought it back: that key stops Play.
+
+**What is built** (`hypChart`, `hypAngle` in `src/disc.js`). A picture that is not hyperbolic is never handed the
+hyperbolic plane's chart, nor the half-plane's turn: it is drawn as if the choice were the disc, which it was
+when those painters were written and tested. The choice itself is kept, and the next hyperbolic surface opens in
+the half-plane as before.
+
+Play goes on over a change of surface, as the other session made it on Sat 5 Dec (main, `9da37f5a`). It had no
+check and has one now.
+
+### Choices of mine he has not judged
+
+- **The key has no question mark at all** now; the drawing alone stands for "the views, and what each shows".
+  Its tooltip and its name say so.
+- **The drawing is 21 px**, the size of the icons beside it.
+- **With the marks hidden a cusp's slide round is off too**, not only a turn about a cone point.
+- **In the Jets no turn can be played until the marks are turned on**: the Jets open with their marks hidden.
+- **The tint beyond a frieze's band stays** with the marks. His question was about the dashes; the tint is all
+  that now tells the band's edge in the chainmail.
+- **A new surface keeps Play going** (the other session's choice). His words "reload to a default location"
+  could be read as "and stop": Play is left as it was, since the black screen had another cause.
+- **The cure for the black torus is in the drawing object**, where the other session works: two small functions
+  and three uses of them in `src/disc.js`.
+
+### Not built: "the three infinity surface ... just looks like three caps"
+
+> The three infinity surface. Maybe I need a better, better indicator for infinity. It just looks like three caps
+
+(His note of Mon 7 Dec 2026, 09:57, spoken.) The page's record has his phone on `∗∗∗` on the Surface tab from
+09:57:42 to 09:58:02, after `∗∞∞∞` on the Pattern tab at 09:57:26. `∗∗∗` has no point at infinity: its figure is
+a sphere with three necks, each ending in a mirror's white rim, which may be the "three caps". The figures of
+`∞∞∞` and `∗∞∞∞` end in three thin horns. Which he meant is asked of him, and nothing is changed.
+
+### Checks
+
+`tools/check.mjs`: four new sections. The key, 19 checks: a desk and three phones, on a wallpaper, a hyperbolic
+surface, a sphere, a frieze and a rosette; each view put in front through the note; an address that names a
+view; another surface typed; a bad orbifold; a light page and a dark one. The hidden marks, 10 checks: a
+finger's tap on a phone on the place of a point and by a cusp, the mouse on a sphere and on a wallpaper, Play.
+The frieze, 8 checks, read from the screen: no dash between the band's ground and the tint beyond it, on the
+strip and on the ring, in the chainmail, the commas and the Fluid print, at rest and after a slide, on a light
+page too; the same on a browser that gives no WebGL, where the page's 2D painter draws the lines; and his own
+screen, the Jets on the strip, where the points keep their marks. The flat pattern after the
+half-plane, 10 checks, read from the screen: the torus and `2222` typed over `ff` and `3333` in the half-plane
+while Play goes on, Play pressed afterwards, the half-plane kept for the next hyperbolic surface, and three
+surfaces zoomed and slid before another is typed. Three older checks hold the new rules (a hidden point is no
+place to press, in two sections; the key's name), and two messages that called a frieze's edges dashed are reworded. Wrong versions of the page: 28, each run on the mini against its section; 27 are refused. Two of them, in the 2D painter that draws the lines where there is no WebGL, were refused by nothing at first: the row on a browser without WebGL was written for them and refuses both. The one that is left hands a flat picture the geometry of the chart that was left, though not the chart's name; the pictures the section reads come out the same, so that one line of the cure is proved by no check (it keeps a flat picture's state after the half-plane the same as after the disc).
+
+The whole suite, on the mini, on top of main `3c04be8c`: `node --test`, 1060 of 1060; `tools/check.mjs`, 1859 of 1866, and 17 more that the mini did not judge in that run (the checks of frame timing: its frame clock ran late). Of the seven that failed, four fail on main without this change (the sparks' shapes and their strength, the half-plane's lead after a zoom, and `oo∗∗`'s blurred frame on the iPad's screen). One was an older check of the page as it opens, in the Jets with their marks hidden: it pressed a hidden point and waited for the turn. It holds the new rule now (a hidden point plays nothing, a shown one its turn), and its section passes. Two are checks of timing under the ten browsers of a whole run, and each passes in its section alone: the run after two fingers let go (3 times of 3) and the cuffs of a handle under the scissors. After that run the frieze's section was given its row without WebGL and passed alone, 9 of 9. Main then moved by three commits of the other session (how a picture's blur is measured for the page's record, and a tool; to `93a8dfad`): on the tree merged with them `node --test` passed 1062 of 1062, and this commit's four sections with the adapted one 56 of 56.
+
+**Not tried:** his phone or a tablet in hand; Safari; a screen reader. The browser ran on the mini; the Intel ran
+node only. `npm run test:120hz` was not run, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The views' key, hidden marks, a frieze, the torus (Mon 7 Dec 2026): no question mark is left on the key; a
+  cusp's slide round is off with the marks hidden, and in the Jets no turn plays until the marks are on; the tint
+  beyond a frieze's band stays; Play goes on over a change of surface. The list is in that section.
 - The pencil (Mon 7 Dec 2026): a stroke's push runs from 0.4 to 4 times what it was by the hand's speed, and
   on a flat pattern the brush is at most an eighth of the tile's inradius, beside the other session's narrower
   bound for the wallpapers of high order. The list is in that section.
@@ -11512,8 +11650,8 @@ The whole suite, on the mini, on top of main `890cb4f3`: `node --test`, 1057 of 
   a real mouse. The list is in that section.
 - Unfold's strip (Mon 7 Dec 2026): Zip it up's strip keeps a key at each end of its rail. The list is in that
   section.
-- The views' switcher (Mon 7 Dec 2026): the key stays a question mark; 38 px on a phone. The list is in that
-  section.
+- The views' switcher (Mon 7 Dec 2026): the key stays a question mark (judged by his note of 16:54: it shows the
+  view in front now); 38 px on a phone. The list is in that section.
 - The sheets' pull down (Mon 7 Dec 2026): how far a pull must go, the arrow at the head of the kinds, how thin
   and how wide the info sheet's margins are. The list is in that section.
 - The signature's keypad on a touch screen (Mon 7 Dec 2026): the dimmed text in place of a selection, three
@@ -11688,7 +11826,8 @@ The whole suite, on the mini, on top of main `890cb4f3`: `node --test`, 1057 of 
   sphere", and in place of the bar "a single, small icon with a pencil". Not built.)
 - A key for the marks of the group (Fri 4 Dec 2026): the icon and its look while off; what counts as a mark (the
   arcs between a polygon's corners, the funnels' cuffs, a strip's edges and the names stay); what the scissors
-  have chosen keeps its mark; a hidden point still turns the pattern; two choices, one for the Jets and one for
+  have chosen keeps its mark; a hidden point still turns the pattern (judged by his notes of Mon 7 Dec, 16:59 and
+  17:00: it turns nothing now); two choices, one for the Jets and one for
   the other prints, with Fluid among the others (judged by his note of Sat 5 Dec, 23:18: one state now); the key out of the Surface's bar; `marks=` in the address. The
   list is in that section. (Judged since, by his notes of Sat 5 Dec, 11:13 and 11:16: the arcs and a strip's
   edges are "only drawn when I turn on the generator visualization setting". They go with the marks now; a

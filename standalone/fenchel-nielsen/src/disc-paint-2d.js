@@ -1640,15 +1640,16 @@ export function createDiscPaint2D() {
     if (!glDrewLines && o.kind === 'E' && !over) {
       const mInkE = o.mirrorInk || mirrorInk(dark);
       const big = Math.hypot(W, H) / scaleE + 2;
-      const mirP = new Path2D(), crossP = new Path2D(), openP = new Path2D();
-      let hasMir = false, hasCr = false, hasOp = false;
+      const mirP = new Path2D(), crossP = new Path2D();
+      let hasMir = false, hasCr = false;
       for (const l of linesShown || []) {
         if (!l.p || !l.t) continue;
         const ax = cx + scaleE * (l.p[0] - l.t[0] * big), ay = cy - scaleE * (l.p[1] - l.t[1] * big);
         const bx = cx + scaleE * (l.p[0] + l.t[0] * big), by = cy - scaleE * (l.p[1] + l.t[1] * big);
         if (l.mirror) { mirP.moveTo(ax, ay); mirP.lineTo(bx, by); hasMir = true; }
         else if (l.cross) { crossP.moveTo(ax, ay); crossP.lineTo(bx, by); hasCr = true; }
-        else if (l.open) { openP.moveTo(ax, ay); openP.lineTo(bx, by); hasOp = true; }
+        // (an open edge of a frieze's band is no line of the group and is not drawn: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator".
+        //  Until then it was dashed. The tint beyond the band, above, is what shows where the band ends.)
       }
       for (const seg of segsShown || []) {
         if (Array.isArray(seg) && seg.length >= 2) {
@@ -1658,11 +1659,6 @@ export function createDiscPaint2D() {
         }
       }
       if (hasMir) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInkE; ctx.stroke(mirP); }
-      if (hasOp) {
-        ctx.setLineDash([4, 5]); ctx.lineWidth = 1.05;
-        ctx.strokeStyle = dark ? 'rgba(130,190,210,0.48)' : 'rgba(0,114,178,0.38)';
-        ctx.stroke(openP);
-      }
       if (hasCr || (glidesShown && glidesShown.length)) {
         const gp = crossP;
         for (const g of glidesShown || []) {
@@ -1677,7 +1673,7 @@ export function createDiscPaint2D() {
           ctx.stroke(gp);
         }
       }
-      if (hasOp || hasCr) ctx.setLineDash([]);
+      if (hasCr) ctx.setLineDash([]);
     }
     // (the mirror of a crown: stretches of line from corner to corner)
     if (!glDrewSegs && o.kind === 'H' && !over && segsShown && segsShown.length) {

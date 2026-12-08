@@ -1937,11 +1937,15 @@ const orderAt = (f) => {
  * pi / n): the turn by a full n-th about it. Else a cusp whose horoball holds the point, or is within reach of it: the
  * slide once round the cusp. Each takes the pattern onto itself.
  * Not here: a mirror (its motion turns the plane over, and no slide of the picture makes it), an end of a handle and a
- * funnel (neither is a point), a corner at the rim; anything on a bad orbifold, which has no pattern.
+ * funnel (neither is a point), a corner at the rim; anything on a bad orbifold, which has no pattern; anything while
+ * the marks are hidden.
  * On the sphere the point is on the near side of the globe, and the turn is the globe's about the axis through it.
  */
 function playable(p, unit) {
-  if (still || !p || !m || decomposing || m.kind === 'B') return null;
+  // (with the marks off nothing is played: his notes of Mon 7 Dec 2026, 16:59, "When the generators are not showing,
+  //  maybe I shouldn't have this rotational part", and 17:00, "When the generators are off the overlay, I don't need
+  //  to have the image rotate when I click on the generators". A point that cannot be seen is tapped by accident.)
+  if (still || !p || !m || decomposing || m.kind === 'B' || !marksOn()) return null;
   const hyp = m.kind === 'H', sph = m.kind === 'S', reach = Math.min(PLAY.REACH_MAX, Math.max(PLAY.REACH_MIN, PLAY.REACH_PX * unit));
   let conesList = null, idealList = null;
   const sceneFresh = !scStale && !scOnlyLines && sc && scMoves === moves && scKey === encode(m);
