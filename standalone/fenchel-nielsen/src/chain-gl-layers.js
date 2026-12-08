@@ -912,7 +912,7 @@ function drawRibbonBatchPass(ctx, frame, poly, entry, geom, instCount, vbo, byte
   else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, geom.vertCount, instCount);
 }
 
-function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin) {
+function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin, flipFilter = 0) {
   if (!fillStrands.length) return;
   const { gl, commaP, instVbo } = ctx;
   const { W, H, G, chartRpx, fboDpr, isEuclid, isDisc, isUhp, scaleE, useCull } = frame;
@@ -936,6 +936,7 @@ function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalA
       for (let i = 0; i < list.length; i++) {
         const c = list[i];
         const T = c.T;
+        if (flipFilter && ((T[0] * T[4] - T[1] * T[3] < 0) ? -1 : 1) !== flipFilter) continue;
         if (isEuclid) {
           if (c.p) {
             const px = G.cx + scaleE * c.p[0];
@@ -980,7 +981,7 @@ function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalA
   }
 }
 
-function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, midBase, loBase, hiBase, allowStripLod, cullPxMin, hiPxMin, outCounts) {
+function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, midBase, loBase, hiBase, allowStripLod, cullPxMin, hiPxMin, outCounts, flipFilter = 0) {
   const { cullReach, entry, poly } = sInfo;
   const { isEuclid, isDisc, isUhp, isKlein, scaleE, zWmax, levelGap, G, W, H, useCull } = frame;
   const { instBuf, loInstBuf, midInstBuf, tinyInstBuf } = ctx;
@@ -1000,6 +1001,7 @@ function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, m
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       const T = c.T;
+      if (flipFilter && ((T[0] * T[4] - T[1] * T[3] < 0) ? -1 : 1) !== flipFilter) continue;
       let bucket = 2; // 0: tiny, 1: mid, 2: lo, 3: hi
       if (isEuclid) {
         if (hasLevel) {
@@ -1083,6 +1085,13 @@ export function drawRibbonsLayer(ctx, frame) {
   const cullPxMin = 0.9;
   const hiPxMin = 1.8 + 2.4 * lod;
   const allowStripLod = !!flag('chain.stripLod') && !isEuclid && (useBlur || lod > 0);
+  const activeStrands = ctx._activeStrands || (ctx._activeStrands = []);
+  const fillStrands = ctx._fillStrands || (ctx._fillStrands = []);
+  const batches = ctx._batches || (ctx._batches = []);
+  const tinyBatches = ctx._tinyBatches || (ctx._tinyBatches = []);
+  const midBatches = ctx._midBatches || (ctx._midBatches = []);
+  const loBatches = ctx._loBatches || (ctx._loBatches = []);
+  const hiBatches = ctx._hiBatches || (ctx._hiBatches = []);
 
   for (let f = n - 1; f >= 0; f--) {
     const got = collar[f];
@@ -1093,8 +1102,8 @@ export function drawRibbonsLayer(ctx, frame) {
     const totalAt = baseList.length + (extraList ? extraList.length : 0);
     if (!totalAt) continue;
 
-    const activeStrands = [];
-    const fillStrands = [];
+    activeStrands.length = 0;
+    fillStrands.length = 0;
     for (let si = 0; si < strands.length; si++) {
       const poly = strands[si];
       const minLen = got.strands && poly && poly.open ? 2 : 3;
@@ -1125,105 +1134,123 @@ export function drawRibbonsLayer(ctx, frame) {
     const colRgb = parseHexRgb(colors[f]);
     const colLin = toColor3(colRgb, sharpLinear);
     const borderLin = toColor3(mixRgb(colRgb, edgeRgb, 0.62), sharpLinear);
+    const flipHex = isEuclid && got.flipColor ? got.flipColor : null;
 
-    const drawColorPasses = (batches) => {
-      if (selC.has(f)) {
-        runRibbonPassList(ctx, frame, batches, 'mail', 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-        runRibbonPassList(ctx, frame, batches, 'edge', 5.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-        runRibbonPassList(ctx, frame, batches, 'plain', 4.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-      }
-      if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin);
-      runRibbonPassList(ctx, frame, batches, 'mail', 1.1, 0.34, borderLin[0], borderLin[1], borderLin[2], 1.0, 1);
-      runRibbonPassList(ctx, frame, batches, 'edge', 0.0, 0.0, borderLin[0], borderLin[1], borderLin[2], 1.0, 3);
-      runRibbonPassList(ctx, frame, batches, 'mail', 0.0, 0.0, colLin[0], colLin[1], colLin[2], 1.0, 2);
-      runRibbonPassList(ctx, frame, batches, 'plain', 0.0, 0.0, colLin[0], colLin[1], colLin[2], 1.0, 0);
-    };
+    const runOrientation = (flipFilter, cLin, bLin) => {
+      const drawColorPasses = (batchList) => {
+        if (selC.has(f)) {
+          runRibbonPassList(ctx, frame, batchList, 'mail', 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+          runRibbonPassList(ctx, frame, batchList, 'edge', 5.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+          runRibbonPassList(ctx, frame, batchList, 'plain', 4.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+        }
+        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+        runRibbonPassList(ctx, frame, batchList, 'mail', 1.1, 0.34, bLin[0], bLin[1], bLin[2], 1.0, 1);
+        runRibbonPassList(ctx, frame, batchList, 'edge', 0.0, 0.0, bLin[0], bLin[1], bLin[2], 1.0, 3);
+        runRibbonPassList(ctx, frame, batchList, 'mail', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 2);
+        runRibbonPassList(ctx, frame, batchList, 'plain', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 0);
+      };
 
-    if (!activeStrands.length) {
-      drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin);
-    } else if (activeStrands.length === 1) {
-      ctx.ensureInstCap(totalAt);
-      const s0 = activeStrands[0];
-      packStrandInstances(ctx, frame, s0, baseList, extraList, 0, 0, 0, 0, allowStripLod, cullPxMin, hiPxMin, _strandCounts);
-      const { tinyCount, midCount, loCount, hiCount } = _strandCounts;
-      if (!tinyCount && !midCount && !loCount && !hiCount) {
-        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin);
-        continue;
-      }
-      const batches = [];
-      if (tinyCount) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, tinyInstVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.tinyInstBuf.subarray(0, tinyCount * 9));
-        batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.tiny, instCount: tinyCount, vbo: tinyInstVbo, byteOff: 0 });
-      }
-      if (midCount) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, midInstVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.midInstBuf.subarray(0, midCount * 9));
-        batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.mid, instCount: midCount, vbo: midInstVbo, byteOff: 0 });
-      }
-      if (loCount) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.loInstBuf.subarray(0, loCount * 9));
-        batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: 0 });
-      }
-      if (hiCount) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.instBuf.subarray(0, hiCount * 9));
-        batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: 0 });
-      }
-      drawColorPasses(batches);
-    } else {
-      ctx.ensureInstCap(activeStrands.length * totalAt);
-      const tinyBatches = [];
-      const midBatches = [];
-      const loBatches = [];
-      const hiBatches = [];
-      let tinyTotal = 0;
-      let midTotal = 0;
-      let loTotal = 0;
-      let hiTotal = 0;
-      for (let si = 0; si < activeStrands.length; si++) {
-        const sInfo = activeStrands[si];
-        packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyTotal, midTotal, loTotal, hiTotal, allowStripLod, cullPxMin, hiPxMin, _strandCounts);
+      if (!activeStrands.length) {
+        drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+      } else if (activeStrands.length === 1) {
+        ctx.ensureInstCap(totalAt);
+        const s0 = activeStrands[0];
+        packStrandInstances(ctx, frame, s0, baseList, extraList, 0, 0, 0, 0, allowStripLod, cullPxMin, hiPxMin, _strandCounts, flipFilter);
         const { tinyCount, midCount, loCount, hiCount } = _strandCounts;
+        if (!tinyCount && !midCount && !loCount && !hiCount) {
+          if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+          return;
+        }
+        batches.length = 0;
         if (tinyCount) {
-          tinyBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.tiny, instCount: tinyCount, vbo: tinyInstVbo, byteOff: tinyTotal * 36 });
-          tinyTotal += tinyCount;
+          gl.bindBuffer(gl.ARRAY_BUFFER, tinyInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.tinyInstBuf.subarray(0, tinyCount * 9));
+          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.tiny, instCount: tinyCount, vbo: tinyInstVbo, byteOff: 0 });
         }
         if (midCount) {
-          midBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.mid, instCount: midCount, vbo: midInstVbo, byteOff: midTotal * 36 });
-          midTotal += midCount;
+          gl.bindBuffer(gl.ARRAY_BUFFER, midInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.midInstBuf.subarray(0, midCount * 9));
+          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.mid, instCount: midCount, vbo: midInstVbo, byteOff: 0 });
         }
         if (loCount) {
-          loBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: loTotal * 36 });
-          loTotal += loCount;
+          gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.loInstBuf.subarray(0, loCount * 9));
+          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: 0 });
         }
         if (hiCount) {
-          hiBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: hiTotal * 36 });
-          hiTotal += hiCount;
+          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.instBuf.subarray(0, hiCount * 9));
+          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: 0 });
         }
+        drawColorPasses(batches);
+      } else {
+        ctx.ensureInstCap(activeStrands.length * totalAt);
+        tinyBatches.length = 0;
+        midBatches.length = 0;
+        loBatches.length = 0;
+        hiBatches.length = 0;
+        let tinyTotal = 0;
+        let midTotal = 0;
+        let loTotal = 0;
+        let hiTotal = 0;
+        for (let si = 0; si < activeStrands.length; si++) {
+          const sInfo = activeStrands[si];
+          packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyTotal, midTotal, loTotal, hiTotal, allowStripLod, cullPxMin, hiPxMin, _strandCounts, flipFilter);
+          const { tinyCount, midCount, loCount, hiCount } = _strandCounts;
+          if (tinyCount) {
+            tinyBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.tiny, instCount: tinyCount, vbo: tinyInstVbo, byteOff: tinyTotal * 36 });
+            tinyTotal += tinyCount;
+          }
+          if (midCount) {
+            midBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.mid, instCount: midCount, vbo: midInstVbo, byteOff: midTotal * 36 });
+            midTotal += midCount;
+          }
+          if (loCount) {
+            loBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: loTotal * 36 });
+            loTotal += loCount;
+          }
+          if (hiCount) {
+            hiBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: hiTotal * 36 });
+            hiTotal += hiCount;
+          }
+        }
+        if (!tinyTotal && !midTotal && !loTotal && !hiTotal) {
+          if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+          return;
+        }
+        if (tinyTotal) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, tinyInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.tinyInstBuf.subarray(0, tinyTotal * 9));
+        }
+        if (midTotal) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, midInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.midInstBuf.subarray(0, midTotal * 9));
+        }
+        if (loTotal) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.loInstBuf.subarray(0, loTotal * 9));
+        }
+        if (hiTotal) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.instBuf.subarray(0, hiTotal * 9));
+        }
+        batches.length = 0;
+        for (let bi = 0; bi < tinyBatches.length; bi++) batches.push(tinyBatches[bi]);
+        for (let bi = 0; bi < midBatches.length; bi++) batches.push(midBatches[bi]);
+        for (let bi = 0; bi < loBatches.length; bi++) batches.push(loBatches[bi]);
+        for (let bi = 0; bi < hiBatches.length; bi++) batches.push(hiBatches[bi]);
+        drawColorPasses(batches);
       }
-      if (!tinyTotal && !midTotal && !loTotal && !hiTotal) {
-        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin);
-        continue;
-      }
-      if (tinyTotal) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, tinyInstVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.tinyInstBuf.subarray(0, tinyTotal * 9));
-      }
-      if (midTotal) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, midInstVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.midInstBuf.subarray(0, midTotal * 9));
-      }
-      if (loTotal) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.loInstBuf.subarray(0, loTotal * 9));
-      }
-      if (hiTotal) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.instBuf.subarray(0, hiTotal * 9));
-      }
-      drawColorPasses(tinyBatches.concat(midBatches, loBatches, hiBatches));
+    };
+
+    if (!flipHex) {
+      runOrientation(0, colLin, borderLin);
+    } else {
+      const flipRgb = parseHexRgb(flipHex);
+      const flipColLin = toColor3(flipRgb, sharpLinear);
+      const flipBorderLin = toColor3(mixRgb(flipRgb, edgeRgb, 0.62), sharpLinear);
+      runOrientation(1, colLin, borderLin);
+      runOrientation(-1, flipColLin, flipBorderLin);
     }
   }
 }

@@ -534,7 +534,7 @@ function patternFingerprint(opts) {
       if (!c) { cs += '0;'; continue; }
       const strands = c.strands ? c : [c];
       const s0 = strands[0];
-      cs += `${strands.length}:${s0 ? s0.length : 0}:${s0 && s0.look ? s0.look : 'm'}:${s0 && s0.h ? Number(s0.h).toFixed(3) : ''}:${s0 && s0.i0 !== undefined ? s0.i0 : ''};`;
+      cs += `${strands.length}:${s0 ? s0.length : 0}:${s0 && s0.look ? s0.look : 'm'}:${s0 && s0.h ? Number(s0.h).toFixed(3) : ''}:${s0 && s0.i0 !== undefined ? s0.i0 : ''}:${c.flipColor || ''};`;
     }
     parts.push('col:' + cs);
   }
@@ -1484,7 +1484,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
     if (useBlur) {
       if (typeof chainGL.getBlurTarget === 'function') {
-        sharpSlot = chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0);
+        sharpSlot = chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr);
       }
       if (!sharpSlot) {
         sharpSlot = ensureFallbackBlurSlot(wPx, hPx);

@@ -390,6 +390,13 @@ export function createChainGL(overlayCanvas) {
     _frame: {},
     _sceneRes: { drewCones: false, drewLines: false, drewSegs: false, drewIdeal: false },
     _rimByF: [],
+    _activeStrands: [],
+    _fillStrands: [],
+    _batches: [],
+    _tinyBatches: [],
+    _midBatches: [],
+    _loBatches: [],
+    _hiBatches: [],
     _kagPc: { side: 1, ends: 1 },
     _strandCounts: { tinyCount: 0, midCount: 0, loCount: 0, hiCount: 0 },
     setChartUniforms,
@@ -1398,9 +1405,24 @@ export function createChainGL(overlayCanvas) {
     }
   }
 
+  const POLY_CACHE_MAX = 64;
+
   function getPolyEntry(poly, isEuclid = false) {
     let entry = polyCache.get(poly);
-    if (entry) return entry;
+    if (entry) {
+      polyCache.delete(poly);
+      polyCache.set(poly, entry);
+      return entry;
+    }
+    while (polyCache.size >= POLY_CACHE_MAX) {
+      const oldest = polyCache.entries().next().value;
+      if (!oldest) break;
+      polyCache.delete(oldest[0]);
+      recycleStrip(oldest[1].tiny);
+      recycleStrip(oldest[1].mid);
+      recycleStrip(oldest[1].lo);
+      recycleStrip(oldest[1].hi);
+    }
     if (isCollapsedPoly(poly)) {
       const z0 = isEuclid ? 1 : Math.max(1, poly[0][2] || 1);
       const r0 = isEuclid ? 0 : Math.acosh(z0);
@@ -1462,7 +1484,20 @@ export function createChainGL(overlayCanvas) {
 
   function getFillPolyEntry(poly, isEuclid = false) {
     let entry = fillPolyCache.get(poly);
-    if (entry) return entry;
+    if (entry) {
+      fillPolyCache.delete(poly);
+      fillPolyCache.set(poly, entry);
+      return entry;
+    }
+    while (fillPolyCache.size >= POLY_CACHE_MAX) {
+      const oldest = fillPolyCache.entries().next().value;
+      if (!oldest) break;
+      fillPolyCache.delete(oldest[0]);
+      if (oldest[1].slot) {
+        gl.deleteVertexArray(oldest[1].slot.vao);
+        gl.deleteBuffer(oldest[1].slot.vbo);
+      }
+    }
     let maxExtent = 0, maxR = 0, maxScaleMul = 1, sinhMaxR = 0, expNegMaxR = 1;
     if (isEuclid) {
       for (let i = 0; i < poly.length; i++) {
@@ -1634,11 +1669,11 @@ export function createChainGL(overlayCanvas) {
       glCanvas.style.visibility = '';
       active = true;
     }
-    if (lastCollarRef !== collar || lastKind !== kind) {
+    if (lastKind !== kind) {
       recyclePolyCache();
-      lastCollarRef = collar;
       lastKind = kind;
     }
+    lastCollarRef = collar;
 
     const tierIdx = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0;
     const chartScale = isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx);
@@ -1874,11 +1909,11 @@ export function createChainGL(overlayCanvas) {
         }
       }
     }
-    if (lastCollarRef !== collar || lastKind !== kind) {
+    if (lastKind !== kind) {
       recyclePolyCache();
-      lastCollarRef = collar;
       lastKind = kind;
     }
+    lastCollarRef = collar;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo || null);
     gl.viewport(0, 0, rw, rh);

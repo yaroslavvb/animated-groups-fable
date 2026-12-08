@@ -9,7 +9,7 @@ import { loop, request, later } from './loop.js';
 import { perf, playTrace, createDomTraceDrivers } from './perf.js';
 import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs, onFlagsChange } from './flags.js';
 import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs, onKnobsChange } from './knobs.js';
-import { createGovernor, parseTierConfig } from './governor.js';
+import { createGovernor, parseTierConfig, readGlRenderer } from './governor.js';
 import { registerApi, attachApi } from './api.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, badDiagram, COLORS } from './model.js';
 import { scene, playableNearH, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
@@ -392,6 +392,46 @@ onKnobsChange(() => { knobsSnap = getKnobs(); });
 let skipLog = null;
 let lastActiveAt = 0, idleTicks = 0;
 let fidelityLastZoom = 1;
+let lastGlRendererSeen = '';
+let lastIdleFidelitySampleAt = 0;
+let lastResKey = '';
+let frameResChanged = false;
+const isMobileFidelityDevice = () => (
+  !!(typeof fluidInitStats !== 'undefined' && fluidInitStats && (fluidInitStats.isMobile || fluidInitStats.isPhone))
+  || /Android|iPhone|iPad|iPod/i.test(typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '')
+);
+const isFidelitySteadyIdleNow = () => (
+  !(typeof playCtrl !== 'undefined' && playCtrl && playCtrl.getPlay() && playCtrl.getPlay().kind === 'go')
+  && !(typeof fluid !== 'undefined' && fluid && fluidy() && fluid.isPainting && fluid.isPainting())
+  && !fstate.didMove
+  && !fstate.zoomChanged
+  && !fstate.hadSlide
+  && !fstate.hadPhase
+  && !fstate.restSnap
+  && !(typeof disc !== 'undefined' && disc && (disc.moving() || disc.holding()))
+  && !glide
+  && !pendingSlide
+);
+function syncLateGlDevice(glHint = null) {
+  if (lastGlRendererSeen) return;
+  const fCtx = typeof fluid !== 'undefined' && fluid && typeof fluid.getGlContext === 'function' ? fluid.getGlContext() : null;
+  const gl = glHint
+    || (fCtx && fCtx.gl)
+    || (typeof fluid !== 'undefined' && fluid && fluid.gl && fluid.gl.gl)
+    || (typeof chainGl !== 'undefined' ? chainGl : null)
+    || (typeof paneBridge !== 'undefined' && paneBridge ? paneBridge.getGl() : null)
+    || (typeof stage !== 'undefined' && stage && stage.ok && $('c3') && $('c3').getContext ? $('c3').getContext('webgl2') : null);
+  if (!gl) return;
+  const renderer = readGlRenderer(gl);
+  if (!renderer) return;
+  lastGlRendererSeen = renderer;
+  if (typeof governor !== 'undefined' && governor) {
+    if (typeof governor.reclassify === 'function') governor.reclassify(renderer);
+    try { meter.setQualityNow(governor.snapshot()); } catch { /* ignore */ }
+    knobsSnap = getKnobs();
+  }
+  if (skipLog && typeof skipLog.refreshDevice === 'function') skipLog.refreshDevice();
+}
 const meter = createPageMeter({
   rootEl,
   fpsBtn: $('fps-meter'),
@@ -414,6 +454,9 @@ const meter = createPageMeter({
   activeChart: () => activeChart(),
   fitMain: () => { if (typeof fitMain === 'function') fitMain(); },
   onEndPatternStreak: () => { lastActiveAt = 0; idleTicks = 0; },
+  onGlReady: (gl) => syncLateGlDevice(gl),
+  getIsMobile: () => isMobileFidelityDevice(),
+  isFidelitySteadyIdle: () => isFidelitySteadyIdleNow(),
 });
 const {
   latencyMeter,
@@ -619,7 +662,10 @@ let prevGovTier = -1;
 let prevNonFluidDrs = 1.0;
 let prevNonFluidPrint = '';
 const governor = createGovernor({
-  getGl: () => (fluid && fluid.gl && fluid.gl.gl) || chainGl || paneBridge.getGl() || (stage && stage.ok && $('c3') && $('c3').getContext ? $('c3').getContext('webgl2') : null),
+  getGl: () => {
+    const fCtx = fluid && typeof fluid.getGlContext === 'function' ? fluid.getGlContext() : null;
+    return (fCtx && fCtx.gl) || (fluid && fluid.gl && fluid.gl.gl) || chainGl || paneBridge.getGl() || (stage && stage.ok && $('c3') && $('c3').getContext ? $('c3').getContext('webgl2') : null);
+  },
   isPhone: fluidInitStats ? !!fluidInitStats.isPhone : undefined,
   isTouch: fluidInitStats ? !!fluidInitStats.isMobile : undefined,
   baseIters: fluidInitStats && Number.isFinite(fluidInitStats.pressureIters) ? fluidInitStats.pressureIters : undefined,
@@ -2779,7 +2825,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
         if (m && draw2.warmedKey === warmKey && !disc.moving() && !glide && !playCtrl.getPlay()) {
           try { disc.warmDomainGL(warmOpts); } catch { /* ignore warm failure */ }
         }
-      }, 60);
+      }, 16);
     }
   }
   if (rest && m && m.kind !== 'B' && !playCtrl.hasWarmLine()) schedulePlayWarm(380);
@@ -3012,6 +3058,22 @@ loop.configure({
 
     checkViewSwitch();
 
+    if (typeof fidelity.sampleDragCadence === 'function') {
+      fidelity.sampleDragCadence({
+        holding: !!disc.holding(),
+        moving: !!fstate.didMove,
+        stepPx: camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : 0,
+        dtMs: (ctx.dtSec || 1 / 60) * 1000,
+        t: ctx.t,
+      });
+    }
+
+    const gpuMFrame = fluid && typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null;
+    const c2ElFrame = $('c2');
+    const resKeyNow = `${c2ElFrame ? c2ElFrame.width : 0}x${c2ElFrame ? c2ElFrame.height : 0}|${lodGov.drsTier}|${gpuMFrame ? `${gpuMFrame.renderW}x${gpuMFrame.renderH}|${gpuMFrame.simRes}|${gpuMFrame.dyeRes}|${gpuMFrame.childRes}` : ''}`;
+    frameResChanged = (lastResKey !== '' && resKeyNow !== lastResKey) || !!(gpuMFrame && gpuMFrame.fboAllocThisFrame > 0);
+    lastResKey = resKeyNow;
+
     if (isFluidNow) {
       ensureFidelityGlAttached(fluid);
       const fm = fluid.getFidelityMetrics();
@@ -3021,6 +3083,7 @@ loop.configure({
         if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
         if (QUALITY_TRANSITION_KINDS.has(tr.kind) && !(tr.kind === 'child-init' && tr.initial)) {
           hadQualityTransition = true;
+          frameResChanged = true;
           if (skipLog && typeof skipLog.recordTierChange === 'function') skipLog.recordTierChange(tr);
         }
       }
@@ -3032,26 +3095,45 @@ loop.configure({
         const velFallbackPx = lodGov ? lodGov.velEma * 400 * (ctx.dtSec || 1 / 60) : 0;
         const speedPx = Math.max(camMotion.speedPx, fstate.fluidRunning ? Math.max(4, velFallbackPx) : 0);
         const isMovingNow = !!(fstate.didMove || slidingNow || fstate.fluidRunning || Math.abs(zoomRatio - 1) > 1e-3 || camMotion.flowPx > 0.25);
-        fidelity.sampleFrame(sceneTex, fm.wPx, fm.hPx, {
-          shiftUv: camMotion.shiftUv,
-          rotRad: camMotion.rotRad,
-          aspect: curW / Math.max(1, curH),
-          discMask: camMotion.discMask,
-          isHyperbolicDisc: Boolean(m && m.kind === 'H' && activeChart() === 'disc'),
-          speedPx,
-          flowPx: camMotion.flowPx,
-          zoomRatio,
-          warpZoom: camMotion.warpZoom,
-          moving: isMovingNow,
-          zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
-          sliding: slidingNow,
-          shuttering: !!(fstate.fluidShutNow || blurNow),
-          dtMs: (ctx.dtSec || 1 / 60) * 1000,
-          deferReadback: true,
-          deferKick: false,
-          maxBatchFrames: 8,
-        });
-        if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
+        const playingFid = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');
+        const paintingFid = !!(fluidy() && fluid.isPainting && fluid.isPainting());
+        const activeFidCapture = !!(
+          playingFid
+          || paintingFid
+          || fstate.didMove
+          || fstate.zoomChanged
+          || Math.abs(zoomRatio - 1) > 1e-3
+          || slidingNow
+          || hadQualityTransition
+          || fstate.restSnap
+          || disc.moving()
+          || disc.holding()
+          || glide
+        );
+        const mobileFid = isMobileFidelityDevice();
+        if (!mobileFid || activeFidCapture || (t - lastIdleFidelitySampleAt >= 1200)) {
+          lastIdleFidelitySampleAt = t;
+          fidelity.sampleFrame(sceneTex, fm.wPx, fm.hPx, {
+            shiftUv: camMotion.shiftUv,
+            rotRad: camMotion.rotRad,
+            aspect: curW / Math.max(1, curH),
+            discMask: camMotion.discMask,
+            isHyperbolicDisc: Boolean(m && m.kind === 'H' && activeChart() === 'disc'),
+            speedPx,
+            flowPx: camMotion.flowPx,
+            zoomRatio,
+            warpZoom: camMotion.warpZoom,
+            moving: isMovingNow,
+            zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
+            sliding: slidingNow,
+            shuttering: !!(fstate.fluidShutNow || blurNow),
+            dtMs: (ctx.dtSec || 1 / 60) * 1000,
+            deferReadback: true,
+            deferKick: !!(mobileFid && !activeFidCapture && !hadQualityTransition),
+            maxBatchFrames: (mobileFid && !activeFidCapture) ? 16 : 8,
+          });
+          if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
+        }
       }
       if (slideSettleFrames > 0 && !pendingSlide) slideSettleFrames -= 1;
       schedulePaintLatency(false);
@@ -3242,13 +3324,16 @@ loop.registerStage('surface.render', (ctx) => {
   if (!shown3()) return;
   if (dirty3) { dirty3 = false; draw3(ctx.t, ctx.pace); }                    // (a figure out of sight is drawn when it comes back)
   else if (stage.loopState(ctx.t).wantTick) stage.tick(ctx.t, ctx.pace);
+  if (!lastGlRendererSeen) syncLateGlDevice();
 }, { order: 30, perfSpan: false });
 
 loop.registerStage('fluid.step', (ctx) => {
   fstate.fluidShutNow = false;
   if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {
-    const movingTouchNow = !!(lastGestureTouch && (activeTouchPtrs.size > 0 || disc.moving() || glide || playCtrl.getPlay()));
-    const swipingNow = !!(disc.moving() && !playCtrl.getPlay() && !glide);
+    const playingNow = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');
+    const paintingNow = !!(fluidy() && fluid.isPainting && fluid.isPainting());
+    const movingTouchNow = !!(lastGestureTouch && !playingNow && !paintingNow && (activeTouchPtrs.size > 0 || disc.moving() || glide));
+    const swipingNow = !!(disc.moving() && !playingNow && !paintingNow && !glide);
     fluid.stepAndRender(ctx.dtSec, ctx.pace, {
       deltaH: frameAccH,
       deltaE: frameAccE,
@@ -3257,8 +3342,11 @@ loop.registerStage('fluid.step', (ctx) => {
       movingTouch: movingTouchNow,
       swiping: swipingNow,
       holding: !!disc.holding(),
+      playing: playingNow,
+      painting: paintingNow,
     });
     fstate.fluidShutNow = fluid.wasShut();
+    if (!lastGlRendererSeen) syncLateGlDevice();
   }
 }, { order: 40, perfSpan: false });
 
@@ -5018,6 +5106,37 @@ skipLog = createSkipLogger({
     const snap = governor ? governor.snapshot() : null;
     return (snap && snap.gpuClass) || '';
   },
+  getGpuMetrics: () => (fluid && typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null),
+  getFramePhase: () => {
+    const rec = perf && typeof perf.ring === 'function' ? perf.ring(1)[0] : null;
+    let stageName = '';
+    let topMs = 0;
+    if (rec && rec.stages) {
+      for (const [k, v] of Object.entries(rec.stages)) {
+        if (v > topMs) { topMs = v; stageName = k; }
+      }
+    }
+    const jsMs = rec && Number.isFinite(rec.scriptTotalMs)
+      ? +rec.scriptTotalMs.toFixed(2)
+      : +((times.scene + times.paint + times.weave + times.collars) || 0).toFixed(2);
+    const gpuM = fluid && typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null;
+    const phase = (fluidy() && fluid.isPainting && fluid.isPainting()) ? 'paint'
+      : (playCtrl.getPlay() && playCtrl.getPlay().kind === 'go') ? 'play'
+      : (glide || playCtrl.getPlay()) ? 'glide'
+      : fstate.zoomChanged ? 'zoom'
+      : disc.holding() ? 'drag'
+      : disc.moving() ? 'swipe'
+      : (pendingSlide || fstate.hadSlide) ? 'slide'
+      : (phases.length > 0 || (shown3() && stage.loopState(performance.now()).wantTick)) ? 'surface'
+      : (fluidy() && fluid.isRunning && fluid.isRunning()) ? 'fluid'
+      : 'rest';
+    return {
+      phase,
+      jsMs,
+      stage: stageName,
+      resChanged: !!(frameResChanged || (gpuM && gpuM.fboAllocThisFrame > 0)),
+    };
+  },
   getGpuRenderer: () => {
     const snap = governor ? governor.snapshot() : null;
     return (snap && snap.renderer) || '';
@@ -5030,6 +5149,7 @@ skipLog.attachGestureCapture({
   isPainting: () => fluid.isPainting(),
 });
 skipLog.onViewChange('init');
+syncLateGlDevice();
 
 const reproRunner = createReproRunner({
   skipLog,

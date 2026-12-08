@@ -26,7 +26,8 @@
 import { rims, collars, OVERLAP } from './pattern.js';
 import { areaOf } from './tree.js';
 import { AREA } from './flat.js';
-import { rippleStepEuclid } from './euclidean.js';
+import { COLORS } from './signature.js';
+import { modelOfEuclid, rippleStepEuclid } from './euclidean.js';
 import { rippleStepSphere } from './sphere.js';
 
 /** How far a pebble comes towards its cell's walls (1: all the way; the mail goes 1.08 of it). */
@@ -164,11 +165,86 @@ export const CELL_PRINTS = ['pebbles', 'rings', 'ripples'];
  * key) or collars (flat: by the cone point's number) take it. Returns what they return, with the print's entries:
  * { key: entry } (hyperbolic) or [entry, ...] (flat).
  */
+/**
+ * Return true if Euclidean feature `f` has a flipped non-corner point site (`site.flip && !site.corner`)
+ * whose Voronoi cell shares a positive-length edge with an unflipped (`!site.flip`) copy of the same feature.
+ */
+function hasAdjacentFlippedPointSite(m, f) {
+  if (!m || m.rosette || m.frieze || (m.bandSites && m.bandSites.length > 0)) return false;
+  const pts = m.pointSites || [];
+  let hasBase = false, hasFlip = false;
+  for (let i = 0; i < pts.length; i++) {
+    const s = pts[i];
+    if (s.f !== f) continue;
+    if (s.flip && !s.corner) hasFlip = true;
+    else if (!s.flip) hasBase = true;
+  }
+  if (!hasBase || !hasFlip) return false;
+  const shifts = [];
+  for (let i = -2; i <= 2; i++) {
+    for (let j = -2; j <= 2; j++) {
+      const tx = i * m.v1[0] + (m.v2 ? j * m.v2[0] : 0);
+      const ty = i * m.v1[1] + (m.v2 ? j * m.v2[1] : 0);
+      for (let k = 0; k < pts.length; k++) {
+        const s = pts[k];
+        shifts.push({ f: s.f, flip: !!s.flip, corner: !!s.corner, x: s.x + tx, y: s.y + ty, home: i === 0 && j === 0 });
+      }
+    }
+  }
+  for (let i = 0; i < shifts.length; i++) {
+    const a = shifts[i];
+    if (!a.home || a.f !== f || a.flip) continue;
+    for (let j = 0; j < shifts.length; j++) {
+      const b = shifts[j];
+      if (b === a || b.f !== f || !b.flip || b.corner) continue;
+      const mx = 0.5 * (a.x + b.x);
+      const my = 0.5 * (a.y + b.y);
+      const dab = 0.5 * Math.hypot(a.x - b.x, a.y - b.y);
+      let blocked = false;
+      for (let k = 0; k < shifts.length; k++) {
+        const c = shifts[k];
+        if (c === a || c === b) continue;
+        if (Math.hypot(mx - c.x, my - c.y) <= dab + 1e-4) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Tag Euclidean Pebble entries with a distinct `flipColor` whenever a `site.flip && !site.corner`
+ * point site shares its feature index `f` with an adjacent `flip: false` point site (e.g. `3*3`, `2*22`),
+ * so touching pebbles across a mirror never share the same color in 2D or WebGL2.
+ */
+function tagEuclidPebbleFlipColors(model, out) {
+  const m = modelOfEuclid(model.st);
+  const mAlt = model.st && model.st.key === '2*22' ? modelOfEuclid({ ...model.st, len: 1.4 }) : null;
+  let nextSlot = out.length;
+  for (let f = 0; f < out.length; f++) {
+    const entry = out[f];
+    if (!entry) continue;
+    if (hasAdjacentFlippedPointSite(m, f) || (mAlt && hasAdjacentFlippedPointSite(mAlt, f))) {
+      entry.flipColor = COLORS[nextSlot % COLORS.length];
+      nextSlot++;
+    }
+  }
+}
+
 export function printOf(model, starts, kind) {
   if (model.kind === 'B') return [];
   const run = (overlap, opts) => (model.kind === 'H' ? rims(model, starts, overlap, opts) : collars(model, overlap, starts, opts));
   if (kind === 'rings') return run(OVERLAP, { raw: true, make: ringOf });
-  if (kind === 'pebbles') return run(PEBBLE, { own: PEBBLE, make: pebbleOf });
+  if (kind === 'pebbles') {
+    const out = run(PEBBLE, { own: PEBBLE, make: pebbleOf });
+    if (model.kind === 'E' && model.euclid && Array.isArray(out)) {
+      tagEuclidPebbleFlipColors(model, out);
+    }
+    return out;
+  }
   if (kind === 'ripples') return run(1, { own: 1, raw: true, make: rippleOf(rippleStep(model)) });
   throw new Error('printOf: no print called ' + kind);
 }

@@ -16,6 +16,8 @@ const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away,
 const FPS_W = 412, FPS_H = 16;
 const QUALITY_NAMES = ['high', 'medium', 'low'];
 const FIDELITY_POLL_MIN_MS = 120;
+const FIDELITY_IDLE_POLL_MIN_MS = 1000;
+const FIDELITY_IDLE_NONFLUID_PROBE_MS = 1500;
 const SCREEN_KEY = 'fn-sync-screen';
 const SYNC_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
 
@@ -143,10 +145,14 @@ export function createPageMeter(deps) {
 
   const runNonFluidProbeTask = () => runNonFluidProbe();
 
+  const isMobileDevice = () => (typeof deps.getIsMobile === 'function' ? !!deps.getIsMobile() : SYNC_ANDROID);
+  const isSteadyIdle = () => (typeof deps.isFidelitySteadyIdle === 'function' ? !!deps.isFidelitySteadyIdle() : false);
+
   function maybeScheduleNonFluidProbe() {
     const disc = deps.getDisc();
     const nowMs = performance.now();
-    if (wantNonFluidProbe || nowMs - lastNonFluidProbeAt >= 480) {
+    const probeMinMs = (isMobileDevice() && isSteadyIdle()) ? FIDELITY_IDLE_NONFLUID_PROBE_MS : 480;
+    if (wantNonFluidProbe || nowMs - lastNonFluidProbeAt >= probeMinMs) {
       wantNonFluidProbe = false;
       if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {
         disc.kickGlProbe();
@@ -159,7 +165,8 @@ export function createPageMeter(deps) {
 
   const glErrorCheckTask = () => {
     const fluid = deps.getFluid();
-    const g = (fluid && fluid.gl && fluid.gl.gl) || deps.getChainGl();
+    const ctxGl = fluid && typeof fluid.getGlContext === 'function' ? fluid.getGlContext() : null;
+    const g = (ctxGl && ctxGl.gl) || (fluid && fluid.gl && fluid.gl.gl) || deps.getChainGl();
     if (!g || (typeof g.isContextLost === 'function' && g.isContextLost())) return;
     try {
       const err = g.getError();
@@ -187,7 +194,10 @@ export function createPageMeter(deps) {
   function ensureFidelityGlAttached(fluid) {
     if (!fidelityGlAttached) {
       const ctxGl = fluid.getGlContext();
-      if (ctxGl && ctxGl.gl) fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
+      if (ctxGl && ctxGl.gl) {
+        fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
+        if (typeof deps.onGlReady === 'function') deps.onGlReady(ctxGl.gl);
+      }
     }
   }
 
@@ -210,15 +220,18 @@ export function createPageMeter(deps) {
   function scheduleFidelityReadback(urgent = false) {
     if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
     const now = performance.now();
+    const throttleIdleMobile = !urgent && isMobileDevice() && isSteadyIdle();
+    const pollMinMs = throttleIdleMobile ? FIDELITY_IDLE_POLL_MIN_MS : FIDELITY_POLL_MIN_MS;
     if (loop.isActive()) {
-      if (urgent || now - lastFidelityPollAt >= FIDELITY_POLL_MIN_MS) {
+      if (urgent || now - lastFidelityPollAt >= pollMinMs) {
         later('fidelity.readback', () => {
-          if (!urgent && performance.now() - lastFidelityPollAt < FIDELITY_POLL_MIN_MS) return;
+          const minGap = (!urgent && isMobileDevice() && isSteadyIdle()) ? FIDELITY_IDLE_POLL_MIN_MS : FIDELITY_POLL_MIN_MS;
+          if (!urgent && performance.now() - lastFidelityPollAt < minGap) return;
           runFidelityReadback(false);
         }, 2.0);
       }
     }
-    const wantDelay = loop.isActive() ? 180 : 16;
+    const wantDelay = throttleIdleMobile ? (loop.isActive() ? FIDELITY_IDLE_POLL_MIN_MS : 240) : (loop.isActive() ? 180 : 16);
     if (fidelityReadbackTimer) {
       if (wantDelay >= fidelityReadbackTimerDelay) return;
       clearTimeout(fidelityReadbackTimer);

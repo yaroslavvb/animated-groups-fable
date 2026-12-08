@@ -1230,15 +1230,20 @@ export function createDiscPaint2D() {
     // (the chainmail itself may have been drawn by chain-gl.js, on its own canvas under this one: then not here)
     const kMinFill = 1.1, boxMin = 0.6, kMinMail = 1.1;
     const pxStepTarget = 2.4 + 1.6 * lod, subThresh = 2.0 + 1.5 * lod;
+    const viewE = o.kind !== 'H' && o.model && o.model.st && o.model.st.view;
+    const viewFlipE = !!(viewE && (viewE[0] * viewE[4] - viewE[1] * viewE[3] < 0));
     for (let f = n - 1; f >= 0; f--) {
       const got = o.collar ? o.collar[f] : null;
       if (!got) continue;
       const strands = got.strands ? got : [got];
+      const flipCol = o.kind !== 'H' && got.flipColor ? got.flipColor : null;
       // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
       const at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
       if (!at.length) continue;
       const buckets = new Map(), lines = new Map(), plains = new Map();
       let body = null;
+      const linesFlip = flipCol ? new Map() : null;
+      let bodyFlip = null;
       const bucketIn = (map, w) => {
         const b = Math.round(Math.log(w) * invLn2);
         let entry = map.get(b);
@@ -1259,7 +1264,7 @@ export function createDiscPaint2D() {
         const isEuclid = o.kind !== 'H';
         const spE = isEuclid ? getSubE2(poly) : null, smE = spE ? spE.length : 0;
         const euRad = spE ? getSubE2Rad(spE) * scaleE + 20 : 0;
-        const dE = spE && poly.level === undefined
+        const dE = !flipCol && spE && poly.level === undefined
           ? (look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * scaleE))).d)
           : null;
         if (!isEuclid) ensureBuf(m);
@@ -1275,7 +1280,10 @@ export function createDiscPaint2D() {
             // the plane: one scale everywhere, one width
             const pxc = cx + scaleE * T[2], pyc = cy - scaleE * T[5];
             if (pxc + euRad < -20 || pxc - euRad > W + 20 || pyc + euRad < -20 || pyc - euRad > H + 20) continue;
-            const d = dE || (look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * scaleE))).d);
+            const useFlipBucket = !!(flipCol && (((T[0] * T[4] - T[1] * T[3] < 0) !== viewFlipE)));
+            const d = dE || (look === 'fill'
+              ? (useFlipBucket ? (bodyFlip || (bodyFlip = new Path2D())) : (body || (body = new Path2D())))
+              : bucketIn(useFlipBucket && look === 'edge' ? linesFlip : map, Math.max(0.5, Math.min(wmax, rib * 2 * scaleE))).d);
             // (A closed strand ends with a line back to its first point, and a filled one is left as it is: a fill
             // closes every shape itself. Path2D's closePath takes as long as the path has points, in Chrome: with a
             // thousand shapes in one path it took a third of a frame.)
@@ -1401,9 +1409,11 @@ export function createDiscPaint2D() {
         ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
         for (const bp of buckets.values()) { ctx.lineWidth = bp.w + Math.max(4, bp.w * 0.9); ctx.stroke(bp.d); }
         for (const bp of lines.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
+        if (linesFlip) for (const bp of linesFlip.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
         for (const bp of plains.values()) { ctx.lineWidth = bp.w + 4; ctx.stroke(bp.d); }
       }
       if (body) { ctx.fillStyle = col; ctx.fill(body); }
+      if (bodyFlip && flipCol) { ctx.fillStyle = flipCol; ctx.fill(bodyFlip); }
       ctx.strokeStyle = mixHex(col, edge, 0.62);
       // (The chainmail's ribbons are fine: a thin one has a thin outline, and one under half a pixel wide is drawn at
       // half a pixel and fainter by as much, so that it covers what it would cover and, far out, no colour buries
@@ -1416,6 +1426,10 @@ export function createDiscPaint2D() {
       // screen's pixels, pale where it falls between two. So no such line is thinner than EDGE_MIN, and one that
       // would be is drawn fainter by as much: round the smallest shapes it is a shade, not a line.)
       for (const bp of lines.values()) { ctx.lineWidth = Math.max(EDGE_MIN, bp.w); setAlpha(Math.min(1, bp.w / EDGE_MIN)); ctx.stroke(bp.d); }
+      if (linesFlip && linesFlip.size && flipCol) {
+        ctx.strokeStyle = mixHex(flipCol, edge, 0.62);
+        for (const bp of linesFlip.values()) { ctx.lineWidth = Math.max(EDGE_MIN, bp.w); setAlpha(Math.min(1, bp.w / EDGE_MIN)); ctx.stroke(bp.d); }
+      }
       ctx.strokeStyle = col;
       for (const bp of buckets.values()) { setAlpha(fineF ? Math.min(1, bp.w / 0.5) : 1); ctx.lineWidth = Math.max(0.5, bp.w); ctx.stroke(bp.d); }
       setAlpha(1);
