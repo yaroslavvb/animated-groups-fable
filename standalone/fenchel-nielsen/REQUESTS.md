@@ -3780,3 +3780,40 @@ late; black is laid as ink, which covers; the wheel's ink where no colour can be
 → **Not built:** a mark that shows the colour under the pencil; the wheel's colours on demand in the Jets.
 
 → **Not tried:** a finger or a pen in hand; an iPad in hand.
+
+## Tue 8 Dec 2026, about 12:55, his note typed in the session: the Jets at one scale, by a box next to the viscosity
+
+(Session `11c0ea7a`, on the Intel. Typed. README, "One scale: the Multiscale box".)
+
+> I want to redo how turbulence is simulated to make it more visually pleasing. Currently it's multiscale, I want
+> to move, get a checkbox next "viscosity setting" that's enabled by default. But also figure out a nice setting for
+> a single scale, which is visually pleasing. Basically, when I uncheck the checkbox it uses a single scale, and when
+> I zoom in, instead of adding more turbulence, I just get nice flowing lines. Try some approaches and find the
+> setting which looks nice by default on the default groups.
+
+And a minute later: "this is for https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html app".
+
+→ **Built** (the same afternoon). A box named Multiscale in the list of prints of the Jets, above the Viscosity
+line, ticked as the page opens: ticked, a zoom is as it was. Unticked, the window that follows a zoom makes no
+eddies of its own: its flow is the parent's, read at every step, and only its ink is its own, as fine as its grid.
+Zoomed in, the picture is the same flow larger, in smooth bands with thin outlines. An address says `multi=0`
+while the box is unticked. At 1 times nothing differs.
+
+→ **Tried, and why this one:** four ways, photographed on eleven surfaces at 3 to 32 times (README, the table).
+No window at all is soft from 4 times; a window with a flow of its own and no eddy sharpening is softer and still
+finds finer structure; a window with the parent's flow and its own ink is sharp and adds nothing. Within that: the
+pull to the parent's ink at 0.3 a second, the parent's ink read smooth, its flow read as the mean over one of its
+cells.
+
+→ **Found on the way:** on hyperbolic surfaces the eddies' window shows bands of fine ripple at 4 to 8 times (the
+sharpened reading of the parent's ink beats against the window's own coarse grid). One scale has none. The
+eddies' window is left as it was, ripple included.
+
+→ **His to judge:** ticked by default, though the unticked picture is the cleaner one zoomed in, most of all on a
+phone; the box above the slider, not under it; the word; a window is still made at one scale; nothing changes at
+1 times; a jet's dark ink between flashes stays a clean thread.
+
+→ **Not built:** sharp ink deep in a quiet place (at 16 to 32 times away from any nozzle both modes are soft);
+the ripple of the eddies' window is not mended; the specks are not drawn while a window is in use, in either mode.
+
+→ **Not tried:** his phone, his iPad, his eyes on a screen in hand: every picture is the mini's headless Chrome.

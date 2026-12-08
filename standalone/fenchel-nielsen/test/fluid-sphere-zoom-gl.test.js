@@ -338,3 +338,64 @@ test('createFluidSphereZoomGL unifies Jets turbulence/viscosity and projects par
   sz.dispose();
   resetFlags();
 });
+
+// His note of Tue 8 Dec 2026: "when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of
+// adding more turbulence, I just get nice flowing lines" (fluid-quality.js, ONE_SCALE).
+test('one scale: with multiscale off the sphere\'s window takes the parent\'s flow at every step and runs none of its own', async () => {
+  const { ONE_SCALE } = await import('../src/fluid-quality.js');
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const d432 = buildFluidDomain(makeModel(parseSignature('*432')));
+  const dyeCube = { tex: { id: 101 } }, velCube = { tex: { id: 102 } };
+  const FLOW = ['SPHERE_ZOOM_CURL_FS', 'SPHERE_ZOOM_VORTICITY_CASCADE_FS', 'SPHERE_ZOOM_DIV_FS', 'SPHERE_ZOOM_PRESSURE_FS', 'SPHERE_ZOOM_GRAD_SUB_FS', 'SPHERE_ZOOM_ADVECT_VEL_FS'];
+  const draws = () => Object.fromEntries(env.events.drawsByTag);
+  const since = (a, b, tag) => (b[tag] || 0) - (a[tag] || 0);
+  const args = { dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentDyeTex: dyeCube, parentVelTex: velCube, parentSimRes: 208 };
+
+  assert.equal(sz.isMultiscale(), true, 'a window makes eddies of its own until it is told not to');
+  sz.setTuning({ velFade: 0.992, curl: 6, viscosity: 0.5 });
+  assert.equal(sz.syncWindow(d432, { wantHalfR: 0.25, zoom: 3.5, parentPpt: 3.2, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 0.1 }), true);
+  sz.syncWindow(d432, { wantHalfR: 0.25, zoom: 3.5, parentPpt: 3.2, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 0.2 });
+
+  let a = draws();
+  assert.equal(sz.step(args), true);
+  let b = draws();
+  for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale runs ${tag}`);
+  assert.equal(since(a, b, 'SPHERE_ZOOM_SHIFT_INIT_FS'), 0, 'and reads nothing afresh from the parent');
+  assert.equal(env.events.uniformsByTag.get('SPHERE_ZOOM_MACCORMACK_DYE_FS').uAnchorRate, 2.6);
+
+  sz.setTuning({ multiscale: false });
+  assert.equal(sz.isMultiscale(), false);
+  for (let i = 0; i < 40; i++) sz.step(args);                               // (past the first half second, in which any window is held hard to the parent)
+  a = draws();
+  assert.equal(sz.step(args), true);
+  b = draws();
+  for (const tag of FLOW) assert.equal(since(a, b, tag), 0, `one scale does not run ${tag}`);
+  assert.equal(since(a, b, 'SPHERE_ZOOM_SHIFT_INIT_FS'), 1, 'the flow is read from the parent once a step');
+  const init = env.events.uniformsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS');
+  assert.equal(init.uIsVel, 1);
+  assert.equal(init.uForceInit, 1);
+  assert.equal(init.uHasParentVel, 1);
+  assert.equal(init.uCascadeAmp, 0);
+  assert.ok(Math.abs(init.uVelBox - (2 * ONE_SCALE.velBox) / 208) < 1e-12, `the mean over one cell of a cube's face 208 across (uVelBox ${init.uVelBox})`);
+  const mc = env.events.uniformsByTag.get('SPHERE_ZOOM_MACCORMACK_DYE_FS');
+  assert.equal(mc.uAnchorRate, ONE_SCALE.anchorRate);
+  assert.ok(Math.abs(mc.uDyeLock - ONE_SCALE.anchorRate / 60) < 1e-9, `drawn to the parent's at ${ONE_SCALE.anchorRate} a second, no harder (${mc.uDyeLock})`);
+
+  // with no flow of the parent's to read (a caller that hands none), the window's own goes on: nothing stops dead
+  a = draws();
+  sz.step({ ...args, parentVelTex: null });
+  b = draws();
+  assert.ok(since(a, b, 'SPHERE_ZOOM_ADVECT_VEL_FS') >= 1, 'without the parent\'s flow the window keeps its own');
+
+  sz.setTuning({ multiscale: true });
+  a = draws();
+  sz.step(args);
+  b = draws();
+  for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale again runs ${tag}`);
+  assert.equal(env.events.uniformsByTag.get('SPHERE_ZOOM_MACCORMACK_DYE_FS').uAnchorRate, 2.6);
+  sz.dispose();
+  resetFlags();
+});

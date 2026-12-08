@@ -7,6 +7,7 @@ import { mdot, mul, rot, tx } from '../src/hyp.js';
 import { flag, setFlags, resetFlags } from '../src/flags.js';
 import {
   HYP_ZOOM_SHADERS,
+  HYP_ZOOM_SPLAT_SHADERS,
   HYP_ZOOM_TAU_S,
   poincareToHyp,
   hypToPoincare,
@@ -102,6 +103,7 @@ function createMockWebGL2({ parallel = false } = {}) {
   let curProg = null;
   function tagShader(src) {
     for (const [k, v] of Object.entries(HYP_ZOOM_SHADERS)) if (v === src) return k;
+    for (const [k, v] of Object.entries(HYP_ZOOM_SPLAT_SHADERS)) if (v === src) return k;
     return 'unknown';
   }
   const gl = {
@@ -455,5 +457,73 @@ test('createFluidHypZoomGL preserves fluid across sameFamily slider rebuilds and
   assert.equal(vortHigh.uCascadeAmp, 0);
   assert.ok(vortHigh.uVelSmooth > smoothMid, 'higher viscosity raises uVelSmooth');
 
+  hz.dispose();
+});
+
+// His note of Tue 8 Dec 2026: "when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of
+// adding more turbulence, I just get nice flowing lines" (fluid-quality.js, ONE_SCALE).
+test('one scale: with multiscale off the hyperbolic window takes the parent\'s flow at every step and runs none of its own', async () => {
+  const { ONE_SCALE } = await import('../src/fluid-quality.js');
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d33 = buildFluidDomain(makeModel(parseSignature('3333')));
+  const FLOW = ['HYP_ZOOM_CURL_FS', 'HYP_ZOOM_VORTICITY_CASCADE_FS', 'HYP_ZOOM_DIV_FS', 'HYP_ZOOM_PRESSURE_FS', 'HYP_ZOOM_GRAD_SUB_FS', 'HYP_ZOOM_ADVECT_VEL_FS'];
+  const draws = () => Object.fromEntries(env.events.drawsByTag);
+  const since = (a, b, tag) => (b[tag] || 0) - (a[tag] || 0);
+  const args = { dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 };
+
+  assert.equal(hz.isMultiscale(), true, 'a window makes eddies of its own until it is told not to');
+  hz.setTuning({ velFade: 0.992, curl: 6, viscosity: 0.5 });
+  assert.equal(hz.isMultiscale(), true, 'a tuning that does not speak of it leaves it');
+  hz.syncWindow(d33, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 });
+  hz.syncWindow(d33, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.2 });
+
+  // as it always ran: its own flow, and the parent's ink (read sharpened into the coarse grid the window is drawn to it by) once a step
+  let a = draws();
+  assert.equal(hz.step(args), true);
+  let b = draws();
+  for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale runs ${tag}`);
+  assert.equal(since(a, b, 'HYP_ZOOM_SHIFT_INIT_FS'), 1, 'one pass of the parent\'s ink, none of its flow');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS').uParentCrisp, 0.45);
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS').uAnchorRate, 0.85);
+  const lockMulti = env.events.uniformsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS').uDyeLock;
+  assert.ok(lockMulti >= 2.6 / 60 - 1e-9, `the eddies' window is held to the parent's ink at 2.6 a second or more (${lockMulti})`);
+
+  // one scale
+  hz.setTuning({ multiscale: false });
+  assert.equal(hz.isMultiscale(), false);
+  for (let i = 0; i < 40; i++) hz.step(args);                               // (past the first half second, in which any window is held hard to the parent)
+  a = draws();
+  assert.equal(hz.step(args), true);
+  b = draws();
+  for (const tag of FLOW) assert.equal(since(a, b, tag), 0, `one scale does not run ${tag}`);
+  assert.equal(since(a, b, 'HYP_ZOOM_SHIFT_INIT_FS'), 2, 'two passes from the parent: its flow, then its ink');
+  const init = env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS');
+  assert.equal(init.uIsVel, 0, 'the last of the two is the ink');
+  assert.equal(init.uParentCrisp, ONE_SCALE.parentCrisp, 'read smooth: no ripple to beat against the window\'s grid');
+  assert.equal(init.uVelBox, 0, 'the mean over a cell is for the flow alone');
+  assert.equal(init.uCascadeAmp, 0);
+  const mc = env.events.uniformsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS');
+  assert.equal(mc.uAnchorRate, ONE_SCALE.anchorRate);
+  assert.ok(Math.abs(mc.uDyeLock - ONE_SCALE.anchorRate / 60) < 1e-9, `drawn to the parent's at ${ONE_SCALE.anchorRate} a second, no harder (${mc.uDyeLock})`);
+
+  // a push goes to the parent alone; the ink is still laid in the window
+  a = draws();
+  assert.equal(hz.applySplatBatch([{ kind: 'H', copies: [{ q: [0, 0, 1], v: [2, 0] }], color: [0.3, 0.8, 0.9], radius: 0.06 }]), true);
+  b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_VEL_FS'), 0, 'one scale: no push into the window');
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 1, 'the ink is laid there');
+
+  // and back
+  hz.setTuning({ multiscale: true });
+  a = draws();
+  hz.step(args);
+  b = draws();
+  for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale again runs ${tag}`);
+  assert.equal(since(a, b, 'HYP_ZOOM_SHIFT_INIT_FS'), 1);
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS').uParentCrisp, 0.45);
   hz.dispose();
 });

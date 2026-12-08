@@ -151,7 +151,7 @@ function ensureLayoutFresh() {
   L = retarget(L, viewOf());
   now3 = L;
 }
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu'), printViscEl = $('print-visc'), viscRangeEl = $('visc-range'), viscOutEl = $('visc-out'), marksBtn = $('marks-btn');
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu'), printViscEl = $('print-visc'), viscRangeEl = $('visc-range'), viscOutEl = $('visc-out'), printMultiEl = $('print-multi'), multiCheckEl = $('multi-check'), marksBtn = $('marks-btn');
 let jetsViscosity = 0.5;
 const clampViscosity = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5);
 function getViscosity() {
@@ -170,6 +170,34 @@ function setViscosity(v, { syncAddr = true } = {}) {
   jetsViscosity = next;
   if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(next);
   syncViscosityUI();
+  if (syncAddr && m) touch();
+  return next;
+}
+/**
+ * Whether a zoom into the Jets adds eddies of its own. His note of Tue 8 Dec 2026, typed with the page open: "I want
+ * to redo how turbulence is simulated to make it more visually pleasing. Currently it's multiscale, I want to move,
+ * get a checkbox next "viscosity setting" that's enabled by default. But also figure out a nice setting for a single
+ * scale, which is visually pleasing. Basically, when I uncheck the checkbox it uses a single scale, and when I zoom
+ * in, instead of adding more turbulence, I just get nice flowing lines." The box stands under the Viscosity line of
+ * the list of prints, ticked as the page opens; an address says multi=0 while it is not. What one scale is:
+ * fluid-quality.js, ONE_SCALE.
+ */
+let jetsMultiscale = true;
+function getMultiscale() {
+  return fluid && typeof fluid.getMultiscale === 'function' ? fluid.getMultiscale() !== false : jetsMultiscale;
+}
+function syncMultiscaleUI() {
+  const on = getMultiscale();
+  jetsMultiscale = on;
+  if (multiCheckEl && multiCheckEl.checked !== on) multiCheckEl.checked = on;
+}
+function setMultiscale(on, { syncAddr = true } = {}) {
+  const next = !(on === false || on === 0 || on === '0');
+  const was = getMultiscale();
+  jetsMultiscale = next;
+  if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(next);
+  syncMultiscaleUI();
+  if (was !== next && skipLog) skipLog.recordEvent('multiscale', { to: next ? 'on' : 'off' });
   if (syncAddr && m) touch();
   return next;
 }
@@ -3962,6 +3990,7 @@ function fullAddress() {
     marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(),
     jetsViscosity: getViscosity(),
+    jetsMultiscale: getMultiscale(),
     patZoom,
     stageView: stage.view,
     eye0: EYE0,
@@ -4191,6 +4220,9 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (an address that names the Jets says which look they have: flashes unless it says jets=fill. Otherwise as it was.)
   if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : 0.5, { syncAddr: false });
   else if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(jetsViscosity);
+  // (and whether a zoom adds eddies of its own: it does unless the address says multi=0. Otherwise as it was.)
+  if (look) setMultiscale(look.multi !== false, { syncAddr: false });
+  else if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(jetsMultiscale);
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   fluid.applyOnLoad();
   syncPrintUI();
@@ -4837,7 +4869,9 @@ function listed(kind) {
     const chk = document.createElement('span'); chk.className = 'print-chk'; chk.setAttribute('aria-hidden', 'true');
     const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = entry[0].toUpperCase() + entry.slice(1);
     b.append(chk, nm);
-    if (printViscEl && printViscEl.parentElement === printMenuEl) printMenuEl.insertBefore(b, printViscEl);
+    // (before what tunes the prints: the Multiscale box and, under it, the Viscosity line)
+    const tune = [printMultiEl, printViscEl].find((el) => el && el.parentElement === printMenuEl);
+    if (tune) printMenuEl.insertBefore(b, tune);
     else printMenuEl.appendChild(b);
   }
   if (printEl && ![...printEl.options].some((o) => o.value === kind)) {
@@ -4862,6 +4896,10 @@ function syncPrintUI() {
   if (printViscEl) {
     printViscEl.hidden = isBad || print.kind !== 'jets';
     syncViscosityUI();
+  }
+  if (printMultiEl) {
+    printMultiEl.hidden = isBad || print.kind !== 'jets';
+    syncMultiscaleUI();
   }
   if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }
 }
@@ -4946,7 +4984,9 @@ if (printPickBtn && printMenuEl) {
   const viscStop = () => !!viscRangeEl && !!printViscEl && !printViscEl.hidden;
   const toStop = (el) => { if (el !== viscRangeEl) setPrintTuning(false); el.focus(); };   // (the list scrolls to it where the list is taller than its room)
   printMenuEl.addEventListener('keydown', (ev) => {
-    const opts = printOpts().filter((o) => !o.hidden), stops = viscStop() ? [...opts, viscRangeEl] : opts, i = stops.indexOf(document.activeElement);
+    // (and between the prints and the slider the Multiscale box, where the list has it: the Space bar ticks it)
+    const multiStop = !!multiCheckEl && !!printMultiEl && !printMultiEl.hidden;
+    const opts = printOpts().filter((o) => !o.hidden), stops = [...opts, ...(multiStop ? [multiCheckEl] : []), ...(viscStop() ? [viscRangeEl] : [])], i = stops.indexOf(document.activeElement);
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
     else if (ev.key === 'Tab') { closePrintMenu(false); }
     else if (ev.key === 'ArrowDown' && stops.length) { ev.preventDefault(); toStop(stops[(i + 1 + stops.length) % stops.length]); }
@@ -4970,6 +5010,8 @@ if (printPickBtn && printMenuEl) {
       address();
     });
   }
+  // (the Multiscale box: ticked or not, the list stays as it is; the address says it at once)
+  if (multiCheckEl) multiCheckEl.addEventListener('change', () => { setMultiscale(multiCheckEl.checked, { syncAddr: false }); address(); });
 }
 // A pencil that hovers (his note, Sat 5 Dec 2026: "I have a pencil with hover, so if possible, it should detect the
 // hover and ... incorporate it into the UI. So for instance, in the catalog browser, hovering over a button"). An iPad
@@ -5270,6 +5312,7 @@ registerApi({
 registerApi(fluid.apiSlice());
 extendApi('fluid', {
   viscosity: (v) => (v === undefined ? getViscosity() : setViscosity(v)),
+  multiscale: (on) => (on === undefined ? getMultiscale() : setMultiscale(on)),
 });
 
 registerApi({
@@ -5400,6 +5443,7 @@ registerApi({
       fluidMode: fluid.getMode(),
       jetsLook: fluid.getJetsLook(),
       jetsViscosity: getViscosity(),
+      jetsMultiscale: getMultiscale(),
       printTuning,
       quality: meter.qualityName(),
       meterFit: meter.getMeterFit(),
@@ -5466,6 +5510,7 @@ skipLog = createSkipLogger({
       marksOn: marksOn(),
       full: !!full,
       visc: getViscosity(),
+      multiscale: getMultiscale(),
       fluidMode: fluidy() ? (fluid.getMode() || '') : '',
       toplineOn: !meter.isToplineOff(),
       quality: meter.qualityName() || '',

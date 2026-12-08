@@ -192,8 +192,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let awakeUntilSim = 0;
   let energy = 0;
   // (what the Fluid print runs on; the Jets print sets its own with setTuning)
-  const TUNING = { velFade: 0.985, dyeFade: 0.9975, curl: 28.0, viscosity: 0.5, seep: 0, seepCap: 0.7, seepReach: 2 };
+  const TUNING = { velFade: 0.985, dyeFade: 0.9975, curl: 28.0, viscosity: 0.5, seep: 0, seepCap: 0.7, seepReach: 2, multiscale: true };
   let velFade = TUNING.velFade, dyeFade = TUNING.dyeFade, curlStrength = TUNING.curl, viscosity = TUNING.viscosity;
+  // (whether a window that follows a zoom makes eddies of its own, finer than the parent's: fluid-quality.js, ONE_SCALE)
+  let multiscale = TUNING.multiscale;
   let seepRate = TUNING.seep, seepCap = TUNING.seepCap, seepReach = TUNING.seepReach;
   let stepCount = 0;
   let drsScale = 1.0;
@@ -503,6 +505,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       drsScale,
       isPhone,
       gpuClass,
+      multiscale,
       hypZoomActive: !!(hypZoomGL && hypZoomGL.isActive()),
       sphereZoomActive: !!(sphereZoomGL && sphereZoomGL.isActive()),
       bloomActive: !!flag('fluid.bloom'),
@@ -535,7 +538,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       isActive: () => false,
       setVisible: () => {},
       setDomain: (domain) => { currentDomain = domain || null; },
-      setTuning: () => ({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach }),
+      setTuning: () => ({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach, multiscale }),
       setSparkLook: () => ({ ...SPARK_LOOK }),
       setSpecks: () => ({ ...SPECK_LOOK, tint: [...SPECK_LOOK.tint] }),
       readSpecks: () => [],
@@ -1252,7 +1255,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         perf: perfHooks,
       });
       if (hypZoomGL && typeof hypZoomGL.setTuning === 'function') {
-        hypZoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity });
+        hypZoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, multiscale });
       }
       curVpW = 0;
       curVpH = 0;
@@ -1277,7 +1280,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         perf: perfHooks,
       });
       if (sphereZoomGL && typeof sphereZoomGL.setTuning === 'function') {
-        sphereZoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity });
+        sphereZoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, multiscale });
       }
       curVpW = 0;
       curVpH = 0;
@@ -1311,7 +1314,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         perf: perfHooks,
       });
       if (zoomGL && typeof zoomGL.setTuning === 'function') {
-        zoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity });
+        zoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, multiscale });
       }
       curVpW = 0;
       curVpH = 0;
@@ -2544,7 +2547,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       seepRate = num(t && t.seep, TUNING.seep, 0, 1);
       seepCap = num(t && t.seepCap, TUNING.seepCap, 0, 1);
       seepReach = Math.round(num(t && t.seepReach, TUNING.seepReach, 1, 8));
-      const out = { velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach };
+      multiscale = (t && typeof t.multiscale === 'boolean') ? t.multiscale : (t == null ? TUNING.multiscale : multiscale);
+      const out = { velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach, multiscale };
       if (cuspGL) cuspGL.setTuning(out);
       if (zoomGL && typeof zoomGL.setTuning === 'function') zoomGL.setTuning(out);
       if (hypZoomGL && typeof hypZoomGL.setTuning === 'function') hypZoomGL.setTuning(out);
@@ -2736,6 +2740,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               curlStrength,
               viscosity,
               parentDyeTex: sParentTex,
+              parentVelTex: sParentVelTex,
+              parentSimRes: sg.simFaceRes,
               dyeAdvect: kAdvS,
               pressureIters: childItersS,
             });

@@ -507,3 +507,120 @@ test('snapZoomWindow 1/4-octave steps, phone 1024 dyeRes, and dwell+hysteresis g
     env.restore();
   }
 });
+
+// His note of Tue 8 Dec 2026: "when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of
+// adding more turbulence, I just get nice flowing lines" (fluid-quality.js, ONE_SCALE).
+test('one scale: with multiscale off the window takes the parent\'s flow at every step and runs none of its own', async () => {
+  const { ONE_SCALE } = await import('../src/fluid-quality.js');
+  const env = createMockWebGL2();
+  try {
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const zg = createFluidZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const d42 = buildFluidDomain(makeModel(parseSignature('4*2')));
+    const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+    const dt = 1 / 60, FLOW = ['ZOOM_CURL_FS', 'ZOOM_VORTICITY_CASCADE_FS', 'ZOOM_DIV_FS', 'ZOOM_PRESSURE_FS', 'ZOOM_GRAD_SUB_FS', 'ZOOM_ADVECT_VEL_FS'];
+    const draws = () => Object.fromEntries(env.events.drawsByTag);
+    const since = (a, b, tag) => (b[tag] || 0) - (a[tag] || 0);
+    const args = { dt, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, curlStrength: 6, viscosity: 0.5 };
+
+    assert.equal(zg.isMultiscale(), true, 'a window makes eddies of its own until it is told not to');
+    assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 1.4, zoom: 4.0, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 }), true);
+
+    // as it always ran: every pass of its own flow, the ink drawn to the parent's as hard as ever, the parent's ink read sharpened
+    let a = draws();
+    assert.equal(zg.step(args), true);
+    let b = draws();
+    for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale runs ${tag}`);
+    assert.equal(since(a, b, 'ZOOM_SHIFT_INIT_FS'), 0, 'and reads nothing afresh from the parent');
+    assert.equal(since(a, b, 'ZOOM_MACCORMACK_DYE_FS'), 1);
+    assert.equal(env.events.uniformsByTag.get('ZOOM_MACCORMACK_DYE_FS').uAnchorRate, 0.85);
+    assert.equal(env.events.uniformsByTag.get('ZOOM_MACCORMACK_DYE_FS').uParentCrisp, 0.45);
+
+    // one scale: one pass reads the parent's flow (its mean over one of the parent's cells), and nothing of the window's own flow runs
+    zg.setTuning({ multiscale: false });
+    assert.equal(zg.isMultiscale(), false);
+    a = draws();
+    assert.equal(zg.step(args), true);
+    b = draws();
+    for (const tag of FLOW) assert.equal(since(a, b, tag), 0, `one scale does not run ${tag}`);
+    assert.equal(since(a, b, 'ZOOM_SHIFT_INIT_FS'), 1, 'the flow is read from the parent once a step');
+    const init = env.events.uniformsByTag.get('ZOOM_SHIFT_INIT_FS');
+    assert.equal(init.uIsVel, 1);
+    assert.equal(init.uForceInit, 1);
+    assert.equal(init.uCascadeAmp, 0, 'no noise is laid on it');
+    assert.ok(Math.abs(init.uVelBox - ONE_SCALE.velBox / 160) < 1e-12, `the mean over one parent cell (uVelBox ${init.uVelBox})`);
+    assert.equal(since(a, b, 'ZOOM_ADVECT_DYE_FS'), 1, 'the ink is carried as before');
+    assert.equal(since(a, b, 'ZOOM_MACCORMACK_DYE_FS'), 1);
+    const mc = env.events.uniformsByTag.get('ZOOM_MACCORMACK_DYE_FS');
+    assert.equal(mc.uAnchorRate, ONE_SCALE.anchorRate, 'drawn to the parent\'s more gently');
+    assert.equal(mc.uParentCrisp, ONE_SCALE.parentCrisp, 'and the parent\'s ink is read smooth');
+    assert.ok(ONE_SCALE.anchorRate < 0.85 && ONE_SCALE.parentCrisp < 0.45);
+
+    // a push goes to the parent alone; the ink is still laid in the window, as fine as its grid
+    a = draws();
+    assert.equal(zg.applySplatBatch([{ kind: 'E', uv: [0.5, 0.5], v: [3, 0], color: [0.3, 0.8, 0.9], radius: 0.1 }]), true);
+    b = draws();
+    assert.equal(since(a, b, 'ZOOM_SPLAT_VEL_FS'), 0, 'one scale: no push into the window');
+    assert.equal(since(a, b, 'ZOOM_SPLAT_DYE_FS'), 1, 'the ink is laid there');
+
+    // a window brought in from the parent while at one scale reads its ink smooth, and its flow as the mean
+    assert.equal(zg.syncWindow(d42, { camX: 0.9, camY: 0, wantSpan: 0.35, zoom: 8.0, dt, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 }), true);
+    assert.equal(env.events.uniformsByTag.get('ZOOM_SHIFT_INIT_FS').uParentCrisp, ONE_SCALE.parentCrisp);
+
+    // and back: everything of its own runs again
+    zg.setTuning({ multiscale: true });
+    a = draws();
+    assert.equal(zg.step(args), true);
+    b = draws();
+    for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale again runs ${tag}`);
+    assert.equal(since(a, b, 'ZOOM_SHIFT_INIT_FS'), 0);
+    assert.equal(env.events.uniformsByTag.get('ZOOM_MACCORMACK_DYE_FS').uAnchorRate, 0.85);
+    a = draws();
+    zg.applySplatBatch([{ kind: 'E', uv: [0.5, 0.5], v: [3, 0], color: [0.3, 0.8, 0.9], radius: 0.1 }]);
+    assert.equal(since(a, draws(), 'ZOOM_SPLAT_VEL_FS'), 1, 'and a push goes into the window again');
+    zg.dispose();
+  } finally {
+    env.restore();
+  }
+});
+
+test('one scale: the fluid hands the choice to its window, and a tuning that does not speak of it leaves it', () => {
+  const env = createMockWebGL2();
+  try {
+    setFlags({ 'fluid.bloom': false });
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3*3'))), { preserve: false, burst: false });
+    const idVi = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const view = { W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 4.5, picToDom: { kind: 'E', Vi: idVi }, dark: true };
+    assert.equal(f.stats().multiscale, true, 'a fluid is multiscale until it is told not to be');
+    assert.equal(f.setTuning({ velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: 0.5, multiscale: false }).multiscale, false);
+    assert.equal(f.setTuning({ viscosity: 0.3 }).multiscale, false, 'a tuning that names only the viscosity leaves the choice');
+    assert.equal(f.stats().multiscale, false);
+
+    // the window is made after the choice: it is told at its birth
+    assert.equal(f.render(view), true);
+    assert.equal(f.stats().zoomActive, true);
+    env.events.drawsByTag.clear();
+    assert.equal(f.step(1 / 60), true);
+    assert.equal(env.events.drawsByTag.get('ZOOM_VORTICITY_CASCADE_FS') || 0, 0, 'one scale: the window runs no flow of its own');
+    assert.equal(env.events.drawsByTag.get('ZOOM_PRESSURE_FS') || 0, 0);
+    assert.equal(env.events.drawsByTag.get('ZOOM_SHIFT_INIT_FS'), 1, 'it reads the parent\'s');
+    assert.equal(env.events.drawsByTag.get('ZOOM_MACCORMACK_DYE_FS'), 1, 'and carries its own ink');
+    assert.ok(env.events.uniformsByTag.get('ZOOM_SHIFT_INIT_FS').uVelBox > 0, 'as the mean over a parent cell: the parent says how many cells it has');
+
+    // told while it runs
+    assert.equal(f.setTuning({ velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: 0.5, multiscale: true }).multiscale, true);
+    env.events.drawsByTag.clear();
+    assert.equal(f.step(1 / 60), true);
+    assert.equal(env.events.drawsByTag.get('ZOOM_VORTICITY_CASCADE_FS'), 1, 'multiscale: its own flow again');
+    assert.equal(env.events.drawsByTag.get('ZOOM_PRESSURE_FS'), 8);
+
+    // put back to what the Fluid print runs on: multiscale
+    f.setTuning({ multiscale: false });
+    assert.equal(f.setTuning().multiscale, true, 'called with nothing, the fluid is as it was made');
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});

@@ -578,6 +578,26 @@ export function computeBrushNormalization(zoom, domain, chart, opts = {}) {
 }
 
 /**
+ * One scale (his note of Tue 8 Dec 2026: "when I uncheck the checkbox it uses a single scale, and when I zoom in,
+ * instead of adding more turbulence, I just get nice flowing lines"). The windows that follow a zoom (fluid-zoom-gl.js,
+ * fluid-hyp-zoom-gl.js, fluid-sphere-zoom-gl.js) each run a flow of their own on a finer grid, and that flow's eddies
+ * are what a zoom adds. With `multiscale` off a window makes none: its flow is the parent's, read afresh at every step,
+ * and only its ink is its own, as fine as its grid, drawn out by the one flow there is. What that mode runs on:
+ *   anchorRate   how fast the window's ink, blurred, is drawn to the parent's: a part of the difference a second. (The
+ *                eddies' window runs on 0.85 on a flat and a hyperbolic surface and 2.6 on a sphere: it has to hold a
+ *                flow of its own to the parent's. Here the two inks are carried by one flow and part slowly; a strong
+ *                pull would only bring the parent's blur in.)
+ *   parentCrisp  how much the parent's ink is sharpened where the window reads it (0.45 for the eddies' window). The
+ *                sharpening lays a ripple one parent cell long on every slope of the ink; eddies stir it away, a smooth
+ *                flow draws it out into stripes (and on a hyperbolic surface it beat against the window's own grid).
+ *   velBox       the parent's flow is read as its mean over so many of its own cells (0: as it stands), so that the
+ *                cells' edges do not show in ink so much finer than they are.
+ * Chosen by eye from stills of eleven surfaces at 3 to 32 times, in both modes and four ways of doing this one:
+ * README, "One scale".
+ */
+export const ONE_SCALE = Object.freeze({ anchorRate: 0.3, parentCrisp: 0, velBox: 1 });
+
+/**
  * Normalize effective velocity damping, curl confinement, explicit viscous smoothing,
  * and child synthetic cascade amplitude from a normalized viscosity parameter [0..1]
  * and active simulation grid resolution.

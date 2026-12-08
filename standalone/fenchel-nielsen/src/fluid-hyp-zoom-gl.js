@@ -20,7 +20,7 @@
 import { defineFlag, flag } from './flags.js';
 import { apply, det as hypDet, inv as hypInv, mul as hypMul } from './hyp.js';
 import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
-import { resolveViscosityTuning } from './fluid-quality.js';
+import { resolveViscosityTuning, ONE_SCALE } from './fluid-quality.js';
 
 export const HYP_ZOOM_FLAG = defineFlag('fluid.hypZoom', true, {
   desc: 'Conformal Poincare-disc nested fine-scale Navier-Stokes solver for zoomed hyperbolic orbifolds',
@@ -98,7 +98,7 @@ vec2 pullBackVel(mat3 M, float detM, vec2 zSrc, vec2 zDst, vec2 vDst) {
 `;
 
 const SAMPLE_CRISP_GLSL = `
-vec4 sampleDyeCrisp(sampler2D tex, vec2 uv, float res) {
+vec4 sampleDyeCrisp(sampler2D tex, vec2 uv, float res, float crisp) {
   float eps = 0.5 / max(1.0, res);
   vec2 lo = vec2(eps);
   vec2 hi = vec2(1.0 - eps);
@@ -128,7 +128,7 @@ vec4 sampleDyeCrisp(sampler2D tex, vec2 uv, float res) {
   vec4 nbMin = min(t2, min(min(t0, t4), min(t1, t3)));
   vec4 nbMax = max(t2, max(max(t0, t4), max(t1, t3)));
   vec4 nbAvg = 0.25 * (t0 + t1 + t3 + t4);
-  c = clamp(c + 0.45 * (t2 - nbAvg), nbMin, nbMax);
+  c = clamp(c + crisp * (t2 - nbAvg), nbMin, nbMax);
   return clamp(c, vec4(0.0), vec4(1.0));
 }
 `;
@@ -276,6 +276,8 @@ uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
 uniform float uCurlScale;
 uniform float uCascadeAmp;
+uniform float uParentCrisp;
+uniform float uVelBox;
 uniform float uTime;
 out vec4 o;
 ` + HYP_COMMON_GLSL + SAMPLE_CRISP_GLSL + WALL_FOLD_GLSL + HYP_SYM_CURL_GLSL + `
@@ -292,7 +294,7 @@ void main() {
     float margin = 1.5 / float(max(1, uRes));
     if (prevUv.x > margin && prevUv.x < 1.0 - margin && prevUv.y > margin && prevUv.y < 1.0 - margin) {
       if (uIsVel == 0) {
-        o = sampleDyeCrisp(uSelf, prevUv, float(uRes));
+        o = sampleDyeCrisp(uSelf, prevUv, float(uRes), 0.45);
         return;
       }
       vec2 vPrev = textureLod(uSelf, prevUv, 0.0).xy;
@@ -315,6 +317,17 @@ void main() {
   vec2 pUv = zToDomUv(zIn, uDomCenter, uDomHalf);
   if (uIsVel != 0) {
     vec2 vPar = textureLod(uParent, pUv, 0.0).xy;
+    if (uVelBox > 0.0) {
+      // (one scale: the parent's flow, read as the mean over one of its own cells, so that the cells' edges do not show
+      // in ink that is so much finer than they are)
+      vPar = vec2(0.0);
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          vPar += textureLod(uParent, pUv + vec2(float(i), float(j)) * (uVelBox / 3.0), 0.0).xy;
+        }
+      }
+      vPar /= 9.0;
+    }
     mat3 Mtot = Mfold * uMNow;
     float detTot = detFold * uMNowDet;
     vec2 v = pullBackVel(Mtot, detTot, z, zIn, vPar);
@@ -332,7 +345,7 @@ void main() {
     o = vec4(v, 0.0, 1.0);
     return;
   }
-  o = sampleDyeCrisp(uParent, pUv, uParentRes);
+  o = sampleDyeCrisp(uParent, pUv, uParentRes, uParentCrisp);
 }`;
 
 const HYP_ZOOM_CURL_FS = `#version 300 es
@@ -597,6 +610,7 @@ uniform float uHalfR;
 uniform float uDissip;
 uniform int uAnchorParent;
 uniform float uDyeLock;
+uniform float uAnchorRate;
 out vec4 o;
 ` + HYP_COMMON_GLSL + `
 void main() {
@@ -622,7 +636,7 @@ void main() {
       texture(uDye, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
       texture(uDye, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
     );
-    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(0.85 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
+    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
     cur = mix(cur, parentCol, wEdge * 0.55);
@@ -643,6 +657,7 @@ uniform float uDt;
 uniform float uHalfR;
 uniform float uDissip;
 uniform float uDyeLock;
+uniform float uAnchorRate;
 out vec4 o;
 ` + HYP_COMMON_GLSL + `
 void main() {
@@ -692,7 +707,7 @@ void main() {
     texture(uDyeHat, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
     texture(uDyeHat, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
   );
-  cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(0.85 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
+  cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
   float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
   float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
   cur = mix(cur, parentCol, wEdge * 0.55);
@@ -1347,6 +1362,12 @@ export function createFluidHypZoomGL(
   let curViscosity = 0.5;
   let curBaseVelFade = 0.985;
   let curBaseCurl = 28.0;
+  // One scale (his note of Tue 8 Dec 2026; fluid-quality.js, ONE_SCALE): with `multiscale` off this window makes no
+  // eddies of its own. Its flow is the parent's, read afresh at every step, and only its ink is its own: the parent's
+  // flow draws it out, as fine as this grid is.
+  let multiscale = true;
+  const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;   // (what the eddies' own window has always run on)
+  const parentCrispNow = () => (multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
 
   function uploadDomainWalls(domain) {
     const walls = Array.isArray(domain.walls) ? domain.walls : [];
@@ -1431,7 +1452,7 @@ export function createFluidHypZoomGL(
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  function runShiftInit(targetDbl, parentTex, size, forceInit, isVel, parentRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime) {
+  function runShiftInit(targetDbl, parentTex, size, forceInit, isVel, parentRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime, plain = false) {
     gl.useProgram(shiftInitP.prog);
     gl.uniform1i(shiftInitP.u.uSelf, targetDbl.read.attach(0));
     gl.uniform1i(shiftInitP.u.uParent, bindTex(parentTex, 1));
@@ -1449,6 +1470,11 @@ export function createFluidHypZoomGL(
     if (shiftInitP.u.uCurlScale !== undefined && shiftInitP.u.uCurlScale !== null) {
       gl.uniform1f(shiftInitP.u.uCurlScale, smoothCurlScale());
     }
+    if (shiftInitP.u.uParentCrisp !== undefined && shiftInitP.u.uParentCrisp !== null) gl.uniform1f(shiftInitP.u.uParentCrisp, parentCrispNow());
+    if (shiftInitP.u.uVelBox !== undefined && shiftInitP.u.uVelBox !== null) {
+      const pw = (parentTex && (parentTex.w || parentTex.width || parentTex.size)) || 0;   // (how many cells the parent's flow has across)
+      gl.uniform1f(shiftInitP.u.uVelBox, (isVel && !multiscale && ONE_SCALE.velBox > 0 && pw > 0) ? ONE_SCALE.velBox / pw : 0);
+    }
     if (shiftInitP.u.uCascadeAmp !== undefined && shiftInitP.u.uCascadeAmp !== null) {
       const vtInit = resolveViscosityTuning({
         velFade: curBaseVelFade,
@@ -1456,7 +1482,7 @@ export function createFluidHypZoomGL(
         viscosity: curViscosity,
         simRes: SIM_RES,
       });
-      gl.uniform1f(shiftInitP.u.uCascadeAmp, vtInit.cascadeScale);
+      gl.uniform1f(shiftInitP.u.uCascadeAmp, (plain || !multiscale) ? 0 : vtInit.cascadeScale);
     }
     gl.uniform1f(shiftInitP.u.uTime, simTime);
     blit(targetDbl.write.fbo, size);
@@ -1481,7 +1507,9 @@ export function createFluidHypZoomGL(
       if (Number.isFinite(t.viscosity)) curViscosity = Math.max(0, Math.min(1, t.viscosity));
       if (Number.isFinite(t.velFade)) curBaseVelFade = Math.max(0.9, Math.min(1, t.velFade));
       if (Number.isFinite(t.curl)) curBaseCurl = Math.max(0, Math.min(60, t.curl));
+      if (typeof t.multiscale === 'boolean') multiscale = t.multiscale;
     },
+    isMultiscale: () => multiscale,
     isActive: () => ready && active && valid && (blendAlpha >= 0.002 || targetBlend > 0.001),
     needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
@@ -1536,7 +1564,8 @@ export function createFluidHypZoomGL(
 
       const flushChunk = () => {
         if (pktCount <= 0 || copyCount <= 0) return;
-        if (hasPush) {
+        // (one scale: a push goes to the parent alone, and this window reads the parent's flow at its next step)
+        if (hasPush && multiscale) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
           bindDomainUniforms(splatVelP.u, 1);
@@ -1831,6 +1860,16 @@ export function createFluidHypZoomGL(
       const dyeDissip = Math.pow(dyeFade, dt * 60.0);
       const mNowCol = toColMajor3(curM, mat3Scratch);
 
+      const curlScale = smoothCurlScale();
+      const lockFrac = lockFactorNow();
+      const velLock = Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt);
+      const anchorRate = multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate;
+      const dyeLock = Math.min(0.78, ((multiscale ? ANCHOR_LOCK : ONE_SCALE.anchorRate) + 12.0 * lockFrac) * dt);
+      const setAnchor = (u) => { if (u.uAnchorRate !== undefined && u.uAnchorRate !== null) gl.uniform1f(u.uAnchorRate, anchorRate); };
+      if (!multiscale) {
+        // (one scale: the flow here is the parent's, read afresh; nothing of this grid's own is added to it)
+        runShiftInit(vel, parentVelTex, SIM_RES, true, true, parentDyeRes, I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true);
+      } else {
       // 1. Conformal hyperbolic curl
       gl.useProgram(curlP.prog);
       gl.uniform1i(curlP.u.uVelocity, vel.read.attach(0));
@@ -1839,10 +1878,6 @@ export function createFluidHypZoomGL(
       blit(curlFbo.fbo, SIM_RES);
 
       // 2. Vorticity confinement + unified viscous smoothing + optional cascade + parent anchoring
-      const curlScale = smoothCurlScale();
-      const lockFrac = lockFactorNow();
-      const velLock = Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt);
-      const dyeLock = Math.min(0.78, (2.6 + 12.0 * lockFrac) * dt);
       const effCurl = vt.curl * curlScale;
       gl.useProgram(vorticityP.prog);
       gl.uniform1i(vorticityP.u.uVelocity, vel.read.attach(0));
@@ -1903,6 +1938,7 @@ export function createFluidHypZoomGL(
       gl.uniform1f(advectVelP.u.uDissip, velDissip);
       blit(vel.write.fbo, SIM_RES);
       vel.swap();
+      }
 
       // 5. High-res conformal dye advection (MacCormack + SIM_RES H-Dirichlet-folded parent anchoring)
       if (parentDyeTex && parentDyeAnchorFbo) {
@@ -1922,6 +1958,8 @@ export function createFluidHypZoomGL(
         gl.uniform1f(shiftInitP.u.uMNowDet, curMDet);
         if (shiftInitP.u.uCurlScale !== undefined && shiftInitP.u.uCurlScale !== null) gl.uniform1f(shiftInitP.u.uCurlScale, 0.0);
         if (shiftInitP.u.uCascadeAmp !== undefined && shiftInitP.u.uCascadeAmp !== null) gl.uniform1f(shiftInitP.u.uCascadeAmp, 0.0);
+        if (shiftInitP.u.uParentCrisp !== undefined && shiftInitP.u.uParentCrisp !== null) gl.uniform1f(shiftInitP.u.uParentCrisp, parentCrispNow());
+        if (shiftInitP.u.uVelBox !== undefined && shiftInitP.u.uVelBox !== null) gl.uniform1f(shiftInitP.u.uVelBox, 0);
         gl.uniform1f(shiftInitP.u.uTime, simTime);
         blit(parentDyeAnchorFbo.fbo, SIM_RES);
       }
@@ -1937,6 +1975,7 @@ export function createFluidHypZoomGL(
         gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
         gl.uniform1i(advectDyeP.u.uAnchorParent, 1);
         if (advectDyeP.u.uDyeLock !== undefined && advectDyeP.u.uDyeLock !== null) gl.uniform1f(advectDyeP.u.uDyeLock, dyeLock);
+        setAnchor(advectDyeP.u);
         blit(dye.write.fbo, DYE_RES);
         dye.swap();
       } else {
@@ -1962,6 +2001,7 @@ export function createFluidHypZoomGL(
         gl.uniform1f(macCormackDyeP.u.uHalfR, curHalfR);
         gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
         if (macCormackDyeP.u.uDyeLock !== undefined && macCormackDyeP.u.uDyeLock !== null) gl.uniform1f(macCormackDyeP.u.uDyeLock, dyeLock);
+        setAnchor(macCormackDyeP.u);
         blit(dye.write.fbo, DYE_RES);
         dye.swap();
       }

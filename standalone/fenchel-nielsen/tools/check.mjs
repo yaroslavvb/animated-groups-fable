@@ -17796,19 +17796,20 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const seen = [];
     const note = async (k) => { await key(D, k); const L = await look(D); seen.push(`${k}: ${L.focus}${L.tuning ? ' (alone)' : ''}${L.visc !== x.visc ? ' ' + L.visc : ''}`); return L; };
     await D.focus('#print-pick');
-    const k1 = await note('ArrowDown'), k2 = await note('End'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
+    // (the Multiscale box stands between the last print and the slider since Tue 8 Dec 2026: one stop more each way)
+    const k1 = await note('ArrowDown'), k2 = await note('End'), kb = await note('ArrowDown'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), kc = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
     const want = Math.round(100 * Math.min(1, x.visc + 0.05)) / 100;
-    ok(k1.open && k1.focus === 'jets' && k2.focus === 'pebbles' && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 6
+    ok(k1.open && k1.focus === 'jets' && k2.focus === 'pebbles' && kb.focus === 'multi-check' && !kb.tuning && seenRows(kb) === 6 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 6
         && k4.focus === 'visc-range' && k4.tuning && Math.abs(k4.visc - want) < 1e-9 && seenRows(k4) === 0
-        && k5.focus === 'pebbles' && !k5.tuning && seenRows(k5) === 6 && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
-      'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, and one arrow down from it is the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the last print again, the list whole; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
+        && k5.focus === 'multi-check' && !k5.tuning && seenRows(k5) === 6 && kc.focus === 'pebbles' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
+      'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, one arrow down from it is the Multiscale box and one more the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the box again, the list whole, and one more the last print; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
       `(${seen.join('; ')})`);
     await key(D, 'Escape');
 
     // -- a window too short for the list: the list scrolls, and stays as it is under the slider
     await D.setViewportSize({ width: 1280, height: 330 }); await waitFrames(D, 4);
     await D.focus('#print-pick');
-    await key(D, 'ArrowDown'); await key(D, 'End'); await key(D, 'ArrowDown');
+    await key(D, 'ArrowDown'); await key(D, 'End'); await key(D, 'ArrowDown'); await key(D, 'ArrowDown');
     const short = (pg) => pg.evaluate(() => { const m = document.getElementById('print-menu'), r = m.getBoundingClientRect(), l = document.getElementById('visc-range').getBoundingClientRect(); return { room: m.clientHeight, tall: m.scrollHeight, top: m.scrollTop, inSight: l.top >= r.top - 0.5 && l.bottom <= r.bottom + 0.5 && l.bottom <= innerHeight + 0.5 }; });
     const h0 = await look(D), hs = await short(D);
     await D.mouse.move(h0.range.x + h0.range.w / 2, h0.range.y + h0.range.h / 2); await D.mouse.down(); await waitFrames(D, 2);
@@ -17841,11 +17842,11 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     await Q.focus('#print-pick');
     await key(Q, 'ArrowDown');
     const r0 = await look(Q), stops = [r0.focus];
-    for (let i = 0; i < r0.rows.length + 2; i++) { await key(Q, 'ArrowDown'); stops.push((await look(Q)).focus); }
+    for (let i = 0; i < r0.rows.length + 3; i++) { await key(Q, 'ArrowDown'); stops.push((await look(Q)).focus); }
     const has = r0.rows.map((r) => r.k), all = await Q.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].length);
-    const round = r0.print === 'jets' ? [...has, 'visc-range'] : has, from = round.indexOf(stops[0]);
+    const round = r0.print === 'jets' ? [...has, 'multi-check', 'visc-range'] : has, from = round.indexOf(stops[0]);
     ok(r0.open && has.length >= 1 && has.length < all && from >= 0 && stops.every((s, i) => s === round[(from + i) % round.length]),
-      'a rosette\'s list (∗5•) has fewer prints than the list holds, and the arrows go round those it has, and the slider where it is in the Jets: no stop is a print out of sight',
+      'a rosette\'s list (∗5•) has fewer prints than the list holds, and the arrows go round those it has, and the Multiscale box and the slider where they are in the Jets: no stop is a print out of sight',
       `(${r0.print}; ${has.length} of ${all} prints: ${has.join(' ')}; the round: ${stops.join(' → ')})`);
     await c3.close();
   }
@@ -17866,6 +17867,120 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
       'on a touch screen on its side (1194 by 834) the list stands in the column, over none of the picture: a finger on the slider leaves the list whole, and moved two tenths of the slider\'s length to the left it gives the Jets between 0.1 and 0.4',
       `(the list over ${pc(s0.over)} in a hundred of the picture; after the finger: alone ${s1.tuning}, ${seenRows(s1)} prints in sight; viscosity ${s2.visc}, "${s2.out}"; ${s2.address})`);
     await c4.close();
+  }
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 10);
+
+// ---- his note of Tue 8 Dec 2026, typed with the page open: "I want to redo how turbulence is simulated to make it more
+// visually pleasing. Currently it's multiscale, I want to move, get a checkbox next "viscosity setting" that's enabled
+// by default. But also figure out a nice setting for a single scale, which is visually pleasing. Basically, when I
+// uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice
+// flowing lines." The box stands above the Viscosity line of the list of prints, ticked. Unticked, the windows that
+// follow a zoom run no flow of their own (fluid-quality.js, ONE_SCALE): the fluid says so, and draws fewer passes.
+section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice flowing lines")', async () => {
+  const err0 = errors.length;
+  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
+  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
+  const JETS = 'k=442&print=jets';
+  const look = (pg) => pg.evaluate(() => {
+    const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, seen: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }; };
+    const s = window.fn.state(), f = window.fn.fluid(), menu = document.getElementById('print-menu'), chk = document.getElementById('multi-check'), ae = document.activeElement;
+    const rows = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) }));
+    return { print: s.print, multi: s.jetsMultiscale, api: window.fn.fluid.multiscale(), engine: f.multiscale, address: s.address, open: !!menu && !menu.hidden, tuning: s.printTuning,
+      menu: box(menu), scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1, row: box(document.getElementById('print-multi')), chk: box(chk), checked: !!chk && chk.checked,
+      word: (document.querySelector('.print-multi-lab') || {}).textContent || '', line: box(document.getElementById('print-visc')), rows,
+      window: !!(f.zoomActive || f.hypZoomActive || f.sphereZoomActive), zoom: s.zoom, focus: ae ? (ae.id || (ae.dataset && ae.dataset.print) || ae.tagName) : null };
+  });
+  const says = (L) => /(^|&)multi=0(&|$)/.test(L.address), silent = (L) => !/(^|&)multi=/.test(L.address);
+  const R = (v) => Math.round(v);
+  // (how many passes the fluid draws a frame, by the page's own count: the middle one of the last twelve frames, read
+  // more than a second after the mode was set, so that every one of them is of that mode on a busy machine too)
+  const passes = async (pg) => { await pg.waitForTimeout(1300); return pg.evaluate(() => { const c = window.fn.perf.summary(12).counts.fboPasses; return c ? c.p50 : NaN; }); };
+
+  // -- a desk: where the box stands, and what a press does
+  const { ctx, page: D } = await open(desk, JETS, true, true);
+  await settled(D);
+  await D.click('#print-pick'); await waitFrames(D, 3);
+  const a = await look(D);
+  ok(a.open && a.rows.length === 6 && a.row.seen && a.chk.seen && a.checked && a.word === 'Multiscale' && a.multi === true && a.api === true && a.engine === true && silent(a)
+      && a.row.y >= a.rows[5].b - 0.5 && a.row.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
+    'on a desk (1280 by 800) the list of prints of the Jets has, under its six prints and above the Viscosity line, a box named Multiscale, ticked; the Jets are multiscale, the fluid says so, and the address says nothing of it; the list does not scroll',
+    `("${a.word}" ${a.checked ? 'ticked' : 'not ticked'}; the box's row from ${R(a.row.y)} to ${R(a.row.b)} px, the last print to ${R(a.rows[5].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
+
+  await D.click('#multi-check'); await waitFrames(D, 3);
+  const b = await look(D);
+  ok(b.open && !b.checked && b.multi === false && b.api === false && b.engine === false && says(b) && b.print === 'jets' && !b.tuning,
+    'a press on the box unticks it: the Jets are at one scale, the fluid says so, the address says multi=0 at once, and the list stays as it is',
+    `(ticked ${b.checked}; the page ${b.multi}, the fluid ${b.engine}; list open ${b.open}; ${b.address})`);
+  await D.click('.print-multi-lab'); await waitFrames(D, 3);
+  const c = await look(D);
+  await D.click('.print-multi-lab'); await waitFrames(D, 3);
+  const c2 = await look(D);
+  ok(c.checked && c.multi === true && c.engine === true && silent(c) && !c2.checked && c2.multi === false && says(c2),
+    'a press on its word ticks it again (the address says nothing of it then), and one more unticks it',
+    `(after the word: ticked ${c.checked}, ${c.address}; once more: ticked ${c2.checked}, ${c2.address})`);
+  await D.keyboard.press('Escape'); await waitFrames(D, 2);
+
+  // -- zoomed in four times, a window follows the zoom in both modes; at one scale it draws fewer passes
+  await D.evaluate(async () => { for (let i = 1; i <= 6; i++) { window.fn.setZoom(Math.exp((Math.log(4) * i) / 6)); await new Promise((r) => setTimeout(r, 140)); } });
+  await D.waitForFunction(() => window.fn.fluid().zoomActive, null, { timeout: 8000 }).catch(() => null);
+  await D.evaluate(() => window.fn.jetsStep(60));
+  const one = await look(D), pOne = await passes(D);
+  await D.evaluate(() => window.fn.fluid.multiscale(true)); await waitFrames(D, 3);
+  await D.evaluate(() => window.fn.jetsStep(60));
+  const many = await look(D), pMany = await passes(D);
+  await D.evaluate(() => window.fn.fluid.multiscale(false)); await waitFrames(D, 3);
+  const pOne2 = await passes(D);
+  ok(one.window && many.window && one.engine === false && many.engine === true && Math.abs(one.zoom - 4) < 0.01 && pOne > 0 && pMany >= pOne + 10 && Math.abs(pOne2 - pOne) < 1.5,
+    'zoomed in four times on 442 a window follows the zoom in both modes; at one scale the fluid draws at least ten passes a frame fewer than with eddies of the window\'s own (the window\'s flow is the parent\'s, read once), and the same again when the box is unticked a second time',
+    `(zoom ${one.zoom}; a window in use: ${one.window} at one scale, ${many.window} multiscale; passes a frame: ${pOne.toFixed(1)} at one scale, ${pMany.toFixed(1)} multiscale, ${pOne2.toFixed(1)} at one scale again)`);
+  const shot1 = await D.evaluate(() => { const s = window.fn.shot(); let lit = 0; for (let i = 0; i < s.data.length; i += 16) if (s.data[i] + s.data[i + 1] + s.data[i + 2] > 60) lit++; return lit / (s.data.length / 16); });
+  ok(shot1 > 0.5, 'and the picture at one scale is a picture: more than half of it is lit', `(${Math.round(100 * shot1)} in a hundred of it lit)`);
+
+  // -- the address: what the page writes, a page opened on it reads
+  const addr = (await look(D)).address;
+  await D.goto(D.url().split('#')[0] + '#' + addr); await D.reload(); await settled(D);
+  const e = await look(D);
+  await D.goto(D.url().split('#')[0] + '#k=442&print=jets'); await D.reload(); await settled(D);
+  const e2 = await look(D);
+  ok(says({ address: addr }) && e.multi === false && e.engine === false && !e.checked && says(e) && e2.multi === true && e2.engine === true && e2.checked && silent(e2),
+    'a page opened on that address is at one scale, its box unticked; a page opened on an address that says nothing of it is multiscale, its box ticked',
+    `(${addr}: the page ${e.multi}, ticked ${e.checked}; a bare address: the page ${e2.multi}, ticked ${e2.checked})`);
+
+  // -- it is the page's, like the viscosity: another surface keeps it; another print has no box and says nothing; the Jets again have it as it was
+  await D.evaluate(() => window.fn.fluid.multiscale(false)); await waitFrames(D, 2);
+  await D.fill('#custom-in', '3333'); await D.keyboard.press('Enter'); await settled(D);
+  const g = await look(D);
+  await D.evaluate(() => window.fn.setPrint('chain')); await waitFrames(D, 3);
+  await D.click('#print-pick'); await waitFrames(D, 3);
+  const h = await look(D);
+  await D.keyboard.press('Escape'); await waitFrames(D, 2);
+  await D.evaluate(() => window.fn.setPrint('jets')); await waitFrames(D, 3);
+  await D.click('#print-pick'); await waitFrames(D, 3);
+  const i2 = await look(D);
+  ok(g.multi === false && says(g) && h.print === 'chain' && h.open && !h.row.seen && !h.line.seen && silent(h) && i2.print === 'jets' && i2.row.seen && !i2.checked && i2.multi === false && says(i2),
+    'another surface (3333) is at one scale too; in the Voronoi print the list has no box and the address says nothing of it; the Jets again have the box, unticked as it was left',
+    `(3333: ${g.multi}, ${g.address}; Voronoi: the box in sight ${h.row.seen}, ${h.address}; the Jets again: ticked ${i2.checked}, ${i2.address})`);
+
+  // -- the keyboard: the Space bar ticks it, and the list stays
+  await D.focus('#multi-check'); await D.keyboard.press('Space'); await waitFrames(D, 3);
+  const k = await look(D);
+  ok(k.open && k.checked && k.multi === true && silent(k) && k.focus === 'multi-check', 'with the keyboard on the box the Space bar ticks it, and the list stays open', `(ticked ${k.checked}; open ${k.open}; the keyboard on ${k.focus}; ${k.address})`);
+  await ctx.close();
+
+  // -- a phone: the row is as high as a finger needs, the list still does not scroll, and a finger unticks it
+  {
+    const { ctx: c3, page: P } = await open(phone, JETS, true, true);
+    await settled(P);
+    await P.tap('#print-pick'); await waitFrames(P, 3);
+    const p0 = await look(P);
+    await P.tap('#multi-check'); await waitFrames(P, 3);
+    const p1 = await look(P);
+    ok(p0.open && p0.row.seen && p0.row.h >= 43.5 && p0.chk.w >= 19.5 && !p0.scrolls && p0.row.y >= p0.rows[5].b - 0.5 && p0.row.b <= p0.line.y + 0.5 && p0.line.b <= p0.menu.b + 0.5 && p0.line.h >= 43.5
+        && p1.open && !p1.checked && p1.multi === false && says(p1),
+      'on a phone (390 by 844) the box\'s row is as high as a finger needs (44 px) and stands between the prints and the Viscosity line, the list whole in its room; a finger on the box unticks it',
+      `(the row ${R(p0.row.w)} by ${R(p0.row.h)} px, the box ${R(p0.chk.w)} px; the list ${R(p0.menu.h)} px high, scrolling: ${p0.scrolls}; after the finger: ticked ${p1.checked}, ${p1.address})`);
+    await c3.close();
   }
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 10);

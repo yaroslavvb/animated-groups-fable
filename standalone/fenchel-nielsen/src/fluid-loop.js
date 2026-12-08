@@ -185,6 +185,12 @@ export function createFluidLoop(deps) {
   // fn.setJetsLook sets either. The look is the page's, not one surface's: it stays while surfaces and prints change.
   let jetsLook = setJetLook('glow');
   let jetsViscosity = 0.5;
+  // Whether a zoom adds eddies of its own (his note of Tue 8 Dec 2026: "Currently it's multiscale ... get a checkbox
+  // next [to the] viscosity setting that's enabled by default ... when I uncheck the checkbox it uses a single scale,
+  // and when I zoom in, instead of adding more turbulence, I just get nice flowing lines"). Like the viscosity it is
+  // the page's, not one surface's: it stays while surfaces and prints change. What one scale is: fluid-quality.js,
+  // ONE_SCALE.
+  let jetsMultiscale = true;
   let fluidDomain = null;
   let fluidDomainKey = '';
   let fluidDomainTopo = '';
@@ -353,8 +359,10 @@ export function createFluidLoop(deps) {
    * that edge and draw it as a line.
    */
   const jetEngineFor = (domain) => (domain && domain.rosette
-    ? { ...JET_ENGINE, viscosity: jetsViscosity, seep: 0 }
-    : { ...JET_ENGINE, viscosity: jetsViscosity });
+    ? { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale, seep: 0 }
+    : { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale });
+  /** What the Fluid print is told beyond its own numbers: the two things the list of prints sets for every ink. */
+  const fluidTuning = () => ({ viscosity: jetsViscosity, multiscale: jetsMultiscale });
 
   /** Set normalized fluid/jets viscosity in [0, 1] (default 0.5). */
   function setViscosity(v) {
@@ -362,7 +370,7 @@ export function createFluidLoop(deps) {
     jetsViscosity = next;
     JET_ENGINE.viscosity = next;
     if (isFluidPrint()) {
-      fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : { viscosity: jetsViscosity });
+      fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : fluidTuning());
       fluidNeedsRender = true;
       reqFrame('jets-viscosity');
     }
@@ -371,6 +379,24 @@ export function createFluidLoop(deps) {
 
   function getViscosity() {
     return jetsViscosity;
+  }
+
+  /**
+   * Whether the windows that follow a zoom make eddies of their own (true, as they did before there was a choice),
+   * or the picture has one scale. The ink that is in the picture stays, and goes on under the new rule.
+   */
+  function setMultiscale(on) {
+    jetsMultiscale = on !== false;
+    if (isFluidPrint()) {
+      fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : fluidTuning());
+      fluidNeedsRender = true;
+      reqFrame('jets-multiscale');
+    }
+    return jetsMultiscale;
+  }
+
+  function getMultiscale() {
+    return jetsMultiscale;
   }
 
   /** Put a look of the Jets on (`glow` or `fill`). The ink that is in the picture stays, and goes on under the new rule. */
@@ -503,7 +529,7 @@ export function createFluidLoop(deps) {
       fluidDomainTopo = staged.topo;
       lastDomainRebuildFrame = stepFrame;
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(staged.domain) : { viscosity: jetsViscosity });
+      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(staged.domain) : fluidTuning());
       fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
       jetSet = printKind === 'jets' ? carryJets(jetSet, staged.jets || buildJets(m, staged.domain)) : null;
       fluidNeedsRender = true;
@@ -609,7 +635,7 @@ export function createFluidLoop(deps) {
       lastDomainRebuildFrame = stepFrame;
       if (!fluidGL.isActive()) fluidGL.setVisible(true);
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : { viscosity: jetsViscosity });
+      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning());
       fluidGL.setDomain(next, { preserve, remapM, burst: printKind === 'fluid' });
       jetSet = printKind === 'jets' ? carryJets(jetSet, buildJets(m, next)) : null;
       fluidNeedsRender = true;
@@ -1518,12 +1544,16 @@ export function createFluidLoop(deps) {
       jetsViscosity = Math.max(0, Math.min(1, o.engine.viscosity));
       JET_ENGINE.viscosity = jetsViscosity;
     }
+    if (o.engine && typeof o.engine.multiscale === 'boolean') {
+      jetsMultiscale = o.engine.multiscale;
+      delete JET_ENGINE.multiscale;                                        // (the page's, like the viscosity: no look of the Jets holds it)
+    }
     if (deps.getPrintKind() === 'jets') {
       fluidGL.setTuning(jetEngineFor(fluidDomain));
       const m = deps.getModel();
       if (fluidDomain && m) jetSet = carryJets(jetSet, buildJets(m, fluidDomain));
-    } else if (o.engine && Number.isFinite(o.engine.viscosity)) {
-      fluidGL.setTuning({ viscosity: jetsViscosity });
+    } else if (o.engine && (Number.isFinite(o.engine.viscosity) || typeof o.engine.multiscale === 'boolean')) {
+      fluidGL.setTuning(fluidTuning());
     }
     return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
   }
@@ -1555,6 +1585,7 @@ export function createFluidLoop(deps) {
       motionAlpha: motionEnv,
       flowTaps: glStats.flowTaps,
       viscosity: jetsViscosity,
+      multiscale: jetsMultiscale,
     };
   }
 
@@ -1586,6 +1617,8 @@ export function createFluidLoop(deps) {
     setJetsLook,
     getViscosity,
     setViscosity,
+    getMultiscale,
+    setMultiscale,
     wasShut: () => lastRenderedShut,
     getOverlayDirty: () => fluidOverlayDirty,
     setOverlayDirty: (v) => { fluidOverlayDirty = !!v; },

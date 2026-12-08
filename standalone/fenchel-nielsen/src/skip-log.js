@@ -480,6 +480,7 @@ export function createSkipLogger(deps = {}) {
       if (raw.marksOn !== undefined) out.marksOn = !!raw.marksOn;
       if (raw.full) out.full = true;
       if (Number.isFinite(Number(raw.visc))) out.visc = round3(Number(raw.visc));
+      if (raw.multiscale === false) out.multiscale = false;               // (the Jets at one scale: said only while it is so)
       if (raw.fluidMode) out.fluidMode = String(raw.fluidMode).slice(0, 16);
       if (raw.toplineOn !== undefined) out.toplineOn = !!raw.toplineOn;
       if (raw.quality) out.quality = String(raw.quality).slice(0, 20);

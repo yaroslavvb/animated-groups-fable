@@ -17,7 +17,7 @@ import { OCT_GLSL } from './fluid-shaders-sim.js';
 import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.js';
 import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { toColMajor3, det3, maxAbsDiff3 } from './gl-math.js';
-import { resolveViscosityTuning } from './fluid-quality.js';
+import { resolveViscosityTuning, ONE_SCALE } from './fluid-quality.js';
 
 export const SPHERE_ZOOM_FLAG = defineFlag('fluid.sphereZoom', true, {
   desc: 'Conformal stereographic tangent-plane nested fine-scale Navier-Stokes solver for zoomed spherical orbifolds',
@@ -212,6 +212,7 @@ uniform mat3 uBNow;
 uniform mat3 uBPrev;
 uniform float uCurlScale;
 uniform float uCascadeAmp;
+uniform float uVelBox;
 uniform float uTime;
 out vec4 o;
 ` + OCT_GLSL + SPHERE_COMMON_GLSL + SAMPLE_CRISP_S_GLSL + SPHERE_SYM_CURL_GLSL + `
@@ -252,6 +253,17 @@ void main() {
       vec3 eX = normalize(pX - pWorld * dot(pX, pWorld));
       vec3 eY = normalize(pY - pWorld * dot(pY, pWorld));
       vec3 v3 = textureLod(uParentVel, pWorld, 0.0).xyz;
+      if (uVelBox > 0.0) {
+        // (one scale: the parent's flow, read as the mean over one of its own cells, so that the cells' edges do not
+        // show in ink that is so much finer than they are)
+        v3 = vec3(0.0);
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            v3 += textureLod(uParentVel, normalize(pWorld + (float(i) * eX + float(j) * eY) * (uVelBox / 3.0)), 0.0).xyz;
+          }
+        }
+        v3 /= 9.0;
+      }
       v = vec2(dot(v3, eX), dot(v3, eY));
     }
     if (uCascadeAmp > 0.0) {
@@ -511,6 +523,7 @@ uniform float uDissip;
 uniform mat3 uBNow;
 uniform int uAnchorParent;
 uniform float uDyeLock;
+uniform float uAnchorRate;
 out vec4 o;
 ` + SPHERE_COMMON_GLSL + `
 void main() {
@@ -537,7 +550,7 @@ void main() {
       texture(uDye, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
       texture(uDye, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
     );
-    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(2.6 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
+    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
     cur = mix(cur, parentCol, wEdge * 0.55);
@@ -560,6 +573,7 @@ uniform float uHalfR;
 uniform float uDissip;
 uniform mat3 uBNow;
 uniform float uDyeLock;
+uniform float uAnchorRate;
 out vec4 o;
 ` + SPHERE_COMMON_GLSL + `
 void main() {
@@ -610,7 +624,7 @@ void main() {
       texture(uDyeHat, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
       texture(uDyeHat, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
     );
-    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(2.6 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
+    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
     cur = mix(cur, parentCol, wEdge * 0.55);
@@ -1189,6 +1203,12 @@ export function createFluidSphereZoomGL(
   let curViscosity = 0.5;
   let curBaseVelFade = 0.985;
   let curBaseCurl = 28.0;
+  // One scale (his note of Tue 8 Dec 2026; fluid-quality.js, ONE_SCALE): with `multiscale` off this window makes no
+  // eddies of its own. Its flow is the parent's, read afresh at every step, and only its ink is its own: the parent's
+  // flow draws it out, as fine as this grid is.
+  let multiscale = true;
+  let parentVelRes = 0; // (how many cells the parent's flow has along a face of its cube: the step is told)
+  const ANCHOR_RATE = 2.6;   // (what the eddies' own window has always run on)
   const mat3Scratch = new Float32Array(9);
   const splatPRBuf = new Float32Array(24 * 4);
   const splatV3Buf = new Float32Array(24 * 3);
@@ -1295,7 +1315,7 @@ export function createFluidSphereZoomGL(
     blit(foldOctFbo.fbo, FOLD_LUT_RES);
   }
 
-  function runShiftInit(targetDbl, parentCubeTex, parentVelCubeTex, size, forceInit, isVel, prevHalfR, nextHalfR, prevB, nextB, simTime) {
+  function runShiftInit(targetDbl, parentCubeTex, parentVelCubeTex, size, forceInit, isVel, prevHalfR, nextHalfR, prevB, nextB, simTime, plain = false) {
     gl.useProgram(shiftInitP.prog);
     gl.uniform1i(shiftInitP.u.uSelf, targetDbl.read.attach(0));
     gl.uniform1i(shiftInitP.u.uParentDye, bindCubeTex(parentCubeTex, 1));
@@ -1314,6 +1334,7 @@ export function createFluidSphereZoomGL(
     gl.uniformMatrix3fv(shiftInitP.u.uBNow, false, toColMajor3(nextB, mat3Scratch));
     gl.uniformMatrix3fv(shiftInitP.u.uBPrev, false, toColMajor3(prevB, mat3Scratch));
     gl.uniform1f(shiftInitP.u.uCurlScale, smoothCurlScale());
+    if (shiftInitP.u.uVelBox !== undefined && shiftInitP.u.uVelBox !== null) gl.uniform1f(shiftInitP.u.uVelBox, (isVel && !multiscale && ONE_SCALE.velBox > 0 && parentVelRes > 0) ? (2 * ONE_SCALE.velBox) / parentVelRes : 0);
     if (shiftInitP.u.uCascadeAmp !== undefined && shiftInitP.u.uCascadeAmp !== null) {
       const vtInit = resolveViscosityTuning({
         velFade: curBaseVelFade,
@@ -1321,7 +1342,7 @@ export function createFluidSphereZoomGL(
         viscosity: curViscosity,
         simRes: SIM_RES,
       });
-      gl.uniform1f(shiftInitP.u.uCascadeAmp, vtInit.cascadeScale);
+      gl.uniform1f(shiftInitP.u.uCascadeAmp, (plain || !multiscale) ? 0 : vtInit.cascadeScale);
     }
     gl.uniform1f(shiftInitP.u.uTime, simTime);
     blit(targetDbl.write.fbo, size);
@@ -1346,7 +1367,9 @@ export function createFluidSphereZoomGL(
       if (Number.isFinite(t.viscosity)) curViscosity = Math.max(0, Math.min(1, t.viscosity));
       if (Number.isFinite(t.velFade)) curBaseVelFade = Math.max(0.9, Math.min(1, t.velFade));
       if (Number.isFinite(t.curl)) curBaseCurl = Math.max(0, Math.min(60, t.curl));
+      if (typeof t.multiscale === 'boolean') multiscale = t.multiscale;
     },
+    isMultiscale: () => multiscale,
     isActive: () => ready && active && valid && (blendAlpha >= 0.005 || targetBlend > 0.001),
     needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
@@ -1401,7 +1424,8 @@ export function createFluidSphereZoomGL(
 
       const flushChunk = () => {
         if (pktCount <= 0 || copyCount <= 0) return;
-        if (hasPush) {
+        // (one scale: a push goes to the parent alone, and this window reads the parent's flow at its next step)
+        if (hasPush && multiscale) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
           gl.uniform1i(splatVelP.u.uRes, SIM_RES);
@@ -1613,10 +1637,13 @@ export function createFluidSphereZoomGL(
       curlStrength = 28.0,
       viscosity = undefined,
       parentDyeTex = null,
+      parentVelTex = null,
+      parentSimRes = 0,
       dyeAdvect = 'maccormack',
       pressureIters = undefined,
     } = {}) {
       if (!ready || !active || !valid || !(curHalfR > 0)) return false;
+      if (parentSimRes > 0) parentVelRes = parentSimRes;
       needsStepAfterShift = false;
       if (Number.isFinite(viscosity)) curViscosity = Math.max(0, Math.min(1, viscosity));
       curBaseVelFade = velFade;
@@ -1661,8 +1688,14 @@ export function createFluidSphereZoomGL(
       const curlScale = smoothCurlScale();
       const lockFrac = lockFactorNow();
       const velLock = Math.min(0.85, (1.8 + 12.0 * lockFrac) * dt);
-      const dyeLock = Math.min(0.78, (2.6 + 12.0 * lockFrac) * dt);
+      const anchorRate = multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate;
+      const dyeLock = Math.min(0.78, (anchorRate + 12.0 * lockFrac) * dt);
+      const setAnchor = (u) => { if (u.uAnchorRate !== undefined && u.uAnchorRate !== null) gl.uniform1f(u.uAnchorRate, anchorRate); };
 
+      if (!multiscale && parentVelTex) {
+        // (one scale: the flow here is the parent's, read afresh; nothing of this grid's own is added to it)
+        runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, true, true, curHalfR, curHalfR, curB, curB, simTime, true);
+      } else {
       // 1. Conformal stereographic curl
       gl.useProgram(curlP.prog);
       gl.uniform1i(curlP.u.uVelocity, vel.read.attach(0));
@@ -1728,6 +1761,7 @@ export function createFluidSphereZoomGL(
       gl.uniform1f(advectVelP.u.uDissip, velDissip);
       blit(vel.write.fbo, SIM_RES);
       vel.swap();
+      }
 
       // 5. High-res conformal dye advection (MacCormack + cubemap parent anchoring)
       if (dyeAdvect === 'semilag') {
@@ -1743,6 +1777,7 @@ export function createFluidSphereZoomGL(
         gl.uniformMatrix3fv(advectDyeP.u.uBNow, false, bNowCol);
         gl.uniform1i(advectDyeP.u.uAnchorParent, 1);
         gl.uniform1f(advectDyeP.u.uDyeLock, dyeLock);
+        setAnchor(advectDyeP.u);
         blit(dye.write.fbo, DYE_RES);
         dye.swap();
       } else {
@@ -1773,6 +1808,7 @@ export function createFluidSphereZoomGL(
         gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
         gl.uniformMatrix3fv(macCormackDyeP.u.uBNow, false, bNowCol);
         gl.uniform1f(macCormackDyeP.u.uDyeLock, dyeLock);
+        setAnchor(macCormackDyeP.u);
         blit(dye.write.fbo, DYE_RES);
         dye.swap();
       }

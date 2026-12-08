@@ -12476,8 +12476,134 @@ The whole suite, on the mini: `node --test`, 1148 of 1148; `tools/check.mjs`, 20
 one probe of four strokes: each took its colour, no error was logged); a 120 Hz screen (his word of 3 Dec);
 Firefox.
 
+## One scale: the Multiscale box (Tue 8 Dec 2026)
+
+His note of Tue 8 Dec 2026, about 12:55, typed in the session (and a minute later: "this is for
+…/fenchel-nielsen-cut.html app"):
+
+> I want to redo how turbulence is simulated to make it more visually pleasing. Currently it's multiscale, I want
+> to move, get a checkbox next "viscosity setting" that's enabled by default. But also figure out a nice setting for
+> a single scale, which is visually pleasing. Basically, when I uncheck the checkbox it uses a single scale, and when
+> I zoom in, instead of adding more turbulence, I just get nice flowing lines. Try some approaches and find the
+> setting which looks nice by default on the default groups.
+
+**What "multiscale" is in this page.** The Jets run one fluid for the surface: the parent, a flow 160 to 256 cells
+across and ink 512 or 1024. Zoomed past about 1.3 times (or wherever its ink would be coarser than 1.45 px a cell)
+a window follows the view: `src/fluid-zoom-gl.js` on a flat surface, `src/fluid-hyp-zoom-gl.js` on a hyperbolic
+one, `src/fluid-sphere-zoom-gl.js` on a sphere. It has a flow 256 cells across and ink up to 2048 over what is in
+sight, and it runs a fluid of its own there: its own eddy sharpening at its own cell size, its own pressure, held
+to the parent's flow only in the large. Those eddies, an eighth the size of the parent's at 8 times, are what a
+zoom added. That is unchanged, and is what the box ticked means.
+
+**What is built.**
+
+- *The box* (`src/page.template.html`, `#print-multi` / `#multi-check`; `src/page.js`, `setMultiscale`). A row
+  named Multiscale in the list of prints while the print is the Jets, between the prints and the Viscosity line,
+  ticked as the page opens. A press on the box or on its word changes it and the list stays open. An address says
+  `multi=0` while it is unticked and nothing otherwise, so an address made before today opens as it did. Like the
+  viscosity it is the page's, not one surface's: it stays while surfaces and prints change. `fn.fluid.multiscale()`
+  reads it and `fn.fluid.multiscale(false)` sets it; `fn.state().jetsMultiscale` and `fn.fluid().multiscale` (the
+  engine's own word) report it. The keyboard's round of the list is the prints, the box, the slider; the Space bar
+  ticks the box.
+- *One scale* (`src/fluid-quality.js`, `ONE_SCALE`, and the three windows). Unticked, a window is still made
+  (without it a zoom is the parent's picture blown up). What changes is what it runs:
+  - its flow is the parent's, read afresh at every step as the mean over one parent cell. Nothing of its own is
+    added: none of its eddy sharpening, pressure or carrying of its own flow runs;
+  - a push (a jet's, the pencil's) goes to the parent alone, and the window has it at its next step;
+  - its ink is its own, as fine as its grid, laid by the jets and the pencil at that fineness and carried by the
+    one flow;
+  - that ink, blurred, is drawn to the parent's at 0.3 of the difference a second, where the eddies' window pulls at
+    0.85 (2.6 on a sphere), and the parent's ink is read smooth, where the eddies' window reads it sharpened.
+- At 1 times nothing differs: no window is in use there (on most surfaces), and the parent runs as it did. The
+  Viscosity slider does in both modes what it did.
+
+**What it looks like.** Zoomed in, the picture is the same flow larger: smooth bands with thin clean outlines,
+where the eddies' window fills every band with fine curdled detail (and, on a phone, with blocks). The comparison,
+with stills of both modes on eleven surfaces and of the ways not kept:
+https://spacesheep.dev/@yaroslavvb/jets-at-one-scale (private; on the tailnet,
+http://intel/scratch/fn-flow/report/jets-at-one-scale.html). The stills, the tools that made them and the
+prototype with its switches are in `~/drive.unsynced/artifacts/fn-flow/`.
+
+**The ways tried.** Each was built behind a switch and photographed on the mini (real GPU), 600 steps at 1 times,
+then zoomed, then 480 steps more, on `3333`, `237`, `23∞`, `o33` (hyperbolic), `442`, `632`, `∗632`, `2222`, the
+rosette `∗6•` (flat) and `∗532`, `∗432` (sphere), at 3 to 32 times, a phone's screen included.
+
+| way | what a zoom shows | verdict |
+| --- | --- | --- |
+| no window: the parent's picture magnified | smooth, and soft from 4 times; at 16 to 32 times edges in steps; a pencil's stroke as coarse as the parent's ink | not this: he has asked for sharp |
+| a window with a flow of its own, its eddy sharpening off | softer than the next, and the flow still finds finer structure by itself | not this |
+| **a window with the parent's flow and its own ink** | the parent's bands, sharp, with thin outlines | chosen |
+| the same, pulled to the parent's ink at 1.0 a second, 0.3, 0.05 | alike in a still; at 1.0 the parent's blur comes in, at 0.05 the seep (laid in the parent alone) takes 20 s to show | 0.3 |
+| the same, the parent's flow read as it stands, or as the mean over one of its cells | as it stands, a jet's edge near its nozzle came out in steps one parent cell long (the sphere at 8 times) | the mean |
+
+**Found on the way.**
+
+- *The ripple on hyperbolic surfaces.* With the eddies' window, `3333`, `237` and `o33` at 4 to 8 times show bands
+  of fine ripple across smooth ink. Cause: where a window reads the parent's ink it sharpens it
+  (`sampleDyeCrisp`, 0.45 of the middle tap less its neighbours' mean), and that term is a sawtooth one parent
+  cell long on any slope. The hyperbolic window reads it through a coarse grid of its own (256 across) of nearly
+  the same pitch, and the two beat. Eddies stir some of it away; a smooth flow draws it out into stripes. One
+  scale reads the parent's ink smooth and has none. The eddies' window is left exactly as it was (its look is not
+  this note's to change): the ripple is still there with the box ticked.
+- *Fewer passes.* With a window in use the fluid draws 51 passes a frame multiscale and 38 at one scale on a flat
+  surface, 54 and 39 on a hyperbolic one, 56 and 40 on a sphere (a desk; `fn.perf.summary`).
+- *Deep in a quiet place both modes are soft.* At 16 to 32 times on `3333`, away from any nozzle, all the ink in
+  sight came in from outside the window, at the parent's fineness (a parent cell is 16 to 32 px there). Near a
+  nozzle (`237` at 32 times) one scale is sharp, since the ink is laid in the window itself.
+
+**Choices of mine he has not judged.**
+
+- *Ticked as the page opens*, at his word. On every surface photographed the unticked picture is the cleaner one
+  when zoomed, most of all on a phone. Making one scale the default is one line (`jetsMultiscale` in
+  `src/fluid-loop.js` and `src/page.js`, and the address would then say `multi=1`).
+- *The box stands above the Viscosity line*, not under it: the line stays the list's last, which is what is left
+  of the list while the slider is held. While the slider is held the box is out of sight with the prints.
+- *The word* "Multiscale".
+- *A window is still made at one scale.* The other reading of "single scale", no window at all, is the first row
+  of the table.
+- *At 1 times nothing changes.* The parent's own numbers (how hard its eddies are sharpened, its smoothing) are
+  the Viscosity slider's, and its 0.50 is left where it was.
+- *What a jet lays in its quiet phase stays sharp.* A jet between two flashes lays dark ink; with the eddies' window
+  it is stirred in at once, at one scale it is carried off as a clean dark thread (seen at the middle of `∗6•` at
+  3 times).
+- The list of prints is 46 px taller (48 under a finger): its most went from 340 to 388 px so that it scrolls
+  nowhere it did not. On a phone on its side under 390 px high it now scrolls.
+
+**Not built.**
+
+- Ink edges made sharp again deep in a quiet place (a gentle steepening of the window's ink where the parent's is
+  coarse): it would turn soft slopes into flat bands, a different look, and wants his word first.
+- The ripple of the eddies' window on hyperbolic surfaces is not mended (above).
+- The specks afloat are not drawn while a window is in use, in either mode (main's known failing check, "specks
+  through a zoom").
+
+**Checks.** `node --test`: eight new tests. `test/one-scale.test.js` (4): what one scale runs on, that the three
+windows take those numbers from one place, the page's wiring, the address. One in each of
+`test/fluid-zoom-gl.test.js`, `test/fluid-hyp-zoom-gl.test.js`, `test/fluid-sphere-zoom-gl.test.js`, on a
+stand-in for WebGL: which passes a step draws in each mode, what the shaders are handed, that a push skips the
+window, and that going back runs everything again; and one more in the first for the fluid handing the choice to
+a window made later. `tools/check.mjs`: a new section of 10 checks (a desk: the box's place, a press, its word;
+zoomed four times, a window in use in both modes and at least ten passes a frame fewer at one scale; the picture
+lit; the address read back; another surface, another print, the Jets again; the Space bar; a phone: the row's
+height, no scrolling, a finger). The Viscosity section's two rounds of the keyboard have the box as one stop
+more.
+
+The whole suite, on the mini, on top of main's `3c9e3fe6`: `node --test`, 1178 of 1178. `tools/check.mjs` with
+ten browsers at once: 2013 of 2025, and 17 more that the mini did not judge (the checks of frame timing). Main's
+own tree (`3c9e3fe6`), run the same hour: 2005 of 2016. (Main moved on three times while that ran. On top of its
+`47143f8f`, as this went out: `node --test`, 1192 of 1192, and the four sections that touch the list of prints,
+68 of 68.) Five checks failed in both runs and are main's: the sparks' shapes, "quiet: at half
+strength", a tap on a cone point of the figure, the half-plane's lead, `oo∗∗`'s blurred frame. Seven failed here
+only, in two sections that read a running fluid on a rosette (the symmetry of `5•`; the pencil's colour on `∗5•`,
+where five checks hang on the first): each section run alone, twice on either tree, passes whole (57 of 57), with
+the same numbers on both (`5•` after a turn of its own: 10.1 of 765). Six others failed on main's tree only.
+
 ## Choices of mine he has not judged
 
+- One scale, the Multiscale box (Tue 8 Dec 2026): ticked as the page opens, at his word, though the unticked
+  picture is the cleaner one zoomed in; the box above the Viscosity line; the word; a window is still made at one
+  scale; nothing changes at 1 times; a jet's dark ink between flashes stays a clean thread; the list of prints is
+  46 px taller. The list is in that section.
 - A stroke takes its colour from the picture (Tue 8 Dec 2026): in the Jets only; under a glare the ink, not the
   glare; a stroke's first ink a frame or a few late; a dim stroke's sparks are flecks of its own ink; black is
   laid as ink. The list is in that section.
@@ -12897,6 +13023,9 @@ Firefox.
 
 ## Not built
 
+- Of one scale (Tue 8 Dec 2026): ink made sharp again deep in a quiet place, away from any nozzle (both modes are
+  soft there at 16 to 32 times); the ripple of the eddies' window on hyperbolic surfaces is not mended; the specks
+  are not drawn while a window is in use, in either mode. The list is in that section.
 - Of Unfold and Zip it up in the Surface's box (Sun 6 Dec 2026): more surfaces with an Unfold (a rosette's cone
   is the nearest; what it would take is written there); a seat turned over for an eye that has turned the figure
   round; a motion for the torus. The list is in that section.
