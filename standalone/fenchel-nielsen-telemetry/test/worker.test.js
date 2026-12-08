@@ -2052,3 +2052,181 @@ test('serveCachedGet caches /api/health & /api/agent and serves stale snapshot o
   assert.equal(hStale.status, 200);
   assert.equal(hStale.headers.get('x-telemetry-stale'), '1');
 });
+
+test('D1 cache_snapshots serves cross-isolate reads in 1 PK lookup, extends when unchanged, and invalidates on PATCH/DELETE', async () => {
+  let fakeNow = 1_796_700_000_000;
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const baseDb = createD1Adapter(sqlite);
+  let heavyEpisodeScans = 0;
+  const trackedDb = {
+    prepare(sql) {
+      const wrap = (stmt) => ({
+        bind(...args) { return wrap(stmt.bind(...args)); },
+        run: () => stmt.run(),
+        first(col) {
+          if (/FROM\s+episodes\b/i.test(sql) && !/SELECT\s+COALESCE\(\(SELECT\s+MAX\(id\)/i.test(sql)) {
+            heavyEpisodeScans++;
+          }
+          return stmt.first(col);
+        },
+        all() {
+          if (/FROM\s+episodes\b/i.test(sql)) heavyEpisodeScans++;
+          return stmt.all();
+        },
+      });
+      return wrap(baseDb.prepare(sql));
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+  const env = { DB: trackedDb };
+
+  // Two distinct Worker isolates simulating two different Cloudflare PoPs (e.g. SJC and LAX)
+  const workerSjc = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+  const workerLax = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+
+  await callApi(workerSjc, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({ ts: fakeNow - 1000, deviceId: 'dev_pop', deviceName: 'M5 Max', skips: 3, frames: 120, sig: '3333', print: 'jets', chart: 'disc' }),
+  });
+
+  // 1. SJC computes summary and writes D1 snapshot
+  heavyEpisodeScans = 0;
+  const r1 = await callApi(workerSjc, env, '/api/summary?window=7d');
+  assert.equal(r1.status, 200);
+  assert.ok(heavyEpisodeScans > 0, 'cold miss runs summary queries');
+  const j1 = await r1.json();
+  assert.equal(j1.kpis.totalEpisodes, 1);
+
+  // 2. LAX (separate isolate, empty memCache!) hits D1 cache_snapshots with ZERO episode table scans!
+  heavyEpisodeScans = 0;
+  const r2 = await callApi(workerLax, env, '/api/summary?window=7d');
+  assert.equal(r2.status, 200);
+  assert.equal(r2.headers.get('x-telemetry-cache'), 'd1-snapshot');
+  assert.equal(heavyEpisodeScans, 0, 'cross-PoP hit must not re-scan episodes table');
+  assert.deepEqual(await r2.json(), j1);
+
+  // 3. Even after 10 minutes (> 5m TTL), if no new episodes arrived, data_version unchanged -> still D1 snapshot hit!
+  fakeNow += 10 * 60 * 1000;
+  const workerEwr = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+  heavyEpisodeScans = 0;
+  const r3 = await callApi(workerEwr, env, '/api/summary?window=7d');
+  assert.equal(r3.status, 200);
+  assert.equal(r3.headers.get('x-telemetry-cache'), 'd1-snapshot');
+  assert.equal(heavyEpisodeScans, 0, 'unchanged data_version extends D1 snapshot freshness');
+
+  // 4. After a new episode arrives AND TTL is expired, snapshot recomputes cleanly
+  await callApi(workerEwr, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({ ts: fakeNow - 500, deviceId: 'dev_pop', deviceName: 'M5 Max', skips: 1, frames: 60, sig: '3333', print: 'jets', chart: 'disc' }),
+  });
+  const workerSfo = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+  heavyEpisodeScans = 0;
+  const r4 = await callApi(workerSfo, env, '/api/summary?window=7d');
+  assert.equal(r4.status, 200);
+  assert.ok(heavyEpisodeScans > 0, 'changed data_version after TTL recomputes');
+  const j4 = await r4.json();
+  assert.equal(j4.kpis.totalEpisodes, 2);
+
+  // 5. PATCH clears D1 cache_snapshots so another isolate immediately sees updated alias
+  await callApi(workerSfo, env, '/api/devices/dev_pop', {
+    method: 'PATCH',
+    body: JSON.stringify({ alias: 'Renamed M5' }),
+  });
+  const workerIad = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+  const r5 = await callApi(workerIad, env, '/api/summary?window=7d');
+  const j5 = await r5.json();
+  assert.equal(j5.devices[0].deviceLabel, 'Renamed M5');
+});
+
+test('/api/swipes?includeCorpus=1 combines swipes + corpus and handleIngest coalesces batch device upserts & dedupes anomaly spam', async () => {
+  let fakeNow = 1_796_700_000_000;
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const baseDb = createD1Adapter(sqlite);
+  let deviceUpsertCount = 0;
+  const countedDb = {
+    prepare(sql) {
+      const stmt = baseDb.prepare(sql);
+      if (/INSERT\s+INTO\s+devices\b/i.test(sql)) {
+        const origBind = stmt.bind.bind(stmt);
+        return {
+          bind(...args) {
+            deviceUpsertCount++;
+            return origBind(...args);
+          },
+          run: () => stmt.run(),
+          first: (col) => stmt.first(col),
+          all: () => stmt.all(),
+        };
+      }
+      return stmt;
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+  const worker = createWorkerHandler({ now: () => fakeNow, burstDedupeMs: 45000 });
+  const env = { DB: countedDb };
+
+  // 1. Batch of 3 episodes from the same device -> only 1 device upsert!
+  deviceUpsertCount = 0;
+  const batchRes = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: fakeNow - 20000, deviceId: 'dev_b', sessionId: 'ses_b', sig: '22∞', print: 'jets', chart: 'ring',
+          reason: 'idle', frames: 120, skips: 2, pops: 1,
+          swipes: [{ op: 'drag', target: 'pattern', t: 10, dt: 90, x0: 0.3, y0: 0.7, x1: 0.6, y1: 0.3, dist: 0.5, dir: 'diag', flick: true, ptr: 'touch', vMean: 5.5, vRelease: 3.1, vPeakPx: 1800, stepMaxPx: 25, frames: 20, skips: 1, pops: 0 }],
+        },
+        {
+          ts: fakeNow - 10000, deviceId: 'dev_b', sessionId: 'ses_b', sig: '22∞', print: 'jets', chart: 'ring',
+          reason: 'idle', frames: 120, skips: 3, pops: 0,
+        },
+        {
+          ts: fakeNow - 5000, deviceId: 'dev_b', sessionId: 'ses_b', sig: '22∞', print: 'jets', chart: 'ring',
+          reason: 'hidden', frames: 0, skips: 0, pops: 0, // empty 0-frame hidden heartbeat -> dropped!
+        },
+      ],
+    }),
+  });
+  assert.equal(batchRes.status, 200);
+  const bj = await batchRes.json();
+  assert.equal(bj.inserted, 2);
+  assert.equal(bj.droppedEmpty, 1);
+  assert.equal(deviceUpsertCount, 1, 'same-device batch must issue only 1 device upsert');
+
+  const devRow = sqlite.prepare('SELECT episode_count, total_skips, total_pops FROM devices WHERE device_id = ?').get('dev_b');
+  assert.equal(devRow.episode_count, 2);
+  assert.equal(devRow.total_skips, 5);
+  assert.equal(devRow.total_pops, 1);
+
+  // 2. Repeated identical anomaly-only burst (0 skips, 0 pops) within 45s is deduplicated
+  const anomBurst = {
+    ts: fakeNow, deviceId: 'dev_b', sessionId: 'ses_b', sig: '22∞', print: 'jets', chart: 'ring',
+    reason: 'burst', frames: 288, skips: 0, pops: 0, anomalyCount: 3,
+    anomalies: [{ kind: 'center-pixelated', severity: 'medium' }],
+  };
+  const a1 = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify(anomBurst) })).json();
+  assert.equal(a1.inserted, 1);
+
+  fakeNow += 5000;
+  const a2 = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ ...anomBurst, ts: fakeNow }) })).json();
+  assert.equal(a2.inserted, 0);
+  assert.equal(a2.deduplicated, 1);
+
+  // After 45s window passes, it is accepted again
+  fakeNow += 46000;
+  const a3 = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ ...anomBurst, ts: fakeNow }) })).json();
+  assert.equal(a3.inserted, 1);
+
+  // 3. /api/swipes?includeCorpus=1 returns both swipes report and corpus matching /api/swipes/corpus
+  const comb = await (await callApi(worker, env, '/api/swipes?window=7d&limit=50&includeCorpus=1')).json();
+  const corp = await (await callApi(worker, env, '/api/swipes/corpus?window=7d')).json();
+  assert.equal(comb.totalSwipes, 1);
+  assert.ok(comb.corpus, 'includeCorpus=1 must attach corpus');
+  assert.deepEqual(comb.corpus.summary, corp.summary);
+  assert.deepEqual(comb.corpus.archetypes, corp.archetypes);
+  assert.deepEqual(comb.corpus.combos, corp.combos);
+});

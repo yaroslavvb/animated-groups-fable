@@ -60,7 +60,7 @@ const UPSERT_DEVICE_SQL = `
   INSERT INTO devices (
     device_id, alias, auto_name, device_class, os, browser, gpu, vp, dpr,
     first_seen, last_seen, episode_count, total_skips, total_pops
-  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, 1, ?, ?)
+  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, ?, ?, ?)
   ON CONFLICT(device_id) DO UPDATE SET
     auto_name = CASE WHEN excluded.auto_name != '' THEN excluded.auto_name ELSE devices.auto_name END,
     device_class = CASE WHEN ? != '' THEN ? ELSE devices.device_class END,
@@ -71,7 +71,7 @@ const UPSERT_DEVICE_SQL = `
     dpr = CASE WHEN ? > 0 THEN ? ELSE devices.dpr END,
     first_seen = MIN(COALESCE(devices.first_seen, excluded.first_seen), excluded.first_seen),
     last_seen = MAX(COALESCE(devices.last_seen, excluded.last_seen), excluded.last_seen),
-    episode_count = COALESCE(devices.episode_count, 0) + 1,
+    episode_count = COALESCE(devices.episode_count, 0) + excluded.episode_count,
     total_skips = COALESCE(devices.total_skips, 0) + excluded.total_skips,
     total_pops = COALESCE(devices.total_pops, 0) + COALESCE(excluded.total_pops, 0)
 `;
@@ -167,7 +167,23 @@ async function handleHealth(db, now) {
   });
 }
 
-async function handleIngest(request, db, now) {
+function anomalyKindsSignature(anomaliesJson) {
+  if (!anomaliesJson || anomaliesJson.length <= 2) return '';
+  try {
+    const arr = JSON.parse(anomaliesJson);
+    if (!Array.isArray(arr) || arr.length === 0) return '';
+    const kinds = new Set();
+    for (let i = 0; i < arr.length; i++) {
+      const k = arr[i] && typeof arr[i].kind === 'string' ? arr[i].kind : '';
+      if (k) kinds.add(k);
+    }
+    return [...kinds].sort().join(',');
+  } catch {
+    return '';
+  }
+}
+
+async function handleIngest(request, db, now, { burstDedupeMap = null, burstDedupeMs = 0 } = {}) {
   const contentLength = request.headers.get('content-length');
   if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
     return jsonResponse({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
@@ -193,29 +209,119 @@ async function handleIngest(request, db, now) {
     return jsonResponse({ ok: false, error: normalized.error }, normalized.status || 400);
   }
 
+  // Filter out empty 0-frame hidden/pagehide heartbeats and repetitive anomaly-only bursts
+  // from stale browser tabs (zero D1 reads/writes).
+  const acceptedItems = [];
+  let deduplicated = 0;
+  let droppedEmpty = 0;
+  for (const item of normalized.items) {
+    const ep = item.episode;
+    const swipes = item.swipes || [];
+    if (
+      (ep.reason === 'hidden' || ep.reason === 'pagehide')
+      && ep.frames === 0
+      && ep.skips === 0
+      && ep.pops === 0
+      && ep.tier_changes === 0
+      && ep.anomaly_count === 0
+      && swipes.length === 0
+    ) {
+      droppedEmpty++;
+      continue;
+    }
+    if (
+      burstDedupeMap
+      && burstDedupeMs > 0
+      && ep.reason === 'burst'
+      && ep.skips === 0
+      && ep.pops === 0
+      && ep.tier_changes === 0
+      && ep.anomaly_count > 0
+      && swipes.length === 0
+    ) {
+      const kindsSig = anomalyKindsSignature(ep.anomalies_json);
+      if (kindsSig) {
+        const dKey = `${ep.device_id}|${ep.session_id}|${ep.sig}|${ep.print}|${ep.chart}|${kindsSig}`;
+        const prevTs = burstDedupeMap.get(dKey);
+        if (prevTs !== undefined && (now - prevTs) < burstDedupeMs) {
+          deduplicated++;
+          continue;
+        }
+        if (burstDedupeMap.size >= 256) {
+          const oldest = burstDedupeMap.keys().next().value;
+          if (oldest !== undefined) burstDedupeMap.delete(oldest);
+        }
+        burstDedupeMap.set(dKey, now);
+      }
+    }
+    acceptedItems.push(item);
+  }
+
+  if (acceptedItems.length === 0) {
+    return jsonResponse({
+      ok: true,
+      inserted: 0,
+      swipesInserted: 0,
+      ids: [],
+      ...(deduplicated > 0 ? { deduplicated } : {}),
+      ...(droppedEmpty > 0 ? { droppedEmpty } : {}),
+    });
+  }
+
+  // Coalesce device upserts per unique device_id within a batch (1 write per device, not N).
+  const devBatches = new Map();
+  for (const { device } of acceptedItems) {
+    const prev = devBatches.get(device.device_id);
+    if (!prev) {
+      devBatches.set(device.device_id, {
+        ...device,
+        first_seen: device.ts,
+        last_seen: device.ts,
+        count: 1,
+      });
+    } else {
+      if (device.auto_name) prev.auto_name = device.auto_name;
+      if (device.device_class) prev.device_class = device.device_class;
+      if (device.os && device.os !== 'Unknown') prev.os = device.os;
+      if (device.browser && device.browser !== 'Unknown') prev.browser = device.browser;
+      if (device.gpu) prev.gpu = device.gpu;
+      if (device.vp) prev.vp = device.vp;
+      if (device.dpr > 0) prev.dpr = device.dpr;
+      if (device.ts < prev.first_seen) prev.first_seen = device.ts;
+      if (device.ts > prev.last_seen) prev.last_seen = device.ts;
+      prev.count += 1;
+      prev.skips += device.skips;
+      prev.pops += device.pops;
+    }
+  }
+
   const stmts = [];
-  for (const { device, episode } of normalized.items) {
+  for (const d of devBatches.values()) {
     stmts.push(
       db.prepare(UPSERT_DEVICE_SQL).bind(
-        device.device_id,
-        device.auto_name,
-        device.device_class,
-        device.os,
-        device.browser,
-        device.gpu,
-        device.vp,
-        device.dpr,
-        device.dpr,
-        device.ts,
-        device.ts,
-        device.skips,
-        device.pops,
-        device.device_class,
-        device.device_class,
-        device.dpr,
-        device.dpr
+        d.device_id,
+        d.auto_name,
+        d.device_class,
+        d.os,
+        d.browser,
+        d.gpu,
+        d.vp,
+        d.dpr,
+        d.dpr,
+        d.first_seen,
+        d.last_seen,
+        d.count,
+        d.skips,
+        d.pops,
+        d.device_class,
+        d.device_class,
+        d.dpr,
+        d.dpr
       )
     );
+  }
+  const epStartIdx = stmts.length;
+  for (const { episode } of acceptedItems) {
     stmts.push(
       db.prepare(INSERT_EPISODE_SQL).bind(
         episode.ts,
@@ -330,16 +436,16 @@ async function handleIngest(request, db, now) {
   }
 
   const ids = [];
-  for (let i = 1; i < results.length; i += 2) {
+  for (let i = epStartIdx; i < results.length; i++) {
     const id = Number(results[i]?.meta?.last_row_id || 0);
     if (id > 0) ids.push(id);
   }
 
   const swipeStmts = [];
-  for (let idx = 0; idx < normalized.items.length; idx++) {
-    const epId = Number(results[1 + idx * 2]?.meta?.last_row_id || 0);
+  for (let idx = 0; idx < acceptedItems.length; idx++) {
+    const epId = Number(results[epStartIdx + idx]?.meta?.last_row_id || 0);
     if (epId <= 0) continue;
-    const swipes = normalized.items[idx]?.swipes || [];
+    const swipes = acceptedItems[idx]?.swipes || [];
     for (const s of swipes) {
       swipeStmts.push(
         db.prepare(INSERT_SWIPE_SQL).bind(
@@ -398,16 +504,23 @@ async function handleIngest(request, db, now) {
     inserted: ids.length,
     swipesInserted: swipeStmts.length,
     ids,
+    ...(deduplicated > 0 ? { deduplicated } : {}),
+    ...(droppedEmpty > 0 ? { droppedEmpty } : {}),
   });
 }
 
 async function handleSwipes(url, db, now) {
   const filters = parseSwipeFilters(url.searchParams, { now, defaultWindow: '7d' });
-  const { total, report, swipes } = await querySwipesFromDb(db, filters, {
+  const includeCorpus = url.searchParams.get('includeCorpus') === '1' || url.searchParams.get('includeCorpus') === 'true';
+  const maxTemplates = includeCorpus ? clampInt(url.searchParams.get('templates') ?? 12, 1, 32, 12) : 12;
+  const maxCombos = includeCorpus ? clampInt(url.searchParams.get('combos') ?? 10, 1, 25, 10) : 15;
+  const { total, report, swipes, corpus } = await querySwipesFromDb(db, filters, {
     includePage: true,
     includeRecent: true,
-    includeArchetypes: false,
+    includeArchetypes: includeCorpus,
     recentLimit: Math.min(filters.limit, 100),
+    maxTemplates,
+    maxCombos,
   });
 
   return jsonResponse({
@@ -417,6 +530,7 @@ async function handleSwipes(url, db, now) {
     offset: filters.offset,
     ...report,
     swipes,
+    ...(includeCorpus ? { corpus } : {}),
   });
 }
 
@@ -797,19 +911,91 @@ async function handleDeleteEpisodes(url, db) {
   });
 }
 
-export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
-  // Short-TTL in-isolate + Cloudflare Edge cache for read-heavy dashboard endpoints
-  // (disabled by default when a fixed nowFn is injected in unit tests).
-  const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 120000);
-  const agentTtlMs = ttlMs > 0 ? Math.min(ttlMs, 60000) : 0;
-  const staleGraceMs = 900000; // serve last good snapshot up to 15 min if D1 transiently throttles or hits quota
-  const ttlSec = Math.max(1, Math.floor(ttlMs / 1000));
+const MAX_D1_SNAPSHOT_BYTES = 512 * 1024;
+
+function canonicalSearch(url) {
+  const pairs = [];
+  for (const [k, v] of url.searchParams.entries()) {
+    if (k === '_fresh') continue;
+    pairs.push([k, v]);
+  }
+  if (pairs.length === 0) return '';
+  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  return '?' + pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+}
+
+function unchangedSnapshotMaxAgeMs(url, fallbackMs) {
+  const win = (url.searchParams.get('window') || '').toLowerCase();
+  if (win === '1h') return Math.max(fallbackMs, 15 * 60 * 1000);
+  if (win === '24h') return Math.max(fallbackMs, 30 * 60 * 1000);
+  return Math.max(fallbackMs, 60 * 60 * 1000);
+}
+
+function isPersistableSnapshotKey(url, allowD1Snapshot) {
+  if (!allowD1Snapshot) return false;
+  if (url.searchParams.has('bucketFrom') || url.searchParams.has('bucketTo')) return false;
+  const off = Number(url.searchParams.get('offset') || 0);
+  if (Number.isFinite(off) && off > 0) return false;
+  return true;
+}
+
+async function readD1DataVersion(db) {
+  try {
+    const row = await db.prepare(
+      'SELECT COALESCE((SELECT MAX(id) FROM episodes), 0) AS ep_max, COALESCE((SELECT MAX(id) FROM swipes), 0) AS sw_max'
+    ).first();
+    if (!row || (row.ep_max === undefined && row.sw_max === undefined)) return '';
+    return `${Number(row.ep_max || 0)}:${Number(row.sw_max || 0)}`;
+  } catch {
+    return '';
+  }
+}
+
+async function readD1Snapshot(db, cacheKey) {
+  try {
+    const row = await db.prepare(
+      'SELECT body, content_type, created_at, expires_at, data_version FROM cache_snapshots WHERE cache_key = ?'
+    ).bind(cacheKey).first();
+    if (!row || typeof row.body !== 'string') return null;
+    return row;
+  } catch {
+    return null;
+  }
+}
+
+async function writeD1Snapshot(db, cacheKey, body, contentType, nowTs, expiresAt, dataVersion, staleGraceMs) {
+  if (!body || body.length > MAX_D1_SNAPSHOT_BYTES) return;
+  try {
+    await db.prepare(
+      `INSERT OR REPLACE INTO cache_snapshots (cache_key, body, content_type, created_at, expires_at, data_version)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).bind(cacheKey, body, contentType || 'application/json; charset=utf-8', nowTs, expiresAt, dataVersion || '').run();
+    // Occasional lazy prune of long-expired snapshots so the table stays tiny
+    if (Math.random() < 0.05) {
+      await db.prepare('DELETE FROM cache_snapshots WHERE expires_at < ?').bind(nowTs - staleGraceMs).run();
+    }
+  } catch { /* ignore if cache_snapshots table absent or read-only */ }
+}
+
+export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = {}) {
+  // Multi-layer cache (in-isolate memCache -> Cloudflare Edge -> global D1 cache_snapshots)
+  // for read-heavy dashboard & agent endpoints (disabled by default when a fixed nowFn is injected in unit tests).
+  const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 300000);
+  const agentTtlMs = ttlMs > 0 ? Math.min(ttlMs, Math.max(60000, Math.floor(ttlMs / 2))) : 0;
+  const staleGraceMs = 7200000; // serve last good snapshot up to 2h if D1 throttles or hits quota
+  const dedupeMs = Number.isFinite(burstDedupeMs) ? burstDedupeMs : (typeof nowFn === 'function' ? 0 : 45000);
   // Plain-data in-isolate cache (strings + header tuples ONLY — never store I/O objects
   // or Promises across requests, which Cloudflare Workers forbids).
   const memCache = new Map();
+  const burstDedupeMap = new Map();
 
-  const clearDbCache = () => {
+  const clearDbCache = async (db) => {
     memCache.clear();
+    if (db) {
+      try {
+        await db.prepare('DELETE FROM cache_snapshots').run();
+      } catch { /* ignore if cache_snapshots table absent */ }
+    }
   };
 
   const serveCachedGet = async (
@@ -819,7 +1005,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
     ctx,
     key,
     fn,
-    { allowEdgeCache = true, effectiveTtlMs = ttlMs } = {}
+    { allowEdgeCache = true, allowD1Snapshot = true, effectiveTtlMs = ttlMs } = {}
   ) => {
     const bypass = url.searchParams.has('_fresh') || effectiveTtlMs <= 0;
     const nowTs = typeof nowFn === 'function' ? nowFn() : Date.now();
@@ -827,6 +1013,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
     const cacheKey = (allowEdgeCache && typeof caches !== 'undefined' && caches?.default)
       ? new Request(url.toString(), { method: 'GET' })
       : null;
+    const useD1Snap = effectiveTtlMs > 0 && isPersistableSnapshotKey(url, allowD1Snapshot);
 
     if (!bypass) {
       if (prevHit && prevHit.expiresAt > nowTs) {
@@ -837,6 +1024,53 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
           const edgeHit = await caches.default.match(cacheKey);
           if (edgeHit) return edgeHit;
         } catch { /* ignore edge cache read error */ }
+      }
+    }
+
+    // Layer 3: Global cross-PoP D1 snapshot cache (3 rows read instead of 50k-100k+ on PoP/isolate miss).
+    let d1Snap = null;
+    let curVersion = '';
+    if (useD1Snap) {
+      const [snapRow, verStr] = await Promise.all([
+        !bypass ? readD1Snapshot(db, key) : Promise.resolve(null),
+        readD1DataVersion(db),
+      ]);
+      d1Snap = snapRow;
+      curVersion = verStr;
+      if (!bypass && d1Snap) {
+        const snapExpiresAt = Number(d1Snap.expires_at || 0);
+        const snapCreatedAt = Number(d1Snap.created_at || 0);
+        const unchangedOk = !!curVersion
+          && d1Snap.data_version === curVersion
+          && (nowTs - snapCreatedAt) < unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
+        if (snapExpiresAt > nowTs || unchangedOk) {
+          const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
+          const remMs = snapExpiresAt > nowTs ? Math.min(effectiveTtlMs, snapExpiresAt - nowTs) : effectiveTtlMs;
+          const headers = [
+            ['Content-Type', d1Snap.content_type || 'application/json; charset=utf-8'],
+            ...Object.entries(CORS_HEADERS),
+            ['Cache-Control', `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`],
+            ['X-Telemetry-Cache', 'd1-snapshot'],
+          ];
+          if (memCache.size >= 64) {
+            const oldestKey = memCache.keys().next().value;
+            if (oldestKey !== undefined) memCache.delete(oldestKey);
+          }
+          memCache.set(key, {
+            body: d1Snap.body,
+            status: 200,
+            headers,
+            storedAt: snapCreatedAt || nowTs,
+            expiresAt: nowTs + Math.max(5000, remMs),
+          });
+          if (cacheKey) {
+            try {
+              const putPromise = caches.default.put(cacheKey, new Response(d1Snap.body, { status: 200, headers }));
+              if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+            } catch { /* ignore edge cache write error */ }
+          }
+          return new Response(d1Snap.body, { status: 200, headers });
+        }
       }
     }
 
@@ -860,14 +1094,29 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
         lastErr = err;
         const msg = err instanceof Error ? err.message : String(err || '');
         const isOverloaded = /overloaded|too many resources|busy|locked|exceeded.*limit|daily.*limit/i.test(msg);
-        if (isOverloaded && prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
-          entry = {
-            body: prevHit.body,
-            status: prevHit.status,
-            headers: [...prevHit.headers, ['X-Telemetry-Stale', '1']],
-            staleFallback: true,
-          };
-          break;
+        if (isOverloaded) {
+          if (prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
+            entry = {
+              body: prevHit.body,
+              status: prevHit.status,
+              headers: [...prevHit.headers, ['X-Telemetry-Stale', '1']],
+              staleFallback: true,
+            };
+            break;
+          }
+          if (d1Snap && (nowTs - Number(d1Snap.created_at || 0)) < staleGraceMs) {
+            entry = {
+              body: d1Snap.body,
+              status: 200,
+              headers: [
+                ['Content-Type', d1Snap.content_type || 'application/json; charset=utf-8'],
+                ...Object.entries(CORS_HEADERS),
+                ['X-Telemetry-Stale', '1'],
+              ],
+              staleFallback: true,
+            };
+            break;
+          }
         }
         if (attempt === 0 && isOverloaded) {
           await new Promise((r) => setTimeout(r, 350));
@@ -883,12 +1132,13 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
         const oldestKey = memCache.keys().next().value;
         if (oldestKey !== undefined) memCache.delete(oldestKey);
       }
+      const expiresAt = nowTs + effectiveTtlMs;
       memCache.set(key, {
         body: entry.body,
         status: entry.status,
         headers: entry.headers,
         storedAt: nowTs,
-        expiresAt: nowTs + effectiveTtlMs,
+        expiresAt,
       });
       if (cacheKey && !bypass) {
         try {
@@ -898,6 +1148,13 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
           );
           if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
         } catch { /* ignore edge cache write error */ }
+      }
+      if (useD1Snap) {
+        const ctHeader = entry.headers.find(([k]) => k.toLowerCase() === 'content-type');
+        const contentType = ctHeader ? ctHeader[1] : 'application/json; charset=utf-8';
+        const writePromise = writeD1Snapshot(db, key, entry.body, contentType, nowTs, expiresAt, curVersion, staleGraceMs);
+        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(writePromise);
+        else await writePromise;
       }
     }
     return new Response(entry.body, { status: entry.status, headers: entry.headers });
@@ -938,17 +1195,18 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
       try {
         const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
         const finalize = (res) => (request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res);
+        const normQs = canonicalSearch(url);
 
         if (isGetOrHead && path === '/api/health') {
           return finalize(await serveCachedGet(request, url, db, ctx, `health:${url.host}`, () => handleHealth(db, now)));
         }
 
         if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
-          return await handleIngest(request, db, now);
+          return await handleIngest(request, db, now, { burstDedupeMap, burstDedupeMs: dedupeMs });
         }
 
         if (isGetOrHead && path === '/api/summary') {
-          return finalize(await serveCachedGet(request, url, db, ctx, `summary:${url.search}`, () => handleSummary(url, db, now)));
+          return finalize(await serveCachedGet(request, url, db, ctx, `summary:${normQs}`, () => handleSummary(url, db, now)));
         }
 
         if (isGetOrHead && (path === '/api/episodes' || path === '/reports')) {
@@ -957,22 +1215,30 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
             url,
             db,
             ctx,
-            `${path}:${url.search}`,
+            `${path}:${normQs}`,
             () => handleEpisodesList(url, db, now, path === '/reports')
           ));
         }
 
         if (isGetOrHead && path === '/api/swipes') {
-          return finalize(await serveCachedGet(request, url, db, ctx, `swipes:${url.search}`, () => handleSwipes(url, db, now)));
+          return finalize(await serveCachedGet(request, url, db, ctx, `swipes:${normQs}`, () => handleSwipes(url, db, now)));
         }
 
         if (isGetOrHead && path === '/api/swipes/corpus') {
-          return finalize(await serveCachedGet(request, url, db, ctx, `corpus:${url.search}`, () => handleSwipeCorpus(url, db, now)));
+          return finalize(await serveCachedGet(request, url, db, ctx, `corpus:${normQs}`, () => handleSwipeCorpus(url, db, now)));
         }
 
         if (isGetOrHead && path.startsWith('/api/episodes/')) {
           const idPart = path.slice('/api/episodes/'.length);
-          return finalize(await handleEpisodeById(idPart, url, db));
+          return finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `ep:${idPart}:${normQs}`,
+            () => handleEpisodeById(idPart, url, db),
+            { allowD1Snapshot: false }
+          ));
         }
 
         if (isGetOrHead && path === '/api/export') {
@@ -986,7 +1252,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
             url,
             db,
             ctx,
-            `agentj:${url.host}${url.search}`,
+            `agentj:${url.host}${normQs}`,
             () => handleAgentReport(url, db, now, false, agentHdrs),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
           ));
@@ -999,7 +1265,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
             url,
             db,
             ctx,
-            `agentm:${url.host}${url.search}`,
+            `agentm:${url.host}${normQs}`,
             () => handleAgentReport(url, db, now, true, agentHdrs),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
           ));
@@ -1008,13 +1274,13 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
         if (request.method === 'PATCH' && path.startsWith('/api/devices/')) {
           const devIdPart = path.slice('/api/devices/'.length);
           const res = await handlePatchDevice(devIdPart, request, db);
-          clearDbCache(db);
+          await clearDbCache(db);
           return res;
         }
 
         if (request.method === 'DELETE' && path === '/api/episodes') {
           const res = await handleDeleteEpisodes(url, db);
-          clearDbCache(db);
+          await clearDbCache(db);
           return res;
         }
 

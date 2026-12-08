@@ -122,14 +122,7 @@ CREATE TABLE IF NOT EXISTS episodes (
 
 CREATE INDEX IF NOT EXISTS idx_episodes_ts ON episodes (ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_device_ts ON episodes (device_id, ts);
-CREATE INDEX IF NOT EXISTS idx_episodes_skips_ts ON episodes (skips, ts);
-CREATE INDEX IF NOT EXISTS idx_episodes_pops_ts ON episodes (pops, ts);
-CREATE INDEX IF NOT EXISTS idx_episodes_tier_changes_ts ON episodes (tier_changes, ts);
-CREATE INDEX IF NOT EXISTS idx_episodes_view_device ON episodes (sig, print, chart, device_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_session_ts ON episodes (session_id, ts);
-CREATE INDEX IF NOT EXISTS idx_episodes_host_ts ON episodes (host, ts);
-CREATE INDEX IF NOT EXISTS idx_episodes_ghost_ts ON episodes (ghost_max DESC, ts DESC);
-CREATE INDEX IF NOT EXISTS idx_episodes_anomalies_ts ON episodes (anomaly_count DESC, ts DESC);
 
 CREATE TABLE IF NOT EXISTS swipes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -174,7 +167,13 @@ CREATE TABLE IF NOT EXISTS swipes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_swipes_ts ON swipes (ts DESC);
-CREATE INDEX IF NOT EXISTS idx_swipes_combo_ts ON swipes (sig, print, chart, ts DESC);
-CREATE INDEX IF NOT EXISTS idx_swipes_device_ts ON swipes (device_id, ts DESC);
-CREATE INDEX IF NOT EXISTS idx_swipes_flick_dir ON swipes (flick, dir, ts DESC);
 CREATE INDEX IF NOT EXISTS idx_swipes_ep ON swipes (episode_id);
+
+CREATE TABLE IF NOT EXISTS cache_snapshots (
+  cache_key TEXT PRIMARY KEY,
+  body TEXT NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'application/json; charset=utf-8',
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  data_version TEXT NOT NULL DEFAULT ''
+);

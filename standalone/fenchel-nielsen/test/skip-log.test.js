@@ -1203,3 +1203,63 @@ test('skip-log: where the very read of the device\'s store is refused (another s
     if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
   }
 });
+
+test('skip-log: skips 0-frame empty hidden flushes, backs off repeated anomaly bursts, and batches outgoing payloads', async () => {
+  const storage = makeMemoryStorage();
+  const sent = [];
+  let clock = 200_000;
+  let syncState = { frames: 0, skips: 0, fps: 60, clockHz: 60, events: [], slowFrames: [] };
+  let fidState = { pops: 0, readbacks: 0, grade: 'sharp', worstGrade: 'sharp', events: [], nearMisses: [], anomalies: [] };
+  let view = { sig: '22∞', kind: 'H', print: 'jets', chart: 'ring', zoom: 1, tier: 0, playing: true, url: '#k=22%E2%88%9E' };
+
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock - 100_000,
+    search: '?skiplog=https://collector.test/ingest',
+    flushDelayMs: 25,
+    idleFlushDelayMs: 0,
+    batchDelayMs: 100,
+    batchMaxItems: 3,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getFidelity: () => fidState,
+    getView: () => view,
+    send: (_ep, body) => sent.push(JSON.parse(body)),
+  });
+
+  logger.onViewChange('init');
+
+  // 1. 0-frame playing hidden flush with no skips/pops/anoms/swipes is dropped
+  const emptyHidden = logger.flush('hidden');
+  assert.equal(emptyHidden, null, '0-frame empty hidden flush must be skipped');
+  assert.equal(sent.length, 0);
+
+  // 2. Repeated anomaly-only bursts enqueue into batch and back off (no infinite 4s burst loop)
+  for (let i = 1; i <= 3; i++) {
+    clock += 1000;
+    syncState.frames += 120;
+    fidState.anomalies.push({ seq: i, t: clock - 100_000, kind: 'center-pixelated', severity: 'medium' });
+    logger.onAnomalyChanged();
+    const ep = logger.flush('burst');
+    assert.ok(ep);
+  }
+  // 3 items hit batchMaxItems=3 -> sent together as a single { episodes: [...] } POST!
+  assert.equal(sent.length, 1, '3 flushed episodes must coalesce into 1 batched network request');
+  assert.ok(Array.isArray(sent[0].episodes) && sent[0].episodes.length === 3);
+
+  // 4th anomaly-only event on the same view is backed off (no fast 25ms burst flush fires!)
+  clock += 1000;
+  syncState.frames += 120;
+  fidState.anomalies.push({ seq: 4, t: clock - 100_000, kind: 'center-pixelated', severity: 'medium' });
+  logger.onAnomalyChanged();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(sent.length, 1, '4th repeated anomaly-only event on same view must not trigger fast burst flush');
+
+  // View change resets anomaly backoff and flushes cleanly; marker flushes queue immediately
+  view = { ...view, sig: '3333', url: '#k=3333' };
+  logger.onViewChange('orbifold');
+  logger.recordMarker('check');
+  assert.ok(sent.length >= 2, 'marker must flush queued episodes immediately');
+  logger.close();
+});

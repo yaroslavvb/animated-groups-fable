@@ -86,9 +86,11 @@ const ACTION_WINDOW_MS = 12_000;
  *  - `now?`: epoch ms clock (defaults to `Date.now`)
  *  - `perfNow?`: monotonic ms clock (defaults to `performance.now`)
  *  - `search?`, `hash?`, `hostname?`, `protocol?`, `origin?`, `webdriver?`, `navigator?`: overrides for tests
- *  - `flushDelayMs?`: debounce after skip burst (default `4000`)
- *  - `idleFlushDelayMs?`: idle flush after motion ends (default `2500`)
- *  - `maxEpisodeMs?`: periodic flush interval for long smooth motion (default `20000`)
+ *  - `flushDelayMs?`: debounce after skip/pop/anomaly burst (default `12000`)
+ *  - `idleFlushDelayMs?`: idle flush after motion ends (default `8000`)
+ *  - `maxEpisodeMs?`: periodic flush interval for active motion (default `60000`)
+ *  - `smoothPeriodicMs?`: slower periodic interval for zero-issue smooth Play (default `180000`)
+ *  - `batchDelayMs?`: client-side `{ episodes: [...] }` batching window (default `15000` for network transport, `0` when custom `deps.send` is injected)
  */
 /** The device's store, or none. Inside another site's frame a browser may refuse the very read of `localStorage`
  *  (Chrome, where the frame may keep nothing: "Failed to read the 'localStorage' property from 'Window': Access is
@@ -106,10 +108,17 @@ export function createSkipLogger(deps = {}) {
   const perfNow = typeof deps.perfNow === 'function'
     ? deps.perfNow
     : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : now());
-  const flushDelayMs = Number.isFinite(deps.flushDelayMs) ? deps.flushDelayMs : 4000;
-  const idleFlushDelayMs = Number.isFinite(deps.idleFlushDelayMs) ? deps.idleFlushDelayMs : 2500;
+  const flushDelayMs = Number.isFinite(deps.flushDelayMs) ? deps.flushDelayMs : 12000;
+  const idleFlushDelayMs = Number.isFinite(deps.idleFlushDelayMs) ? deps.idleFlushDelayMs : 8000;
   const persistIdleMs = Number.isFinite(deps.persistIdleMs) ? deps.persistIdleMs : PERSIST_IDLE_MS;
-  const maxEpisodeMs = Number.isFinite(deps.maxEpisodeMs) ? deps.maxEpisodeMs : 20000;
+  const maxEpisodeMs = Number.isFinite(deps.maxEpisodeMs) ? deps.maxEpisodeMs : 60000;
+  const smoothPeriodicMs = Number.isFinite(deps.smoothPeriodicMs) ? deps.smoothPeriodicMs : Math.max(maxEpisodeMs * 3, 180000);
+  const maxConsecutiveSmoothPeriodic = Number.isFinite(deps.maxConsecutiveSmoothPeriodic) ? deps.maxConsecutiveSmoothPeriodic : 2;
+  const batchDelayMs = Number.isFinite(deps.batchDelayMs)
+    ? Math.max(0, deps.batchDelayMs)
+    : (typeof deps.send === 'function' ? 0 : 15000);
+  const batchMaxItems = Number.isFinite(deps.batchMaxItems) ? Math.max(1, deps.batchMaxItems) : 5;
+  const batchMaxBytes = Number.isFinite(deps.batchMaxBytes) ? Math.max(1024, deps.batchMaxBytes) : 28000;
   const maxEntries = Number.isFinite(deps.maxEntries) ? Math.min(SKIP_LOG_MAX_ENTRIES, Math.max(1, deps.maxEntries)) : SKIP_LOG_MAX_ENTRIES;
   const defaultEndpoint = normalizeEndpoint(deps.defaultEndpoint || '');
   const nav = deps.navigator !== undefined ? deps.navigator : (typeof navigator !== 'undefined' ? navigator : null);
@@ -216,8 +225,13 @@ export function createSkipLogger(deps = {}) {
   let idleTimer = null;
   let periodicTimer = null;
   let persistTimer = null;
+  let batchTimer = null;
   let persistDirty = false;
   let lastActivityAt = now();
+  let sameViewAnomOnlyBursts = 0;
+  let consecutiveSmoothPeriodic = 0;
+  const sendQueue = [];
+  let sendQueueBytes = 0;
   let cachedDevice = null;
   let uaHints = null;
   const recentActions = []; // [{ tag, at }]
@@ -402,11 +416,10 @@ export function createSkipLogger(deps = {}) {
     if (t > lastActivityAt) lastActivityAt = t;
   }
 
-  function sendToCollector(entry) {
+  function dispatchPayload(body, entryOrBatch) {
     if (!endpoint || paused) return;
-    const body = JSON.stringify(entry);
     if (typeof deps.send === 'function') {
-      try { deps.send(endpoint, body, entry); } catch { /* ignore */ }
+      try { deps.send(endpoint, body, entryOrBatch); } catch { /* ignore */ }
       return;
     }
     try {
@@ -425,6 +438,61 @@ export function createSkipLogger(deps = {}) {
       }
     } catch {
       // Never disturb rendering if collector is offline
+    }
+  }
+
+  function flushSendQueue() {
+    if (batchTimer !== null) {
+      clearTimeout(batchTimer);
+      batchTimer = null;
+    }
+    if (sendQueue.length === 0) return;
+    const batch = sendQueue.splice(0, sendQueue.length);
+    sendQueueBytes = 0;
+    if (!endpoint || paused) return;
+    if (batch.length === 1) {
+      dispatchPayload(batch[0].json, batch[0].entry);
+      return;
+    }
+    const payload = `{"episodes":[${batch.map((b) => b.json).join(',')}]}`;
+    dispatchPayload(payload, batch.map((b) => b.entry));
+  }
+
+  function sendToCollector(entry, reason = 'auto') {
+    if (!endpoint || paused) return;
+    const body = JSON.stringify(entry);
+    const immediate = batchDelayMs <= 0
+      || reason === 'hidden'
+      || reason === 'pagehide'
+      || reason === 'marker';
+    if (immediate) {
+      if (sendQueue.length > 0) {
+        if (sendQueueBytes + body.length + 32 <= batchMaxBytes) {
+          sendQueue.push({ entry, json: body });
+          sendQueueBytes += body.length + 1;
+          flushSendQueue();
+          return;
+        }
+        flushSendQueue();
+      }
+      dispatchPayload(body, entry);
+      return;
+    }
+    if (sendQueue.length > 0 && (sendQueueBytes + body.length + 32 > batchMaxBytes || sendQueue.length >= batchMaxItems)) {
+      flushSendQueue();
+    }
+    sendQueue.push({ entry, json: body });
+    sendQueueBytes += body.length + 1;
+    if (sendQueue.length >= batchMaxItems || sendQueueBytes >= batchMaxBytes) {
+      flushSendQueue();
+      return;
+    }
+    if (batchTimer === null) {
+      batchTimer = setTimeout(() => {
+        batchTimer = null;
+        flushSendQueue();
+      }, batchDelayMs);
+      if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
     }
   }
 
@@ -890,9 +958,21 @@ export function createSkipLogger(deps = {}) {
       const deltaFrames = frames < lastReportedFrames ? frames : frames - lastReportedFrames;
       const deltaSkips = skips < lastReportedSkips ? skips : skips - lastReportedSkips;
       const deltaPops = popsNow < lastReportedPops ? popsNow : popsNow - lastReportedPops;
+      const hasNewAnom = !!(fid && Array.isArray(fid.anomalies) && fid.anomalies.length > lastReportedAnomIdx);
+      const hasIssuesOrSwipes = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0;
       const elapsed = now() - episodeStartMs;
-      if ((deltaFrames >= 60 && elapsed >= maxEpisodeMs * 0.85) || deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0) {
+      if (hasIssuesOrSwipes) {
+        consecutiveSmoothPeriodic = 0;
         flush('periodic');
+      } else if (deltaFrames >= 60 && elapsed >= smoothPeriodicMs * 0.85) {
+        if (consecutiveSmoothPeriodic < maxConsecutiveSmoothPeriodic) {
+          consecutiveSmoothPeriodic += 1;
+          flush('periodic');
+        } else {
+          // Still smoothly playing on an untouched view: advance cursors so we don't spam identical clean heartbeats.
+          syncCursors(st, fid);
+          resetEpisodeWindow(safeGetAddressHash());
+        }
       }
       const view = snapshotView();
       if (view.playing || deltaFrames > 0) armPeriodic();
@@ -942,8 +1022,10 @@ export function createSkipLogger(deps = {}) {
     const actions = activeActionsList(tNow, view);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
     const hasNewAnom = fid && Array.isArray(fid.anomalies) && fid.anomalies.length > lastReportedAnomIdx;
+    const hasAnyIssueOrSwipe = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0;
 
-    if (deltaSkips <= 0 && deltaPops <= 0 && episodeTierEvents.length === 0 && !hasNewAnom && deltaFrames < 10 && !hasActionsOrTrace) {
+    if (!hasAnyIssueOrSwipe && reason !== 'marker' && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace))) {
+      if (reason === 'hidden' || reason === 'pagehide') flushSendQueue();
       return null;
     }
 
@@ -1256,21 +1338,30 @@ export function createSkipLogger(deps = {}) {
       device: getDevice(),
     };
 
+    if (reason === 'burst' && deltaSkips === 0 && deltaPops === 0 && tierEventsOut.length === 0 && swipesOut.length === 0 && anomalyCount > 0) {
+      sameViewAnomOnlyBursts += 1;
+    } else if (deltaSkips > 0 || deltaPops > 0 || tierEventsOut.length > 0 || swipesOut.length > 0) {
+      sameViewAnomOnlyBursts = 0;
+    }
+    if (reason !== 'periodic' || hasAnyIssueOrSwipe) {
+      consecutiveSmoothPeriodic = 0;
+    }
     reports.push(entry);
     if (reports.length > maxEntries) reports.splice(0, reports.length - maxEntries);
     if (reason === 'hidden' || reason === 'pagehide') persistNow();
     else schedulePersist();
-    sendToCollector(entry);
+    sendToCollector(entry, reason);
     resetEpisodeWindow(currentHash);
     return entry;
   }
 
-  function scheduleFlush() {
-    if (flushTimer !== null || flushDelayMs <= 0) return;
+  function scheduleFlush(delayOverride = null) {
+    const delay = Number.isFinite(delayOverride) ? delayOverride : flushDelayMs;
+    if (flushTimer !== null || delay <= 0) return;
     flushTimer = setTimeout(() => {
       flushTimer = null;
       flush('burst');
-    }, flushDelayMs);
+    }, delay);
   }
 
   function scheduleIdleFlush() {
@@ -1286,6 +1377,7 @@ export function createSkipLogger(deps = {}) {
     if (!tag || typeof tag !== 'string') return;
     const tNow = now();
     noteActivity(tNow);
+    consecutiveSmoothPeriodic = 0;
     updateEpisodeFidelityExtremes(snapshotFidelity());
     const last = recentActions[recentActions.length - 1];
     if (last && last.tag === tag && tNow - last.at < 350) {
@@ -1363,7 +1455,18 @@ export function createSkipLogger(deps = {}) {
     currentView = snapshotView();
     noteActivity();
     sampleGpuMetrics();
-    scheduleFlush();
+    // Exponential backoff for repeated anomaly-only bursts on the same view
+    // (prevents persistent spatial anomalies like center-pixelated from spamming 13 POSTs/min).
+    if (flushDelayMs > 0) {
+      if (sameViewAnomOnlyBursts === 0) {
+        scheduleFlush(flushDelayMs);
+      } else if (sameViewAnomOnlyBursts === 1) {
+        scheduleFlush(Math.max(flushDelayMs, 30000));
+      } else if (sameViewAnomOnlyBursts === 2) {
+        scheduleFlush(Math.max(flushDelayMs, 60000));
+      }
+      // >= 3: let subsequent identical anomalies accumulate into periodic/view-change flush
+    }
     armPeriodic();
   }
 
@@ -1428,6 +1531,8 @@ export function createSkipLogger(deps = {}) {
       currentView.jetsLook !== next.jetsLook
     );
     if (changed) {
+      sameViewAnomOnlyBursts = 0;
+      consecutiveSmoothPeriodic = 0;
       const tNow = now();
       const elapsed = Math.max(0, tNow - episodeStartMs);
       const st = typeof deps.getSync === 'function' ? deps.getSync() : null;
@@ -1860,6 +1965,7 @@ export function createSkipLogger(deps = {}) {
   }
 
   function close() {
+    flushSendQueue();
     clearTimers();
     clearPersistTimer();
     if (periodicTimer !== null) { clearTimeout(periodicTimer); periodicTimer = null; }

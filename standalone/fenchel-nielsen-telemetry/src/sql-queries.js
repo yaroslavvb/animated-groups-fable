@@ -152,92 +152,9 @@ const E_SCORE = `(
 
 const E_SES_KEY = `COALESCE(NULLIF(e.session_id, ''), 'anon_' || COALESCE(NULLIF(e.device_id, ''), 'dev') || '_' || CAST(e.ts / 1800000 AS INTEGER))`;
 
-// Single-pass CTE that validates diagnostics_json ONCE per matching row (~10% of rows)
-function buildFilteredCte(whereSql, { includeGpu = false, includeAnomJson = false } = {}) {
-  return `
-    raw_f AS (
-      SELECT
-        e.id,
-        e.ts,
-        COALESCE(e.session_id, '') AS session_id,
-        ${E_SES_KEY} AS ses_key,
-        COALESCE(e.device_id, '') AS device_id,
-        COALESCE(e.device_name, '') AS device_name,
-        COALESCE(NULLIF(e.host, ''), 'unknown') AS host,
-        COALESCE(NULLIF(e.app, ''), 'cut') AS app,
-        COALESCE(e.build_id, '') AS build_id,
-        COALESCE(NULLIF(e.sig, ''), '?') AS sig,
-        COALESCE(e.kind, '') AS kind,
-        COALESCE(NULLIF(e.print, ''), '?') AS print,
-        COALESCE(NULLIF(e.chart, ''), '?') AS chart,
-        COALESCE(e.mode, '') AS mode,
-        COALESCE(e.primary_action, '') AS primary_action,
-        COALESCE(NULLIF(e.start_url_hash, ''), e.url_hash, '') AS start_url_hash,
-        COALESCE(e.frames, 0) AS frames,
-        COALESCE(e.skips, 0) AS skips,
-        COALESCE(e.pops, 0) AS pops,
-        COALESCE(e.tier_changes, 0) AS tier_changes,
-        COALESCE(e.pop_readbacks, 0) AS pop_readbacks,
-        COALESCE(e.max_pop_score, 0) AS max_pop_score,
-        COALESCE(e.ghost_max, 0) AS ghost_max,
-        COALESCE(e.ghost_step_px, 0) AS ghost_step_px,
-        COALESCE(e.edge_sharpness, 0) AS edge_sharpness,
-        COALESCE(e.center_blur_ratio, 1) AS center_blur_ratio,
-        COALESCE(e.anomaly_count, 0) AS anomaly_count,
-        COALESCE(e.blank_frames, 0) AS blank_frames,
-        COALESCE(e.fps, 0) AS fps,
-        COALESCE(e.handover_max_ms, 0) AS handover_max_ms,
-        COALESCE(e.frame_work_max_ms, 0) AS frame_work_max_ms,
-        COALESCE(e.interval_worst_ms, 0) AS interval_worst_ms,
-        COALESCE(e.max_shown_late_ms, 0) AS max_shown_late_ms,
-        ${E_MAX_DELAY} AS max_delay,
-        ${E_WORST_GRADE} AS eff_grade,
-        ${E_WORST_PPT} AS eff_ppt,
-        ${E_SCORE} AS score,
-        CASE WHEN e.diagnostics_json LIKE '%skipBreakdown%' AND json_valid(e.diagnostics_json)
-             AND json_type(e.diagnostics_json, '$.skipBreakdown') = 'object'
-             THEN e.diagnostics_json ELSE NULL END AS sbj,
-        CASE WHEN e.diagnostics_json LIKE '%gpuMetrics%' AND json_valid(e.diagnostics_json)
-             AND json_type(e.diagnostics_json, '$.gpuMetrics') = 'object'
-             THEN e.diagnostics_json ELSE NULL END AS gmj,
-        CASE WHEN e.causes_json LIKE '%"screen"%' AND json_valid(e.causes_json)
-             THEN COALESCE(CAST(json_extract(e.causes_json, '$.screen') AS INTEGER), 0) ELSE 0 END AS screen_skips,
-        CASE WHEN e.anomalies_json LIKE '%drag-cadence-jerk%' AND json_valid(e.anomalies_json)
-             THEN (SELECT COUNT(*) FROM json_each(e.anomalies_json) WHERE json_extract(value, '$.kind') = 'drag-cadence-jerk') ELSE 0 END AS cadence_anom
-        ${includeAnomJson ? `, e.anomalies_json` : ''}
-      FROM episodes e
-      ${whereSql}
-    ),
-    filtered AS MATERIALIZED (
-      SELECT
-        id, ts, session_id, ses_key, device_id, device_name, host, app, build_id,
-        sig, kind, print, chart, mode, primary_action, start_url_hash,
-        frames, skips, pops, tier_changes, pop_readbacks, max_pop_score,
-        ghost_max, ghost_step_px, edge_sharpness, center_blur_ratio,
-        anomaly_count, blank_frames, fps,
-        handover_max_ms, frame_work_max_ms, interval_worst_ms, max_shown_late_ms,
-        max_delay, eff_grade, eff_ppt, score,
-        CASE WHEN sbj IS NOT NULL THEN COALESCE(CAST(json_extract(sbj, '$.skipBreakdown.cpuJs') AS INTEGER), 0) ELSE 0 END AS sb_cpu,
-        CASE WHEN sbj IS NOT NULL THEN COALESCE(CAST(json_extract(sbj, '$.skipBreakdown.shaderCompile') AS INTEGER), 0) ELSE 0 END AS sb_shader,
-        CASE WHEN sbj IS NOT NULL THEN COALESCE(CAST(json_extract(sbj, '$.skipBreakdown.fboAlloc') AS INTEGER), 0) ELSE 0 END AS sb_fbo,
-        CASE WHEN sbj IS NOT NULL THEN COALESCE(CAST(json_extract(sbj, '$.skipBreakdown.gpuBackpressure') AS INTEGER), 0) ELSE 0 END AS sb_gpu,
-        CASE WHEN sbj IS NOT NULL THEN COALESCE(CAST(json_extract(sbj, '$.skipBreakdown.inputCadence') AS INTEGER), 0) ELSE cadence_anom END AS sb_cadence,
-        CASE WHEN sbj IS NOT NULL THEN COALESCE(CAST(json_extract(sbj, '$.skipBreakdown.displayExternal') AS INTEGER), 0) ELSE screen_skips END AS sb_display,
-        CASE WHEN gmj IS NOT NULL THEN COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.gpuMsP95') AS REAL), 0) ELSE 0 END AS gm_p95,
-        CASE WHEN gmj IS NOT NULL THEN COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.gpuMsMax') AS REAL), 0) ELSE 0 END AS gm_max,
-        CASE WHEN gmj IS NOT NULL THEN COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) ELSE 0 END AS gm_fbo,
-        CASE WHEN gmj IS NOT NULL THEN COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) ELSE 0 END AS gm_draws
-        ${includeGpu ? `, gmj` : ''}
-        ${includeAnomJson ? `, anomalies_json` : ''}
-      FROM raw_f
-    )
-  `;
-}
-
 // O(N) packed-MAX sample episode expression (exact tie-break: score DESC, ts ASC, id ASC)
 const PACK_SAMPLE_SQL = `MAX(printf('%014.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s', score, 9999999999999999 - ts, 9999999999 - id, id, host, app, start_url_hash))`;
 const PACK_FIRST_KIND_SQL = `MIN(printf('%016d' || char(31) || '%010d' || char(31) || '%s' || char(31) || '%s', ts, id, kind, device_name))`;
-const PACK_FIRST_SES_SQL = `MIN(printf('%016d' || char(31) || '%010d' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s', ts, id, host, app, device_id, device_name))`;
 
 function unpackSample(packed) {
   if (!packed || typeof packed !== 'string') {
@@ -271,44 +188,6 @@ function unpackFirstSes(packed) {
     deviceName: parts.slice(5).join(SEP) || '',
   };
 }
-
-const SLOT_METRICS_SQL = `
-  'episodes', COUNT(*),
-  'skippedEpisodes', SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END),
-  'smoothEpisodes', SUM(CASE WHEN skips > 0 THEN 0 ELSE 1 END),
-  'poppedEpisodes', SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END),
-  'tierChangedEpisodes', SUM(CASE WHEN tier_changes > 0 THEN 1 ELSE 0 END),
-  'softEpisodes', SUM(CASE WHEN eff_grade = 'soft' THEN 1 ELSE 0 END),
-  'blurryEpisodes', SUM(CASE WHEN eff_grade = 'blurry' THEN 1 ELSE 0 END),
-  'ghostedEpisodes', SUM(CASE WHEN ghost_max >= 0.40 THEN 1 ELSE 0 END),
-  'severeGhostEpisodes', SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END),
-  'anomalyEpisodes', SUM(CASE WHEN anomaly_count > 0 OR blank_frames > 0 THEN 1 ELSE 0 END),
-  'skips', SUM(skips),
-  'pops', SUM(pops),
-  'tierChanges', SUM(tier_changes),
-  'popReadbacks', SUM(pop_readbacks),
-  'totalAnomalies', SUM(anomaly_count),
-  'totalBlankFrames', SUM(blank_frames),
-  'frames', SUM(frames),
-  'fpsSum', SUM(CASE WHEN fps > 0 THEN fps ELSE 0 END),
-  'fpsCount', SUM(CASE WHEN fps > 0 THEN 1 ELSE 0 END),
-  'maxHandoverMs', MAX(handover_max_ms),
-  'maxWorkMs', MAX(frame_work_max_ms),
-  'maxIntervalMs', MAX(interval_worst_ms),
-  'maxShownLateMs', MAX(max_shown_late_ms),
-  'maxDelayMs', MAX(max_delay),
-  'maxPopScore', MAX(max_pop_score),
-  'maxGhostScore', MAX(ghost_max),
-  'maxGhostStepPx', MAX(ghost_step_px),
-  'worstPpt', MAX(CASE WHEN eff_ppt IS NOT NULL AND eff_ppt > 0 THEN eff_ppt END),
-  'worstCenterBlurRatio', MIN(CASE WHEN edge_sharpness >= 0.04 AND center_blur_ratio > 0 THEN center_blur_ratio END),
-  'lastTs', MAX(ts)
-`;
-
-const SLOT_ORDER_SQL = `
-  skips DESC, pops DESC, total_anomalies DESC, severe_ghost_episodes DESC,
-  tier_changes DESC, max_ghost_score DESC, max_delay_ms DESC, episodes DESC, last_ts DESC
-`;
 
 function formatSlotBase(raw) {
   const frames = Number(raw.frames || 0);
@@ -469,384 +348,36 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const whereSql = filters.whereSql || '';
   const whereParams = filters.whereParams || [];
 
-  // Query 1A (5 compound terms <= D1 limit, ZERO ROW_NUMBER sorts): kpi, print, orbifold, build, gpu
-  const corePart1Sql = `
-    WITH ${buildFilteredCte(whereSql, { includeGpu: true })},
-    print_agg AS (
-      SELECT print,
-        SUM(skips) AS skips, SUM(pops) AS pops, SUM(anomaly_count) AS total_anomalies,
-        SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) AS severe_ghost_episodes,
-        SUM(tier_changes) AS tier_changes, MAX(ghost_max) AS max_ghost_score,
-        MAX(max_delay) AS max_delay_ms, COUNT(*) AS episodes, MAX(ts) AS last_ts,
-        json_object('print', print, ${SLOT_METRICS_SQL}, 'sp', ${PACK_SAMPLE_SQL}) AS j
-      FROM filtered GROUP BY print
-    ),
-    orb_agg AS (
-      SELECT sig,
-        SUM(skips) AS skips, SUM(pops) AS pops, SUM(anomaly_count) AS total_anomalies,
-        SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) AS severe_ghost_episodes,
-        SUM(tier_changes) AS tier_changes, MAX(ghost_max) AS max_ghost_score,
-        MAX(max_delay) AS max_delay_ms, COUNT(*) AS episodes, MAX(ts) AS last_ts,
-        json_object('sig', sig, ${SLOT_METRICS_SQL}, 'sp', ${PACK_SAMPLE_SQL}, 'fk', ${PACK_FIRST_KIND_SQL}) AS j
-      FROM filtered GROUP BY sig
-    ),
-    build_agg AS (
-      SELECT
-        COALESCE(NULLIF(build_id, ''), 'untagged') AS build_id,
-        COUNT(*) AS episodes,
-        MAX(ts) AS last_ts,
-        json_object(
-          'buildId', COALESCE(NULLIF(build_id, ''), 'untagged'),
-          'episodes', COUNT(*),
-          'skippedEpisodes', SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END),
-          'smoothEpisodes', SUM(CASE WHEN skips > 0 THEN 0 ELSE 1 END),
-          'poppedEpisodes', SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END),
-          'anomalyEpisodes', SUM(CASE WHEN anomaly_count > 0 OR blank_frames > 0 THEN 1 ELSE 0 END),
-          'skips', SUM(skips),
-          'pops', SUM(pops),
-          'frames', SUM(frames),
-          'totalAnomalies', SUM(anomaly_count),
-          'maxDelayMs', MAX(max_delay),
-          'maxHandoverMs', MAX(handover_max_ms),
-          'maxWorkMs', MAX(frame_work_max_ms),
-          'gpuMsP95Max', MAX(gm_p95),
-          'fboPassesMax', MAX(gm_fbo),
-          'activeDevices', COUNT(DISTINCT CASE WHEN device_id != '' THEN device_id END),
-          'skipBreakdown', json_object(
-            'cpuJs', SUM(sb_cpu),
-            'shaderCompile', SUM(sb_shader),
-            'fboAlloc', SUM(sb_fbo),
-            'gpuBackpressure', SUM(sb_gpu),
-            'inputCadence', SUM(sb_cadence),
-            'displayExternal', SUM(sb_display)
-          ),
-          'firstTs', MIN(ts),
-          'lastTs', MAX(ts)
-        ) AS j
-      FROM filtered
-      GROUP BY COALESCE(NULLIF(build_id, ''), 'untagged')
-    ),
-    gpu_rows AS (
-      SELECT
-        id, ts, device_id, device_name, sig, kind, print, chart, skips, frames,
-        gm_p95, gm_max, gm_fbo, gm_draws,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.gpuMsP50') AS REAL), 0) AS gm_p50,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.compilesInEpisode') AS INTEGER), 0) AS gm_comp,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.fboAllocsInEpisode') AS INTEGER), 0) AS gm_alloc,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.simRes') AS INTEGER), 0) AS gm_sim,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.dyeRes') AS INTEGER), 0) AS gm_dye,
-        CASE WHEN COALESCE(json_extract(gmj, '$.gpuMetrics.childActive'), 0) THEN 1 ELSE 0 END AS gm_child_active,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.childRes') AS INTEGER), 0) AS gm_child_res,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.cuspCount') AS INTEGER), 0) AS gm_cusps,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.bloomLevels') AS INTEGER), 0) AS gm_bloom,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.shutTaps') AS INTEGER), 0) AS gm_shut,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.renderW') AS INTEGER), 0) AS gm_rw,
-        COALESCE(CAST(json_extract(gmj, '$.gpuMetrics.renderH') AS INTEGER), 0) AS gm_rh
-      FROM filtered
-      WHERE gmj IS NOT NULL
-    ),
-    gpu_agg AS (
-      SELECT
-        MAX(gm_p95) AS p95_max, MAX(gm_max) AS gm_max, MAX(gm_fbo) AS fbo_max, SUM(skips) AS skips_sum,
-        json_object(
-          'key', device_id || '|' || sig || '|' || print || '|' || chart,
-          'deviceId', device_id,
-          'sig', sig,
-          'print', print,
-          'chart', chart,
-          'episodes', COUNT(*),
-          'skips', SUM(skips),
-          'frames', SUM(frames),
-          'gpuMsP50Sum', SUM(CASE WHEN gm_p50 > 0 THEN gm_p50 ELSE 0 END),
-          'gpuMsP50Cnt', SUM(CASE WHEN gm_p50 > 0 THEN 1 ELSE 0 END),
-          'gpuMsP95', MAX(gm_p95),
-          'gpuMsMax', MAX(gm_max),
-          'fboPassesMax', MAX(gm_fbo),
-          'drawCallsMax', MAX(gm_draws),
-          'compiles', SUM(gm_comp),
-          'fboAllocs', SUM(gm_alloc),
-          'simResMax', MAX(gm_sim),
-          'dyeResMax', MAX(gm_dye),
-          'childActive', MAX(gm_child_active),
-          'childResMax', MAX(gm_child_res),
-          'cuspCount', MAX(gm_cusps),
-          'bloomLevels', MAX(gm_bloom),
-          'shutTaps', MAX(gm_shut),
-          'renderWMax', MAX(gm_rw),
-          'renderHMax', MAX(gm_rh),
-          'gp', MAX(printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', gm_p95, ts, id, id)),
-          'gl', MAX(printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, gm_sim, gm_dye, gm_child_res, gm_rw, gm_rh, kind, device_name))
-        ) AS j
-      FROM gpu_rows
-      WHERE gm_p95 > 0 OR gm_max > 0 OR gm_fbo > 0 OR gm_draws > 0 OR gm_sim > 0 OR gm_dye > 0
-      GROUP BY device_id, sig, print, chart
-      ORDER BY p95_max DESC, gm_max DESC, fbo_max DESC, skips_sum DESC
-      LIMIT 20
-    )
-    SELECT 'kpi' AS sec, 0 AS ord, json_object(
-      'totalEpisodes', COUNT(*),
-      'skippedEpisodes', SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END),
-      'smoothEpisodes', SUM(CASE WHEN skips > 0 THEN 0 ELSE 1 END),
-      'poppedEpisodes', SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END),
-      'tierChangedEpisodes', SUM(CASE WHEN tier_changes > 0 THEN 1 ELSE 0 END),
-      'softEpisodes', SUM(CASE WHEN eff_grade = 'soft' THEN 1 ELSE 0 END),
-      'blurryEpisodes', SUM(CASE WHEN eff_grade = 'blurry' THEN 1 ELSE 0 END),
-      'ghostedEpisodes', SUM(CASE WHEN ghost_max >= 0.40 THEN 1 ELSE 0 END),
-      'severeGhostEpisodes', SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END),
-      'anomalyEpisodes', SUM(CASE WHEN anomaly_count > 0 OR blank_frames > 0 THEN 1 ELSE 0 END),
-      'totalSkips', COALESCE(SUM(skips), 0),
-      'totalPops', COALESCE(SUM(pops), 0),
-      'totalTierChanges', COALESCE(SUM(tier_changes), 0),
-      'totalPopReadbacks', COALESCE(SUM(pop_readbacks), 0),
-      'totalAnomalies', COALESCE(SUM(anomaly_count), 0),
-      'totalBlankFrames', COALESCE(SUM(blank_frames), 0),
-      'fluidEpisodes', SUM(CASE WHEN print IN ('fluid', 'jets') THEN 1 ELSE 0 END),
-      'fluidWithReadbacks', SUM(CASE WHEN print IN ('fluid', 'jets') AND pop_readbacks > 0 THEN 1 ELSE 0 END),
-      'maxPopScore', COALESCE(MAX(max_pop_score), 0),
-      'maxGhostScore', COALESCE(MAX(ghost_max), 0),
-      'maxGhostStepPx', COALESCE(MAX(ghost_step_px), 0),
-      'worstPpt', MAX(CASE WHEN eff_ppt IS NOT NULL AND eff_ppt > 0 THEN eff_ppt END),
-      'worstCenterBlurRatio', MIN(CASE WHEN edge_sharpness >= 0.04 AND center_blur_ratio > 0 THEN center_blur_ratio END),
-      'totalFrames', COALESCE(SUM(frames), 0),
-      'worstHandoverMs', COALESCE(MAX(handover_max_ms), 0),
-      'worstFrameWorkMs', COALESCE(MAX(frame_work_max_ms), 0),
-      'worstIntervalMs', COALESCE(MAX(interval_worst_ms), 0),
-      'worstShownLateMs', COALESCE(MAX(max_shown_late_ms), 0),
-      'activeDevices', COUNT(DISTINCT CASE WHEN device_id != '' THEN device_id END),
-      'activeSessions', COUNT(DISTINCT CASE WHEN session_id != '' THEN session_id END),
-      'minTs', MIN(ts),
-      'maxTs', MAX(ts),
-      'skipBreakdown', json_object(
-        'cpuJs', COALESCE(SUM(sb_cpu), 0),
-        'shaderCompile', COALESCE(SUM(sb_shader), 0),
-        'fboAlloc', COALESCE(SUM(sb_fbo), 0),
-        'gpuBackpressure', COALESCE(SUM(sb_gpu), 0),
-        'inputCadence', COALESCE(SUM(sb_cadence), 0),
-        'displayExternal', COALESCE(SUM(sb_display), 0)
-      )
-    ) AS data FROM filtered
-    UNION ALL
-    SELECT 'print' AS sec, ROW_NUMBER() OVER (ORDER BY ${SLOT_ORDER_SQL}) AS ord, j AS data FROM print_agg
-    UNION ALL
-    SELECT 'orbifold' AS sec, ROW_NUMBER() OVER (ORDER BY ${SLOT_ORDER_SQL}) AS ord, j AS data FROM orb_agg
-    UNION ALL
-    SELECT 'build' AS sec, ROW_NUMBER() OVER (ORDER BY last_ts DESC, episodes DESC) AS ord, j AS data FROM build_agg
-    UNION ALL
-    SELECT 'gpu' AS sec, ROW_NUMBER() OVER (ORDER BY p95_max DESC, gm_max DESC, fbo_max DESC, skips_sum DESC) AS ord, j AS data FROM gpu_agg
-  `;
+  const eHost = "COALESCE(NULLIF(e.host, ''), 'unknown')";
+  const eApp = "COALESCE(NULLIF(e.app, ''), 'cut')";
+  const eStartHash = "COALESCE(NULLIF(e.start_url_hash, ''), e.url_hash, '')";
+  const eKind = "COALESCE(e.kind, '')";
+  const eDevName = "COALESCE(e.device_name, '')";
 
-  // Query 1B (<= 5 compound terms, ZERO full-table ROW_NUMBER sorts): combo, session, device, avail_build, anom_kind
-  const part2Branches = [];
-  part2Branches.push(`
-    SELECT 'combo' AS sec, ord, json_set(j, '$.totalCombos', total_combos) AS data
-    FROM combo_ranked WHERE ord <= ?
-  `);
-  if (includeSessions) {
-    part2Branches.push(`
-      SELECT 'session' AS sec, ROW_NUMBER() OVER (ORDER BY end_ts DESC, ses_key ASC) AS ord, j AS data
-      FROM ses_top
-    `);
-  }
-  if (includeDevices && !filters.device) {
-    part2Branches.push(`
-      SELECT 'device' AS sec, 0 AS ord,
-        json_object('deviceId', device_id, ${SLOT_METRICS_SQL}) AS data
-      FROM filtered
-      WHERE device_id != ''
-      GROUP BY device_id
-    `);
-  }
-  if (includeAvailableBuilds && !filters.buildId) {
-    part2Branches.push(`
-      SELECT 'avail_build' AS sec, ROW_NUMBER() OVER (ORDER BY MAX(ts) DESC, COUNT(*) DESC) AS ord,
-        json_object(
-          'buildId', TRIM(build_id),
-          'episodes', COUNT(*),
-          'skips', SUM(skips),
-          'pops', SUM(pops),
-          'lastTs', MAX(ts)
-        ) AS data
-      FROM filtered
-      WHERE TRIM(build_id) != ''
-      GROUP BY TRIM(build_id)
-    `);
-  }
-  part2Branches.push(`
-    SELECT 'anom_kind' AS sec, 0 AS ord,
-      json_object('kind', json_extract(j.value, '$.kind'), 'cnt', COUNT(*)) AS data
-    FROM filtered f, json_each(f.anomalies_json) j
-    WHERE LENGTH(COALESCE(f.anomalies_json, '')) > 2 AND json_valid(f.anomalies_json)
-      AND json_extract(j.value, '$.kind') IS NOT NULL
-    GROUP BY json_extract(j.value, '$.kind')
-  `);
-
-  const corePart2Sql = `
-    WITH ${buildFilteredCte(whereSql, { includeGpu: false, includeAnomJson: true })},
-    combo_all AS (
+  // Single-pass GROUP BY over episodes (NO MATERIALIZED CTE, NO 5x UNION ALL re-scans!).
+  // Produces ~200-1000 compact rollup rows folded in <2ms JS into kpis, byPrint, byOrbifold,
+  // byBuildId, availableBuilds, devices, byCombo, byAction, and gpuHotspots.
+  const rollupSql = `
+    WITH base AS NOT MATERIALIZED (
       SELECT
-        SUM(skips) AS skips, SUM(pops) AS pops, SUM(anomaly_count) AS total_anomalies,
-        SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) AS severe_ghost_episodes,
-        SUM(tier_changes) AS tier_changes, MAX(ghost_max) AS max_ghost_score,
-        MAX(max_delay) AS max_delay_ms, COUNT(*) AS episodes, MAX(ts) AS last_ts,
-        json_object(
-          'key', sig || '|' || print || '|' || chart || '|' || mode || '|' || primary_action || '|' || device_id,
-          'sig', sig,
-          'print', print,
-          'chart', chart,
-          'mode', mode,
-          'primaryAction', COALESCE(NULLIF(primary_action, ''), '-'),
-          'deviceId', device_id,
-          ${SLOT_METRICS_SQL},
-          'skipBreakdown', json_object(
-            'cpuJs', SUM(sb_cpu),
-            'shaderCompile', SUM(sb_shader),
-            'fboAlloc', SUM(sb_fbo),
-            'gpuBackpressure', SUM(sb_gpu),
-            'inputCadence', SUM(sb_cadence),
-            'displayExternal', SUM(sb_display)
-          ),
-          'gpuMsP95', MAX(gm_p95),
-          'gpuMsMax', MAX(gm_max),
-          'fboPassesMax', MAX(gm_fbo),
-          'drawCallsMax', MAX(gm_draws),
-          'sp', ${PACK_SAMPLE_SQL},
-          'fk', ${PACK_FIRST_KIND_SQL}
-        ) AS j
-      FROM filtered
-      GROUP BY sig, print, chart, mode, primary_action, device_id
-    ),
-    combo_ranked AS (
-      SELECT j,
-        ROW_NUMBER() OVER (ORDER BY ${SLOT_ORDER_SQL}) AS ord,
-        COUNT(*) OVER () AS total_combos
-      FROM combo_all
-    )
-    ${includeSessions ? `,
-    ses_top AS (
-      SELECT
-        ses_key,
-        MAX(ts) AS end_ts,
-        json_object(
-          'sessionId', ses_key,
-          'startTs', MIN(ts),
-          'endTs', MAX(ts),
-          'durationMs', MAX(0, MAX(ts) - MIN(ts)),
-          'episodes', COUNT(*),
-          'skippedEpisodes', SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END),
-          'skips', SUM(skips),
-          'frames', SUM(frames),
-          'maxDelayMs', MAX(max_delay),
-          'fs', ${PACK_FIRST_SES_SQL}
-        ) AS j
-      FROM filtered
-      GROUP BY ses_key
-      ORDER BY end_ts DESC, ses_key ASC
-      LIMIT ?
-    )` : ''}
-    ${part2Branches.join('\nUNION ALL\n')}
-  `;
-  const corePart2Params = includeSessions
-    ? [...whereParams, sessionLimit, comboLimit]
-    : [...whereParams, comboLimit];
-
-  // Query 2 (5 compound terms): combo details ONLY for top comboLimit combos
-  const comboDetailsSql = `
-    WITH base AS MATERIALIZED (
-      SELECT
+        e.id,
+        e.ts,
         COALESCE(NULLIF(e.sig, ''), '?') AS sig,
+        ${eKind} AS kind,
         COALESCE(NULLIF(e.print, ''), '?') AS print,
         COALESCE(NULLIF(e.chart, ''), '?') AS chart,
         COALESCE(e.mode, '') AS mode,
         COALESCE(e.primary_action, '') AS primary_action,
         COALESCE(e.device_id, '') AS device_id,
-        COALESCE(e.skips, 0) AS skips,
-        COALESCE(e.pops, 0) AS pops,
-        COALESCE(e.anomaly_count, 0) AS anomaly_count,
-        COALESCE(e.ghost_max, 0) AS ghost_max,
-        COALESCE(e.tier_changes, 0) AS tier_changes,
-        ${E_MAX_DELAY} AS max_delay,
-        e.ts,
-        e.causes_json,
-        e.top_stages_json,
-        e.pop_events_json,
-        e.anomalies_json,
-        e.slow_notes_json
-      FROM episodes e
-      ${whereSql}
-    ),
-    top_combos AS MATERIALIZED (
-      SELECT sig, print, chart, mode, primary_action, device_id,
-        sig || '|' || print || '|' || chart || '|' || mode || '|' || primary_action || '|' || device_id AS ckey
-      FROM base
-      GROUP BY sig, print, chart, mode, primary_action, device_id
-      ORDER BY
-        SUM(skips) DESC,
-        SUM(pops) DESC,
-        SUM(anomaly_count) DESC,
-        SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) DESC,
-        SUM(tier_changes) DESC,
-        MAX(ghost_max) DESC,
-        MAX(max_delay) DESC,
-        COUNT(*) DESC,
-        MAX(ts) DESC
-      LIMIT ?
-    ),
-    matched AS MATERIALIZED (
-      SELECT tc.ckey, b.causes_json, b.top_stages_json, b.pop_events_json, b.anomalies_json, b.slow_notes_json
-      FROM base b
-      JOIN top_combos tc
-        ON b.sig = tc.sig AND b.print = tc.print AND b.chart = tc.chart
-       AND b.mode = tc.mode AND b.primary_action = tc.primary_action AND b.device_id = tc.device_id
-    ),
-    stages AS (
-      SELECT m.ckey, json_extract(j.value, '$.name') AS k,
-        MAX(COALESCE(CAST(json_extract(j.value, '$.ms') AS REAL), 0)) AS v1,
-        AVG(COALESCE(CAST(json_extract(j.value, '$.ms') AS REAL), 0)) AS v2,
-        COUNT(*) AS cnt,
-        ROW_NUMBER() OVER (PARTITION BY m.ckey ORDER BY MAX(COALESCE(CAST(json_extract(j.value, '$.ms') AS REAL), 0)) DESC) AS rn
-      FROM matched m, json_each(m.top_stages_json) j
-      WHERE LENGTH(COALESCE(m.top_stages_json, '')) > 2 AND json_valid(m.top_stages_json)
-        AND json_extract(j.value, '$.name') IS NOT NULL
-      GROUP BY m.ckey, k
-    ),
-    notes AS (
-      SELECT ckey, k, ROW_NUMBER() OVER (PARTITION BY ckey ORDER BY k) AS rn
-      FROM (
-        SELECT DISTINCT m.ckey, CAST(j.value AS TEXT) AS k
-        FROM matched m, json_each(m.slow_notes_json) j
-        WHERE LENGTH(COALESCE(m.slow_notes_json, '')) > 2 AND json_valid(m.slow_notes_json)
-          AND j.value IS NOT NULL AND CAST(j.value AS TEXT) != ''
-      )
-    )
-    SELECT 'stage' AS kind, ckey, k, v1, v2, cnt FROM stages WHERE rn <= 5
-    UNION ALL
-    SELECT 'cause' AS kind, m.ckey, j.key AS k, SUM(COALESCE(CAST(j.value AS REAL), 0)) AS v1, 0 AS v2, 0 AS cnt
-      FROM matched m, json_each(m.causes_json) j
-      WHERE LENGTH(COALESCE(m.causes_json, '')) > 2 AND json_valid(m.causes_json)
-      GROUP BY m.ckey, j.key
-    UNION ALL
-    SELECT 'pop' AS kind, m.ckey, json_extract(j.value, '$.kind') AS k, COUNT(*) AS v1, 0 AS v2, 0 AS cnt
-      FROM matched m, json_each(m.pop_events_json) j
-      WHERE LENGTH(COALESCE(m.pop_events_json, '')) > 2 AND json_valid(m.pop_events_json)
-        AND json_extract(j.value, '$.kind') IS NOT NULL
-      GROUP BY m.ckey, k
-    UNION ALL
-    SELECT 'anom' AS kind, m.ckey, json_extract(j.value, '$.kind') AS k, COUNT(*) AS v1, 0 AS v2, 0 AS cnt
-      FROM matched m, json_each(m.anomalies_json) j
-      WHERE LENGTH(COALESCE(m.anomalies_json, '')) > 2 AND json_valid(m.anomalies_json)
-        AND json_extract(j.value, '$.kind') IS NOT NULL
-      GROUP BY m.ckey, k
-    UNION ALL
-    SELECT 'note' AS kind, ckey, k, 0 AS v1, 0 AS v2, 0 AS cnt FROM notes WHERE rn <= 6
-  `;
-
-  // Query 3: byAction (lean direct projection, 2 compound terms inside act_pairs)
-  const byActionSql = `
-    WITH base AS MATERIALIZED (
-      SELECT
-        e.id, e.ts, e.playing,
-        COALESCE(e.primary_action, '') AS primary_action,
-        e.actions_json,
+        ${eDevName} AS device_name,
+        ${eHost} AS host,
+        ${eApp} AS app,
+        COALESCE(TRIM(e.build_id), '') AS build_id,
+        ${eStartHash} AS start_url_hash,
+        CASE
+          WHEN LENGTH(COALESCE(e.actions_json, '')) > 2 AND json_valid(e.actions_json) THEN e.actions_json
+          ELSE COALESCE(NULLIF(e.primary_action, ''), CASE WHEN e.playing THEN 'play' ELSE 'idle' END)
+        END AS actions_key,
         COALESCE(e.frames, 0) AS frames,
         COALESCE(e.skips, 0) AS skips,
         COALESCE(e.pops, 0) AS pops,
@@ -866,76 +397,178 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         COALESCE(e.max_shown_late_ms, 0) AS max_shown_late_ms,
         ${E_MAX_DELAY} AS max_delay,
         ${E_WORST_GRADE} AS eff_grade,
-        ${E_WORST_PPT} AS eff_ppt
+        ${E_WORST_PPT} AS eff_ppt,
+        ${E_SCORE} AS score,
+        e.diagnostics_json,
+        e.causes_json,
+        e.anomalies_json
       FROM episodes e
       ${whereSql}
-    ),
-    act_rows AS (
-      SELECT DISTINCT b.id, CAST(j.value AS TEXT) AS act
-      FROM base b, json_each(b.actions_json) j
-      WHERE LENGTH(COALESCE(b.actions_json, '')) > 2 AND json_valid(b.actions_json)
-        AND j.value IS NOT NULL AND CAST(j.value AS TEXT) != ''
-      UNION ALL
-      SELECT b.id, COALESCE(NULLIF(b.primary_action, ''), CASE WHEN b.playing THEN 'play' ELSE 'idle' END) AS act
-      FROM base b
-      WHERE LENGTH(COALESCE(b.actions_json, '')) <= 2 OR NOT json_valid(b.actions_json)
-    ),
-    agg AS (
-      SELECT ar.act,
-        SUM(b.skips) AS skips, SUM(b.pops) AS pops, SUM(b.anomaly_count) AS total_anomalies,
-        SUM(CASE WHEN b.ghost_max >= 0.70 THEN 1 ELSE 0 END) AS severe_ghost_episodes,
-        SUM(b.tier_changes) AS tier_changes, MAX(b.ghost_max) AS max_ghost_score,
-        MAX(b.max_delay) AS max_delay_ms, COUNT(*) AS episodes, MAX(b.ts) AS last_ts,
-        json_object(
-          'action', ar.act,
-          'episodes', COUNT(*),
-          'skippedEpisodes', SUM(CASE WHEN b.skips > 0 THEN 1 ELSE 0 END),
-          'smoothEpisodes', SUM(CASE WHEN b.skips > 0 THEN 0 ELSE 1 END),
-          'poppedEpisodes', SUM(CASE WHEN b.pops > 0 THEN 1 ELSE 0 END),
-          'tierChangedEpisodes', SUM(CASE WHEN b.tier_changes > 0 THEN 1 ELSE 0 END),
-          'softEpisodes', SUM(CASE WHEN b.eff_grade = 'soft' THEN 1 ELSE 0 END),
-          'blurryEpisodes', SUM(CASE WHEN b.eff_grade = 'blurry' THEN 1 ELSE 0 END),
-          'ghostedEpisodes', SUM(CASE WHEN b.ghost_max >= 0.40 THEN 1 ELSE 0 END),
-          'severeGhostEpisodes', SUM(CASE WHEN b.ghost_max >= 0.70 THEN 1 ELSE 0 END),
-          'anomalyEpisodes', SUM(CASE WHEN b.anomaly_count > 0 OR b.blank_frames > 0 THEN 1 ELSE 0 END),
-          'skips', SUM(b.skips),
-          'pops', SUM(b.pops),
-          'tierChanges', SUM(b.tier_changes),
-          'popReadbacks', SUM(b.pop_readbacks),
-          'totalAnomalies', SUM(b.anomaly_count),
-          'totalBlankFrames', SUM(b.blank_frames),
-          'frames', SUM(b.frames),
-          'fpsSum', SUM(CASE WHEN b.fps > 0 THEN b.fps ELSE 0 END),
-          'fpsCount', SUM(CASE WHEN b.fps > 0 THEN 1 ELSE 0 END),
-          'maxHandoverMs', MAX(b.handover_max_ms),
-          'maxWorkMs', MAX(b.frame_work_max_ms),
-          'maxIntervalMs', MAX(b.interval_worst_ms),
-          'maxShownLateMs', MAX(b.max_shown_late_ms),
-          'maxDelayMs', MAX(b.max_delay),
-          'maxPopScore', MAX(b.max_pop_score),
-          'maxGhostScore', MAX(b.ghost_max),
-          'maxGhostStepPx', MAX(b.ghost_step_px),
-          'worstPpt', MAX(CASE WHEN b.eff_ppt IS NOT NULL AND b.eff_ppt > 0 THEN b.eff_ppt END),
-          'worstCenterBlurRatio', MIN(CASE WHEN b.edge_sharpness >= 0.04 AND b.center_blur_ratio > 0 THEN b.center_blur_ratio END),
-          'lastTs', MAX(b.ts)
-        ) AS data
-      FROM act_rows ar
-      JOIN base b ON b.id = ar.id
-      GROUP BY ar.act
     )
-    SELECT data FROM agg ORDER BY ${SLOT_ORDER_SQL}
+    SELECT
+      sig, print, chart, mode, primary_action, device_id, build_id, actions_key,
+      COUNT(*) AS episodes,
+      SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END) AS skipped_ep,
+      SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END) AS popped_ep,
+      SUM(CASE WHEN tier_changes > 0 THEN 1 ELSE 0 END) AS tier_ep,
+      SUM(CASE WHEN eff_grade = 'soft' THEN 1 ELSE 0 END) AS soft_ep,
+      SUM(CASE WHEN eff_grade = 'blurry' THEN 1 ELSE 0 END) AS blurry_ep,
+      SUM(CASE WHEN ghost_max >= 0.40 THEN 1 ELSE 0 END) AS ghost_ep,
+      SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) AS sev_ghost_ep,
+      SUM(CASE WHEN anomaly_count > 0 OR blank_frames > 0 THEN 1 ELSE 0 END) AS anom_ep,
+      SUM(skips) AS skips,
+      SUM(pops) AS pops,
+      SUM(tier_changes) AS tier_changes,
+      SUM(pop_readbacks) AS pop_readbacks,
+      SUM(anomaly_count) AS total_anomalies,
+      SUM(blank_frames) AS total_blank_frames,
+      SUM(frames) AS frames,
+      SUM(CASE WHEN fps > 0 THEN fps ELSE 0 END) AS fps_sum,
+      SUM(CASE WHEN fps > 0 THEN 1 ELSE 0 END) AS fps_cnt,
+      SUM(CASE WHEN print IN ('fluid', 'jets') AND pop_readbacks > 0 THEN 1 ELSE 0 END) AS fluid_rb,
+      MAX(handover_max_ms) AS max_ho,
+      MAX(frame_work_max_ms) AS max_wk,
+      MAX(interval_worst_ms) AS max_iv,
+      MAX(max_shown_late_ms) AS max_sl,
+      MAX(max_delay) AS max_delay,
+      MAX(max_pop_score) AS max_pop,
+      MAX(ghost_max) AS max_ghost,
+      MAX(ghost_step_px) AS max_gstep,
+      MAX(CASE WHEN eff_ppt IS NOT NULL AND eff_ppt > 0 THEN eff_ppt END) AS worst_ppt,
+      MIN(CASE WHEN edge_sharpness >= 0.04 AND center_blur_ratio > 0 THEN center_blur_ratio END) AS worst_cbr,
+      MIN(ts) AS min_ts,
+      MAX(ts) AS max_ts,
+      ${PACK_SAMPLE_SQL} AS sp,
+      ${PACK_FIRST_KIND_SQL} AS fk,
+      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.cpuJs') AS INTEGER), 0) ELSE 0 END) AS sb_cpu,
+      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.shaderCompile') AS INTEGER), 0) ELSE 0 END) AS sb_shader,
+      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.fboAlloc') AS INTEGER), 0) ELSE 0 END) AS sb_fbo,
+      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.gpuBackpressure') AS INTEGER), 0) ELSE 0 END) AS sb_gpu,
+      SUM(CASE
+        WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
+          THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.inputCadence') AS INTEGER), 0)
+        WHEN anomalies_json LIKE '%drag-cadence-jerk%' AND json_valid(anomalies_json)
+          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') = 'drag-cadence-jerk')
+        ELSE 0 END) AS sb_cadence,
+      SUM(CASE
+        WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
+          THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.displayExternal') AS INTEGER), 0)
+        WHEN causes_json LIKE '%"screen"%' AND json_valid(causes_json)
+          THEN COALESCE(CAST(json_extract(causes_json, '$.screen') AS INTEGER), 0)
+        ELSE 0 END) AS sb_display,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) ELSE 0 END) AS gm_p95,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) ELSE 0 END) AS gm_max,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) ELSE 0 END) AS gm_fbo,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) ELSE 0 END) AS gm_draws,
+      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND (
+        COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) > 0
+      ) THEN 1 ELSE 0 END) AS gm_ep,
+      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND (
+        COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) > 0
+      ) THEN skips ELSE 0 END) AS gm_skips,
+      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND (
+        COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) > 0
+        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) > 0
+      ) THEN frames ELSE 0 END) AS gm_frames,
+      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP50') AS REAL), 0) > 0 THEN CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP50') AS REAL) ELSE 0 END) AS gm_p50_sum,
+      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP50') AS REAL), 0) > 0 THEN 1 ELSE 0 END) AS gm_p50_cnt,
+      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.compilesInEpisode') AS INTEGER), 0) ELSE 0 END) AS gm_comp,
+      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboAllocsInEpisode') AS INTEGER), 0) ELSE 0 END) AS gm_alloc,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) ELSE 0 END) AS gm_sim_max,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) ELSE 0 END) AS gm_dye_max,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND COALESCE(json_extract(diagnostics_json, '$.gpuMetrics.childActive'), 0) THEN 1 ELSE 0 END) AS gm_child_active,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.childRes') AS INTEGER), 0) ELSE 0 END) AS gm_child_res_max,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.cuspCount') AS INTEGER), 0) ELSE 0 END) AS gm_cusps,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.bloomLevels') AS INTEGER), 0) ELSE 0 END) AS gm_bloom,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.shutTaps') AS INTEGER), 0) ELSE 0 END) AS gm_shut,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderW') AS INTEGER), 0) ELSE 0 END) AS gm_rw_max,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderH') AS INTEGER), 0) ELSE 0 END) AS gm_rh_max,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0), ts, id, id) END) AS gp,
+      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderH') AS INTEGER), 0), kind, device_name) END) AS gl
+    FROM base
+    GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key
   `;
 
-  // Optional Query 5: devices window stats when filters.device is active
+  // Lightweight sessions summary (NO MATERIALIZED CTE, NO json_extract).
+  const sessionsSql = includeSessions
+    ? `
+      SELECT
+        ${E_SES_KEY} AS ses_key,
+        MAX(CASE WHEN COALESCE(e.session_id, '') != '' THEN 1 ELSE 0 END) AS has_real_ses,
+        MIN(e.ts) AS start_ts,
+        MAX(e.ts) AS end_ts,
+        COUNT(*) AS episodes,
+        SUM(CASE WHEN COALESCE(e.skips, 0) > 0 THEN 1 ELSE 0 END) AS skipped_ep,
+        SUM(COALESCE(e.skips, 0)) AS skips,
+        SUM(COALESCE(e.frames, 0)) AS frames,
+        MAX(${E_MAX_DELAY}) AS max_delay,
+        MIN(printf('%016d' || char(31) || '%010d' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s',
+          e.ts, e.id, ${eHost}, ${eApp}, COALESCE(e.device_id, ''), ${eDevName})) AS fs
+      FROM episodes e
+      ${whereSql}
+      GROUP BY ses_key
+      ORDER BY end_ts DESC, ses_key ASC
+    `
+    : `
+      SELECT COUNT(DISTINCT CASE WHEN COALESCE(e.session_id, '') != '' THEN e.session_id END) AS active_sessions
+      FROM episodes e
+      ${whereSql}
+    `;
+
+  // Optional Query: devices window stats when filters.device is active (single-pass, NO MATERIALIZED CTE)
   const noDeviceSql = `
-    WITH ${buildFilteredCte(filters.noDeviceWhereSql || '', { includeGpu: false })}
-    SELECT json_object('deviceId', device_id, ${SLOT_METRICS_SQL}) AS data
-    FROM filtered
-    WHERE device_id != ''
-    GROUP BY device_id
+    SELECT
+      COALESCE(e.device_id, '') AS deviceId,
+      COUNT(*) AS episodes,
+      SUM(CASE WHEN COALESCE(e.skips, 0) > 0 THEN 1 ELSE 0 END) AS skippedEpisodes,
+      SUM(CASE WHEN COALESCE(e.skips, 0) > 0 THEN 0 ELSE 1 END) AS smoothEpisodes,
+      SUM(CASE WHEN COALESCE(e.pops, 0) > 0 THEN 1 ELSE 0 END) AS poppedEpisodes,
+      SUM(CASE WHEN COALESCE(e.tier_changes, 0) > 0 THEN 1 ELSE 0 END) AS tierChangedEpisodes,
+      SUM(CASE WHEN (${E_WORST_GRADE}) = 'soft' THEN 1 ELSE 0 END) AS softEpisodes,
+      SUM(CASE WHEN (${E_WORST_GRADE}) = 'blurry' THEN 1 ELSE 0 END) AS blurryEpisodes,
+      SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.40 THEN 1 ELSE 0 END) AS ghostedEpisodes,
+      SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.70 THEN 1 ELSE 0 END) AS severeGhostEpisodes,
+      SUM(CASE WHEN COALESCE(e.anomaly_count, 0) > 0 OR COALESCE(e.blank_frames, 0) > 0 THEN 1 ELSE 0 END) AS anomalyEpisodes,
+      SUM(COALESCE(e.skips, 0)) AS skips,
+      SUM(COALESCE(e.pops, 0)) AS pops,
+      SUM(COALESCE(e.tier_changes, 0)) AS tierChanges,
+      SUM(COALESCE(e.pop_readbacks, 0)) AS popReadbacks,
+      SUM(COALESCE(e.anomaly_count, 0)) AS totalAnomalies,
+      SUM(COALESCE(e.blank_frames, 0)) AS totalBlankFrames,
+      SUM(COALESCE(e.frames, 0)) AS frames,
+      SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN e.fps ELSE 0 END) AS fpsSum,
+      SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN 1 ELSE 0 END) AS fpsCount,
+      MAX(COALESCE(e.handover_max_ms, 0)) AS maxHandoverMs,
+      MAX(COALESCE(e.frame_work_max_ms, 0)) AS maxWorkMs,
+      MAX(COALESCE(e.interval_worst_ms, 0)) AS maxIntervalMs,
+      MAX(COALESCE(e.max_shown_late_ms, 0)) AS maxShownLateMs,
+      MAX(${E_MAX_DELAY}) AS maxDelayMs,
+      MAX(COALESCE(e.max_pop_score, 0)) AS maxPopScore,
+      MAX(COALESCE(e.ghost_max, 0)) AS maxGhostScore,
+      MAX(COALESCE(e.ghost_step_px, 0)) AS maxGhostStepPx,
+      MAX(CASE WHEN (${E_WORST_PPT}) IS NOT NULL AND (${E_WORST_PPT}) > 0 THEN (${E_WORST_PPT}) END) AS worstPpt,
+      MIN(CASE WHEN COALESCE(e.edge_sharpness, 0) >= 0.04 AND COALESCE(e.center_blur_ratio, 1) > 0 THEN e.center_blur_ratio END) AS worstCenterBlurRatio,
+      MAX(e.ts) AS lastTs
+    FROM episodes e
+    ${andWhere(filters.noDeviceWhereSql || '', "COALESCE(e.device_id, '') != ''")}
+    GROUP BY e.device_id
   `;
 
-  // Optional Query 6: availableBuilds when filters.buildId is active
+  // Optional Query: availableBuilds when filters.buildId is active
   const noBuildSql = `
     SELECT
       TRIM(build_id) AS buildId,
@@ -949,109 +582,434 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     ORDER BY lastTs DESC, episodes DESC
   `;
 
-  const canPreRunTimeline = includeTimeline && (
-    (filters.bucketFrom !== null && filters.bucketTo !== null && filters.bucketTo > filters.bucketFrom) ||
-    filters.windowStartTs !== null
-  );
-  const preTimelineParams = canPreRunTimeline
-    ? computeTimelineParams({
-        window: filters.window,
-        windowStartTs: filters.windowStartTs,
-        windowEndTs: filters.windowEndTs,
-        bucketFrom: filters.bucketFrom,
-        bucketTo: filters.bucketTo,
-        minTs: null,
-        maxTs: null,
-        totalEpisodes: 1,
-      })
-    : null;
-
   const [
     devRowsRes,
-    part1Res,
-    part2Res,
-    comboDetRes,
-    byActionRes,
+    rollupRes,
+    sessionsRes,
     noDevRes,
     noBuildRes,
-    preTimelineRes,
   ] = await Promise.all([
     options.deviceRows
       ? Promise.resolve({ results: options.deviceRows })
       : db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
-    db.prepare(corePart1Sql).bind(...whereParams).all(),
-    db.prepare(corePart2Sql).bind(...corePart2Params).all(),
-    db.prepare(comboDetailsSql).bind(...whereParams, comboLimit).all(),
-    db.prepare(byActionSql).bind(...whereParams).all(),
+    db.prepare(rollupSql).bind(...whereParams).all(),
+    includeSessions
+      ? db.prepare(sessionsSql).bind(...whereParams).all()
+      : db.prepare(sessionsSql).bind(...whereParams).first(),
     includeDevices && filters.device
       ? db.prepare(noDeviceSql).bind(...(filters.noDeviceWhereParams || [])).all()
       : Promise.resolve({ results: [] }),
     includeAvailableBuilds && filters.buildId
       ? db.prepare(noBuildSql).bind(...(filters.noBuildWhereParams || [])).all()
       : Promise.resolve({ results: [] }),
-    preTimelineParams
-      ? runTimelineSql(db, whereSql, whereParams, preTimelineParams)
-      : Promise.resolve(null),
   ]);
 
   const deviceRows = devRowsRes?.results || [];
   const deviceMap = new Map();
   for (const d of deviceRows) deviceMap.set(d.device_id, d);
 
-  let rawKpi = null;
-  const rawPrints = [];
-  const rawOrbifolds = [];
-  const rawBuilds = [];
-  const rawGpus = [];
+  const makeSlotAcc = () => ({
+    episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
+    tierChangedEpisodes: 0, softEpisodes: 0, blurryEpisodes: 0, ghostedEpisodes: 0,
+    severeGhostEpisodes: 0, anomalyEpisodes: 0,
+    skips: 0, pops: 0, tierChanges: 0, popReadbacks: 0,
+    totalAnomalies: 0, totalBlankFrames: 0, frames: 0,
+    fpsSum: 0, fpsCount: 0,
+    maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
+    maxPopScore: 0, maxGhostScore: 0, maxGhostStepPx: 0,
+    worstPpt: null, worstCenterBlurRatio: null, lastTs: 0,
+    sp: '', fk: '',
+  });
 
-  for (const r of part1Res?.results || []) {
-    const obj = safeJsonParse(r.data, null);
-    if (!obj) continue;
-    if (r.sec === 'kpi') rawKpi = obj;
-    else if (r.sec === 'print') rawPrints.push({ ord: Number(r.ord || 0), obj });
-    else if (r.sec === 'orbifold') rawOrbifolds.push({ ord: Number(r.ord || 0), obj });
-    else if (r.sec === 'build') rawBuilds.push({ ord: Number(r.ord || 0), obj });
-    else if (r.sec === 'gpu') rawGpus.push({ ord: Number(r.ord || 0), obj });
-  }
-  rawPrints.sort((a, b) => a.ord - b.ord);
-  rawOrbifolds.sort((a, b) => a.ord - b.ord);
-  rawBuilds.sort((a, b) => a.ord - b.ord);
-  rawGpus.sort((a, b) => a.ord - b.ord);
+  const mergeSlot = (dst, r) => {
+    const eps = Number(r.episodes || 0);
+    const skEp = Number(r.skipped_ep || 0);
+    dst.episodes += eps;
+    dst.skippedEpisodes += skEp;
+    dst.smoothEpisodes += (eps - skEp);
+    dst.poppedEpisodes += Number(r.popped_ep || 0);
+    dst.tierChangedEpisodes += Number(r.tier_ep || 0);
+    dst.softEpisodes += Number(r.soft_ep || 0);
+    dst.blurryEpisodes += Number(r.blurry_ep || 0);
+    dst.ghostedEpisodes += Number(r.ghost_ep || 0);
+    dst.severeGhostEpisodes += Number(r.sev_ghost_ep || 0);
+    dst.anomalyEpisodes += Number(r.anom_ep || 0);
+    dst.skips += Number(r.skips || 0);
+    dst.pops += Number(r.pops || 0);
+    dst.tierChanges += Number(r.tier_changes || 0);
+    dst.popReadbacks += Number(r.pop_readbacks || 0);
+    dst.totalAnomalies += Number(r.total_anomalies || 0);
+    dst.totalBlankFrames += Number(r.total_blank_frames || 0);
+    dst.frames += Number(r.frames || 0);
+    dst.fpsSum += Number(r.fps_sum || 0);
+    dst.fpsCount += Number(r.fps_cnt || 0);
+    const ho = Number(r.max_ho || 0); if (ho > dst.maxHandoverMs) dst.maxHandoverMs = ho;
+    const wk = Number(r.max_wk || 0); if (wk > dst.maxWorkMs) dst.maxWorkMs = wk;
+    const iv = Number(r.max_iv || 0); if (iv > dst.maxIntervalMs) dst.maxIntervalMs = iv;
+    const sl = Number(r.max_sl || 0); if (sl > dst.maxShownLateMs) dst.maxShownLateMs = sl;
+    const md = Number(r.max_delay || 0); if (md > dst.maxDelayMs) dst.maxDelayMs = md;
+    const mp = Number(r.max_pop || 0); if (mp > dst.maxPopScore) dst.maxPopScore = mp;
+    const mg = Number(r.max_ghost || 0); if (mg > dst.maxGhostScore) dst.maxGhostScore = mg;
+    const gs = Number(r.max_gstep || 0); if (gs > dst.maxGhostStepPx) dst.maxGhostStepPx = gs;
+    if (r.worst_ppt !== null && r.worst_ppt !== undefined) {
+      const wp = Number(r.worst_ppt);
+      if (wp > 0 && (dst.worstPpt === null || wp > dst.worstPpt)) dst.worstPpt = wp;
+    }
+    if (r.worst_cbr !== null && r.worst_cbr !== undefined) {
+      const cbr = Number(r.worst_cbr);
+      if (cbr > 0 && (dst.worstCenterBlurRatio === null || cbr < dst.worstCenterBlurRatio)) dst.worstCenterBlurRatio = cbr;
+    }
+    const lt = Number(r.max_ts || 0); if (lt > dst.lastTs) dst.lastTs = lt;
+    if (r.sp && (!dst.sp || r.sp > dst.sp)) dst.sp = r.sp;
+    if (r.fk && (!dst.fk || r.fk < dst.fk)) dst.fk = r.fk;
+  };
 
-  const rawCombos = [];
-  const rawSessions = [];
+  const compareSlotAcc = (a, b) =>
+    (b.skips - a.skips) ||
+    (b.pops - a.pops) ||
+    (b.totalAnomalies - a.totalAnomalies) ||
+    (b.severeGhostEpisodes - a.severeGhostEpisodes) ||
+    (b.tierChanges - a.tierChanges) ||
+    (b.maxGhostScore - a.maxGhostScore) ||
+    (b.maxDelayMs - a.maxDelayMs) ||
+    (b.episodes - a.episodes) ||
+    (b.lastTs - a.lastTs);
+
+  const kpiAcc = makeSlotAcc();
+  const kpiSb = emptySkipBreakdown();
+  let fluidEpisodes = 0;
+  let fluidWithReadbacks = 0;
+  let minTs = null;
+  let maxTs = null;
+  const activeDeviceSet = new Set();
+
+  const printMap = new Map();
+  const orbMap = new Map();
+  const buildMap = new Map();
+  const availBuildMap = new Map();
   const devWindowMap = new Map();
-  const availBuilds = [];
-  const anomalyKinds = {};
-  let totalCombos = 0;
+  const comboMap = new Map();
+  const actionMap = new Map();
+  const gpuMap = new Map();
+  const actionParseCache = new Map();
 
-  for (const r of part2Res?.results || []) {
-    const obj = safeJsonParse(r.data, null);
-    if (!obj) continue;
-    if (r.sec === 'combo') {
-      if (obj.totalCombos > totalCombos) totalCombos = Number(obj.totalCombos);
-      rawCombos.push({ ord: Number(r.ord || 0), obj });
-    } else if (r.sec === 'session') {
-      rawSessions.push({ ord: Number(r.ord || 0), obj });
-    } else if (r.sec === 'device') {
-      if (obj.deviceId) devWindowMap.set(obj.deviceId, obj);
-    } else if (r.sec === 'avail_build') {
-      availBuilds.push({ ord: Number(r.ord || 0), obj });
-    } else if (r.sec === 'anom_kind') {
-      if (obj.kind) anomalyKinds[obj.kind] = Number(obj.cnt || 0);
+  const parseActionsKey = (key, fallbackAct) => {
+    const cached = actionParseCache.get(key);
+    if (cached) return cached;
+    let list = null;
+    if (typeof key === 'string' && key.length > 2 && key.charCodeAt(0) === 91) {
+      const arr = safeJsonParse(key, null);
+      if (Array.isArray(arr)) {
+        const seen = new Set();
+        const out = [];
+        for (let i = 0; i < arr.length; i++) {
+          const s = arr[i] !== null && arr[i] !== undefined ? String(arr[i]) : '';
+          if (s && !seen.has(s)) { seen.add(s); out.push(s); }
+        }
+        if (out.length > 0) list = out;
+      }
+    }
+    if (!list) {
+      const s = String(key || fallbackAct || 'idle');
+      list = [s];
+    }
+    actionParseCache.set(key, list);
+    return list;
+  };
+
+  for (const r of rollupRes?.results || []) {
+    const eps = Number(r.episodes || 0);
+    if (!eps) continue;
+    const sig = r.sig || '?';
+    const print = r.print || '?';
+    const chart = r.chart || '?';
+    const mode = r.mode || '';
+    const primaryAction = r.primary_action || '';
+    const deviceId = r.device_id || '';
+    const rawBuildId = r.build_id || '';
+    const buildId = rawBuildId || 'untagged';
+    const rMinTs = Number(r.min_ts || 0);
+    const rMaxTs = Number(r.max_ts || 0);
+
+    // KPIs
+    mergeSlot(kpiAcc, r);
+    if (print === 'fluid' || print === 'jets') {
+      fluidEpisodes += eps;
+      fluidWithReadbacks += Number(r.fluid_rb || 0);
+    }
+    if (rMinTs > 0 && (minTs === null || rMinTs < minTs)) minTs = rMinTs;
+    if (rMaxTs > 0 && (maxTs === null || rMaxTs > maxTs)) maxTs = rMaxTs;
+    if (deviceId) activeDeviceSet.add(deviceId);
+    const sbCpu = Number(r.sb_cpu || 0);
+    const sbShader = Number(r.sb_shader || 0);
+    const sbFbo = Number(r.sb_fbo || 0);
+    const sbGpu = Number(r.sb_gpu || 0);
+    const sbCad = Number(r.sb_cadence || 0);
+    const sbDisp = Number(r.sb_display || 0);
+    kpiSb.cpuJs += sbCpu;
+    kpiSb.shaderCompile += sbShader;
+    kpiSb.fboAlloc += sbFbo;
+    kpiSb.gpuBackpressure += sbGpu;
+    kpiSb.inputCadence += sbCad;
+    kpiSb.displayExternal += sbDisp;
+
+    // byPrint
+    let pr = printMap.get(print);
+    if (!pr) { pr = { print, ...makeSlotAcc() }; printMap.set(print, pr); }
+    mergeSlot(pr, r);
+
+    // byOrbifold
+    let orb = orbMap.get(sig);
+    if (!orb) { orb = { sig, ...makeSlotAcc() }; orbMap.set(sig, orb); }
+    mergeSlot(orb, r);
+
+    // byBuildId
+    let bld = buildMap.get(buildId);
+    if (!bld) {
+      bld = {
+        buildId, episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
+        anomalyEpisodes: 0, skips: 0, pops: 0, frames: 0, totalAnomalies: 0,
+        maxDelayMs: 0, maxHandoverMs: 0, maxWorkMs: 0, gpuMsP95Max: 0, fboPassesMax: 0,
+        devSet: new Set(), skipBreakdown: emptySkipBreakdown(), firstTs: Infinity, lastTs: 0,
+      };
+      buildMap.set(buildId, bld);
+    }
+    const skEp = Number(r.skipped_ep || 0);
+    bld.episodes += eps;
+    bld.skippedEpisodes += skEp;
+    bld.smoothEpisodes += (eps - skEp);
+    bld.poppedEpisodes += Number(r.popped_ep || 0);
+    bld.anomalyEpisodes += Number(r.anom_ep || 0);
+    bld.skips += Number(r.skips || 0);
+    bld.pops += Number(r.pops || 0);
+    bld.frames += Number(r.frames || 0);
+    bld.totalAnomalies += Number(r.total_anomalies || 0);
+    if (Number(r.max_delay || 0) > bld.maxDelayMs) bld.maxDelayMs = Number(r.max_delay || 0);
+    if (Number(r.max_ho || 0) > bld.maxHandoverMs) bld.maxHandoverMs = Number(r.max_ho || 0);
+    if (Number(r.max_wk || 0) > bld.maxWorkMs) bld.maxWorkMs = Number(r.max_wk || 0);
+    if (Number(r.gm_p95 || 0) > bld.gpuMsP95Max) bld.gpuMsP95Max = Number(r.gm_p95 || 0);
+    if (Number(r.gm_fbo || 0) > bld.fboPassesMax) bld.fboPassesMax = Number(r.gm_fbo || 0);
+    if (deviceId) bld.devSet.add(deviceId);
+    bld.skipBreakdown.cpuJs += sbCpu;
+    bld.skipBreakdown.shaderCompile += sbShader;
+    bld.skipBreakdown.fboAlloc += sbFbo;
+    bld.skipBreakdown.gpuBackpressure += sbGpu;
+    bld.skipBreakdown.inputCadence += sbCad;
+    bld.skipBreakdown.displayExternal += sbDisp;
+    if (rMinTs > 0 && rMinTs < bld.firstTs) bld.firstTs = rMinTs;
+    if (rMaxTs > bld.lastTs) bld.lastTs = rMaxTs;
+
+    // availableBuilds (when !filters.buildId)
+    if (includeAvailableBuilds && !filters.buildId && rawBuildId) {
+      let ab = availBuildMap.get(rawBuildId);
+      if (!ab) { ab = { buildId: rawBuildId, episodes: 0, skips: 0, pops: 0, lastTs: 0 }; availBuildMap.set(rawBuildId, ab); }
+      ab.episodes += eps;
+      ab.skips += Number(r.skips || 0);
+      ab.pops += Number(r.pops || 0);
+      if (rMaxTs > ab.lastTs) ab.lastTs = rMaxTs;
+    }
+
+    // devices window stats (when !filters.device)
+    if (includeDevices && !filters.device && deviceId) {
+      let dw = devWindowMap.get(deviceId);
+      if (!dw) { dw = makeSlotAcc(); devWindowMap.set(deviceId, dw); }
+      mergeSlot(dw, r);
+    }
+
+    // byCombo
+    const ckey = `${sig}|${print}|${chart}|${mode}|${primaryAction}|${deviceId}`;
+    let cb = comboMap.get(ckey);
+    if (!cb) {
+      cb = {
+        key: ckey, sig, print, chart, mode,
+        primaryAction: primaryAction || '-', deviceId,
+        ...makeSlotAcc(),
+        skipBreakdown: emptySkipBreakdown(),
+        gpuMsP95: 0, gpuMsMax: 0, fboPassesMax: 0, drawCallsMax: 0,
+      };
+      comboMap.set(ckey, cb);
+    }
+    mergeSlot(cb, r);
+    cb.skipBreakdown.cpuJs += sbCpu;
+    cb.skipBreakdown.shaderCompile += sbShader;
+    cb.skipBreakdown.fboAlloc += sbFbo;
+    cb.skipBreakdown.gpuBackpressure += sbGpu;
+    cb.skipBreakdown.inputCadence += sbCad;
+    cb.skipBreakdown.displayExternal += sbDisp;
+    if (Number(r.gm_p95 || 0) > cb.gpuMsP95) cb.gpuMsP95 = Number(r.gm_p95 || 0);
+    if (Number(r.gm_max || 0) > cb.gpuMsMax) cb.gpuMsMax = Number(r.gm_max || 0);
+    if (Number(r.gm_fbo || 0) > cb.fboPassesMax) cb.fboPassesMax = Number(r.gm_fbo || 0);
+    if (Number(r.gm_draws || 0) > cb.drawCallsMax) cb.drawCallsMax = Number(r.gm_draws || 0);
+
+    // byAction
+    const acts = parseActionsKey(r.actions_key, primaryAction || 'idle');
+    for (let i = 0; i < acts.length; i++) {
+      const act = acts[i];
+      let ac = actionMap.get(act);
+      if (!ac) { ac = { action: act, ...makeSlotAcc() }; actionMap.set(act, ac); }
+      mergeSlot(ac, r);
+    }
+
+    // gpuHotspots
+    const gmEp = Number(r.gm_ep || 0);
+    if (gmEp > 0) {
+      const gkey = `${deviceId}|${sig}|${print}|${chart}`;
+      let g = gpuMap.get(gkey);
+      if (!g) {
+        g = {
+          deviceId, sig, print, chart,
+          episodes: 0, skips: 0, frames: 0,
+          gpuMsP50Sum: 0, gpuMsP50Cnt: 0, gpuMsP95: 0, gpuMsMax: 0,
+          fboPassesMax: 0, drawCallsMax: 0, compiles: 0, fboAllocs: 0,
+          simResMax: 0, dyeResMax: 0, childActive: 0, childResMax: 0,
+          cuspCount: 0, bloomLevels: 0, shutTaps: 0, renderWMax: 0, renderHMax: 0,
+          gp: '', gl: '',
+        };
+        gpuMap.set(gkey, g);
+      }
+      g.episodes += gmEp;
+      g.skips += Number(r.gm_skips || 0);
+      g.frames += Number(r.gm_frames || 0);
+      g.gpuMsP50Sum += Number(r.gm_p50_sum || 0);
+      g.gpuMsP50Cnt += Number(r.gm_p50_cnt || 0);
+      if (Number(r.gm_p95 || 0) > g.gpuMsP95) g.gpuMsP95 = Number(r.gm_p95 || 0);
+      if (Number(r.gm_max || 0) > g.gpuMsMax) g.gpuMsMax = Number(r.gm_max || 0);
+      if (Number(r.gm_fbo || 0) > g.fboPassesMax) g.fboPassesMax = Number(r.gm_fbo || 0);
+      if (Number(r.gm_draws || 0) > g.drawCallsMax) g.drawCallsMax = Number(r.gm_draws || 0);
+      g.compiles += Number(r.gm_comp || 0);
+      g.fboAllocs += Number(r.gm_alloc || 0);
+      if (Number(r.gm_sim_max || 0) > g.simResMax) g.simResMax = Number(r.gm_sim_max || 0);
+      if (Number(r.gm_dye_max || 0) > g.dyeResMax) g.dyeResMax = Number(r.gm_dye_max || 0);
+      if (Number(r.gm_child_active || 0) > g.childActive) g.childActive = Number(r.gm_child_active || 0);
+      if (Number(r.gm_child_res_max || 0) > g.childResMax) g.childResMax = Number(r.gm_child_res_max || 0);
+      if (Number(r.gm_cusps || 0) > g.cuspCount) g.cuspCount = Number(r.gm_cusps || 0);
+      if (Number(r.gm_bloom || 0) > g.bloomLevels) g.bloomLevels = Number(r.gm_bloom || 0);
+      if (Number(r.gm_shut || 0) > g.shutTaps) g.shutTaps = Number(r.gm_shut || 0);
+      if (Number(r.gm_rw_max || 0) > g.renderWMax) g.renderWMax = Number(r.gm_rw_max || 0);
+      if (Number(r.gm_rh_max || 0) > g.renderHMax) g.renderHMax = Number(r.gm_rh_max || 0);
+      if (r.gp && (!g.gp || r.gp > g.gp)) g.gp = r.gp;
+      if (r.gl && (!g.gl || r.gl > g.gl)) g.gl = r.gl;
     }
   }
-  rawCombos.sort((a, b) => a.ord - b.ord);
-  rawSessions.sort((a, b) => a.ord - b.ord);
-  availBuilds.sort((a, b) => a.ord - b.ord);
 
-  // Fetch recent steps ONLY for the top sessions (uses idx_episodes_session_ts for real sessions!)
-  const rk = rawKpi || {};
-  const totalEpisodes = Number(rk.totalEpisodes || 0);
-  const needsFallbackTimeline = includeTimeline && (
-    !preTimelineParams ||
-    (filters.windowStartTs !== null && filters.bucketFrom === null && rk.maxTs !== null && rk.maxTs !== undefined && Number(rk.maxTs) >= filters.windowEndTs)
-  );
+  const allSortedCombos = [...comboMap.values()].sort(compareSlotAcc);
+  const totalCombos = allSortedCombos.length;
+  const topComboAccs = allSortedCombos.slice(0, comboLimit);
+
+  // Extract sessions & activeSessions count
+  let activeSessions = 0;
+  const rawSessions = [];
+  if (includeSessions) {
+    const sesRows = sessionsRes?.results || [];
+    for (let i = 0; i < sesRows.length; i++) {
+      const sr = sesRows[i];
+      if (Number(sr.has_real_ses || 0) > 0) activeSessions++;
+      if (rawSessions.length < sessionLimit) {
+        const stTs = Number(sr.start_ts || 0);
+        const enTs = Number(sr.end_ts || 0);
+        rawSessions.push({
+          obj: {
+            sessionId: sr.ses_key,
+            startTs: stTs,
+            endTs: enTs,
+            durationMs: Math.max(0, enTs - stTs),
+            episodes: Number(sr.episodes || 0),
+            skippedEpisodes: Number(sr.skipped_ep || 0),
+            skips: Number(sr.skips || 0),
+            frames: Number(sr.frames || 0),
+            maxDelayMs: Number(sr.max_delay || 0),
+            fs: sr.fs || '',
+          },
+        });
+      }
+    }
+  } else {
+    activeSessions = Number(sessionsRes?.active_sessions || 0);
+  }
+
+  // Targeted comboDetails query: filters DIRECTLY to the top comboLimit keys computed above
+  // (eliminating base AS MATERIALIZED, duplicate top_combos GROUP BY, and JOIN).
+  const fetchComboDetails = async () => {
+    if (topComboAccs.length === 0) return [];
+    const topKeys = topComboAccs.map((c) => c.key);
+    const hasAnyPops = topComboAccs.some((c) => c.pops > 0);
+    const hasAnyAnoms = topComboAccs.some((c) => c.totalAnomalies > 0 || c.anomalyEpisodes > 0);
+    const ckeyExpr = "COALESCE(NULLIF(e.sig, ''), '?') || '|' || COALESCE(NULLIF(e.print, ''), '?') || '|' || COALESCE(NULLIF(e.chart, ''), '?') || '|' || COALESCE(e.mode, '') || '|' || COALESCE(e.primary_action, '') || '|' || COALESCE(e.device_id, '')";
+    const maxKeysPerBatch = Math.max(1, Math.min(D1_IN_CHUNK_SIZE, 90 - whereParams.length));
+    const batches = chunkValues(topKeys, maxKeysPerBatch);
+    const parts = await Promise.all(batches.map(async (batch) => {
+      const ph = batch.map(() => '?').join(', ');
+      const detWhere = andWhere(whereSql, `(${ckeyExpr}) IN (${ph})`);
+      const branches = [
+        `SELECT 'stage' AS kind, m.ckey, json_extract(j.value, '$.name') AS k,
+          MAX(COALESCE(CAST(json_extract(j.value, '$.ms') AS REAL), 0)) AS v1,
+          AVG(COALESCE(CAST(json_extract(j.value, '$.ms') AS REAL), 0)) AS v2,
+          COUNT(*) AS cnt
+          FROM matched m, json_each(m.top_stages_json) j
+          WHERE LENGTH(COALESCE(m.top_stages_json, '')) > 2 AND json_valid(m.top_stages_json)
+            AND json_extract(j.value, '$.name') IS NOT NULL
+          GROUP BY m.ckey, k`,
+        `SELECT 'cause' AS kind, m.ckey, j.key AS k, SUM(COALESCE(CAST(j.value AS REAL), 0)) AS v1, 0 AS v2, 0 AS cnt
+          FROM matched m, json_each(m.causes_json) j
+          WHERE LENGTH(COALESCE(m.causes_json, '')) > 2 AND json_valid(m.causes_json)
+          GROUP BY m.ckey, j.key`,
+        `SELECT DISTINCT 'note' AS kind, m.ckey, CAST(j.value AS TEXT) AS k, 0 AS v1, 0 AS v2, 0 AS cnt
+          FROM matched m, json_each(m.slow_notes_json) j
+          WHERE LENGTH(COALESCE(m.slow_notes_json, '')) > 2 AND json_valid(m.slow_notes_json)
+            AND j.value IS NOT NULL AND CAST(j.value AS TEXT) != ''`,
+      ];
+      if (hasAnyPops) {
+        branches.push(`SELECT 'pop' AS kind, m.ckey, json_extract(j.value, '$.kind') AS k, COUNT(*) AS v1, 0 AS v2, 0 AS cnt
+          FROM matched m, json_each(m.pop_events_json) j
+          WHERE LENGTH(COALESCE(m.pop_events_json, '')) > 2 AND json_valid(m.pop_events_json)
+            AND json_extract(j.value, '$.kind') IS NOT NULL
+          GROUP BY m.ckey, k`);
+      }
+      if (hasAnyAnoms) {
+        branches.push(`SELECT 'anom' AS kind, m.ckey, json_extract(j.value, '$.kind') AS k, COUNT(*) AS v1, 0 AS v2, 0 AS cnt
+          FROM matched m, json_each(m.anomalies_json) j
+          WHERE LENGTH(COALESCE(m.anomalies_json, '')) > 2 AND json_valid(m.anomalies_json)
+            AND json_extract(j.value, '$.kind') IS NOT NULL
+          GROUP BY m.ckey, k`);
+      }
+      const sql = `
+        WITH matched AS MATERIALIZED (
+          SELECT
+            ${ckeyExpr} AS ckey,
+            e.causes_json, e.top_stages_json, e.pop_events_json, e.anomalies_json, e.slow_notes_json
+          FROM episodes e
+          ${detWhere}
+        )
+        ${branches.join('\nUNION ALL\n')}
+      `;
+      const res = await db.prepare(sql).bind(...whereParams, ...batch).all();
+      return res?.results || [];
+    }));
+    const out = [];
+    for (const p of parts) out.push(...p);
+    return out;
+  };
+
+  // Global anomalyKinds: ONLY runs when totalAnomalies > 0 || anomalyEpisodes > 0
+  const fetchAnomKinds = async () => {
+    if (kpiAcc.totalAnomalies <= 0 && kpiAcc.anomalyEpisodes <= 0) return {};
+    const anomWhere = andWhere(whereSql, "LENGTH(COALESCE(e.anomalies_json, '')) > 2 AND json_valid(e.anomalies_json)");
+    const sql = `
+      SELECT json_extract(j.value, '$.kind') AS kind, COUNT(*) AS cnt
+      FROM episodes e, json_each(e.anomalies_json) j
+      ${anomWhere}
+        AND json_extract(j.value, '$.kind') IS NOT NULL
+      GROUP BY 1
+    `;
+    const res = await db.prepare(sql).bind(...whereParams).all();
+    const map = {};
+    for (const r of res?.results || []) {
+      if (r.kind) map[r.kind] = Number(r.cnt || 0);
+    }
+    return map;
+  };
+
+  const totalEpisodes = kpiAcc.episodes;
 
   const fetchSessionSteps = async () => {
     if (!includeSessions || rawSessions.length === 0) return [];
@@ -1134,9 +1092,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     return merged;
   };
 
-  const [sessionStepRows, fallbackTimeline] = await Promise.all([
+  const [comboDetRows, anomalyKinds, sessionStepRows, timelineRows] = await Promise.all([
+    fetchComboDetails(),
+    fetchAnomKinds(),
     fetchSessionSteps(),
-    needsFallbackTimeline
+    includeTimeline
       ? (() => {
           const tlParams = computeTimelineParams({
             window: filters.window,
@@ -1144,19 +1104,18 @@ export async function querySummaryFromDb(db, filters, options = {}) {
             windowEndTs: filters.windowEndTs,
             bucketFrom: filters.bucketFrom,
             bucketTo: filters.bucketTo,
-            minTs: rk.minTs,
-            maxTs: rk.maxTs,
+            minTs,
+            maxTs,
             totalEpisodes,
           });
           return tlParams ? runTimelineSql(db, whereSql, whereParams, tlParams) : Promise.resolve([]);
         })()
-      : Promise.resolve(null),
+      : Promise.resolve([]),
   ]);
 
   if (includeDevices && filters.device) {
     for (const r of noDevRes?.results || []) {
-      const obj = safeJsonParse(r.data, null);
-      if (obj && obj.deviceId) devWindowMap.set(obj.deviceId, obj);
+      if (r && r.deviceId) devWindowMap.set(r.deviceId, r);
     }
   }
 
@@ -1169,13 +1128,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
             pops: Number(r.pops || 0),
             lastTs: Number(r.lastTs || 0),
           }))
-        : availBuilds.map(({ obj }) => ({
-            buildId: String(obj.buildId || ''),
-            episodes: Number(obj.episodes || 0),
-            skips: Number(obj.skips || 0),
-            pops: Number(obj.pops || 0),
-            lastTs: Number(obj.lastTs || 0),
-          })))
+        : [...availBuildMap.values()].sort((a, b) => (b.lastTs - a.lastTs) || (b.episodes - a.episodes)))
     : [];
 
   const comboDetailsMap = new Map();
@@ -1187,7 +1140,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     }
     return d;
   };
-  for (const r of comboDetRes?.results || []) {
+  for (const r of comboDetRows) {
     if (!r.ckey || !r.k) continue;
     const d = ensureComboDet(r.ckey);
     if (r.kind === 'stage') {
@@ -1210,37 +1163,31 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   }
   for (const d of comboDetailsMap.values()) {
     d.topStages.sort((a, b) => b.maxMs - a.maxMs);
+    if (d.topStages.length > 5) d.topStages.length = 5;
+    if (d.slowNotes.length > 1) d.slowNotes.sort();
+    if (d.slowNotes.length > 6) d.slowNotes.length = 6;
   }
 
-  const skippedEpisodes = Number(rk.skippedEpisodes || 0);
-  const totalSkips = Number(rk.totalSkips || 0);
-  const totalPops = Number(rk.totalPops || 0);
-  const totalFrames = Number(rk.totalFrames || 0);
-  const worstHandoverMs = round2(rk.worstHandoverMs || 0);
-  const worstFrameWorkMs = round2(rk.worstFrameWorkMs || 0);
-  const worstIntervalMs = round2(rk.worstIntervalMs || 0);
-  const worstShownLateMs = round2(rk.worstShownLateMs || 0);
+  const skippedEpisodes = kpiAcc.skippedEpisodes;
+  const totalSkips = kpiAcc.skips;
+  const totalPops = kpiAcc.pops;
+  const totalFrames = kpiAcc.frames;
+  const worstHandoverMs = round2(kpiAcc.maxHandoverMs);
+  const worstFrameWorkMs = round2(kpiAcc.maxWorkMs);
+  const worstIntervalMs = round2(kpiAcc.maxIntervalMs);
+  const worstShownLateMs = round2(kpiAcc.maxShownLateMs);
   const worstDelayMs = round2(Math.max(worstHandoverMs, worstFrameWorkMs, worstIntervalMs, worstShownLateMs));
-  const sb = rk.skipBreakdown || emptySkipBreakdown();
-  const skipBreakdown = {
-    cpuJs: Number(sb.cpuJs || 0),
-    shaderCompile: Number(sb.shaderCompile || 0),
-    fboAlloc: Number(sb.fboAlloc || 0),
-    gpuBackpressure: Number(sb.gpuBackpressure || 0),
-    inputCadence: Number(sb.inputCadence || 0),
-    displayExternal: Number(sb.displayExternal || 0),
-  };
+  const skipBreakdown = { ...kpiSb };
 
-  const timeline = includeTimeline ? (needsFallbackTimeline ? (fallbackTimeline || []) : (preTimelineRes || [])) : [];
+  const timeline = includeTimeline ? (timelineRows || []) : [];
 
-  const byCombo = rawCombos.map(({ obj }) => {
+  const byCombo = topComboAccs.map((obj) => {
     const det = comboDetailsMap.get(obj.key) || {
       topStages: [], causes: {}, popCauses: {}, anomalyKinds: {}, slowNotes: [],
     };
     const { kind, deviceName } = unpackFirstKind(obj.fk);
     const { sampleEpisodeId, sampleHost, sampleApp, sampleStartHash } = unpackSample(obj.sp);
     const { deviceLabel, deviceClass } = resolveDeviceInfo(obj.deviceId, deviceName, deviceMap);
-    const csb = obj.skipBreakdown || emptySkipBreakdown();
     return {
       key: obj.key,
       sig: obj.sig,
@@ -1255,14 +1202,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ...formatSlotBase(obj),
       topStages: det.topStages,
       causes: det.causes,
-      skipBreakdown: {
-        cpuJs: Number(csb.cpuJs || 0),
-        shaderCompile: Number(csb.shaderCompile || 0),
-        fboAlloc: Number(csb.fboAlloc || 0),
-        gpuBackpressure: Number(csb.gpuBackpressure || 0),
-        inputCadence: Number(csb.inputCadence || 0),
-        displayExternal: Number(csb.displayExternal || 0),
-      },
+      skipBreakdown: { ...obj.skipBreakdown },
       gpuMsP95: round2(obj.gpuMsP95 || 0),
       gpuMsMax: round2(obj.gpuMsMax || 0),
       fboPassesMax: Math.round(Number(obj.fboPassesMax || 0)),
@@ -1282,7 +1222,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     };
   });
 
-  const byPrint = rawPrints.map(({ obj }) => {
+  const byPrint = [...printMap.values()].sort(compareSlotAcc).map((obj) => {
     const { sampleEpisodeId, sampleHost, sampleApp, sampleStartHash } = unpackSample(obj.sp);
     return {
       print: obj.print,
@@ -1294,7 +1234,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     };
   });
 
-  const byOrbifold = rawOrbifolds.map(({ obj }) => {
+  const byOrbifold = [...orbMap.values()].sort(compareSlotAcc).map((obj) => {
     const { kind } = unpackFirstKind(obj.fk);
     const { sampleEpisodeId, sampleHost, sampleApp, sampleStartHash } = unpackSample(obj.sp);
     return {
@@ -1308,93 +1248,82 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     };
   });
 
-  const byAction = [];
-  for (const r of byActionRes?.results || []) {
-    const obj = safeJsonParse(r.data, null);
-    if (!obj) continue;
-    byAction.push({ action: obj.action, ...formatSlotBase(obj) });
-  }
+  const byAction = [...actionMap.values()].sort(compareSlotAcc).map((obj) => ({
+    action: obj.action,
+    ...formatSlotBase(obj),
+  }));
 
-  const gpuHotspots = rawGpus.map(({ obj }) => {
-    const gpParts = typeof obj.gp === 'string' ? obj.gp.split(SEP) : [];
-    const glParts = typeof obj.gl === 'string' ? obj.gl.split(SEP) : [];
-    const sampleId = Number(gpParts[3] || 0) || null;
-    const latestSim = Number(glParts[2] || 0);
-    const latestDye = Number(glParts[3] || 0);
-    const latestChildRes = Number(glParts[4] || 0);
-    const latestRw = Number(glParts[5] || 0);
-    const latestRh = Number(glParts[6] || 0);
-    const kind = glParts[7] || '';
-    const deviceName = glParts.slice(8).join(SEP) || '';
-    const { deviceLabel, deviceClass } = resolveDeviceInfo(obj.deviceId, deviceName, deviceMap);
-    const p50Cnt = Number(obj.gpuMsP50Cnt || 0);
-    return {
-      deviceId: obj.deviceId || '',
-      deviceLabel,
-      deviceClass,
-      sig: obj.sig || '?',
-      kind,
-      print: obj.print || '?',
-      chart: obj.chart || '?',
-      episodes: Number(obj.episodes || 0),
-      skips: Number(obj.skips || 0),
-      frames: Number(obj.frames || 0),
-      gpuMsP50: p50Cnt > 0 ? round2(Number(obj.gpuMsP50Sum || 0) / p50Cnt) : 0,
-      gpuMsP95: round2(obj.gpuMsP95 || 0),
-      gpuMsMax: round2(obj.gpuMsMax || 0),
-      fboPassesMax: Math.round(Number(obj.fboPassesMax || 0)),
-      drawCallsMax: Math.round(Number(obj.drawCallsMax || 0)),
-      compiles: Number(obj.compiles || 0),
-      fboAllocs: Number(obj.fboAllocs || 0),
-      simRes: latestSim || Math.round(Number(obj.simResMax || 0)),
-      dyeRes: latestDye || Math.round(Number(obj.dyeResMax || 0)),
-      childActive: !!obj.childActive,
-      childRes: latestChildRes || Math.round(Number(obj.childResMax || 0)),
-      cuspCount: Math.round(Number(obj.cuspCount || 0)),
-      bloomLevels: Math.round(Number(obj.bloomLevels || 0)),
-      shutTaps: Math.round(Number(obj.shutTaps || 0)),
-      renderW: latestRw || Math.round(Number(obj.renderWMax || 0)),
-      renderH: latestRh || Math.round(Number(obj.renderHMax || 0)),
-      sampleEpisodeId: sampleId,
-    };
-  });
+  const gpuHotspots = [...gpuMap.values()]
+    .sort((a, b) => (b.gpuMsP95 - a.gpuMsP95) || (b.gpuMsMax - a.gpuMsMax) || (b.fboPassesMax - a.fboPassesMax) || (b.skips - a.skips))
+    .slice(0, 20)
+    .map((obj) => {
+      const gpParts = typeof obj.gp === 'string' ? obj.gp.split(SEP) : [];
+      const glParts = typeof obj.gl === 'string' ? obj.gl.split(SEP) : [];
+      const sampleId = Number(gpParts[3] || 0) || null;
+      const latestSim = Number(glParts[2] || 0);
+      const latestDye = Number(glParts[3] || 0);
+      const latestChildRes = Number(glParts[4] || 0);
+      const latestRw = Number(glParts[5] || 0);
+      const latestRh = Number(glParts[6] || 0);
+      const kind = glParts[7] || '';
+      const deviceName = glParts.slice(8).join(SEP) || '';
+      const { deviceLabel, deviceClass } = resolveDeviceInfo(obj.deviceId, deviceName, deviceMap);
+      return {
+        deviceId: obj.deviceId || '',
+        deviceLabel,
+        deviceClass,
+        sig: obj.sig || '?',
+        kind,
+        print: obj.print || '?',
+        chart: obj.chart || '?',
+        episodes: obj.episodes,
+        skips: obj.skips,
+        frames: obj.frames,
+        gpuMsP50: obj.gpuMsP50Cnt > 0 ? round2(obj.gpuMsP50Sum / obj.gpuMsP50Cnt) : 0,
+        gpuMsP95: round2(obj.gpuMsP95),
+        gpuMsMax: round2(obj.gpuMsMax),
+        fboPassesMax: Math.round(obj.fboPassesMax),
+        drawCallsMax: Math.round(obj.drawCallsMax),
+        compiles: obj.compiles,
+        fboAllocs: obj.fboAllocs,
+        simRes: latestSim || Math.round(obj.simResMax),
+        dyeRes: latestDye || Math.round(obj.dyeResMax),
+        childActive: !!obj.childActive,
+        childRes: latestChildRes || Math.round(obj.childResMax),
+        cuspCount: Math.round(obj.cuspCount),
+        bloomLevels: Math.round(obj.bloomLevels),
+        shutTaps: Math.round(obj.shutTaps),
+        renderW: latestRw || Math.round(obj.renderWMax),
+        renderH: latestRh || Math.round(obj.renderHMax),
+        sampleEpisodeId: sampleId,
+      };
+    });
 
-  const byBuildId = rawBuilds.map(({ obj }) => {
-    const frames = Number(obj.frames || 0);
-    const skips = Number(obj.skips || 0);
-    const pops = Number(obj.pops || 0);
-    const bsb = obj.skipBreakdown || emptySkipBreakdown();
-    return {
+  const byBuildId = [...buildMap.values()]
+    .sort((a, b) => (b.lastTs - a.lastTs) || (b.episodes - a.episodes))
+    .map((obj) => ({
       buildId: obj.buildId,
-      episodes: Number(obj.episodes || 0),
-      skippedEpisodes: Number(obj.skippedEpisodes || 0),
-      smoothEpisodes: Number(obj.smoothEpisodes || 0),
-      poppedEpisodes: Number(obj.poppedEpisodes || 0),
-      anomalyEpisodes: Number(obj.anomalyEpisodes || 0),
-      skips,
-      pops,
-      frames,
-      totalAnomalies: Number(obj.totalAnomalies || 0),
-      skipRatePer1kFrames: frames > 0 ? round2((skips * 1000) / frames) : 0,
-      popRatePer1kFrames: frames > 0 ? round2((pops * 1000) / frames) : 0,
-      maxDelayMs: round2(obj.maxDelayMs || 0),
-      maxHandoverMs: round2(obj.maxHandoverMs || 0),
-      maxWorkMs: round2(obj.maxWorkMs || 0),
-      gpuMsP95Max: round2(obj.gpuMsP95Max || 0),
-      fboPassesMax: Math.round(Number(obj.fboPassesMax || 0)),
-      activeDevices: Number(obj.activeDevices || 0),
-      skipBreakdown: {
-        cpuJs: Number(bsb.cpuJs || 0),
-        shaderCompile: Number(bsb.shaderCompile || 0),
-        fboAlloc: Number(bsb.fboAlloc || 0),
-        gpuBackpressure: Number(bsb.gpuBackpressure || 0),
-        inputCadence: Number(bsb.inputCadence || 0),
-        displayExternal: Number(bsb.displayExternal || 0),
-      },
-      firstTs: Number(obj.firstTs || 0),
-      lastTs: Number(obj.lastTs || 0),
-    };
-  });
+      episodes: obj.episodes,
+      skippedEpisodes: obj.skippedEpisodes,
+      smoothEpisodes: obj.smoothEpisodes,
+      poppedEpisodes: obj.poppedEpisodes,
+      anomalyEpisodes: obj.anomalyEpisodes,
+      skips: obj.skips,
+      pops: obj.pops,
+      frames: obj.frames,
+      totalAnomalies: obj.totalAnomalies,
+      skipRatePer1kFrames: obj.frames > 0 ? round2((obj.skips * 1000) / obj.frames) : 0,
+      popRatePer1kFrames: obj.frames > 0 ? round2((obj.pops * 1000) / obj.frames) : 0,
+      maxDelayMs: round2(obj.maxDelayMs),
+      maxHandoverMs: round2(obj.maxHandoverMs),
+      maxWorkMs: round2(obj.maxWorkMs),
+      gpuMsP95Max: round2(obj.gpuMsP95Max),
+      fboPassesMax: Math.round(obj.fboPassesMax),
+      activeDevices: obj.devSet.size,
+      skipBreakdown: { ...obj.skipBreakdown },
+      firstTs: Number.isFinite(obj.firstTs) ? obj.firstTs : 0,
+      lastTs: obj.lastTs,
+    }));
 
   const emptyDeviceSlot = {
     episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
@@ -1485,29 +1414,27 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     kpis: {
       totalEpisodes,
       skippedEpisodes,
-      smoothEpisodes: Number(rk.smoothEpisodes || 0),
-      poppedEpisodes: Number(rk.poppedEpisodes || 0),
-      tierChangedEpisodes: Number(rk.tierChangedEpisodes || 0),
-      softEpisodes: Number(rk.softEpisodes || 0),
-      blurryEpisodes: Number(rk.blurryEpisodes || 0),
-      ghostedEpisodes: Number(rk.ghostedEpisodes || 0),
-      severeGhostEpisodes: Number(rk.severeGhostEpisodes || 0),
-      anomalyEpisodes: Number(rk.anomalyEpisodes || 0),
+      smoothEpisodes: kpiAcc.smoothEpisodes,
+      poppedEpisodes: kpiAcc.poppedEpisodes,
+      tierChangedEpisodes: kpiAcc.tierChangedEpisodes,
+      softEpisodes: kpiAcc.softEpisodes,
+      blurryEpisodes: kpiAcc.blurryEpisodes,
+      ghostedEpisodes: kpiAcc.ghostedEpisodes,
+      severeGhostEpisodes: kpiAcc.severeGhostEpisodes,
+      anomalyEpisodes: kpiAcc.anomalyEpisodes,
       totalSkips,
       totalPops,
-      totalTierChanges: Number(rk.totalTierChanges || 0),
-      totalPopReadbacks: Number(rk.totalPopReadbacks || 0),
-      totalAnomalies: Number(rk.totalAnomalies || 0),
-      totalBlankFrames: Number(rk.totalBlankFrames || 0),
-      fluidEpisodes: Number(rk.fluidEpisodes || 0),
-      fluidWithReadbacks: Number(rk.fluidWithReadbacks || 0),
-      maxPopScore: round2(rk.maxPopScore || 0),
-      maxGhostScore: round3(rk.maxGhostScore || 0),
-      maxGhostStepPx: round2(rk.maxGhostStepPx || 0),
-      worstPpt: rk.worstPpt !== null && rk.worstPpt !== undefined ? round2(rk.worstPpt) : null,
-      worstCenterBlurRatio: rk.worstCenterBlurRatio !== null && rk.worstCenterBlurRatio !== undefined
-        ? round3(rk.worstCenterBlurRatio)
-        : null,
+      totalTierChanges: kpiAcc.tierChanges,
+      totalPopReadbacks: kpiAcc.popReadbacks,
+      totalAnomalies: kpiAcc.totalAnomalies,
+      totalBlankFrames: kpiAcc.totalBlankFrames,
+      fluidEpisodes,
+      fluidWithReadbacks,
+      maxPopScore: round2(kpiAcc.maxPopScore),
+      maxGhostScore: round3(kpiAcc.maxGhostScore),
+      maxGhostStepPx: round2(kpiAcc.maxGhostStepPx),
+      worstPpt: kpiAcc.worstPpt !== null ? round2(kpiAcc.worstPpt) : null,
+      worstCenterBlurRatio: kpiAcc.worstCenterBlurRatio !== null ? round3(kpiAcc.worstCenterBlurRatio) : null,
       anomalyKinds,
       skipBreakdown,
       totalFrames,
@@ -1519,8 +1446,8 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       worstIntervalMs,
       worstShownLateMs,
       worstDelayMs,
-      activeDevices: Number(rk.activeDevices || 0),
-      activeSessions: Number(rk.activeSessions || 0),
+      activeDevices: activeDeviceSet.size,
+      activeSessions,
     },
     skipBreakdown,
     gpuHotspots,
@@ -1537,42 +1464,67 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   };
 }
 
-// ---------- Swipes & Swipe Corpus SQL Pushdown ----------
+// ---------- Swipes & Swipe Corpus Single-Scan Aggregation ----------
+// Replaces 4-5 SQL json_each cross-join + ROW_NUMBER window queries (which read
+// 100x-180x the swipes table per request in D1!) with ONE flat SELECT (capped at
+// 4000 recent swipes) + Float64Array typed-array quantiles (<3ms JS CPU, 1x D1 rows read).
 
-function interpolateQuantile(cnt, q, lo, hi, digits) {
-  if (!cnt || lo === null || lo === undefined) return 0;
-  const pos = q * (cnt - 1);
-  const frac = pos - Math.floor(pos);
-  const loNum = Number(lo);
-  const hiNum = hi !== null && hi !== undefined ? Number(hi) : loNum;
-  const val = loNum + (hiNum - loNum) * frac;
-  const mul = 10 ** digits;
-  return Math.round(val * mul) / mul;
-}
+const MAX_SWIPE_ANALYTICS_ROWS = 4000;
 
 function makeEmptyQuantile() {
   return { count: 0, p25: 0, p50: 0, p75: 0, p90: 0, max: 0 };
 }
 
-const SWIPE_QUANT_DIGITS = {
-  dtMs: 0,
-  dist: 3,
-  vMean: 3,
-  vRelease: 3,
-  vPeakPx: 1,
-  stepMaxPx: 1,
-  coastMs: 0,
-  handedMaxMs: 2,
-  firstFrameMs: 1,
-};
+function quantilesFromTyped(buf, len, digits) {
+  if (!len) return makeEmptyQuantile();
+  const sub = buf.subarray(0, len);
+  sub.sort();
+  const mul = 10 ** digits;
+  const pick = (q) => {
+    const pos = q * (len - 1);
+    const lo = Math.floor(pos);
+    const hi = lo + (pos > lo ? 1 : 0);
+    const val = lo === hi ? sub[lo] : sub[lo] + (sub[hi] - sub[lo]) * (pos - lo);
+    return Math.round(val * mul) / mul;
+  };
+  return {
+    count: len,
+    p25: pick(0.25),
+    p50: pick(0.50),
+    p75: pick(0.75),
+    p90: pick(0.90),
+    max: Math.round(sub[len - 1] * mul) / mul,
+  };
+}
 
-function quantileExprSql(q, alias) {
-  const loPos = `CAST(${q} * (cnt - 1) AS INTEGER) + 1`;
-  const hiPos = `CAST(${q} * (cnt - 1) AS INTEGER) + 1 + CASE WHEN ${q} * (cnt - 1) > CAST(${q} * (cnt - 1) AS INTEGER) THEN 1 ELSE 0 END`;
-  return `
-    MAX(CASE WHEN rn = ${loPos} THEN v END) AS ${alias}_lo,
-    MAX(CASE WHEN rn = ${hiPos} THEN v END) AS ${alias}_hi
-  `;
+function medianFromArray(arr, digits) {
+  const len = arr.length;
+  if (!len) return 0;
+  const f = new Float64Array(len);
+  for (let i = 0; i < len; i++) f[i] = arr[i];
+  f.sort();
+  const pos = 0.5 * (len - 1);
+  const lo = Math.floor(pos);
+  const hi = lo + (pos > lo ? 1 : 0);
+  const val = lo === hi ? f[lo] : f[lo] + (f[hi] - f[lo]) * (pos - lo);
+  const mul = 10 ** digits;
+  return Math.round(val * mul) / mul;
+}
+
+function sortSwipeRowsInMemory(rows, sortKey) {
+  const copy = rows.slice();
+  if (sortKey === 'skips') {
+    copy.sort((a, b) => (Number(b.skips || 0) - Number(a.skips || 0)) || (Number(b.handed_max_ms || 0) - Number(a.handed_max_ms || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
+  } else if (sortKey === 'pops') {
+    copy.sort((a, b) => (Number(b.pops || 0) - Number(a.pops || 0)) || (Number(b.skips || 0) - Number(a.skips || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
+  } else if (sortKey === 'vpeak') {
+    copy.sort((a, b) => (Number(b.v_peak_px || 0) - Number(a.v_peak_px || 0)) || (Number(b.v_mean || 0) - Number(a.v_mean || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
+  } else if (sortKey === 'dist') {
+    copy.sort((a, b) => (Number(b.dist || 0) - Number(a.dist || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
+  } else if (sortKey === 'handed') {
+    copy.sort((a, b) => (Number(b.handed_max_ms || 0) - Number(a.handed_max_ms || 0)) || (Number(b.skips || 0) - Number(a.skips || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
+  }
+  return copy;
 }
 
 export async function querySwipesFromDb(db, filters, options = {}) {
@@ -1586,304 +1538,64 @@ export async function querySwipesFromDb(db, filters, options = {}) {
 
   const whereSql = filters.whereSql || '';
   const whereParams = filters.whereParams || [];
+  const sortParam = filters.sort || 'ts';
   const sortSql = filters.sortSql || 'ts DESC, id DESC';
+  const pageLimit = Number(filters.limit || 50);
+  const pageOffset = Number(filters.offset || 0);
 
-  // S1 (4 compound terms <= 5): totals, byDir, byPtr, byTarget
-  const aggSql = `
-    WITH s AS MATERIALIZED (
-      SELECT
-        COALESCE(flick, 0) AS flick,
-        COALESCE(NULLIF(ptr, ''), 'touch') AS ptr,
-        COALESCE(NULLIF(target, ''), 'pattern') AS target,
-        CASE WHEN dir IN ('vert', 'horiz', 'diag') THEN dir ELSE 'diag' END AS dir,
-        COALESCE(surrogate, 0) AS surrogate,
-        COALESCE(skips, 0) AS skips,
-        COALESCE(pops, 0) AS pops
-      FROM swipes
-      ${whereSql}
-    )
-    SELECT 'totals' AS sec, '' AS k, json_object(
-      'total', COUNT(*),
-      'flicks', SUM(CASE WHEN flick != 0 THEN 1 ELSE 0 END),
-      'drags', SUM(CASE WHEN flick = 0 THEN 1 ELSE 0 END),
-      'touchSwipes', SUM(CASE WHEN ptr = 'touch' THEN 1 ELSE 0 END),
-      'mouseSwipes', SUM(CASE WHEN ptr = 'mouse' THEN 1 ELSE 0 END),
-      'surrogateSwipes', SUM(CASE WHEN surrogate != 0 THEN 1 ELSE 0 END),
-      'skippedSwipes', SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END),
-      'poppedSwipes', SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END),
-      'totalSkips', COALESCE(SUM(skips), 0),
-      'totalPops', COALESCE(SUM(pops), 0)
-    ) AS data FROM s
-    UNION ALL
-    SELECT 'dir' AS sec, dir AS k, json_object(
-      'count', COUNT(*),
-      'flicks', SUM(CASE WHEN flick != 0 THEN 1 ELSE 0 END),
-      'skips', COALESCE(SUM(skips), 0)
-    ) AS data FROM s GROUP BY dir
-    UNION ALL
-    SELECT 'ptr' AS sec, ptr AS k, json_object(
-      'count', COUNT(*),
-      'flicks', SUM(CASE WHEN flick != 0 THEN 1 ELSE 0 END),
-      'skips', COALESCE(SUM(skips), 0)
-    ) AS data FROM s GROUP BY ptr
-    UNION ALL
-    SELECT 'target' AS sec, target AS k, json_object(
-      'count', COUNT(*),
-      'flicks', SUM(CASE WHEN flick != 0 THEN 1 ELSE 0 END),
-      'skips', COALESCE(SUM(skips), 0)
-    ) AS data FROM s GROUP BY target
-  `;
-
-  // S2 (1 compound term, json_each unpivot): all 9 metrics quantiles with exact lo/hi interpolation bounds
-  const quantSql = `
-    WITH s AS MATERIALIZED (
-      SELECT dt_ms, dist, v_mean, v_release, v_peak_px, step_max_px, coast_ms, handed_max_ms, first_frame_ms
-      FROM swipes
-      ${whereSql}
-    ),
-    q_raw AS (
-      SELECT
-        m.value AS m,
-        CASE m.value
-          WHEN 'dtMs' THEN CASE WHEN s.dt_ms > 0 THEN s.dt_ms END
-          WHEN 'dist' THEN CASE WHEN s.dist > 0 THEN s.dist END
-          WHEN 'vMean' THEN CASE WHEN s.v_mean > 0 THEN s.v_mean END
-          WHEN 'vRelease' THEN CASE WHEN s.v_release > 0 THEN s.v_release END
-          WHEN 'vPeakPx' THEN CASE WHEN s.v_peak_px > 0 THEN s.v_peak_px END
-          WHEN 'stepMaxPx' THEN CASE WHEN s.step_max_px > 0 THEN s.step_max_px END
-          WHEN 'coastMs' THEN CASE WHEN s.coast_ms > 0 THEN s.coast_ms END
-          WHEN 'handedMaxMs' THEN CASE WHEN s.handed_max_ms > 0 THEN s.handed_max_ms END
-          WHEN 'firstFrameMs' THEN s.first_frame_ms
-        END AS v
-      FROM s, json_each('["dtMs","dist","vMean","vRelease","vPeakPx","stepMaxPx","coastMs","handedMaxMs","firstFrameMs"]') m
-    ),
-    q_ranked AS (
-      SELECT m, v, ROW_NUMBER() OVER (PARTITION BY m ORDER BY v) AS rn, COUNT(*) OVER (PARTITION BY m) AS cnt
-      FROM q_raw
-      WHERE v IS NOT NULL
-    )
-    SELECT
-      m,
-      MAX(cnt) AS cnt,
-      ${quantileExprSql(0.25, 'p25')},
-      ${quantileExprSql(0.50, 'p50')},
-      ${quantileExprSql(0.75, 'p75')},
-      ${quantileExprSql(0.90, 'p90')},
-      MAX(v) AS mx
-    FROM q_ranked
-    GROUP BY m
-  `;
-
-  // S3 (2 compound terms): top combos + exact medians (dtMs, dist, vMean)
-  const combosSql = `
-    WITH s AS MATERIALIZED (
-      SELECT
-        id, ts,
-        COALESCE(sig, '') AS sig,
-        COALESCE(kind, '') AS kind,
-        COALESCE(print, '') AS print,
-        COALESCE(chart, '') AS chart,
-        COALESCE(mode, '') AS mode,
-        CASE WHEN dir IN ('vert', 'horiz', 'diag') THEN dir ELSE 'diag' END AS dir,
-        COALESCE(flick, 0) AS flick,
-        COALESCE(surrogate, 0) AS surrogate,
-        COALESCE(skips, 0) AS skips,
-        COALESCE(pops, 0) AS pops,
-        COALESCE(ghost_max, 0) AS ghost_max,
-        COALESCE(handed_max_ms, 0) AS handed_max_ms,
-        COALESCE(dt_ms, 0) AS dt_ms,
-        COALESCE(dist, 0) AS dist,
-        COALESCE(v_mean, 0) AS v_mean,
-        COALESCE(v_peak_px, 0) AS v_peak_px,
-        COALESCE(sig, '') || '|' || COALESCE(kind, '') || '|' || COALESCE(print, '') || '|' || COALESCE(chart, '') AS ckey
-      FROM swipes
-      ${whereSql}
-    ),
-    top_c AS MATERIALIZED (
-      SELECT
-        ckey, sig, kind, print, chart,
-        COUNT(*) AS swipes,
-        SUM(CASE WHEN flick != 0 THEN 1 ELSE 0 END) AS flicks,
-        SUM(CASE WHEN surrogate != 0 THEN 1 ELSE 0 END) AS surrogate_swipes,
-        SUM(skips) AS skips,
-        SUM(pops) AS pops,
-        MAX(ghost_max) AS ghost_max,
-        MAX(handed_max_ms) AS handed_max_ms,
-        SUM(CASE WHEN dir = 'vert' THEN 1 ELSE 0 END) AS vert_cnt,
-        SUM(CASE WHEN dir = 'horiz' THEN 1 ELSE 0 END) AS horiz_cnt,
-        SUM(CASE WHEN dir = 'diag' THEN 1 ELSE 0 END) AS diag_cnt,
-        MAX(printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%s', ts, id, id, mode)) AS sample_pack
-      FROM s
-      GROUP BY ckey, sig, kind, print, chart
-      ORDER BY (SUM(skips) + SUM(pops)) DESC, COUNT(*) DESC
-      LIMIT ?
-    ),
-    c_med_raw AS (
-      SELECT
-        s.ckey,
-        m.value AS m,
-        CASE m.value
-          WHEN 'dt' THEN CASE WHEN s.dt_ms > 0 THEN s.dt_ms END
-          WHEN 'dist' THEN CASE WHEN s.dist > 0 THEN s.dist END
-          WHEN 'v' THEN CASE WHEN s.v_mean > 0 THEN s.v_mean END
-        END AS v
-      FROM s
-      JOIN top_c tc ON tc.ckey = s.ckey,
-      json_each('["dt","dist","v"]') m
-    ),
-    c_med_ranked AS (
-      SELECT ckey, m, v,
-        ROW_NUMBER() OVER (PARTITION BY ckey, m ORDER BY v) AS rn,
-        COUNT(*) OVER (PARTITION BY ckey, m) AS cnt
-      FROM c_med_raw
-      WHERE v IS NOT NULL
-    )
-    SELECT 'combo' AS sec, tc.ckey, '' AS m, json_object(
-      'sig', tc.sig,
-      'kind', tc.kind,
-      'print', tc.print,
-      'chart', tc.chart,
-      'swipes', tc.swipes,
-      'flicks', tc.flicks,
-      'surrogateSwipes', tc.surrogate_swipes,
-      'skips', tc.skips,
-      'pops', tc.pops,
-      'ghostMax', tc.ghost_max,
-      'handedMaxMs', tc.handed_max_ms,
-      'vertCnt', tc.vert_cnt,
-      'horizCnt', tc.horiz_cnt,
-      'diagCnt', tc.diag_cnt,
-      'sp', tc.sample_pack
-    ) AS data
-    FROM top_c tc
-    UNION ALL
-    SELECT 'med' AS sec, ckey, m, json_object(
-      'cnt', MAX(cnt),
-      'lo', MAX(CASE WHEN rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 THEN v END),
-      'hi', MAX(CASE WHEN rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 + CASE WHEN 0.50 * (cnt - 1) > CAST(0.50 * (cnt - 1) AS INTEGER) THEN 1 ELSE 0 END THEN v END)
-    ) AS data
-    FROM c_med_ranked
-    GROUP BY ckey, m
-  `;
-
-  // S4 (optional): archetypes for /api/swipes/corpus
-  const archetypesSql = `
-    WITH s AS MATERIALIZED (
-      SELECT
-        id, ts,
-        COALESCE(NULLIF(ptr, ''), 'touch') AS ptr,
-        CASE WHEN dir IN ('vert', 'horiz', 'diag') THEN dir ELSE 'diag' END AS dir,
-        CASE WHEN COALESCE(flick, 0) != 0 THEN 1 ELSE 0 END AS flick,
-        COALESCE(x0, 0) AS x0,
-        COALESCE(y0, 0) AS y0,
-        COALESCE(x1, 0) AS x1,
-        COALESCE(y1, 0) AS y1,
-        COALESCE(dt_ms, 0) AS dt_ms,
-        COALESCE(dist, 0) AS dist,
-        COALESCE(v_mean, 0) AS v_mean,
-        COALESCE(v_release, 0) AS v_release,
-        COALESCE(v_peak_px, 0) AS v_peak_px,
-        COALESCE(NULLIF(ptr, ''), 'touch') || '|' || (CASE WHEN dir IN ('vert', 'horiz', 'diag') THEN dir ELSE 'diag' END) || '|' || (CASE WHEN COALESCE(flick, 0) != 0 THEN 1 ELSE 0 END) AS akey
-      FROM swipes
-      ${whereSql}
-    ),
-    a_counts AS MATERIALIZED (
-      SELECT akey, ptr, dir, flick, COUNT(*) AS cnt
-      FROM s
-      GROUP BY akey, ptr, dir, flick
-      ORDER BY cnt DESC
-      LIMIT ?
-    ),
-    a_med_raw AS (
-      SELECT
-        s.akey,
-        m.value AS m,
-        CASE m.value
-          WHEN 'dt' THEN s.dt_ms
-          WHEN 'dist' THEN s.dist
-          WHEN 'vMean' THEN s.v_mean
-          WHEN 'vRelease' THEN s.v_release
-          WHEN 'vPeakPx' THEN s.v_peak_px
-        END AS v
-      FROM s
-      JOIN a_counts ac ON ac.akey = s.akey,
-      json_each('["dt","dist","vMean","vRelease","vPeakPx"]') m
-    ),
-    a_med_ranked AS (
-      SELECT akey, m, v,
-        ROW_NUMBER() OVER (PARTITION BY akey, m ORDER BY v) AS rn,
-        COUNT(*) OVER (PARTITION BY akey, m) AS cnt
-      FROM a_med_raw
-    ),
-    a_meds AS MATERIALIZED (
-      SELECT akey,
-        MAX(CASE WHEN m = 'dt' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 THEN v END) AS dt_lo,
-        MAX(CASE WHEN m = 'dt' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 + CASE WHEN 0.50 * (cnt - 1) > CAST(0.50 * (cnt - 1) AS INTEGER) THEN 1 ELSE 0 END THEN v END) AS dt_hi,
-        MAX(CASE WHEN m = 'dist' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 THEN v END) AS dist_lo,
-        MAX(CASE WHEN m = 'dist' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 + CASE WHEN 0.50 * (cnt - 1) > CAST(0.50 * (cnt - 1) AS INTEGER) THEN 1 ELSE 0 END THEN v END) AS dist_hi,
-        MAX(CASE WHEN m = 'vMean' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 THEN v END) AS vm_lo,
-        MAX(CASE WHEN m = 'vMean' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 + CASE WHEN 0.50 * (cnt - 1) > CAST(0.50 * (cnt - 1) AS INTEGER) THEN 1 ELSE 0 END THEN v END) AS vm_hi,
-        MAX(CASE WHEN m = 'vRelease' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 THEN v END) AS vr_lo,
-        MAX(CASE WHEN m = 'vRelease' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 + CASE WHEN 0.50 * (cnt - 1) > CAST(0.50 * (cnt - 1) AS INTEGER) THEN 1 ELSE 0 END THEN v END) AS vr_hi,
-        MAX(CASE WHEN m = 'vPeakPx' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 THEN v END) AS vp_lo,
-        MAX(CASE WHEN m = 'vPeakPx' AND rn = CAST(0.50 * (cnt - 1) AS INTEGER) + 1 + CASE WHEN 0.50 * (cnt - 1) > CAST(0.50 * (cnt - 1) AS INTEGER) THEN 1 ELSE 0 END THEN v END) AS vp_hi
-      FROM a_med_ranked
-      GROUP BY akey
-    ),
-    a_rep AS (
-      SELECT
-        s.akey,
-        MIN(printf('%014.4f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%.4f' || char(31) || '%.4f' || char(31) || '%.4f' || char(31) || '%.4f' || char(31) || '%.2f' || char(31) || '%.4f',
-          ABS(s.dist - ((am.dist_lo + am.dist_hi) * 0.5)) * 10.0 + ABS(s.dt_ms - ((am.dt_lo + am.dt_hi) * 0.5)) / 100.0,
-          9999999999999999 - s.ts, 9999999999 - s.id,
-          s.x0, s.y0, s.x1, s.y1, s.dt_ms, s.dist)) AS rep_pack
-      FROM s
-      JOIN a_meds am ON am.akey = s.akey
-      GROUP BY s.akey
-    )
-    SELECT
-      ac.ptr, ac.dir, ac.flick, ac.cnt,
-      am.dt_lo, am.dt_hi, am.dist_lo, am.dist_hi, am.vm_lo, am.vm_hi, am.vr_lo, am.vr_hi, am.vp_lo, am.vp_hi,
-      ar.rep_pack
-    FROM a_counts ac
-    JOIN a_meds am ON am.akey = ac.akey
-    JOIN a_rep ar ON ar.akey = ac.akey
-    ORDER BY ac.cnt DESC
-  `;
-
-  const canReusePageAsRecent = includePage && includeRecent &&
-    (filters.sort || 'ts') === 'ts' && Number(filters.offset || 0) === 0 && Number(filters.limit || 50) >= recentLimit;
-
-  const [devRowsRes, aggRes, quantRes, combosRes, archRes, pageRes, recentRes] = await Promise.all([
+  const [devRowsRes, rawRowsRes] = await Promise.all([
     options.deviceRows
       ? Promise.resolve({ results: options.deviceRows })
       : db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
-    db.prepare(aggSql).bind(...whereParams).all(),
-    db.prepare(quantSql).bind(...whereParams).all(),
-    db.prepare(combosSql).bind(...whereParams, comboFetchLimit).all(),
-    includeArchetypes
-      ? db.prepare(archetypesSql).bind(...whereParams, maxTemplates).all()
-      : Promise.resolve({ results: [] }),
-    includePage
-      ? db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ${sortSql} LIMIT ? OFFSET ?`)
-          .bind(...whereParams, filters.limit, filters.offset)
-          .all()
-      : Promise.resolve({ results: [] }),
-    includeRecent && !canReusePageAsRecent
-      ? db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
-          .bind(...whereParams, recentLimit)
-          .all()
-      : Promise.resolve({ results: [] }),
+    db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
+      .bind(...whereParams, MAX_SWIPE_ANALYTICS_ROWS)
+      .all(),
   ]);
 
   const deviceRows = devRowsRes?.results || [];
   const deviceMap = new Map();
   for (const d of deviceRows) deviceMap.set(d.device_id, d);
 
-  let totals = {
-    total: 0, flicks: 0, drags: 0, touchSwipes: 0, mouseSwipes: 0,
-    surrogateSwipes: 0, skippedSwipes: 0, poppedSwipes: 0, totalSkips: 0, totalPops: 0,
-  };
+  const rows = rawRowsRes?.results || [];
+  const n = rows.length;
+  const isCapped = n >= MAX_SWIPE_ANALYTICS_ROWS;
+
+  let total = n;
+  let pageRawRows = null;
+  if (isCapped) {
+    const needSeparatePage = includePage && (sortParam !== 'ts' || pageOffset + pageLimit > n);
+    const [cntRes, sepPageRes] = await Promise.all([
+      db.prepare(`SELECT COUNT(*) AS cnt FROM swipes ${whereSql}`).bind(...whereParams).first(),
+      needSeparatePage
+        ? db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ${sortSql} LIMIT ? OFFSET ?`)
+            .bind(...whereParams, pageLimit, pageOffset)
+            .all()
+        : Promise.resolve(null),
+    ]);
+    total = Number(cntRes?.cnt ?? n);
+    if (sepPageRes) pageRawRows = sepPageRes.results || [];
+  }
+
+  let flicks = 0;
+  let drags = 0;
+  let touchSwipes = 0;
+  let mouseSwipes = 0;
+  let surrogateSwipes = 0;
+  let skippedSwipes = 0;
+  let poppedSwipes = 0;
+  let totalSkips = 0;
+  let totalPops = 0;
+
+  const dtBuf = new Float64Array(n); let dtLen = 0;
+  const distBuf = new Float64Array(n); let distLen = 0;
+  const vMeanBuf = new Float64Array(n); let vMeanLen = 0;
+  const vRelBuf = new Float64Array(n); let vRelLen = 0;
+  const vPeakBuf = new Float64Array(n); let vPeakLen = 0;
+  const stepBuf = new Float64Array(n); let stepLen = 0;
+  const coastBuf = new Float64Array(n); let coastLen = 0;
+  const handedBuf = new Float64Array(n); let handedLen = 0;
+  const ffBuf = new Float64Array(n); let ffLen = 0;
+
   const byDir = {
     vert: { count: 0, flicks: 0, skips: 0, pct: 0 },
     horiz: { count: 0, flicks: 0, skips: 0, pct: 0 },
@@ -1891,157 +1603,193 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   };
   const byPtr = {};
   const byTarget = {};
+  const comboMap = new Map();
+  const archMap = includeArchetypes ? new Map() : null;
 
-  for (const r of aggRes?.results || []) {
-    const obj = safeJsonParse(r.data, null);
-    if (!obj) continue;
-    if (r.sec === 'totals') {
-      totals = {
-        total: Number(obj.total || 0),
-        flicks: Number(obj.flicks || 0),
-        drags: Number(obj.drags || 0),
-        touchSwipes: Number(obj.touchSwipes || 0),
-        mouseSwipes: Number(obj.mouseSwipes || 0),
-        surrogateSwipes: Number(obj.surrogateSwipes || 0),
-        skippedSwipes: Number(obj.skippedSwipes || 0),
-        poppedSwipes: Number(obj.poppedSwipes || 0),
-        totalSkips: Number(obj.totalSkips || 0),
-        totalPops: Number(obj.totalPops || 0),
+  for (let i = 0; i < n; i++) {
+    const r = rows[i];
+    const isFlick = Number(r.flick || 0) !== 0;
+    const ptr = r.ptr || 'touch';
+    const target = r.target || 'pattern';
+    const dir = (r.dir === 'vert' || r.dir === 'horiz' || r.dir === 'diag') ? r.dir : 'diag';
+    const skips = Number(r.skips || 0);
+    const pops = Number(r.pops || 0);
+    const ghostMax = Number(r.ghost_max || 0);
+    const handedMaxMs = Number(r.handed_max_ms || 0);
+    const dtMs = Number(r.dt_ms || 0);
+    const dist = Number(r.dist || 0);
+    const vMean = Number(r.v_mean || 0);
+    const vRelease = Number(r.v_release || 0);
+    const vPeakPx = Number(r.v_peak_px || 0);
+    const stepMaxPx = Number(r.step_max_px || 0);
+    const coastMs = Number(r.coast_ms || 0);
+    const isSurr = Number(r.surrogate || 0) !== 0;
+
+    if (isFlick) flicks++; else drags++;
+    if (ptr === 'touch') touchSwipes++; else if (ptr === 'mouse') mouseSwipes++;
+    if (isSurr) surrogateSwipes++;
+    if (skips > 0) skippedSwipes++;
+    if (pops > 0) poppedSwipes++;
+    totalSkips += skips;
+    totalPops += pops;
+
+    if (dtMs > 0) dtBuf[dtLen++] = dtMs;
+    if (dist > 0) distBuf[distLen++] = dist;
+    if (vMean > 0) vMeanBuf[vMeanLen++] = vMean;
+    if (vRelease > 0) vRelBuf[vRelLen++] = vRelease;
+    if (vPeakPx > 0) vPeakBuf[vPeakLen++] = vPeakPx;
+    if (stepMaxPx > 0) stepBuf[stepLen++] = stepMaxPx;
+    if (coastMs > 0) coastBuf[coastLen++] = coastMs;
+    if (handedMaxMs > 0) handedBuf[handedLen++] = handedMaxMs;
+    if (r.first_frame_ms !== null && r.first_frame_ms !== undefined) {
+      const ff = Number(r.first_frame_ms);
+      if (Number.isFinite(ff)) ffBuf[ffLen++] = ff;
+    }
+
+    const dSlot = byDir[dir];
+    dSlot.count++;
+    if (isFlick) dSlot.flicks++;
+    dSlot.skips += skips;
+
+    let pSlot = byPtr[ptr];
+    if (!pSlot) { pSlot = { count: 0, flicks: 0, skips: 0 }; byPtr[ptr] = pSlot; }
+    pSlot.count++;
+    if (isFlick) pSlot.flicks++;
+    pSlot.skips += skips;
+
+    let tSlot = byTarget[target];
+    if (!tSlot) { tSlot = { count: 0, flicks: 0, skips: 0 }; byTarget[target] = tSlot; }
+    tSlot.count++;
+    if (isFlick) tSlot.flicks++;
+    tSlot.skips += skips;
+
+    const sig = r.sig || '';
+    const kind = r.kind || '';
+    const print = r.print || '';
+    const chart = r.chart || '';
+    const ckey = `${sig}|${kind}|${print}|${chart}`;
+    let c = comboMap.get(ckey);
+    if (!c) {
+      // rows are ordered ts DESC, id DESC so first row seen is the newest sampleSwipe
+      c = {
+        sig, kind, print, chart, mode: r.mode || '',
+        swipes: 0, flicks: 0, surrogateSwipes: 0, skips: 0, pops: 0,
+        ghostMax: 0, handedMaxMs: 0,
+        vertCnt: 0, horizCnt: 0, diagCnt: 0,
+        dts: [], dists: [], vMeans: [],
+        sampleRow: r,
       };
-    } else if (r.sec === 'dir' && byDir[r.k]) {
-      byDir[r.k].count = Number(obj.count || 0);
-      byDir[r.k].flicks = Number(obj.flicks || 0);
-      byDir[r.k].skips = Number(obj.skips || 0);
-    } else if (r.sec === 'ptr' && r.k) {
-      byPtr[r.k] = {
-        count: Number(obj.count || 0),
-        flicks: Number(obj.flicks || 0),
-        skips: Number(obj.skips || 0),
-      };
-    } else if (r.sec === 'target' && r.k) {
-      byTarget[r.k] = {
-        count: Number(obj.count || 0),
-        flicks: Number(obj.flicks || 0),
-        skips: Number(obj.skips || 0),
-      };
+      comboMap.set(ckey, c);
+    }
+    c.swipes++;
+    if (isFlick) c.flicks++;
+    if (isSurr) c.surrogateSwipes++;
+    c.skips += skips;
+    c.pops += pops;
+    if (ghostMax > c.ghostMax) c.ghostMax = ghostMax;
+    if (handedMaxMs > c.handedMaxMs) c.handedMaxMs = handedMaxMs;
+    if (dir === 'vert') c.vertCnt++;
+    else if (dir === 'horiz') c.horizCnt++;
+    else c.diagCnt++;
+    if (dtMs > 0) c.dts.push(dtMs);
+    if (dist > 0) c.dists.push(dist);
+    if (vMean > 0) c.vMeans.push(vMean);
+
+    if (archMap) {
+      const akey = `${ptr}|${dir}|${isFlick ? 1 : 0}`;
+      let a = archMap.get(akey);
+      if (!a) {
+        a = { ptr, dir, flick: isFlick, rows: [], dts: [], dists: [], vMeans: [], vRels: [], vPeaks: [] };
+        archMap.set(akey, a);
+      }
+      a.rows.push(r);
+      a.dts.push(dtMs);
+      a.dists.push(dist);
+      a.vMeans.push(vMean);
+      a.vRels.push(vRelease);
+      a.vPeaks.push(vPeakPx);
     }
   }
 
   for (const dk of ['vert', 'horiz', 'diag']) {
-    byDir[dk].pct = totals.total > 0 ? round1((byDir[dk].count * 100) / totals.total) : 0;
+    byDir[dk].pct = n > 0 ? round1((byDir[dk].count * 100) / n) : 0;
   }
 
   const quantiles = {
-    dtMs: makeEmptyQuantile(),
-    dist: makeEmptyQuantile(),
-    vMean: makeEmptyQuantile(),
-    vRelease: makeEmptyQuantile(),
-    vPeakPx: makeEmptyQuantile(),
-    stepMaxPx: makeEmptyQuantile(),
-    coastMs: makeEmptyQuantile(),
-    handedMaxMs: makeEmptyQuantile(),
-    firstFrameMs: makeEmptyQuantile(),
+    dtMs: quantilesFromTyped(dtBuf, dtLen, 0),
+    dist: quantilesFromTyped(distBuf, distLen, 3),
+    vMean: quantilesFromTyped(vMeanBuf, vMeanLen, 3),
+    vRelease: quantilesFromTyped(vRelBuf, vRelLen, 3),
+    vPeakPx: quantilesFromTyped(vPeakBuf, vPeakLen, 1),
+    stepMaxPx: quantilesFromTyped(stepBuf, stepLen, 1),
+    coastMs: quantilesFromTyped(coastBuf, coastLen, 0),
+    handedMaxMs: quantilesFromTyped(handedBuf, handedLen, 2),
+    firstFrameMs: quantilesFromTyped(ffBuf, ffLen, 1),
   };
-  for (const r of quantRes?.results || []) {
-    const digits = SWIPE_QUANT_DIGITS[r.m];
-    if (digits === undefined) continue;
-    const cnt = Number(r.cnt || 0);
-    if (!cnt) continue;
-    const mul = 10 ** digits;
-    quantiles[r.m] = {
-      count: cnt,
-      p25: interpolateQuantile(cnt, 0.25, r.p25_lo, r.p25_hi, digits),
-      p50: interpolateQuantile(cnt, 0.50, r.p50_lo, r.p50_hi, digits),
-      p75: interpolateQuantile(cnt, 0.75, r.p75_lo, r.p75_hi, digits),
-      p90: interpolateQuantile(cnt, 0.90, r.p90_lo, r.p90_hi, digits),
-      max: Math.round(Number(r.mx || 0) * mul) / mul,
-    };
-  }
 
-  const rawComboRows = [];
-  const comboMedMap = new Map();
-  const sampleIds = [];
-  for (const r of combosRes?.results || []) {
-    const obj = safeJsonParse(r.data, null);
-    if (!obj) continue;
-    if (r.sec === 'combo') {
-      const spParts = typeof obj.sp === 'string' ? obj.sp.split(SEP) : [];
-      const sampleSwipeId = Number(spParts[2] || 0);
-      const mode = spParts.slice(3).join(SEP) || '';
-      rawComboRows.push({ ckey: r.ckey, obj: { ...obj, sampleSwipeId, mode } });
-      if (sampleSwipeId) sampleIds.push(sampleSwipeId);
-    } else if (r.sec === 'med') {
-      let cm = comboMedMap.get(r.ckey);
-      if (!cm) {
-        cm = {};
-        comboMedMap.set(r.ckey, cm);
-      }
-      cm[r.m] = obj;
-    }
+  if (includePage && !pageRawRows) {
+    const ordered = sortParam === 'ts' ? rows : sortSwipeRowsInMemory(rows, sortParam);
+    pageRawRows = ordered.slice(pageOffset, pageOffset + pageLimit);
   }
-
-  const swipes = (pageRes?.results || []).map((r) => rowToSwipe(r, deviceMap));
-  const recent = canReusePageAsRecent
-    ? swipes.slice(0, recentLimit)
-    : (recentRes?.results || []).map((r) => rowToSwipe(r, deviceMap));
+  const swipes = includePage ? (pageRawRows || []).map((r) => rowToSwipe(r, deviceMap)) : [];
+  const canReusePageAsRecent = includePage && includeRecent &&
+    sortParam === 'ts' && pageOffset === 0 && pageLimit >= recentLimit;
+  const recent = includeRecent
+    ? (canReusePageAsRecent ? swipes.slice(0, recentLimit) : rows.slice(0, recentLimit).map((r) => rowToSwipe(r, deviceMap)))
+    : [];
 
   const hydratedById = new Map();
   for (const sw of swipes) hydratedById.set(sw.id, sw);
   for (const sw of recent) hydratedById.set(sw.id, sw);
 
-  const missingSampleIds = [...new Set(sampleIds)].filter((id) => !hydratedById.has(id));
-  if (missingSampleIds.length > 0) {
-    const sampRows = await queryInChunks(missingSampleIds, (ph, batch) =>
-      db.prepare(`SELECT * FROM swipes WHERE id IN (${ph})`).bind(...batch).all()
-    );
-    for (const r of sampRows) {
-      const sw = rowToSwipe(r, deviceMap);
-      hydratedById.set(sw.id, sw);
-    }
-  }
+  const sortedCombos = [...comboMap.values()]
+    .sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || b.swipes - a.swipes)
+    .slice(0, comboFetchLimit);
 
-  const byCombo = rawComboRows.map(({ ckey, obj }) => {
-    const cm = comboMedMap.get(ckey) || {};
-    const dtMed = cm.dt ? interpolateQuantile(Number(cm.dt.cnt || 0), 0.5, cm.dt.lo, cm.dt.hi, 0) : 0;
-    const distMed = cm.dist ? interpolateQuantile(Number(cm.dist.cnt || 0), 0.5, cm.dist.lo, cm.dist.hi, 3) : 0;
-    const vMed = cm.v ? interpolateQuantile(Number(cm.v.cnt || 0), 0.5, cm.v.lo, cm.v.hi, 3) : 0;
+  const byCombo = sortedCombos.map((c) => {
     const dirs = [
-      ['vert', Number(obj.vertCnt || 0)],
-      ['horiz', Number(obj.horizCnt || 0)],
-      ['diag', Number(obj.diagCnt || 0)],
+      ['vert', c.vertCnt],
+      ['horiz', c.horizCnt],
+      ['diag', c.diagCnt],
     ].sort((a, b) => b[1] - a[1]);
+    const sampId = Number(c.sampleRow.id);
+    let sampleSwipe = hydratedById.get(sampId);
+    if (!sampleSwipe) {
+      sampleSwipe = rowToSwipe(c.sampleRow, deviceMap);
+      hydratedById.set(sampId, sampleSwipe);
+    }
     return {
-      sig: obj.sig || '',
-      kind: obj.kind || '',
-      print: obj.print || '',
-      chart: obj.chart || '',
-      mode: obj.mode || '',
-      swipes: Number(obj.swipes || 0),
-      flicks: Number(obj.flicks || 0),
-      surrogateSwipes: Number(obj.surrogateSwipes || 0),
-      skips: Number(obj.skips || 0),
-      pops: Number(obj.pops || 0),
-      vMeanP50: vMed,
-      distP50: distMed,
-      dtP50: dtMed,
+      sig: c.sig,
+      kind: c.kind,
+      print: c.print,
+      chart: c.chart,
+      mode: c.mode,
+      swipes: c.swipes,
+      flicks: c.flicks,
+      surrogateSwipes: c.surrogateSwipes,
+      skips: c.skips,
+      pops: c.pops,
+      vMeanP50: medianFromArray(c.vMeans, 3),
+      distP50: medianFromArray(c.dists, 3),
+      dtP50: medianFromArray(c.dts, 0),
       dominantDir: dirs[0]?.[0] || 'diag',
-      ghostMax: round3(obj.ghostMax || 0),
-      handedMaxMs: round2(obj.handedMaxMs || 0),
-      sampleSwipe: hydratedById.get(Number(obj.sampleSwipeId)) || null,
+      ghostMax: round3(c.ghostMax),
+      handedMaxMs: round2(c.handedMaxMs),
+      sampleSwipe,
     };
-  }).sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || b.swipes - a.swipes);
+  });
 
   const report = {
-    totalSwipes: totals.total,
-    flicks: totals.flicks,
-    drags: totals.drags,
-    touchSwipes: totals.touchSwipes,
-    mouseSwipes: totals.mouseSwipes,
-    surrogateSwipes: totals.surrogateSwipes,
-    skippedSwipes: totals.skippedSwipes,
-    poppedSwipes: totals.poppedSwipes,
-    totalSkips: totals.totalSkips,
-    totalPops: totals.totalPops,
+    totalSwipes: n,
+    flicks,
+    drags,
+    touchSwipes,
+    mouseSwipes,
+    surrogateSwipes,
+    skippedSwipes,
+    poppedSwipes,
+    totalSkips,
+    totalPops,
     quantiles,
     byDir,
     byPtr,
@@ -2051,29 +1799,41 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   };
 
   let corpus = null;
-  if (includeArchetypes) {
-    const archetypes = (archRes?.results || []).map((r) => {
-      const cnt = Number(r.cnt || 0);
-      const dtP50 = interpolateQuantile(cnt, 0.5, r.dt_lo, r.dt_hi, 0);
-      const distP50 = interpolateQuantile(cnt, 0.5, r.dist_lo, r.dist_hi, 3);
-      const rp = typeof r.rep_pack === 'string' ? r.rep_pack.split(SEP) : [];
-      return {
-        ptr: r.ptr || 'touch',
-        dir: r.dir || 'diag',
-        flick: !!r.flick,
-        count: cnt,
-        share: totals.total > 0 ? round3(cnt / totals.total) : 0,
-        x0: round3(rp[3] || 0),
-        y0: round3(rp[4] || 0),
-        x1: round3(rp[5] || 0),
-        y1: round3(rp[6] || 0),
-        dtMs: dtP50 || Math.round(Number(rp[7] || 0)),
-        dist: distP50 || round3(rp[8] || 0),
-        vMean: interpolateQuantile(cnt, 0.5, r.vm_lo, r.vm_hi, 3),
-        vRelease: interpolateQuantile(cnt, 0.5, r.vr_lo, r.vr_hi, 3),
-        vPeakPx: interpolateQuantile(cnt, 0.5, r.vp_lo, r.vp_hi, 1),
-      };
-    });
+  if (includeArchetypes && archMap) {
+    const archetypes = [...archMap.values()]
+      .sort((a, b) => b.rows.length - a.rows.length)
+      .slice(0, maxTemplates)
+      .map((a) => {
+        const cnt = a.rows.length;
+        const dtP50 = medianFromArray(a.dts, 0);
+        const distP50 = medianFromArray(a.dists, 3);
+        let rep = a.rows[0];
+        let bestErr = Infinity;
+        for (let i = 0; i < cnt; i++) {
+          const it = a.rows[i];
+          const err = Math.abs(round3(it.dist || 0) - distP50) * 10 + Math.abs(Number(it.dt_ms || 0) - dtP50) / 100;
+          if (err < bestErr) {
+            bestErr = err;
+            rep = it;
+          }
+        }
+        return {
+          ptr: a.ptr,
+          dir: a.dir,
+          flick: a.flick,
+          count: cnt,
+          share: n > 0 ? round3(cnt / n) : 0,
+          x0: round3(rep.x0 || 0),
+          y0: round3(rep.y0 || 0),
+          x1: round3(rep.x1 || 0),
+          y1: round3(rep.y1 || 0),
+          dtMs: dtP50 || Math.round(Number(rep.dt_ms || 0)),
+          dist: distP50 || round3(rep.dist || 0),
+          vMean: medianFromArray(a.vMeans, 3),
+          vRelease: medianFromArray(a.vRels, 3),
+          vPeakPx: medianFromArray(a.vPeaks, 1),
+        };
+      });
 
     const combos = byCombo.slice(0, maxCombos).map((c) => {
       const ss = c.sampleSwipe || {};
@@ -2106,10 +1866,10 @@ export async function querySwipesFromDb(db, filters, options = {}) {
 
     corpus = {
       summary: {
-        totalSwipes: totals.total,
-        flickCount: totals.flicks,
-        flickPct: totals.total > 0 ? round1((totals.flicks * 100) / totals.total) : 0,
-        surrogateSwipes: totals.surrogateSwipes,
+        totalSwipes: n,
+        flickCount: flicks,
+        flickPct: n > 0 ? round1((flicks * 100) / n) : 0,
+        surrogateSwipes,
         quantiles,
       },
       archetypes,
@@ -2118,7 +1878,7 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   }
 
   return {
-    total: totals.total,
+    total,
     report,
     swipes,
     corpus,
