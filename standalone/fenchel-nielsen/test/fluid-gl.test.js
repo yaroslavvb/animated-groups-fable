@@ -2098,9 +2098,9 @@ test('desktop_high Tier 0 lifts 1.65e6 cap, upgrades 3333 UHP to 1024 + sharp ch
     f.render({ W: 620, H: 820, dpr: 2, chart: 'uhp', zoom: 1, picToDom: p3333, tier: 1 });
     assert.equal(f.stats().dyeRes, 512, 'UHP Tier 1 keeps 512 dyeRes');
 
-    // 3. DISPLAY_H_FS & DISPLAY_H_FAST_FS keep applyHypChild active during gentle motion (taps <= 4)
-    assert.match(FLUID_SHADERS.DISPLAY_H_FS, /if \(taps <= 4\) dye = applyHypChild\(dye, pos, 0\.0\);/);
-    assert.match(FLUID_SHADERS.DISPLAY_H_FAST_FS, /if \(taps <= 4\) dye = applyHypChild\(dye, pos, 0\.0\);/);
+    // 3. DISPLAY_H_FS & DISPLAY_H_FAST_FS keep applyHypChild active across shutter blur without a hard taps<=4 cutoff cliff
+    assert.match(FLUID_SHADERS.DISPLAY_H_FS, /dye = applyHypChild\(dye, pos, 0\.0\);/);
+    assert.match(FLUID_SHADERS.DISPLAY_H_FAST_FS, /dye = applyHypChild\(dye, pos, 0\.0\);/);
 
     // 4. Real curDpr passed to E computeViewportPptGrid scales worstPpt at 2x Retina and activates zoomGL on proj
     const mE = makeModel(parseSignature('3*3'));
@@ -2765,4 +2765,9 @@ test('octave transitions in hypZoomGL and sphereZoomGL keep detailWeight >= 0.25
     resetFlags();
     env.restore();
   }
+});
+
+test('DISPLAY_H_FS and DISPLAY_H_FAST_FS apply hypChild smoothly without hard taps <= 4 cutoff cliff', () => {
+  assert.ok(!/if\s*\(\s*taps\s*<=\s*4\s*\)\s*dye\s*=\s*applyHypChild/.test(FLUID_SHADERS.DISPLAY_H_FS), 'DISPLAY_H_FS must not gate applyHypChild on taps <= 4');
+  assert.ok(!/if\s*\(\s*taps\s*<=\s*4\s*\)\s*dye\s*=\s*applyHypChild/.test(FLUID_SHADERS.DISPLAY_H_FAST_FS), 'DISPLAY_H_FAST_FS must not gate applyHypChild on taps <= 4');
 });

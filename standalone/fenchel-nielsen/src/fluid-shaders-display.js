@@ -1245,7 +1245,7 @@ void main() {
       dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(qs), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), qs);
     }
     dye /= float(taps);
-    if (taps <= 4) dye = applyHypChild(dye, pos, 0.0);
+    dye = applyHypChild(dye, pos, 0.0);
   } else {
     vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);
@@ -1405,7 +1405,7 @@ void main() {
       }
       dye *= invTaps;
     }
-    if (taps <= 4) dye = applyHypChild(dye, pos, 0.0);
+    dye = applyHypChild(dye, pos, 0.0);
   } else {
     vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);

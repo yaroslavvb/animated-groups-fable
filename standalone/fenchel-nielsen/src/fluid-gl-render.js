@@ -50,14 +50,19 @@ function setMeshUniforms(gl, u, cx, cy, W, H, meshMode, meshR, meshYMax) {
   if (u.uMeshYMax !== undefined && u.uMeshYMax !== null) gl.uniform1f(u.uMeshYMax, meshYMax);
 }
 
-function bindHypChildDisplay(ctx, u, hypOn = false) {
+function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0) {
   if (!u) return;
   const gl = ctx.gl;
   const hypZoomGL = ctx.hypZoomGL;
   const mat3Scratch = ctx.mat3Scratch;
   if (hypOn && hypZoomGL && hypZoomGL.isActive()) {
     const hr = hypZoomGL.halfR();
-    const bw = hypZoomGL.blendWeight();
+    const tapOver = nTaps >= 6 ? Math.max(0, (nTaps - 5) / 3) : 0;
+    const mOver = mAlphaR > 0.45 ? Math.max(0, (mAlphaR - 0.45) / 0.40) : 0;
+    const targetShutFade = Math.max(0, 1 - Math.min(1, Math.max(tapOver, mOver)));
+    if (!Number.isFinite(ctx.hypShutFade)) ctx.hypShutFade = targetShutFade;
+    else ctx.hypShutFade += (targetShutFade - ctx.hypShutFade) * 0.25;
+    const bw = hypZoomGL.blendWeight() * ctx.hypShutFade;
     if (u.uHypChildDye !== undefined && u.uHypChildDye !== null) {
       gl.uniform1i(u.uHypChildDye, hypZoomGL.dyeTex().attach(6));
     }
@@ -1155,7 +1160,7 @@ export function renderHyperbolicShutterComposite(
 ) {
   const {
     W, H, wPx, hPx, cx, cy, Rpx, curDpr, G, dark, before, tierR,
-    useFastShutter, tapCap, shut, nTaps, shutOpen, turnVal, shutFilter, baseShutScale,
+    useFastShutter, tapCap, shut, nTaps, shutOpen, turnVal, shutFilter, baseShutScale, mAlphaR,
   } = frame;
   const gl = ctx.gl;
   const isPhone = ctx.isPhone;
@@ -1218,7 +1223,7 @@ export function renderHyperbolicShutterComposite(
     if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) gl.uniform4f(dispH.u.uFlowGen, 0, 0, 0, 0);
     if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
-    bindHypChildDisplay(ctx, dispH.u, hypChildOn);
+    bindHypChildDisplay(ctx, dispH.u, hypChildOn, 0, 0);
     gl.bindVertexArray(ctx.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
 
@@ -1306,7 +1311,7 @@ export function renderHyperbolicShutterComposite(
     }
     if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
-    bindHypChildDisplay(ctx, dispH.u, hypChildOn);
+    bindHypChildDisplay(ctx, dispH.u, hypChildOn, nTaps, mAlphaR);
     gl.bindVertexArray(ctx.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
   }
@@ -1371,7 +1376,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
       } else {
         bindCuspDisplay(gl, cuspGL, displayCachedHP.u, false, false);
       }
-      bindHypChildDisplay(ctx, displayCachedHP.u, hypChildOn);
+      bindHypChildDisplay(ctx, displayCachedHP.u, hypChildOn, 0, 0);
       gl.uniform1i(displayCachedHP.u.uDisplayUv, uvCache.fbo.attach(5));
       gl.uniform1i(displayCachedHP.u.uChart, G.chartId);
       gl.uniform4f(displayCachedHP.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
