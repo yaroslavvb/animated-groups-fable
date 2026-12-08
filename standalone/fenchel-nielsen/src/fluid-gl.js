@@ -19,6 +19,7 @@ import { createFluidZoomGL } from './fluid-zoom-gl.js';
 import { createFluidHypZoomGL } from './fluid-hyp-zoom-gl.js';
 import { createFluidSphereZoomGL } from './fluid-sphere-zoom-gl.js';
 import { createFluidBloomPass } from './fluid-bloom-gl.js';
+import { createGpuFenceTracker } from './gpu-monitor.js';
 import { unimodularLatticeRemap } from './fluid-domain.js';
 import {
   MAX_FLUID_WALLS,
@@ -246,11 +247,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let lastGpuMsP95 = 0;
   let lastGpuMsMax = 0;
   let gpuSampleSeq = 0;
+  let gpuFence = null;
+  let lastGpuInFlight = 0;
+  let lastGpuQueueMs = 0;
   const gpuMetricsScratch = {
+    source: 'fluid-gl',
     gpuMs: 0,
     gpuMsP95: 0,
     gpuMsMax: 0,
     gpuSampleSeq: 0,
+    gpuInFlight: 0,
+    gpuQueueMs: 0,
+    gpuQueueMsMax: 0,
+    gpuFenceSeq: 0,
     fboPasses: 0,
     drawCalls: 0,
     renderW: 0,
@@ -322,6 +331,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     lastGpuMsP95 = 0;
     lastGpuMsMax = 0;
     gpuSampleSeq = 0;
+    lastGpuInFlight = 0;
+    lastGpuQueueMs = 0;
+    if (gpuFence) gpuFence.onContextLost();
+    gpuFence = createGpuFenceTracker(targetGl);
     for (let i = 0; i < GPU_QUERY_RING_SIZE; i++) {
       gpuQueries[i] = null;
       gpuQueryInFlight[i] = false;
@@ -407,6 +420,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     frameCompiles = 0;
     frameFboAllocs = 0;
     pollGpuTimerRing();
+    if (gpuFence) {
+      const fs = gpuFence.poll();
+      lastGpuInFlight = fs.inFlight;
+      lastGpuQueueMs = fs.queueMs;
+    }
     if (gl && timerExt && !gpuQueryActive && !gpuQueryInFlight[gpuQueryWriteIdx] && gpuQueries[gpuQueryWriteIdx]) {
       try {
         gl.beginQuery(timerExt.TIME_ELAPSED_EXT, gpuQueries[gpuQueryWriteIdx]);
@@ -427,15 +445,22 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       gpuQueryActive = false;
     }
     if (fromRender) pollGpuTimerRing();
+    if (fromRender && gpuFence) gpuFence.push();
+    const fst = gpuFence ? gpuFence.stats() : null;
     const isSphere = !!(currentDomain && currentDomain.kind === 'S');
     const childKind = currentDomain ? currentDomain.kind : 'H';
     const childObj = childKind === 'S' ? sphereZoomGL : (childKind === 'H' ? hypZoomGL : zoomGL);
     const childOn = !!(childObj && typeof childObj.isActive === 'function' && childObj.isActive());
     const fm = lastFidelityMetrics;
+    gpuMetricsScratch.source = 'fluid-gl';
     gpuMetricsScratch.gpuMs = +lastGpuMs.toFixed(3);
     gpuMetricsScratch.gpuMsP95 = +lastGpuMsP95.toFixed(3);
     gpuMetricsScratch.gpuMsMax = +lastGpuMsMax.toFixed(3);
     gpuMetricsScratch.gpuSampleSeq = gpuSampleSeq;
+    gpuMetricsScratch.gpuInFlight = lastGpuInFlight;
+    gpuMetricsScratch.gpuQueueMs = +lastGpuQueueMs.toFixed(2);
+    gpuMetricsScratch.gpuQueueMsMax = fst ? +fst.queueMsMax.toFixed(2) : 0;
+    gpuMetricsScratch.gpuFenceSeq = fst ? fst.fenceSeq : 0;
     gpuMetricsScratch.fboPasses = frameFboPasses;
     gpuMetricsScratch.drawCalls = frameDrawCalls;
     gpuMetricsScratch.renderW = lastCanvasW;
@@ -1370,6 +1395,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     frameCountersActive = false;
     for (let i = 0; i < GPU_QUERY_RING_SIZE; i++) gpuQueryInFlight[i] = false;
     timerExt = null;
+    lastGpuInFlight = 0;
+    lastGpuQueueMs = 0;
+    if (gpuFence) { gpuFence.onContextLost(); gpuFence = null; }
     resetPrevRenderInfo();
     sparks.onContextLost();
     glCanvas.style.visibility = 'hidden';

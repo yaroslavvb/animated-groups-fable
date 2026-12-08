@@ -84,6 +84,7 @@ export function createPageMeter(deps) {
   let wantNonFluidProbe = false;
   let lastGlErrCheckAt = 0;
   let lastGpuSeq = 0;
+  let lastGpuFenceSeq = 0;
   let lastGpuSource = '';
   let viewSwitchStartAt = typeof performance !== 'undefined' ? performance.now() : 0;
   let viewSwitchPending = false;
@@ -470,17 +471,27 @@ export function createPageMeter(deps) {
   }
 
   function noteGpuMetrics(gm, now = performance.now()) {
-    if (!gm || !Number.isFinite(gm.gpuSampleSeq)) return false;
+    if (!gm || typeof gm !== 'object') return false;
     const src = String(gm.source || '');
-    if (src !== lastGpuSource || gm.gpuSampleSeq < lastGpuSeq) {
+    if (src && src !== lastGpuSource) {
       lastGpuSource = src;
       lastGpuSeq = 0;
+      lastGpuFenceSeq = 0;
     }
-    if (gm.gpuSampleSeq <= lastGpuSeq) return false;
-    lastGpuSeq = gm.gpuSampleSeq;
+    if (Number.isFinite(gm.gpuSampleSeq) && gm.gpuSampleSeq < lastGpuSeq) lastGpuSeq = 0;
+    if (Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq < lastGpuFenceSeq) lastGpuFenceSeq = 0;
     const scr = screenHz();
-    const budgetMs = 1000 / Math.max(20, scr.paceHz || 60);
-    const added = syncMon.noteGpuOverrun(now, gm.gpuMs, budgetMs);
+    const drawHz = Math.max(20, (scr.paceHz || 60) / Math.max(1, scr.every || 1));
+    const budgetMs = 1000 / drawHz;
+    let added = false;
+    if (Number.isFinite(gm.gpuSampleSeq) && gm.gpuSampleSeq > lastGpuSeq) {
+      lastGpuSeq = gm.gpuSampleSeq;
+      if (syncMon.noteGpuOverrun(now, gm.gpuMs, budgetMs)) added = true;
+    }
+    if (Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq > lastGpuFenceSeq) {
+      lastGpuFenceSeq = gm.gpuFenceSeq;
+      if (syncMon.noteGpuQueue(now, gm.gpuInFlight, gm.gpuQueueMs, budgetMs)) added = true;
+    }
     if (added) syncChanged();
     return added;
   }
@@ -964,7 +975,9 @@ export function createPageMeter(deps) {
     fidelity.reset();
     syncSkipsSeen = 0;
     perfSkipsSeen = 0;
+    lastGpuSource = '';
     lastGpuSeq = 0;
+    lastGpuFenceSeq = 0;
     metaDirty = false;
     paintLatency(true);
     syncLatencyMeta();
@@ -1000,6 +1013,9 @@ export function createPageMeter(deps) {
         screenLink.reset();
         syncSkipsSeen = 0;
         perfSkipsSeen = 0;
+        lastGpuSource = '';
+        lastGpuSeq = 0;
+        lastGpuFenceSeq = 0;
         paintLatency(true);
         syncLatencyMeta();
       },

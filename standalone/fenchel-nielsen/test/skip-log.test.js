@@ -1971,3 +1971,76 @@ test('T1.5 + T1.7 + T1.8 + T1.9: wheel firstFrameMs/events/maxGapMs, inputCadenc
   assert.equal(playCtrl.goOn(true), true);
   assert.equal(flips.length, 1, 'dragged Play must not emit false play-dir-flip');
 });
+
+test('skip-log: smooth Play emits 60s periodic heartbeats and backs off to 180s instead of going silent, plus gpuQueue & ui focus fields', async () => {
+  const storage = makeMemoryStorage();
+  const sent = [];
+  let clock = 10_000;
+  const syncState = { frames: 0, skips: 0, fps: 60, clockHz: 60, by: 'handover', handoverMs: { usual: 0.2, worst: 0.4 }, slowFrames: [], events: [] };
+  const gpuMetrics = {
+    source: 'chain-gl',
+    gpuMs: 1.1,
+    gpuMsP95: 1.4,
+    gpuMsMax: 1.6,
+    gpuQueueMs: 42.5,
+    gpuQueueMsMax: 68.0,
+    gpuInFlight: 3,
+    fboPasses: 1,
+    drawCalls: 1,
+    renderW: 1596,
+    renderH: 1326,
+    simRes: 0,
+    dyeRes: 0,
+  };
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    search: '?skiplog=http://m5:31089/log',
+    hash: '',
+    maxEpisodeMs: 15,
+    smoothPeriodicMs: 60_000,
+    maxConsecutiveSmoothPeriodic: 2,
+    visitDwellMs: 0,
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    getSync: () => syncState,
+    getView: () => ({ sig: '24∞', kind: 'H', print: 'pebbles', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=24i' }),
+    getUiState: () => ({ mainTab: 'pattern', theme: 'dark', focused: false, hidden: false }),
+    getGpuMetrics: () => gpuMetrics,
+    send: (ep, body) => sent.push(JSON.parse(body)),
+  });
+
+  logger.onViewChange('init');
+  logger.recordAction('play');
+
+  // 1st smooth heartbeat after 60s
+  clock += 60_000;
+  syncState.frames += 3600;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].reason, 'periodic');
+  assert.equal(sent[0].gpuMetrics.source, 'chain-gl');
+  assert.equal(sent[0].gpuMetrics.gpuQueueMsMax, 68);
+  assert.equal(sent[0].gpuMetrics.gpuInFlightMax, 3);
+  assert.equal(sent[0].diagnostics.ui.focused, false);
+
+  // 2nd smooth heartbeat after another 60s
+  clock += 60_000;
+  syncState.frames += 3600;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.length, 2);
+
+  // After maxConsecutiveSmoothPeriodic (2), backs off to 180s (so +60s does not flush, +185s DOES flush)
+  clock += 60_000;
+  syncState.frames += 3600;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.length, 2, 'backed off past 60s after 2 smooth heartbeats');
+
+  clock += 125_000;
+  syncState.frames += 7500;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.length, 3, 'still emits 180s low-rate heartbeat instead of going permanently silent');
+  assert.equal(sent[2].frames, 11100);
+
+  logger.close();
+});

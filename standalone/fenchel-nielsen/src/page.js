@@ -5478,6 +5478,8 @@ skipLog = createSkipLogger({
       infoOpen: infoUp(),
       zipOpen: !!(zipView && zipView.isOpen()),
       unfoldOpen: !!(unfView && unfView.isOpen()),
+      focused: typeof document !== 'undefined' && typeof document.hasFocus === 'function' ? !!document.hasFocus() : undefined,
+      hidden: typeof document !== 'undefined' ? !!document.hidden : undefined,
     };
   },
   getBuildId: () => (typeof window !== 'undefined' && window.__FN_BUILD__ ? String(window.__FN_BUILD__) : ''),

@@ -1168,3 +1168,71 @@ test('T1.7: severe cold-start hitches inside GRACE_FRAMES emit onColdStartHitch 
   assert.equal(mon.stats().coldStartHitches, 3);
   assert.ok(hitches.some((h) => h.handedMs >= 30));
 });
+
+test('noteGpuQueue records sustained or severe GPU queue backpressure and shares cooldown with noteGpuOverrun', () => {
+  const mon = createSyncMonitor();
+  let t = 1000;
+  for (let i = 0; i < 6; i++, t += T) {
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 0.5, 0.5);
+  }
+  // Healthy queue (0 in flight, or 1 in flight <= 1.15 * T) -> 0 skips
+  assert.equal(mon.noteGpuQueue(t - T, 0, 0, T), false);
+  assert.equal(mon.noteGpuQueue(t - T, 1, 18.0, T), false);
+  assert.equal(mon.stats().skips, 0);
+
+  // Single mild frame (1 in flight, 21 ms > 1.15*T) does not fire alone
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 0.5, 0.5);
+  assert.equal(mon.noteGpuQueue(t, 1, 21.0, T), false);
+  assert.equal(mon.stats().skips, 0);
+
+  // Second consecutive backed-up frame fires 'gpu' skip
+  t += T;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 0.5, 0.5);
+  assert.equal(mon.noteGpuQueue(t, 1, 22.0, T), true);
+  let st = mon.stats();
+  assert.equal(st.skips, 1);
+  assert.ok(st.events[0].kinds.includes('gpu'));
+  assert.match(st.events[0].cause, /GPU queue 22 ms/);
+
+  // Adjacent frame shares cooldown with noteGpuOverrun
+  t += T;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 0.5, 0.5);
+  assert.equal(mon.noteGpuQueue(t, 3, 55.0, T), false, 'adjacent frame cooled down');
+  assert.equal(mon.noteGpuOverrun(t, 28.0, T), false, 'noteGpuOverrun also cooled down');
+
+  // After advancing past MERGE_FRAMES, severe (>=2 in flight, >=1.85*T) triggers in 1 frame
+  for (let i = 0; i < 4; i++) {
+    t += T;
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 0.5, 0.5);
+    mon.noteGpuQueue(t, 0, 0, T);
+  }
+  t += T;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 0.5, 0.5);
+  assert.equal(mon.noteGpuQueue(t, 2, 34.0, T), true);
+  assert.equal(mon.stats().skips, 2);
+
+  // rest() clears streak
+  mon.rest('pattern');
+  t += 100;
+  for (let i = 0; i < 5; i++, t += T) {
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 0.5, 0.5);
+  }
+  assert.equal(mon.noteGpuQueue(t - T, 1, 21.0, T), false);
+
+  // Trusted Android SurfaceFlinger ignores noteGpuQueue
+  const andMon = createSyncMonitor({ trust: true });
+  let ta = 2000;
+  for (let i = 0; i < 6; i++, ta += T) {
+    andMon.frame('pattern', ta, 60, 1);
+    andMon.presented(ta, ta + 5);
+  }
+  assert.equal(andMon.noteGpuQueue(ta - T, 4, 80.0, T), false);
+  assert.equal(andMon.stats().skips, 0);
+});

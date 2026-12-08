@@ -13,6 +13,7 @@ import { chartGeom } from './chart.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob } from './knobs.js';
 import { createSphereCubemapPass } from './sphere-gl.js';
+import { createGpuFenceTracker } from './gpu-monitor.js';
 import {
   GROUND_VS,
   GROUND_FS,
@@ -114,7 +115,7 @@ defineKnob('chain.blurPasses', [2, 1], 2);
  * (`chain-gl`, `domain-gl`, `sphere-gl`). Uses a 2-slot non-blocking `EXT_disjoint_timer_query_webgl2`
  * ring sampling 1 query every `everyNthMoving` (default 4) moving frames with zero GPU stall.
  */
-export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, historySize = 32, getDims = null, getMeta = null } = {}) {
+export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, historySize = 32, getDims = null, getMeta = null, now = undefined } = {}) {
   const qSize = Math.max(1, ringSize | 0);
   const hSize = Math.max(4, historySize | 0);
   const stride = Math.max(1, everyNthMoving | 0);
@@ -122,6 +123,7 @@ export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, hist
   const gpuQueryInFlight = new Array(qSize).fill(false);
   const gpuMsRing = new Float64Array(hSize);
   const gpuSortScratch = new Float64Array(hSize);
+  const gpuFence = createGpuFenceTracker(null, typeof now === 'function' ? { now } : undefined);
   let timerExt = null;
   let gpuQueryActive = false;
   let gpuQueryWriteIdx = 0;
@@ -147,6 +149,10 @@ export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, hist
     gpuMsP95: 0,
     gpuMsMax: 0,
     gpuSampleSeq: 0,
+    gpuInFlight: 0,
+    gpuQueueMs: 0,
+    gpuQueueMsMax: 0,
+    gpuFenceSeq: 0,
     fboPasses: 0,
     drawCalls: 0,
     renderW: 0,
@@ -206,6 +212,7 @@ export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, hist
   }
 
   function initTimer(targetGl) {
+    gpuFence.reinit(targetGl);
     gpuQueryActive = false;
     gpuQueryWriteIdx = 0;
     gpuFrameDepth = 0;
@@ -288,10 +295,15 @@ export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, hist
   function refreshScratch() {
     const dims = typeof getDims === 'function' ? getDims() : null;
     const meta = typeof getMeta === 'function' ? getMeta() : null;
+    const fst = gpuFence.stats();
     scratch.gpuMs = +lastGpuMs.toFixed(3);
     scratch.gpuMsP95 = +lastGpuMsP95.toFixed(3);
     scratch.gpuMsMax = +lastGpuMsMax.toFixed(3);
     scratch.gpuSampleSeq = gpuSampleSeq;
+    scratch.gpuInFlight = fst.inFlight;
+    scratch.gpuQueueMs = +fst.queueMs.toFixed(2);
+    scratch.gpuQueueMsMax = +fst.queueMsMax.toFixed(2);
+    scratch.gpuFenceSeq = fst.fenceSeq;
     scratch.fboPasses = frameFboPasses;
     scratch.drawCalls = frameDrawCalls;
     scratch.renderW = dims && dims.w > 0 ? dims.w : 0;
@@ -312,6 +324,7 @@ export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, hist
     frameCompiles = 0;
     frameFboAllocs = 0;
     poll();
+    gpuFence.poll();
     if (isMoving) {
       const sampleNow = (movingQueryTick % stride) === 0;
       movingQueryTick += 1;
@@ -341,6 +354,7 @@ export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, hist
       gpuQueryActive = false;
     }
     poll();
+    gpuFence.push();
     return refreshScratch();
   }
 
@@ -352,6 +366,15 @@ export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, hist
     endFrame,
     poll,
     resetTimer: () => initTimer(gl),
+    onContextLost: () => {
+      gpuQueryActive = false;
+      gpuFrameDepth = 0;
+      for (let i = 0; i < qSize; i++) {
+        gpuQueries[i] = null;
+        gpuQueryInFlight[i] = false;
+      }
+      gpuFence.onContextLost();
+    },
     getMetrics: () => {
       poll();
       return refreshScratch();
@@ -1602,6 +1625,7 @@ export function createChainGL(overlayCanvas) {
     sharpAnchorSlot = null;
     sharpAnchorMeta = null;
     resetPixelProbe();
+    gpuTimer.onContextLost();
     glCanvas.style.visibility = 'hidden';
   });
   glCanvas.addEventListener('webglcontextrestored', () => {

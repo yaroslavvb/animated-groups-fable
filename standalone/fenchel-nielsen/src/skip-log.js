@@ -90,7 +90,7 @@ const ACTION_WINDOW_MS = 12_000;
  *  - `flushDelayMs?`: debounce after skip/pop/anomaly burst (default `12000`)
  *  - `idleFlushDelayMs?`: idle flush after motion ends (default `8000`)
  *  - `maxEpisodeMs?`: periodic flush interval for active motion (default `60000`)
- *  - `smoothPeriodicMs?`: slower periodic interval for zero-issue smooth Play (default `180000`)
+ *  - `smoothPeriodicMs?`: initial periodic interval for zero-issue smooth Play (default `maxEpisodeMs`, `60000`, backing off to `180000` after `maxConsecutiveSmoothPeriodic`)
  *  - `batchDelayMs?`: client-side `{ episodes: [...] }` batching window (default `15000` for network transport, `0` when custom `deps.send` is injected)
  */
 /** The device's store, or none. Inside another site's frame a browser may refuse the very read of `localStorage`
@@ -116,7 +116,7 @@ export function createSkipLogger(deps = {}) {
     : (deps.attachLifecycle === false ? 0 : 2000);
   const persistIdleMs = Number.isFinite(deps.persistIdleMs) ? deps.persistIdleMs : PERSIST_IDLE_MS;
   const maxEpisodeMs = Number.isFinite(deps.maxEpisodeMs) ? deps.maxEpisodeMs : 60000;
-  const smoothPeriodicMs = Number.isFinite(deps.smoothPeriodicMs) ? deps.smoothPeriodicMs : Math.max(maxEpisodeMs * 3, 180000);
+  const smoothPeriodicMs = Number.isFinite(deps.smoothPeriodicMs) ? deps.smoothPeriodicMs : maxEpisodeMs;
   const maxConsecutiveSmoothPeriodic = Number.isFinite(deps.maxConsecutiveSmoothPeriodic) ? deps.maxConsecutiveSmoothPeriodic : 2;
   const batchDelayMs = Number.isFinite(deps.batchDelayMs)
     ? Math.max(0, deps.batchDelayMs)
@@ -283,6 +283,9 @@ export function createSkipLogger(deps = {}) {
   let epGpuHead = 0;
   let epGpuMax = 0;
   let epGpuP95Hint = 0;
+  let epGpuQueueMsMax = 0;
+  let epGpuInFlightMax = 0;
+  let epGpuSource = '';
   let epFboPassesMax = 0;
   let epDrawCallsMax = 0;
   let epSimRes = 0;
@@ -491,6 +494,8 @@ export function createSkipLogger(deps = {}) {
       if (raw.infoOpen) out.infoOpen = true;
       if (raw.zipOpen) out.zipOpen = true;
       if (raw.unfoldOpen) out.unfoldOpen = true;
+      if (raw.focused !== undefined) out.focused = !!raw.focused;
+      if (raw.hidden) out.hidden = true;
       return Object.keys(out).length ? out : null;
     } catch {
       return null;
@@ -1011,6 +1016,13 @@ export function createSkipLogger(deps = {}) {
     if (Number.isFinite(gMax) && gMax > epGpuMax) epGpuMax = gMax;
     const gP95 = Number(gm.gpuMsP95);
     if (Number.isFinite(gP95) && gP95 > epGpuP95Hint) epGpuP95Hint = gP95;
+    if (gm.source) epGpuSource = String(gm.source).slice(0, 24);
+    const qMs = Number(gm.gpuQueueMs);
+    if (Number.isFinite(qMs) && qMs > epGpuQueueMsMax) epGpuQueueMsMax = qMs;
+    const qMax = Number(gm.gpuQueueMsMax);
+    if (Number.isFinite(qMax) && qMax > epGpuQueueMsMax) epGpuQueueMsMax = qMax;
+    const inFl = Number(gm.gpuInFlight);
+    if (Number.isFinite(inFl) && inFl > epGpuInFlightMax) epGpuInFlightMax = inFl;
 
     const fbo = Number(gm.fboPasses);
     if (Number.isFinite(fbo) && fbo > epFboPassesMax) epFboPassesMax = fbo;
@@ -1069,9 +1081,14 @@ export function createSkipLogger(deps = {}) {
       ? Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs)
       : epFboAllocHits;
     return {
+      ...(epGpuSource ? { source: epGpuSource } : {}),
       gpuMsP50: round2(p50),
       gpuMsP95: round2(p95),
       gpuMsMax: round2(epGpuMax),
+      ...(epGpuQueueMsMax > 0 || epGpuInFlightMax > 0 ? {
+        gpuQueueMsMax: round2(epGpuQueueMsMax),
+        gpuInFlightMax: Math.round(epGpuInFlightMax),
+      } : {}),
       fboPassesMax: Math.round(epFboPassesMax),
       drawCallsMax: Math.round(epDrawCallsMax),
       simRes: epSimRes,
@@ -1093,6 +1110,9 @@ export function createSkipLogger(deps = {}) {
     epGpuHead = 0;
     epGpuMax = 0;
     epGpuP95Hint = 0;
+    epGpuQueueMsMax = 0;
+    epGpuInFlightMax = 0;
+    epGpuSource = '';
     epFboPassesMax = 0;
     epDrawCallsMax = 0;
     epSimRes = 0;
@@ -1463,14 +1483,13 @@ export function createSkipLogger(deps = {}) {
       if (hasIssuesOrSwipes) {
         consecutiveSmoothPeriodic = 0;
         flush('periodic');
-      } else if (deltaFrames >= 60 && elapsed >= smoothPeriodicMs * 0.85) {
-        if (consecutiveSmoothPeriodic < maxConsecutiveSmoothPeriodic) {
+      } else if (deltaFrames >= 60) {
+        const smoothInterval = consecutiveSmoothPeriodic < maxConsecutiveSmoothPeriodic
+          ? smoothPeriodicMs
+          : Math.max(smoothPeriodicMs * 3, 180000);
+        if (elapsed >= smoothInterval * 0.85) {
           consecutiveSmoothPeriodic += 1;
           flush('periodic');
-        } else {
-          // Still smoothly playing on an untouched view: advance cursors so we don't spam identical clean heartbeats.
-          syncCursors(st, fid);
-          resetEpisodeWindow(safeGetAddressHash());
         }
       }
       const view = snapshotView();
