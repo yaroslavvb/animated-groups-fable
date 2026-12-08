@@ -13,6 +13,7 @@ import {
   sanitizeHash,
   sanitizeStr,
 } from './stats-ingest.js';
+import { lookupApproxLocation } from './stats-geo.js';
 
 export const GH_BASE_CUT = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
 export const GH_BASE_SIMPLE = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-simple.html';
@@ -62,10 +63,12 @@ export const COMPACT_EPISODE_SELECT = `
   img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
   view_switch_ms, anomaly_count,
   CASE WHEN LENGTH(COALESCE(device_json, '')) > 2 AND device_json LIKE '%"ip"%' AND json_valid(device_json)
-       THEN COALESCE(json_extract(device_json, '$.ip'), '') ELSE '' END AS client_ip
+       THEN COALESCE(json_extract(device_json, '$.ip'), '') ELSE '' END AS client_ip,
+  CASE WHEN LENGTH(COALESCE(device_json, '')) > 2 AND device_json LIKE '%"loc"%' AND json_valid(device_json)
+       THEN COALESCE(json_extract(device_json, '$.loc'), '') ELSE '' END AS client_loc
 `;
 
-export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
+export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = null } = {}) {
   const devRow = deviceMap && row.device_id ? deviceMap.get(row.device_id) : null;
   const parsedDev = compact ? {} : safeJsonParse(row.device_json, {});
   const deviceLabel = (
@@ -82,6 +85,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
   const dpr = Number((devRow && devRow.dpr) ?? parsedDev.dpr ?? 1) || 1;
   const deviceClass = (devRow && devRow.device_class) || parsedDev.deviceClass || 'desktop';
   const clientIp = row.client_ip || parsedDev.ip || '';
+  const clientLocation = row.client_loc || parsedDev.loc || lookupApproxLocation(geoMap, clientIp) || '';
   const startUrlHash = sanitizeHash(row.start_url_hash || row.url_hash || '', 1024);
   const urlHash = sanitizeHash(row.url_hash || row.start_url_hash || '', 1024);
   const handoverMaxMs = round2(row.handover_max_ms || 0);
@@ -122,6 +126,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
     vp,
     dpr,
     clientIp,
+    clientLocation,
     host: row.host || 'unknown',
     origin: row.origin || '',
     app: row.app || 'cut',
@@ -236,6 +241,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
       vp,
       dpr,
       ip: clientIp,
+      location: clientLocation,
     },
     reproUrls: buildReproUrls({ id: row.id, startUrlHash, app: row.app || 'cut' }),
   };

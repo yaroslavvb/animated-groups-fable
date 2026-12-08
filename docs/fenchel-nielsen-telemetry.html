@@ -885,6 +885,17 @@
       padding-bottom: 10px;
       margin-bottom: 12px;
     }
+    .table-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    #filter-device {
+      max-width: 240px;
+    }
     .tabs-nav {
       display: flex;
       flex-wrap: wrap;
@@ -1423,21 +1434,6 @@
         </div>
       </div>
 
-      <div class="filter-row devices-row">
-        <div class="devices-head">
-          <button id="devices-toggle-btn" class="devices-toggle-btn" type="button" aria-expanded="false" aria-controls="devices-drawer" data-has-filter="false">
-            <span class="devices-caret" aria-hidden="true">▸</span>
-            <span class="filter-label" style="margin:0;">Devices</span>
-            <span id="devices-count-badge" class="pill-badge">0</span>
-            <span id="devices-active-summary" class="devices-active-summary"></span>
-          </button>
-          <button id="devices-clear-btn" class="btn btn-sm" type="button" hidden>Clear device</button>
-        </div>
-        <div id="devices-drawer" class="devices-drawer" hidden>
-          <div id="device-pills" class="filter-group" role="group" aria-label="Device filter"></div>
-        </div>
-      </div>
-
       <div class="filter-row">
         <div class="filter-group">
           <label class="filter-label" for="filter-sig">Orbifold</label>
@@ -1551,11 +1547,11 @@
     <section class="panel" aria-label="Telemetry Views">
       <div class="tabs-bar">
         <div class="tabs-nav" role="tablist">
-          <button class="tab-btn" type="button" role="tab" data-tab="hotspots" aria-selected="true">
-            Hotspots <span id="tab-count-hotspots" class="pill-badge">0</span>
-          </button>
-          <button class="tab-btn" type="button" role="tab" data-tab="operations" aria-selected="false">
+          <button class="tab-btn" type="button" role="tab" data-tab="operations" aria-selected="true">
             Operations Log <span id="tab-count-operations" class="pill-badge">0</span>
+          </button>
+          <button class="tab-btn" type="button" role="tab" data-tab="hotspots" aria-selected="false">
+            Hotspots <span id="tab-count-hotspots" class="pill-badge">0</span>
           </button>
           <button class="tab-btn" type="button" role="tab" data-tab="swipes" aria-selected="false">
             Swipes &amp; Corpus <span id="tab-count-swipes" class="pill-badge">0</span>
@@ -1568,23 +1564,32 @@
           </button>
         </div>
 
-        <div id="ops-sort-wrap" class="filter-group" style="display:none">
-          <span class="filter-label">Sort</span>
-          <select id="ops-sort" class="ctrl-select">
-            <option value="ts">Newest first</option>
-            <option value="skips">Most skips</option>
-            <option value="pops">Most pops</option>
-            <option value="popscore">Highest pop score</option>
-            <option value="tierchanges">Most tier shifts</option>
-            <option value="ghost">Worst ghosting</option>
-            <option value="anomalies">Most anomalies</option>
-            <option value="delay">Worst delay</option>
-          </select>
+        <div class="table-controls">
+          <div class="filter-group">
+            <label class="filter-label" for="filter-device">Device</label>
+            <select id="filter-device" class="ctrl-select">
+              <option value="">All devices</option>
+            </select>
+          </div>
+
+          <div id="ops-sort-wrap" class="filter-group">
+            <label class="filter-label" for="ops-sort">Sort</label>
+            <select id="ops-sort" class="ctrl-select">
+              <option value="ts">Newest first</option>
+              <option value="skips">Most skips</option>
+              <option value="pops">Most pops</option>
+              <option value="popscore">Highest pop score</option>
+              <option value="tierchanges">Most tier shifts</option>
+              <option value="ghost">Worst ghosting</option>
+              <option value="anomalies">Most anomalies</option>
+              <option value="delay">Worst delay</option>
+            </select>
+          </div>
         </div>
       </div>
 
-      <div id="tab-panel-hotspots" class="tab-panel"></div>
-      <div id="tab-panel-operations" class="tab-panel" style="display:none"></div>
+      <div id="tab-panel-operations" class="tab-panel"></div>
+      <div id="tab-panel-hotspots" class="tab-panel" style="display:none"></div>
       <div id="tab-panel-swipes" class="tab-panel" style="display:none"></div>
       <div id="tab-panel-sessions" class="tab-panel" style="display:none"></div>
       <div id="tab-panel-breakdowns" class="tab-panel" style="display:none"></div>
@@ -1671,9 +1676,8 @@
       sort: 'ts',
       limit: 50,
       offset: 0,
-      tab: 'hotspots',
+      tab: 'operations',
       autoRefresh: false,
-      devicesExpanded: false,
       editingDeviceId: null,
       summary: null,
       episodesRes: null,
@@ -2142,80 +2146,21 @@
         b.dataset.active = String(sc === state.scope);
       });
 
-      // Populate device drawer toggle & pills
+      // Populate Device dropdown above the table
       const devices = Array.isArray(s.devices) ? s.devices : [];
-      const devDrawer = $('devices-drawer');
-      const devToggleBtn = $('devices-toggle-btn');
-      const devCountBadge = $('devices-count-badge');
-      const devActiveSummary = $('devices-active-summary');
-      const devClearBtn = $('devices-clear-btn');
-      const selectedDev = state.device
-        ? devices.find((d) => (d.deviceId || d.device_id) === state.device)
-        : null;
-      if (devCountBadge) devCountBadge.textContent = String(devices.length);
-      if (devToggleBtn) {
-        devToggleBtn.setAttribute('aria-expanded', state.devicesExpanded ? 'true' : 'false');
-        devToggleBtn.dataset.hasFilter = state.device ? 'true' : 'false';
-      }
-      if (devActiveSummary) {
-        devActiveSummary.textContent = state.device
-          ? `· ${selectedDev ? deviceLabelOf(selectedDev) : state.device}`
-          : '';
-      }
-      if (devClearBtn) devClearBtn.hidden = !state.device;
-      if (devDrawer) devDrawer.hidden = !state.devicesExpanded;
-
-      const devContainer = $('device-pills');
-      const allActive = !state.device;
-      let html = `
-        <div class="device-pill-wrap" data-active="${allActive}">
-          <button class="device-pill-btn" type="button" data-device-select="">
-            All Devices <span class="pill-badge">${devices.length}</span>
-          </button>
-        </div>
-      `;
-
-      for (const d of devices) {
-        const id = d.deviceId || d.device_id || '';
-        const label = deviceLabelOf(d);
-        const lastIp = d.lastIp || d.last_ip || '';
-        const skips = num(d.totalSkips ?? d.skips);
-        const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
-        const active = state.device === id;
-        const isEditing = state.editingDeviceId === id;
-        const sev = skips >= 4 ? 'sev-crit' : skips >= 1 ? 'sev-warn' : 'sev-ok';
-        const pillTitle = [label, id, lastIp ? `IP ${lastIp}` : '', d.os, d.browser].filter(Boolean).join(' · ');
-        if (isEditing) {
-          html += `
-            <div class="device-pill-wrap" data-active="${active}" data-device-id="${esc(id)}">
-              <form class="rename-inline" data-rename-form="${esc(id)}">
-                <input class="rename-input" type="text" value="${esc(d.alias || label)}" maxlength="48" aria-label="Device alias">
-                <button class="btn btn-sm btn-accent" type="submit">Save</button>
-                <button class="btn btn-sm" type="button" data-rename-cancel="1">✕</button>
-              </form>
-            </div>
-          `;
-        } else {
-          html += `
-            <div class="device-pill-wrap" data-active="${active}" data-device-id="${esc(id)}">
-              <button class="device-pill-btn" type="button" data-device-select="${esc(id)}" title="${esc(pillTitle)}">
-                <span>${esc(label)}</span>
-                ${lastIp ? `<span class="device-ip mono">${esc(lastIp)}</span>` : ''}
-                <span class="pill-badge ${sev}">${skips} sk · ${eps}</span>
-              </button>
-              <button class="rename-btn" type="button" data-rename-device="${esc(id)}" title="Rename device alias" aria-label="Rename ${esc(label)}">✎</button>
-            </div>
-          `;
-        }
-      }
-      devContainer.innerHTML = html;
-
-      if (state.editingDeviceId) {
-        const inp = devContainer.querySelector('.rename-input');
-        if (inp) {
-          inp.focus();
-          inp.select();
-        }
+      const devSel = $('filter-device');
+      if (devSel) {
+        const curDev = state.device;
+        devSel.innerHTML = `<option value="">All devices (${devices.length})</option>` +
+          devices.map((d) => {
+            const id = d.deviceId || d.device_id || '';
+            const label = deviceLabelOf(d);
+            const skips = num(d.totalSkips ?? d.skips);
+            const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
+            const loc = d.lastLocation || '';
+            const meta = loc ? `${loc} · ${skips} sk · ${eps}` : `${skips} sk · ${eps}`;
+            return `<option value="${esc(id)}"${id === curDev ? ' selected' : ''}>${esc(label)} (${esc(meta)})</option>`;
+          }).join('');
       }
 
       // Populate Orbifold datalist, Print select, Action select
@@ -2256,6 +2201,16 @@
 
     function renderActiveChips() {
       const chips = [];
+      if (state.device) {
+        const devices = Array.isArray(state.summary?.devices) ? state.summary.devices : [];
+        const selDev = devices.find((d) => (d.deviceId || d.device_id) === state.device);
+        chips.push(`
+          <span class="chip">
+            Device: ${esc(selDev ? deviceLabelOf(selDev) : state.device)}
+            <button type="button" data-clear-chip="device" aria-label="Clear device">✕</button>
+          </span>
+        `);
+      }
       if (state.bucketFrom !== null && state.bucketTo !== null) {
         chips.push(`
           <span class="chip">
@@ -2745,6 +2700,12 @@
           ? `<div class="mono" style="font-size:11.5px;">${gmP95 > 0 ? gmP95.toFixed(1) + 'ms' : '—'}${gmFbo > 0 ? ' · ' + gmFbo + 'p' : ''}</div>${(gmComp > 0 || gmAlloc > 0) ? `<div class="mono" style="font-size:10.5px; color:var(--warn);">${gmComp > 0 ? '+' + gmComp + 'comp ' : ''}${gmAlloc > 0 ? '+' + gmAlloc + 'alloc' : ''}</div>` : ''}`
           : '<span style="color:var(--muted);">—</span>';
 
+        const epIp = ep.clientIp || ep.device?.ip || '';
+        const epLoc = ep.clientLocation || ep.device?.location || '';
+        const ipLocCell = (epLoc || epIp)
+          ? `${epLoc ? `<div style="font-size:12px; font-weight:500;">${esc(epLoc)}</div>` : ''}${epIp ? `<div class="mono" style="font-size:11px; color:${epLoc ? 'var(--muted)' : 'var(--ink-2)'};">${esc(epIp)}</div>` : ''}`
+          : '<span style="color:var(--muted);">—</span>';
+
         return `
           <tr class="clickable" data-inspect-id="${esc(id)}">
             <td>
@@ -2753,8 +2714,9 @@
             </td>
             <td>
               <div style="font-weight:600;">${esc(devLabel)}</div>
-              <div style="font-size:11px; color:var(--muted);">${esc(ep.os || ep.device?.os || '')} ${esc(ep.browser || ep.device?.browser || '')}${ep.clientIp ? ` · <span class="mono">${esc(ep.clientIp)}</span>` : ''}</div>
+              <div style="font-size:11px; color:var(--muted);">${esc(ep.os || ep.device?.os || '')} ${esc(ep.browser || ep.device?.browser || '')}</div>
             </td>
+            <td>${ipLocCell}</td>
             <td><span class="badge ${hMeta.cls}">${esc(hMeta.code)}</span></td>
             <td>
               <div><span class="code-tag">${esc(ep.sig || '?')}</span> <span class="mono">${esc(ep.print || '?')}</span></div>
@@ -2798,6 +2760,7 @@
               <tr>
                 <th>Time (ms)</th>
                 <th>Device</th>
+                <th>IP / Location</th>
                 <th>Host</th>
                 <th>View</th>
                 <th>Actions</th>
@@ -3040,26 +3003,40 @@
 
       const devRows = devices.length ? devices.map((d) => {
         const id = d.deviceId || d.device_id || '';
+        const label = deviceLabelOf(d);
         const lastIp = d.lastIp || d.last_ip || '';
+        const lastLoc = d.lastLocation || '';
         const skips = num(d.totalSkips ?? d.skips);
         const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
         const sev = sevFromSkipsAndDelay(skips, 0);
+        const isEditing = state.editingDeviceId === id;
+        const ipLocHtml = (lastLoc || lastIp)
+          ? `${lastLoc ? `<div style="font-size:12px;">${esc(lastLoc)}</div>` : ''}${lastIp ? `<div class="mono" style="font-size:11px; color:var(--muted);">${esc(lastIp)}</div>` : ''}`
+          : '<span style="color:var(--muted);">—</span>';
+        const aliasCell = isEditing
+          ? `
+            <form class="rename-inline" data-rename-form="${esc(id)}">
+              <input class="rename-input" type="text" value="${esc(d.alias || label)}" maxlength="48" aria-label="Device alias">
+              <button class="btn btn-sm btn-accent" type="submit">Save</button>
+              <button class="btn btn-sm" type="button" data-rename-cancel="1">✕</button>
+            </form>
+          `
+          : `<button class="btn btn-sm" type="button" data-rename-device="${esc(id)}">✎ Rename</button>`;
         return `
           <tr>
             <td>
-              <div style="font-weight:700;">${esc(deviceLabelOf(d))}</div>
-              <div class="mono" style="font-size:11px; color:var(--muted);">${esc(id)}${lastIp ? ` · ${esc(lastIp)}` : ''}</div>
+              <div style="font-weight:700;">${esc(label)}</div>
+              <div class="mono" style="font-size:11px; color:var(--muted);">${esc(id)}</div>
             </td>
+            <td>${ipLocHtml}</td>
             <td>${esc(d.os || '?')} · ${esc(d.browser || '?')}</td>
             <td style="max-width:190px; font-size:11.5px;">${esc(d.gpu || '—')}</td>
             <td class="num mono">${esc(d.vp || '—')} @${num(d.dpr, 1)}x</td>
             <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span> / ${fmtNum(eps)}</td>
-            <td>
-              <button class="btn btn-sm" type="button" data-rename-device-modal="${esc(id)}">✎ Rename</button>
-            </td>
+            <td>${aliasCell}</td>
           </tr>
         `;
-      }).join('') : `<tr><td colspan="6" class="empty-state">No devices logged yet.</td></tr>`;
+      }).join('') : `<tr><td colspan="7" class="empty-state">No devices logged yet.</td></tr>`;
 
       const buildRows = byBuildId.length ? byBuildId.map((b) => `
         <tr>
@@ -3090,7 +3067,7 @@
             <h3>By Device</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Device</th><th>OS / Browser</th><th>GPU</th><th class="num">Viewport</th><th class="num">Skips / Ops</th><th>Alias</th></tr></thead>
+                <thead><tr><th>Device</th><th>IP / Location</th><th>OS / Browser</th><th>GPU</th><th class="num">Viewport</th><th class="num">Skips / Ops</th><th>Alias</th></tr></thead>
                 <tbody>${devRows}</tbody>
               </table>
             </div>
@@ -3115,6 +3092,13 @@
           </div>
         </div>
       `;
+      if (state.editingDeviceId) {
+        const inp = container.querySelector('.rename-input');
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      }
     }
 
     async function openInspector(episodeId) {
@@ -3164,11 +3148,13 @@
       $('inspector-badge').textContent = badgeParts.join(' · ');
       $('inspector-badge').className = `badge ${num(ep.anomalyCount) > 0 ? 'badge-anom' : (pops > 0 && skips === 0 ? 'badge-pop' : badgeClass(sev))}`;
       const epIp = ep.clientIp || ep.device?.ip || '';
+      const epLoc = ep.clientLocation || ep.device?.location || '';
+      const epNet = [epLoc, epIp].filter(Boolean).join(' · ');
       $('inspector-subtitle').innerHTML = `
         <span class="mono">${esc(startBaseTs ? `${fmtTimeMs(startBaseTs)} → ${fmtTimeMs(ep.ts)}` : fmtTimeMs(ep.ts))}</span> ·
         <span>${esc(fmtDuration(ep.durationMs))}</span> ·
         <span>${esc(devLabel)}</span>
-        ${epIp ? ` · <span class="mono" title="Client IP">${esc(epIp)}</span>` : ''} ·
+        ${epNet ? ` · <span class="mono" title="Client IP &amp; approx location">${esc(epNet)}</span>` : ''} ·
         <span>${esc(hMeta.label)}</span> ·
         <span>${esc(ep.chart || '?')}${ep.mode ? ' / ' + esc(ep.mode) : ''}</span>
         ${ep.buildId ? ` · <span class="code-tag">build ${esc(ep.buildId)}</span>` : ''}
@@ -3493,7 +3479,7 @@
             <strong>Culprits:</strong> <span class="mono">${esc(notesStr)}</span>
           </div>
           <div style="font-size:12px; color:var(--muted);" class="mono">
-            Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x${epIp ? ` · IP: ${esc(epIp)}` : ''} ·
+            Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x${epIp ? ` · IP: ${esc(epIp)}` : ''}${epLoc ? ` (${esc(epLoc)})` : ''} ·
             Diag: longTasks=${longTaskCnt}${longTaskMax > 0 ? ` (${longTaskMax.toFixed(1)}ms)` : ''} · errs=${errCnt} · pacer=${pacerPace}Hz/d${pacerDiv}${govMode || gpuCls ? ` · gov=${govMode}/${gpuCls}` : ''}
           </div>
         </div>
@@ -3672,46 +3658,14 @@
         refreshAll();
       });
 
-      $('devices-toggle-btn').addEventListener('click', () => {
-        state.devicesExpanded = !state.devicesExpanded;
-        renderFilterControls();
-      });
-
-      $('devices-clear-btn').addEventListener('click', () => {
-        state.device = '';
-        state.offset = 0;
-        refreshAll();
-      });
-
-      $('device-pills').addEventListener('click', (e) => {
-        const cancelBtn = e.target.closest('[data-rename-cancel]');
-        if (cancelBtn) {
-          state.editingDeviceId = null;
-          renderFilterControls();
-          return;
-        }
-        const renameBtn = e.target.closest('[data-rename-device]');
-        if (renameBtn) {
-          state.editingDeviceId = renameBtn.dataset.renameDevice;
-          renderFilterControls();
-          return;
-        }
-        const selBtn = e.target.closest('[data-device-select]');
-        if (selBtn) {
-          state.device = selBtn.dataset.deviceSelect;
+      const devFilterEl = $('filter-device');
+      if (devFilterEl) {
+        devFilterEl.addEventListener('change', (e) => {
+          state.device = e.target.value;
           state.offset = 0;
           refreshAll();
-        }
-      });
-
-      $('device-pills').addEventListener('submit', (e) => {
-        const form = e.target.closest('[data-rename-form]');
-        if (!form) return;
-        e.preventDefault();
-        const id = form.dataset.renameForm;
-        const val = form.querySelector('.rename-input')?.value || '';
-        saveDeviceAlias(id, val).catch((err) => showToast(`Rename failed: ${err.message}`));
-      });
+        });
+      }
 
       let sigTimer = null;
       $('filter-sig').addEventListener('input', (e) => {
@@ -3766,7 +3720,9 @@
         const btn = e.target.closest('[data-clear-chip]');
         if (!btn) return;
         const what = btn.dataset.clearChip;
-        if (what === 'slice') {
+        if (what === 'device') {
+          state.device = '';
+        } else if (what === 'slice') {
           state.bucketFrom = null;
           state.bucketTo = null;
         } else if (what === 'session') {
@@ -3870,13 +3826,16 @@
           refreshAll();
           return;
         }
-        const renameDevModalBtn = e.target.closest('[data-rename-device-modal]');
-        if (renameDevModalBtn) {
-          const id = renameDevModalBtn.dataset.renameDeviceModal;
-          state.devicesExpanded = true;
-          state.editingDeviceId = id;
-          renderFilterControls();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+        const cancelRenameBtn = e.target.closest('[data-rename-cancel]');
+        if (cancelRenameBtn) {
+          state.editingDeviceId = null;
+          renderTabs();
+          return;
+        }
+        const renameDevBtn = e.target.closest('[data-rename-device], [data-rename-device-modal]');
+        if (renameDevBtn) {
+          state.editingDeviceId = renameDevBtn.dataset.renameDevice || renameDevBtn.dataset.renameDeviceModal;
+          renderTabs();
           return;
         }
         const cliBtn = e.target.closest('#copy-cli-repro-btn');
@@ -3894,6 +3853,15 @@
         }
       });
 
+      document.addEventListener('submit', (e) => {
+        const form = e.target.closest('[data-rename-form]');
+        if (!form) return;
+        e.preventDefault();
+        const id = form.dataset.renameForm;
+        const val = form.querySelector('.rename-input')?.value || '';
+        saveDeviceAlias(id, val).catch((err) => showToast(`Rename failed: ${err.message}`));
+      });
+
       $('inspector-close-btn').addEventListener('click', closeInspector);
       $('inspector-backdrop').addEventListener('click', (e) => {
         if (e.target === $('inspector-backdrop')) closeInspector();
@@ -3907,7 +3875,7 @@
           closeClearModal();
           if (state.editingDeviceId) {
             state.editingDeviceId = null;
-            renderFilterControls();
+            renderTabs();
           }
         }
       });

@@ -101,7 +101,7 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
   const health = await healthRes.json();
   assert.equal(health.ok, true);
   assert.equal(health.db, 'ok');
-  assert.equal(health.schemaVersion, 5);
+  assert.equal(health.schemaVersion, 6);
   assert.equal(health.episodes, 0);
   assert.equal(health.swipes, 0);
   assert.equal(health.pops, 0);
@@ -834,7 +834,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   assert.equal(r2.status, 200);
 
   const health = await (await callApi(worker, env, '/api/health')).json();
-  assert.equal(health.schemaVersion, 5);
+  assert.equal(health.schemaVersion, 6);
   assert.equal(health.episodes, 2);
   assert.equal(health.pops, 2);
 
@@ -1000,7 +1000,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   });
   assert.equal(migPost.status, 200);
   const migHealth = await (await callApi(migWorker, migEnv, '/api/health')).json();
-  assert.equal(migHealth.schemaVersion, 5);
+  assert.equal(migHealth.schemaVersion, 6);
   assert.equal(migHealth.pops, 1);
   assert.equal(migHealth.anomalies, 1);
   assert.equal(migHealth.severeGhostOps, 1);
@@ -1259,7 +1259,7 @@ test('Schema v4: per-swipe ingest, legacy trace backfill idempotency, /api/swipe
 
   // 3. Verify /api/health, /api/swipes filters/quantiles, /api/swipes/corpus, /agent.json, /agent.md
   const health = await (await callApi(worker, env, '/api/health')).json();
-  assert.equal(health.schemaVersion, 5);
+  assert.equal(health.schemaVersion, 6);
   assert.equal(health.swipes, 4);
 
   const swRes = await (await callApi(worker, env, '/api/swipes?dir=vert&flick=1')).json();
@@ -2322,9 +2322,9 @@ test('Schema v5: records client IP from Cloudflare/proxy headers and surfaces ac
 
   const csv = await (await callApi(worker, env, '/api/export?format=csv&window=7d')).text();
   const [headerLine, ...dataLines] = csv.trim().split('\n');
-  assert.ok(headerLine.endsWith(',clientIp'), `CSV header should end with clientIp: ${headerLine}`);
-  assert.ok(dataLines.some((l) => l.endsWith(',203.0.113.42')));
-  assert.ok(dataLines.some((l) => l.endsWith(',2001:db8::7')));
+  assert.ok(headerLine.endsWith(',clientIp,clientLocation'), `CSV header should end with clientIp,clientLocation: ${headerLine}`);
+  assert.ok(dataLines.some((l) => l.endsWith(',203.0.113.42,')));
+  assert.ok(dataLines.some((l) => l.endsWith(',2001:db8::7,')));
 });
 
 test('Schema v5: metered Cloudflare D1 usage accumulates meta.rows_read/rows_written/size_after into /api/usage & /api/summary', async () => {
@@ -2432,4 +2432,119 @@ test('Schema v5: metered Cloudflare D1 usage accumulates meta.rows_read/rows_wri
   // Ensure fresh schema stays within Cloudflare D1's 100-column-per-table limit
   const fullEpCols = sqlite.prepare('PRAGMA table_info(episodes)').all();
   assert.ok(fullEpCols.length <= 100, `episodes table has ${fullEpCols.length} columns (Cloudflare D1 limit is 100)`);
+});
+
+test('Schema v6: approximate IP geolocation caches by /24 and /48 subnet prefix across Cloudflare cf, fallback API, and isolates', async () => {
+  const now = Date.UTC(2026, 11, 8, 20, 0, 0);
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const env = { DB: createD1Adapter(sqlite) };
+
+  const lookupCalls = [];
+  const mockGeoLookup = async (ip) => {
+    lookupCalls.push(ip);
+    if (ip.startsWith('23.93.89.')) {
+      return { location: 'Portland, OR, US', city: 'Portland', region: 'OR', country: 'US' };
+    }
+    if (ip.startsWith('2606:4700:4700:')) {
+      return { location: 'San Francisco, CA, US', city: 'San Francisco', region: 'CA', country: 'US' };
+    }
+    return null;
+  };
+
+  const worker1 = createWorkerHandler({ now: () => now, geoLookupFn: mockGeoLookup });
+
+  // 1. Ingest with Cloudflare request.cf geo populates ip_geo for the /24 with ZERO fallback API lookups
+  const cfReq = new Request('https://fn-telemetry.test/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.12' },
+    body: JSON.stringify({
+      deviceId: 'dev_cf_geo',
+      sessionId: 'ses_cf_geo',
+      sig: '*432',
+      print: 'jets',
+      chart: 'poincare',
+      frames: 120,
+      skips: 1,
+    }),
+  });
+  Object.defineProperty(cfReq, 'cf', {
+    value: { city: 'Seattle', regionCode: 'WA', region: 'Washington', country: 'US' },
+  });
+  const rCf = await worker1.fetch(cfReq, env, null);
+  assert.equal(rCf.status, 200);
+  assert.equal(lookupCalls.length, 0, 'Cloudflare request.cf must avoid calling external geo lookup');
+
+  // Another IP in the SAME /24 subnet reuses the cached approximate location without calling geoLookupFn
+  const rSameSubnet = await callApi(worker1, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '198.51.100.99' },
+    body: JSON.stringify({
+      deviceId: 'dev_cf_geo_2',
+      sessionId: 'ses_cf_geo_2',
+      sig: '*432',
+      print: 'jets',
+      chart: 'poincare',
+      frames: 60,
+      skips: 0,
+    }),
+  });
+  assert.equal(rSameSubnet.status, 200);
+
+  // 2. Two distinct IPs in an uncached /24 (23.93.89.85 & 23.93.89.140) + an IPv6 /48 + private IP
+  for (const [devId, ip] of [
+    ['dev_pdx_a', '23.93.89.85'],
+    ['dev_pdx_b', '23.93.89.140'],
+    ['dev_v6', '2606:4700:4700::1111'],
+    ['dev_lan', '192.168.1.42'],
+  ]) {
+    const r = await callApi(worker1, env, '/api/ingest', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': ip },
+      body: JSON.stringify({
+        deviceId: devId,
+        sessionId: `ses_${devId}`,
+        sig: '22∞',
+        print: 'jets',
+        chart: 'ring',
+        frames: 60,
+        skips: 0,
+      }),
+    });
+    assert.equal(r.status, 200);
+  }
+
+  // First read triggers fallback geoLookupFn ONCE for 23.93.89.0/24 and ONCE for 2606:4700:4700::/48 (never for private or cf-cached /24)
+  const eps1 = await (await callApi(worker1, env, '/api/episodes?window=7d&compact=1')).json();
+  assert.equal(lookupCalls.length, 2, `expected 2 prefix lookups, got ${JSON.stringify(lookupCalls)}`);
+
+  const byDev = new Map(eps1.episodes.map((e) => [e.deviceId, e]));
+  assert.equal(byDev.get('dev_cf_geo').clientLocation, 'Seattle, WA, US');
+  assert.equal(byDev.get('dev_cf_geo_2').clientLocation, 'Seattle, WA, US');
+  assert.equal(byDev.get('dev_pdx_a').clientLocation, 'Portland, OR, US');
+  assert.equal(byDev.get('dev_pdx_b').clientLocation, 'Portland, OR, US');
+  assert.equal(byDev.get('dev_v6').clientLocation, 'San Francisco, CA, US');
+  assert.equal(byDev.get('dev_lan').clientLocation, 'Local');
+
+  // 3. A brand-new Worker isolate reads cached locations from D1 ip_geo with ZERO external API lookups
+  const worker2 = createWorkerHandler({ now: () => now, geoLookupFn: mockGeoLookup });
+  const sum2 = await (await callApi(worker2, env, '/api/summary?window=7d')).json();
+  assert.equal(lookupCalls.length, 2, 'second isolate must reuse D1 ip_geo cache with 0 new API calls');
+  const sumDevMap = new Map(sum2.devices.map((d) => [d.deviceId, d]));
+  assert.equal(sumDevMap.get('dev_cf_geo').lastLocation, 'Seattle, WA, US');
+  assert.equal(sumDevMap.get('dev_pdx_a').lastLocation, 'Portland, OR, US');
+  assert.equal(sumDevMap.get('dev_pdx_b').lastLocation, 'Portland, OR, US');
+  assert.equal(sumDevMap.get('dev_v6').lastLocation, 'San Francisco, CA, US');
+  assert.equal(sumDevMap.get('dev_lan').lastLocation, 'Local');
+
+  // CSV export includes clientLocation
+  const csv = await (await callApi(worker2, env, '/api/export?format=csv&window=7d')).text();
+  assert.ok(csv.includes('Portland, OR, US') && csv.includes('Seattle, WA, US'));
+
+  // Verify migration 006_ip_geo.sql creates ip_geo cleanly
+  const legacyDb = new DatabaseSync(':memory:');
+  const mig006 = fs.readFileSync(path.join(__dirname, '..', 'migrations', '006_ip_geo.sql'), 'utf8');
+  legacyDb.exec(mig006);
+  const geoCols = legacyDb.prepare('PRAGMA table_info(ip_geo)').all().map((r) => r.name);
+  assert.ok(geoCols.includes('ip_prefix') && geoCols.includes('location'));
 });

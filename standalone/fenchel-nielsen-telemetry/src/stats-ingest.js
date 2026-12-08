@@ -995,6 +995,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   });
 
   const clientIp = sanitizeStr(ctx.ip || raw.clientIp || raw.client_ip || raw.ip || '', 64);
+  const clientLocation = sanitizeStr(ctx.location || raw.clientLocation || raw.client_location || '', 96);
 
   const cleanDevice = {
     deviceId,
@@ -1013,6 +1014,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(model ? { model } : {}),
     ...(ua ? { ua } : {}),
     ...(clientIp ? { ip: clientIp } : {}),
+    ...(clientLocation ? { loc: clientLocation } : {}),
   };
 
   return {

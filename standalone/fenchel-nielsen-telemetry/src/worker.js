@@ -11,7 +11,11 @@ import {
   buildSummary,
   clampInt,
   episodesToCsv,
+  formatApproxLocation,
   formatEpisodeMarkdown,
+  ipToApproxPrefix,
+  isPrivateIp,
+  lookupApproxLocation,
   normalizeIngestPayload,
   parseQueryFilters,
   parseSwipeFilters,
@@ -163,6 +167,17 @@ const UPSERT_DAILY_USAGE_SQL = `
     updated_at = MAX(daily_usage.updated_at, excluded.updated_at)
 `;
 
+const UPSERT_IP_GEO_SQL = `
+  INSERT INTO ip_geo (ip_prefix, location, city, region, country, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT(ip_prefix) DO UPDATE SET
+    location = CASE WHEN excluded.location != '' THEN excluded.location ELSE ip_geo.location END,
+    city = CASE WHEN excluded.city != '' THEN excluded.city ELSE ip_geo.city END,
+    region = CASE WHEN excluded.region != '' THEN excluded.region ELSE ip_geo.region END,
+    country = CASE WHEN excluded.country != '' THEN excluded.country ELSE ip_geo.country END,
+    updated_at = MAX(ip_geo.updated_at, excluded.updated_at)
+`;
+
 const RAW_STMT = Symbol('rawStmt');
 
 function utcDayInfo(ts) {
@@ -185,6 +200,62 @@ function extractClientIp(request) {
   const xri = request.headers.get('x-real-ip');
   if (xri) return sanitizeStr(xri, 64);
   return '';
+}
+
+function extractClientGeo(request) {
+  const cf = request && typeof request === 'object' && request.cf && typeof request.cf === 'object' ? request.cf : {};
+  const city = sanitizeStr(cf.city || request.headers.get('cf-ipcity') || '', 48);
+  const regionCode = sanitizeStr(cf.regionCode || request.headers.get('cf-region-code') || '', 12);
+  const region = sanitizeStr(cf.region || request.headers.get('cf-region') || '', 48);
+  const country = sanitizeStr(cf.country || request.headers.get('cf-ipcountry') || '', 8).toUpperCase();
+  const location = formatApproxLocation({ city, region, regionCode, country });
+  return {
+    location,
+    city,
+    region: regionCode || region,
+    country,
+  };
+}
+
+function isDocOrTestIp(ip) {
+  const s = String(ip || '').trim().toLowerCase();
+  return (
+    s.startsWith('192.0.2.') ||
+    s.startsWith('198.51.100.') ||
+    s.startsWith('203.0.113.') ||
+    s.startsWith('2001:db8:') ||
+    s.startsWith('2001:0db8:')
+  );
+}
+
+async function defaultGeoLookup(ip) {
+  if (!ip || isPrivateIp(ip) || isDocOrTestIp(ip) || typeof fetch !== 'function') return null;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
+  try {
+    const res = await fetch(
+      `https://ipwho.is/${encodeURIComponent(ip)}?fields=success,city,region,region_code,country_code`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        ...(controller ? { signal: controller.signal } : {}),
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || data.success === false) return null;
+    const city = sanitizeStr(data.city || '', 48);
+    const regionCode = sanitizeStr(data.region_code || '', 12);
+    const region = sanitizeStr(data.region || '', 48);
+    const country = sanitizeStr(data.country_code || '', 8).toUpperCase();
+    const location = formatApproxLocation({ city, region, regionCode, country });
+    if (!location) return null;
+    return { location, city, region: regionCode || region, country };
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function wrapMeteredDb(rawDb, onMeta) {
@@ -258,7 +329,7 @@ async function handleHealth(db, now, readCfUsage = null) {
   return jsonResponse({
     ok: true,
     db: 'ok',
-    schemaVersion: 5,
+    schemaVersion: 6,
     episodes: Number(epCount?.cnt || 0),
     swipes: swipesCount,
     pops: Number(epCount?.pops || 0),
@@ -286,7 +357,12 @@ function anomalyKindsSignature(anomaliesJson) {
   }
 }
 
-async function handleIngest(request, db, now, { burstDedupeMap = null, burstDedupeMs = 0 } = {}) {
+async function handleIngest(
+  request,
+  db,
+  now,
+  { burstDedupeMap = null, burstDedupeMs = 0, resolveCachedLocation = null, onGeoObserved = null } = {}
+) {
   const contentLength = request.headers.get('content-length');
   if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
     return jsonResponse({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
@@ -304,11 +380,19 @@ async function handleIngest(request, db, now, { burstDedupeMap = null, burstDedu
 
   const bodyText = new TextDecoder().decode(buf);
   const clientIp = extractClientIp(request);
+  const cfGeo = extractClientGeo(request);
+  let clientLocation = cfGeo.location || '';
+  if (clientIp && cfGeo.location && typeof onGeoObserved === 'function') {
+    onGeoObserved(clientIp, cfGeo);
+  } else if (clientIp && !clientLocation && typeof resolveCachedLocation === 'function') {
+    clientLocation = resolveCachedLocation(clientIp) || '';
+  }
   const normalized = normalizeIngestPayload(bodyText, {
     now,
     origin: request.headers.get('origin') || '',
     userAgent: request.headers.get('user-agent') || '',
     ip: clientIp,
+    location: clientLocation,
   });
   if (!normalized.ok) {
     return jsonResponse({ ok: false, error: normalized.error }, normalized.status || 400);
@@ -665,7 +749,7 @@ async function handleSwipeCorpus(url, db, now) {
   });
 }
 
-async function handleSummary(url, db, now, readCfUsage = null) {
+async function handleSummary(url, db, now, readCfUsage = null, resolveGeoMap = null) {
   const filters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
   const summary = await querySummaryFromDb(db, filters, {
     comboLimit: filters.comboLimit,
@@ -676,12 +760,23 @@ async function handleSummary(url, db, now, readCfUsage = null) {
     includeDevices: true,
     includeAvailableBuilds: true,
   });
+  if (typeof resolveGeoMap === 'function' && Array.isArray(summary.devices)) {
+    const ips = summary.devices.map((d) => d.lastIp).filter(Boolean);
+    if (ips.length > 0) {
+      const geoMap = await resolveGeoMap(ips, now);
+      for (const d of summary.devices) {
+        if (d.lastIp && !d.lastLocation) {
+          d.lastLocation = lookupApproxLocation(geoMap, d.lastIp);
+        }
+      }
+    }
+  }
   const cfUsage = typeof readCfUsage === 'function' ? await readCfUsage(now) : null;
   if (cfUsage) summary.cfUsage = cfUsage;
   return jsonResponse(summary);
 }
 
-async function handleEpisodesList(url, db, now, isLegacyReports = false) {
+async function handleEpisodesList(url, db, now, isLegacyReports = false, resolveGeoMap = null) {
   const filters = parseQueryFilters(url.searchParams, {
     now,
     defaultWindow: isLegacyReports ? 'all' : '7d',
@@ -699,9 +794,25 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false) {
 
   const total = Number(countRes?.cnt || 0);
   const deviceMap = buildDeviceMap(devRes?.results || []);
-  const episodes = (listRes?.results || []).map((row) =>
-    rowToEpisode(row, deviceMap, { compact: useCompact })
-  );
+  const rows = listRes?.results || [];
+  let episodes = rows.map((row) => rowToEpisode(row, deviceMap, { compact: useCompact }));
+
+  if (typeof resolveGeoMap === 'function') {
+    const missingIps = episodes.filter((ep) => ep.clientIp && !ep.clientLocation).map((ep) => ep.clientIp);
+    if (missingIps.length > 0) {
+      const geoMap = await resolveGeoMap(missingIps, now);
+      episodes = episodes.map((ep) => {
+        if (ep.clientIp && !ep.clientLocation) {
+          const loc = lookupApproxLocation(geoMap, ep.clientIp);
+          if (loc) {
+            ep.clientLocation = loc;
+            if (ep.device && typeof ep.device === 'object') ep.device.location = loc;
+          }
+        }
+        return ep;
+      });
+    }
+  }
 
   if (!isLegacyReports) {
     return jsonResponse({
@@ -723,7 +834,7 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false) {
   });
 }
 
-async function handleEpisodeById(idRaw, url, db) {
+async function handleEpisodeById(idRaw, url, db, now = Date.now(), resolveGeoMap = null) {
   const id = Number(idRaw);
   if (!Number.isInteger(id) || id <= 0) {
     return jsonResponse({ ok: false, error: 'invalid episode id' }, 400);
@@ -743,6 +854,14 @@ async function handleEpisodeById(idRaw, url, db) {
   }
 
   const ep = rowToEpisode(row, deviceMap);
+  if (ep.clientIp && !ep.clientLocation && typeof resolveGeoMap === 'function') {
+    const geoMap = await resolveGeoMap([ep.clientIp], now);
+    const loc = lookupApproxLocation(geoMap, ep.clientIp);
+    if (loc) {
+      ep.clientLocation = loc;
+      if (ep.device && typeof ep.device === 'object') ep.device.location = loc;
+    }
+  }
   ep.reproSteps = buildReproSteps(ep);
 
   const fmt = (url.searchParams.get('format') || 'json').toLowerCase();
@@ -752,7 +871,7 @@ async function handleEpisodeById(idRaw, url, db) {
   return jsonResponse(ep);
 }
 
-async function handleExport(url, db, now) {
+async function handleExport(url, db, now, resolveGeoMap = null) {
   const filters = parseQueryFilters(url.searchParams, {
     now,
     defaultWindow: '7d',
@@ -769,6 +888,25 @@ async function handleExport(url, db, now) {
   const deviceMap = buildDeviceMap(deviceRows);
   const rows = listRes?.results || [];
   const episodes = rows.map((r) => rowToEpisode(r, deviceMap));
+  let geoMap = null;
+  if (typeof resolveGeoMap === 'function') {
+    const ips = [
+      ...episodes.filter((ep) => ep.clientIp && !ep.clientLocation).map((ep) => ep.clientIp),
+      ...deviceRows.map((d) => d.last_ip).filter(Boolean),
+    ];
+    if (ips.length > 0) {
+      geoMap = await resolveGeoMap(ips, now);
+      for (const ep of episodes) {
+        if (ep.clientIp && !ep.clientLocation) {
+          const loc = lookupApproxLocation(geoMap, ep.clientIp);
+          if (loc) {
+            ep.clientLocation = loc;
+            if (ep.device && typeof ep.device === 'object') ep.device.location = loc;
+          }
+        }
+      }
+    }
+  }
 
   const fmt = (url.searchParams.get('format') || 'json').toLowerCase();
   if (fmt === 'csv') {
@@ -785,6 +923,7 @@ async function handleExport(url, db, now) {
     bucketTo: filters.bucketTo,
     episodeRows: rows,
     deviceRows,
+    geoMap,
   });
 
   if (fmt === 'md' || fmt === 'markdown') {
@@ -814,7 +953,7 @@ async function handleExport(url, db, now) {
   });
 }
 
-async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders = null) {
+async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders = null, resolveGeoMap = null) {
   const baseFilters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
   const deviceMatch = sanitizeStr(url.searchParams.get('deviceMatch') || '', 80);
   const rawTop = url.searchParams.get('top');
@@ -838,6 +977,11 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
   const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
   const deviceRows = devRes?.results || [];
   const deviceMap = buildDeviceMap(deviceRows);
+  let geoMap = null;
+  if (typeof resolveGeoMap === 'function') {
+    const devIps = deviceRows.map((d) => d.last_ip).filter(Boolean);
+    if (devIps.length > 0) geoMap = await resolveGeoMap(devIps, now);
+  }
 
   const [summary, topEpisodes, swipeData] = await Promise.all([
     querySummaryFromDb(db, filters, {
@@ -847,6 +991,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
       includeDevices: true,
       includeAvailableBuilds: false,
       deviceRows,
+      geoMap,
     }),
     queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd }),
     querySwipesFromDb(db, swipeFilters, {
@@ -864,7 +1009,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
   const hydrate = (row) => {
     let ep = hydratedCache.get(row.id);
     if (!ep) {
-      ep = rowToEpisode(row, deviceMap);
+      ep = rowToEpisode(row, deviceMap, { geoMap });
       ep.reproSteps = buildReproSteps(ep);
       hydratedCache.set(row.id, ep);
     }
@@ -1087,7 +1232,7 @@ async function writeD1Snapshot(db, cacheKey, body, contentType, nowTs, expiresAt
   } catch { /* ignore if cache_snapshots table absent or read-only */ }
 }
 
-export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = {}) {
+export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geoLookupFn = defaultGeoLookup } = {}) {
   // Multi-layer cache (in-isolate memCache -> Cloudflare Edge -> global D1 cache_snapshots)
   // for read-heavy dashboard & agent endpoints (disabled by default when a fixed nowFn is injected in unit tests).
   const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 300000);
@@ -1098,6 +1243,95 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
   // or Promises across requests, which Cloudflare Workers forbids).
   const memCache = new Map();
   const burstDedupeMap = new Map();
+  // Approximate IP-prefix geo cache (/24 IPv4, /48 IPv6) backed by D1 `ip_geo`.
+  const geoMemCache = new Map(); // ip_prefix -> { location, updatedAt }
+  const geoNegCache = new Map(); // ip_prefix -> failedAtMs
+  let geoLoadedAt = 0;
+  const GEO_DB_SYNC_MS = 600_000; // re-sync ip_geo table at most once per 10 min per isolate
+  const GEO_ENTRY_TTL_MS = 30 * 86400_000; // reuse cached approximate location for 30 days
+  const GEO_NEG_TTL_MS = 3600_000; // don't retry failed geo lookup for 1 hour
+
+  const buildGeoStringMap = () => {
+    const out = new Map();
+    for (const [k, v] of geoMemCache.entries()) {
+      if (v && v.location) out.set(k, v.location);
+    }
+    return out;
+  };
+
+  const syncGeoFromDb = async (rawDb, nowTs, { force = false } = {}) => {
+    if (!rawDb || typeof rawDb.prepare !== 'function') return;
+    if (!force && geoLoadedAt > 0 && (nowTs - geoLoadedAt) < GEO_DB_SYNC_MS) return;
+    geoLoadedAt = nowTs;
+    try {
+      const res = await rawDb.prepare('SELECT ip_prefix, location, updated_at FROM ip_geo').all();
+      const rows = res?.results || [];
+      for (const r of rows) {
+        if (r && r.ip_prefix && r.location) {
+          geoMemCache.set(r.ip_prefix, { location: r.location, updatedAt: Number(r.updated_at || nowTs) });
+        }
+      }
+    } catch { /* ignore if ip_geo table absent */ }
+  };
+
+  const persistIpGeo = async (rawDb, ip, geo, nowTs) => {
+    const prefix = ipToApproxPrefix(ip);
+    if (!prefix || !geo || !geo.location) return;
+    const prev = geoMemCache.get(prefix);
+    if (prev && prev.location === geo.location && (nowTs - prev.updatedAt) < 86400_000) return;
+    geoMemCache.set(prefix, { location: geo.location, updatedAt: nowTs });
+    geoNegCache.delete(prefix);
+    if (!rawDb || typeof rawDb.prepare !== 'function') return;
+    try {
+      await rawDb.prepare(UPSERT_IP_GEO_SQL)
+        .bind(prefix, geo.location, geo.city || '', geo.region || '', geo.country || '', nowTs)
+        .run();
+    } catch { /* ignore if ip_geo table absent */ }
+  };
+
+  const resolveGeoMapForIps = async (rawDb, ips, nowTs, { maxLookups = 3 } = {}) => {
+    const uniquePrefixes = new Map(); // prefix -> sampleIp
+    for (const ip of ips || []) {
+      if (!ip || isPrivateIp(ip)) continue;
+      const prefix = ipToApproxPrefix(ip);
+      if (prefix && !uniquePrefixes.has(prefix)) uniquePrefixes.set(prefix, ip);
+    }
+    if (uniquePrefixes.size === 0) return buildGeoStringMap();
+
+    await syncGeoFromDb(rawDb, nowTs, { force: false });
+
+    const missing = [];
+    for (const [prefix, sampleIp] of uniquePrefixes.entries()) {
+      const hit = geoMemCache.get(prefix);
+      if (hit && hit.location && (nowTs - hit.updatedAt) < GEO_ENTRY_TTL_MS) continue;
+      const negTs = geoNegCache.get(prefix);
+      if (negTs !== undefined && (nowTs - negTs) < GEO_NEG_TTL_MS) continue;
+      missing.push([prefix, sampleIp]);
+    }
+
+    // If a prefix wasn't in memory and our in-memory snapshot was older than 5s, re-check D1 once
+    // before hitting any external geo API (another isolate may have already cached it!).
+    if (missing.length > 0 && (nowTs - geoLoadedAt) > 5000) {
+      await syncGeoFromDb(rawDb, nowTs, { force: true });
+    }
+
+    if (typeof geoLookupFn === 'function') {
+      let looked = 0;
+      for (const [prefix, sampleIp] of missing) {
+        if (looked >= maxLookups) break;
+        const recheck = geoMemCache.get(prefix);
+        if (recheck && recheck.location && (nowTs - recheck.updatedAt) < GEO_ENTRY_TTL_MS) continue;
+        looked++;
+        const geo = await geoLookupFn(sampleIp);
+        if (geo && geo.location) {
+          await persistIpGeo(rawDb, sampleIp, geo, nowTs);
+        } else {
+          geoNegCache.set(prefix, nowTs);
+        }
+      }
+    }
+    return buildGeoStringMap();
+  };
   const pendingUsage = {
     dayUtc: '',
     workerReqs: 0,
@@ -1438,9 +1672,10 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
           return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res;
         };
         const normQs = canonicalSearch(url);
+        const resolveGeoMap = (ips, t) => resolveGeoMapForIps(rawDb, ips, t);
 
         if (isGetOrHead && path === '/api/health') {
-          return await finalize(await serveCachedGet(request, url, db, ctx, `health:${url.host}`, () => handleHealth(db, now, (t) => readCfUsage(rawDb, t))));
+          return await finalize(await serveCachedGet(request, url, db, ctx, `v6:health:${url.host}`, () => handleHealth(db, now, (t) => readCfUsage(rawDb, t))));
         }
 
         if (isGetOrHead && path === '/api/usage') {
@@ -1450,13 +1685,24 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
 
         if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
           const preWriteCount = pendingUsage.rowsWritten;
-          const res = await handleIngest(request, db, now, { burstDedupeMap, burstDedupeMs: dedupeMs });
+          const geoPersistPromises = [];
+          const res = await handleIngest(request, db, now, {
+            burstDedupeMap,
+            burstDedupeMs: dedupeMs,
+            resolveCachedLocation: (ip) => lookupApproxLocation(buildGeoStringMap(), ip),
+            onGeoObserved: (ip, geo) => {
+              const p = persistIpGeo(rawDb, ip, geo, now);
+              if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+              else geoPersistPromises.push(p);
+            },
+          });
+          if (geoPersistPromises.length > 0) await Promise.all(geoPersistPromises);
           await scheduleUsageFlush(pendingUsage.rowsWritten > preWriteCount);
           return res;
         }
 
         if (isGetOrHead && path === '/api/summary') {
-          return await finalize(await serveCachedGet(request, url, db, ctx, `summary:${normQs}`, () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t))));
+          return await finalize(await serveCachedGet(request, url, db, ctx, `v6:summary:${normQs}`, () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap)));
         }
 
         if (isGetOrHead && (path === '/api/episodes' || path === '/reports')) {
@@ -1465,8 +1711,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
             url,
             db,
             ctx,
-            `${path}:${normQs}`,
-            () => handleEpisodesList(url, db, now, path === '/reports')
+            `v6:${path}:${normQs}`,
+            () => handleEpisodesList(url, db, now, path === '/reports', resolveGeoMap)
           ));
         }
 
@@ -1485,14 +1731,14 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
             url,
             db,
             ctx,
-            `ep:${idPart}:${normQs}`,
-            () => handleEpisodeById(idPart, url, db),
+            `v6:ep:${idPart}:${normQs}`,
+            () => handleEpisodeById(idPart, url, db, now, resolveGeoMap),
             { allowD1Snapshot: false }
           ));
         }
 
         if (isGetOrHead && path === '/api/export') {
-          return await finalize(await handleExport(url, db, now));
+          return await finalize(await handleExport(url, db, now, resolveGeoMap));
         }
 
         if (isGetOrHead && (path === '/agent.json' || path === '/api/agent')) {
@@ -1502,8 +1748,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
             url,
             db,
             ctx,
-            `agentj:${url.host}${normQs}`,
-            () => handleAgentReport(url, db, now, false, agentHdrs),
+            `v6:agentj:${url.host}${normQs}`,
+            () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
           ));
         }
@@ -1515,8 +1761,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
             url,
             db,
             ctx,
-            `agentm:${url.host}${normQs}`,
-            () => handleAgentReport(url, db, now, true, agentHdrs),
+            `v6:agentm:${url.host}${normQs}`,
+            () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
           ));
         }

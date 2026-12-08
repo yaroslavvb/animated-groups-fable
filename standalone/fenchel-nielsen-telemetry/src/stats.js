@@ -52,3 +52,10 @@ export {
   buildSummary,
   episodesToCsv,
 } from './stats-reports.js';
+
+export {
+  formatApproxLocation,
+  ipToApproxPrefix,
+  isPrivateIp,
+  lookupApproxLocation,
+} from './stats-geo.js';

@@ -29,6 +29,7 @@ function makeMockStore() {
       vp: '412x915',
       dpr: 3.1,
       lastIp: '23.93.89.85',
+      lastLocation: 'Portland, OR, US',
       firstSeen: now - 3 * h,
       lastSeen: now - 300_000,
     }],
@@ -43,6 +44,7 @@ function makeMockStore() {
       vp: '1512x982',
       dpr: 2,
       lastIp: '198.51.100.22',
+      lastLocation: 'Seattle, WA, US',
       firstSeen: now - 6 * h,
       lastSeen: now - 600_000,
     }],
@@ -57,6 +59,7 @@ function makeMockStore() {
       vp: '1024x1366',
       dpr: 2,
       lastIp: '2001:db8::9',
+      lastLocation: 'San Francisco, CA, US',
       firstSeen: now - 5 * h,
       lastSeen: now - 1200_000,
     }],
@@ -78,6 +81,7 @@ function makeMockStore() {
       vp: '412x915',
       dpr: 3.1,
       clientIp: '23.93.89.85',
+      clientLocation: 'Portland, OR, US',
       host: 'spacesheep',
       origin: 'https://spacesheep.dev',
       app: 'cut',
@@ -963,15 +967,20 @@ async function run() {
 
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
 
-    // 1. Verify KPIs, Cloudflare quota strip, and collapsed Devices drawer render
+    // 1. Verify KPIs, Cloudflare quota strip, Operations Log default view, IP/Location column, and Device dropdown
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '9');
     assert.ok((await page.textContent('#cf-quota-strip')).includes('142.5k / 5M'));
     assert.ok((await page.textContent('#cf-quota-strip')).includes('3.4k / 100k'));
     assert.ok((await page.textContent('#cf-quota-strip')).includes('1.28k / 100k'));
     assert.ok((await page.textContent('#cf-quota-strip')).includes('25.8 MB / 5 GB'));
-    assert.equal(await page.getAttribute('#devices-toggle-btn', 'aria-expanded'), 'false');
-    assert.equal(await page.locator('#devices-drawer').isVisible(), false, 'Devices drawer must start collapsed');
-    assert.equal(await page.textContent('#devices-count-badge'), '3');
+    assert.equal(await page.locator('#devices-drawer').count(), 0, 'Devices pill drawer must be removed');
+    assert.equal(await page.locator('#filter-device').isVisible(), true, 'Device dropdown must be visible above the table');
+    assert.equal(await page.getAttribute('[data-tab="operations"]', 'aria-selected'), 'true', 'Operations Log must be the default tab');
+    assert.equal(await page.locator('#tab-panel-operations').isVisible(), true, 'Operations Log panel must be visible by default');
+    assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 4);
+    assert.ok((await page.textContent('#tab-panel-operations thead')).includes('IP / Location'), 'Operations table must have IP / Location column');
+    assert.ok((await page.textContent('#tab-panel-operations')).includes('Portland, OR, US'), 'Operations table must display approx location');
+    assert.ok((await page.textContent('#tab-panel-operations')).includes('23.93.89.85'), 'Operations table must display client IP');
 
     assert.equal(await page.textContent('#kpi-pops'), '1');
     assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
@@ -993,15 +1002,13 @@ async function run() {
     assert.ok(bucketCount >= 5, 'timeline should render buckets');
     assert.ok((await page.locator('#timeline-svg path').count()) >= 1, 'timeline should render delay polyline');
 
-    // Capture full-window desktop screenshot (Hotspots tab active)
+    // Capture full-window desktop screenshot (Operations Log default tab active)
     const desktopShot = path.join(SCREENSHOT_DIR, 'dashboard-desktop.png');
     await page.screenshot({ path: desktopShot, fullPage: true });
 
     // 3. Switch all 5 tabs
-    await page.click('[data-tab="operations"]');
-    await page.waitForSelector('#tab-panel-operations table');
-    assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 4);
-    assert.ok((await page.textContent('#tab-panel-operations')).includes('23.93.89.85'), 'Operations table must display client IP');
+    await page.click('[data-tab="hotspots"]');
+    await page.waitForSelector('#tab-panel-hotspots table');
 
     await page.click('[data-tab="swipes"]');
     await page.waitForSelector('#tab-panel-swipes table');
@@ -1017,11 +1024,12 @@ async function run() {
     assert.equal(await page.locator('#tab-panel-breakdowns table').count(), 6);
     assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('By Build SHA'));
     assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('Top GPU Hotspots'));
+    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('Portland, OR, US'), 'By Device breakdown must display last location');
     assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('23.93.89.85'), 'By Device breakdown must display last IP');
 
-    // Switch back to Hotspots
-    await page.click('[data-tab="hotspots"]');
-    await page.waitForSelector('#tab-panel-hotspots table');
+    // Switch back to Operations Log
+    await page.click('[data-tab="operations"]');
+    await page.waitForSelector('#tab-panel-operations table');
 
     // 4. Open Episode Inspector for episode #101 (*432 jets globe on Pixel 9 Pro XL)
     await page.click('[data-inspect-id="101"]');
@@ -1050,8 +1058,9 @@ async function run() {
     assert.ok((await page.textContent('#inspector-body')).includes('44 / 68'));
     assert.ok((await page.textContent('#inspector-body')).includes('phase=play'));
     assert.ok((await page.textContent('#inspector-subtitle')).includes('testbuild@20261207'));
+    assert.ok((await page.textContent('#inspector-subtitle')).includes('Portland, OR, US'), 'Inspector subtitle must display approx location');
     assert.ok((await page.textContent('#inspector-subtitle')).includes('23.93.89.85'), 'Inspector subtitle must display client IP');
-    assert.ok((await page.textContent('#inspector-body')).includes('IP: 23.93.89.85'), 'Inspector device metadata must display client IP');
+    assert.ok((await page.textContent('#inspector-body')).includes('IP: 23.93.89.85 (Portland, OR, US)'), 'Inspector device metadata must display client IP & location');
 
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
     await page.screenshot({ path: inspectorShot, fullPage: false });
@@ -1094,28 +1103,22 @@ async function run() {
     await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
     await page.selectOption('#ops-sort', 'ts');
 
-    // 6. Expand collapsed Devices drawer, verify device IP, device filter & device rename PATCH
-    await page.click('#devices-toggle-btn');
-    assert.equal(await page.getAttribute('#devices-toggle-btn', 'aria-expanded'), 'true');
-    assert.equal(await page.locator('#devices-drawer').isVisible(), true);
-    assert.ok((await page.textContent('#device-pills')).includes('23.93.89.85'), 'Expanded device pills must show last IP');
-
-    await page.click('[data-device-select="dev_pixel9"]');
+    // 6. Verify Device dropdown filter above table, clear chip, and inline rename PATCH in Breakdowns
+    await page.selectOption('#filter-device', 'dev_pixel9');
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '7');
-    assert.equal(await page.locator('#devices-clear-btn').isVisible(), true);
+    await page.waitForSelector('[data-clear-chip="device"]');
 
+    await page.click('[data-tab="breakdowns"]');
     await page.click('[data-rename-device="dev_pixel9"]');
     await page.fill('.rename-input', 'Yaroslav Pixel 9 XL');
     await page.click('[data-rename-form="dev_pixel9"] button[type="submit"]');
     await page.waitForFunction(() => document.body.innerText.includes('Yaroslav Pixel 9 XL'));
     assert.ok(requests.some((r) => r.method === 'PATCH' && r.path === '/api/devices/dev_pixel9'));
 
-    // Collapse Devices drawer and reset via quick Clear button
-    await page.click('#devices-toggle-btn');
-    assert.equal(await page.locator('#devices-drawer').isVisible(), false);
-    assert.ok((await page.textContent('#devices-active-summary')).includes('Yaroslav Pixel 9 XL'));
-    await page.click('#devices-clear-btn');
+    // Clear device filter via chip
+    await page.click('[data-clear-chip="device"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+    await page.click('[data-tab="operations"]');
 
     // 7. Verify Timeline bucket slice click & Clear slice
     await page.locator('#timeline-svg .timeline-bucket').first().click();

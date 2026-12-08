@@ -188,3 +188,12 @@ CREATE TABLE IF NOT EXISTS daily_usage (
   db_size_bytes INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS ip_geo (
+  ip_prefix TEXT PRIMARY KEY,
+  location TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
+  region TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL DEFAULT 0
+);

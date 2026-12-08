@@ -1,6 +1,7 @@
 // stats-reports.js — summary aggregation, CSV/Markdown exports, and AI agent reports.
 
 import { round1, round2, round3 } from './stats-ingest.js';
+import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
   SPACESHEEP_BASE,
@@ -407,6 +408,7 @@ export function buildSummary({
   noDeviceEpisodeRows = null,
   noBuildEpisodeRows = null,
   deviceRows = [],
+  geoMap = null,
 }) {
   const deviceMap = new Map();
   for (const d of deviceRows) {
@@ -781,6 +783,7 @@ export function buildSummary({
       vp: d.vp || '',
       dpr: Number(d.dpr ?? 1),
       lastIp: d.last_ip || '',
+      lastLocation: lookupApproxLocation(geoMap, d.last_ip || ''),
       firstSeen: Number(d.first_seen || 0),
       lastSeen: Number(d.last_seen || 0),
       totalEpisodes: Number(d.episode_count || 0),
@@ -1000,7 +1003,7 @@ export function episodesToCsv(episodes) {
     'dyeRes', 'drsScale', 'childActive', 'fps', 'hz',
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
-    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', 'clientIp',
+    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1069,6 +1072,7 @@ export function episodesToCsv(episodes) {
       ep.viewSwitchMs ?? 0,
       ep.anomalyCount ?? 0,
       ep.clientIp || '',
+      ep.clientLocation || '',
     ].map(csvCell).join(','));
   }
   return lines.join('\n') + '\n';
@@ -1424,6 +1428,7 @@ export function buildAgentReport({
         vp: d.vp,
         dpr: d.dpr,
         lastIp: d.lastIp || '',
+        lastLocation: d.lastLocation || '',
         episodes: d.episodes,
         skippedEpisodes: d.skippedEpisodes,
         skips: d.skips,

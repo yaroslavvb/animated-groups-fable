@@ -20,6 +20,7 @@ import {
   sanitizeHash,
 } from './stats-ingest.js';
 import { buildReproUrls } from './stats-episodes.js';
+import { lookupApproxLocation } from './stats-geo.js';
 import { rowToSwipe } from './stats-swipes.js';
 
 const SEP = '\x1f';
@@ -1351,6 +1352,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           vp: d.vp || '',
           dpr: Number(d.dpr ?? 1),
           lastIp: d.last_ip || '',
+          lastLocation: lookupApproxLocation(options.geoMap || null, d.last_ip || ''),
           firstSeen: Number(d.first_seen || 0),
           lastSeen: Number(d.last_seen || 0),
           totalEpisodes: Number(d.episode_count || 0),
