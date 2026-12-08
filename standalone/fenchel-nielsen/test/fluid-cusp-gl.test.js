@@ -393,7 +393,7 @@ test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/kn
     for (let i = 0; i < 8; i++) f.step(1 / 60);
     env.events.drawsByTag.clear();
     f.step(1 / 60);
-    assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS'), 10, 'prominent 23i cusp must stay at full 1x rate');
+    assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS'), 8, 'prominent 23i cusp must stay at full 1x rate');
     assert.equal(env.events.drawsByTag.get('CUSP_MACCORMACK_DYE_FS'), 1, 'prominent 23i cusp keeps MacCormack dye');
 
     const m4 = makeModel(parseSignature('iiii'));
@@ -415,8 +415,13 @@ test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/kn
     } finally {
       setFlags({ 'fluid.lazyCusp': true });
     }
-    assert.equal(fullPress, 6 * 4 * 10);
+    assert.equal(fullPress, 6 * 4 * 6);
     assert.ok(lazyPress < fullPress * 0.5, `lazyCusp should cut peripheral iiii velocity/pressure passes by >50% (got ${lazyPress} vs ${fullPress})`);
+
+    // Active FN slider pauses multi-cusp velocity+pressure solves while keeping dye alive
+    env.events.drawsByTag.clear();
+    f.step(1 / 60, { sliderActive: true });
+    assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS') || 0, 0, 'sliderActive pauses unzoomed cusp pressure passes');
   } finally {
     env.restore();
   }

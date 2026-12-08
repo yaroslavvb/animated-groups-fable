@@ -66,11 +66,19 @@ function createMockWebGL2({ parallel = false } = {}) {
   const events = {
     programsCompiled: 0,
     drawsByTag: new Map(),
+    uniformsByTag: new Map(),
     deletedPrograms: 0,
     deletedFbos: 0,
     deletedTextures: 0,
     deletedVaos: 0,
     texSubImageCalls: 0,
+  };
+  const recordU = (loc, val) => {
+    if (!loc || !loc.p || !loc.name) return;
+    const tag = loc.p.tag || 'unknown';
+    let rec = events.uniformsByTag.get(tag);
+    if (!rec) { rec = {}; events.uniformsByTag.set(tag, rec); }
+    rec[loc.name] = val;
   };
   const uniformNames = new Map();
   let curProg = null;
@@ -145,7 +153,7 @@ function createMockWebGL2({ parallel = false } = {}) {
       const tag = curProg ? curProg.tag : 'unknown';
       events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
     },
-    uniform1i: () => {}, uniform2i: () => {}, uniform1f: () => {},
+    uniform1i: (loc, v) => { recordU(loc, v); }, uniform2i: () => {}, uniform1f: (loc, v) => { recordU(loc, v); },
     uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
     uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {},
     uniformMatrix3fv: () => {},
@@ -294,6 +302,38 @@ test('createFluidSphereZoomGL enforces 1.48/1.24 hysteresis, 0.35s dwell guard, 
   const wIdle = szPlay.effectiveBlendWeight();
   assert.ok(wIdle < 0.1, `non-Play nTaps=8 fades child weight (${wIdle})`);
   szPlay.dispose();
+
+  sz.dispose();
+  resetFlags();
+});
+
+test('createFluidSphereZoomGL unifies Jets turbulence/viscosity and projects parentVelTex', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const d432 = buildFluidDomain(makeModel(parseSignature('*432')));
+  const dyeCube = { tex: { id: 101 } };
+  const velCube = { tex: { id: 102 } };
+
+  sz.setTuning({ velFade: 0.992, curl: 6, viscosity: 0.5 });
+  assert.equal(sz.syncWindow(d432, { wantHalfR: 0.25, zoom: 3.5, parentPpt: 3.2, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 0.1 }), true);
+  sz.syncWindow(d432, { wantHalfR: 0.25, zoom: 3.5, parentPpt: 3.2, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 0.2 });
+
+  const shiftU = env.events.uniformsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS');
+  assert.equal(shiftU.uHasParentVel, 1);
+  assert.equal(shiftU.uCascadeAmp, 0);
+
+  sz.step({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentDyeTex: dyeCube });
+  const vortMid = env.events.uniformsByTag.get('SPHERE_ZOOM_VORTICITY_CASCADE_FS');
+  assert.equal(vortMid.uCascadeAmp, 0);
+  assert.ok(vortMid.uCurlStrength > 0 && vortMid.uCurlStrength <= 6.0001);
+  const smoothMid = vortMid.uVelSmooth;
+
+  sz.step({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 1.0, parentDyeTex: dyeCube });
+  const vortHigh = env.events.uniformsByTag.get('SPHERE_ZOOM_VORTICITY_CASCADE_FS');
+  assert.equal(vortHigh.uCascadeAmp, 0);
+  assert.ok(vortHigh.uVelSmooth > smoothMid);
 
   sz.dispose();
   resetFlags();

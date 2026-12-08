@@ -22,6 +22,23 @@ export function registerApi(part, opts = {}) {
   return api;
 }
 
+/**
+ * Attach sub-properties (e.g. `fn.fluid.viscosity`) onto an existing registered API object or function.
+ */
+export function extendApi(key, part, opts = {}) {
+  if (!key || !part || typeof part !== 'object') return api;
+  const target = api[key];
+  if (!target || (typeof target !== 'object' && typeof target !== 'function')) return api;
+  const override = !!(opts && opts.override);
+  for (const sub of Object.keys(part)) {
+    if (Object.prototype.hasOwnProperty.call(target, sub) && !override) continue;
+    const desc = Object.getOwnPropertyDescriptor(part, sub);
+    if (!desc) continue;
+    Object.defineProperty(target, sub, { ...desc, configurable: true });
+  }
+  return api;
+}
+
 /** Return the shared API object. */
 export function getApi() {
   return api;

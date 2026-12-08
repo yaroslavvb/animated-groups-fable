@@ -97,6 +97,15 @@ export function createPageMeter(deps) {
     }
   }
 
+  function sampleCanvasAndSyncMeter(rgbaBytes, w, h, opts) {
+    const gradeBefore = fidelity.get().grade;
+    fidelity.sampleCanvasPixels(rgbaBytes, w, h, opts);
+    if (fidelity.get().grade !== gradeBefore) {
+      metaDirty = true;
+      schedulePaintLatency(true);
+    }
+  }
+
   function runNonFluidProbe() {
     if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
     const fluid = deps.getFluid();
@@ -111,7 +120,7 @@ export function createPageMeter(deps) {
       const glProbe = disc.pollGlProbe ? disc.pollGlProbe() : null;
       if (glProbe && glProbe.buf) {
         lastNonFluidProbeAt = now;
-        fidelity.sampleCanvasPixels(glProbe.buf, glProbe.w, glProbe.h, {
+        sampleCanvasAndSyncMeter(glProbe.buf, glProbe.w, glProbe.h, {
           source: print ? print.kind : '',
           isHyperbolicDisc: isHypDisc,
         });
@@ -133,7 +142,7 @@ export function createPageMeter(deps) {
           probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
           const img = probe2dCtx.getImageData(0, 0, 32, 32);
           lastNonFluidProbeAt = now;
-          fidelity.sampleCanvasPixels(img.data, 32, 32, {
+          sampleCanvasAndSyncMeter(img.data, 32, 32, {
             source: print ? print.kind : '',
             isHyperbolicDisc: isHypDisc,
           });
@@ -217,13 +226,17 @@ export function createPageMeter(deps) {
     if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return false;
     if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
     const now = performance.now();
+    const gradeBefore = fidelity.get().grade;
     const res = fidelity.pollReadback(now, { flush: flushStale, flushStale });
     lastFidelityPollAt = now;
-    if (res.popsDelta > 0) {
+    const gradeChanged = fidelity.get().grade !== gradeBefore;
+    if (res.popsDelta > 0 || gradeChanged) {
       metaDirty = true;
       schedulePaintLatency(true);
-      const skipLog = deps.getSkipLog();
-      if (skipLog) skipLog.onPopsChanged();
+      if (res.popsDelta > 0) {
+        const skipLog = deps.getSkipLog();
+        if (skipLog) skipLog.onPopsChanged();
+      }
     }
     if (res.pending) scheduleFidelityReadback(false);
     return true;

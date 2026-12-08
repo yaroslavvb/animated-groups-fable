@@ -54,6 +54,7 @@ export function fullAddress(state) {
     marksOn,
     marksDefault,
     jetsLook,
+    jetsViscosity,
     patZoom,
     stageView,
     eye0,
@@ -80,6 +81,7 @@ export function fullAddress(state) {
   if (!simple || print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);
   if (marksOn !== marksDefault) parts.push('marks=' + (marksOn ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && jetsLook === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
+  if (print.kind === 'jets' && Number.isFinite(jetsViscosity) && Math.abs(jetsViscosity - 0.5) > 5e-4) parts.push('visc=' + r3(jetsViscosity));
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v, m.kind)) parts.push('v=' + v);
@@ -111,6 +113,7 @@ export function lookOf(hash, model, opts) {
   const zv = Number(q.get('z'));
   const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   const eSub = euclidSubtype(model);
+  const viscRaw = q.has('visc') && q.get('visc') !== '' ? Number(q.get('visc')) : null;
   return {
     chart: chartOf(hash),
     euclidChart: eSub ? flatChartOf(hash, eSub) : null,
@@ -133,5 +136,6 @@ export function lookOf(hash, model, opts) {
     path: pathOf((k) => q.get(k)),
     marks: q.has('marks') ? q.get('marks') !== '0' : null,
     jets: q.get('jets') === 'fill' ? 'fill' : q.get('jets') === 'glow' ? 'glow' : null,
+    visc: viscRaw !== null && Number.isFinite(viscRaw) ? lim(viscRaw, 0, 1) : null,
   };
 }

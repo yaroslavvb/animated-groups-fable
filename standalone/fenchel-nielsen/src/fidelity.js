@@ -445,19 +445,32 @@ export function createFidelityTracker({
       whiteSwathStreak = 0;
     }
 
-    const isLightSparseGround = (st.lumaMean >= 0.78 && st.whiteFrac >= 0.65)
-      || (st.lumaMean >= 0.74 && st.whiteFrac >= 0.45 && st.flatFrac >= 0.75)
-      || (st.lumaMean >= 0.74 && st.flatFrac >= 0.78 && st.blackFrac < 0.15);
-
+    const srcNameNow = String(opts.source || source || '');
+    const isSphereSrcNow = srcNameNow === 'fluid-s';
     const physPpt = meta && Number.isFinite(meta.worstPpt) ? meta.worstPpt
       : (meta && Number.isFinite(meta.ppt) ? meta.ppt : (curWorstPpt !== null ? curWorstPpt : ppt));
-    const simMismatch = simPpt !== null && simPpt > SOFT_MAX && grade !== 'blurry';
+    const simThreshold = isSphereSrcNow ? 3.0 : 3.2;
+    const childCoveredSharp = childActive && (physPpt === null || physPpt <= 1.25);
+    const simMismatch = simPpt !== null && simPpt > simThreshold && !childCoveredSharp && grade !== 'blurry';
     const physMismatch = physPpt !== null && physPpt > SOFT_MAX + GRADE_HYST && grade !== 'blurry';
+
+    const isLightSparseGround = (st.lumaMean >= 0.78 && st.whiteFrac >= 0.65)
+      || (st.lumaMean >= 0.74 && st.whiteFrac >= 0.45 && st.flatFrac >= 0.75)
+      || (
+        st.lumaMean >= 0.74
+        && st.flatFrac >= 0.78
+        && st.blackFrac < 0.15
+        && !((simMismatch || physMismatch) && st.whiteFrac < 0.35 && st.meanEdge >= 0.035)
+      );
+
     const gradeDisagrees = grade === 'sharp' || simMismatch || physMismatch;
     const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < 0.52;
     const globalSharpnessThreshold = (simMismatch || physMismatch) ? 0.55 : 0.45;
     const lowLap = Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.28;
-    const globalBlurry = st.meanEdge >= 0.05 && ((st.imgSharpness > 0 && st.imgSharpness < globalSharpnessThreshold) || lowLap);
+    const minMeanEdge = (physMismatch || (isSphereSrcNow && (simMismatch || (simPpt !== null && simPpt > 3.0))))
+      ? 0.022
+      : 0.05;
+    const globalBlurry = st.meanEdge >= minMeanEdge && (st.imgSharpness < globalSharpnessThreshold || lowLap);
 
     if (
       !meta?.isHyperbolicDisc
@@ -467,12 +480,19 @@ export function createFidelityTracker({
       && (centerPixelated || globalBlurry)
     ) {
       centerBlurStreak += 1;
-      if (centerBlurStreak >= 3) {
-        if (simMismatch || physMismatch || childActive) {
+      const fastBlurDetect = (isSphereSrcNow && simMismatch && st.imgSharpness < 0.30)
+        || (isSphereSrcNow && simPpt !== null && simPpt > 3.0 && st.imgSharpness < 0.35)
+        || (physMismatch && st.imgSharpness < 0.30);
+      const requiredBlurStreak = fastBlurDetect ? 2 : 3;
+      const childBlurMismatch = childActive && (centerPixelated || physMismatch || simMismatch);
+      if (centerBlurStreak >= requiredBlurStreak) {
+        if (simMismatch || physMismatch || childBlurMismatch) {
           const severeBlur = (centerPixelated && st.centerBlurRatio < 0.35)
             || (Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.18)
-            || (st.imgSharpness > 0 && st.imgSharpness < 0.32);
+            || st.imgSharpness < 0.32;
           empiricalBlurGrade = severeBlur ? 'blurry' : 'soft';
+        } else {
+          empiricalBlurGrade = null;
         }
         recordAnomaly('center-pixelated', {
           t: nowT,
@@ -486,6 +506,8 @@ export function createFidelityTracker({
           simPpt: simPpt !== null ? +simPpt.toFixed(2) : null,
           source: opts.source || source,
         });
+      } else if (!(simMismatch || physMismatch || childBlurMismatch)) {
+        empiricalBlurGrade = null;
       }
     } else {
       centerBlurStreak = 0;
@@ -975,16 +997,20 @@ export function createFidelityTracker({
         ? (Math.max(0, meta.flowPx ?? 0) + 0.12 * Math.max(0, speed - (meta.flowPx ?? 0)))
         : speed;
       const isQualityHint = QUALITY_HINT_RE.test(meta.causeHint || '');
-      const hfWeight = meta.shuttering ? 0.65 : 1.1;
+      const shutterMix = meta.shuttering
+        ? (isQualityHint ? 1 : (0.65 + 0.35 * clampVal((speed - 5) / 10, 0, 1)))
+        : 0;
+      const hfWeight = 1.1 - 0.45 * shutterMix;
       const fineWeight = isQualityHint
-        ? (meta.shuttering ? 0.85 : 1.25)
-        : (meta.shuttering ? 0.55 : 1.05);
+        ? (1.25 - 0.40 * shutterMix)
+        : (1.05 - 0.50 * shutterMix);
       const slideMult = isQualityHint
         ? (meta.sliding ? 1.8 : 1.0)
         : (meta.sliding ? 2.75 : 1.0);
+      const shutterDenom = (isQualityHint ? 0.12 : 0.24) * shutterMix;
       const denom = isQualityHint
-        ? (slideMult + 0.012 * Math.min(compSpeed, 25) + (meta.shuttering ? 0.12 : 0))
-        : (slideMult + 0.028 * compSpeed + (meta.shuttering ? 0.24 : 0));
+        ? (slideMult + 0.012 * Math.min(compSpeed, 25) + shutterDenom)
+        : (slideMult + 0.028 * compSpeed + shutterDenom);
       const score = Math.max(dL * 2.2, dHF * hfWeight, dFine * fineWeight) / denom;
       const thresh = isQualityHint
         ? (meta.moving ? 0.14 : 0.12)
@@ -1745,6 +1771,7 @@ export function createFidelityTracker({
     simPpt = null;
     grade = 'sharp';
     empiricalBlurGrade = null;
+    centerBlurStreak = 0;
     hadValidPpt = false;
     spatialValid = false;
     prevValidLumaStd = 0;

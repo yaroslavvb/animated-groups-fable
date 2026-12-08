@@ -928,24 +928,35 @@ test('desktop_high sphere uses 256/192 sim face res, Catmull-Rom DISPLAY_FS, and
   const m222 = makeModel(parseSignature('222'));
   const d222 = buildFluidDomain(m222);
 
-  // Desktop high gets 256 (*432) and 192 (222)
+  // Desktop high gets 256 (*432) and 192 (222), upgrades Globe DYE_RES to 1024 for sharpness, and keeps Peirce at 512
   {
-    const { gl } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
     const sDesk = createSphereFluidGL(gl, { isPhone: false, isTouch: false, gpuClass: 'desktop_high' });
     sDesk.setDomain(d432, { preserve: false });
     assert.equal(sDesk.simFaceRes, 256);
+    assert.equal(sDesk.dyeFaceRes, 512);
+    assert.ok(sDesk.velTex());
+    assert.equal(sDesk.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'globe' }), true);
+    assert.equal(sDesk.dyeFaceRes, 1024);
+    assert.equal(sDesk.dyeRes, 2048);
+    assert.equal(sDesk.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'peirce' }), true);
+    assert.equal(sDesk.dyeFaceRes, 512);
+    assert.equal(sDesk.dyeRes, 1024);
     sDesk.setDomain(d222, { preserve: false });
     assert.equal(sDesk.simFaceRes, 192);
     assert.equal(sDesk.hwMrtWidth, 6);
     sDesk.destroy();
+    assert.equal(stats.deletedPrograms, stats.programsCompiled);
   }
 
-  // Touch / Apple7 M1 iPad stays at 160 (*432) / 128 (222) and keeps hwMrtWidth = 6 with RGBA16F/R16F sim formats
+  // Touch / Apple7 M1 iPad stays at 160 (*432) / 128 (222), keeps 512 dyeFaceRes, and keeps hwMrtWidth = 6
   {
     const { gl } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
     const sTouch = createSphereFluidGL(gl, { isPhone: false, isTouch: true, highResTouch: true, gpuClass: 'desktop_high' });
     sTouch.setDomain(d432, { preserve: false });
     assert.equal(sTouch.simFaceRes, 160);
+    assert.equal(sTouch.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'globe' }), true);
+    assert.equal(sTouch.dyeFaceRes, 512);
     sTouch.setDomain(d222, { preserve: false });
     assert.equal(sTouch.simFaceRes, 128);
     assert.equal(sTouch.hwMrtWidth, 6);

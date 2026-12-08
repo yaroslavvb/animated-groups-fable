@@ -193,8 +193,8 @@ export const TUNE = {
  * fades to a third in four seconds (0.9955 a sixtieth of a second), and the seep keeps a dim floor under it.
  */
 export const JET_LOOKS = {
-  fill: { velFade: 0.992, dyeFade: 1, curl: 6, seep: 0.1, seepCap: 0.7, seepReach: 2 },
-  glow: { velFade: 0.992, dyeFade: 0.9955, curl: 6, seep: 0.1, seepCap: 0.1, seepReach: 2 },
+  fill: { velFade: 0.992, dyeFade: 1, curl: 6, viscosity: 0.5, seep: 0.1, seepCap: 0.7, seepReach: 2 },
+  glow: { velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: 0.5, seep: 0.1, seepCap: 0.1, seepReach: 2 },
 };
 /** The engine's numbers as they stand (the look that is on; tools may change them: fluid-loop.js, jetsTune). This module opens with `fill`, the look its own tests measure; the page opens with `glow` (fluid-loop.js). */
 export const JET_ENGINE = { ...JET_LOOKS.fill };

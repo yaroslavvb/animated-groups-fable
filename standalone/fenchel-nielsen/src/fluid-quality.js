@@ -576,3 +576,44 @@ export function computeBrushNormalization(zoom, domain, chart, opts = {}) {
     alphaGain,
   };
 }
+
+/**
+ * Normalize effective velocity damping, curl confinement, explicit viscous smoothing,
+ * and child synthetic cascade amplitude from a normalized viscosity parameter [0..1]
+ * and active simulation grid resolution.
+ *
+ * At viscosity = 0.5 (default, Dec 5 look), velFade and curl match baseVelFade and
+ * baseCurl without amplifying curl linearly with SIM_RES. Jets (curl <= 12) keeps
+ * cascadeScale = 0 across all viscosity values so parent and child share one model.
+ */
+export function resolveViscosityTuning({
+  velFade = 0.985,
+  curl = 28,
+  viscosity = 0.5,
+  simRes = 160,
+} = {}) {
+  const clamp = (x, lo, hi) => (x < lo ? lo : (x > hi ? hi : x));
+  const baseVelFade = Number.isFinite(velFade) ? clamp(velFade, 0.9, 1) : 0.985;
+  const baseCurl = Number.isFinite(curl) ? Math.max(0, curl) : 28;
+  const v = Number.isFinite(viscosity) ? clamp(viscosity, 0, 1) : 0.5;
+  const res = Number.isFinite(simRes) && simRes > 0 ? Math.max(96, simRes) : 160;
+
+  const fadeScale = v <= 0.5 ? (0.55 + 0.90 * v) : (1.0 + 3.0 * (v - 0.5));
+  const effVelFade = clamp(1 - (1 - baseVelFade) * fadeScale, 0.90, 0.9985);
+  const curlMult = v <= 0.5 ? (2.2 - 2.4 * v) : (1.0 - 1.5 * (v - 0.5));
+  const effCurl = Math.max(0, baseCurl * curlMult);
+
+  const smoothBase = v <= 0.5 ? (0.006 * (v / 0.5)) : (0.006 + 0.134 * ((v - 0.5) / 0.5));
+  const velSmooth = clamp(smoothBase * (res / 160), 0, 0.24);
+  const cascadeScale = (baseCurl <= 12 || effCurl <= 12)
+    ? 0
+    : clamp(((effCurl - 12) / 16) * 0.28, 0, 0.45);
+
+  return {
+    viscosity: v,
+    velFade: effVelFade,
+    curl: effCurl,
+    velSmooth,
+    cascadeScale,
+  };
+}

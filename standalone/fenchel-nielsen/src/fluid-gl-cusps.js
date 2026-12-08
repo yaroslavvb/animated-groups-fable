@@ -207,13 +207,31 @@ export function buildCuspPacing(
   cuspCadence = 'auto',
   highMotion = false,
   holdCusps = false,
-  hasLastViewH = false
+  hasLastViewH = false,
+  sliderActive = false
 ) {
   const nC = cuspCount || 0;
   if (nC <= 0) return null;
   if (cuspCadence === 'off') return null;
   const { visMaxS, visCov60, pacingScratch } = state;
   const cuspTick = state.tick;
+  const lazyEnabled = flag('fluid.lazyCusp') !== false;
+  if (sliderActive && lazyEnabled) {
+    const visKnownSlider = !!state.visValid;
+    for (let ci = 0; ci < nC; ci++) {
+      const pc = pacingScratch[ci];
+      const maxS = visKnownSlider ? visMaxS[ci] : 1.0;
+      const cov60 = visKnownSlider ? visCov60[ci] : 1.0;
+      const zoomed = isCuspZoomed(state, ci);
+      pc.stepVel = zoomed;
+      pc.stepDye = zoomed || !visKnownSlider || (maxS > 0.45 && cov60 >= 0.025);
+      pc.dtVel = dt;
+      pc.dtDye = dt;
+      pc.velScale = 1;
+      pc.dyeAdvect = zoomed ? null : 'semilag';
+    }
+    return pacingScratch;
+  }
   if (cuspCadence === 'zoom') {
     // Only reached when at least one cusp is zoomed close on screen (cov60 >= 0.25 && maxS >= 2.2).
     for (let ci = 0; ci < nC; ci++) {
@@ -288,6 +306,49 @@ export function buildCuspPacing(
         pc.stepDye = doWarm;
         pc.dtVel = Math.min(1 / 20, dt * rrStride * 2);
         pc.dtDye = Math.min(1 / 20, dt * rrStride * 2);
+        pc.velScale = 1;
+        pc.dyeAdvect = 'semilag';
+      }
+    }
+    return pacingScratch;
+  }
+  if (lazyEnabled && nC >= 3) {
+    // Multi-cusp orbifolds (e.g. iiii, *iii): cap unzoomed velocity+pressure to <= 1 cusp/frame
+    // round-robin while keeping 60 Hz semilag dye on visible cusps to prevent 116-FBO GPU overruns.
+    const visKnownMulti = !!state.visValid;
+    const activeSlot = cuspTick % nC;
+    for (let ci = 0; ci < nC; ci++) {
+      const pc = pacingScratch[ci];
+      const maxS = visKnownMulti ? visMaxS[ci] : 1.0;
+      const cov60 = visKnownMulti ? visCov60[ci] : 1.0;
+      if (isCuspZoomed(state, ci)) {
+        pc.stepVel = true;
+        pc.stepDye = true;
+        pc.dtVel = dt;
+        pc.dtDye = dt;
+        pc.velScale = 1;
+        pc.dyeAdvect = highMotion ? 'semilag' : null;
+      } else if (holdCusps || (highMotion && visKnownMulti && (maxS <= 0.55 || cov60 < 0.025))) {
+        pc.stepVel = false;
+        pc.stepDye = holdCusps && (!visKnownMulti || (maxS > 0.45 && cov60 >= 0.025));
+        pc.dtVel = dt;
+        pc.dtDye = dt;
+        pc.velScale = 1;
+        pc.dyeAdvect = 'semilag';
+      } else if (!visKnownMulti || maxS > 0.45) {
+        const doVel = activeSlot === ci;
+        pc.stepVel = doVel;
+        pc.stepDye = true;
+        pc.dtVel = Math.min(1 / 20, dt * nC);
+        pc.dtDye = dt;
+        pc.velScale = nC;
+        pc.dyeAdvect = 'semilag';
+      } else {
+        const doWarm = activeSlot === ci && ((Math.floor(cuspTick / nC) & 1) === 0);
+        pc.stepVel = doWarm;
+        pc.stepDye = doWarm;
+        pc.dtVel = Math.min(1 / 20, dt * nC * 2);
+        pc.dtDye = Math.min(1 / 20, dt * nC * 2);
         pc.velScale = 1;
         pc.dyeAdvect = 'semilag';
       }

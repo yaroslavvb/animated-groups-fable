@@ -270,7 +270,7 @@ export function renderSphericalBranch(ctx, frame) {
     H,
     zoom,
     dpr: curDpr,
-    dyeRes: 2 * ctx.SPHERE_DYE_FACE_RES,
+    dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
     peircePan: picToDom && picToDom.peircePan,
     view: picToDom && picToDom.view,
   });
@@ -307,11 +307,13 @@ export function renderSphericalBranch(ctx, frame) {
             szg.warmStep(1);
           }
           const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
+          const sParentVelTex = typeof sg.velTex === 'function' ? sg.velTex() : null;
           sphereChildOn = szg.syncWindow(currentDomain, {
             B: spPlan.B,
             wantHalfR: spPlan.wantHalfR,
             zoom,
             parentPpt: enterPptS,
+            parentVelTex: sParentVelTex,
             parentDyeTex: sParentTex,
             simTime,
             dt: ctx.lastStepDt,
@@ -339,6 +341,7 @@ export function renderSphericalBranch(ctx, frame) {
         existingSphereZoom.invalidate();
       } else {
         const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
+        const sParentVelTex = typeof sg.velTex === 'function' ? sg.velTex() : null;
         ctx.lastViewS = {
           B: spPlan.B,
           wantHalfR: spPlan.wantHalfR,
@@ -351,6 +354,7 @@ export function renderSphericalBranch(ctx, frame) {
           wantHalfR: spPlan.wantHalfR,
           zoom,
           parentPpt: enterPptS,
+          parentVelTex: sParentVelTex,
           parentDyeTex: sParentTex,
           simTime,
           dt: ctx.lastStepDt,
@@ -437,7 +441,7 @@ export function renderSphericalBranch(ctx, frame) {
     H,
     zoom,
     dpr: curDpr,
-    dyeRes: 2 * ctx.SPHERE_DYE_FACE_RES,
+    dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
     peircePan: picToDom && picToDom.peircePan,
     view: picToDom && picToDom.view,
     sphereChild: sChildActive
@@ -453,8 +457,8 @@ export function renderSphericalBranch(ctx, frame) {
   const sFilterName = useBilinear ? 'bilinear' : 'catmull';
   const sEffBloom = bloomActive ? bloomLevels : 0;
   const sChildBlend = sChildActive ? sChildBlendRaw : 0;
-  const sDyeRes = 2 * ctx.SPHERE_DYE_FACE_RES;
-  const sSimRes = sg.simFaceRes || ctx.SPHERE_SIM_FACE_RES;
+  const sDyeRes = 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES);
+  const sSimRes = 2 * (sg.simFaceRes || ctx.SPHERE_SIM_FACE_RES);
   recordRenderTransitionsAndMetrics(
     ctx,
     frame,
@@ -601,8 +605,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const camX = Vi[2];
   const camY = Vi[5];
   const rotated = Math.abs(Vi[1]) > 0.05;
+  const rawWantSpan = (rotated ? Math.hypot(W, H) * 1.06 : Math.max(W, H) * 1.12) / Math.max(1e-4, scaleE);
   const wantSpan = euclidChartId === 0
-    ? (rotated ? Math.hypot(W, H) * 1.06 : Math.max(W, H) * 1.12) / Math.max(1e-4, scaleE)
+    ? (currentDomain.rosette ? Math.min(eMax * 0.91, rawWantSpan) : rawWantSpan)
     : Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, Ge ? Ge.originScale : scaleE)));
   const parentGridE = computeViewportPptGrid(currentDomain, chart, {
     W,
@@ -943,9 +948,10 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const existingHypZoom = ctx.hypZoomGL;
   const hypWasActive = !!(existingHypZoom && existingHypZoom.isActive());
   const isUhpH = chart === 'uhp';
-  const enterPptH = isPhone ? 2.50 : (isTouch ? 2.05 : 1.85);
+  const enterPptH = isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : (isTouch ? 2.05 : 1.85);
   const stayPptH = enterPptH - 0.30;
-  const wantHypEnter = !lowTierH && hypFlagOn && (zoom > 1.38 || (isUhpH && parentGridH.worstPpt > CHILD_PPT_THRESHOLD) || parentGridH.worstPpt > enterPptH);
+  const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
+  const wantHypEnter = !lowTierH && hypFlagOn && !deferSwipeEnterH && (zoom > 1.38 || (isUhpH && parentGridH.worstPpt > CHILD_PPT_THRESHOLD) || parentGridH.worstPpt > enterPptH);
   const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.18 || (isUhpH && parentGridH.worstPpt > 1.22) || parentGridH.worstPpt > stayPptH);
   let hypChildOn = false;
   if (wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay)) {

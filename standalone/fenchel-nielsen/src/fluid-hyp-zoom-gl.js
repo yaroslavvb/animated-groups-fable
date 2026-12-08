@@ -20,6 +20,7 @@
 import { defineFlag, flag } from './flags.js';
 import { apply, det as hypDet, inv as hypInv, mul as hypMul } from './hyp.js';
 import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
+import { resolveViscosityTuning } from './fluid-quality.js';
 
 export const HYP_ZOOM_FLAG = defineFlag('fluid.hypZoom', true, {
   desc: 'Conformal Poincare-disc nested fine-scale Navier-Stokes solver for zoomed hyperbolic orbifolds',
@@ -274,6 +275,7 @@ uniform int uWallCount;
 uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
 uniform float uCurlScale;
+uniform float uCascadeAmp;
 uniform float uTime;
 out vec4 o;
 ` + HYP_COMMON_GLSL + SAMPLE_CRISP_GLSL + WALL_FOLD_GLSL + HYP_SYM_CURL_GLSL + `
@@ -317,12 +319,12 @@ void main() {
     float detTot = detFold * uMNowDet;
     vec2 v = pullBackVel(Mtot, detTot, z, zIn, vPar);
     float spd = length(v);
-    if (spd > 1e-3) {
+    if (spd > 1e-3 && uCascadeAmp > 0.0) {
       float freq = clamp(7.0 / max(0.02, uHalfR), 8.0, 220.0);
       float epsZ = 0.004 * uHalfR;
       float seamW = 0.04;
       vec2 cn = hSymCurlNoise(z, freq, uTime, epsZ, seamW, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh);
-      v += cn * (0.12 * spd * uCurlScale);
+      v += cn * (0.12 * spd * uCascadeAmp);
     }
     float sp = length(v);
     if (!(sp >= 0.0)) v = vec2(0.0);
@@ -380,6 +382,7 @@ uniform float uInradiusCosh;
 uniform float uDt;
 uniform float uCurlStrength;
 uniform float uCascadeAmp;
+uniform float uVelSmooth;
 uniform float uVelLock;
 uniform float uTime;
 out vec4 o;
@@ -448,6 +451,10 @@ void main() {
   }
 
   vel += confDelta + cascadeDelta;
+  if (uVelSmooth > 1e-4) {
+    vec2 vAvg = 0.25 * (vL + vR + vB + vT);
+    vel = mix(vel, vAvg, clamp(uVelSmooth, 0.0, 0.25));
+  }
 
   // 4. Low-frequency parent velocity anchoring + seamless border relaxation
   vec2 r = 5.0 * uTexelSize;
@@ -902,6 +909,77 @@ export function snapHypSpan(wantHalfR, prevHalfR = 0) {
   return Math.max(MIN_HALF, Math.min(MAX_HALF, snapped));
 }
 
+const DISC_PROBES = [
+  [0, 0],
+  [0.6, 0],
+  [-0.6, 0],
+  [0, 0.6],
+  [0, -0.6],
+];
+const HYP_PROBES = DISC_PROBES.map(([x, y]) => poincareToHyp([x, y]));
+
+function maxDiscTravel(S) {
+  let worst = 0;
+  for (let i = 0; i < HYP_PROBES.length; i++) {
+    const p = apply(S, HYP_PROBES[i]);
+    const denom = 1 + p[2];
+    if (!(denom > 1e-6)) return Infinity;
+    const dz = Math.hypot(p[0] / denom - DISC_PROBES[i][0], p[1] / denom - DISC_PROBES[i][1]);
+    if (dz > worst) worst = dz;
+  }
+  return worst;
+}
+
+/**
+ * Find the group-equivalent hyperbolic shift S = inv(B) * nextM minimizing 5-point
+ * Poincare-disc travel from z_now -> z_prev. Checks 1-hop (w.g * prevM) and 2-hop
+ * (w2.g * w1.g * prevM) images across Dirichlet walls so translations, cone rotations
+ * (e.g. 24i ~2 s cycles), and mirror/corner hops keep the child grid continuous.
+ */
+export function findBestHypShift(prevM, nextM, walls = null, maxWalls = MAX_HYP_ZOOM_WALLS) {
+  let bestS = hypMul(hypInv(prevM), nextM);
+  let bestTravel = maxDiscTravel(bestS);
+  const lim = Array.isArray(walls) ? Math.min(maxWalls, walls.length) : 0;
+  if (lim === 0 || (bestTravel <= 0.05 && maxAbsDiff3(bestS, I3) <= 0.06)) {
+    return bestS;
+  }
+
+  const hop1 = [];
+  for (let i = 0; i < lim; i++) {
+    const wall = walls[i];
+    const wg = wall && wall.g;
+    if (!wg) continue;
+    const B = hypMul(wg, prevM);
+    const cand = hypMul(hypInv(B), nextM);
+    const tr = maxDiscTravel(cand);
+    hop1.push({ g: wg, B, tr });
+    if (tr < bestTravel) {
+      bestTravel = tr;
+      bestS = cand;
+    }
+  }
+
+  if (bestTravel > 0.03 && hop1.length > 0) {
+    let candidates = hop1;
+    if (hop1.length > 14) {
+      candidates = hop1.slice().sort((a, b) => a.tr - b.tr).slice(0, 12);
+    }
+    for (let i = 0; i < candidates.length; i++) {
+      const b1 = candidates[i].B;
+      for (let j = 0; j < candidates.length; j++) {
+        const B2 = hypMul(candidates[j].g, b1);
+        const cand2 = hypMul(hypInv(B2), nextM);
+        const tr2 = maxDiscTravel(cand2);
+        if (tr2 < bestTravel) {
+          bestTravel = tr2;
+          bestS = cand2;
+        }
+      }
+    }
+  }
+  return bestS;
+}
+
 /**
  * Create the lazily-allocated conformal Poincaré-disc nested fine-scale hyperbolic zoom solver.
  */
@@ -1290,6 +1368,9 @@ export function createFluidHypZoomGL(
   let cachedInradiusCosh = 1.0;
   let cachedDomCenter = [0, 0];
   let cachedDomHalf = [0.96, 0.96];
+  let curViscosity = 0.5;
+  let curBaseVelFade = 0.985;
+  let curBaseCurl = 28.0;
 
   function uploadDomainWalls(domain) {
     const walls = Array.isArray(domain.walls) ? domain.walls : [];
@@ -1356,19 +1437,7 @@ export function createFluidHypZoomGL(
   }
 
   function findBestShift(prevM, nextM) {
-    // S = inv(B) * nextM maps z_now -> p_prev = S * hyp(z_now)
-    let bestS = hypMul(hypInv(prevM), nextM);
-    if (bestS[8] <= 1.8 || cachedWallCount === 0) return bestS;
-    // Check 1-hop wall images B = wall.g * prevM in case picToDomMatrix hopped across a Dirichlet wall
-    const lim = Math.min(cachedWallCount, cachedWalls.length);
-    for (let i = 0; i < lim; i++) {
-      const wg = cachedWalls[i].g;
-      if (!wg) continue;
-      const B = hypMul(wg, prevM);
-      const cand = hypMul(hypInv(B), nextM);
-      if (cand[8] < bestS[8]) bestS = cand;
-    }
-    return bestS;
+    return findBestHypShift(prevM, nextM, cachedWalls, cachedWallCount);
   }
 
   function blit(fbo, size) {
@@ -1404,6 +1473,15 @@ export function createFluidHypZoomGL(
     if (shiftInitP.u.uCurlScale !== undefined && shiftInitP.u.uCurlScale !== null) {
       gl.uniform1f(shiftInitP.u.uCurlScale, smoothCurlScale());
     }
+    if (shiftInitP.u.uCascadeAmp !== undefined && shiftInitP.u.uCascadeAmp !== null) {
+      const vtInit = resolveViscosityTuning({
+        velFade: curBaseVelFade,
+        curl: curBaseCurl,
+        viscosity: curViscosity,
+        simRes: SIM_RES,
+      });
+      gl.uniform1f(shiftInitP.u.uCascadeAmp, vtInit.cascadeScale);
+    }
     gl.uniform1f(shiftInitP.u.uTime, simTime);
     blit(targetDbl.write.fbo, size);
     targetDbl.swap();
@@ -1417,6 +1495,17 @@ export function createFluidHypZoomGL(
     isSplatReady: () => !!(splatVelP && splatDyeP),
     pollReady,
     warmStep,
+    setTuning(t = null) {
+      if (t == null) {
+        curViscosity = 0.5;
+        curBaseVelFade = 0.985;
+        curBaseCurl = 28.0;
+        return;
+      }
+      if (Number.isFinite(t.viscosity)) curViscosity = Math.max(0, Math.min(1, t.viscosity));
+      if (Number.isFinite(t.velFade)) curBaseVelFade = Math.max(0.9, Math.min(1, t.velFade));
+      if (Number.isFinite(t.curl)) curBaseCurl = Math.max(0, Math.min(60, t.curl));
+    },
     isActive: () => ready && active && valid && (blendAlpha >= 0.002 || targetBlend > 0.001),
     needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
@@ -1645,21 +1734,24 @@ export function createFluidHypZoomGL(
       const needDomainUpload = domainKey !== domain.key;
       if (needDomainUpload) uploadDomainWalls(domain);
 
-      const coldInit = !sameDomain || !(curHalfR > 0);
+      const preserveFamily = sameDomain || sameFamily;
+      const coldInit = !preserveFamily || !(curHalfR > 0);
       const shiftM = coldInit ? I3.slice() : findBestShift(curM, nextM);
       const shiftDet = hypDet(shiftM) < 0 ? -1 : 1;
-      const octaveChanged = sameDomain && Math.abs(nextHalfR - curHalfR) > 1e-6;
+      const octaveChanged = preserveFamily && Math.abs(nextHalfR - curHalfR) > 1e-6;
       const needReproject = coldInit
         || octaveChanged
         || maxAbsDiff3(shiftM, I3) > 1e-6;
 
       if (coldInit) {
-        if (!sameFamily) blendAlpha = 0;
-        detailTimer = sameFamily ? Math.min(detailTimer, DETAIL_TAU * 0.25) : 0;
+        blendAlpha = 0;
+        detailTimer = 0;
         if (!wasActive || targetBlend <= 0.5) stateAge = 0;
       } else {
         if (!wasActive || targetBlend <= 0.5) stateAge = 0;
-        if (octaveChanged && nextHalfR > curHalfR) {
+        if (sameFamily) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.40);
+        } else if (octaveChanged && nextHalfR > curHalfR) {
           detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.60);
         }
       }
@@ -1678,7 +1770,7 @@ export function createFluidHypZoomGL(
       curCinv = childCinv;
       active = true;
 
-      if (!sameDomain) {
+      if (!preserveFamily) {
         pendingTransition = { kind: 'init', prevSpan: wasValid ? 2 * prevHalfR : 0, newSpan: 2 * curHalfR, abrupt: false };
       } else if (octaveChanged) {
         pendingTransition = { kind: 'octave', prevSpan: 2 * prevHalfR, newSpan: 2 * curHalfR, abrupt: false };
@@ -1715,6 +1807,7 @@ export function createFluidHypZoomGL(
       velFade = 0.985,
       dyeFade = 0.9975,
       curlStrength = 28.0,
+      viscosity = undefined,
       parentVelTex,
       parentDyeTex,
       parentDyeRes = 512,
@@ -1723,6 +1816,15 @@ export function createFluidHypZoomGL(
     } = {}) {
       if (!ready || !active || !valid || !(curHalfR > 0)) return false;
       needsStepAfterShift = false;
+      if (Number.isFinite(viscosity)) curViscosity = Math.max(0, Math.min(1, viscosity));
+      curBaseVelFade = velFade;
+      curBaseCurl = curlStrength;
+      const vt = resolveViscosityTuning({
+        velFade,
+        curl: curlStrength,
+        viscosity: curViscosity,
+        simRes: SIM_RES,
+      });
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       if (safeDt > 0) {
         const rampStep = 1 - Math.exp(-safeDt / HYP_ZOOM_TAU_S);
@@ -1749,7 +1851,7 @@ export function createFluidHypZoomGL(
         : PRESSURE_ITERS;
       const invSim = 1 / SIM_RES;
       const invDye = 1 / DYE_RES;
-      const velDissip = Math.pow(velFade, dt * 60.0);
+      const velDissip = Math.pow(vt.velFade, dt * 60.0);
       const dyeDissip = Math.pow(dyeFade, dt * 60.0);
       const mNowCol = toColMajor3(curM, mat3Scratch);
 
@@ -1760,12 +1862,12 @@ export function createFluidHypZoomGL(
       gl.uniform1f(curlP.u.uHalfR, curHalfR);
       blit(curlFbo.fbo, SIM_RES);
 
-      // 2. Vorticity confinement + H-Dirichlet-folded symmetric curl-noise cascade + parent anchoring
+      // 2. Vorticity confinement + unified viscous smoothing + optional cascade + parent anchoring
       const curlScale = smoothCurlScale();
       const lockFrac = lockFactorNow();
       const velLock = Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt);
       const dyeLock = Math.min(0.78, (2.6 + 12.0 * lockFrac) * dt);
-      const effCurl = (curlStrength > 0 ? Math.max(curlStrength * 2.2, 32.0) : 0) * curlScale;
+      const effCurl = vt.curl * curlScale;
       gl.useProgram(vorticityP.prog);
       gl.uniform1i(vorticityP.u.uVelocity, vel.read.attach(0));
       gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
@@ -1779,7 +1881,10 @@ export function createFluidHypZoomGL(
       gl.uniform1f(vorticityP.u.uMNowDet, curMDet);
       gl.uniform1f(vorticityP.u.uDt, dt);
       gl.uniform1f(vorticityP.u.uCurlStrength, effCurl);
-      gl.uniform1f(vorticityP.u.uCascadeAmp, 1.75 * curlScale);
+      gl.uniform1f(vorticityP.u.uCascadeAmp, vt.cascadeScale * curlScale);
+      if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
+        gl.uniform1f(vorticityP.u.uVelSmooth, vt.velSmooth);
+      }
       if (vorticityP.u.uVelLock !== undefined && vorticityP.u.uVelLock !== null) {
         gl.uniform1f(vorticityP.u.uVelLock, velLock);
       }

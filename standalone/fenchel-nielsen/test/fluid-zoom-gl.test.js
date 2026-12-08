@@ -304,8 +304,17 @@ test('fluid-zoom-gl ramps blendAlpha smoothly with tau=0.28s, scales curl by smo
     assert.ok(Math.abs(b1 - k) < 1e-6, `step 1 blendAlpha=${b1} matches exp ramp ${k}`);
     const u1 = env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS');
     const s1 = b1 * b1 * (3 - 2 * b1);
-    assert.ok(Math.abs(u1.uCascadeAmp - 1.35 * s1) < 1e-5, 'cascadeAmp scaled by smoothstep(blendAlpha)');
-    assert.ok(Math.abs(u1.uCurlStrength - 28 * 2.2 * s1) < 1e-4, 'curlStrength scaled by smoothstep(blendAlpha)');
+    assert.ok(Math.abs(u1.uCascadeAmp - 0.28 * s1) < 1e-5, 'cascadeAmp scaled by unified viscosity & smoothstep(blendAlpha)');
+    assert.ok(Math.abs(u1.uCurlStrength - 28 * s1) < 1e-4, 'curlStrength scaled proportionally by smoothstep(blendAlpha) without 2.2x jump');
+
+    // Jets curl=6 keeps uCascadeAmp === 0 and scales curl proportionally with viscosity
+    assert.equal(zg.step({ dt, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, curlStrength: 6, viscosity: 0.5 }), true);
+    const uJets = env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS');
+    assert.equal(uJets.uCascadeAmp, 0, 'Jets child curl=6 runs without synthetic curl-noise cascade');
+    assert.ok(uJets.uCurlStrength > 0 && uJets.uCurlStrength <= 6.0001);
+    const smoothMid = uJets.uVelSmooth;
+    assert.equal(zg.step({ dt, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, curlStrength: 6, viscosity: 1.0 }), true);
+    assert.ok(env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS').uVelSmooth > smoothMid);
 
     // Advance ~1.4s -> approaches 1.0 smoothly
     for (let i = 0; i < 84; i++) {

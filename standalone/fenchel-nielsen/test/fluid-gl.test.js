@@ -2856,3 +2856,68 @@ test('tablet (M1 iPad 1366x950@2x) upgrades wide H disc (o33/3333) main dyeRes t
     env.restore();
   }
 });
+
+test('viscosity [0..1] propagates to 2D/child/cusp/sphere without SIM_RES curl amplification, Pixel 10 slow drag skips swipeSurrogate, and phone *iii z=1 skips hypZoom', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWindow = globalThis.window;
+  const prevScreen = globalThis.screen;
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.hypZoom': true, 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true, 'perf.governor': false });
+    globalThis.screen = { width: 412, height: 915 };
+    globalThis.window = {
+      innerWidth: 412,
+      innerHeight: 915,
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+    };
+
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+
+    // 1. Phone *iii disc at z=1 has worstPpt ~ 2.51 <= 2.75 phone threshold -> avoids hypZoomGL churn
+    const mOii = makeModel(parseSignature('*iii'));
+    const dOii = buildFluidDomain(mOii);
+    f.setDomain(dOii, { preserve: false, burst: false });
+    const pOii = picToDomMatrix(mOii, dOii);
+    f.render({ W: 412, H: 915, dpr: 2.625, chart: 'disc', zoom: 1.0, picToDom: pOii, playing: true, tier: 0 });
+    assert.equal(f.stats().hypZoomActive, false, 'phone *iii disc at z=1 avoids hypZoom churn');
+
+    // 2. Phone 4*2 plane Tier-2 slow drag (movingTouch=true, px60=2.5, swipeFast=false) must NOT activate swipeSurrogate
+    const m42 = makeModel(parseSignature('4*2'));
+    const d42 = buildFluidDomain(m42);
+    f.setDomain(d42, { preserve: false, burst: false });
+    const p42 = { kind: 'E', Vi: [1, 0, 0, 0, 1, 0] };
+    f.render({ W: 412, H: 915, dpr: 2.625, chart: 'plane', zoom: 1.0, picToDom: p42, tier: 2 });
+    f.step(1 / 60, { tier: 2, movingTouch: true, motionAlpha: 0.45, swipeFast: false, px60: 2.5, gpuClass: 'mobile_mid' });
+    assert.equal(f.stats().swipeSurrogateActive, false, 'slow Tier-2 drag keeps smooth 1x PDE stepping');
+
+    // 3. setTuning propagates viscosity [0..1] cleanly and clamps out-of-range inputs
+    const t0 = f.setTuning({ velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: -0.4 });
+    assert.equal(t0.viscosity, 0);
+    const t1 = f.setTuning({ velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: 1.5 });
+    assert.equal(t1.viscosity, 1);
+    const tDef = f.setTuning(null);
+    assert.equal(tDef.viscosity, 0.5);
+
+    // 4. Child active on 4*2 keeps parent dyeRes steady (no mid-zoom 512<->1024 thrash)
+    f.step(1 / 60, { playing: true, tier: 0 });
+    f.render({ W: 412, H: 915, dpr: 2.625, chart: 'plane', zoom: 3.0, picToDom: p42, playing: true, tier: 0 });
+    for (let i = 0; i < 6; i++) {
+      f.step(1 / 60, { playing: true, tier: 0 });
+      f.render({ W: 412, H: 915, dpr: 2.625, chart: 'plane', zoom: 3.0, picToDom: p42, playing: true, tier: 0 });
+    }
+    const dyeDuringChild = f.stats().dyeRes;
+    f.consumeTransitions();
+    f.render({ W: 412, H: 915, dpr: 2.625, chart: 'plane', zoom: 4.5, picToDom: p42, playing: true, tier: 0 });
+    const midTr = f.consumeTransitions();
+    assert.equal(f.stats().dyeRes, dyeDuringChild);
+    assert.equal(midTr.some((tr) => tr.kind === 'dye-res'), false, 'no mid-zoom parent dye-res thrash while child is active');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});

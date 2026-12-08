@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { chartGeom } from '../src/chart.js';
+import { fullAddress, lookOf } from '../src/page-address.js';
+import { registerApi, extendApi, getApi } from '../src/api.js';
+import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
+import { build } from '../src/figure.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+test('page.js enforces dark mode in cross-origin viewer frames while preserving device scheme standalone', () => {
+  const pageHtml = fs.readFileSync(path.join(ROOT, 'src/page.template.html'), 'utf8');
+  const simpleHtml = fs.readFileSync(path.join(ROOT, 'src/simple.template.html'), 'utf8');
+  const pageJs = fs.readFileSync(path.join(ROOT, 'src/page.js'), 'utf8');
+
+  assert.doesNotMatch(pageHtml, /<html[^>]*\bdata-theme="dark"/, 'page.template.html lets page.js follow device standalone');
+  assert.doesNotMatch(simpleHtml, /<html[^>]*\bdata-theme="dark"/, 'simple.template.html lets page.js follow device standalone');
+  assert.match(pageJs, /const FRAMED_ELSEWHERE = \(\(\) =>/);
+  assert.match(pageJs, /if \(FRAMED_ELSEWHERE\) rootEl\.dataset\.theme = 'dark';/);
+  assert.match(pageJs, /theme: \(want\) =>/);
+});
+
+test('chart.test: zoomed-out UHP pins horizon at y0Base with zero bottom gap', () => {
+  for (const [W, H] of [[1280, 800], [390, 844], [800, 600]]) {
+    const g1 = chartGeom('uhp', W, H, 0, 1);
+    const gOut = chartGeom('uhp', W, H, 0, 0.35);
+    assert.ok(gOut.y0 >= g1.y0Base, `${W}x${H}: zoomed-out y0=${gOut.y0} >= y0Base=${g1.y0Base}`);
+    assert.equal(gOut.y0, gOut.y0Base, `${W}x${H}: zoomed-out y0 pinned at y0Base`);
+  }
+});
+
+test('page.template.html, page.js, api.js, and page-address.js wire Jets viscosity UI and persistence', () => {
+  const pageHtml = fs.readFileSync(path.join(ROOT, 'src/page.template.html'), 'utf8');
+  const pageCss = fs.readFileSync(path.join(ROOT, 'src/page.css'), 'utf8');
+  const pageJs = fs.readFileSync(path.join(ROOT, 'src/page.js'), 'utf8');
+
+  // Template slider markup
+  assert.match(pageHtml, /id="print-visc"[^>]*hidden/);
+  assert.match(pageHtml, /id="visc-range"[^>]*min="0"[^>]*max="1"[^>]*step="0\.05"[^>]*value="0\.5"/);
+  assert.match(pageCss, /\.print-visc\s*\{/);
+  assert.match(pageCss, /\.print-visc input\[type="range"\]:focus-visible/);
+
+  // Guarded fluid.setViscosity / getViscosity & API wiring
+  assert.ok(pageJs.includes("typeof fluid.setViscosity === 'function'"));
+  assert.ok(pageJs.includes("typeof fluid.getViscosity === 'function'"));
+  assert.ok(pageJs.includes("extendApi('fluid'"));
+  assert.ok(pageJs.includes('disc.setWhole(opensWhole ? ROSETTE_WHOLE : 0);'));
+
+  // DRS hysteresis, dwell, and non-fluid rest recovery wiring
+  assert.ok(pageJs.includes('const DRS_DWELL_MS = 260;'));
+  assert.ok(pageJs.includes('lodGov.justRestored'));
+  assert.ok(pageJs.includes('function stepLodDrsTier('));
+  assert.ok(pageJs.includes('function sampleNonFluidFidelity('));
+  assert.ok(pageJs.includes('fstate.drewNonFluid2'));
+
+  // extendApi preserves callable fn.fluid() while adding fn.fluid.viscosity
+  let cur = 0.5;
+  registerApi({ fluid: () => ({ ok: true }) }, { override: true });
+  extendApi('fluid', { viscosity: (v) => (v === undefined ? cur : (cur = v)) }, { override: true });
+  const api = getApi();
+  assert.deepEqual(api.fluid(), { ok: true });
+  assert.equal(api.fluid.viscosity(), 0.5);
+  assert.equal(api.fluid.viscosity(0.25), 0.25);
+  assert.equal(api.fluid.viscosity(), 0.25);
+});
+
+test('page-address persists non-default Jets viscosity as visc=... and omits default 0.5', () => {
+  const m = makeModel(parseSignature('3333'));
+  const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
+  const baseState = {
+    m,
+    viewOf,
+    fresh: { key: '', v: '', g: '' },
+    L: build(viewOf()),
+    chartKind: 'disc',
+    sphereChart: 'globe',
+    activeEuclidChart: 'plane',
+    opensIn: () => 'plane',
+    simple: false,
+    print: { kind: 'jets', theta: [0, 0, 0, 0] },
+    defaultPrintOf: () => 'jets',
+    marksOn: false,
+    marksDefault: false,
+    jetsLook: 'glow',
+    jetsViscosity: 0.5,
+    patZoom: 1,
+    stageView: { az: 0, el: 0, zoom: 1, roll: 0 },
+    eye0: { az: 0, el: 0, zoom: 1, roll: 0 },
+    sel: [],
+    mainTab: 'pattern',
+    defaultTabOf: () => 'pattern',
+    hasWorkEl: true,
+    decomposing: false,
+    aboutToken: '',
+    toyAsked: false,
+    toy: false,
+    zipPos: null,
+    unfPos: null,
+    playPath: null,
+    isPlayingGo: false,
+  };
+
+  // Default 0.5 omitted
+  const addrDefault = fullAddress(baseState);
+  assert.equal(/(^|&)visc=/.test(addrDefault), false, `default 0.5 omitted: ${addrDefault}`);
+
+  // Non-default 0.25 persisted
+  const addrCustom = fullAddress({ ...baseState, jetsViscosity: 0.25 });
+  assert.match(addrCustom, /(^|&)visc=0\.25(&|$)/, `custom visc persisted: ${addrCustom}`);
+
+  // Non-jets print omits visc
+  const addrChain = fullAddress({ ...baseState, print: { kind: 'chain', theta: [0, 0, 0, 0] }, jetsViscosity: 0.25 });
+  assert.equal(/(^|&)visc=/.test(addrChain), false, `non-jets omits visc: ${addrChain}`);
+
+  // lookOf parses and clamps visc
+  const lookOpts = {
+    prints: ['jets', 'chain'],
+    eye0: { az: 0, el: 0, zoom: 1, roll: 0 },
+    flatChartOf: () => 'plane',
+    clampPatZoom: (z) => z,
+    defaultTabOf: () => 'pattern',
+  };
+  assert.equal(lookOf('#k=3333&print=jets&visc=0.25', m, lookOpts).visc, 0.25);
+  assert.equal(lookOf('#k=3333&print=jets&visc=2.5', m, lookOpts).visc, 1);
+  assert.equal(lookOf('#k=3333&print=jets&visc=-1', m, lookOpts).visc, 0);
+  assert.equal(lookOf('#k=3333&print=jets', m, lookOpts).visc, null);
+});

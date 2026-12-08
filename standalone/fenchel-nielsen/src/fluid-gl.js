@@ -72,6 +72,7 @@ import {
 import {
   wantAdaptiveSimRes as wantAdaptiveSimResCfg,
   wantAdaptiveDyeRes as wantAdaptiveDyeResCfg,
+  resolveViscosityTuning,
 } from './fluid-quality.js';
 import {
   detectDevice,
@@ -190,8 +191,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let awakeUntilSim = 0;
   let energy = 0;
   // (what the Fluid print runs on; the Jets print sets its own with setTuning)
-  const TUNING = { velFade: 0.985, dyeFade: 0.9975, curl: 28.0, seep: 0, seepCap: 0.7, seepReach: 2 };
-  let velFade = TUNING.velFade, dyeFade = TUNING.dyeFade, curlStrength = TUNING.curl;
+  const TUNING = { velFade: 0.985, dyeFade: 0.9975, curl: 28.0, viscosity: 0.5, seep: 0, seepCap: 0.7, seepReach: 2 };
+  let velFade = TUNING.velFade, dyeFade = TUNING.dyeFade, curlStrength = TUNING.curl, viscosity = TUNING.viscosity;
   let seepRate = TUNING.seep, seepCap = TUNING.seepCap, seepReach = TUNING.seepReach;
   let stepCount = 0;
   let drsScale = 1.0;
@@ -440,7 +441,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gpuMetricsScratch.renderW = lastCanvasW;
     gpuMetricsScratch.renderH = lastCanvasH;
     gpuMetricsScratch.simRes = isSphere ? (sphereGL ? sphereGL.simFaceRes : SPHERE_SIM_FACE_RES) : SIM_RES;
-    gpuMetricsScratch.dyeRes = isSphere ? 2 * SPHERE_DYE_FACE_RES : DYE_RES;
+    gpuMetricsScratch.dyeRes = isSphere ? 2 * (sphereGL ? sphereGL.dyeFaceRes : SPHERE_DYE_FACE_RES) : DYE_RES;
     gpuMetricsScratch.childActive = fm ? !!fm.childActive : childOn;
     gpuMetricsScratch.childRes = childOn && Number.isFinite(childObj.dyeRes) ? childObj.dyeRes : 0;
     gpuMetricsScratch.cuspCount = cuspGL ? cuspGL.count() : 0;
@@ -463,13 +464,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       awake: false,
       mode: currentDomain ? currentDomain.kind : null,
       simRes: isSphere ? (sphereGL ? sphereGL.simFaceRes : SPHERE_SIM_FACE_RES) : SIM_RES,
-      dyeRes: isSphere ? 2 * SPHERE_DYE_FACE_RES : DYE_RES,
+      dyeRes: isSphere ? 2 * (sphereGL ? sphereGL.dyeFaceRes : SPHERE_DYE_FACE_RES) : DYE_RES,
       pressureIters: isSphere ? (sphereGL ? sphereGL.pressureIters : (isPhone ? 12 : 14)) : PRESSURE_ITERS,
       maxFoldSteps: MAX_FOLD_STEPS,
       ...(isSphere ? {
         sphereSolver: 'cubemap',
         sphereSimFaceRes: sphereGL ? sphereGL.simFaceRes : SPHERE_SIM_FACE_RES,
-        sphereDyeFaceRes: SPHERE_DYE_FACE_RES,
+        sphereDyeFaceRes: sphereGL ? sphereGL.dyeFaceRes : SPHERE_DYE_FACE_RES,
         sphereMrtWidth: sphereGL && typeof sphereGL.mrtWidth === 'function' ? sphereGL.mrtWidth() : 0,
       } : {}),
       domCenter: box ? [box.cx, box.cy] : null,
@@ -509,7 +510,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       isActive: () => false,
       setVisible: () => {},
       setDomain: (domain) => { currentDomain = domain || null; },
-      setTuning: () => ({ velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach }),
+      setTuning: () => ({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach }),
       setSparkLook: () => ({ ...SPARK_LOOK }),
       setSpecks: () => ({ ...SPECK_LOOK, tint: [...SPECK_LOOK.tint] }),
       readSpecks: () => [],
@@ -1225,6 +1226,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         staggered,
         perf: perfHooks,
       });
+      if (hypZoomGL && typeof hypZoomGL.setTuning === 'function') {
+        hypZoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity });
+      }
       curVpW = 0;
       curVpH = 0;
     } catch {
@@ -1247,6 +1251,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         staggered,
         perf: perfHooks,
       });
+      if (sphereZoomGL && typeof sphereZoomGL.setTuning === 'function') {
+        sphereZoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity });
+      }
       curVpW = 0;
       curVpH = 0;
     } catch {
@@ -1278,6 +1285,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         staggered,
         perf: perfHooks,
       });
+      if (zoomGL && typeof zoomGL.setTuning === 'function') {
+        zoomGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity });
+      }
       curVpW = 0;
       curVpH = 0;
     } catch {
@@ -1306,7 +1316,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         maxFoldSteps: MAX_FOLD_STEPS,
         perf: perfHooks,
       });
-      cuspGL.setTuning({ velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach });
+      cuspGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach });
       curVpW = 0;
       curVpH = 0;
     } catch {
@@ -2406,8 +2416,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       if (!canPreserveH && !canPreserveE && !canPreserveS) resetPrevRenderInfo();
       uvCache.valid = false;
       uvCache.streak = 0;
-      cuspState.visValid = false;
       if (!canPreserveH) {
+        cuspState.visValid = false;
         cuspState.warmupFrames = 0;
         cuspState.tick = 0;
       }
@@ -2502,11 +2512,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       velFade = num(t && t.velFade, TUNING.velFade, 0.9, 1);
       dyeFade = num(t && t.dyeFade, TUNING.dyeFade, 0.9, 1);
       curlStrength = num(t && t.curl, TUNING.curl, 0, 60);
+      viscosity = (t && Number.isFinite(t.viscosity)) ? num(t.viscosity, TUNING.viscosity, 0, 1) : (t == null ? TUNING.viscosity : viscosity);
       seepRate = num(t && t.seep, TUNING.seep, 0, 1);
       seepCap = num(t && t.seepCap, TUNING.seepCap, 0, 1);
       seepReach = Math.round(num(t && t.seepReach, TUNING.seepReach, 1, 8));
-      const out = { velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach };
+      const out = { velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach };
       if (cuspGL) cuspGL.setTuning(out);
+      if (zoomGL && typeof zoomGL.setTuning === 'function') zoomGL.setTuning(out);
+      if (hypZoomGL && typeof hypZoomGL.setTuning === 'function') hypZoomGL.setTuning(out);
+      if (sphereZoomGL && typeof sphereZoomGL.setTuning === 'function') sphereZoomGL.setTuning(out);
       return out;
     },
 
@@ -2633,6 +2647,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             velFade,
             dyeFade,
             curlStrength,
+            viscosity,
             seepRate,
             seepCap,
             seepReach,
@@ -2664,12 +2679,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
         if (sphereZoomGL && sphereZoomGL.isActive()) {
           const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
+          const sParentVelTex = typeof sg.velTex === 'function' ? sg.velTex() : null;
           if (lastViewS) {
             sphereZoomGL.syncWindow(currentDomain, {
               B: lastViewS.B,
               wantHalfR: lastViewS.wantHalfR,
               zoom: lastViewS.zoom,
               parentPpt: lastViewS.parentPpt,
+              parentVelTex: sParentVelTex,
               parentDyeTex: sParentTex,
               simTime,
               dt,
@@ -2689,6 +2706,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               velFade,
               dyeFade,
               curlStrength,
+              viscosity,
               parentDyeTex: sParentTex,
               dyeAdvect: kAdvS,
               pressureIters: childItersS,
@@ -2715,10 +2733,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const isZooming = !!(stepOpts && stepOpts.zooming);
       const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone;
       const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
-      const px60 = stepOpts && Number.isFinite(stepOpts.px60) ? stepOpts.px60 : 0;
+      const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
+      const px60 = hasPx60 ? stepOpts.px60 : 0;
+      const fastTouchDrag = !hasPx60 || px60 >= 5.5;
       const swipeSurrogateOn = flag('fluid.swipeSurrogate') !== false && surrogateOn && !isZooming && !playOrPaint;
       const swipeSurrogateActive = swipeSurrogateOn && (
-        (!disableTier0Surrogate && (mAlpha > 0.28 || (swipeFast && mAlpha > 0.15)))
+        (!disableTier0Surrogate && fastTouchDrag && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18)))
         || (disableTier0Surrogate && swipeFast && px60 >= 12 && mAlpha > 0.55)
       );
       lastSwipeSurrogateActive = swipeSurrogateActive;
@@ -2734,6 +2754,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             velFade,
             dyeFade,
             curlStrength,
+            viscosity,
             parentVelTex: velFbo.read,
             parentDyeTex: dyeFbo.read,
             parentDyeRes: DYE_RES,
@@ -2749,6 +2770,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             velFade,
             dyeFade,
             curlStrength,
+            viscosity,
             parentVelTex: velFbo.read,
             parentDyeTex: dyeFbo.read,
             parentDyeRes: DYE_RES,
@@ -2800,8 +2822,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const hasCuspsOnDomain = mode === 0 && cuspCount > 0;
       const cuspBypassed = !hasCuspsOnDomain || cuspCadence === 'off' || (cuspCadence === 'zoom' && !anyCuspZoomedState(cuspState, cuspCount));
       const hasActiveCusps = hasCuspsOnDomain && !cuspBypassed;
+      const sliderActive = !!(stepOpts && stepOpts.sliderActive);
       const cuspPacing = hasActiveCusps
-        ? buildCuspPacingState(cuspState, dt, cuspCount, cuspCadence, highMotion, holdChildPde && isPhone, !!lastViewH)
+        ? buildCuspPacingState(cuspState, dt, cuspCount, cuspCadence, highMotion, holdChildPde && isPhone, !!lastViewH, sliderActive)
         : null;
       if (hasActiveCusps) {
         cuspState.tick++;
@@ -2863,6 +2886,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
       }
 
+      const vt2D = resolveViscosityTuning({ velFade, curl: curlStrength, viscosity, simRes: SIM_RES });
       if (perfHooks) perfHooks.startSpan(spanPressure);
       try {
         gl.useProgram(curlP.prog);
@@ -2882,7 +2906,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
         gl.uniform1i(vorticityP.u.uRes, SIM_RES);
         setDomainModeUniforms(vorticityP.u);
-        gl.uniform1f(vorticityP.u.uCurlStrength, curlStrength * (SIM_RES / BASE_SIM_RES));
+        gl.uniform1f(vorticityP.u.uCurlStrength, vt2D.curl);
+        if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
+          gl.uniform1f(vorticityP.u.uVelSmooth, vt2D.velSmooth);
+        }
         gl.uniform1f(vorticityP.u.uDt, dt);
         blit(velFbo.write.fbo, SIM_RES, SIM_RES);
         velFbo.swap();
@@ -2943,7 +2970,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
       if (perfHooks) perfHooks.startSpan(spanAdvect);
       try {
-        const velDissip = Math.pow(velFade, effDt2D * 60.0);
+        const velDissip = Math.pow(vt2D.velFade, effDt2D * 60.0);
         gl.useProgram(advectVelP.prog);
         gl.uniform1i(advectVelP.u.uVelocity, velFbo.read.attach(0));
         if (advectVelP.u.uFoldSim !== undefined && advectVelP.u.uFoldSim !== null) {
@@ -3071,9 +3098,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         else sparks.kill();
 
         if (hasActiveCusps) {
+          const multiCuspIters = (cuspCount >= 3 && !anyCuspZoomedState(cuspState, cuspCount) && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
+            ? (Number.isFinite(kIters) ? Math.min(kIters, 6) : 6)
+            : kIters;
           cuspGL.step(effDt2D, velFbo.read, dyeFbo.read, DYE_RES, {
             useFuse,
-            pressureIters: kIters,
+            pressureIters: multiCuspIters,
             dyeAdvect,
             pacing: cuspPacing,
           });
@@ -3109,6 +3139,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               velFade,
               dyeFade,
               curlStrength,
+              viscosity,
               parentVelTex: velFbo.read,
               parentDyeTex: dyeFbo.read,
               parentDyeRes: DYE_RES,
@@ -3146,6 +3177,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               velFade,
               dyeFade,
               curlStrength,
+              viscosity,
               parentVelTex: velFbo.read,
               parentDyeTex: dyeFbo.read,
               parentDyeRes: DYE_RES,
@@ -3243,7 +3275,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const prevSim = SIM_RES;
           const prevDye = DYE_RES;
           const wantSimRes = wantAdaptiveSimRes(currentDomain, chart);
-          const wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom, tierR);
+          let wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom, tierR);
+          const childActiveNow = !!(
+            (currentDomain.kind === 'H' && hypZoomGL && hypZoomGL.isActive() && hypZoomGL.blendWeight() > 0.15)
+            || (currentDomain.kind === 'E' && zoomGL && zoomGL.isActive() && zoomGL.blendWeight() > 0.15)
+          );
+          if (childActiveNow && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
+            wantDyeRes = DYE_RES;
+          }
           let resized = false;
           if (wantSimRes !== SIM_RES) { setSimGrid(wantSimRes, true); resized = true; }
           if (wantDyeRes !== DYE_RES) {
@@ -3286,7 +3325,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const surrogateOnR = flag('fluid.motionSurrogate') !== false;
         const playOrPaintR = !!(args.playing || args.painting);
         const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
-        const tierBilinearShut = tierR >= 2 || (tierR === 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35));
+        const tierBilinearShut = (tierR >= 2 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35))
+          || (tierR === 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35));
         const shutFilter = (useBilinear || (shut && useFastShutter && (tierBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
         const bloomLevels = (tierR >= 2 && gpuClassNow === 'mobile_low')
           ? 0

@@ -1060,6 +1060,7 @@ uniform int uFuseSync;
 uniform vec2 uDomHalf;
 uniform vec4 uInv;
 uniform float uCurlStrength;
+uniform float uVelSmooth;
 uniform float uDt;
 out vec4 o;
 ` + OCT_GLSL + `
@@ -1114,6 +1115,13 @@ void main() {
   force = len > 1e-6 ? force / len : vec2(0.0);
   force *= uCurlStrength * cC * uDt;
   vec2 vel = texture(uVelocity, uv).xy + force;
+  if (uVelSmooth > 1e-4) {
+    vec2 vL = texture(uVelocity, uv - vec2(h, 0.0)).xy;
+    vec2 vR = texture(uVelocity, uv + vec2(h, 0.0)).xy;
+    vec2 vB = texture(uVelocity, uv - vec2(0.0, h)).xy;
+    vec2 vT = texture(uVelocity, uv + vec2(0.0, h)).xy;
+    vel = mix(vel, 0.25 * (vL + vR + vB + vT), clamp(uVelSmooth, 0.0, 0.25));
+  }
   float sp = length(vel);
   if (sp > 28.0) vel *= 28.0 / sp;
   if (isFolded) {

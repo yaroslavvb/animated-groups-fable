@@ -23,6 +23,29 @@ import { buildReproUrls } from './stats-episodes.js';
 import { rowToSwipe } from './stats-swipes.js';
 
 const SEP = '\x1f';
+const D1_IN_CHUNK_SIZE = 75;
+
+function chunkValues(items, maxSize = D1_IN_CHUNK_SIZE) {
+  const size = Math.max(1, Math.min(D1_IN_CHUNK_SIZE, Math.floor(maxSize) || D1_IN_CHUNK_SIZE));
+  const chunks = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+async function queryInChunks(items, runBatch, maxSize = D1_IN_CHUNK_SIZE) {
+  if (!items || items.length === 0) return [];
+  const batches = chunkValues(items, maxSize);
+  const results = await Promise.all(
+    batches.map((batch) => runBatch(batch.map(() => '?').join(', '), batch))
+  );
+  const rows = [];
+  for (const res of results) {
+    if (res?.results?.length) rows.push(...res.results);
+  }
+  return rows;
+}
 
 function andWhere(whereSql, extraClause) {
   return whereSql ? `${whereSql} AND (${extraClause})` : `WHERE (${extraClause})`;
@@ -1045,46 +1068,70 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         if (Number(obj.endTs) > anonMaxTs) anonMaxTs = Number(obj.endTs);
       }
     }
-    const subClauses = [];
-    const subParams = [];
-    if (realIds.length > 0) {
-      subClauses.push(`session_id IN (${realIds.map(() => '?').join(', ')})`);
-      subParams.push(...realIds);
+    const hasAnonWindow = hasAnon && Number.isFinite(anonMinTs);
+    if (realIds.length === 0 && !hasAnonWindow) return [];
+
+    const runStepQuery = async (clause, params) => {
+      const stepWhere = andWhere(whereSql, clause);
+      const sql = `
+        WITH ranked AS (
+          SELECT
+            ${E_SES_KEY} AS ses_key,
+            e.id, e.ts,
+            COALESCE(e.sig, '') AS sig,
+            COALESCE(e.print, '') AS print,
+            COALESCE(e.chart, '') AS chart,
+            COALESCE(e.primary_action, '') AS primary_action,
+            COALESCE(e.skips, 0) AS skips,
+            COALESCE(e.pops, 0) AS pops,
+            COALESCE(e.tier_changes, 0) AS tier_changes,
+            ${E_WORST_GRADE} AS fid_worst_grade,
+            COALESCE(e.frames, 0) AS frames,
+            ${E_MAX_DELAY} AS max_delay_ms,
+            COALESCE(e.reason, '') AS reason,
+            ROW_NUMBER() OVER (PARTITION BY ${E_SES_KEY} ORDER BY e.ts DESC, e.id DESC) AS rn
+          FROM episodes e
+          ${stepWhere}
+        )
+        SELECT ses_key, id, ts, sig, print, chart, primary_action, skips, pops, tier_changes,
+               fid_worst_grade, frames, max_delay_ms, reason
+        FROM ranked
+        WHERE rn <= ?
+        ORDER BY ses_key ASC, ts ASC, id ASC
+      `;
+      const res = await db.prepare(sql).bind(...whereParams, ...params, sessionStepsLimit).all();
+      return res?.results || [];
+    };
+
+    const maxIdsPerBatch = Math.max(1, Math.min(D1_IN_CHUNK_SIZE, 90 - whereParams.length - 1));
+    const uniqueRealIds = realIds.length > 1 ? [...new Set(realIds)] : realIds;
+    const tasks = [];
+
+    if (uniqueRealIds.length > 0 && hasAnonWindow && uniqueRealIds.length <= maxIdsPerBatch - 2) {
+      tasks.push(runStepQuery(
+        `session_id IN (${uniqueRealIds.map(() => '?').join(', ')}) OR (COALESCE(session_id, '') = '' AND ts >= ? AND ts <= ?)`,
+        [...uniqueRealIds, anonMinTs, anonMaxTs]
+      ));
+    } else {
+      for (const batch of chunkValues(uniqueRealIds, maxIdsPerBatch)) {
+        tasks.push(runStepQuery(`session_id IN (${batch.map(() => '?').join(', ')})`, batch));
+      }
+      if (hasAnonWindow) {
+        tasks.push(runStepQuery(`(COALESCE(session_id, '') = '' AND ts >= ? AND ts <= ?)`, [anonMinTs, anonMaxTs]));
+      }
     }
-    if (hasAnon && Number.isFinite(anonMinTs)) {
-      subClauses.push(`(COALESCE(session_id, '') = '' AND ts >= ? AND ts <= ?)`);
-      subParams.push(anonMinTs, anonMaxTs);
-    }
-    if (!subClauses.length) return [];
-    const stepWhere = andWhere(whereSql, subClauses.join(' OR '));
-    const sql = `
-      WITH ranked AS (
-        SELECT
-          ${E_SES_KEY} AS ses_key,
-          e.id, e.ts,
-          COALESCE(e.sig, '') AS sig,
-          COALESCE(e.print, '') AS print,
-          COALESCE(e.chart, '') AS chart,
-          COALESCE(e.primary_action, '') AS primary_action,
-          COALESCE(e.skips, 0) AS skips,
-          COALESCE(e.pops, 0) AS pops,
-          COALESCE(e.tier_changes, 0) AS tier_changes,
-          ${E_WORST_GRADE} AS fid_worst_grade,
-          COALESCE(e.frames, 0) AS frames,
-          ${E_MAX_DELAY} AS max_delay_ms,
-          COALESCE(e.reason, '') AS reason,
-          ROW_NUMBER() OVER (PARTITION BY ${E_SES_KEY} ORDER BY e.ts DESC, e.id DESC) AS rn
-        FROM episodes e
-        ${stepWhere}
-      )
-      SELECT ses_key, id, ts, sig, print, chart, primary_action, skips, pops, tier_changes,
-             fid_worst_grade, frames, max_delay_ms, reason
-      FROM ranked
-      WHERE rn <= ?
-      ORDER BY ses_key ASC, ts ASC, id ASC
-    `;
-    const res = await db.prepare(sql).bind(...whereParams, ...subParams, sessionStepsLimit).all();
-    return res?.results || [];
+
+    const parts = await Promise.all(tasks);
+    if (parts.length <= 1) return parts[0] || [];
+    const merged = [];
+    for (const part of parts) merged.push(...part);
+    merged.sort((a, b) => {
+      const ka = String(a.ses_key || '');
+      const kb = String(b.ses_key || '');
+      if (ka !== kb) return ka < kb ? -1 : 1;
+      return (Number(a.ts) - Number(b.ts)) || (Number(a.id) - Number(b.id));
+    });
+    return merged;
   };
 
   const [sessionStepRows, fallbackTimeline] = await Promise.all([
@@ -1944,9 +1991,10 @@ export async function querySwipesFromDb(db, filters, options = {}) {
 
   const missingSampleIds = [...new Set(sampleIds)].filter((id) => !hydratedById.has(id));
   if (missingSampleIds.length > 0) {
-    const ph = missingSampleIds.map(() => '?').join(', ');
-    const sampRes = await db.prepare(`SELECT * FROM swipes WHERE id IN (${ph})`).bind(...missingSampleIds).all();
-    for (const r of sampRes?.results || []) {
+    const sampRows = await queryInChunks(missingSampleIds, (ph, batch) =>
+      db.prepare(`SELECT * FROM swipes WHERE id IN (${ph})`).bind(...batch).all()
+    );
+    for (const r of sampRows) {
       const sw = rowToSwipe(r, deviceMap);
       hydratedById.set(sw.id, sw);
     }
@@ -2272,9 +2320,10 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
   const rowsById = new Map();
   if (allIds.size > 0) {
     const idArr = [...allIds];
-    const ph = idArr.map(() => '?').join(', ');
-    const fullRes = await db.prepare(`SELECT * FROM episodes WHERE id IN (${ph})`).bind(...idArr).all();
-    for (const row of fullRes?.results || []) {
+    const fullRows = await queryInChunks(idArr, (ph, batch) =>
+      db.prepare(`SELECT * FROM episodes WHERE id IN (${ph})`).bind(...batch).all()
+    );
+    for (const row of fullRows) {
       rowsById.set(Number(row.id), row);
     }
   }

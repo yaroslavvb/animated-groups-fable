@@ -19,6 +19,7 @@
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { resolveViscosityTuning } from './fluid-quality.js';
 import {
   MAX_SPHERE_SPLAT_COPIES,
   MAX_SPHERE_SPLAT_BATCH,
@@ -149,7 +150,8 @@ function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
 export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuClass = undefined, highResTouch = undefined, emptyVao = null, perf = null } = {}) {
   const BASE_SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
   let SIM_RES = BASE_SIM_RES;
-  const DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
+  const BASE_DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
+  let DYE_RES = BASE_DYE_RES;
   const glGpuClass = gpuClass || classifyGpu(readGlRenderer(gl), { isPhone, isTouch: isTouch || isPhone }).gpuClass;
   const parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
   const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
@@ -701,8 +703,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     return peirceLut;
   }
   let velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
-  const dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt, true);
-  const dyeTmpCube = createCubeFbo(DYE_RES, vecFmt, true);
+  let dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt, true);
+  let dyeTmpCube = createCubeFbo(DYE_RES, vecFmt, true);
+  const dyePool = new Map();
+  dyePool.set(DYE_RES, { dyeCube, dyeTmpCube });
   let pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
   let divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
   let curlCube = createCubeFbo(SIM_RES, scalarFmt);
@@ -748,6 +752,65 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     return true;
   }
 
+  function setDyeRes(wantRes, preserve = true) {
+    if (wantRes === DYE_RES) return false;
+    const prevDyeCube = dyeCube;
+    DYE_RES = wantRes;
+    let entry = dyePool.get(DYE_RES);
+    if (!entry) {
+      entry = {
+        dyeCube: createDoubleCubeFbo(DYE_RES, vecFmt, true),
+        dyeTmpCube: createCubeFbo(DYE_RES, vecFmt, true),
+      };
+      dyePool.set(DYE_RES, entry);
+    }
+    dyeCube = entry.dyeCube;
+    dyeTmpCube = entry.dyeTmpCube;
+    if (foldDyeFaces) {
+      for (const f of foldDyeFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
+      foldDyeFaces = null;
+    }
+    foldDyeArr = null;
+    bakedSingleKey = null;
+    bakedMrtKey = null;
+    lastFbo = null;
+    const mrtW = currentMrtWidth();
+    const dyeMrtW = currentDyeMrtWidth(mrtW);
+    if (currentDomain) {
+      bakeGroupAndFolds(currentDomain, mrtW);
+      if (dyeMrtW === 1 && mrtW > 1) bakeGroupAndFolds(currentDomain, 1);
+    }
+    setPassState();
+    if (preserve && currentDomain && prevDyeCube) {
+      const psDye = getDyeProgs(dyeMrtW);
+      gl.useProgram(psDye.advectDyeP.prog);
+      gl.uniform1i(psDye.advectDyeP.u.uVelocity, velCube.read.attach(0));
+      gl.uniform1i(psDye.advectDyeP.u.uDye, prevDyeCube.read.attach(1));
+      if (psDye.advectDyeP.u.uFoldFace !== undefined && psDye.advectDyeP.u.uFoldFace !== null) gl.uniform1i(psDye.advectDyeP.u.uFoldFace, 2);
+      if (psDye.advectDyeP.u.uFoldArr !== undefined && psDye.advectDyeP.u.uFoldArr !== null) gl.uniform1i(psDye.advectDyeP.u.uFoldArr, 2);
+      gl.uniform1i(psDye.advectDyeP.u.uGrpTex, 3);
+      gl.uniform1i(psDye.advectDyeP.u.uFuseFold, 0);
+      gl.uniform1i(psDye.advectDyeP.u.uIdIdx, idIdx);
+      gl.uniform1i(psDye.advectDyeP.u.uRes, DYE_RES);
+      gl.uniform1f(psDye.advectDyeP.u.uDt, 0.0);
+      gl.uniform1f(psDye.advectDyeP.u.uDissip, 1.0);
+      gl.uniform1f(psDye.advectDyeP.u.uSeepRate, 0.0);
+      gl.uniform1f(psDye.advectDyeP.u.uSeepCap, 0.0);
+      gl.uniform2f(psDye.advectDyeP.u.uReachCS, 1.0, 0.0);
+      blitCube(dyeCube.write, psDye.advectDyeP, dyeMrtW);
+      dyeCube.swap();
+    } else {
+      gl.disable(gl.SCISSOR_TEST);
+      gl.disable(gl.BLEND);
+      gl.clearColor(0, 0, 0, 0);
+      clearCube(dyeCube.read);
+      clearCube(dyeCube.write);
+      clearCube(dyeTmpCube);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    return true;
+  }
+
   // LRU cache of baked MRT fold LUTs & group textures (keyed by `${domain.key}|${SIM_RES}`):
   // ~4 MB per sphere (3.1 MB R16F foldDye + 0.88 MB RGBA32F foldSim) -> 0.0 ms revisits while browsing!
   const MAX_FOLD_CACHE = isPhone ? 2 : 4;
@@ -769,6 +832,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   let bakedSingleKey = null;
   let bakedMrtKey = null;
   let currentDomain = null;
+  let curLowTier = false;
   let groupSize = 1;
   let idIdx = 0;
   let simTime = 0;
@@ -997,7 +1061,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     }
 
     // Fast LRU cache lookup for MRT fold LUTs (eliminates GPU re-bake when browsing between spheres!)
-    const cacheKey = `${domain.key}|${SIM_RES}`;
+    const cacheKey = `${domain.key}|${SIM_RES}|${DYE_RES}`;
     if (mrtW > 1) {
       const cached = mrtFoldCache.get(cacheKey);
       if (cached) {
@@ -1021,7 +1085,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         if (old) {
           if (old.foldSimArr && old.foldSimArr.res === SIM_RES) simArr = old.foldSimArr;
           else deleteFaceArrayFbo(old.foldSimArr);
-          dyeArr = old.foldDyeArr;
+          if (old.foldDyeArr && old.foldDyeArr.res === DYE_RES) dyeArr = old.foldDyeArr;
+          else deleteFaceArrayFbo(old.foldDyeArr);
           gTex = old.groupTex;
         }
       }
@@ -1297,14 +1362,15 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   return {
     get simFaceRes() { return SIM_RES; },
-    dyeFaceRes: DYE_RES,
-    dyeRes: 2 * DYE_RES,
+    get dyeFaceRes() { return DYE_RES; },
+    get dyeRes() { return 2 * DYE_RES; },
     pressureIters: PRESSURE_ITERS,
     format: formatName,
     isFloat: rgba16f,
     hwMrtWidth,
     mrtWidth: () => currentMrtWidth(),
     lastWrittenFbo: () => lastFbo,
+    velTex: () => (velCube && velCube.read ? velCube.read.tex : null),
     dyeTex: () => (dyeCube && dyeCube.read ? dyeCube.read.tex : null),
     warmStep: warmTentStep,
     isTentReady: () => !!(tentPass1P && tentPass2P && tentTmpFbo),
@@ -1312,6 +1378,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
     setDomain(domain, { preserve = false, lowTier = false } = {}) {
       if (!domain || domain.kind !== 'S') return;
+      curLowTier = !!lowTier;
       // High-order spherical orbifolds (|G| >= 24: *532, 532, *432, 432, *332, 3*2) get 160/96;
       // moderate spherical symmetry groups (|G| >= 4: 222, *222, 2*2, 332, 432) lift from 96/64 to 128/80
       // so spherical turbulence fidelity matches *432 and *237 while keeping bare sphere / lowTier at base res.
@@ -1358,6 +1425,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       velFade = 0.985,
       dyeFade = 0.9975,
       curlStrength = 28.0,
+      viscosity = 0.5,
       seepRate = 0,
       seepCap = 0.7,
       seepReach = 2,
@@ -1437,12 +1505,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       blitCube(curlCube, ps.curlP, mrtW);
 
       // 2. Vorticity confinement + shear-triggered spherical curl-noise turbulence on S^2
+      const vt = resolveViscosityTuning({ velFade, curl: curlStrength, viscosity, simRes: SIM_RES });
       simTime += effDt;
       gl.useProgram(ps.vorticityP.prog);
       gl.uniform1i(ps.vorticityP.u.uVelocity, velCube.read.attach(0));
       gl.uniform1i(ps.vorticityP.u.uCurl, curlCube.attach(1));
       gl.uniform1i(ps.vorticityP.u.uRes, SIM_RES);
-      gl.uniform1f(ps.vorticityP.u.uCurlStrength, curlStrength);
+      gl.uniform1f(ps.vorticityP.u.uCurlStrength, vt.curl);
       gl.uniform1f(ps.vorticityP.u.uDt, effDt);
       if (ps.vorticityP.u.uTime !== undefined && ps.vorticityP.u.uTime !== null) gl.uniform1f(ps.vorticityP.u.uTime, simTime);
       blitCube(velCube.write, ps.vorticityP, mrtW);
@@ -1475,7 +1544,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       velCube.swap();
 
       // 6. Velocity RK2 geodesic advection + exact parallel transport
-      const velDissip = Math.pow(velFade, effDt * 60.0);
+      const velDissip = Math.pow(vt.velFade, effDt * 60.0);
       gl.useProgram(ps.advectVelP.prog);
       gl.uniform1i(ps.advectVelP.u.uVelocity, velCube.read.attach(0));
       if (ps.advectVelP.u.uFoldFace !== undefined && ps.advectVelP.u.uFoldFace !== null) gl.uniform1i(ps.advectVelP.u.uFoldFace, 1);
@@ -1602,6 +1671,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
       if (!currentDomain) return false;
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
+      const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
+      const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
+      const wantDyeRes = (hiDesk && Gs.chartId !== 2 && G >= 8 && (wPx || 0) >= 900) ? 1024 : BASE_DYE_RES;
+      if (wantDyeRes !== DYE_RES) {
+        setDyeRes(wantDyeRes, true);
+      }
       const lut = Gs.chartId === 2 ? ensurePeirceLut() : null;
       const outFbo = targetFbo && targetFbo.fbo ? targetFbo.fbo : null;
       const curDpr = wPx / W;
@@ -1759,8 +1834,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         delCube(entry.divCube); delCube(entry.curlCube);
       }
       simPool.clear();
-      delCube(dyeCube.read); delCube(dyeCube.write);
-      delCube(dyeTmpCube);
+      for (const entry of dyePool.values()) {
+        delCube(entry.dyeCube.read); delCube(entry.dyeCube.write);
+        delCube(entry.dyeTmpCube);
+      }
+      dyePool.clear();
       if (foldSimFaces) for (const f of foldSimFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
       if (foldDyeFaces) for (const f of foldDyeFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
       const deletedTex = new Set();

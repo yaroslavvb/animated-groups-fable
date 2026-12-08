@@ -183,6 +183,7 @@ export function createFluidLoop(deps) {
   // that control and just keep the new setting". An address that says jets=fill still opens the even look, and
   // fn.setJetsLook sets either. The look is the page's, not one surface's: it stays while surfaces and prints change.
   let jetsLook = setJetLook('glow');
+  let jetsViscosity = 0.5;
   let fluidDomain = null;
   let fluidDomainKey = '';
   let fluidDomainTopo = '';
@@ -340,7 +341,26 @@ export function createFluidLoop(deps) {
    * ink has come, and its ink thins out towards the edge of its fluid. A seep would lay a dim floor all the way to
    * that edge and draw it as a line.
    */
-  const jetEngineFor = (domain) => (domain && domain.rosette ? { ...JET_ENGINE, seep: 0 } : JET_ENGINE);
+  const jetEngineFor = (domain) => (domain && domain.rosette
+    ? { ...JET_ENGINE, viscosity: jetsViscosity, seep: 0 }
+    : { ...JET_ENGINE, viscosity: jetsViscosity });
+
+  /** Set normalized fluid/jets viscosity in [0, 1] (default 0.5). */
+  function setViscosity(v) {
+    const next = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+    jetsViscosity = next;
+    JET_ENGINE.viscosity = next;
+    if (isFluidPrint()) {
+      fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : { viscosity: jetsViscosity });
+      fluidNeedsRender = true;
+      reqFrame('jets-viscosity');
+    }
+    return jetsViscosity;
+  }
+
+  function getViscosity() {
+    return jetsViscosity;
+  }
 
   /** Put a look of the Jets on (`glow` or `fill`). The ink that is in the picture stays, and goes on under the new rule. */
   function setJetsLook(name, quiet = false) {
@@ -472,7 +492,7 @@ export function createFluidLoop(deps) {
       fluidDomainTopo = staged.topo;
       lastDomainRebuildFrame = stepFrame;
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(staged.domain) : null);
+      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(staged.domain) : { viscosity: jetsViscosity });
       fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
       jetSet = printKind === 'jets' ? carryJets(jetSet, staged.jets || buildJets(m, staged.domain)) : null;
       fluidNeedsRender = true;
@@ -578,7 +598,7 @@ export function createFluidLoop(deps) {
       lastDomainRebuildFrame = stepFrame;
       if (!fluidGL.isActive()) fluidGL.setVisible(true);
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : null);
+      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : { viscosity: jetsViscosity });
       fluidGL.setDomain(next, { preserve, remapM, burst: printKind === 'fluid' });
       jetSet = printKind === 'jets' ? carryJets(jetSet, buildJets(m, next)) : null;
       fluidNeedsRender = true;
@@ -913,6 +933,7 @@ export function createFluidLoop(deps) {
     const tierNow = typeof deps.getTier === 'function' ? deps.getTier() : 0;
     const swipeFast = !zooming && !playing && !painting && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));
 
+    const sliderActive = !!(deferredDomainPending || stagedRebuild || (stepFrame - lastDomainKeyChangeFrame) <= 8);
     const stepOpts = {
       movingTouch,
       playing,
@@ -920,6 +941,7 @@ export function createFluidLoop(deps) {
       motionAlpha,
       swipeFast,
       zooming,
+      sliderActive,
       px60,
       tier: tierNow,
       forceStep: knob('fluid.stepRate') === 2,
@@ -1384,10 +1406,16 @@ export function createFluidLoop(deps) {
     Object.assign(JET_TUNE, o.jets || {});
     Object.assign(JET_ENGINE, o.engine || {});
     if (o.sparks && typeof fluidGL.setSparkLook === 'function') fluidGL.setSparkLook(o.sparks);
+    if (o.engine && Number.isFinite(o.engine.viscosity)) {
+      jetsViscosity = Math.max(0, Math.min(1, o.engine.viscosity));
+      JET_ENGINE.viscosity = jetsViscosity;
+    }
     if (deps.getPrintKind() === 'jets') {
       fluidGL.setTuning(jetEngineFor(fluidDomain));
       const m = deps.getModel();
       if (fluidDomain && m) jetSet = carryJets(jetSet, buildJets(m, fluidDomain));
+    } else if (o.engine && Number.isFinite(o.engine.viscosity)) {
+      fluidGL.setTuning({ viscosity: jetsViscosity });
     }
     return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
   }
@@ -1418,6 +1446,7 @@ export function createFluidLoop(deps) {
       swipeSurrogateActive: !!glStats.swipeSurrogateActive,
       motionAlpha: motionEnv,
       flowTaps: glStats.flowTaps,
+      viscosity: jetsViscosity,
     };
   }
 
@@ -1434,6 +1463,8 @@ export function createFluidLoop(deps) {
     setMode: setFluidMode,
     getJetsLook: () => jetsLook,
     setJetsLook,
+    getViscosity,
+    setViscosity,
     wasShut: () => lastRenderedShut,
     getOverlayDirty: () => fluidOverlayDirty,
     setOverlayDirty: (v) => { fluidOverlayDirty = !!v; },

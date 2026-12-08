@@ -130,7 +130,7 @@ export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1) {
   const SBase = Math.max(10, 0.38 * Math.min(W, y0Base - 8));
   const cyUhp = y0Base - SBase;
   const S = SBase * zm;
-  const y0 = cyUhp + S;
+  const y0 = Math.max(y0Base, cyUhp + S);
   const cosA = Math.cos(uhpAngle);
   const sinA = Math.sin(uhpAngle);
   const originScale = c === 'uhp' ? S : c === 'klein' ? Rpx : Rpx / 2;

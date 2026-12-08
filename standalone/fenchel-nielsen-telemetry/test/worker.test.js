@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createWorkerHandler } from '../src/worker.js';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
+import { querySummaryFromDb, querySwipesFromDb } from '../src/sql-queries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
@@ -1890,4 +1891,116 @@ test('TTL cache serves repeat GETs cleanly, invalidates on PATCH/DELETE, and ser
   assert.equal(rStale.headers.get('x-telemetry-stale'), '1');
   const jStale = await rStale.json();
   assert.equal(jStale.devices[0].deviceLabel, 'Renamed Dev');
+});
+
+test('Chunked IN (...) queries handle >= 150 IDs with <= 90 bind parameters per query across /api/agent, querySummaryFromDb, and querySwipesFromDb', async () => {
+  const now = 1796600000000;
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+
+  // Seed 180 disjoint episodes across 4 buckets (45 skipped, 45 popped, 45 ghosted, 45 anomaly)
+  // plus 180 distinct sessions and 180 distinct swipe combos so every dynamic IN (...) sees >= 150 IDs.
+  sqlite.exec('BEGIN');
+  sqlite.prepare(`
+    INSERT INTO devices (device_id, auto_name, device_class, os, browser, gpu, vp, dpr, first_seen, last_seen, episode_count, total_skips, total_pops)
+    VALUES ('dev_many', 'Mac M5', 'desktop', 'macOS 15', 'Chrome 158', 'Apple M5', '1512x982', 2, ?, ?, 180, 90, 45)
+  `).run(now - 86400000, now);
+
+  const insEp = sqlite.prepare(`
+    INSERT INTO episodes (
+      ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
+      host, app, build_id, reason, sig, kind, print, chart, mode,
+      frames, skips, pops, tier_changes, max_pop_score, fid_grade, fid_worst_grade,
+      fps, hz, handover_max_ms, frame_work_max_ms, interval_worst_ms, max_shown_late_ms,
+      primary_action, actions_json, causes_json, slow_notes_json, top_stages_json,
+      skip_events_json, pop_events_json, diagnostics_json, trace_json, device_json,
+      ghost_max, anomaly_count, anomalies_json
+    ) VALUES (?, ?, ?, 1200, ?, 'dev_many', 'Mac M5', 'spacesheep', 'cut', 'sha_many', 'burst', ?, 'S', 'jets', 'globe', 'play',
+      120, ?, ?, 0, ?, 'sharp', 'sharp', 58.0, 60, 8.5, 9.0, 22.0, 10.0,
+      'play', '["play"]', '{}', '[]', '[]', '[]', '[]', '{}', '[]', '{}', ?, ?, ?)
+  `);
+  const insSw = sqlite.prepare(`
+    INSERT INTO swipes (
+      episode_id, ts, device_id, sig, kind, print, chart, mode, op, target,
+      dt_ms, coast_ms, x0, y0, x1, y1, dist, path_len, straightness, angle_deg, dir,
+      flick, ptr, fingers, v_mean, v_release, v_peak_px, step_max_px, frames, skips, pops, handed_max_ms, surrogate
+    ) VALUES (?, ?, 'dev_many', ?, 'S', 'jets', 'globe', ?, 'drag', 'pattern',
+      110, 200, 0.3, 0.5, 0.6, 0.5, 0.3, 0.3, 0.99, 0, 'horiz',
+      1, 'mouse', 1, 2.5, 1.5, 1100, 18, 20, 1, 0, 3.0, 0)
+  `);
+
+  for (let i = 0; i < 180; i++) {
+    const ts = now - (180 - i) * 60000;
+    const sig = `sig_${i}`;
+    const bucket = Math.floor(i / 45);
+    const skips = bucket === 0 ? 2 : 0;
+    const pops = bucket === 1 ? 1 : 0;
+    const popScore = bucket === 1 ? 0.35 : 0;
+    const ghostMax = bucket === 2 ? 0.75 : 0.1;
+    const anomCnt = bucket === 3 ? 1 : 0;
+    const anomJson = bucket === 3 ? '[{"kind":"center-pixelated"}]' : '[]';
+    const info = insEp.run(ts, ts, ts - 1200, `ses_many_${i}`, sig, skips, pops, popScore, ghostMax, anomCnt, anomJson);
+    insSw.run(Number(info.lastInsertRowid), ts, sig, `mode_${i}`);
+  }
+  sqlite.exec('COMMIT');
+
+  let maxBindParams = 0;
+  let bindCalls = 0;
+  const baseDb = createD1Adapter(sqlite);
+  const guardedDb = {
+    prepare(sql) {
+      const wrap = (stmt) => ({
+        bind(...args) {
+          bindCalls += 1;
+          if (args.length > maxBindParams) maxBindParams = args.length;
+          assert.ok(
+            args.length <= 90,
+            `Expected <= 90 bind parameters for D1 safety, got ${args.length} in SQL: ${sql.slice(0, 120)}`
+          );
+          return wrap(stmt.bind(...args));
+        },
+        run: () => stmt.run(),
+        first: (col) => stmt.first(col),
+        all: () => stmt.all(),
+      });
+      return wrap(baseDb.prepare(sql));
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+
+  const worker = createWorkerHandler({ now: () => now });
+  const env = { DB: guardedDb };
+
+  // 1. /api/agent?days=2&top=45&recent=45 fetches 4 disjoint buckets of 45 (180 unique episode IDs >= 150)
+  const agentRes = await callApi(worker, env, '/api/agent?days=2&top=45&recent=45');
+  assert.equal(agentRes.status, 200);
+  const agentJson = await agentRes.json();
+  assert.equal(agentJson.kpis.totalEpisodes, 180);
+  assert.equal(agentJson.worstEpisodes.length, 45);
+  assert.equal(agentJson.worstPoppedEpisodes.length, 45);
+  assert.equal(agentJson.worstGhostEpisodes.length, 45);
+  assert.equal(agentJson.recentAnomalyEpisodes.length, 45);
+  assert.equal(agentJson.recentIssueEpisodes.length, 45);
+
+  // 2. querySummaryFromDb with 180 sessions chunks session_id IN (...)
+  const sumRes = await querySummaryFromDb(
+    guardedDb,
+    { whereSql: 'WHERE ts >= ?', whereParams: [now - 2 * 86400000] },
+    { sessionLimit: 180, includeSessions: true, includeTimeline: false, includeDevices: false, includeAvailableBuilds: false }
+  );
+  assert.equal(sumRes.sessions.length, 180);
+  assert.ok(sumRes.sessions.every((s) => Array.isArray(s.steps) && s.steps.length === 1));
+
+  // 3. querySwipesFromDb hydrates combo sample swipes cleanly via chunked swipes WHERE id IN (...)
+  const swRes = await querySwipesFromDb(
+    guardedDb,
+    { whereSql: 'WHERE ts >= ?', whereParams: [now - 2 * 86400000], limit: 1, offset: 0 },
+    { includePage: true, includeRecent: false, includeArchetypes: false, maxCombos: 25 }
+  );
+  assert.ok(swRes.report.byCombo.length >= 15);
+  assert.ok(swRes.report.byCombo.every((c) => c.sampleSwipe && c.sampleSwipe.id > 0));
+
+  assert.ok(bindCalls > 0);
+  assert.ok(maxBindParams <= 90, `maxBindParams=${maxBindParams} must stay <= 90`);
 });

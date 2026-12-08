@@ -318,15 +318,16 @@ test('clampZoom, chartGeom, viewRadius, projectInto/unproject round-trip and UHP
       assert.ok(Math.abs(G.Rpx - G.RpxBase * z) < 1e-12);
       assert.ok(Math.abs(G.S - G.SBase * z) < 1e-12);
 
-      // UHP ORIGIN invariance: ORIGIN stays anchored at (cx, y0Base - SBase) with k = SBase * z
+      // UHP ORIGIN invariance when zoom >= 1; when zoom < 1 horizon pins at y0Base so bottom stays filled
       if (chart === 'uhp') {
         const out = [0, 0, 0];
         projectInto(G, ORIGIN, out);
         assert.equal(out[0], G.cx);
-        assert.ok(Math.abs(out[1] - (G.y0Base - G.SBase)) < 1e-12, `z=${z} sy=${out[1]} != ${G.y0Base - G.SBase}`);
+        const wantSy = z >= 1 ? (G.y0Base - G.SBase) : (G.y0Base - G.SBase * z);
+        assert.ok(Math.abs(out[1] - wantSy) < 1e-12, `z=${z} sy=${out[1]} != ${wantSy}`);
         assert.ok(Math.abs(out[2] - G.SBase * z) < 1e-12, `z=${z} k=${out[2]} != ${G.SBase * z}`);
         if (z >= 2) assert.ok(G.y0 > G.H, `z=${z} y0=${G.y0} pushed below canvas H=${G.H}`);
-        if (z < 1) assert.ok(G.y0 < G.y0Base, `z=${z} y0=${G.y0} rises into canvas < y0Base=${G.y0Base}`);
+        if (z < 1) assert.ok(G.y0 >= G.y0Base, `z=${z} y0=${G.y0} must stay pinned >= y0Base=${G.y0Base}`);
       }
 
       const vr = viewRadius(G);

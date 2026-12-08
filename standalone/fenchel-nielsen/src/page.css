@@ -264,6 +264,15 @@ html.no-topline .fps-row { display: none; }
 .print-chk { flex: none; width: 14px; height: 14px; display: inline-grid; place-items: center; color: var(--accent); }
 .print-opt[aria-checked="true"] .print-chk::before { content: "\2713"; font-size: 13px; font-weight: 700; line-height: 1; }
 .print-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+.print-visc {
+  display: flex; align-items: center; gap: 8px; min-height: 40px;
+  margin-top: 4px; padding: 4px 10px 2px; border-top: 1px solid var(--hairline);
+}
+.print-visc[hidden] { display: none; }
+.print-visc-lab { flex: none; color: var(--muted); font-size: 13px; font-weight: 500; }
+.print-visc input[type="range"] { flex: 1 1 auto; min-width: 84px; height: 36px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+.print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
+.print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
 .print-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The print is the pattern's: its icon is there only while the pattern is on the screen (his note, Thu 3 Dec 2026:
    "if I'm in the surface visualizer view, maybe I don't need the pattern. The pattern button maybe should disappear.

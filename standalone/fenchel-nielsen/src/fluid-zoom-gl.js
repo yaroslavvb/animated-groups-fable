@@ -8,6 +8,8 @@
 //   - Low-frequency parent velocity & dye anchoring (parent Jets pulses flow into fine child eddies without blurring them)
 //   - Lazily compiled & allocated ONLY when active on a Euclidean domain (zero cost at 1x wallpapers or on H/S domains)
 
+import { resolveViscosityTuning } from './fluid-quality.js';
+
 const QUAD_VS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -201,6 +203,7 @@ uniform int uHasPrevChild;
 uniform vec2 uPrevOrigin;
 uniform float uPrevSpan;
 uniform float uCurlScale;
+uniform float uCascadeAmp;
 uniform int uDomainType;
 uniform vec2 uRosette;
 uniform vec4 uInv;
@@ -251,12 +254,12 @@ void main() {
   if (uIsVel != 0) {
     vec2 v = textureLod(uParent, pUv, 0.0).xy;
     float spd = length(v);
-    if (spd > 1e-3 && uCurlScale > 0.0) {
+    if (spd > 1e-3 && uCascadeAmp > 0.0) {
       float freq = 14.0 / max(1e-4, uSpan);
       float eps = 0.004 * uSpan;
       float seamW = 0.025 * uSpan;
       vec2 cn = zSymCurlNoise(xm, freq, uTime, eps, seamW, uInv, uE1, uE2, uDomCenter, uSymCount, uSymM, uSymT, uSymA, uDomainType, uRosette);
-      v += cn * (0.12 * spd * uCurlScale);
+      v += cn * (0.12 * spd * uCascadeAmp);
     }
     if (uDomainType == 1) v *= zFriezeMask(rawUv.y);
     else if (uDomainType == 2 && uRosette.x > 0.0) v *= zRosetteFlow(rawUv, uRosette);
@@ -299,6 +302,7 @@ uniform float uSpan;
 uniform float uDt;
 uniform float uCurlStrength;
 uniform float uCascadeAmp;
+uniform float uVelSmooth;
 uniform float uVelLock;
 uniform float uTime;
 uniform int uDomainType;
@@ -373,6 +377,10 @@ void main() {
   }
 
   vel += confDelta + cascadeDelta;
+  if (uVelSmooth > 1e-4) {
+    vec2 vAvg = 0.25 * (vL + vR + vB + vT);
+    vel = mix(vel, vAvg, clamp(uVelSmooth, 0.0, 0.25));
+  }
 
   // 3. Low-frequency parent velocity anchoring + seamless border relaxation
   vec2 r = 5.0 * uTexelSize;
@@ -516,7 +524,7 @@ void main() {
     }
     vec2 pUv = zWrapDomainUv(rawUv, uDomainType);
     vec4 parentCol = sampleParentDyeCrisp(uParentDye, pUv, uParentRes, uDomainType);
-    vec2 r = 6.0 * uTexelSize;
+    vec2 r = max(10.0 * uTexelSize, vec2(0.006));
     vec4 dyeSmooth = 0.2 * (
       cur +
       texture(uDye, clamp(uv + vec2(r.x, 0.0), 0.0, 1.0)) +
@@ -524,7 +532,7 @@ void main() {
       texture(uDye, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
       texture(uDye, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
     );
-    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(2.6 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
+    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(0.85 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
     cur = mix(cur, parentCol, wEdge * 0.55);
@@ -593,7 +601,7 @@ void main() {
   }
   vec2 pUv = zWrapDomainUv(rawUv, uDomainType);
   vec4 parentCol = sampleParentDyeCrisp(uParentDye, pUv, uParentRes, uDomainType);
-  vec2 r = 6.0 * uTexelSize;
+  vec2 r = max(10.0 * uTexelSize, vec2(0.006));
   vec4 dyeSmooth = 0.2 * (
     cur +
     texture(uDyeHat, clamp(uv + vec2(r.x, 0.0), 0.0, 1.0)) +
@@ -601,7 +609,7 @@ void main() {
     texture(uDyeHat, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
     texture(uDyeHat, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
   );
-  cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(2.6 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
+  cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(0.85 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
   float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
   float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
   cur = mix(cur, parentCol, wEdge * 0.55);
@@ -1140,6 +1148,9 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
   let cachedE1 = [1, 0];
   let cachedE2 = [0, 1];
   let cachedDomCenter = [0.5, 0.5];
+  let curViscosity = 0.5;
+  let curBaseVelFade = 0.985;
+  let curBaseCurl = 28.0;
 
   function advanceBlend(dt) {
     if (!(dt > 0)) return;
@@ -1230,6 +1241,15 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
     gl.uniform2f(shiftInitP.u.uPrevOrigin, prevChild ? prevChild.originX : 0, prevChild ? prevChild.originY : 0);
     gl.uniform1f(shiftInitP.u.uPrevSpan, prevChild ? prevChild.span : 0);
     gl.uniform1f(shiftInitP.u.uCurlScale, smoothCurlScale());
+    if (shiftInitP.u.uCascadeAmp !== undefined && shiftInitP.u.uCascadeAmp !== null) {
+      const vtInit = resolveViscosityTuning({
+        velFade: curBaseVelFade,
+        curl: curBaseCurl,
+        viscosity: curViscosity,
+        simRes: SIM_RES,
+      });
+      gl.uniform1f(shiftInitP.u.uCascadeAmp, vtInit.cascadeScale * smoothCurlScale());
+    }
     gl.uniform1f(shiftInitP.u.uTime, simTime);
     bindSymUniforms(shiftInitP.u);
     blit(targetDbl.write.fbo, size);
@@ -1250,6 +1270,17 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
     isSplatReady: () => !!(splatVelP && splatDyeP),
     pollReady,
     warmStep,
+    setTuning(t = null) {
+      if (t == null) {
+        curViscosity = 0.5;
+        curBaseVelFade = 0.985;
+        curBaseCurl = 28.0;
+        return;
+      }
+      if (Number.isFinite(t.viscosity)) curViscosity = Math.max(0, Math.min(1, t.viscosity));
+      if (Number.isFinite(t.velFade)) curBaseVelFade = Math.max(0.9, Math.min(1, t.velFade));
+      if (Number.isFinite(t.curl)) curBaseCurl = Math.max(0, Math.min(60, t.curl));
+    },
     isActive: () => ready && active && valid && (blendAlpha >= 0.005 || targetBlend > 0.001),
     needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
@@ -1480,6 +1511,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       velFade = 0.985,
       dyeFade = 0.9975,
       curlStrength = 28.0,
+      viscosity = undefined,
       parentVelTex,
       parentDyeTex,
       parentDyeRes = 1024,
@@ -1488,6 +1520,15 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
     }) {
       if (!ready || !active || !valid || !(span > 0)) return false;
       needsStepAfterShift = false;
+      if (Number.isFinite(viscosity)) curViscosity = Math.max(0, Math.min(1, viscosity));
+      curBaseVelFade = velFade;
+      curBaseCurl = curlStrength;
+      const vt = resolveViscosityTuning({
+        velFade,
+        curl: curlStrength,
+        viscosity: curViscosity,
+        simRes: SIM_RES,
+      });
       advanceBlend(dt);
       if (targetBlend <= 0 && blendAlpha < 0.005) {
         blendAlpha = 0;
@@ -1501,12 +1542,12 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       const invSim = 1 / SIM_RES;
       const invDye = 1 / DYE_RES;
       const invSpan = 1 / span;
-      const velDissip = Math.pow(velFade, dt * 60.0);
+      const velDissip = Math.pow(vt.velFade, dt * 60.0);
       const dyeDissip = Math.pow(dyeFade, dt * 60.0);
       const curlScale = smoothCurlScale();
       const lockFrac = lockFactorNow();
       const velLock = Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt);
-      const dyeLock = Math.min(0.78, (2.6 + 12.0 * lockFrac) * dt);
+      const dyeLock = Math.min(0.78, (0.85 + 12.0 * lockFrac) * dt);
 
       // 1. Curl on child velocity grid
       gl.useProgram(curlP.prog);
@@ -1514,8 +1555,8 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       gl.uniform2f(curlP.u.uTexelSize, invSim, invSim);
       blit(curlFbo.fbo, SIM_RES);
 
-      // 2. Vorticity confinement + symmetry-equivariant curl-noise cascade + low-freq parent vel anchoring
-      const effCurl = (curlStrength > 0 ? Math.max(curlStrength * 2.2, 32.0) : 0) * curlScale;
+      // 2. Vorticity confinement + unified viscous smoothing + optional cascade + parent vel anchoring
+      const effCurl = vt.curl * curlScale;
       gl.useProgram(vorticityP.prog);
       gl.uniform1i(vorticityP.u.uVelocity, vel.read.attach(0));
       gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
@@ -1527,7 +1568,10 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       gl.uniform1f(vorticityP.u.uSpan, span);
       gl.uniform1f(vorticityP.u.uDt, dt);
       gl.uniform1f(vorticityP.u.uCurlStrength, effCurl);
-      gl.uniform1f(vorticityP.u.uCascadeAmp, 1.35 * curlScale);
+      gl.uniform1f(vorticityP.u.uCascadeAmp, vt.cascadeScale * curlScale);
+      if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
+        gl.uniform1f(vorticityP.u.uVelSmooth, vt.velSmooth);
+      }
       if (vorticityP.u.uVelLock !== undefined && vorticityP.u.uVelLock !== null) {
         gl.uniform1f(vorticityP.u.uVelLock, velLock);
       }

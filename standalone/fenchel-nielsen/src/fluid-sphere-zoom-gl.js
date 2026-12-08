@@ -17,6 +17,7 @@ import { OCT_GLSL } from './fluid-shaders-sim.js';
 import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.js';
 import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { toColMajor3, det3, maxAbsDiff3 } from './gl-math.js';
+import { resolveViscosityTuning } from './fluid-quality.js';
 
 export const SPHERE_ZOOM_FLAG = defineFlag('fluid.sphereZoom', true, {
   desc: 'Conformal stereographic tangent-plane nested fine-scale Navier-Stokes solver for zoomed spherical orbifolds',
@@ -197,8 +198,10 @@ precision highp float;
 precision highp int;
 uniform sampler2D uSelf;
 uniform samplerCube uParentDye;
+uniform samplerCube uParentVel;
 uniform sampler2D uFoldOctTex;
 uniform int uHasParentDye;
+uniform int uHasParentVel;
 uniform int uUseFold;
 uniform int uRes;
 uniform int uForceInit;
@@ -208,6 +211,7 @@ uniform float uPrevHalfR;
 uniform mat3 uBNow;
 uniform mat3 uBPrev;
 uniform float uCurlScale;
+uniform float uCascadeAmp;
 uniform float uTime;
 out vec4 o;
 ` + OCT_GLSL + SPHERE_COMMON_GLSL + SAMPLE_CRISP_S_GLSL + SPHERE_SYM_CURL_GLSL + `
@@ -240,10 +244,22 @@ void main() {
   }
 
   if (uIsVel != 0) {
-    float freq = clamp(6.0 / max(0.02, uHalfR), 6.0, 180.0);
-    float epsW = 0.004 * uHalfR;
-    vec2 cn = sSymCurlNoise(w, freq, uTime, epsW, uBNow, uFoldOctTex, uUseFold);
-    vec2 v = cn * (0.45 * max(0.25, uCurlScale));
+    vec2 v = vec2(0.0);
+    if (uHasParentVel != 0) {
+      float h = 1e-3;
+      vec3 pX = normalize(uBNow * stereoToS2(w + vec2(h, 0.0)));
+      vec3 pY = normalize(uBNow * stereoToS2(w + vec2(0.0, h)));
+      vec3 eX = normalize(pX - pWorld * dot(pX, pWorld));
+      vec3 eY = normalize(pY - pWorld * dot(pY, pWorld));
+      vec3 v3 = textureLod(uParentVel, pWorld, 0.0).xyz;
+      v = vec2(dot(v3, eX), dot(v3, eY));
+    }
+    if (uCascadeAmp > 0.0) {
+      float freq = clamp(6.0 / max(0.02, uHalfR), 6.0, 180.0);
+      float epsW = 0.004 * uHalfR;
+      vec2 cn = sSymCurlNoise(w, freq, uTime, epsW, uBNow, uFoldOctTex, uUseFold);
+      v += cn * (0.45 * clamp(uCascadeAmp, 0.0, 1.5));
+    }
     float sp = length(v);
     if (!(sp >= 0.0)) v = vec2(0.0);
     else if (sp > 28.0) v *= 28.0 / sp;
@@ -299,6 +315,7 @@ uniform mat3 uBNow;
 uniform float uDt;
 uniform float uCurlStrength;
 uniform float uCascadeAmp;
+uniform float uVelSmooth;
 uniform float uVelLock;
 uniform float uTime;
 out vec4 o;
@@ -352,6 +369,10 @@ void main() {
   }
 
   vel += confDelta + cascadeDelta;
+  if (uVelSmooth > 1e-4) {
+    vec2 vAvg = 0.25 * (vL + vR + vB + vT);
+    vel = mix(vel, vAvg, clamp(uVelSmooth, 0.0, 0.25));
+  }
   if (uVelLock > 0.001) {
     vec2 r = 4.0 * uTexelSize;
     vec2 velSmooth = 0.2 * (
@@ -1165,6 +1186,9 @@ export function createFluidSphereZoomGL(
   let lastFbo = null;
   let pendingTransition = null;
   let needsStepAfterShift = false;
+  let curViscosity = 0.5;
+  let curBaseVelFade = 0.985;
+  let curBaseCurl = 28.0;
   const mat3Scratch = new Float32Array(9);
   const splatPRBuf = new Float32Array(24 * 4);
   const splatV3Buf = new Float32Array(24 * 3);
@@ -1271,10 +1295,14 @@ export function createFluidSphereZoomGL(
     blit(foldOctFbo.fbo, FOLD_LUT_RES);
   }
 
-  function runShiftInit(targetDbl, parentCubeTex, size, forceInit, isVel, prevHalfR, nextHalfR, prevB, nextB, simTime) {
+  function runShiftInit(targetDbl, parentCubeTex, parentVelCubeTex, size, forceInit, isVel, prevHalfR, nextHalfR, prevB, nextB, simTime) {
     gl.useProgram(shiftInitP.prog);
     gl.uniform1i(shiftInitP.u.uSelf, targetDbl.read.attach(0));
     gl.uniform1i(shiftInitP.u.uParentDye, bindCubeTex(parentCubeTex, 1));
+    if (shiftInitP.u.uParentVel !== undefined && shiftInitP.u.uParentVel !== null) {
+      gl.uniform1i(shiftInitP.u.uParentVel, bindCubeTex(parentVelCubeTex, 3));
+      gl.uniform1i(shiftInitP.u.uHasParentVel, parentVelCubeTex ? 1 : 0);
+    }
     gl.uniform1i(shiftInitP.u.uFoldOctTex, foldOctFbo.attach(2));
     gl.uniform1i(shiftInitP.u.uHasParentDye, parentCubeTex ? 1 : 0);
     gl.uniform1i(shiftInitP.u.uUseFold, curGroupCount > 1 ? 1 : 0);
@@ -1286,6 +1314,15 @@ export function createFluidSphereZoomGL(
     gl.uniformMatrix3fv(shiftInitP.u.uBNow, false, toColMajor3(nextB, mat3Scratch));
     gl.uniformMatrix3fv(shiftInitP.u.uBPrev, false, toColMajor3(prevB, mat3Scratch));
     gl.uniform1f(shiftInitP.u.uCurlScale, smoothCurlScale());
+    if (shiftInitP.u.uCascadeAmp !== undefined && shiftInitP.u.uCascadeAmp !== null) {
+      const vtInit = resolveViscosityTuning({
+        velFade: curBaseVelFade,
+        curl: curBaseCurl,
+        viscosity: curViscosity,
+        simRes: SIM_RES,
+      });
+      gl.uniform1f(shiftInitP.u.uCascadeAmp, vtInit.cascadeScale);
+    }
     gl.uniform1f(shiftInitP.u.uTime, simTime);
     blit(targetDbl.write.fbo, size);
     targetDbl.swap();
@@ -1299,6 +1336,17 @@ export function createFluidSphereZoomGL(
     isSplatReady: () => !!(splatVelP && splatDyeP),
     pollReady,
     warmStep,
+    setTuning(t = null) {
+      if (t == null) {
+        curViscosity = 0.5;
+        curBaseVelFade = 0.985;
+        curBaseCurl = 28.0;
+        return;
+      }
+      if (Number.isFinite(t.viscosity)) curViscosity = Math.max(0, Math.min(1, t.viscosity));
+      if (Number.isFinite(t.velFade)) curBaseVelFade = Math.max(0.9, Math.min(1, t.velFade));
+      if (Number.isFinite(t.curl)) curBaseCurl = Math.max(0, Math.min(60, t.curl));
+    },
     isActive: () => ready && active && valid && (blendAlpha >= 0.005 || targetBlend > 0.001),
     needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
@@ -1428,6 +1476,7 @@ export function createFluidSphereZoomGL(
       wantHalfR = 0.35,
       zoom = 1,
       parentPpt = 0,
+      parentVelTex = null,
       parentDyeTex = null,
       simTime = 0,
       dt = 1 / 60,
@@ -1543,8 +1592,8 @@ export function createFluidSphereZoomGL(
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);
         gl.bindVertexArray(vao);
-        runShiftInit(vel, parentDyeTex, SIM_RES, coldInit, true, prevHalfR, nextHalfR, prevB, nextB, simTime);
-        runShiftInit(dye, parentDyeTex, DYE_RES, coldInit, false, prevHalfR, nextHalfR, prevB, nextB, simTime);
+        runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, coldInit, true, prevHalfR, nextHalfR, prevB, nextB, simTime);
+        runShiftInit(dye, parentDyeTex, parentVelTex, DYE_RES, coldInit, false, prevHalfR, nextHalfR, prevB, nextB, simTime);
         if (coldInit) {
           clearFbo(pressure.read.fbo, SIM_RES);
           clearFbo(pressure.write.fbo, SIM_RES);
@@ -1562,12 +1611,22 @@ export function createFluidSphereZoomGL(
       velFade = 0.985,
       dyeFade = 0.9975,
       curlStrength = 28.0,
+      viscosity = undefined,
       parentDyeTex = null,
       dyeAdvect = 'maccormack',
       pressureIters = undefined,
     } = {}) {
       if (!ready || !active || !valid || !(curHalfR > 0)) return false;
       needsStepAfterShift = false;
+      if (Number.isFinite(viscosity)) curViscosity = Math.max(0, Math.min(1, viscosity));
+      curBaseVelFade = velFade;
+      curBaseCurl = curlStrength;
+      const vt = resolveViscosityTuning({
+        velFade,
+        curl: curlStrength,
+        viscosity: curViscosity,
+        simRes: SIM_RES,
+      });
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       if (safeDt > 0) {
         const rampStep = 1 - Math.exp(-safeDt / SPHERE_ZOOM_TAU_S);
@@ -1596,7 +1655,7 @@ export function createFluidSphereZoomGL(
         : PRESSURE_ITERS;
       const invSim = 1 / SIM_RES;
       const invDye = 1 / DYE_RES;
-      const velDissip = Math.pow(velFade, dt * 60.0);
+      const velDissip = Math.pow(vt.velFade, dt * 60.0);
       const dyeDissip = Math.pow(dyeFade, dt * 60.0);
       const bNowCol = toColMajor3(curB, mat3Scratch);
       const curlScale = smoothCurlScale();
@@ -1611,8 +1670,8 @@ export function createFluidSphereZoomGL(
       gl.uniform1f(curlP.u.uHalfR, curHalfR);
       blit(curlFbo.fbo, SIM_RES);
 
-      // 2. Vorticity confinement + O(1) symmetry-folded curl-noise cascade
-      const effCurl = (curlStrength > 0 ? Math.max(curlStrength * 2.2, 32.0) : 0) * curlScale;
+      // 2. Vorticity confinement + unified viscous smoothing + optional cascade
+      const effCurl = vt.curl * curlScale;
       gl.useProgram(vorticityP.prog);
       gl.uniform1i(vorticityP.u.uVelocity, vel.read.attach(0));
       gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
@@ -1625,7 +1684,10 @@ export function createFluidSphereZoomGL(
       gl.uniformMatrix3fv(vorticityP.u.uBNow, false, bNowCol);
       gl.uniform1f(vorticityP.u.uDt, dt);
       gl.uniform1f(vorticityP.u.uCurlStrength, effCurl);
-      gl.uniform1f(vorticityP.u.uCascadeAmp, 1.35 * curlScale);
+      gl.uniform1f(vorticityP.u.uCascadeAmp, vt.cascadeScale * curlScale);
+      if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
+        gl.uniform1f(vorticityP.u.uVelSmooth, vt.velSmooth);
+      }
       gl.uniform1f(vorticityP.u.uVelLock, velLock);
       gl.uniform1f(vorticityP.u.uTime, simTime);
       blit(vel.write.fbo, SIM_RES);

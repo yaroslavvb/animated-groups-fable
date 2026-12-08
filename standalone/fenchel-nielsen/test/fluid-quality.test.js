@@ -10,6 +10,7 @@ import {
   computeSphereChildPlan,
   computeViewportPptGrid,
   computeBrushNormalization,
+  resolveViscosityTuning,
 } from '../src/fluid-quality.js';
 
 test('wantAdaptiveSimRes matches Wave 1 sim resolution rules across H/E/S and phone/desktop', () => {
@@ -128,4 +129,30 @@ test('euclid-3views adaptive grid upgrades and child plan helpers', () => {
     hypChild: { active: true, halfR: uhp1.wantHalfR, dyeRes: 1024, blendWeight: 1, invC: uhp1.Cinv },
   });
   assert.ok(withChild.worstPpt < parentOnly.worstPpt * 0.7, `UHP child slashes worstPpt (${parentOnly.worstPpt.toFixed(2)} -> ${withChild.worstPpt.toFixed(2)})`);
+});
+
+test('resolveViscosityTuning preserves Dec 5 defaults at 0.5, keeps Jets cascade 0, and scales grid smoothing cleanly', () => {
+  const def = resolveViscosityTuning({ velFade: 0.992, curl: 6, viscosity: 0.5, simRes: 160 });
+  assert.equal(def.viscosity, 0.5);
+  assert.ok(Math.abs(def.velFade - 0.992) < 1e-12);
+  assert.ok(Math.abs(def.curl - 6) < 1e-12);
+  assert.equal(def.cascadeScale, 0);
+
+  const low = resolveViscosityTuning({ velFade: 0.992, curl: 6, viscosity: 0, simRes: 160 });
+  const high = resolveViscosityTuning({ velFade: 0.992, curl: 6, viscosity: 1, simRes: 160 });
+  assert.ok(low.velFade > def.velFade && def.velFade > high.velFade);
+  assert.ok(low.curl > def.curl && def.curl > high.curl);
+  assert.ok(low.velSmooth < def.velSmooth && def.velSmooth < high.velSmooth);
+  assert.equal(low.cascadeScale, 0);
+  assert.equal(high.cascadeScale, 0);
+
+  const s160 = resolveViscosityTuning({ velFade: 0.992, curl: 6, viscosity: 0.5, simRes: 160 });
+  const s256 = resolveViscosityTuning({ velFade: 0.992, curl: 6, viscosity: 0.5, simRes: 256 });
+  assert.ok(s256.velSmooth > s160.velSmooth, 'higher SIM_RES increases explicit viscous smoothing to offset lower grid dissipation');
+  assert.equal(s256.curl, s160.curl, 'curl stays resolution-invariant');
+
+  const fluidDef = resolveViscosityTuning({ velFade: 0.985, curl: 28, viscosity: 0.5, simRes: 160 });
+  assert.ok(fluidDef.cascadeScale > 0 && fluidDef.cascadeScale <= 0.45);
+  const fluidHigh = resolveViscosityTuning({ velFade: 0.985, curl: 28, viscosity: 1, simRes: 160 });
+  assert.equal(fluidHigh.cascadeScale, 0);
 });

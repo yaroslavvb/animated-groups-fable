@@ -7,6 +7,7 @@ import { tangentBasis } from './fluid-domain.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob } from './knobs.js';
 import { toColMajor3 } from './gl-math.js';
+import { resolveViscosityTuning } from './fluid-quality.js';
 
 defineFlag('fluid.batchSplat', true, { desc: 'Batch multi-jet velocity and dye splats into 1 vel + 1 dye pass with fused symmetry sync' });
 defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
@@ -482,6 +483,7 @@ uniform sampler2D uVelocity;
 uniform sampler2D uCurl;
 uniform vec2 uSize;
 uniform float uCurlStrength;
+uniform float uVelSmooth;
 uniform float uDt;
 uniform int uIdeal;
 uniform int uFuseSync;
@@ -502,9 +504,15 @@ void main() {
   vec2 force = vec2(grad.y, -grad.x);
   float len = length(force);
   force = len > 1e-6 ? force / len : vec2(0.0);
-  float effCurl = uCurlStrength > 0.0 ? max(uCurlStrength * 2.4, uCurlStrength + 10.0) : 0.0;
-  force *= effCurl * cC * uDt;
+  force *= max(0.0, uCurlStrength) * cC * uDt;
   vec2 vel = texelFetch(uVelocity, ij, 0).xy + force;
+  if (uVelSmooth > 1e-4) {
+    vec2 vL = texture(uVelocity, uv - vec2(h.x, 0.0)).xy;
+    vec2 vR = texture(uVelocity, uv + vec2(h.x, 0.0)).xy;
+    vec2 vB = texture(uVelocity, uv - vec2(0.0, h.y)).xy;
+    vec2 vT = texture(uVelocity, uv + vec2(0.0, h.y)).xy;
+    vel = mix(vel, 0.25 * (vL + vR + vB + vT), clamp(uVelSmooth, 0.0, 0.25));
+  }
   float sp = length(vel);
   if (!(sp >= 0.0)) vel = vec2(0.0);
   else if (sp > 28.0) vel *= 28.0 / sp;
@@ -947,7 +955,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
   const SIM_H = isPhone ? 128 : 256;
   const DYE_W = isPhone ? 128 : 256;
   const DYE_H = isPhone ? 256 : 512;
-  const PRESSURE_ITERS = isPhone ? 8 : 10;
+  const PRESSURE_ITERS = isPhone ? 6 : 8;
 
   let perfHooks = perf || null;
   let lastFbo = null;
@@ -1091,6 +1099,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
   let velFade = 0.985;
   let dyeFade = 0.9975;
   let curlStrength = 28.0;
+  let viscosity = 0.5;
   let seepRate = 0;
   let seepCap = 0.7;
   let seepReach = 2;
@@ -1271,6 +1280,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
       if (Number.isFinite(t.velFade)) velFade = t.velFade;
       if (Number.isFinite(t.dyeFade)) dyeFade = t.dyeFade;
       if (Number.isFinite(t.curl)) curlStrength = t.curl;
+      if (Number.isFinite(t.viscosity)) viscosity = Math.max(0, Math.min(1, t.viscosity));
       if (Number.isFinite(t.seep)) seepRate = t.seep;
       if (Number.isFinite(t.seepCap)) seepCap = t.seepCap;
       if (Number.isFinite(t.seepReach)) seepReach = t.seepReach;
@@ -1480,6 +1490,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
         : PRESSURE_ITERS;
       const globalAdvMode = dyeAdvect === 'semilag' ? 'semilag' : 'maccormack';
       const reachScaled = Math.max(1, Math.round((seepReach * DYE_W) / 256));
+      const vt = resolveViscosityTuning({ velFade, curl: curlStrength, viscosity, simRes: Math.max(SIM_W, SIM_H) });
 
       for (let ci = 0; ci < activeCount; ci++) {
         const sl = activeSlots[ci];
@@ -1494,7 +1505,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
         const slotAdvMode = (pc && pc.dyeAdvect === 'semilag') ? 'semilag' : globalAdvMode;
 
         if (doVel) {
-          const velDissip = Math.pow(velFade, dtVel * 60.0);
+          const velDissip = Math.pow(vt.velFade, dtVel * 60.0);
 
           // 1. Couple bottom collar velocity from Poincaré body (+ fused ideal mirror symmetry)
           gl.useProgram(coupleVelP.prog);
@@ -1521,7 +1532,10 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
           gl.uniform1i(vorticityP.u.uVelocity, sl.vel.read.attach(0));
           gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
           gl.uniform2f(vorticityP.u.uSize, SIM_W, SIM_H);
-          gl.uniform1f(vorticityP.u.uCurlStrength, curlStrength);
+          gl.uniform1f(vorticityP.u.uCurlStrength, vt.curl);
+          if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
+            gl.uniform1f(vorticityP.u.uVelSmooth, vt.velSmooth);
+          }
           gl.uniform1f(vorticityP.u.uDt, dtVel);
           gl.uniform1i(vorticityP.u.uIdeal, idealFlag);
           gl.uniform1i(vorticityP.u.uFuseSync, fuseFlag);

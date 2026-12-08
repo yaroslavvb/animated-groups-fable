@@ -10,7 +10,7 @@ import { perf, playTrace, createDomTraceDrivers } from './perf.js';
 import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs, onFlagsChange } from './flags.js';
 import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs, onKnobsChange } from './knobs.js';
 import { createGovernor, parseTierConfig, readGlRenderer } from './governor.js';
-import { registerApi, attachApi } from './api.js';
+import { registerApi, extendApi, attachApi } from './api.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, badDiagram, COLORS } from './model.js';
 import { scene, playableNearH, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
 import { rippleStep, CELL_PRINTS } from './prints.js';
@@ -151,7 +151,28 @@ function ensureLayoutFresh() {
   L = retarget(L, viewOf());
   now3 = L;
 }
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu'), marksBtn = $('marks-btn');
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu'), printViscEl = $('print-visc'), viscRangeEl = $('visc-range'), viscOutEl = $('visc-out'), marksBtn = $('marks-btn');
+let jetsViscosity = 0.5;
+const clampViscosity = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5);
+function getViscosity() {
+  return fluid && typeof fluid.getViscosity === 'function' ? clampViscosity(fluid.getViscosity()) : jetsViscosity;
+}
+function syncViscosityUI() {
+  const v = getViscosity();
+  jetsViscosity = v;
+  if (viscRangeEl) viscRangeEl.value = String(v);
+  if (viscOutEl) viscOutEl.textContent = v.toFixed(2);
+}
+function setViscosity(v, { syncAddr = true } = {}) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return getViscosity();
+  const next = clampViscosity(n);
+  jetsViscosity = next;
+  if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(next);
+  syncViscosityUI();
+  if (syncAddr && m) touch();
+  return next;
+}
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
@@ -1418,20 +1439,18 @@ function shot() {
   if (paneBridge.on) { try { pane.draw(); } catch { /* as it stands */ } }
   // (a picture that is read shows the names as they stand at rest, not half-way in)
   if (!isFluidBare() && disc.namesPending()) { disc.settleNames(); dirty2 = true; }
-  if (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) {
-    const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
-    lodGov.drsTier = 0; lodGov.lod = 0; lodGov.velEma = 0; lodGov.jsEma = 0;
-    clearTimeout(lodGov.timer); lodGov.timer = 0;
-    if (needRedraw) dirty2 = true;
-  }
+  if (resetLodGov()) dirty2 = true;
   fluid.stepForShot(box, k);
   if (dirty2 || preScene || lastFrameBlurred || lastFrameReproj || lastDrawnDark !== isDark() || (fluidy() && fluid.getOverlayDirty())) {
     dirty2 = false; fluid.setOverlayDirty(false);
     if (isFluidBare()) draw2BareFluid(); else draw2(preScene, null);
+    if (!isFluidBare() && !fluidy()) sampleNonFluidFidelity();
     lastFrameBlurred = false;
     lastFrameReproj = false;
   }
   else if (!paneBridge.on && !fluidy()) { disc.redrawGL(); }
+  lodGov.justRestored = false;
+  fstate.drewNonFluid2 = false;
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
     const r = c.getBoundingClientRect();
@@ -2189,6 +2208,7 @@ geoWorker.setOnResult((res) => {
   }
 });
 const DRS_REST_MS = 120;
+const DRS_DWELL_MS = 260;
 const protoStats = {
   name: 'incremental+motion-lod',
   minScale: 1,
@@ -2229,6 +2249,8 @@ const lodGov = {
   drsTier: 0,
   lod: 0,
   lastMotionAt: 0,
+  lastTierChangeAt: 0,
+  justRestored: false,
   timer: 0,
 };
 let markUnitsFor = '', markUnitsCached = null;
@@ -2241,21 +2263,58 @@ function scheduleGovRest() {
     governor.noteRest(performance.now());
   }, 680);
 }
+function resetLodGov({ redraw = false } = {}) {
+  const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
+  if (needRedraw || lodGov.velEma > 0 || lodGov.jsEma > 0) {
+    lodGov.drsTier = 0;
+    lodGov.lod = 0;
+    lodGov.velEma = 0;
+    lodGov.jsEma = 0;
+    lodGov.lastTierChangeAt = performance.now();
+    if (needRedraw) lodGov.justRestored = true;
+    if (needRedraw && redraw) {
+      dirty2 = true;
+      request();
+    }
+  }
+  clearTimeout(lodGov.timer);
+  lodGov.timer = 0;
+  return needRedraw;
+}
+function stepLodDrsTier(t, lockDesktopDrs, holding) {
+  const cur = lodGov.drsTier;
+  let want = 0;
+  if (lodGov.jsEma > 13.5 || (!lockDesktopDrs && lodGov.velEma >= 0.65)) want = 2;
+  else if (lodGov.jsEma > 10.5 || (!lockDesktopDrs && lodGov.velEma >= 0.25)) want = 1;
+  if (want === cur) return cur;
+  if (want > cur) {
+    if (cur === 0 || t - lodGov.lastTierChangeAt >= DRS_DWELL_MS) {
+      lodGov.drsTier = want;
+      lodGov.lastTierChangeAt = t;
+    }
+    return lodGov.drsTier;
+  }
+  // Keep tier held while pointer is down so touch-drag beat aliasing never thrashes down/up mid-drag.
+  if (holding) return cur;
+  if (t - lodGov.lastTierChangeAt < DRS_DWELL_MS) return cur;
+  if (cur === 2) {
+    const dropFrom2 = lodGov.jsEma < 11.5 && (lockDesktopDrs || lodGov.velEma < 0.42);
+    if (!dropFrom2) return cur;
+    lodGov.drsTier = want === 0 && lodGov.jsEma < 8.5 && (lockDesktopDrs || lodGov.velEma < 0.14) ? 0 : 1;
+    lodGov.lastTierChangeAt = t;
+    return lodGov.drsTier;
+  }
+  if (lodGov.jsEma < 8.5 && (lockDesktopDrs || lodGov.velEma < 0.14)) {
+    lodGov.drsTier = 0;
+    lodGov.lastTierChangeAt = t;
+  }
+  return lodGov.drsTier;
+}
 function scheduleDrsSnap() {
   clearTimeout(lodGov.timer);
   lodGov.timer = setTimeout(() => {
     lodGov.timer = 0;
-    const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
-    if (needRedraw || lodGov.velEma > 0 || lodGov.jsEma > 0) {
-      lodGov.drsTier = 0;
-      lodGov.lod = 0;
-      lodGov.velEma = 0;
-      lodGov.jsEma = 0;
-      if (needRedraw) {
-        dirty2 = true;
-        request();
-      }
-    }
+    resetLodGov({ redraw: true });
   }, DRS_REST_MS);
 }
 function fluidHasStructuralOverlay() {
@@ -2634,6 +2693,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
         const liR = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
         protoStats.blurPasses += liR.blurPasses || 0;
         if (liR.blurPasses) perf.addCount('blurPasses', liR.blurPasses);
+        if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
         clearTimeout(restTimer); restTimer = 0;
         restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
         return;
@@ -2833,6 +2893,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   protoStats._frames++;
   protoStats.avgScale = protoStats._scaleSum / protoStats._frames;
   protoStats.avgCones = protoStats._coneSum / protoStats._frames;
+  if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
   clearTimeout(restTimer); restTimer = 0;
   if (disc.fading()) { dirty2 = true; if (fluidOn) fluid.setOverlayDirty(true); request(); }
   else if (!rest) restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; if (fluidOn) fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
@@ -2940,7 +3001,36 @@ const fstate = {
   motion: null,
   keepMoving: false,
   restSnap: false,
+  drewNonFluid2: false,
 };
+function sampleNonFluidFidelity() {
+  const li = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
+  const sc = Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
+  const pKind = print ? print.kind : '';
+  fidelity.sampleMetrics({ ppt: 1 / sc, drsScale: sc, source: pKind });
+  if (pKind !== prevNonFluidPrint) {
+    prevNonFluidPrint = pKind;
+    prevNonFluidDrs = sc;
+  } else if (Math.abs(sc - prevNonFluidDrs) >= 0.15) {
+    const fromDrs = +prevNonFluidDrs.toFixed(2);
+    const toDrs = +sc.toFixed(2);
+    fidelity.noteTransition('drs-snap', {
+      fromScale: fromDrs,
+      toScale: toDrs,
+      abrupt: Math.abs(sc - prevNonFluidDrs) >= 0.35 && !(fstate.didMove || fstate.keepMoving || fstate.animating || fstate.restSnap || lastFrameBlurred),
+    });
+    if (skipLog && typeof skipLog.recordTierChange === 'function') {
+      skipLog.recordTierChange({
+        kind: 'drs-snap',
+        fromDrs,
+        toDrs,
+        reason: (fstate.restSnap || lodGov.justRestored) ? 'rest-snap' : 'lod-drs',
+      });
+    }
+  }
+  prevNonFluidDrs = sc;
+  fstate.drewNonFluid2 = false;
+}
 const _endInfo = {
   keepGoing: false,
   flags: null,
@@ -2956,7 +3046,7 @@ loop.configure({
     const fluidRunning = fluid.isRunning();
     const patAnim = phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
     const fluidDirty = fluidy() && fluid.getNeedsRender();
-    const patDirty = ((dirty2 || fluidDirty) && shown2()) || (dirty3 && shown3());
+    const patDirty = ((dirty2 || fluidDirty || lodGov.justRestored) && shown2()) || (dirty3 && shown3());
     const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
     const st3 = shown3() ? stage.loopState(t) : null;
     const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
@@ -2993,6 +3083,7 @@ loop.configure({
     times.scene = 0;
     times.paint = 0;
     times.weave = 0;
+    fstate.drewNonFluid2 = false;
     fstate.fluidRunning = fluidRunning;
     fstate.animating = patAnim;
     return { run: true, pace: p, keepGoing: false, resetCadence: true };
@@ -3009,7 +3100,7 @@ loop.configure({
     const fluidActiveNow = fluid.isRunning();
     // Blind Spot #1 fix: when both() is active during sliders/phases, attribute pattern work too
     // (syncMon.frame deduplicates same-t streams and marks syncDrew2 alongside syncDrew3).
-    const activeDraw = fstate.didMove || fstate.zoomChanged || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && fstate.restSnap) || fstate.fluidRunning;
+    const activeDraw = fstate.didMove || fstate.zoomChanged || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && (fstate.restSnap || lodGov.justRestored)) || fstate.fluidRunning;
     if (activeDraw) {
       recordFrame('pattern', t, p);
       lastActiveAt = t;
@@ -3163,34 +3254,12 @@ loop.configure({
       }
       if (slideSettleFrames > 0 && !pendingSlide) slideSettleFrames -= 1;
       schedulePaintLatency(false);
-    } else if (activeDraw) {
-      const li = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
-      const sc = Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
-      const pKind = print ? print.kind : '';
-      fidelity.sampleMetrics({ ppt: 1 / sc, drsScale: sc, source: pKind });
-      if (pKind !== prevNonFluidPrint) {
-        prevNonFluidPrint = pKind;
-        prevNonFluidDrs = sc;
-      } else if (Math.abs(sc - prevNonFluidDrs) >= 0.15) {
-        const fromDrs = +prevNonFluidDrs.toFixed(2);
-        const toDrs = +sc.toFixed(2);
-        fidelity.noteTransition('drs-snap', {
-          fromScale: fromDrs,
-          toScale: toDrs,
-          abrupt: Math.abs(sc - prevNonFluidDrs) >= 0.35 && !(fstate.didMove || fstate.keepMoving || fstate.animating || fstate.restSnap || lastFrameBlurred),
-        });
-        if (skipLog && typeof skipLog.recordTierChange === 'function') {
-          skipLog.recordTierChange({
-            kind: 'drs-snap',
-            fromDrs,
-            toDrs,
-            reason: fstate.restSnap ? 'rest-snap' : 'lod-drs',
-          });
-        }
-      }
-      prevNonFluidDrs = sc;
+    } else if (activeDraw || (fstate.drewNonFluid2 && shown2())) {
+      sampleNonFluidFidelity();
       schedulePaintLatency(false);
     }
+    lodGov.justRestored = false;
+    fstate.drewNonFluid2 = false;
 
     if (!isFluidNow && shown2()) {
       maybeScheduleNonFluidProbe();
@@ -3290,11 +3359,10 @@ loop.registerStage('input.step', (ctx) => {
     }
     lodGov.velEma = vNorm > lodGov.velEma ? (0.7 * vNorm + 0.3 * lodGov.velEma) : (0.35 * vNorm + 0.65 * lodGov.velEma);
     lodGov.lastMotionAt = t;
+    lodGov.justRestored = false;
     const govSnap = governor ? governor.snapshot() : meter.getQualityNow();
     const lockDesktopDrs = !!(govSnap && govSnap.tier === 0 && (govSnap.gpuClass === 'desktop_high' || govSnap.mode === 'manual'));
-    if (lodGov.jsEma > 13.5 || (!lockDesktopDrs && lodGov.velEma >= 0.65)) lodGov.drsTier = 2;
-    else if (lodGov.jsEma > 10.5 || (!lockDesktopDrs && (lodGov.velEma >= 0.25 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.45)))) lodGov.drsTier = 1;
-    else lodGov.drsTier = 0;
+    stepLodDrsTier(t, lockDesktopDrs, !!disc.holding());
     const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
     lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
     // Keep 2-pass coprime tent blur during fast scrolls (eliminates bright-white-line multi-imprint ghosting);
@@ -3314,12 +3382,7 @@ loop.registerStage('input.step', (ctx) => {
     scheduleGovRest();
     scheduleDrsSnap();
   } else if (!fstate.animating && (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
-    lodGov.drsTier = 0;
-    lodGov.lod = 0;
-    lodGov.velEma = 0;
-    lodGov.jsEma = 0;
-    clearTimeout(lodGov.timer);
-    lodGov.timer = 0;
+    resetLodGov();
   }
 
   fstate.didMove = didMove;
@@ -3329,15 +3392,8 @@ loop.registerStage('input.step', (ctx) => {
   // While a finger/mouse is held down and moved within 48 ms, don't thrash WebGL2 -> slow 2D rest canvas
   // on a single empty polling beat between pointermoves; snap crisply as soon as the hand pauses >= 48 ms or lifts.
   const heldGrace = disc.holding() && (performance.now() - movedAt < 48);
-  fstate.restSnap = !didMove && !frameZoomChanged && !heldGrace && (lastFrameBlurred || lastFrameReproj);
-  if (fstate.restSnap) {
-    lodGov.drsTier = 0;
-    lodGov.lod = 0;
-    lodGov.velEma = 0;
-    lodGov.jsEma = 0;
-    clearTimeout(lodGov.timer);
-    lodGov.timer = 0;
-  }
+  fstate.restSnap = !didMove && !frameZoomChanged && !heldGrace && (lastFrameBlurred || lastFrameReproj || lodGov.justRestored);
+  if (fstate.restSnap) resetLodGov();
 }, { order: 10, perfSpan: false });
 
 loop.registerStage('pane.sync', (ctx) => {
@@ -3720,6 +3776,7 @@ function fullAddress() {
     marksOn: marksOn(),
     marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(),
+    jetsViscosity: getViscosity(),
     patZoom,
     stageView: stage.view,
     eye0: EYE0,
@@ -3946,10 +4003,12 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (!(look && look.named) && isWoven(print.kind)) print.kind = wovenKind();
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
-  syncPrintUI();
   // (an address that names the Jets says which look they have: flashes unless it says jets=fill. Otherwise as it was.)
+  if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : 0.5, { syncAddr: false });
+  else if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(jetsViscosity);
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   fluid.applyOnLoad();
+  syncPrintUI();
   // (an address: the marks as it says, or as its print has them. A surface typed or picked: as he had them; but
   // where the Jets come up with it and were not up before, they come up bare, as when he picks them from the list)
   if (look) marksHis = typeof look.marks === 'boolean' ? look.marks : marksDefault();
@@ -4539,7 +4598,8 @@ function listed(kind) {
     const chk = document.createElement('span'); chk.className = 'print-chk'; chk.setAttribute('aria-hidden', 'true');
     const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = entry[0].toUpperCase() + entry.slice(1);
     b.append(chk, nm);
-    printMenuEl.appendChild(b);
+    if (printViscEl && printViscEl.parentElement === printMenuEl) printMenuEl.insertBefore(b, printViscEl);
+    else printMenuEl.appendChild(b);
   }
   if (printEl && ![...printEl.options].some((o) => o.value === kind)) {
     const o = document.createElement('option');
@@ -4560,6 +4620,10 @@ function syncPrintUI() {
   if (isBad) closePrintMenu(false);
   // (a rosette's list holds the prints it has, and no others; the Weave's entry is checked for either of its prints)
   for (const b of printOpts()) { b.setAttribute('aria-checked', String(b.dataset.print === entryOf(print.kind))); b.hidden = noPrintOn(m, b.dataset.print); }
+  if (printViscEl) {
+    printViscEl.hidden = isBad || print.kind !== 'jets';
+    syncViscosityUI();
+  }
   if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }
 }
 function openPrintMenu(focusItem = false) {
@@ -4635,6 +4699,12 @@ if (printPickBtn && printMenuEl) {
   });
   printMenuEl.addEventListener('keydown', (ev) => {
     const opts = printOpts(), i = opts.indexOf(document.activeElement);
+    if (ev.target === viscRangeEl) {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
+      else if (ev.key === 'Tab') { closePrintMenu(false); }
+      else if (ev.key === 'ArrowUp' && opts.length) { ev.preventDefault(); const vis = opts.filter((o) => !o.hidden); if (vis.length) vis[vis.length - 1].focus(); }
+      return;
+    }
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
     else if (ev.key === 'Tab') { closePrintMenu(false); }
     else if (ev.key === 'ArrowDown' && opts.length) { ev.preventDefault(); opts[(i + 1 + opts.length) % opts.length].focus(); }
@@ -4642,6 +4712,10 @@ if (printPickBtn && printMenuEl) {
     else if (ev.key === 'Home' && opts.length) { ev.preventDefault(); opts[0].focus(); }
     else if (ev.key === 'End' && opts.length) { ev.preventDefault(); opts[opts.length - 1].focus(); }
   });
+  if (viscRangeEl) {
+    viscRangeEl.addEventListener('input', () => { setViscosity(Number(viscRangeEl.value), { syncAddr: true }); });
+    viscRangeEl.addEventListener('change', () => { setViscosity(Number(viscRangeEl.value), { syncAddr: false }); address(); });
+  }
 }
 // A pencil that hovers (his note, Sat 5 Dec 2026: "I have a pencil with hover, so if possible, it should detect the
 // hover and ... incorporate it into the UI. So for instance, in the catalog browser, hovering over a button"). An iPad
@@ -4940,6 +5014,9 @@ registerApi({
 });
 
 registerApi(fluid.apiSlice());
+extendApi('fluid', {
+  viscosity: (v) => (v === undefined ? getViscosity() : setViscosity(v)),
+});
 
 registerApi({
   proto: protoStats,
@@ -5066,6 +5143,7 @@ registerApi({
       kagomeReason: ks.reason || null,
       fluidMode: fluid.getMode(),
       jetsLook: fluid.getJetsLook(),
+      jetsViscosity: getViscosity(),
       quality: meter.qualityName(),
       meterFit: meter.getMeterFit(),
       fluidActive: fluid.isActive(),
@@ -5231,6 +5309,7 @@ registerApi({
   setJetsLook: (name) => fluid.setJetsLook(name),
   describe: () => describe(sigOf(m)),
   setTheme,
+  theme: (want) => { if (want === 'dark' || want === 'light') setTheme(want); return isDark() ? 'dark' : 'light'; },
   setMarks: (on) => setMarks(on),
   names: () => disc.names(),
   marks: () => disc.marks(),

@@ -1430,3 +1430,169 @@ test('effectiveGrade downgrades on sustained empirical blur and cold-start blank
   }
   assert.equal(tb.get().grade, 'sharp', 'unzoomed smooth fluid stays sharp without simMismatch/physMismatch/childActive');
 });
+
+test('shutter attenuation dampens normal moving Play while catching slow Play jerks and fast swipes', () => {
+  let now = 30000;
+  const t = createFidelityTracker({ nowFn: () => now });
+  const gl = createMockWebGL2();
+  assert.equal(t.attachGL(gl, { id: 1 }), true);
+  t.sampleMetrics({ ppt: 1.2, source: 'fluid-h' });
+
+  const tex = { id: 55 };
+  t.sampleFrame(tex, 800, 600, { speedPx: 4, moving: true, shuttering: true });
+
+  // Normal moving Play (hf=50, dHF ≈ 0.196, speedPx=4, shuttering=true):
+  // baseline shutterMix=0.65 keeps steady motion below 0.18 (0 false pops).
+  now += 16;
+  gl.pushPboPayload(makeFakePboBytes({ l: 14, hf: 50, c: 28 }));
+  t.sampleFrame(tex, 800, 600, { speedPx: 4, moving: true, shuttering: true });
+  now += 16;
+  t.pollReadback(now);
+  let st = t.get();
+  assert.equal(st.pops, 0, 'normal moving Play dHF=0.196 at speedPx=4 with shuttering=true must stay 0 pops');
+  assert.ok(st.lastScore < 0.18, `expected smooth Play score < 0.18, got ${st.lastScore}`);
+
+  // Genuine slow Play jerk (hf=76, dHF ≈ 0.298, speedPx=4, shuttering=true):
+  // catches real jerks even under shuttering (score > 0.18 -> pop!).
+  now += 350;
+  gl.pushPboPayload(makeFakePboBytes({ l: 20, hf: 76, c: 42 }));
+  t.sampleFrame(tex, 800, 600, { speedPx: 4, moving: true, shuttering: true });
+  now += 16;
+  t.pollReadback(now);
+  st = t.get();
+  assert.equal(st.pops, 1, 'dHF=0.298 jerk at speedPx=4 with shuttering=true must trigger a pop');
+  assert.ok(st.events[0].score > 0.18, `expected jerk score > 0.18, got ${st.events[0].score}`);
+
+  // Same dHF ≈ 0.298 during fast swipe (speedPx=28, shuttering=true):
+  // full shutter attenuation + speed denominator keeps fast swipes dampened below threshold.
+  now += 350;
+  gl.pushPboPayload(makeFakePboBytes({ l: 20, hf: 76, c: 42 }));
+  t.sampleFrame(tex, 800, 600, { speedPx: 28, moving: true, shuttering: true });
+  now += 16;
+  t.pollReadback(now);
+  st = t.get();
+  assert.equal(st.pops, 1, 'dHF=0.298 at speedPx=28 with shuttering=true must remain below threshold');
+  assert.ok(st.lastScore < 0.18, `expected fast-swipe score < 0.18, got ${st.lastScore}`);
+});
+
+test('spherical fluid empirical blur detection upgrades *432 and 2*2 views promptly without false positives on crisp patterns', async () => {
+  let now = 40000;
+  const t = createFidelityTracker({ nowFn: () => now, spatialStats: true });
+  const gl = createMockWebGL2();
+  assert.equal(t.attachGL(gl, { id: 1 }), true);
+  const tex = { id: 66 };
+
+  function makeGlobeStats({ lLo = 95, lHi = 175, e = 26, f = 4, fl = 180 } = {}) {
+    const arr = new Uint8Array(64);
+    for (let i = 0; i < 16; i++) {
+      const bx = i & 3;
+      const by = i >> 2;
+      const off = i * 4;
+      arr[off] = ((bx + by) & 1) ? lHi : lLo;
+      arr[off + 1] = e;
+      arr[off + 2] = f;
+      arr[off + 3] = fl;
+    }
+    return arr;
+  }
+
+  // *432 globe: ppt=1.38 (sharp geometrically), simPpt=5.52 (coarse sim grid), centerBlurRatio=1.0, imgSharpness~0.20
+  t.sampleMetrics({ ppt: 1.38, worstPpt: 1.38, simPpt: 5.52, source: 'fluid-s' });
+  assert.equal(t.get().grade, 'sharp');
+
+  t.sampleFrame(tex, 800, 800, { discMask: [0.42, 0.42, 0.5], aspect: 1.0, speedPx: 0 });
+  // 2 consecutive blurry PBO stats (low-contrast meanEdge ~ 0.039, imgSharpness ~ 0.20) upgrade within 2 samples
+  for (let i = 0; i < 2; i++) {
+    now += 120;
+    gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+    gl.pushPboPayload(makeGlobeStats({ lLo: 95, lHi: 175, e: 10, f: 2, fl: 190 }));
+    t.sampleFrame(tex, 800, 800, { discMask: [0.42, 0.42, 0.5], aspect: 1.0, speedPx: 0 });
+    now += 16;
+    t.pollReadback(now);
+  }
+  assert.equal(t.get().grade, 'blurry', 'blurry *432/2*2 globe with simPpt=5.52 must upgrade to blurry within 2 samples');
+  assert.deepEqual(fidelityMark(t.get(), now), {
+    popsText: '0 pops',
+    popTone: 'muted',
+    grade: 'blurry',
+    gradeTone: 'bad',
+  });
+
+  // Quantized-zero meanFine (f=0) with real meanEdge still detects severe blur
+  t.reset();
+  t.sampleMetrics({ ppt: 1.38, worstPpt: 1.38, simPpt: 5.52, source: 'fluid-s' });
+  for (let i = 0; i < 2; i++) {
+    now += 120;
+    gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+    gl.pushPboPayload(makeGlobeStats({ lLo: 100, lHi: 180, e: 20, f: 0, fl: 220 }));
+    t.sampleFrame(tex, 800, 800, { discMask: [0.42, 0.42, 0.5], aspect: 1.0, speedPx: 0 });
+    now += 16;
+    t.pollReadback(now);
+  }
+  assert.equal(t.get().grade, 'blurry', 'quantized-zero fineEdge with active edges still grades as blurry');
+
+  // Crisp spherical pattern (imgSharpness ~ 0.78) stays sharp with zero false positives and recovers grade
+  for (let i = 0; i < 2; i++) {
+    now += 120;
+    gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+    gl.pushPboPayload(makeGlobeStats({ lLo: 85, lHi: 185, e: 45, f: 35, fl: 40 }));
+    t.sampleFrame(tex, 800, 800, { discMask: [0.42, 0.42, 0.5], aspect: 1.0, speedPx: 0 });
+    now += 16;
+    t.pollReadback(now);
+  }
+  assert.equal(t.get().grade, 'sharp', 'crisp spherical pattern must stay/recover to sharp even with simPpt=5.52');
+
+  // Verify page-meter reflects effectiveGrade() and updates paint when runFidelityReadback changes grade (even with 0 pops)
+  const { createPageMeter } = await import('../src/page-meter.js');
+  let paintCalls = 0;
+  const mockCtx = {
+    setTransform() {},
+    clearRect() {},
+    measureText: (s) => ({ width: String(s).length * 6 }),
+    beginPath() {},
+    arc() {},
+    fill() {},
+    stroke() {},
+    fillText() { paintCalls += 1; },
+  };
+  const meter = createPageMeter({
+    rootEl: { classList: { toggle() {}, add() {} } },
+    fpsBtn: null,
+    fpsCanvas: { clientWidth: 412, width: 412, height: 16, getContext: () => mockCtx },
+    getSkipLog: () => null,
+    getModel: () => ({ kind: 'S' }),
+    getDisc: () => ({ isGlActive: () => false }),
+    getPrint: () => ({ kind: 'jets' }),
+    getFluid: () => ({ getGlContext: () => ({ gl, emptyVao: { id: 1 } }), hasDomain: () => true, isActive: () => true }),
+    getChainGl: () => null,
+    getC2El: () => null,
+    getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1, drawHz: () => 60 }),
+    getGovernor: () => null,
+    getTimes: () => null,
+    getFrameDrawCount: () => 1,
+    isInTick: () => false,
+    isDark: () => false,
+    isShown2: () => true,
+    fluidy: () => true,
+    activeChart: () => 'globe',
+    fitMain: () => {},
+    onEndPatternStreak: () => {},
+  });
+  meter.ensureFidelityGlAttached({ getGlContext: () => ({ gl, emptyVao: { id: 1 } }) });
+  meter.fidelity.sampleMetrics({ ppt: 1.38, worstPpt: 1.38, simPpt: 5.52, source: 'fluid-s' });
+  meter.fidelity.sampleFrame(tex, 800, 800, { discMask: [0.42, 0.42, 0.5], aspect: 1.0, speedPx: 0 });
+  for (let i = 0; i < 2; i++) {
+    gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+    gl.pushPboPayload(makeGlobeStats({ lLo: 95, lHi: 175, e: 12, f: 2, fl: 190 }));
+    meter.fidelity.sampleFrame(tex, 800, 800, { discMask: [0.42, 0.42, 0.5], aspect: 1.0, speedPx: 0 });
+    meter.runFidelityReadback(false);
+  }
+  assert.equal(meter.meterFace().grade, 'blurry');
+  assert.equal(meter.fidelityApi().get().grade, 'blurry');
+  for (let w = 0; w < 25 && paintCalls === 0; w++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.ok(paintCalls > 0, 'page-meter schedules repaint when effectiveGrade changes with 0 pops');
+  meter.clearFidelityReadbackTimer();
+  meter.fidelity.dispose();
+});

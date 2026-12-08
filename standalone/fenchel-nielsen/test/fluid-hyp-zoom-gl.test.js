@@ -1,7 +1,7 @@
 // fluid-hyp-zoom-gl.test.js — unit & mock-WebGL2 tests for the conformal Poincaré-disc nested hyperbolic zoom solver.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeModel, parseSignature } from '../src/model.js';
+import { makeModel, parseSignature, cutsOf, setTw } from '../src/model.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
 import { mdot, mul, rot, tx } from '../src/hyp.js';
 import { flag, setFlags, resetFlags } from '../src/flags.js';
@@ -11,6 +11,7 @@ import {
   poincareToHyp,
   hypToPoincare,
   snapHypSpan,
+  findBestHypShift,
   createFluidHypZoomGL,
 } from '../src/fluid-hyp-zoom-gl.js';
 
@@ -81,11 +82,19 @@ function createMockWebGL2({ parallel = false } = {}) {
   const events = {
     programsCompiled: 0,
     drawsByTag: new Map(),
+    uniformsByTag: new Map(),
     deletedPrograms: 0,
     deletedFbos: 0,
     deletedTextures: 0,
     deletedVaos: 0,
     texSubImageCalls: 0,
+  };
+  const recordU = (loc, val) => {
+    if (!loc || !loc.p || !loc.name) return;
+    const tag = loc.p.tag || 'unknown';
+    let rec = events.uniformsByTag.get(tag);
+    if (!rec) { rec = {}; events.uniformsByTag.set(tag, rec); }
+    rec[loc.name] = val;
   };
   const uniformNames = new Map();
   let curProg = null;
@@ -156,7 +165,7 @@ function createMockWebGL2({ parallel = false } = {}) {
       const tag = curProg ? curProg.tag : 'unknown';
       events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
     },
-    uniform1i: () => {}, uniform2i: () => {}, uniform1f: () => {},
+    uniform1i: (loc, v) => { recordU(loc, v); }, uniform2i: () => {}, uniform1f: (loc, v) => { recordU(loc, v); },
     uniform2f: () => {}, uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
   };
   return {
@@ -358,6 +367,90 @@ test('createFluidHypZoomGL supports staggered warmup, UHP child C/Cinv frame, C2
   hz.syncWindow(d33, { C, wantHalfR: 0.04, zoom: 32.0, parentPpt: 12.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.05 });
   assert.ok(hz.halfR() < h1 * 0.25 && hz.halfR() >= 0.015);
   assert.equal(hz.didTransition().kind, 'octave');
+
+  hz.dispose();
+});
+
+test('findBestHypShift tracks 1-hop, cone-rotation, and 2-hop wall crossings on 24i without pops', () => {
+  const d24i = buildFluidDomain(makeModel(parseSignature('24i')));
+  assert.ok(d24i.walls.length >= 2, '24i has multiple Dirichlet walls');
+  const prevM = tx(0.15);
+
+  // 1-hop wall jump + small step: naive inv(prevM)*nextM has large shift even if S[8] <= 1.8
+  const w0 = d24i.walls[0];
+  const next1Hop = mul(w0.g, mul(prevM, tx(0.015)));
+  const s1 = findBestHypShift(prevM, next1Hop, d24i.walls);
+  const pTest = hypToPoincare([
+    s1[0] * 0 + s1[1] * 0 + s1[2],
+    s1[3] * 0 + s1[4] * 0 + s1[5],
+    s1[6] * 0 + s1[7] * 0 + s1[8],
+  ]);
+  assert.ok(Math.hypot(pTest[0], pTest[1]) < 0.02, `1-hop shift stays tiny (${pTest})`);
+
+  // Pure cone rotation around origin (S[8] == 1.0, missed by S[8] <= 1.8 check)
+  const coneWalls = [{ g: rot(-Math.PI / 2) }, { g: rot(Math.PI / 2) }];
+  const prevC = rot(0.2);
+  const nextConeHop = mul(rot(Math.PI / 2), mul(prevC, tx(0.01)));
+  const sCone = findBestHypShift(prevC, nextConeHop, coneWalls);
+  const q6 = poincareToHyp([0.6, 0]);
+  const r6 = hypToPoincare([
+    sCone[0] * q6[0] + sCone[1] * q6[1] + sCone[2] * q6[2],
+    sCone[3] * q6[0] + sCone[4] * q6[1] + sCone[5] * q6[2],
+    sCone[6] * q6[0] + sCone[7] * q6[1] + sCone[8] * q6[2],
+  ]);
+  assert.ok(Math.hypot(r6[0] - 0.6, r6[1]) < 0.03, `cone rotation shift recovers identity + small step (${r6})`);
+
+  // 2-hop corner crossing across two distinct walls
+  const w1 = d24i.walls[1 % d24i.walls.length];
+  const next2Hop = mul(w1.g, mul(w0.g, mul(prevM, tx(0.01))));
+  const s2 = findBestHypShift(prevM, next2Hop, d24i.walls);
+  const r2 = hypToPoincare([
+    s2[0] * q6[0] + s2[1] * q6[1] + s2[2] * q6[2],
+    s2[3] * q6[0] + s2[4] * q6[1] + s2[5] * q6[2],
+    s2[6] * q6[0] + s2[7] * q6[1] + s2[8] * q6[2],
+  ]);
+  assert.ok(Math.hypot(r2[0] - 0.6, r2[1]) < 0.03, `2-hop corner shift recovers identity + small step (${r2})`);
+});
+
+test('createFluidHypZoomGL preserves fluid across sameFamily slider rebuilds and unifies Jets turbulence/viscosity', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const tex = { attach: (u) => u };
+  const mA = makeModel(parseSignature('iiii'));
+  const dA = buildFluidDomain(mA);
+  const mB = makeModel(parseSignature('iiii'));
+  const c0 = cutsOf(mB)[0];
+  const cutId = c0 ? c0.id : Number(Object.keys(mB.st.cuts)[0]);
+  setTw(mB, cutId, ((c0 ? c0.tw : mB.st.cuts[cutId].tw) || 0) + 0.35);
+  const dB = buildFluidDomain(mB);
+  assert.notEqual(dA.key, dB.key);
+
+  hz.setTuning({ velFade: 0.992, curl: 6, viscosity: 0.5 });
+  hz.syncWindow(dA, { zoom: 2.5, parentPpt: 2.4, wantHalfR: 0.5, parentVelTex: tex, parentDyeTex: tex, dt: 0.1 });
+  hz.syncWindow(dA, { zoom: 2.5, parentPpt: 2.4, wantHalfR: 0.5, parentVelTex: tex, parentDyeTex: tex, dt: 0.2 });
+  hz.didTransition(); // drain initial 'init'
+  const bBefore = hz.blendWeight();
+  assert.ok(bBefore > 0.5);
+
+  // Slider twist rebuild within same family must NOT cold-init (uForceInit === 0, blend preserved, no 'init' transition)
+  hz.syncWindow(dB, { M: tx(0.01), zoom: 2.5, parentPpt: 2.4, wantHalfR: 0.5, parentVelTex: tex, parentDyeTex: tex, dt: 1 / 60 });
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS').uForceInit, 0);
+  assert.ok(hz.blendWeight() >= bBefore, 'blendWeight remains continuous across sameFamily slider rebuild');
+  assert.equal(hz.didTransition(), null, 'sameFamily slider rebuild does not emit abrupt init transition');
+
+  // Jets curl=6 keeps uCascadeAmp === 0 and scales curl proportionally without 32.0 floor
+  hz.step({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentVelTex: tex, parentDyeTex: tex });
+  const vortMid = env.events.uniformsByTag.get('HYP_ZOOM_VORTICITY_CASCADE_FS');
+  assert.equal(vortMid.uCascadeAmp, 0);
+  assert.ok(vortMid.uCurlStrength > 0 && vortMid.uCurlStrength <= 6.0001);
+  const smoothMid = vortMid.uVelSmooth;
+
+  hz.step({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 1.0, parentVelTex: tex, parentDyeTex: tex });
+  const vortHigh = env.events.uniformsByTag.get('HYP_ZOOM_VORTICITY_CASCADE_FS');
+  assert.equal(vortHigh.uCascadeAmp, 0);
+  assert.ok(vortHigh.uVelSmooth > smoothMid, 'higher viscosity raises uVelSmooth');
 
   hz.dispose();
 });
