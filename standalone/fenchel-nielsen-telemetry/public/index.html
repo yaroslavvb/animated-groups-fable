@@ -271,6 +271,174 @@
       color: var(--accent);
     }
 
+    /* Cloudflare Quota Strip */
+    .cf-quota-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+      padding: 9px 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      min-width: 0;
+    }
+    .cf-quota-strip[data-sev="warn"] {
+      border-color: var(--warn-border);
+    }
+    .cf-quota-strip[data-sev="crit"] {
+      border-color: var(--crit-border);
+    }
+    .cf-quota-head {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 112px;
+    }
+    .cf-quota-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    .cf-quota-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .cf-quota-items {
+      flex: 1 1 540px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px 14px;
+      min-width: 0;
+    }
+    .cf-quota-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .cf-quota-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
+      min-width: 0;
+    }
+    .cf-quota-label {
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .cf-quota-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cf-quota-bar {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--card-2);
+      overflow: hidden;
+    }
+    .cf-quota-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--ok);
+      transition: width 0.25s ease;
+    }
+    .cf-quota-fill[data-sev="warn"] {
+      background: var(--warn);
+    }
+    .cf-quota-fill[data-sev="crit"] {
+      background: var(--crit);
+    }
+
+    /* Collapsible Devices Drawer */
+    .filter-row.devices-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .devices-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .devices-head [hidden] {
+      display: none;
+    }
+    .devices-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      max-width: 100%;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .devices-toggle-btn:hover {
+      background: var(--card-2);
+      border-color: var(--border-strong);
+    }
+    .devices-toggle-btn[data-has-filter="true"] {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .devices-caret {
+      display: inline-block;
+      font-size: 11px;
+      color: var(--muted);
+      transition: transform 0.15s ease;
+    }
+    .devices-toggle-btn[aria-expanded="true"] .devices-caret {
+      transform: rotate(90deg);
+    }
+    .devices-active-summary {
+      font-size: 11.5px;
+      color: var(--accent);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 240px;
+    }
+    .devices-active-summary:empty {
+      display: none;
+    }
+    .devices-drawer {
+      padding-top: 2px;
+    }
+    .devices-drawer[hidden] {
+      display: none;
+    }
+    .device-ip {
+      font-size: 10.5px;
+      color: var(--muted);
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     /* Filter Bar */
     .filter-panel {
       display: flex;
@@ -1135,8 +1303,18 @@
         padding: 10px 10px 32px;
         gap: 10px;
       }
-      .topbar, .filter-panel, .panel {
+      .topbar, .cf-quota-strip, .filter-panel, .panel {
         padding: 11px 12px;
+      }
+      .cf-quota-items {
+        flex-basis: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 10px;
+      }
+      .cf-quota-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
       }
       .ctrl-input {
         width: 110px;
@@ -1179,6 +1357,34 @@
       </div>
     </header>
 
+    <section id="cf-quota-strip" class="cf-quota-strip" aria-label="Cloudflare Free Tier Quota" data-sev="ok">
+      <div class="cf-quota-head">
+        <div class="cf-quota-title">
+          <span>CF Free Limits</span>
+          <span id="cf-quota-badge" class="pill-badge">UTC</span>
+        </div>
+        <div id="cf-quota-sub" class="cf-quota-sub mono">Waiting for usage…</div>
+      </div>
+      <div id="cf-quota-items" class="cf-quota-items">
+        <div class="cf-quota-item" data-quota="rowsRead">
+          <div class="cf-quota-row"><span class="cf-quota-label">D1 Reads</span><span class="cf-quota-val">— / 5M</span></div>
+          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
+        </div>
+        <div class="cf-quota-item" data-quota="rowsWritten">
+          <div class="cf-quota-row"><span class="cf-quota-label">D1 Writes</span><span class="cf-quota-val">— / 100k</span></div>
+          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
+        </div>
+        <div class="cf-quota-item" data-quota="workerReqs">
+          <div class="cf-quota-row"><span class="cf-quota-label">Worker Reqs</span><span class="cf-quota-val">— / 100k</span></div>
+          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
+        </div>
+        <div class="cf-quota-item" data-quota="storage">
+          <div class="cf-quota-row"><span class="cf-quota-label">D1 Storage</span><span class="cf-quota-val">— / 5 GB</span></div>
+          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+    </section>
+
     <section class="filter-panel" aria-label="Telemetry Filters">
       <div class="filter-row">
         <div class="filter-group">
@@ -1217,9 +1423,17 @@
         </div>
       </div>
 
-      <div class="filter-row">
-        <div class="filter-group" style="flex: 1 1 auto;">
-          <span class="filter-label">Devices</span>
+      <div class="filter-row devices-row">
+        <div class="devices-head">
+          <button id="devices-toggle-btn" class="devices-toggle-btn" type="button" aria-expanded="false" aria-controls="devices-drawer" data-has-filter="false">
+            <span class="devices-caret" aria-hidden="true">▸</span>
+            <span class="filter-label" style="margin:0;">Devices</span>
+            <span id="devices-count-badge" class="pill-badge">0</span>
+            <span id="devices-active-summary" class="devices-active-summary"></span>
+          </button>
+          <button id="devices-clear-btn" class="btn btn-sm" type="button" hidden>Clear device</button>
+        </div>
+        <div id="devices-drawer" class="devices-drawer" hidden>
           <div id="device-pills" class="filter-group" role="group" aria-label="Device filter"></div>
         </div>
       </div>
@@ -1459,6 +1673,7 @@
       offset: 0,
       tab: 'hotspots',
       autoRefresh: false,
+      devicesExpanded: false,
       editingDeviceId: null,
       summary: null,
       episodesRes: null,
@@ -1493,6 +1708,38 @@
 
     function fmtNum(v) {
       return num(v, 0).toLocaleString();
+    }
+
+    function fmtCompact(v) {
+      const n = num(v, 0);
+      if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '')}M`;
+      if (n >= 10_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+      if (n >= 1_000) return `${(n / 1_000).toFixed(2).replace(/\.?0+$/, '')}k`;
+      return Math.round(n).toLocaleString();
+    }
+
+    function fmtBytes(bytes) {
+      const b = num(bytes, 0);
+      if (b <= 0) return '0 B';
+      if (b >= 1024 ** 3) return `${(b / (1024 ** 3)).toFixed(2).replace(/\.?0+$/, '')} GB`;
+      if (b >= 1024 ** 2) return `${(b / (1024 ** 2)).toFixed(1).replace(/\.0$/, '')} MB`;
+      if (b >= 1024) return `${(b / 1024).toFixed(1).replace(/\.0$/, '')} KB`;
+      return `${Math.round(b)} B`;
+    }
+
+    function fmtQuotaPct(pct) {
+      const p = num(pct, 0);
+      if (p <= 0) return '0%';
+      if (p < 0.1) return '<0.1%';
+      if (p < 10) return `${p.toFixed(1)}%`;
+      return `${Math.round(p)}%`;
+    }
+
+    function quotaSev(pct) {
+      const p = num(pct, 0);
+      if (p >= 80) return 'crit';
+      if (p >= 50) return 'warn';
+      return 'ok';
     }
 
     function fmtTime(ts) {
@@ -1794,11 +2041,92 @@
     }
 
     function renderAll() {
+      renderQuotaStrip();
       renderFilterControls();
       renderActiveChips();
       renderKpis();
       renderTimeline();
       renderTabs();
+    }
+
+    function renderQuotaStrip() {
+      const strip = $('cf-quota-strip');
+      if (!strip) return;
+      const u = state.summary?.cfUsage;
+      if (!u || !u.today || !u.limits) {
+        $('cf-quota-sub').textContent = 'Meter unavailable';
+        return;
+      }
+      const today = u.today;
+      const limits = u.limits;
+      const pct = u.pct || {};
+      const items = [
+        {
+          key: 'rowsRead',
+          label: 'D1 Reads',
+          val: `${fmtCompact(today.rowsRead)} / ${fmtCompact(limits.rowsReadDaily)}`,
+          pct: num(pct.rowsRead),
+          title: `D1 rows read today (${u.dayUtc} UTC): ${fmtNum(today.rowsRead)} / ${fmtNum(limits.rowsReadDaily)} (${num(pct.rowsRead).toFixed(2)}%) · ${fmtNum(today.d1Queries)} queries`,
+        },
+        {
+          key: 'rowsWritten',
+          label: 'D1 Writes',
+          val: `${fmtCompact(today.rowsWritten)} / ${fmtCompact(limits.rowsWrittenDaily)}`,
+          pct: num(pct.rowsWritten),
+          title: `D1 rows written today (${u.dayUtc} UTC): ${fmtNum(today.rowsWritten)} / ${fmtNum(limits.rowsWrittenDaily)} (${num(pct.rowsWritten).toFixed(2)}%)`,
+        },
+        {
+          key: 'workerReqs',
+          label: 'Worker Reqs',
+          val: `${fmtCompact(today.workerReqs)} / ${fmtCompact(limits.workerReqsDaily)}`,
+          pct: num(pct.workerReqs),
+          title: `Worker requests today (${u.dayUtc} UTC): ${fmtNum(today.workerReqs)} / ${fmtNum(limits.workerReqsDaily)} (${num(pct.workerReqs).toFixed(2)}%)`,
+        },
+        {
+          key: 'storage',
+          label: 'D1 Storage',
+          val: `${today.dbSizeBytes > 0 ? fmtBytes(today.dbSizeBytes) : '—'} / ${fmtBytes(limits.storageBytes)}`,
+          pct: num(pct.storage),
+          title: `D1 database size: ${fmtBytes(today.dbSizeBytes)} / ${fmtBytes(limits.storageBytes)} (${num(pct.storage).toFixed(2)}%)`,
+        },
+      ];
+
+      let worstPct = 0;
+      for (const it of items) {
+        if (it.pct > worstPct) worstPct = it.pct;
+      }
+      const overallSev = quotaSev(worstPct);
+      strip.dataset.sev = overallSev;
+      const badge = $('cf-quota-badge');
+      badge.textContent = `${fmtQuotaPct(worstPct)} max`;
+      badge.className = `pill-badge ${overallSev === 'crit' ? 'sev-crit' : overallSev === 'warn' ? 'sev-warn' : 'sev-ok'}`;
+
+      let resetStr = u.dayUtc || 'UTC day';
+      if (u.resetsAtUtc) {
+        const msLeft = Date.parse(u.resetsAtUtc) - Date.now();
+        if (Number.isFinite(msLeft) && msLeft > 0) {
+          const hrs = Math.floor(msLeft / 3600000);
+          const mins = Math.floor((msLeft % 3600000) / 60000);
+          resetStr = `${u.dayUtc} · resets ${hrs}h ${mins}m`;
+        }
+      }
+      $('cf-quota-sub').textContent = resetStr;
+      $('cf-quota-sub').title = `Worker-metered Cloudflare Free-tier usage for UTC day ${u.dayUtc} (resets ${u.resetsAtUtc || '00:00Z'}).`;
+
+      $('cf-quota-items').innerHTML = items.map((it) => {
+        const sev = quotaSev(it.pct);
+        const w = Math.min(100, Math.max(it.pct > 0 ? 1.5 : 0, it.pct));
+        const pctCls = sev === 'crit' ? 'sev-crit' : sev === 'warn' ? 'sev-warn' : 'sev-ok';
+        return `
+          <div class="cf-quota-item" data-quota="${esc(it.key)}" title="${esc(it.title)}">
+            <div class="cf-quota-row">
+              <span class="cf-quota-label">${esc(it.label)}</span>
+              <span class="cf-quota-val">${esc(it.val)} <b class="${pctCls}">${esc(fmtQuotaPct(it.pct))}</b></span>
+            </div>
+            <div class="cf-quota-bar"><div class="cf-quota-fill" data-sev="${sev}" style="width:${w.toFixed(1)}%"></div></div>
+          </div>
+        `;
+      }).join('');
     }
 
     function renderFilterControls() {
@@ -1814,8 +2142,29 @@
         b.dataset.active = String(sc === state.scope);
       });
 
-      // Populate device pills
+      // Populate device drawer toggle & pills
       const devices = Array.isArray(s.devices) ? s.devices : [];
+      const devDrawer = $('devices-drawer');
+      const devToggleBtn = $('devices-toggle-btn');
+      const devCountBadge = $('devices-count-badge');
+      const devActiveSummary = $('devices-active-summary');
+      const devClearBtn = $('devices-clear-btn');
+      const selectedDev = state.device
+        ? devices.find((d) => (d.deviceId || d.device_id) === state.device)
+        : null;
+      if (devCountBadge) devCountBadge.textContent = String(devices.length);
+      if (devToggleBtn) {
+        devToggleBtn.setAttribute('aria-expanded', state.devicesExpanded ? 'true' : 'false');
+        devToggleBtn.dataset.hasFilter = state.device ? 'true' : 'false';
+      }
+      if (devActiveSummary) {
+        devActiveSummary.textContent = state.device
+          ? `· ${selectedDev ? deviceLabelOf(selectedDev) : state.device}`
+          : '';
+      }
+      if (devClearBtn) devClearBtn.hidden = !state.device;
+      if (devDrawer) devDrawer.hidden = !state.devicesExpanded;
+
       const devContainer = $('device-pills');
       const allActive = !state.device;
       let html = `
@@ -1829,11 +2178,13 @@
       for (const d of devices) {
         const id = d.deviceId || d.device_id || '';
         const label = deviceLabelOf(d);
+        const lastIp = d.lastIp || d.last_ip || '';
         const skips = num(d.totalSkips ?? d.skips);
         const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
         const active = state.device === id;
         const isEditing = state.editingDeviceId === id;
         const sev = skips >= 4 ? 'sev-crit' : skips >= 1 ? 'sev-warn' : 'sev-ok';
+        const pillTitle = [label, id, lastIp ? `IP ${lastIp}` : '', d.os, d.browser].filter(Boolean).join(' · ');
         if (isEditing) {
           html += `
             <div class="device-pill-wrap" data-active="${active}" data-device-id="${esc(id)}">
@@ -1847,8 +2198,9 @@
         } else {
           html += `
             <div class="device-pill-wrap" data-active="${active}" data-device-id="${esc(id)}">
-              <button class="device-pill-btn" type="button" data-device-select="${esc(id)}">
+              <button class="device-pill-btn" type="button" data-device-select="${esc(id)}" title="${esc(pillTitle)}">
                 <span>${esc(label)}</span>
+                ${lastIp ? `<span class="device-ip mono">${esc(lastIp)}</span>` : ''}
                 <span class="pill-badge ${sev}">${skips} sk · ${eps}</span>
               </button>
               <button class="rename-btn" type="button" data-rename-device="${esc(id)}" title="Rename device alias" aria-label="Rename ${esc(label)}">✎</button>
@@ -2401,7 +2753,7 @@
             </td>
             <td>
               <div style="font-weight:600;">${esc(devLabel)}</div>
-              <div style="font-size:11px; color:var(--muted);">${esc(ep.os || ep.device?.os || '')} ${esc(ep.browser || ep.device?.browser || '')}</div>
+              <div style="font-size:11px; color:var(--muted);">${esc(ep.os || ep.device?.os || '')} ${esc(ep.browser || ep.device?.browser || '')}${ep.clientIp ? ` · <span class="mono">${esc(ep.clientIp)}</span>` : ''}</div>
             </td>
             <td><span class="badge ${hMeta.cls}">${esc(hMeta.code)}</span></td>
             <td>
@@ -2552,11 +2904,12 @@
       const comboRows = combos.slice(0, 12).map((c) => {
         const skips = num(c.skips);
         const pops = num(c.pops);
-        const sev = skips >= 4 || pops > 0 ? 'crit' : (skips > 0 ? 'warn' : 'ok');
+        const gMax = num(c.ghostMax ?? c.sampleSwipe?.ghostMax);
+        const sev = skips >= 4 || pops > 0 || gMax >= 0.70 ? 'crit' : (skips > 0 || gMax >= 0.40 ? 'warn' : 'ok');
         const epId = c.sampleSwipe?.episodeId || '';
         return `
           <tr${epId ? ` class="clickable-row" data-inspect-id="${esc(epId)}"` : ''}>
-            <td><span class="code-tag">${esc(c.sig || '?')}</span> <span class="mono">${esc(c.print || '?')}</span> · ${esc(c.chart || '?')}</td>
+            <td><span class="code-tag">${esc(c.sig || '?')}</span> <span class="mono">${esc(c.print || '?')}</span> · ${esc(c.chart || '?')}${gMax >= 0.40 ? ` <span class="badge badge-ghost">g=${gMax.toFixed(2)}</span>` : ''}</td>
             <td class="num">${fmtNum(c.swipes)}</td>
             <td class="num">${fmtNum(c.flicks)}</td>
             <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
@@ -2573,16 +2926,18 @@
       const recentRows = recent.slice(0, 30).map((s) => {
         const skips = num(s.skips);
         const pops = num(s.pops);
-        const sev = skips > 0 || pops > 0 ? 'warn' : 'ok';
+        const gMax = num(s.ghostMax);
+        const sev = skips > 0 || pops > 0 || gMax >= 0.40 ? 'warn' : 'ok';
+        const kindLabel = (s.op === 'wheel' || s.op === 'zoom') ? s.op : (s.ptr || 'touch');
         return `
           <tr class="clickable-row" data-inspect-id="${esc(s.episodeId)}">
             <td class="mono" style="font-size:11.5px;">${esc(fmtRelTime(s.ts))}${s.backfilled ? ' <span class="badge">bf</span>' : ''}</td>
             <td><span class="code-tag">${esc(s.sig || '?')}</span> <span class="mono">${esc(s.print || '?')}</span> · ${esc(s.chart || '?')}</td>
-            <td class="mono">${esc(s.ptr || 'touch')} · ${esc(s.dir || 'diag')}${s.flick ? ' · <b>flick</b>' : ''}</td>
+            <td class="mono">${esc(kindLabel)} · ${esc(s.dir || 'diag')}${s.flick ? ' · <b>flick</b>' : ''}</td>
             <td class="num mono">${num(s.dtMs).toFixed(0)}ms / ${num(s.coastMs).toFixed(0)}ms</td>
             <td class="num mono">${num(s.dist).toFixed(2)} (str ${num(s.straightness).toFixed(2)})</td>
             <td class="num mono">${num(s.vMean).toFixed(2)} / ${num(s.vPeakPx).toFixed(0)}px</td>
-            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)} sk · ${fmtNum(pops)} pop</span></td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)} sk · ${fmtNum(pops)} pop</span>${gMax >= 0.40 ? ` <span class="badge badge-ghost">g=${gMax.toFixed(2)}</span>` : ''}</td>
             <td class="num mono">${num(s.handedMaxMs).toFixed(1)}ms</td>
             <td>${s.surrogate ? '<span class="badge badge-tier">2D-surr</span>' : '<span style="color:var(--muted)">full</span>'}</td>
           </tr>
@@ -2592,7 +2947,7 @@
       container.innerHTML = `
         <div class="breakdowns-grid" style="margin-bottom:14px;">
           <div class="breakdown-box">
-            <h3>Swipe Kinematics Quantiles (${fmtNum(total)} total · ${fmtNum(sw.flicks)} flicks · ${fmtNum(sw.touchSwipes)} touch · ${fmtNum(sw.surrogateSwipes)} surrogate)</h3>
+            <h3>Swipe Kinematics Quantiles (${fmtNum(total)} total · ${fmtNum(sw.flicks)} flicks · ${fmtNum(sw.touchSwipes)} touch${num(sw.wheelSwipes) > 0 ? ` · ${fmtNum(sw.wheelSwipes)} wheel` : ''}${num(sw.ghostedSwipes) > 0 ? ` · ${fmtNum(sw.ghostedSwipes)} ghosted` : ''} · ${fmtNum(sw.surrogateSwipes)} surrogate)</h3>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Metric</th><th class="num">p25</th><th class="num">p50</th><th class="num">p75</th><th class="num">p90</th><th class="num">Max</th></tr></thead>
@@ -2685,6 +3040,7 @@
 
       const devRows = devices.length ? devices.map((d) => {
         const id = d.deviceId || d.device_id || '';
+        const lastIp = d.lastIp || d.last_ip || '';
         const skips = num(d.totalSkips ?? d.skips);
         const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
         const sev = sevFromSkipsAndDelay(skips, 0);
@@ -2692,7 +3048,7 @@
           <tr>
             <td>
               <div style="font-weight:700;">${esc(deviceLabelOf(d))}</div>
-              <div class="mono" style="font-size:11px; color:var(--muted);">${esc(id)}</div>
+              <div class="mono" style="font-size:11px; color:var(--muted);">${esc(id)}${lastIp ? ` · ${esc(lastIp)}` : ''}</div>
             </td>
             <td>${esc(d.os || '?')} · ${esc(d.browser || '?')}</td>
             <td style="max-width:190px; font-size:11.5px;">${esc(d.gpu || '—')}</td>
@@ -2807,10 +3163,12 @@
       $('inspector-title').textContent = `Episode #${id} · ${ep.sig || '?'} · ${ep.print || '?'}`;
       $('inspector-badge').textContent = badgeParts.join(' · ');
       $('inspector-badge').className = `badge ${num(ep.anomalyCount) > 0 ? 'badge-anom' : (pops > 0 && skips === 0 ? 'badge-pop' : badgeClass(sev))}`;
+      const epIp = ep.clientIp || ep.device?.ip || '';
       $('inspector-subtitle').innerHTML = `
         <span class="mono">${esc(startBaseTs ? `${fmtTimeMs(startBaseTs)} → ${fmtTimeMs(ep.ts)}` : fmtTimeMs(ep.ts))}</span> ·
         <span>${esc(fmtDuration(ep.durationMs))}</span> ·
-        <span>${esc(devLabel)}</span> ·
+        <span>${esc(devLabel)}</span>
+        ${epIp ? ` · <span class="mono" title="Client IP">${esc(epIp)}</span>` : ''} ·
         <span>${esc(hMeta.label)}</span> ·
         <span>${esc(ep.chart || '?')}${ep.mode ? ' / ' + esc(ep.mode) : ''}</span>
         ${ep.buildId ? ` · <span class="code-tag">build ${esc(ep.buildId)}</span>` : ''}
@@ -2975,7 +3333,7 @@
         } else if (tr.param) {
           desc = `${tr.cutId ? tr.cutId + ' ' : ''}${tr.param}: ${tr.from} → ${tr.to}`;
         } else if (tr.dx !== undefined || tr.dy !== undefined) {
-          desc = `dx=${num(tr.dx).toFixed(1)}, dy=${num(tr.dy).toFixed(1)}`;
+          desc = `dx=${num(tr.dx).toFixed(1)}, dy=${num(tr.dy).toFixed(1)}${num(tr.ghostMax) >= 0.40 ? `, ghost=${num(tr.ghostMax).toFixed(2)}` : ''}`;
         } else if (tr.label || tr.note) {
           desc = String(tr.label || tr.note);
         }
@@ -3135,7 +3493,7 @@
             <strong>Culprits:</strong> <span class="mono">${esc(notesStr)}</span>
           </div>
           <div style="font-size:12px; color:var(--muted);" class="mono">
-            Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x ·
+            Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x${epIp ? ` · IP: ${esc(epIp)}` : ''} ·
             Diag: longTasks=${longTaskCnt}${longTaskMax > 0 ? ` (${longTaskMax.toFixed(1)}ms)` : ''} · errs=${errCnt} · pacer=${pacerPace}Hz/d${pacerDiv}${govMode || gpuCls ? ` · gov=${govMode}/${gpuCls}` : ''}
           </div>
         </div>
@@ -3310,6 +3668,17 @@
         const sc = btn.dataset.scope || (Number(btn.dataset.onlySkips) === 1 ? 'skips' : 'all');
         state.scope = sc;
         state.onlySkips = sc === 'skips' ? 1 : 0;
+        state.offset = 0;
+        refreshAll();
+      });
+
+      $('devices-toggle-btn').addEventListener('click', () => {
+        state.devicesExpanded = !state.devicesExpanded;
+        renderFilterControls();
+      });
+
+      $('devices-clear-btn').addEventListener('click', () => {
+        state.device = '';
         state.offset = 0;
         refreshAll();
       });
@@ -3504,6 +3873,7 @@
         const renameDevModalBtn = e.target.closest('[data-rename-device-modal]');
         if (renameDevModalBtn) {
           const id = renameDevModalBtn.dataset.renameDeviceModal;
+          state.devicesExpanded = true;
           state.editingDeviceId = id;
           renderFilterControls();
           window.scrollTo({ top: 0, behavior: 'smooth' });

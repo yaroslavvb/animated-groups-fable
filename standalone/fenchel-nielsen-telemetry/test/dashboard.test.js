@@ -28,6 +28,7 @@ function makeMockStore() {
       gpu: 'Mali-G715 Immortalis MC10',
       vp: '412x915',
       dpr: 3.1,
+      lastIp: '23.93.89.85',
       firstSeen: now - 3 * h,
       lastSeen: now - 300_000,
     }],
@@ -41,6 +42,7 @@ function makeMockStore() {
       gpu: 'Apple M5 Max GPU',
       vp: '1512x982',
       dpr: 2,
+      lastIp: '198.51.100.22',
       firstSeen: now - 6 * h,
       lastSeen: now - 600_000,
     }],
@@ -54,6 +56,7 @@ function makeMockStore() {
       gpu: 'Apple M1 GPU',
       vp: '1024x1366',
       dpr: 2,
+      lastIp: '2001:db8::9',
       firstSeen: now - 5 * h,
       lastSeen: now - 1200_000,
     }],
@@ -74,6 +77,7 @@ function makeMockStore() {
       gpu: 'Mali-G715 Immortalis MC10',
       vp: '412x915',
       dpr: 3.1,
+      clientIp: '23.93.89.85',
       host: 'spacesheep',
       origin: 'https://spacesheep.dev',
       app: 'cut',
@@ -708,6 +712,30 @@ function makeMockStore() {
       byOrbifold: [...byOrbMap.values()].sort((a, b) => b.skips - a.skips),
       devices: devicesArr,
       sessions: [...sesMap.values()],
+      cfUsage: {
+        dayUtc: '2026-12-08',
+        resetsAtUtc: new Date(Date.now() + 8 * 3600_000).toISOString(),
+        updatedAt: Date.now(),
+        limits: {
+          rowsReadDaily: 5_000_000,
+          rowsWrittenDaily: 100_000,
+          workerReqsDaily: 100_000,
+          storageBytes: 5 * 1024 * 1024 * 1024,
+        },
+        today: {
+          rowsRead: 142_500,
+          rowsWritten: 3_400,
+          workerReqs: 1_280,
+          d1Queries: 420,
+          dbSizeBytes: 27_053_260,
+        },
+        pct: {
+          rowsRead: 2.85,
+          rowsWritten: 3.4,
+          workerReqs: 1.28,
+          storage: 0.5,
+        },
+      },
     };
   }
 
@@ -935,8 +963,16 @@ async function run() {
 
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
 
-    // 1. Verify KPIs render
+    // 1. Verify KPIs, Cloudflare quota strip, and collapsed Devices drawer render
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '9');
+    assert.ok((await page.textContent('#cf-quota-strip')).includes('142.5k / 5M'));
+    assert.ok((await page.textContent('#cf-quota-strip')).includes('3.4k / 100k'));
+    assert.ok((await page.textContent('#cf-quota-strip')).includes('1.28k / 100k'));
+    assert.ok((await page.textContent('#cf-quota-strip')).includes('25.8 MB / 5 GB'));
+    assert.equal(await page.getAttribute('#devices-toggle-btn', 'aria-expanded'), 'false');
+    assert.equal(await page.locator('#devices-drawer').isVisible(), false, 'Devices drawer must start collapsed');
+    assert.equal(await page.textContent('#devices-count-badge'), '3');
+
     assert.equal(await page.textContent('#kpi-pops'), '1');
     assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
     assert.equal(await page.textContent('#kpi-ops'), '4');
@@ -965,6 +1001,7 @@ async function run() {
     await page.click('[data-tab="operations"]');
     await page.waitForSelector('#tab-panel-operations table');
     assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 4);
+    assert.ok((await page.textContent('#tab-panel-operations')).includes('23.93.89.85'), 'Operations table must display client IP');
 
     await page.click('[data-tab="swipes"]');
     await page.waitForSelector('#tab-panel-swipes table');
@@ -980,6 +1017,7 @@ async function run() {
     assert.equal(await page.locator('#tab-panel-breakdowns table').count(), 6);
     assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('By Build SHA'));
     assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('Top GPU Hotspots'));
+    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('23.93.89.85'), 'By Device breakdown must display last IP');
 
     // Switch back to Hotspots
     await page.click('[data-tab="hotspots"]');
@@ -1012,6 +1050,8 @@ async function run() {
     assert.ok((await page.textContent('#inspector-body')).includes('44 / 68'));
     assert.ok((await page.textContent('#inspector-body')).includes('phase=play'));
     assert.ok((await page.textContent('#inspector-subtitle')).includes('testbuild@20261207'));
+    assert.ok((await page.textContent('#inspector-subtitle')).includes('23.93.89.85'), 'Inspector subtitle must display client IP');
+    assert.ok((await page.textContent('#inspector-body')).includes('IP: 23.93.89.85'), 'Inspector device metadata must display client IP');
 
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
     await page.screenshot({ path: inspectorShot, fullPage: false });
@@ -1054,9 +1094,15 @@ async function run() {
     await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
     await page.selectOption('#ops-sort', 'ts');
 
-    // 6. Verify device filter & device rename PATCH
+    // 6. Expand collapsed Devices drawer, verify device IP, device filter & device rename PATCH
+    await page.click('#devices-toggle-btn');
+    assert.equal(await page.getAttribute('#devices-toggle-btn', 'aria-expanded'), 'true');
+    assert.equal(await page.locator('#devices-drawer').isVisible(), true);
+    assert.ok((await page.textContent('#device-pills')).includes('23.93.89.85'), 'Expanded device pills must show last IP');
+
     await page.click('[data-device-select="dev_pixel9"]');
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '7');
+    assert.equal(await page.locator('#devices-clear-btn').isVisible(), true);
 
     await page.click('[data-rename-device="dev_pixel9"]');
     await page.fill('.rename-input', 'Yaroslav Pixel 9 XL');
@@ -1064,8 +1110,11 @@ async function run() {
     await page.waitForFunction(() => document.body.innerText.includes('Yaroslav Pixel 9 XL'));
     assert.ok(requests.some((r) => r.method === 'PATCH' && r.path === '/api/devices/dev_pixel9'));
 
-    // Reset device filter
-    await page.click('[data-device-select=""]');
+    // Collapse Devices drawer and reset via quick Clear button
+    await page.click('#devices-toggle-btn');
+    assert.equal(await page.locator('#devices-drawer').isVisible(), false);
+    assert.ok((await page.textContent('#devices-active-summary')).includes('Yaroslav Pixel 9 XL'));
+    await page.click('#devices-clear-btn');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
     // 7. Verify Timeline bucket slice click & Clear slice

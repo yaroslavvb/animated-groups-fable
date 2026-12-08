@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS devices (
   last_seen INTEGER,
   episode_count INTEGER DEFAULT 0,
   total_skips INTEGER DEFAULT 0,
-  total_pops INTEGER DEFAULT 0
+  total_pops INTEGER DEFAULT 0,
+  last_ip TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS episodes (
@@ -176,4 +177,14 @@ CREATE TABLE IF NOT EXISTS cache_snapshots (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   data_version TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS daily_usage (
+  day_utc TEXT PRIMARY KEY,
+  worker_reqs INTEGER NOT NULL DEFAULT 0,
+  d1_queries INTEGER NOT NULL DEFAULT 0,
+  rows_read INTEGER NOT NULL DEFAULT 0,
+  rows_written INTEGER NOT NULL DEFAULT 0,
+  db_size_bytes INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0
 );

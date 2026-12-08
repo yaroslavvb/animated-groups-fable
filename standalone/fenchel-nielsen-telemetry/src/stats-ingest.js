@@ -994,6 +994,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     handover_max_ms: handoverMaxMs,
   });
 
+  const clientIp = sanitizeStr(ctx.ip || raw.clientIp || raw.client_ip || raw.ip || '', 64);
+
   const cleanDevice = {
     deviceId,
     deviceName,
@@ -1010,6 +1012,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     touch,
     ...(model ? { model } : {}),
     ...(ua ? { ua } : {}),
+    ...(clientIp ? { ip: clientIp } : {}),
   };
 
   return {
@@ -1113,6 +1116,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       view_switch_ms: viewSwitchMs,
       anomaly_count: anomalyCount,
       anomalies_json: JSON.stringify(anomalies),
+      client_ip: clientIp,
     },
     device: {
       device_id: deviceId,
@@ -1126,6 +1130,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       ts,
       skips: Math.round(skips),
       pops,
+      last_ip: clientIp,
     },
     swipes: cleanSwipes,
   };

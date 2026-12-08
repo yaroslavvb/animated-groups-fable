@@ -60,7 +60,9 @@ export const COMPACT_EPISODE_SELECT = `
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
   ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
   img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
-  view_switch_ms, anomaly_count
+  view_switch_ms, anomaly_count,
+  CASE WHEN LENGTH(COALESCE(device_json, '')) > 2 AND device_json LIKE '%"ip"%' AND json_valid(device_json)
+       THEN COALESCE(json_extract(device_json, '$.ip'), '') ELSE '' END AS client_ip
 `;
 
 export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
@@ -79,6 +81,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
   const vp = (devRow && devRow.vp) || parsedDev.vp || '';
   const dpr = Number((devRow && devRow.dpr) ?? parsedDev.dpr ?? 1) || 1;
   const deviceClass = (devRow && devRow.device_class) || parsedDev.deviceClass || 'desktop';
+  const clientIp = row.client_ip || parsedDev.ip || '';
   const startUrlHash = sanitizeHash(row.start_url_hash || row.url_hash || '', 1024);
   const urlHash = sanitizeHash(row.url_hash || row.start_url_hash || '', 1024);
   const handoverMaxMs = round2(row.handover_max_ms || 0);
@@ -118,6 +121,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
     gpu,
     vp,
     dpr,
+    clientIp,
     host: row.host || 'unknown',
     origin: row.origin || '',
     app: row.app || 'cut',
@@ -231,6 +235,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
       gpu,
       vp,
       dpr,
+      ip: clientIp,
     },
     reproUrls: buildReproUrls({ id: row.id, startUrlHash, app: row.app || 'cut' }),
   };

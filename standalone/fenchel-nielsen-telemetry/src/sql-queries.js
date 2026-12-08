@@ -1350,6 +1350,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           gpu: d.gpu || '',
           vp: d.vp || '',
           dpr: Number(d.dpr ?? 1),
+          lastIp: d.last_ip || '',
           firstSeen: Number(d.first_seen || 0),
           lastSeen: Number(d.last_seen || 0),
           totalEpisodes: Number(d.episode_count || 0),

@@ -59,8 +59,8 @@ function textResponse(body, status = 200, contentType = 'text/plain; charset=utf
 const UPSERT_DEVICE_SQL = `
   INSERT INTO devices (
     device_id, alias, auto_name, device_class, os, browser, gpu, vp, dpr,
-    first_seen, last_seen, episode_count, total_skips, total_pops
-  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, ?, ?, ?)
+    first_seen, last_seen, episode_count, total_skips, total_pops, last_ip
+  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(device_id) DO UPDATE SET
     auto_name = CASE WHEN excluded.auto_name != '' THEN excluded.auto_name ELSE devices.auto_name END,
     device_class = CASE WHEN ? != '' THEN ? ELSE devices.device_class END,
@@ -73,7 +73,8 @@ const UPSERT_DEVICE_SQL = `
     last_seen = MAX(COALESCE(devices.last_seen, excluded.last_seen), excluded.last_seen),
     episode_count = COALESCE(devices.episode_count, 0) + excluded.episode_count,
     total_skips = COALESCE(devices.total_skips, 0) + excluded.total_skips,
-    total_pops = COALESCE(devices.total_pops, 0) + COALESCE(excluded.total_pops, 0)
+    total_pops = COALESCE(devices.total_pops, 0) + COALESCE(excluded.total_pops, 0),
+    last_ip = CASE WHEN excluded.last_ip != '' THEN excluded.last_ip ELSE devices.last_ip END
 `;
 
 const INSERT_EPISODE_SQL = `
@@ -143,7 +144,107 @@ INSERT INTO swipes (
   ?, ?
 )`;
 
-async function handleHealth(db, now) {
+const CF_FREE_LIMITS = {
+  rowsReadDaily: 5_000_000,
+  rowsWrittenDaily: 100_000,
+  workerReqsDaily: 100_000,
+  storageBytes: 5 * 1024 * 1024 * 1024, // 5 GB
+};
+
+const UPSERT_DAILY_USAGE_SQL = `
+  INSERT INTO daily_usage (day_utc, worker_reqs, d1_queries, rows_read, rows_written, db_size_bytes, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(day_utc) DO UPDATE SET
+    worker_reqs = daily_usage.worker_reqs + excluded.worker_reqs,
+    d1_queries = daily_usage.d1_queries + excluded.d1_queries,
+    rows_read = daily_usage.rows_read + excluded.rows_read,
+    rows_written = daily_usage.rows_written + excluded.rows_written,
+    db_size_bytes = CASE WHEN excluded.db_size_bytes > 0 THEN excluded.db_size_bytes ELSE daily_usage.db_size_bytes END,
+    updated_at = MAX(daily_usage.updated_at, excluded.updated_at)
+`;
+
+const RAW_STMT = Symbol('rawStmt');
+
+function utcDayInfo(ts) {
+  const d = new Date(Number.isFinite(ts) ? ts : Date.now());
+  const dayUtc = d.toISOString().slice(0, 10);
+  const nextDayMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  return { dayUtc, resetsAtUtc: new Date(nextDayMs).toISOString() };
+}
+
+function pct2(numVal, lim) {
+  if (!lim || !Number.isFinite(numVal) || numVal <= 0) return 0;
+  return Math.round((numVal * 10000) / lim) / 100;
+}
+
+function extractClientIp(request) {
+  const cfIp = request.headers.get('cf-connecting-ip');
+  if (cfIp) return sanitizeStr(cfIp, 64);
+  const xff = request.headers.get('x-forwarded-for');
+  if (xff) return sanitizeStr(xff.split(',')[0], 64);
+  const xri = request.headers.get('x-real-ip');
+  if (xri) return sanitizeStr(xri, 64);
+  return '';
+}
+
+function wrapMeteredDb(rawDb, onMeta) {
+  if (!rawDb || typeof rawDb.prepare !== 'function') return rawDb;
+  const wrapStmt = (rawStmt) => {
+    const wrapped = {
+      [RAW_STMT]: rawStmt,
+      bind(...args) {
+        return wrapStmt(rawStmt.bind(...args));
+      },
+      async run() {
+        const res = await rawStmt.run();
+        onMeta(res?.meta || null, 'run', 0);
+        return res;
+      },
+      async all() {
+        const res = await rawStmt.all();
+        onMeta(res?.meta || null, 'all', Array.isArray(res?.results) ? res.results.length : 0);
+        return res;
+      },
+      async first(col) {
+        // Real Cloudflare D1 prepared statements expose `.raw()`; routing `.first()` via `.all()`
+        // preserves exact `meta.rows_read` / `meta.size_after` without changing return value.
+        if (typeof rawStmt.raw === 'function' && typeof rawStmt.all === 'function') {
+          const res = await rawStmt.all();
+          onMeta(res?.meta || null, 'first', Array.isArray(res?.results) ? res.results.length : 0);
+          const row = res?.results?.[0];
+          if (row === undefined) return null;
+          return col !== undefined ? (row[col] ?? null) : row;
+        }
+        const row = await rawStmt.first(col);
+        onMeta(null, 'first', row ? 1 : 0);
+        return row;
+      },
+    };
+    return wrapped;
+  };
+  return {
+    prepare(sql) {
+      return wrapStmt(rawDb.prepare(sql));
+    },
+    ...(typeof rawDb.batch === 'function'
+      ? {
+          async batch(stmts) {
+            const rawStmts = (stmts || []).map((s) => (s && s[RAW_STMT]) ? s[RAW_STMT] : s);
+            const results = await rawDb.batch(rawStmts);
+            if (Array.isArray(results)) {
+              for (let i = 0; i < results.length; i++) {
+                onMeta(results[i]?.meta || null, 'batch', Array.isArray(results[i]?.results) ? results[i].results.length : 0);
+              }
+            }
+            return results;
+          },
+        }
+      : {}),
+    ...(typeof rawDb.exec === 'function' ? { exec: (...args) => rawDb.exec(...args) } : {}),
+  };
+}
+
+async function handleHealth(db, now, readCfUsage = null) {
   const epCount = await db.prepare(
     'SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(pops, 0)), 0) AS pops, COALESCE(SUM(COALESCE(anomaly_count, 0)), 0) AS anomalies, COALESCE(SUM(CASE WHEN COALESCE(ghost_max, 0) >= 0.70 THEN 1 ELSE 0 END), 0) AS severe_ghost_ops FROM episodes'
   ).first();
@@ -153,16 +254,18 @@ async function handleHealth(db, now) {
     const swCount = await db.prepare('SELECT COUNT(*) AS cnt FROM swipes').first();
     swipesCount = Number(swCount?.cnt || 0);
   } catch { swipesCount = 0; }
+  const cfUsage = typeof readCfUsage === 'function' ? await readCfUsage(now) : null;
   return jsonResponse({
     ok: true,
     db: 'ok',
-    schemaVersion: 4,
+    schemaVersion: 5,
     episodes: Number(epCount?.cnt || 0),
     swipes: swipesCount,
     pops: Number(epCount?.pops || 0),
     anomalies: Number(epCount?.anomalies || 0),
     severeGhostOps: Number(epCount?.severe_ghost_ops || 0),
     devices: Number(devCount?.cnt || 0),
+    ...(cfUsage ? { cfUsage } : {}),
     now,
   });
 }
@@ -200,10 +303,12 @@ async function handleIngest(request, db, now, { burstDedupeMap = null, burstDedu
   }
 
   const bodyText = new TextDecoder().decode(buf);
+  const clientIp = extractClientIp(request);
   const normalized = normalizeIngestPayload(bodyText, {
     now,
     origin: request.headers.get('origin') || '',
     userAgent: request.headers.get('user-agent') || '',
+    ip: clientIp,
   });
   if (!normalized.ok) {
     return jsonResponse({ ok: false, error: normalized.error }, normalized.status || 400);
@@ -224,6 +329,7 @@ async function handleIngest(request, db, now, { burstDedupeMap = null, burstDedu
       && ep.pops === 0
       && ep.tier_changes === 0
       && ep.anomaly_count === 0
+      && ep.ghost_max < 0.40
       && swipes.length === 0
     ) {
       droppedEmpty++;
@@ -287,6 +393,7 @@ async function handleIngest(request, db, now, { burstDedupeMap = null, burstDedu
       if (device.gpu) prev.gpu = device.gpu;
       if (device.vp) prev.vp = device.vp;
       if (device.dpr > 0) prev.dpr = device.dpr;
+      if (device.last_ip) prev.last_ip = device.last_ip;
       if (device.ts < prev.first_seen) prev.first_seen = device.ts;
       if (device.ts > prev.last_seen) prev.last_seen = device.ts;
       prev.count += 1;
@@ -313,6 +420,7 @@ async function handleIngest(request, db, now, { burstDedupeMap = null, burstDedu
         d.count,
         d.skips,
         d.pops,
+        d.last_ip || '',
         d.device_class,
         d.device_class,
         d.dpr,
@@ -557,7 +665,7 @@ async function handleSwipeCorpus(url, db, now) {
   });
 }
 
-async function handleSummary(url, db, now) {
+async function handleSummary(url, db, now, readCfUsage = null) {
   const filters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
   const summary = await querySummaryFromDb(db, filters, {
     comboLimit: filters.comboLimit,
@@ -568,6 +676,8 @@ async function handleSummary(url, db, now) {
     includeDevices: true,
     includeAvailableBuilds: true,
   });
+  const cfUsage = typeof readCfUsage === 'function' ? await readCfUsage(now) : null;
+  if (cfUsage) summary.cfUsage = cfUsage;
   return jsonResponse(summary);
 }
 
@@ -988,6 +1098,124 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
   // or Promises across requests, which Cloudflare Workers forbids).
   const memCache = new Map();
   const burstDedupeMap = new Map();
+  const pendingUsage = {
+    dayUtc: '',
+    workerReqs: 0,
+    d1Queries: 0,
+    rowsRead: 0,
+    rowsWritten: 0,
+    dbSizeBytes: 0,
+    lastFlushedAt: 0,
+  };
+
+  const ensurePendingDay = (nowTs) => {
+    const { dayUtc } = utcDayInfo(nowTs);
+    if (pendingUsage.dayUtc !== dayUtc) {
+      pendingUsage.dayUtc = dayUtc;
+      pendingUsage.workerReqs = 0;
+      pendingUsage.d1Queries = 0;
+      pendingUsage.rowsRead = 0;
+      pendingUsage.rowsWritten = 0;
+      pendingUsage.lastFlushedAt = 0;
+    }
+    return dayUtc;
+  };
+
+  const recordD1Meta = (nowTs, meta, kind, rowCount) => {
+    ensurePendingDay(nowTs);
+    pendingUsage.d1Queries += 1;
+    if (meta && typeof meta === 'object') {
+      const rr = Number(meta.rows_read);
+      const rw = Number(meta.rows_written);
+      const sz = Number(meta.size_after);
+      if (Number.isFinite(rr) && rr > 0) pendingUsage.rowsRead += rr;
+      if (Number.isFinite(rw) && rw > 0) pendingUsage.rowsWritten += rw;
+      if (Number.isFinite(sz) && sz > 0) pendingUsage.dbSizeBytes = sz;
+    } else if (kind === 'run') {
+      pendingUsage.rowsWritten += 1;
+    } else if (rowCount > 0) {
+      pendingUsage.rowsRead += rowCount;
+    }
+  };
+
+  const flushUsageToDb = async (rawDb, nowTs, { force = false } = {}) => {
+    if (!rawDb || typeof rawDb.prepare !== 'function') return;
+    const dayUtc = ensurePendingDay(nowTs);
+    const hasDelta = pendingUsage.workerReqs > 0 || pendingUsage.d1Queries > 0
+      || pendingUsage.rowsRead > 0 || pendingUsage.rowsWritten > 0;
+    if (!hasDelta) return;
+    const shouldFlush = force
+      || pendingUsage.workerReqs >= 20
+      || pendingUsage.rowsRead >= 20000
+      || pendingUsage.rowsWritten >= 25
+      || (pendingUsage.lastFlushedAt > 0 ? (nowTs - pendingUsage.lastFlushedAt) >= 60000 : pendingUsage.d1Queries > 0);
+    if (!shouldFlush) return;
+
+    const wReqs = pendingUsage.workerReqs;
+    const d1Q = pendingUsage.d1Queries;
+    const rRead = pendingUsage.rowsRead;
+    const rWrite = pendingUsage.rowsWritten;
+    const sz = pendingUsage.dbSizeBytes;
+    pendingUsage.workerReqs = 0;
+    pendingUsage.d1Queries = 0;
+    pendingUsage.rowsRead = 0;
+    pendingUsage.rowsWritten = 0;
+    pendingUsage.lastFlushedAt = nowTs;
+    try {
+      const res = await rawDb.prepare(UPSERT_DAILY_USAGE_SQL)
+        .bind(dayUtc, wReqs, d1Q, rRead, rWrite, sz, nowTs)
+        .run();
+      if (res?.meta && typeof res.meta === 'object') {
+        const rr = Number(res.meta.rows_read);
+        const rw = Number(res.meta.rows_written);
+        const szAfter = Number(res.meta.size_after);
+        if (Number.isFinite(rr) && rr > 0) pendingUsage.rowsRead += rr;
+        if (Number.isFinite(rw) && rw > 0) pendingUsage.rowsWritten += rw;
+        if (Number.isFinite(szAfter) && szAfter > 0) pendingUsage.dbSizeBytes = szAfter;
+        pendingUsage.d1Queries += 1;
+      }
+    } catch { /* ignore if daily_usage table absent or read-only */ }
+  };
+
+  const readCfUsage = async (rawDb, nowTs) => {
+    const { dayUtc, resetsAtUtc } = utcDayInfo(nowTs);
+    ensurePendingDay(nowTs);
+    let stored = null;
+    if (rawDb && typeof rawDb.prepare === 'function') {
+      try {
+        stored = await rawDb.prepare(
+          'SELECT worker_reqs, d1_queries, rows_read, rows_written, db_size_bytes, updated_at FROM daily_usage WHERE day_utc = ?'
+        ).bind(dayUtc).first();
+      } catch {
+        stored = null;
+      }
+    }
+    const rowsRead = Number(stored?.rows_read || 0) + pendingUsage.rowsRead;
+    const rowsWritten = Number(stored?.rows_written || 0) + pendingUsage.rowsWritten;
+    const workerReqs = Number(stored?.worker_reqs || 0) + pendingUsage.workerReqs;
+    const d1Queries = Number(stored?.d1_queries || 0) + pendingUsage.d1Queries;
+    const dbSizeBytes = pendingUsage.dbSizeBytes || Number(stored?.db_size_bytes || 0);
+    const updatedAt = Math.max(Number(stored?.updated_at || 0), nowTs);
+    return {
+      dayUtc,
+      resetsAtUtc,
+      updatedAt,
+      limits: { ...CF_FREE_LIMITS },
+      today: {
+        rowsRead,
+        rowsWritten,
+        workerReqs,
+        d1Queries,
+        dbSizeBytes,
+      },
+      pct: {
+        rowsRead: pct2(rowsRead, CF_FREE_LIMITS.rowsReadDaily),
+        rowsWritten: pct2(rowsWritten, CF_FREE_LIMITS.rowsWrittenDaily),
+        workerReqs: pct2(workerReqs, CF_FREE_LIMITS.workerReqsDaily),
+        storage: pct2(dbSizeBytes, CF_FREE_LIMITS.storageBytes),
+      },
+    };
+  };
 
   const clearDbCache = async (db) => {
     memCache.clear();
@@ -1169,10 +1397,11 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
       const url = new URL(request.url);
       const path = url.pathname;
       const now = typeof nowFn === 'function' ? nowFn() : Date.now();
-      const db = env?.DB;
+      const rawDb = env?.DB;
 
       const isApiRoute =
         path === '/api/health' ||
+        path === '/api/usage' ||
         path === '/api/ingest' ||
         path === '/log' ||
         path === '/api/summary' ||
@@ -1188,29 +1417,50 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
         path === '/api/agent' ||
         path.startsWith('/api/devices/');
 
-      if (isApiRoute && !db) {
+      if (isApiRoute && !rawDb) {
         return jsonResponse({ ok: false, db: 'error', error: 'D1 binding DB is missing' }, 500);
       }
 
+      ensurePendingDay(now);
+      pendingUsage.workerReqs += 1;
+      const db = rawDb ? wrapMeteredDb(rawDb, (meta, kind, cnt) => recordD1Meta(now, meta, kind, cnt)) : null;
+      const scheduleUsageFlush = async (force = false) => {
+        if (!rawDb) return;
+        const p = flushUsageToDb(rawDb, now, { force });
+        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+        else await p;
+      };
+
       try {
         const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
-        const finalize = (res) => (request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res);
+        const finalize = async (res) => {
+          await scheduleUsageFlush(false);
+          return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res;
+        };
         const normQs = canonicalSearch(url);
 
         if (isGetOrHead && path === '/api/health') {
-          return finalize(await serveCachedGet(request, url, db, ctx, `health:${url.host}`, () => handleHealth(db, now)));
+          return await finalize(await serveCachedGet(request, url, db, ctx, `health:${url.host}`, () => handleHealth(db, now, (t) => readCfUsage(rawDb, t))));
+        }
+
+        if (isGetOrHead && path === '/api/usage') {
+          const usage = await readCfUsage(rawDb, now);
+          return await finalize(jsonResponse(usage, 200, { 'Cache-Control': 'public, max-age=30' }));
         }
 
         if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
-          return await handleIngest(request, db, now, { burstDedupeMap, burstDedupeMs: dedupeMs });
+          const preWriteCount = pendingUsage.rowsWritten;
+          const res = await handleIngest(request, db, now, { burstDedupeMap, burstDedupeMs: dedupeMs });
+          await scheduleUsageFlush(pendingUsage.rowsWritten > preWriteCount);
+          return res;
         }
 
         if (isGetOrHead && path === '/api/summary') {
-          return finalize(await serveCachedGet(request, url, db, ctx, `summary:${normQs}`, () => handleSummary(url, db, now)));
+          return await finalize(await serveCachedGet(request, url, db, ctx, `summary:${normQs}`, () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t))));
         }
 
         if (isGetOrHead && (path === '/api/episodes' || path === '/reports')) {
-          return finalize(await serveCachedGet(
+          return await finalize(await serveCachedGet(
             request,
             url,
             db,
@@ -1221,16 +1471,16 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
         }
 
         if (isGetOrHead && path === '/api/swipes') {
-          return finalize(await serveCachedGet(request, url, db, ctx, `swipes:${normQs}`, () => handleSwipes(url, db, now)));
+          return await finalize(await serveCachedGet(request, url, db, ctx, `swipes:${normQs}`, () => handleSwipes(url, db, now)));
         }
 
         if (isGetOrHead && path === '/api/swipes/corpus') {
-          return finalize(await serveCachedGet(request, url, db, ctx, `corpus:${normQs}`, () => handleSwipeCorpus(url, db, now)));
+          return await finalize(await serveCachedGet(request, url, db, ctx, `corpus:${normQs}`, () => handleSwipeCorpus(url, db, now)));
         }
 
         if (isGetOrHead && path.startsWith('/api/episodes/')) {
           const idPart = path.slice('/api/episodes/'.length);
-          return finalize(await serveCachedGet(
+          return await finalize(await serveCachedGet(
             request,
             url,
             db,
@@ -1242,12 +1492,12 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
         }
 
         if (isGetOrHead && path === '/api/export') {
-          return finalize(await handleExport(url, db, now));
+          return await finalize(await handleExport(url, db, now));
         }
 
         if (isGetOrHead && (path === '/agent.json' || path === '/api/agent')) {
           const agentHdrs = agentTtlMs > 0 ? undefined : { 'Cache-Control': 'no-store' };
-          return finalize(await serveCachedGet(
+          return await finalize(await serveCachedGet(
             request,
             url,
             db,
@@ -1260,7 +1510,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
 
         if (isGetOrHead && (path === '/agent.md' || path === '/llms.txt')) {
           const agentHdrs = agentTtlMs > 0 ? undefined : { 'Cache-Control': 'no-store' };
-          return finalize(await serveCachedGet(
+          return await finalize(await serveCachedGet(
             request,
             url,
             db,
@@ -1275,12 +1525,14 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs } = 
           const devIdPart = path.slice('/api/devices/'.length);
           const res = await handlePatchDevice(devIdPart, request, db);
           await clearDbCache(db);
+          await scheduleUsageFlush(true);
           return res;
         }
 
         if (request.method === 'DELETE' && path === '/api/episodes') {
           const res = await handleDeleteEpisodes(url, db);
           await clearDbCache(db);
+          await scheduleUsageFlush(true);
           return res;
         }
 

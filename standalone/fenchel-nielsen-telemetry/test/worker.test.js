@@ -99,18 +99,21 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.headers.get('access-control-allow-origin'), '*');
   const health = await healthRes.json();
-  assert.deepEqual(health, {
-    ok: true,
-    db: 'ok',
-    schemaVersion: 4,
-    episodes: 0,
-    swipes: 0,
-    pops: 0,
-    anomalies: 0,
-    severeGhostOps: 0,
-    devices: 0,
-    now: 1796600000000,
-  });
+  assert.equal(health.ok, true);
+  assert.equal(health.db, 'ok');
+  assert.equal(health.schemaVersion, 5);
+  assert.equal(health.episodes, 0);
+  assert.equal(health.swipes, 0);
+  assert.equal(health.pops, 0);
+  assert.equal(health.anomalies, 0);
+  assert.equal(health.severeGhostOps, 0);
+  assert.equal(health.devices, 0);
+  assert.equal(health.now, 1796600000000);
+  assert.equal(health.cfUsage.dayUtc, '2026-12-06');
+  assert.equal(health.cfUsage.limits.rowsReadDaily, 5_000_000);
+  assert.equal(health.cfUsage.limits.rowsWrittenDaily, 100_000);
+  assert.equal(health.cfUsage.limits.workerReqsDaily, 100_000);
+  assert.equal(health.cfUsage.limits.storageBytes, 5 * 1024 * 1024 * 1024);
 });
 
 test('POST /api/ingest and /log validation and size limits', async () => {
@@ -831,7 +834,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   assert.equal(r2.status, 200);
 
   const health = await (await callApi(worker, env, '/api/health')).json();
-  assert.equal(health.schemaVersion, 4);
+  assert.equal(health.schemaVersion, 5);
   assert.equal(health.episodes, 2);
   assert.equal(health.pops, 2);
 
@@ -956,6 +959,11 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
     'utf8'
   );
   v1Sqlite.exec(MIGRATION_002_SQL);
+  const MIGRATION_005_SQL = fs.readFileSync(
+    path.join(__dirname, '..', 'migrations', '005_ip_and_usage.sql'),
+    'utf8'
+  );
+  v1Sqlite.exec(MIGRATION_005_SQL);
   const migEnv = { DB: createD1Adapter(v1Sqlite) };
   const migWorker = createWorkerHandler({ now: () => now });
   const migPost = await callApi(migWorker, migEnv, '/api/ingest', {
@@ -992,7 +1000,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   });
   assert.equal(migPost.status, 200);
   const migHealth = await (await callApi(migWorker, migEnv, '/api/health')).json();
-  assert.equal(migHealth.schemaVersion, 4);
+  assert.equal(migHealth.schemaVersion, 5);
   assert.equal(migHealth.pops, 1);
   assert.equal(migHealth.anomalies, 1);
   assert.equal(migHealth.severeGhostOps, 1);
@@ -1251,7 +1259,7 @@ test('Schema v4: per-swipe ingest, legacy trace backfill idempotency, /api/swipe
 
   // 3. Verify /api/health, /api/swipes filters/quantiles, /api/swipes/corpus, /agent.json, /agent.md
   const health = await (await callApi(worker, env, '/api/health')).json();
-  assert.equal(health.schemaVersion, 4);
+  assert.equal(health.schemaVersion, 5);
   assert.equal(health.swipes, 4);
 
   const swRes = await (await callApi(worker, env, '/api/swipes?dir=vert&flick=1')).json();
@@ -2229,4 +2237,199 @@ test('/api/swipes?includeCorpus=1 combines swipes + corpus and handleIngest coal
   assert.deepEqual(comb.corpus.summary, corp.summary);
   assert.deepEqual(comb.corpus.archetypes, corp.archetypes);
   assert.deepEqual(comb.corpus.combos, corp.combos);
+});
+
+test('Schema v5: records client IP from Cloudflare/proxy headers and surfaces across API, agent, and CSV export', async () => {
+  const { worker, env, sqlite } = makeTestEnv();
+
+  // 1. Ingest with CF-Connecting-IP
+  const r1 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '203.0.113.42', 'X-Forwarded-For': '198.51.100.9, 10.0.0.1' },
+    body: JSON.stringify({
+      deviceId: 'dev_ip_1',
+      sessionId: 'ses_ip_1',
+      sig: '*432',
+      print: 'jets',
+      chart: 'poincare',
+      frames: 120,
+      skips: 2,
+      device: { deviceId: 'dev_ip_1', os: 'macOS', browser: 'Chrome', vp: '1440x900', dpr: 2 },
+    }),
+  });
+  assert.equal(r1.status, 200);
+  const j1 = await r1.json();
+  assert.equal(j1.inserted, 1);
+
+  // 2. Fallback to X-Forwarded-For first hop when CF-Connecting-IP absent
+  const r2 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'X-Forwarded-For': '2001:db8::7, 10.0.0.2' },
+    body: JSON.stringify({
+      deviceId: 'dev_ip_2',
+      sessionId: 'ses_ip_2',
+      sig: '22∞',
+      print: 'jets',
+      chart: 'ring',
+      frames: 90,
+      skips: 0,
+      device: { deviceId: 'dev_ip_2', os: 'Android', browser: 'Chrome', vp: '412x915', dpr: 3 },
+    }),
+  });
+  assert.equal(r2.status, 200);
+
+  // 3. Subsequent ingest for dev_ip_1 with no IP header preserves devices.last_ip
+  const r3 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      deviceId: 'dev_ip_1',
+      sessionId: 'ses_ip_1',
+      sig: '*432',
+      print: 'jets',
+      chart: 'poincare',
+      frames: 60,
+      skips: 0,
+    }),
+  });
+  assert.equal(r3.status, 200);
+
+  // Verify DB rows directly
+  const dev1 = sqlite.prepare('SELECT last_ip FROM devices WHERE device_id = ?').get('dev_ip_1');
+  const dev2 = sqlite.prepare('SELECT last_ip FROM devices WHERE device_id = ?').get('dev_ip_2');
+  assert.equal(dev1.last_ip, '203.0.113.42');
+  assert.equal(dev2.last_ip, '2001:db8::7');
+
+  // Verify /api/summary, /api/episodes (compact & full), /api/episodes/:id, /agent.json, /api/export CSV
+  const sum = await (await callApi(worker, env, '/api/summary?window=7d')).json();
+  const sumDev1 = sum.devices.find((d) => d.deviceId === 'dev_ip_1');
+  const sumDev2 = sum.devices.find((d) => d.deviceId === 'dev_ip_2');
+  assert.equal(sumDev1.lastIp, '203.0.113.42');
+  assert.equal(sumDev2.lastIp, '2001:db8::7');
+
+  const compactEps = await (await callApi(worker, env, '/api/episodes?window=7d&compact=1')).json();
+  const ep1Compact = compactEps.episodes.find((e) => e.id === j1.ids[0]);
+  const ep3Compact = compactEps.episodes.find((e) => e.id === (j1.ids[0] + 2));
+  assert.equal(ep1Compact.clientIp, '203.0.113.42');
+  assert.equal(ep3Compact.clientIp, '');
+
+  const ep1Full = await (await callApi(worker, env, `/api/episodes/${j1.ids[0]}`)).json();
+  assert.equal(ep1Full.clientIp, '203.0.113.42');
+  assert.equal(ep1Full.device.ip, '203.0.113.42');
+
+  const agent = await (await callApi(worker, env, '/agent.json?window=7d')).json();
+  const agentDev1 = agent.devices.find((d) => d.deviceId === 'dev_ip_1');
+  assert.equal(agentDev1.lastIp, '203.0.113.42');
+
+  const csv = await (await callApi(worker, env, '/api/export?format=csv&window=7d')).text();
+  const [headerLine, ...dataLines] = csv.trim().split('\n');
+  assert.ok(headerLine.endsWith(',clientIp'), `CSV header should end with clientIp: ${headerLine}`);
+  assert.ok(dataLines.some((l) => l.endsWith(',203.0.113.42')));
+  assert.ok(dataLines.some((l) => l.endsWith(',2001:db8::7')));
+});
+
+test('Schema v5: metered Cloudflare D1 usage accumulates meta.rows_read/rows_written/size_after into /api/usage & /api/summary', async () => {
+  let fakeNow = Date.UTC(2026, 11, 8, 14, 0, 0); // 2026-12-08T14:00:00Z
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const baseDb = createD1Adapter(sqlite);
+
+  // Wrap baseDb to emulate Cloudflare D1 `.raw()` + `meta` telemetry (`rows_read`, `rows_written`, `size_after`).
+  const wrapStmtWithMeta = (stmt, sql) => {
+    const isWrite = /^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql);
+    const metaFor = (rowsLen = 0) => ({
+      rows_read: isWrite ? 2 : Math.max(1000, rowsLen * 10),
+      rows_written: isWrite ? 15 : 0,
+      size_after: 26_214_400, // 25 MiB
+    });
+    const obj = {
+      bind(...args) { return wrapStmtWithMeta(stmt.bind(...args), sql); },
+      async run() {
+        const res = await stmt.run();
+        return { ...res, meta: metaFor(0) };
+      },
+      async all() {
+        const res = await stmt.all();
+        return { ...res, meta: metaFor(res.results?.length || 0) };
+      },
+      async first(col) { return stmt.first(col); },
+      async raw() { return []; }, // signals real D1 statement so wrapMeteredDb routes first() through all()
+    };
+    obj._inner = stmt;
+    return obj;
+  };
+  const meteredMockDb = {
+    prepare(sql) { return wrapStmtWithMeta(baseDb.prepare(sql), sql); },
+    async batch(stmts) {
+      const results = [];
+      for (const s of stmts) {
+        results.push(await s.run());
+      }
+      return results;
+    },
+    exec: baseDb.exec,
+  };
+
+  const worker = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 0 });
+  const env = { DB: meteredMockDb };
+
+  // Ingest 1 episode (2 batch writes: device + episode = 30 rows written)
+  const ing = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '198.51.100.55' },
+    body: JSON.stringify({
+      deviceId: 'dev_meter',
+      sessionId: 'ses_meter',
+      sig: '*432',
+      print: 'jets',
+      chart: 'poincare',
+      frames: 120,
+      skips: 1,
+    }),
+  });
+  assert.equal(ing.status, 200);
+
+  // Query summary (triggers multiple D1 SELECTs)
+  const sum = await (await callApi(worker, env, '/api/summary?window=7d')).json();
+  assert.ok(sum.cfUsage, '/api/summary must include cfUsage');
+  assert.equal(sum.cfUsage.dayUtc, '2026-12-08');
+  assert.equal(sum.cfUsage.resetsAtUtc, '2026-12-09T00:00:00.000Z');
+  assert.ok(sum.cfUsage.today.rowsRead >= 5000, `expected >= 5000 rowsRead, got ${sum.cfUsage.today.rowsRead}`);
+  assert.ok(sum.cfUsage.today.rowsWritten >= 30, `expected >= 30 rowsWritten, got ${sum.cfUsage.today.rowsWritten}`);
+  assert.equal(sum.cfUsage.today.workerReqs, 2);
+  assert.equal(sum.cfUsage.today.dbSizeBytes, 26_214_400);
+  assert.ok(sum.cfUsage.pct.rowsRead > 0);
+  assert.ok(sum.cfUsage.pct.rowsWritten > 0);
+  assert.ok(sum.cfUsage.pct.storage > 0);
+
+  // /api/usage returns the persisted daily_usage totals even from a fresh Worker isolate
+  const worker2 = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 0 });
+  const usage = await (await callApi(worker2, env, '/api/usage')).json();
+  assert.equal(usage.dayUtc, '2026-12-08');
+  assert.ok(usage.today.rowsWritten >= 30);
+  assert.equal(usage.today.dbSizeBytes, 26_214_400);
+
+  // Advancing past UTC midnight rolls over cleanly to the next UTC day
+  fakeNow = Date.UTC(2026, 11, 9, 0, 5, 0);
+  const nextDayUsage = await (await callApi(worker2, env, '/api/usage')).json();
+  assert.equal(nextDayUsage.dayUtc, '2026-12-09');
+  assert.equal(nextDayUsage.resetsAtUtc, '2026-12-10T00:00:00.000Z');
+  assert.equal(nextDayUsage.today.rowsRead, 0);
+  assert.equal(nextDayUsage.today.rowsWritten, 0);
+  assert.equal(nextDayUsage.today.workerReqs, 1);
+
+  // Verify migration 005_ip_and_usage.sql applies cleanly onto a pre-v5 DB
+  const legacyDb = new DatabaseSync(':memory:');
+  legacyDb.exec(`
+    CREATE TABLE devices (device_id TEXT PRIMARY KEY, auto_name TEXT);
+    CREATE TABLE episodes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER);
+  `);
+  const mig005 = fs.readFileSync(path.join(__dirname, '..', 'migrations', '005_ip_and_usage.sql'), 'utf8');
+  legacyDb.exec(mig005);
+  const devCols = legacyDb.prepare('PRAGMA table_info(devices)').all().map((r) => r.name);
+  const usageCols = legacyDb.prepare('PRAGMA table_info(daily_usage)').all().map((r) => r.name);
+  assert.ok(devCols.includes('last_ip'));
+  assert.ok(usageCols.includes('rows_read') && usageCols.includes('db_size_bytes'));
+  // Ensure fresh schema stays within Cloudflare D1's 100-column-per-table limit
+  const fullEpCols = sqlite.prepare('PRAGMA table_info(episodes)').all();
+  assert.ok(fullEpCols.length <= 100, `episodes table has ${fullEpCols.length} columns (Cloudflare D1 limit is 100)`);
 });

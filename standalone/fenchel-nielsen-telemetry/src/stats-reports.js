@@ -780,6 +780,7 @@ export function buildSummary({
       gpu: d.gpu || '',
       vp: d.vp || '',
       dpr: Number(d.dpr ?? 1),
+      lastIp: d.last_ip || '',
       firstSeen: Number(d.first_seen || 0),
       lastSeen: Number(d.last_seen || 0),
       totalEpisodes: Number(d.episode_count || 0),
@@ -999,7 +1000,7 @@ export function episodesToCsv(episodes) {
     'dyeRes', 'drsScale', 'childActive', 'fps', 'hz',
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
-    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount',
+    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', 'clientIp',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1067,6 +1068,7 @@ export function episodesToCsv(episodes) {
       ep.blankFrames ?? 0,
       ep.viewSwitchMs ?? 0,
       ep.anomalyCount ?? 0,
+      ep.clientIp || '',
     ].map(csvCell).join(','));
   }
   return lines.join('\n') + '\n';
@@ -1421,6 +1423,7 @@ export function buildAgentReport({
         gpu: d.gpu,
         vp: d.vp,
         dpr: d.dpr,
+        lastIp: d.lastIp || '',
         episodes: d.episodes,
         skippedEpisodes: d.skippedEpisodes,
         skips: d.skips,
