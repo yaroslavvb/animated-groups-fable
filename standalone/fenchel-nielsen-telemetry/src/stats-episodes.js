@@ -1,0 +1,474 @@
+// stats-episodes.js — episode row decoding, repro URL/step formatting, and query filters.
+
+import {
+  DEFAULT_LIMIT,
+  MAX_LIMIT,
+  WINDOW_MS,
+  clampInt,
+  round1,
+  round2,
+  round3,
+  safeJsonParse,
+  sanitizeHash,
+  sanitizeStr,
+} from './stats-ingest.js';
+
+export const GH_BASE_CUT = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
+export const GH_BASE_SIMPLE = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-simple.html';
+export const SPACESHEEP_BASE = 'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen';
+
+export function buildReproUrls({ id, startUrlHash, app }) {
+  const ghBase = app === 'simple' ? GH_BASE_SIMPLE : GH_BASE_CUT;
+  const cleanHash = sanitizeHash(startUrlHash || '', 1024);
+  const ssHash = cleanHash.replace(/[^A-Za-z0-9_.=&/%-]/g, (ch) =>
+    '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')
+  );
+  const suffix = id !== undefined && id !== null && id !== '' ? `repro=${id}` : '';
+  const ghFrag = [cleanHash, suffix].filter(Boolean).join('&');
+  const ssFrag = [ssHash, suffix].filter(Boolean).join('&');
+  return {
+    githubPages: ghFrag ? `${ghBase}#${ghFrag}` : ghBase,
+    spacesheep: ssFrag ? `${SPACESHEEP_BASE}#${ssFrag}` : SPACESHEEP_BASE,
+  };
+}
+
+export function computeRowMaxDelayMs(row) {
+  return round2(Math.max(
+    Number(row.handover_max_ms) || 0,
+    Number(row.frame_work_max_ms) || 0,
+    Number(row.interval_worst_ms) || 0,
+    Number(row.max_shown_late_ms) || 0
+  ));
+}
+
+export function rowToEpisode(row, deviceMap = null) {
+  const devRow = deviceMap && row.device_id ? deviceMap.get(row.device_id) : null;
+  const parsedDev = safeJsonParse(row.device_json, {});
+  const deviceLabel = (
+    (devRow && (devRow.alias || devRow.auto_name)) ||
+    row.device_name ||
+    parsedDev.autoName ||
+    row.device_id ||
+    'Unknown device'
+  );
+  const os = (devRow && devRow.os) || parsedDev.os || 'Unknown';
+  const browser = (devRow && devRow.browser) || parsedDev.browser || 'Unknown';
+  const gpu = (devRow && devRow.gpu) || parsedDev.gpu || '';
+  const vp = (devRow && devRow.vp) || parsedDev.vp || '';
+  const dpr = Number((devRow && devRow.dpr) ?? parsedDev.dpr ?? 1) || 1;
+  const deviceClass = (devRow && devRow.device_class) || parsedDev.deviceClass || 'desktop';
+  const startUrlHash = sanitizeHash(row.start_url_hash || row.url_hash || '', 1024);
+  const urlHash = sanitizeHash(row.url_hash || row.start_url_hash || '', 1024);
+  const handoverMaxMs = round2(row.handover_max_ms || 0);
+
+  const parsedFidelity = safeJsonParse(row.fidelity_json, {});
+  const parsedDiag = safeJsonParse(row.diagnostics_json, {});
+  const tierEvents = safeJsonParse(row.tier_events_json, []);
+  const popEvents = safeJsonParse(row.pop_events_json, []);
+  const nearMissPops = safeJsonParse(row.near_miss_pops_json, []);
+  const durationMs = Number(row.duration_ms || 0);
+  const tsVal = Number(row.ts);
+  const episodeStartTs = Number(row.episode_start_ts || 0) || Math.max(0, tsVal - durationMs);
+  const tierVal = Number(row.tier ?? 0);
+  const tierMin = row.tier_min !== null && row.tier_min !== undefined ? Number(row.tier_min) : tierVal;
+  const tierMax = row.tier_max !== null && row.tier_max !== undefined ? Number(row.tier_max) : tierVal;
+  const tierChanges = Number(row.tier_changes ?? tierEvents.length ?? 0);
+  const pops = Number(row.pops ?? 0);
+  const fidPpt = row.fid_ppt !== null && row.fid_ppt !== undefined ? Number(row.fid_ppt) : (parsedFidelity.ppt ?? null);
+  const fidWorstPpt = row.fid_worst_ppt !== null && row.fid_worst_ppt !== undefined ? Number(row.fid_worst_ppt) : (parsedFidelity.worstPpt ?? fidPpt);
+
+  return {
+    id: Number(row.id),
+    ts: tsVal,
+    receivedAt: Number(row.received_at),
+    episodeStartTs,
+    durationMs,
+    sessionId: row.session_id || '',
+    deviceId: row.device_id || '',
+    deviceName: row.device_name || '',
+    deviceLabel,
+    deviceClass,
+    os,
+    browser,
+    gpu,
+    vp,
+    dpr,
+    host: row.host || 'unknown',
+    origin: row.origin || '',
+    app: row.app || 'cut',
+    buildId: row.build_id || '',
+    markFace: row.mark_face || '',
+    pacerDiv: Number(row.pacer_div || parsedDiag.pacerDiv || 1),
+    drawHz: Number(row.draw_hz || parsedDiag.drawHz || 60),
+    reason: row.reason || '',
+    sig: row.sig || '',
+    kind: row.kind || '',
+    print: row.print || '',
+    chart: row.chart || '',
+    mode: row.mode || '',
+    jetsLook: row.jets_look || '',
+    zoom: Number(row.zoom ?? 1),
+    tier: tierVal,
+    tierMin,
+    tierMax,
+    tierChanges,
+    tierEvents,
+    toy: !!row.toy,
+    decomposing: !!row.decomposing,
+    playing: !!row.playing,
+    startUrlHash,
+    urlHash,
+    frames: Number(row.frames || 0),
+    skips: Number(row.skips || 0),
+    totalSkips: Number(row.total_skips || 0),
+    pops,
+    totalPops: Number(row.total_pops || 0),
+    popReadbacks: Number(row.pop_readbacks ?? parsedFidelity.readbacks ?? 0),
+    maxPopScore: Number(row.max_pop_score ?? parsedFidelity.maxScore ?? 0),
+    popEvents,
+    nearMissPops,
+    fidGrade: row.fid_grade || parsedFidelity.grade || '',
+    fidWorstGrade: row.fid_worst_grade || parsedFidelity.worstGrade || row.fid_grade || '',
+    fidPpt,
+    fidWorstPpt,
+    simPpt: parsedFidelity.simPpt ?? null,
+    dyeRes: Number(row.dye_res ?? parsedFidelity.dyeRes ?? 0),
+    simRes: Number(row.sim_res ?? parsedFidelity.simRes ?? 0),
+    drsScale: Number(row.drs_scale ?? parsedFidelity.drsScale ?? 1),
+    childActive: !!(row.child_active ?? parsedFidelity.childActive),
+    gpuReady: !!(row.gpu_ready ?? parsedFidelity.gpuReady),
+    fidSource: row.fid_source || parsedFidelity.source || '',
+    canvasPx: row.canvas_px || parsedFidelity.canvasPx || '',
+    displayFilter: row.display_filter || parsedFidelity.displayFilter || '',
+    bloomLevels: Number(row.bloom_levels ?? parsedFidelity.bloomLevels ?? 0),
+    ghostMax: round3(row.ghost_max ?? parsedFidelity.ghostMax ?? 0),
+    ghostGrade: row.ghost_grade || parsedFidelity.ghostGrade || '',
+    ghostStepPx: round2(row.ghost_step_px ?? parsedFidelity.ghostStepPx ?? 0),
+    ghostCopies: round2(row.ghost_copies ?? parsedFidelity.ghostCopies ?? 1),
+    mprtBlurPx: round2(row.mprt_blur_px ?? parsedFidelity.mprtBlurPx ?? 0),
+    scrollVelPx: round1(row.scroll_vel_px ?? parsedFidelity.scrollVelPx ?? 0),
+    shutterCoveredPct: round1(row.shutter_covered_pct ?? parsedFidelity.shutterCoveredPct ?? 100),
+    imgSharpness: round3(row.img_sharpness ?? parsedFidelity.imgSharpness ?? 0),
+    centerSharpness: round3(row.center_sharpness ?? parsedFidelity.centerSharpness ?? 0),
+    edgeSharpness: round3(row.edge_sharpness ?? parsedFidelity.edgeSharpness ?? 0),
+    centerBlurRatio: round3(row.center_blur_ratio ?? parsedFidelity.centerBlurRatio ?? 1),
+    lumaMean: round3(row.luma_mean ?? parsedFidelity.lumaMean ?? 0),
+    lumaStd: round3(row.luma_std ?? parsedFidelity.lumaStd ?? 0),
+    flatFrac: round3(row.flat_frac ?? parsedFidelity.flatFrac ?? 0),
+    whiteFrac: round3(row.white_frac ?? parsedFidelity.whiteFrac ?? 0),
+    blackFrac: round3(row.black_frac ?? parsedFidelity.blackFrac ?? 0),
+    seamScore: round3(row.seam_score ?? parsedFidelity.seamScore ?? 0),
+    blankFrames: Number(row.blank_frames ?? parsedFidelity.blankFrames ?? 0),
+    viewSwitchMs: round1(row.view_switch_ms ?? parsedFidelity.viewSwitchMs ?? 0),
+    anomalyCount: Number(row.anomaly_count ?? parsedFidelity.anomalyCount ?? 0),
+    anomalies: safeJsonParse(row.anomalies_json, []),
+    fidelity: parsedFidelity,
+    diagnostics: parsedDiag,
+    by: row.by_method || '',
+    fps: Number(row.fps || 0),
+    hz: Number(row.hz || 60),
+    slowFrames: Number(row.slow_frames || 0),
+    handoverUsualMs: round2(row.handover_usual_ms || 0),
+    handoverMaxMs,
+    maxHandoverMs: handoverMaxMs,
+    frameWorkUsualMs: round2(row.frame_work_usual_ms || 0),
+    frameWorkMaxMs: round2(row.frame_work_max_ms || 0),
+    intervalP50Ms: round2(row.interval_p50_ms || 0),
+    intervalP95Ms: round2(row.interval_p95_ms || 0),
+    intervalP99Ms: round2(row.interval_p99_ms || 0),
+    intervalWorstMs: round2(row.interval_worst_ms || 0),
+    shownLatencyMs: round2(row.shown_latency_ms || 0),
+    maxShownLateMs: round2(row.max_shown_late_ms || 0),
+    maxDelayMs: computeRowMaxDelayMs(row),
+    primaryAction: row.primary_action || '',
+    actions: safeJsonParse(row.actions_json, []),
+    causes: safeJsonParse(row.causes_json, {}),
+    slowNotes: safeJsonParse(row.slow_notes_json, []),
+    topStages: safeJsonParse(row.top_stages_json, []),
+    skipEvents: safeJsonParse(row.skip_events_json, []),
+    trace: safeJsonParse(row.trace_json, []),
+    device: {
+      ...parsedDev,
+      deviceId: row.device_id || parsedDev.deviceId || '',
+      alias: (devRow && devRow.alias) || null,
+      autoName: (devRow && devRow.auto_name) || parsedDev.autoName || row.device_name || '',
+      deviceClass,
+      os,
+      browser,
+      gpu,
+      vp,
+      dpr,
+    },
+    reproUrls: buildReproUrls({ id: row.id, startUrlHash, app: row.app || 'cut' }),
+  };
+}
+
+export function buildReproSteps(ep) {
+  const steps = [];
+  const viewParts = [
+    ep.sig ? `orbifold ${ep.sig}` : null,
+    ep.print ? `print=${ep.print}` : null,
+    ep.chart ? `chart=${ep.chart}` : null,
+    ep.mode ? `mode=${ep.mode}` : null,
+    ep.jetsLook ? `jetsLook=${ep.jetsLook}` : null,
+    ep.zoom && ep.zoom !== 1 ? `zoom=${ep.zoom}` : null,
+    ep.toy ? 'toy=1' : null,
+    ep.decomposing ? 'decomposing' : null,
+  ].filter(Boolean);
+  steps.push(
+    `Open fenchel-nielsen-${ep.app === 'simple' ? 'simple' : 'cut'}.html` +
+    (ep.startUrlHash ? ` at #${ep.startUrlHash}` : '') +
+    (viewParts.length ? ` (${viewParts.join(', ')})` : '')
+  );
+  steps.push(
+    `Device: ${ep.deviceLabel} [${ep.deviceClass}, ${ep.os}/${ep.browser}` +
+    (ep.vp ? `, ${ep.vp} @${ep.dpr}x` : '') +
+    (ep.gpu ? `, GPU: ${ep.gpu}` : '') + ']'
+  );
+
+  if (Array.isArray(ep.trace) && ep.trace.length > 0) {
+    for (const s of ep.trace) {
+      const tLabel = `t+${s.t || 0}ms`;
+      if (s.op === 'drag' || s.op === 'paint' || s.op === 'surface-drag') {
+        const label = s.op === 'paint'
+          ? 'Paint fluid on pattern'
+          : s.op === 'surface-drag'
+            ? 'Rotate 3D surface'
+            : 'Drag pattern';
+        steps.push(
+          `${tLabel}: ${label} from (${s.x0 ?? 0.5}, ${s.y0 ?? 0.5}) to (${s.x1 ?? 0.5}, ${s.y1 ?? 0.5}) over ${s.dt || 0}ms${s.flick ? ' (flick)' : ''}`
+        );
+      } else if (s.op === 'wheel' || s.op === 'zoom') {
+        steps.push(
+          `${tLabel}: ${s.op === 'zoom' ? 'Zoom' : 'Wheel scroll'} (dx=${s.dx ?? 0}, dy=${s.dy ?? 0}) at (${s.x ?? 0.5}, ${s.y ?? 0.5}) over ${s.dt || 0}ms`
+        );
+      } else if (s.op === 'slide') {
+        steps.push(
+          `${tLabel}: Scrub slider ${s.param || 'param'}${s.cutId ? ` (cut ${s.cutId})` : ''} from ${s.from ?? '?'} to ${s.to ?? '?'} over ${s.dt || 0}ms`
+        );
+      } else {
+        steps.push(`${tLabel}: ${s.op}${s.dt ? ` (${s.dt}ms)` : ''}${s.note ? ` — ${s.note}` : ''}`);
+      }
+    }
+  } else {
+    if (ep.playing) steps.push('Start Play animation (#go2)');
+    if (ep.actions && ep.actions.length > 0) {
+      steps.push(`Perform actions: ${ep.actions.join(' -> ')}`);
+    }
+  }
+
+  const popDetails = [];
+  if (ep.pops > 0) popDetails.push(`${ep.pops} pop(s)`);
+  if (ep.tierChanges > 0) popDetails.push(`${ep.tierChanges} tier shift(s) T${ep.tierMin}->T${ep.tierMax}`);
+  if (ep.fidGrade && ep.fidGrade !== 'sharp') popDetails.push(`sharpness=${ep.fidWorstGrade || ep.fidGrade}`);
+  steps.push(
+    `Result: ${ep.skips} skip(s) across ${ep.frames} frames (${ep.fps} fps @ ${ep.hz} Hz; ` +
+    `handover max ${ep.handoverMaxMs} ms, work max ${ep.frameWorkMaxMs} ms, worst interval ${ep.intervalWorstMs} ms` +
+    (ep.maxShownLateMs > 0 ? `, shown late max ${ep.maxShownLateMs} ms` : '') +
+    (popDetails.length ? `; ${popDetails.join(', ')}` : '') + ')'
+  );
+  return steps;
+}
+
+export function formatEpisodeMarkdown(ep) {
+  const iso = new Date(ep.ts).toISOString();
+  const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
+  const tierLabel = ep.tierMin !== ep.tierMax ? `T${ep.tierMin}->T${ep.tierMax} (end ${ep.tier})` : `${ep.tier}`;
+  const lines = [
+    `# Episode #${ep.id} — ${ep.sig || '?'} / ${ep.print || '?'} / ${ep.chart || '?'} (${ep.skips} skip${ep.skips === 1 ? '' : 's'}${ep.pops > 0 ? `, ${ep.pops} pop${ep.pops === 1 ? '' : 's'}` : ''})`,
+    '',
+    `- **Timestamp:** ${startIso ? `${startIso} → ` : ''}${iso} (duration ${ep.durationMs} ms, reason: \`${ep.reason}\`${ep.buildId ? `, build \`${ep.buildId}\`` : ''})`,
+    `- **Device:** ${ep.deviceLabel} (\`${ep.deviceId}\`, ${ep.deviceClass}, ${ep.os} / ${ep.browser}, ${ep.vp || '?'} @${ep.dpr}x)`,
+    `- **GPU:** ${ep.gpu || 'unknown'}`,
+    `- **Host / App:** ${ep.host} / \`${ep.app}\` (session \`${ep.sessionId || '-'}\`)`,
+    `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
+    ...(ep.markFace ? [`- **Top Bar:** \`${ep.markFace}\``] : []),
+    `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
+    '',
+    '## Fidelity, Pops & Quality',
+    '',
+    `- **Visual Pops:** **${ep.pops || 0}** (maxScore=${ep.maxPopScore || 0}, readbacks=${ep.popReadbacks || 0}, session total=${ep.totalPops || 0})`,
+    `- **Sharpness / Buffers:** grade=\`${ep.fidGrade || '-'}\` (worst \`${ep.fidWorstGrade || '-'}\`), ppt=${ep.fidPpt ?? '-'} (worst ${ep.fidWorstPpt ?? '-'}${ep.simPpt ? `, simPpt=${ep.simPpt}` : ''}), sim/dye=${ep.simRes || '-'}/${ep.dyeRes || '-'}, canvas=${ep.canvasPx || '-'}, drs=${ep.drsScale ?? 1}, child=${ep.childActive ? 'on' : 'off'}, filter=${ep.displayFilter || '-'}, bloom=${ep.bloomLevels || 0}`,
+    `- **Scroll Ghosting (Watson):** score=${ep.ghostMax ?? 0} (\`${ep.ghostGrade || 'none'}\`), step=${ep.ghostStepPx ?? 0}px, copies=${ep.ghostCopies ?? 1}x, MPRT=${ep.mprtBlurPx ?? 0}px, vel=${ep.scrollVelPx ?? 0}px/s, shutter=${ep.shutterCoveredPct ?? 100}%`,
+    `- **Empirical Quality / Anomalies:** imgSharp=${ep.imgSharpness ?? 0}, centerBlurRatio=${ep.centerBlurRatio ?? 1} (c=${ep.centerSharpness ?? 0}/e=${ep.edgeSharpness ?? 0}), luma=${ep.lumaMean ?? 0}±${ep.lumaStd ?? 0}, white=${ep.whiteFrac ?? 0}, black=${ep.blackFrac ?? 0}, seam=${ep.seamScore ?? 0}, blanks=${ep.blankFrames || 0}, viewSwitch=${ep.viewSwitchMs || 0}ms, **anomalies=${ep.anomalyCount || 0}**${ep.anomalies?.length ? ' [' + ep.anomalies.map((a) => `+${a.tRelMs}ms ${a.kind}`).join(', ') + ']' : ''}`,
+    `- **Tier / Quality Changes:** ${ep.tierChanges || 0}${ep.tierEvents?.length ? ' — ' + ep.tierEvents.map((t) => `+${t.tRelMs}ms ${t.kind} T${t.fromTier ?? '?'}->T${t.toTier ?? '?'}${t.detail ? ` (${t.detail})` : ''}${t.reason ? ` [${t.reason}]` : ''}`).join('; ') : ''}`,
+    '',
+    '## Timing & Delays',
+    '',
+    `- **Frames / Skips:** ${ep.frames} frames, **${ep.skips} skips** (session total ${ep.totalSkips}), ${ep.fps} fps @ ${ep.hz} Hz (method: \`${ep.by || '-'}\`, slowFrames=${ep.slowFrames})`,
+    `- **Handover:** usual ${ep.handoverUsualMs} ms, max **${ep.handoverMaxMs} ms**`,
+    `- **Frame Work:** usual ${ep.frameWorkUsualMs} ms, max **${ep.frameWorkMaxMs} ms**`,
+    `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,
+    `- **Android Shown Latency:** usual ${ep.shownLatencyMs} ms, max late **${ep.maxShownLateMs} ms**`,
+    `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
+    `- **Slow Notes / Culprits:** ${(ep.slowNotes || []).length ? ep.slowNotes.join('; ') : 'none'}`,
+  ];
+
+  if (ep.popEvents && ep.popEvents.length) {
+    lines.push('', '## Pop Events', '', '| +ms | Kind | Score | Thresh | dL / dHF / dFine | Speed | ppt |', '|---:|---|---:|---:|---|---:|---:|');
+    for (const p of ep.popEvents) {
+      lines.push(`| +${p.tRelMs} | \`${p.kind}\` | ${p.score} | ${p.thresh} | ${p.dL} / ${p.dHF} / ${p.dFine} | ${p.speedPx} px | ${p.ppt ?? '-'} |`);
+    }
+  }
+  if (ep.nearMissPops && ep.nearMissPops.length) {
+    lines.push('', '## Near-Miss / Suppressed Pops', '', '| +ms | Kind | Score | Thresh | Reason | dL / dHF / dFine |', '|---:|---|---:|---:|---|---|');
+    for (const n of ep.nearMissPops) {
+      lines.push(`| +${n.tRelMs} | \`${n.kind}\` | ${n.score} | ${n.thresh} | \`${n.reason || (n.suppressed ? 'suppressed' : 'below')}\` | ${n.dL} / ${n.dHF} / ${n.dFine} |`);
+    }
+  }
+
+  if (ep.topStages && ep.topStages.length) {
+    lines.push('', '## Top Perf Stages', '', '| Stage | ms |', '|---|---:|');
+    for (const st of ep.topStages) {
+      lines.push(`| \`${st.name}\` | ${st.ms} |`);
+    }
+  }
+
+  lines.push(
+    '',
+    '## Repro',
+    '',
+    `- **CLI Repro:** \`node standalone/fenchel-nielsen/tools/repro-episode.mjs ${ep.id}\``,
+    `- **GitHub Pages:** ${ep.reproUrls.githubPages}`,
+    `- **Spacesheep:** ${ep.reproUrls.spacesheep}`,
+    '',
+    '### Steps',
+    ''
+  );
+  const steps = ep.reproSteps || buildReproSteps(ep);
+  steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+  return lines.join('\n') + '\n';
+}
+
+export function parseQueryFilters(searchParams, options = {}) {
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const defaultWindow = options.defaultWindow || '7d';
+  const rawWin = (searchParams.get('window') || defaultWindow).toLowerCase();
+  const windowKey = Object.prototype.hasOwnProperty.call(WINDOW_MS, rawWin) ? rawWin : defaultWindow;
+  const winSpan = WINDOW_MS[windowKey];
+  const windowStartTs = winSpan ? now - winSpan : null;
+
+  const device = sanitizeStr(searchParams.get('device') || '', 128);
+  const host = sanitizeStr(searchParams.get('host') || 'all', 80).toLowerCase();
+  const app = sanitizeStr(searchParams.get('app') || 'all', 32).toLowerCase();
+  const sig = sanitizeStr(searchParams.get('sig') || '', 64);
+  const print = sanitizeStr(searchParams.get('print') || '', 64);
+  const chart = sanitizeStr(searchParams.get('chart') || '', 64);
+  const action = sanitizeStr(searchParams.get('action') || '', 64);
+  const session = sanitizeStr(searchParams.get('session') || '', 128);
+  const onlySkipsRaw = searchParams.get('onlySkips');
+  const onlySkips = onlySkipsRaw === '1' || onlySkipsRaw === 'true';
+  const onlyPopsRaw = searchParams.get('onlyPops');
+  const onlyPops = onlyPopsRaw === '1' || onlyPopsRaw === 'true';
+  const onlyTierRaw = searchParams.get('onlyTierChanges');
+  const onlyTierChanges = onlyTierRaw === '1' || onlyTierRaw === 'true';
+  const onlyBlurryRaw = searchParams.get('onlyBlurry');
+  const onlyBlurry = onlyBlurryRaw === '1' || onlyBlurryRaw === 'true';
+  const onlyGhostingRaw = searchParams.get('onlyGhosting');
+  const onlyGhosting = onlyGhostingRaw === '1' || onlyGhostingRaw === 'true';
+  const onlyAnomaliesRaw = searchParams.get('onlyAnomalies');
+  const onlyAnomalies = onlyAnomaliesRaw === '1' || onlyAnomaliesRaw === 'true';
+  const onlyIssuesRaw = searchParams.get('onlyIssues');
+  const onlyIssues = onlyIssuesRaw === '1' || onlyIssuesRaw === 'true';
+
+  const bucketFromRaw = searchParams.get('bucketFrom');
+  const bucketToRaw = searchParams.get('bucketTo');
+  const bucketFrom = bucketFromRaw !== null && bucketFromRaw !== '' && Number.isFinite(Number(bucketFromRaw))
+    ? Math.round(Number(bucketFromRaw))
+    : null;
+  const bucketTo = bucketToRaw !== null && bucketToRaw !== '' && Number.isFinite(Number(bucketToRaw))
+    ? Math.round(Number(bucketToRaw))
+    : null;
+
+  const sortParam = (searchParams.get('sort') || 'ts').toLowerCase();
+  let sortSql = 'ts DESC, id DESC';
+  if (sortParam === 'skips') sortSql = 'skips DESC, handover_max_ms DESC, ts DESC, id DESC';
+  else if (sortParam === 'pops') sortSql = 'COALESCE(pops, 0) DESC, COALESCE(max_pop_score, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'popscore') sortSql = 'COALESCE(max_pop_score, 0) DESC, COALESCE(pops, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'tierchanges') sortSql = 'COALESCE(tier_changes, 0) DESC, COALESCE(pops, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'ghost') sortSql = 'COALESCE(ghost_max, 0) DESC, COALESCE(ghost_step_px, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'anomalies') sortSql = 'COALESCE(anomaly_count, 0) DESC, COALESCE(blank_frames, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'delay') sortSql = 'MAX(handover_max_ms, frame_work_max_ms, interval_worst_ms, max_shown_late_ms) DESC, skips DESC, ts DESC, id DESC';
+
+  const maxLim = options.maxLimit || MAX_LIMIT;
+  const defLim = options.defaultLimit || DEFAULT_LIMIT;
+  const rawLimit = searchParams.get('limit');
+  const limit = rawLimit !== null && rawLimit !== ''
+    ? clampInt(rawLimit, 1, maxLim, defLim)
+    : defLim;
+  const rawOffset = searchParams.get('offset');
+  const offset = rawOffset !== null && rawOffset !== ''
+    ? clampInt(rawOffset, 0, 10000000, 0)
+    : 0;
+
+  const clauses = [];
+  const params = [];
+  const noDeviceClauses = [];
+  const noDeviceParams = [];
+
+  const pushBoth = (sql, ...vals) => {
+    clauses.push(sql);
+    params.push(...vals);
+    noDeviceClauses.push(sql);
+    noDeviceParams.push(...vals);
+  };
+
+  if (windowStartTs !== null) pushBoth('ts >= ?', windowStartTs);
+  if (bucketFrom !== null) pushBoth('ts >= ?', bucketFrom);
+  if (bucketTo !== null) pushBoth('ts < ?', bucketTo);
+  if (host && host !== 'all') pushBoth('host = ?', host);
+  if (app && app !== 'all') pushBoth('app = ?', app);
+  if (sig) pushBoth('sig = ?', sig);
+  if (print) pushBoth('print = ?', print);
+  if (chart) pushBoth('chart = ?', chart);
+  if (session) pushBoth('session_id = ?', session);
+  if (onlySkips) pushBoth('skips > 0');
+  if (onlyPops) pushBoth('COALESCE(pops, 0) > 0');
+  if (onlyTierChanges) pushBoth('COALESCE(tier_changes, 0) > 0');
+  if (onlyBlurry) pushBoth("(fid_worst_grade IN ('soft', 'blurry') OR fid_grade IN ('soft', 'blurry'))");
+  if (onlyGhosting) pushBoth('COALESCE(ghost_max, 0) >= 0.40');
+  if (onlyAnomalies) pushBoth('(COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)');
+  if (onlyIssues) pushBoth("(skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0 OR fid_worst_grade IN ('soft', 'blurry') OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)");
+  if (action) {
+    pushBoth(
+      `(primary_action = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(actions_json) THEN actions_json ELSE '[]' END) WHERE value = ?))`,
+      action,
+      action
+    );
+  }
+  if (device) {
+    clauses.push('device_id = ?');
+    params.push(device);
+  }
+
+  return {
+    window: windowKey,
+    windowStartTs,
+    windowEndTs: now,
+    device,
+    host,
+    app,
+    sig,
+    print,
+    chart,
+    action,
+    session,
+    onlySkips,
+    onlyPops,
+    onlyTierChanges,
+    onlyBlurry,
+    onlyGhosting,
+    onlyAnomalies,
+    onlyIssues,
+    bucketFrom,
+    bucketTo,
+    sort: sortParam,
+    sortSql,
+    limit,
+    offset,
+    whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
+    whereParams: params,
+    noDeviceWhereSql: noDeviceClauses.length ? `WHERE ${noDeviceClauses.join(' AND ')}` : '',
+    noDeviceWhereParams: noDeviceParams,
+  };
+}
