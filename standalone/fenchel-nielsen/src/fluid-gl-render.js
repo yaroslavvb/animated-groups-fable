@@ -299,7 +299,7 @@ export function renderSphericalBranch(ctx, frame) {
       if (szg) {
         if (!szg.isReady()) szg.warmStep(1);
         if (szg.isReady()) {
-          if (renderCount >= 6 && (!shut || activePlayOrPaint) && !activeMovingTouch && !zooming && typeof szg.isSplatReady === 'function' && !szg.isSplatReady()) {
+          if (renderCount >= 6 && (!shut || activePlayOrPaint) && (!activeMovingTouch || activePlayOrPaint) && typeof szg.isSplatReady === 'function' && !szg.isSplatReady()) {
             szg.warmStep(1);
           }
           const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
@@ -654,7 +654,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
             else zg.warmStep(1);
           }
           if (zg.isReady()) {
-            if (renderCount >= 6 && (!shut || activePlayOrPaintE) && !activeMovingTouch && !zooming && typeof zg.isSplatReady === 'function' && !zg.isSplatReady()) {
+            if (renderCount >= 6 && (!shut || activePlayOrPaintE) && (!activeMovingTouch || activePlayOrPaintE) && typeof zg.isSplatReady === 'function' && !zg.isSplatReady()) {
               zg.warmStep(1);
             }
             zoomChildOn = zg.syncWindow(currentDomain, {
@@ -965,7 +965,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
       if (hzg) {
         if (!hzg.isReady()) hzg.warmStep(1);
         if (hzg.isReady()) {
-          if (renderCount >= 6 && (!shut || activePlayOrPaintH) && !activeMovingTouch && !zooming && typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()) {
+          if (renderCount >= 6 && (!shut || activePlayOrPaintH) && (!activeMovingTouch || activePlayOrPaintH) && typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()) {
             hzg.warmStep(1);
           }
           hypChildOn = hzg.syncWindow(currentDomain, {

@@ -2771,3 +2771,49 @@ test('DISPLAY_H_FS and DISPLAY_H_FAST_FS apply hypChild smoothly without hard ta
   assert.ok(!/if\s*\(\s*taps\s*<=\s*4\s*\)\s*dye\s*=\s*applyHypChild/.test(FLUID_SHADERS.DISPLAY_H_FS), 'DISPLAY_H_FS must not gate applyHypChild on taps <= 4');
   assert.ok(!/if\s*\(\s*taps\s*<=\s*4\s*\)\s*dye\s*=\s*applyHypChild/.test(FLUID_SHADERS.DISPLAY_H_FAST_FS), 'DISPLAY_H_FAST_FS must not gate applyHypChild on taps <= 4');
 });
+
+test('phone staggered hypZoomGL warms splat shaders to ready even during zooming Play frames', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.hypZoom': true, 'perf.governor': false });
+    const f = createFluidGL(env.overlayCanvas, { isPhone: true, isTouch: true });
+    f.setVisible(true);
+    const m222i = makeModel(parseSignature('222i'));
+    const d222i = buildFluidDomain(m222i);
+    f.setDomain(d222i, { preserve: false, burst: false });
+    const p222i = picToDomMatrix(m222i, d222i);
+
+    // Pre-warm ONLY core child programs before zoom begins (stop the moment hypZoomActive flips true),
+    // then verify splat shaders finish compiling during zooming Play instead of stalling behind !zooming
+    for (let i = 0; i < 20 && !f.stats().hypZoomActive; i++) {
+      f.step(1 / 60, { playing: true, zooming: false, tier: 0 });
+      f.render({ W: 412, H: 915, dpr: 2, chart: 'disc', zoom: 1.5, picToDom: p222i, zooming: false, playing: true, tier: 0 });
+    }
+    assert.equal(f.stats().hypZoomActive, true, 'core hypZoomGL ready before zooming loop');
+    const progsBeforeZoom = env.events.programsCompiled;
+    let activeDuringZoom = false;
+    for (let i = 0; i < 20; i++) {
+      f.queueSplat({
+        kind: 'H',
+        q: [0, 0, 1],
+        p: [0, 0, 1],
+        v: [0.4, 0.2],
+        radius: 0.14,
+        dyeRadius: 0.14,
+        color: [0.3, 0.85, 0.8],
+      });
+      f.step(1 / 60, { playing: true, zooming: true, tier: 0 });
+      f.render({ W: 412, H: 915, dpr: 2, chart: 'disc', zoom: 1.6 + i * 0.08, picToDom: p222i, zooming: true, playing: true, tier: 0 });
+      if (f.stats().hypZoomActive) activeDuringZoom = true;
+    }
+    assert.equal(activeDuringZoom, true, 'phone hypZoomGL stays active during zooming Play');
+    assert.ok(env.events.programsCompiled >= progsBeforeZoom + 2, `splat shaders compiled during zooming Play (${progsBeforeZoom} -> ${env.events.programsCompiled})`);
+    assert.equal(f.stats().queueLen, 0, 'splatQueue drained cleanly during zoomed Play');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
