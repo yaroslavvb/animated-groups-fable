@@ -195,6 +195,8 @@ function formatSlotBase(raw) {
   const skips = Number(raw.skips || 0);
   const pops = Number(raw.pops || 0);
   const fpsCnt = Number(raw.fpsCount || 0);
+  const hzCnt = Number(raw.hzCount || 0);
+  const drawHzCnt = Number(raw.drawHzCount || 0);
   return {
     episodes: Number(raw.episodes || 0),
     skippedEpisodes: Number(raw.skippedEpisodes || 0),
@@ -216,6 +218,9 @@ function formatSlotBase(raw) {
     skipRatePer1kFrames: frames > 0 ? round2((skips * 1000) / frames) : 0,
     popRatePer1kFrames: frames > 0 ? round2((pops * 1000) / frames) : 0,
     avgFps: fpsCnt > 0 ? round1(Number(raw.fpsSum || 0) / fpsCnt) : 0,
+    avgHz: hzCnt > 0 ? round1(Number(raw.hzSum || 0) / hzCnt) : 0,
+    avgDrawHz: drawHzCnt > 0 ? round1(Number(raw.drawHzSum || 0) / drawHzCnt) : 0,
+    maxPacerDiv: Math.round(Number(raw.maxPacerDiv || 0)),
     maxHandoverMs: round2(raw.maxHandoverMs || 0),
     maxWorkMs: round2(raw.maxWorkMs || 0),
     maxIntervalMs: round2(raw.maxIntervalMs || 0),
@@ -392,6 +397,19 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         COALESCE(e.anomaly_count, 0) AS anomaly_count,
         COALESCE(e.blank_frames, 0) AS blank_frames,
         COALESCE(e.fps, 0) AS fps,
+        COALESCE(e.hz, 60) AS hz,
+        CASE WHEN COALESCE(e.draw_hz, 0) > 0 THEN e.draw_hz ELSE 60 END AS draw_hz,
+        CASE WHEN COALESCE(e.pacer_div, 0) > 0 THEN e.pacer_div ELSE 1 END AS pacer_div,
+        CASE
+          WHEN COALESCE(e.hz, 60) BETWEEN 50 AND 70 THEN '60 Hz'
+          WHEN COALESCE(e.hz, 60) BETWEEN 110 AND 130 THEN
+            CASE
+              WHEN (CASE WHEN COALESCE(e.pacer_div, 0) > 0 THEN e.pacer_div ELSE 1 END) >= 2
+                THEN '120 Hz (div' || CAST((CASE WHEN COALESCE(e.pacer_div, 0) > 0 THEN e.pacer_div ELSE 1 END) AS INTEGER) || ')'
+              ELSE '120 Hz (div1)'
+            END
+          ELSE 'Other Hz'
+        END AS hz_bucket,
         COALESCE(e.handover_max_ms, 0) AS handover_max_ms,
         COALESCE(e.frame_work_max_ms, 0) AS frame_work_max_ms,
         COALESCE(e.interval_worst_ms, 0) AS interval_worst_ms,
@@ -407,7 +425,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ${whereSql}
     )
     SELECT
-      sig, print, chart, mode, primary_action, device_id, build_id, actions_key,
+      sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket,
       COUNT(*) AS episodes,
       SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END) AS skipped_ep,
       SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END) AS popped_ep,
@@ -417,6 +435,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN ghost_max >= 0.40 THEN 1 ELSE 0 END) AS ghost_ep,
       SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) AS sev_ghost_ep,
       SUM(CASE WHEN anomaly_count > 0 OR blank_frames > 0 THEN 1 ELSE 0 END) AS anom_ep,
+      SUM(CASE WHEN hz BETWEEN 50 AND 70 THEN 1 ELSE 0 END) AS hz_60_ep,
+      SUM(CASE WHEN hz BETWEEN 110 AND 130 THEN 1 ELSE 0 END) AS hz_120_ep,
+      SUM(CASE WHEN hz > 0 AND NOT (hz BETWEEN 50 AND 70) AND NOT (hz BETWEEN 110 AND 130) THEN 1 ELSE 0 END) AS hz_other_ep,
       SUM(skips) AS skips,
       SUM(pops) AS pops,
       SUM(tier_changes) AS tier_changes,
@@ -426,6 +447,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(frames) AS frames,
       SUM(CASE WHEN fps > 0 THEN fps ELSE 0 END) AS fps_sum,
       SUM(CASE WHEN fps > 0 THEN 1 ELSE 0 END) AS fps_cnt,
+      SUM(CASE WHEN hz > 0 THEN hz ELSE 0 END) AS hz_sum,
+      SUM(CASE WHEN hz > 0 THEN 1 ELSE 0 END) AS hz_cnt,
+      SUM(draw_hz) AS draw_hz_sum,
+      COUNT(*) AS draw_hz_cnt,
+      MAX(pacer_div) AS max_div,
       SUM(CASE WHEN print IN ('fluid', 'jets') AND pop_readbacks > 0 THEN 1 ELSE 0 END) AS fluid_rb,
       MAX(handover_max_ms) AS max_ho,
       MAX(frame_work_max_ms) AS max_wk,
@@ -448,8 +474,8 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE
         WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
           THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.inputCadence') AS INTEGER), 0)
-        WHEN anomalies_json LIKE '%drag-cadence-jerk%' AND json_valid(anomalies_json)
-          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') = 'drag-cadence-jerk')
+        WHEN anomalies_json LIKE '%cadence-jerk%' AND json_valid(anomalies_json)
+          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') IN ('drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk'))
         ELSE 0 END) AS sb_cadence,
       SUM(CASE
         WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
@@ -501,7 +527,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0), ts, id, id) END) AS gp,
       MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderH') AS INTEGER), 0), kind, device_name) END) AS gl
     FROM base
-    GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key
+    GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket
   `;
 
   // Lightweight sessions summary (NO MATERIALIZED CTE, NO json_extract).
@@ -553,6 +579,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(COALESCE(e.frames, 0)) AS frames,
       SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN e.fps ELSE 0 END) AS fpsSum,
       SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN 1 ELSE 0 END) AS fpsCount,
+      SUM(CASE WHEN COALESCE(e.hz, 60) > 0 THEN COALESCE(e.hz, 60) ELSE 0 END) AS hzSum,
+      SUM(CASE WHEN COALESCE(e.hz, 60) > 0 THEN 1 ELSE 0 END) AS hzCount,
+      SUM(CASE WHEN COALESCE(e.draw_hz, 0) > 0 THEN e.draw_hz ELSE 60 END) AS drawHzSum,
+      COUNT(*) AS drawHzCount,
+      MAX(CASE WHEN COALESCE(e.pacer_div, 0) > 0 THEN e.pacer_div ELSE 1 END) AS maxPacerDiv,
       MAX(COALESCE(e.handover_max_ms, 0)) AS maxHandoverMs,
       MAX(COALESCE(e.frame_work_max_ms, 0)) AS maxWorkMs,
       MAX(COALESCE(e.interval_worst_ms, 0)) AS maxIntervalMs,
@@ -616,6 +647,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     skips: 0, pops: 0, tierChanges: 0, popReadbacks: 0,
     totalAnomalies: 0, totalBlankFrames: 0, frames: 0,
     fpsSum: 0, fpsCount: 0,
+    hzSum: 0, hzCount: 0, drawHzSum: 0, drawHzCount: 0, maxPacerDiv: 0,
     maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
     maxPopScore: 0, maxGhostScore: 0, maxGhostStepPx: 0,
     worstPpt: null, worstCenterBlurRatio: null, lastTs: 0,
@@ -644,6 +676,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     dst.frames += Number(r.frames || 0);
     dst.fpsSum += Number(r.fps_sum || 0);
     dst.fpsCount += Number(r.fps_cnt || 0);
+    dst.hzSum += Number(r.hz_sum || 0);
+    dst.hzCount += Number(r.hz_cnt || 0);
+    dst.drawHzSum += Number(r.draw_hz_sum || 0);
+    dst.drawHzCount += Number(r.draw_hz_cnt || 0);
+    const mdv = Math.round(Number(r.max_div || 0)); if (mdv > dst.maxPacerDiv) dst.maxPacerDiv = mdv;
     const ho = Number(r.max_ho || 0); if (ho > dst.maxHandoverMs) dst.maxHandoverMs = ho;
     const wk = Number(r.max_wk || 0); if (wk > dst.maxWorkMs) dst.maxWorkMs = wk;
     const iv = Number(r.max_iv || 0); if (iv > dst.maxIntervalMs) dst.maxIntervalMs = iv;
@@ -678,6 +715,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
 
   const kpiAcc = makeSlotAcc();
   const kpiSb = emptySkipBreakdown();
+  let hz60Episodes = 0;
+  let hz120Episodes = 0;
+  let hzOtherEpisodes = 0;
   let fluidEpisodes = 0;
   let fluidWithReadbacks = 0;
   let minTs = null;
@@ -686,6 +726,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
 
   const printMap = new Map();
   const orbMap = new Map();
+  const hzMap = new Map();
   const buildMap = new Map();
   const availBuildMap = new Map();
   const devWindowMap = new Map();
@@ -734,6 +775,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
 
     // KPIs
     mergeSlot(kpiAcc, r);
+    hz60Episodes += Number(r.hz_60_ep || 0);
+    hz120Episodes += Number(r.hz_120_ep || 0);
+    hzOtherEpisodes += Number(r.hz_other_ep || 0);
     if (print === 'fluid' || print === 'jets') {
       fluidEpisodes += eps;
       fluidWithReadbacks += Number(r.fluid_rb || 0);
@@ -753,6 +797,12 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     kpiSb.gpuBackpressure += sbGpu;
     kpiSb.inputCadence += sbCad;
     kpiSb.displayExternal += sbDisp;
+
+    // byHz
+    const hzBucket = r.hz_bucket || 'Other Hz';
+    let hzSlot = hzMap.get(hzBucket);
+    if (!hzSlot) { hzSlot = { hzBucket, ...makeSlotAcc() }; hzMap.set(hzBucket, hzSlot); }
+    mergeSlot(hzSlot, r);
 
     // byPrint
     let pr = printMap.get(print);
@@ -1254,6 +1304,13 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     ...formatSlotBase(obj),
   }));
 
+  const byHz = [...hzMap.values()]
+    .sort((a, b) => compareSlotAcc(a, b) || (a.hzBucket < b.hzBucket ? -1 : a.hzBucket > b.hzBucket ? 1 : 0))
+    .map((obj) => ({
+      hzBucket: obj.hzBucket,
+      ...formatSlotBase(obj),
+    }));
+
   const gpuHotspots = [...gpuMap.values()]
     .sort((a, b) => (b.gpuMsP95 - a.gpuMsP95) || (b.gpuMsMax - a.gpuMsMax) || (b.fboPassesMax - a.fboPassesMax) || (b.skips - a.skips))
     .slice(0, 20)
@@ -1331,7 +1388,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     tierChangedEpisodes: 0, softEpisodes: 0, blurryEpisodes: 0, ghostedEpisodes: 0,
     severeGhostEpisodes: 0, anomalyEpisodes: 0, skips: 0, pops: 0, tierChanges: 0,
     popReadbacks: 0, totalAnomalies: 0, totalBlankFrames: 0, frames: 0,
-    skipRatePer1kFrames: 0, popRatePer1kFrames: 0, avgFps: 0,
+    skipRatePer1kFrames: 0, popRatePer1kFrames: 0, avgFps: 0, avgHz: 0, avgDrawHz: 0, maxPacerDiv: 0,
     maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
     maxPopScore: 0, maxGhostScore: 0, maxGhostStepPx: 0,
     worstPpt: null, worstCenterBlurRatio: null, lastTs: 0,
@@ -1418,6 +1475,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       totalEpisodes,
       skippedEpisodes,
       smoothEpisodes: kpiAcc.smoothEpisodes,
+      hz60Episodes,
+      hz120Episodes,
+      hzOtherEpisodes,
       poppedEpisodes: kpiAcc.poppedEpisodes,
       tierChangedEpisodes: kpiAcc.tierChangedEpisodes,
       softEpisodes: kpiAcc.softEpisodes,
@@ -1462,6 +1522,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     byAction,
     byPrint,
     byOrbifold,
+    byHz,
     devices,
     sessions,
   };
@@ -1520,6 +1581,8 @@ function sortSwipeRowsInMemory(rows, sortKey) {
     copy.sort((a, b) => (Number(b.skips || 0) - Number(a.skips || 0)) || (Number(b.handed_max_ms || 0) - Number(a.handed_max_ms || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
   } else if (sortKey === 'pops') {
     copy.sort((a, b) => (Number(b.pops || 0) - Number(a.pops || 0)) || (Number(b.skips || 0) - Number(a.skips || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
+  } else if (sortKey === 'ghost') {
+    copy.sort((a, b) => (Number(b.ghost_max || 0) - Number(a.ghost_max || 0)) || (Number(b.skips || 0) - Number(a.skips || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
   } else if (sortKey === 'vpeak') {
     copy.sort((a, b) => (Number(b.v_peak_px || 0) - Number(a.v_peak_px || 0)) || (Number(b.v_mean || 0) - Number(a.v_mean || 0)) || (Number(b.ts) - Number(a.ts)) || (Number(b.id) - Number(a.id)));
   } else if (sortKey === 'dist') {
@@ -1583,9 +1646,11 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   let drags = 0;
   let touchSwipes = 0;
   let mouseSwipes = 0;
+  let wheelSwipes = 0;
   let surrogateSwipes = 0;
   let skippedSwipes = 0;
   let poppedSwipes = 0;
+  let ghostedSwipes = 0;
   let totalSkips = 0;
   let totalPops = 0;
 
@@ -1629,10 +1694,11 @@ export async function querySwipesFromDb(db, filters, options = {}) {
     const isSurr = Number(r.surrogate || 0) !== 0;
 
     if (isFlick) flicks++; else drags++;
-    if (ptr === 'touch') touchSwipes++; else if (ptr === 'mouse') mouseSwipes++;
+    if (ptr === 'touch') touchSwipes++; else if (ptr === 'mouse') mouseSwipes++; else if (ptr === 'wheel' || r.op === 'wheel' || r.op === 'zoom') wheelSwipes++;
     if (isSurr) surrogateSwipes++;
     if (skips > 0) skippedSwipes++;
     if (pops > 0) poppedSwipes++;
+    if (ghostMax >= 0.40) ghostedSwipes++;
     totalSkips += skips;
     totalPops += pops;
 
@@ -1746,7 +1812,7 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   for (const sw of recent) hydratedById.set(sw.id, sw);
 
   const sortedCombos = [...comboMap.values()]
-    .sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || b.swipes - a.swipes)
+    .sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || (b.ghostMax >= 0.40 ? 1 : 0) - (a.ghostMax >= 0.40 ? 1 : 0) || b.swipes - a.swipes)
     .slice(0, comboFetchLimit);
 
   const byCombo = sortedCombos.map((c) => {
@@ -1788,9 +1854,11 @@ export async function querySwipesFromDb(db, filters, options = {}) {
     drags,
     touchSwipes,
     mouseSwipes,
+    wheelSwipes,
     surrogateSwipes,
     skippedSwipes,
     poppedSwipes,
+    ghostedSwipes,
     totalSkips,
     totalPops,
     quantiles,
@@ -1852,6 +1920,7 @@ export async function querySwipesFromDb(db, filters, options = {}) {
         pops: c.pops,
         skipRate: c.swipes > 0 ? round3(c.skips / c.swipes) : 0,
         dominantDir: c.dominantDir,
+        ghostMax: round3(c.ghostMax),
         medianDtMs: c.dtP50,
         medianDist: c.distP50,
         medianVMean: c.vMeanP50,

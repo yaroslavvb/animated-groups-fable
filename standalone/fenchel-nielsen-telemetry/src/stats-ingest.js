@@ -337,8 +337,13 @@ function sanitizeTrace(raw) {
       t: clampInt(step.t ?? 0, 0, 86400000, 0),
       dt: clampInt(step.dt ?? 0, 0, 600000, 0),
     };
-    for (const numKey of ['x0', 'y0', 'x1', 'y1', 'x', 'y', 'dx', 'dy', 'ghostMax', 'ghostFrames', 'dir', 'v', 'ms', 'brushPx', 'deltaMode', 'maxDeltaPx']) {
-      if (step[numKey] !== undefined && step[numKey] !== null && step[numKey] !== '' && Number.isFinite(Number(step[numKey]))) {
+    for (const numKey of [
+      'x0', 'y0', 'x1', 'y1', 'x', 'y', 'dx', 'dy', 'ghostMax', 'ghostFrames', 'dir', 'v', 'ms',
+      'brushPx', 'deltaMode', 'maxDeltaPx',
+      'firstFrameMs', 'events', 'maxGapMs', 'frames', 'actualMs',
+      'half1MaxDtMs', 'half2MaxDtMs', 'half2Frames', 'blurChanges', 'dirDeg',
+    ]) {
+      if (step[numKey] !== undefined && step[numKey] !== null && step[numKey] !== '' && typeof step[numKey] !== 'boolean' && Number.isFinite(Number(step[numKey]))) {
         clean[numKey] = Math.round(clampNum(step[numKey], -100000, 100000, 0) * 10000) / 10000;
       }
     }
@@ -357,7 +362,7 @@ function sanitizeTrace(raw) {
         }
       }
     }
-    for (const boolKey of ['flick', 'ctrlKey']) {
+    for (const boolKey of ['flick', 'ctrlKey', 'dearTripped', 'timedOut']) {
       if (step[boolKey] !== undefined) clean[boolKey] = !!step[boolKey];
     }
     for (const strKey of ['ptr', 'target', 'cutId', 'param', 'value', 'note', 'label', 'kind', 'routed', 'bag', 'ink']) {
@@ -479,13 +484,15 @@ function sanitizeAnomalies(raw, cap = 24) {
       'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac', 'seamScore', 'ms',
       'tierChanges', 'durationMs', 'code',
       'cv', 'zeroFrac', 'maxStepPx', 'meanStepPx', 'streak',
+      'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs', 'clockMs', 'handedMs',
+      'snapCount', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'windowMs',
     ];
     for (const nf of numFields) {
-      if (an[nf] !== null && an[nf] !== undefined && Number.isFinite(Number(an[nf]))) {
+      if (an[nf] !== null && an[nf] !== undefined && an[nf] !== '' && typeof an[nf] !== 'boolean' && Number.isFinite(Number(an[nf]))) {
         clean[nf] = round3(clampNum(an[nf], -1000000, 10000000, 0));
       }
     }
-    for (const sf of ['source', 'reportedGrade']) {
+    for (const sf of ['source', 'reportedGrade', 'kinMode', 'reason']) {
       if (an[sf]) {
         const sv = sanitizeStr(an[sf], 48);
         if (sv) clean[sf] = sv;
@@ -497,7 +504,8 @@ function sanitizeAnomalies(raw, cap = 24) {
 }
 
 export const VALID_SWIPE_DIRS = new Set(['vert', 'horiz', 'diag']);
-const VALID_SWIPE_OPS = new Set(['drag', 'paint', 'surface-drag']);
+const VALID_SWIPE_OPS = new Set(['drag', 'paint', 'surface-drag', 'wheel', 'zoom']);
+const LEGACY_DRAG_OPS = new Set(['drag', 'paint', 'surface-drag']);
 
 function swipeDirFromDelta(dx, dy) {
   const adx = Math.abs(dx);
@@ -606,7 +614,7 @@ export function sanitizeSwipes(rawSwipes, rawTrace = [], epCtx = {}) {
   const drags = [];
   for (let i = 0; i < rawTrace.length && drags.length < 24; i++) {
     const st = rawTrace[i];
-    if (!isPlainObject(st) || !VALID_SWIPE_OPS.has(String(st.op || ''))) continue;
+    if (!isPlainObject(st) || !LEGACY_DRAG_OPS.has(String(st.op || ''))) continue;
     const x0 = round3(clampNum(st.x0 ?? 0, 0, 1, 0));
     const y0 = round3(clampNum(st.y0 ?? 0, 0, 1, 0));
     const x1 = round3(clampNum(st.x1 ?? x0, 0, 1, x0));
@@ -963,6 +971,31 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     if (pl.blocked) out.blocked = true;
     if (pl.laps !== undefined && Number.isFinite(Number(pl.laps)) && Number(pl.laps) > 0) out.laps = clampInt(pl.laps, 0, 100000, 0);
     if (pl.ledTurn !== undefined && Number.isFinite(Number(pl.ledTurn))) out.ledTurn = round2(clampNum(pl.ledTurn, -360, 360, 0));
+    if (pl.dirDeg !== undefined && pl.dirDeg !== null && pl.dirDeg !== '' && typeof pl.dirDeg !== 'boolean' && Number.isFinite(Number(pl.dirDeg))) {
+      out.dirDeg = round1(clampNum(pl.dirDeg, -360, 360, 0));
+    }
+    return Object.keys(out).length ? out : null;
+  };
+  const sanitizeSurfaceDiag = (sf) => {
+    if (!isPlainObject(sf)) return null;
+    const out = {};
+    if (sf.nonFiniteVerts !== undefined && sf.nonFiniteVerts !== null && sf.nonFiniteVerts !== '' && typeof sf.nonFiniteVerts !== 'boolean' && Number.isFinite(Number(sf.nonFiniteVerts))) {
+      out.nonFiniteVerts = clampInt(sf.nonFiniteVerts, 0, 10000000, 0);
+    }
+    if (sf.zeroAreaTris !== undefined && sf.zeroAreaTris !== null && sf.zeroAreaTris !== '' && typeof sf.zeroAreaTris !== 'boolean' && Number.isFinite(Number(sf.zeroAreaTris))) {
+      out.zeroAreaTris = clampInt(sf.zeroAreaTris, 0, 10000000, 0);
+    }
+    if (sf.maxCuffGap !== undefined && sf.maxCuffGap !== null && sf.maxCuffGap !== '' && typeof sf.maxCuffGap !== 'boolean' && Number.isFinite(Number(sf.maxCuffGap))) {
+      out.maxCuffGap = round3(clampNum(sf.maxCuffGap, 0, 100000, 0));
+    }
+    if (sf.glErr !== undefined && sf.glErr !== null && sf.glErr !== '') {
+      if (typeof sf.glErr === 'number' && Number.isFinite(sf.glErr)) {
+        out.glErr = clampInt(sf.glErr, 0, 1000000, 0);
+      } else {
+        const sv = sanitizeStr(sf.glErr, 48);
+        if (sv) out.glErr = sv;
+      }
+    }
     return Object.keys(out).length ? out : null;
   };
   const sanitizeLastPaint = (lp) => {
@@ -982,7 +1015,16 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const cleanZoomRange = sanitizeZoomRange(diagRaw.zoomRange);
   const cleanPlaySummary = sanitizePlaySummary(diagRaw.play);
   const cleanLastPaint = sanitizeLastPaint(diagRaw.lastPaint);
+  const cleanSurface = sanitizeSurfaceDiag(diagRaw.surface);
   const cleanJsErrorMsgs = sanitizeStringArray(diagRaw.jsErrorMsgs, 5, 140);
+  const rawFirstInt = diagRaw.firstInteractionMs ?? raw.firstInteractionMs;
+  const firstInteractionMs = rawFirstInt !== null && rawFirstInt !== undefined && rawFirstInt !== '' && typeof rawFirstInt !== 'boolean' && Number.isFinite(Number(rawFirstInt))
+    ? round1(clampNum(rawFirstInt, 0, 86400000, 0))
+    : null;
+  const rawTabRet = diagRaw.tabReturnMs ?? raw.tabReturnMs;
+  const tabReturnMs = rawTabRet !== null && rawTabRet !== undefined && rawTabRet !== '' && typeof rawTabRet !== 'boolean' && Number.isFinite(Number(rawTabRet))
+    ? round1(clampNum(rawTabRet, 0, 86400000, 0))
+    : null;
 
   const cleanDiagnostics = {
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
@@ -995,6 +1037,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     longTasks: clampInt(diagRaw.longTasks ?? diagRaw.longTaskCount ?? 0, 0, 100000, 0),
     maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? diagRaw.longTaskMaxMs ?? 0, 0, 60000, 0)),
     jsErrors: clampInt(diagRaw.jsErrors ?? diagRaw.errorCount ?? 0, 0, 100000, 0),
+    ...(firstInteractionMs !== null ? { firstInteractionMs } : {}),
+    ...(tabReturnMs !== null ? { tabReturnMs } : {}),
     ...(cleanJsErrorMsgs.length ? { jsErrorMsgs: cleanJsErrorMsgs } : {}),
     ...(cleanSkipBreakdown ? { skipBreakdown: cleanSkipBreakdown } : {}),
     ...(cleanGpuMetrics ? { gpuMetrics: cleanGpuMetrics } : {}),
@@ -1003,6 +1047,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(cleanZoomRange ? { zoomRange: cleanZoomRange } : {}),
     ...(cleanPlaySummary ? { play: cleanPlaySummary } : {}),
     ...(cleanLastPaint ? { lastPaint: cleanLastPaint } : {}),
+    ...(cleanSurface ? { surface: cleanSurface } : {}),
   };
 
   const devObj = isPlainObject(raw.device) ? raw.device : {};

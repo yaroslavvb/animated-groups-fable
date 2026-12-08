@@ -946,6 +946,7 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
       chart: filters.chart || null,
       action: filters.action || null,
       buildId: filters.buildId || null,
+      hz: filters.hz || null,
       onlySkips: filters.onlySkips,
       bucketFrom: filters.bucketFrom,
       bucketTo: filters.bucketTo,

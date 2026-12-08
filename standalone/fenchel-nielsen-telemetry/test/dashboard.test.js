@@ -128,9 +128,16 @@ function makeMockStore() {
       viewSwitchMs: 140,
       anomalies: [
         { tRelMs: 1300, kind: 'white-swath', severity: 'medium', whiteFrac: 0.31, flatFrac: 0.48 },
+        { tRelMs: 1850, kind: 'drs-flicker', severity: 'medium', snapCount: 6, windowMs: 1800 },
         { tRelMs: 2100, kind: 'drag-cadence-jerk', severity: 'medium', cv: 1.05, zeroFrac: 0.38, maxStepPx: 19.2, meanStepPx: 6.4, streak: 11 },
+        { tRelMs: 2250, kind: 'wheel-cadence-jerk', severity: 'medium', cv: 0.91, maxStepPx: 21.0, meanStepPx: 5.5, kinMode: 'wheel' },
+        { tRelMs: 2400, kind: 'cold-start-hitch', severity: 'high', workMs: 64.2, clockMs: 58.1, handedMs: 26.0 },
+        { tRelMs: 2550, kind: 'tab-return-reload', severity: 'high', tabReturnMs: 185.0 },
+        { tRelMs: 2700, kind: 'comma-screen-fill', severity: 'high', maxSpanFrac: 0.92 },
+        { tRelMs: 2850, kind: 'border-stray-ink', severity: 'medium', borderFgFrac: 0.13, flatFrac: 0.76 },
+        { tRelMs: 3000, kind: 'play-dir-flip', severity: 'medium', prevDirDeg: 137.5, nextDirDeg: -42.5, deltaDeg: 180 },
       ],
-      anomalyCount: 2,
+      anomalyCount: 9,
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -162,6 +169,8 @@ function makeMockStore() {
         jsErrorMsgs: ['TypeError: cannot read x @page.js:123'],
         pacerDiv: 2,
         drawHz: 60,
+        firstInteractionMs: 64.2,
+        tabReturnMs: 185.0,
         govMode: 'auto',
         govGpuClass: 'mid',
         ui: {
@@ -178,8 +187,9 @@ function makeMockStore() {
         },
         prevView: { sig: 'ff', print: 'domain', chart: 'uhp', mainTab: 'pattern', zoom: 1.5, reason: 'sig' },
         zoomRange: { start: 1.0, min: 1.0, max: 2.4, end: 2.1 },
-        play: { kind: 'go', v: 0.14, kept: 3, anew: 1, avoiding: true, laps: 2, ledTurn: 0.42 },
+        play: { kind: 'go', v: 0.14, dirDeg: -42.5, kept: 3, anew: 1, avoiding: true, laps: 2, ledTurn: 0.42 },
         lastPaint: { strokes: 2, radius: 22.5, seen: '#0080ff', ink: '#ff0080' },
+        surface: { nonFiniteVerts: 0, zeroAreaTris: 2, maxCuffGap: 0.064, glErr: 0 },
         skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
         gpuMetrics: {
           gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, fboPassesMax: 44, drawCallsMax: 68,
@@ -208,6 +218,8 @@ function makeMockStore() {
       by: 'shown',
       fps: 56.2,
       hz: 120,
+      drawHz: 60,
+      pacerDiv: 2,
       slowFrames: 9,
       handoverUsualMs: 2.8,
       handoverMaxMs: 14.6,
@@ -237,9 +249,11 @@ function makeMockStore() {
       ],
       trace: [
         { op: 'catalog', t: 300, dt: 0, kind: 'swipe', from: 'friezes', to: 'wallpapers', bag: 'wallpapers', dir: 1, v: 640, ms: 210 },
+        { op: 'catalog', t: 540, dt: 248, kind: 'glide-done', frames: 9, actualMs: 248.4, half1MaxDtMs: 16.9, half2MaxDtMs: 64.2, half2Frames: 2, blurChanges: 2, dearTripped: true, timedOut: false },
         { op: 'drag', t: 900, dt: 480, x0: 0.42, y0: 0.51, x1: 0.68, y1: 0.34, flick: true },
         { op: 'paint', t: 1500, dt: 180, x0: 0.2, y0: 0.3, x1: 0.6, y1: 0.5, ptr: 'touch', brushPx: 22.5, ink: '#ff0080' },
-        { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1 },
+        { op: 'play', t: 2600, dt: 0, to: 'on', v: 0.14, dirDeg: -42.5 },
+        { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1, firstFrameMs: 42.5, events: 6, maxGapMs: 51.0 },
       ],
       reproSteps: [
         'Open #k=*432&print=jets&chart=globe on spacesheep',
@@ -284,6 +298,8 @@ function makeMockStore() {
       by: 'handover',
       fps: 60.0,
       hz: 60,
+      drawHz: 60,
+      pacerDiv: 1,
       slowFrames: 0,
       handoverUsualMs: 0.9,
       handoverMaxMs: 2.1,
@@ -350,7 +366,9 @@ function makeMockStore() {
       totalSkips: 2,
       by: 'handover',
       fps: 58.7,
-      hz: 60,
+      hz: 144,
+      drawHz: 72,
+      pacerDiv: 2,
       slowFrames: 3,
       handoverUsualMs: 1.8,
       handoverMaxMs: 9.4,
@@ -420,6 +438,8 @@ function makeMockStore() {
       by: 'shown',
       fps: 60.0,
       hz: 60,
+      drawHz: 60,
+      pacerDiv: 1,
       slowFrames: 0,
       handoverUsualMs: 1.2,
       handoverMaxMs: 3.1,
@@ -473,6 +493,7 @@ function makeMockStore() {
     const print = qs.get('print') || '';
     const action = qs.get('action') || '';
     const buildId = qs.get('buildId') || '';
+    const hzParam = (qs.get('hz') || '').toLowerCase();
     const onlySkips = qs.get('onlySkips') === '1';
     const onlyPops = qs.get('onlyPops') === '1';
     const onlyTierChanges = qs.get('onlyTierChanges') === '1';
@@ -501,6 +522,11 @@ function makeMockStore() {
       if (print && ep.print !== print) return false;
       if (action && ep.primaryAction !== action && !(ep.actions || []).includes(action)) return false;
       if (buildId && (ep.buildId || '') !== buildId) return false;
+      const epHz = Number(ep.hz ?? 60);
+      if (hzParam === '60' && !(epHz >= 50 && epHz <= 70)) return false;
+      if (hzParam === '120' && !(epHz >= 110 && epHz <= 130)) return false;
+      if (hzParam === 'other' && !(epHz > 0 && !(epHz >= 50 && epHz <= 70) && !(epHz >= 110 && epHz <= 130))) return false;
+      if (hzParam && hzParam !== '60' && hzParam !== '120' && hzParam !== 'other' && /^\d+$/.test(hzParam) && epHz !== Number(hzParam)) return false;
       if (onlySkips && !(ep.skips > 0)) return false;
       if (onlyPops && !((ep.pops || 0) > 0)) return false;
       if (onlyTierChanges && !((ep.tierChanges || 0) > 0)) return false;
@@ -524,6 +550,9 @@ function makeMockStore() {
     const totalEpisodes = list.length;
     const skippedEpisodes = list.filter((e) => e.skips > 0).length;
     const smoothEpisodes = totalEpisodes - skippedEpisodes;
+    const hz60Episodes = list.filter((e) => e.hz >= 50 && e.hz <= 70).length;
+    const hz120Episodes = list.filter((e) => e.hz >= 110 && e.hz <= 130).length;
+    const hzOtherEpisodes = list.filter((e) => e.hz > 0 && !(e.hz >= 50 && e.hz <= 70) && !(e.hz >= 110 && e.hz <= 130)).length;
     const totalSkips = list.reduce((a, e) => a + e.skips, 0);
     const totalPops = list.reduce((a, e) => a + (e.pops || 0), 0);
     const poppedEpisodes = list.filter((e) => (e.pops || 0) > 0).length;
@@ -628,6 +657,7 @@ function makeMockStore() {
     const byActionMap = new Map();
     const byPrintMap = new Map();
     const byOrbMap = new Map();
+    const byHzMap = new Map();
     const sesMap = new Map();
 
     for (const ep of list) {
@@ -637,7 +667,8 @@ function makeMockStore() {
           key: cKey, sig: ep.sig, kind: ep.kind, print: ep.print, chart: ep.chart, mode: ep.mode,
           primaryAction: ep.primaryAction, deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, deviceClass: ep.deviceClass,
           episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, skips: 0, pops: 0, tierChanges: 0, maxPopScore: 0, worstPpt: null, frames: 0,
-          skipRatePer1kFrames: 0, avgFps: ep.fps, maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
+          skipRatePer1kFrames: 0, avgFps: ep.fps, avgHz: ep.hz || 60, avgDrawHz: ep.drawHz || 60, maxPacerDiv: ep.pacerDiv || 1,
+          maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
           gpuMsP95: ep.gpuMetrics?.gpuMsP95 || 0, fboPassesMax: ep.gpuMetrics?.fboPassesMax || 0, drawCallsMax: ep.gpuMetrics?.drawCallsMax || 0,
           topStages: ep.topStages, causes: ep.causes, slowNotes: ep.slowNotes, lastTs: ep.ts,
           anomalyKinds: (ep.anomalies || []).reduce((acc, a) => { if (a?.kind) acc[a.kind] = (acc[a.kind] || 0) + 1; return acc; }, {}),
@@ -679,6 +710,36 @@ function makeMockStore() {
       addGroup(byPrintMap, ep.print, { print: ep.print });
       addGroup(byOrbMap, ep.sig, { sig: ep.sig, kind: ep.kind });
 
+      const epHz = Number(ep.hz || 60);
+      const epDiv = Number(ep.pacerDiv || 1);
+      const epDrawHz = Number(ep.drawHz || 60);
+      const hzBucket = (epHz >= 50 && epHz <= 70)
+        ? '60 Hz'
+        : (epHz >= 110 && epHz <= 130 ? (epDiv >= 2 ? `120 Hz (div${epDiv})` : '120 Hz (div1)') : 'Other Hz');
+      if (!byHzMap.has(hzBucket)) {
+        byHzMap.set(hzBucket, {
+          hzBucket, episodes: 0, skips: 0, frames: 0, skipRatePer1kFrames: 0,
+          fpsSum: 0, drawHzSum: 0, hzSum: 0, maxPacerDiv: 0, avgFps: 0, avgHz: 0, avgDrawHz: 0,
+          maxDelayMs: 0, maxHandoverMs: 0, maxWorkMs: 0, maxShownLateMs: 0,
+        });
+      }
+      const hg = byHzMap.get(hzBucket);
+      hg.episodes++;
+      hg.skips += ep.skips;
+      hg.frames += ep.frames;
+      hg.skipRatePer1kFrames = hg.frames > 0 ? (hg.skips / hg.frames) * 1000 : 0;
+      hg.fpsSum += ep.fps;
+      hg.hzSum += epHz;
+      hg.drawHzSum += epDrawHz;
+      hg.avgFps = hg.fpsSum / hg.episodes;
+      hg.avgHz = hg.hzSum / hg.episodes;
+      hg.avgDrawHz = hg.drawHzSum / hg.episodes;
+      hg.maxPacerDiv = Math.max(hg.maxPacerDiv, epDiv);
+      hg.maxDelayMs = Math.max(hg.maxDelayMs, ep.maxDelayMs);
+      hg.maxHandoverMs = Math.max(hg.maxHandoverMs, ep.handoverMaxMs);
+      hg.maxWorkMs = Math.max(hg.maxWorkMs, ep.frameWorkMaxMs);
+      hg.maxShownLateMs = Math.max(hg.maxShownLateMs, ep.maxShownLateMs);
+
       if (!sesMap.has(ep.sessionId)) {
         sesMap.set(ep.sessionId, {
           sessionId: ep.sessionId, deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, deviceClass: ep.deviceClass,
@@ -716,6 +777,9 @@ function makeMockStore() {
         totalEpisodes,
         skippedEpisodes,
         smoothEpisodes,
+        hz60Episodes,
+        hz120Episodes,
+        hzOtherEpisodes,
         poppedEpisodes,
         tierChangedEpisodes,
         softEpisodes,
@@ -755,6 +819,7 @@ function makeMockStore() {
       byAction: [...byActionMap.values()].sort((a, b) => b.skips - a.skips),
       byPrint: [...byPrintMap.values()].sort((a, b) => b.skips - a.skips),
       byOrbifold: [...byOrbMap.values()].sort((a, b) => b.skips - a.skips),
+      byHz: [...byHzMap.values()].sort((a, b) => b.skips - a.skips || b.episodes - a.episodes),
       devices: devicesArr,
       sessions: [...sesMap.values()],
       cfUsage: {
@@ -1026,11 +1091,20 @@ async function run() {
     assert.equal(await page.textContent('#kpi-pops'), '1');
     assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
     assert.equal(await page.textContent('#kpi-ops'), '4');
+    const opsSubText = await page.textContent('#kpi-ops-sub');
+    assert.ok(opsSubText.includes('2@60Hz') && opsSubText.includes('1@120Hz') && opsSubText.includes('1@other'), `KPI ops sub must show 60/120/other Hz split: ${opsSubText}`);
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
-    assert.equal(await page.textContent('#kpi-anomalies'), '2');
+    assert.equal(await page.textContent('#kpi-anomalies'), '9');
     assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
     assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
     assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
+
+    // Verify Operations Log drawHz · dN sublines, amber badge for anomalous 144Hz/72 drawHz, and wheel+drag cadence-jerk count
+    const opsTableText = await page.textContent('#tab-panel-operations');
+    assert.ok(opsTableText.includes('draw 60 · d2'), 'Operations Log must show drawHz · dN subline');
+    assert.ok(opsTableText.includes('144 Hz') && opsTableText.includes('draw 72 · d2'), 'Operations Log must show anomalous 144Hz / draw 72 · d2');
+    assert.ok((await page.locator('#tab-panel-operations .badge-warn', { hasText: 'draw 72 · d2' }).count()) >= 1, 'Non-60 drawHz must render amber warning badge');
+    assert.ok(opsTableText.includes('2 cadence-jerk'), 'Operations Log must count wheel-cadence-jerk alongside drag-cadence-jerk');
 
     // Verify Skip Root-Cause Breakdown panel renders all 6 causes
     assert.equal(await page.textContent('#skip-breakdown-total'), '8 classified');
@@ -1050,6 +1124,10 @@ async function run() {
     // 3. Switch all 5 tabs
     await page.click('[data-tab="hotspots"]');
     await page.waitForSelector('#tab-panel-hotspots table');
+    assert.ok((await page.textContent('#tab-panel-hotspots thead')).includes('FPS / Hz'), 'Hotspots header must show FPS / Hz');
+    const hotspotsText = await page.textContent('#tab-panel-hotspots');
+    assert.ok(hotspotsText.includes('/ 120 Hz') && hotspotsText.includes('draw 60 · d2'), 'Hotspots must show Hz and drawHz subline');
+    assert.ok(hotspotsText.includes('2 cadence-jerk'), 'Hotspots must count wheel-cadence-jerk alongside drag-cadence-jerk');
 
     await page.click('[data-tab="swipes"]');
     await page.waitForSelector('#tab-panel-swipes table');
@@ -1062,11 +1140,14 @@ async function run() {
 
     await page.click('[data-tab="breakdowns"]');
     await page.waitForSelector('#tab-panel-breakdowns .breakdowns-grid');
-    assert.equal(await page.locator('#tab-panel-breakdowns table').count(), 6);
-    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('By Build SHA'));
-    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('Top GPU Hotspots'));
-    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('Portland, OR, US'), 'By Device breakdown must display last location');
-    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('23.93.89.85'), 'By Device breakdown must display last IP');
+    assert.equal(await page.locator('#tab-panel-breakdowns table').count(), 7);
+    const breakdownsText = await page.textContent('#tab-panel-breakdowns');
+    assert.ok(breakdownsText.includes('By Display Hz & Pacer'), 'Breakdowns must render By Display Hz & Pacer table');
+    assert.ok(breakdownsText.includes('120 Hz (div2)') && breakdownsText.includes('60 Hz') && breakdownsText.includes('Other Hz'), 'By Display Hz table must show 60/120/Other buckets');
+    assert.ok(breakdownsText.includes('By Build SHA'));
+    assert.ok(breakdownsText.includes('Top GPU Hotspots'));
+    assert.ok(breakdownsText.includes('Portland, OR, US'), 'By Device breakdown must display last location');
+    assert.ok(breakdownsText.includes('23.93.89.85'), 'By Device breakdown must display last IP');
 
     // Switch back to Operations Log
     await page.click('[data-tab="operations"]');
@@ -1108,10 +1189,29 @@ async function run() {
     assert.ok(vcText.includes('Catalog (wallpapers)'), 'Voice-note context must display open catalog bag');
     assert.ok(vcText.includes('ff · domain · uhp'), 'Voice-note context must display prevView');
     assert.ok(vcText.includes('1.00 → [1.00..2.40] → 2.10'), 'Voice-note context must display zoomRange');
+    assert.ok(vcText.includes('dir=-42.5°'), 'Voice-note context must display play.dirDeg');
+    assert.ok(vcText.includes('64.2 ms'), 'Voice-note context must display firstInteractionMs');
+    assert.ok(vcText.includes('185.0 ms'), 'Voice-note context must display tabReturnMs');
+    assert.ok(vcText.includes('zeroTris=2') && vcText.includes('cuffGap=0.064'), 'Voice-note context must display diagnostics.surface');
     assert.ok(vcText.includes('#ff0080'), 'Voice-note context must display lastPaint ink');
     assert.ok(vcText.includes('TypeError: cannot read x @page.js:123'), 'Voice-note context must display JS error message');
-    assert.ok((await page.textContent('#inspector-body')).includes('friezes → wallpapers'), 'Timeline must display catalog swipe');
-    assert.ok((await page.textContent('#inspector-body')).includes('routed=zoom'), 'Timeline must display wheel routing');
+    const inspBodyText = await page.textContent('#inspector-body');
+    assert.ok(inspBodyText.includes('FPS / Draw / Screen Hz') && inspBodyText.includes('56.2 / 60 @ 120 Hz · div2'), 'Inspector must display FPS / Draw / Screen Hz');
+    assert.ok(inspBodyText.includes('friezes → wallpapers'), 'Timeline must display catalog swipe');
+    assert.ok(inspBodyText.includes('glide-done') && inspBodyText.includes('9 fr') && inspBodyText.includes('actual=248.4ms') && inspBodyText.includes('h1/h2 maxDt=16.9/64.2ms') && inspBodyText.includes('dearTripped'), 'Timeline must display catalog glide-done details');
+    assert.ok(inspBodyText.includes('routed=zoom') && inspBodyText.includes('1stFr=42.5ms') && inspBodyText.includes('6 ev') && inspBodyText.includes('maxGap=51.0ms'), 'Timeline must display wheel firstFrameMs/events/maxGapMs');
+    assert.ok(inspBodyText.includes('dir=-42.5°'), 'Timeline must display play dirDeg');
+    for (const [cls, label] of [
+      ['.badge-flicker', 'drs-flicker'],
+      ['.badge-hitch', 'cold-start-hitch'],
+      ['.badge-reload', 'tab-return-reload'],
+      ['.badge-render-bug', 'comma-screen-fill'],
+      ['.badge-render-bug', 'border-stray-ink'],
+      ['.badge-cadence', 'wheel-cadence-jerk'],
+      ['.badge-nav', 'play-dir-flip'],
+    ]) {
+      assert.ok((await page.locator(`#inspector-body ${cls}`, { hasText: label }).count()) >= 1, `Inspector must style ${label} with ${cls}`);
+    }
 
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
     await page.screenshot({ path: inspectorShot, fullPage: false });
@@ -1135,11 +1235,22 @@ async function run() {
     await page.click('[data-only-skips="0"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
-    // 5b. Verify Build SHA filter & Operations GPU/cadence-jerk cells
+    // 5b. Verify Build SHA filter & Hz filter (#filter-hz) + active clear chips
     await page.selectOption('#filter-build', 'testbuild@20261207');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
     await page.waitForSelector('[data-clear-chip="buildId"]');
     await page.click('[data-clear-chip="buildId"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+
+    await page.selectOption('#filter-hz', '60');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '2');
+    await page.waitForSelector('[data-clear-chip="hz"]');
+    assert.ok((await page.textContent('#active-chips')).includes('Hz: 60 Hz'));
+    await page.selectOption('#filter-hz', '120');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.selectOption('#filter-hz', 'other');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.click('[data-clear-chip="hz"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
     // 5c. Verify "At time" (#filter-around) voice-note timestamp overlap lookup + clear chip
@@ -1205,25 +1316,31 @@ async function run() {
     await page.click('#theme-btn');
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
 
-    // 10. Mobile 390x844 check: zero horizontal overflow + screenshot
+    // 10. Mobile 390x844 check: zero horizontal overflow across tabs + screenshot
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.click('[data-tab="hotspots"]');
-    await page.waitForTimeout(100);
-    const mobileOverflow = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-    }));
-    assert.ok(
-      mobileOverflow.scrollWidth <= mobileOverflow.innerWidth,
-      `Mobile horizontal overflow detected: scrollWidth=${mobileOverflow.scrollWidth} > innerWidth=${mobileOverflow.innerWidth}`
-    );
+    for (const tabName of ['operations', 'breakdowns', 'hotspots']) {
+      await page.click(`[data-tab="${tabName}"]`);
+      await page.waitForTimeout(80);
+      const mobileOverflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      assert.ok(
+        mobileOverflow.scrollWidth <= mobileOverflow.innerWidth,
+        `Mobile horizontal overflow on ${tabName} tab: scrollWidth=${mobileOverflow.scrollWidth} > innerWidth=${mobileOverflow.innerWidth}`
+      );
+    }
     const mobileShot = path.join(SCREENSHOT_DIR, 'dashboard-mobile.png');
     await page.screenshot({ path: mobileShot, fullPage: true });
 
-    // 11. Verify ?api= query parameter override
-    await page.goto(`${baseUrl}/?api=${encodeURIComponent(baseUrl)}`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+    // 11. Verify ?hz= and ?api= query parameter wiring on boot
+    await page.goto(`${baseUrl}/?hz=120&api=${encodeURIComponent(baseUrl)}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.waitForSelector('[data-clear-chip="hz"]');
+    assert.equal(await page.locator('#filter-hz').inputValue(), '120');
     assert.ok((await page.textContent('#api-label')).includes(baseUrl), 'expected ?api= override in #api-label');
+    await page.click('[data-clear-chip="hz"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
     // 12. Verify Clear Data modal & DELETE /api/episodes?confirm=1
     await page.click('#clear-data-btn');

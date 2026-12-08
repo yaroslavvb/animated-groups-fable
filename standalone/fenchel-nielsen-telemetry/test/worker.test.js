@@ -1663,6 +1663,7 @@ test('SQL pushdown matches JS reference aggregation across summary, swipes, corp
   assert.deepEqual(sqlSummary.byAction, refSummary.byAction);
   assert.deepEqual(sqlSummary.byPrint, refSummary.byPrint);
   assert.deepEqual(sqlSummary.byOrbifold, refSummary.byOrbifold);
+  assert.deepEqual(sqlSummary.byHz, refSummary.byHz);
   assert.deepEqual(sqlSummary.devices, refSummary.devices);
   assert.deepEqual(sqlSummary.sessions, refSummary.sessions);
   assert.equal(sqlSummary.byCombo.length, refSummary.byCombo.length);
@@ -2549,12 +2550,136 @@ test('Schema v6: approximate IP geolocation caches by /24 and /48 subnet prefix 
   assert.ok(geoCols.includes('ip_prefix') && geoCols.includes('location'));
 });
 
+test('Wheel/zoom swipes, trace ghostMax, moderate-ghosting anomalies, and SQL pushdown parity', async () => {
+  const now = 1796600000000;
+  const { sqlite, worker, env } = makeTestEnv(now);
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: now - 1000,
+      episodeStartTs: now - 2500,
+      durationMs: 1500,
+      sig: '**',
+      kind: 'E',
+      print: 'jets',
+      chart: 'plane',
+      frames: 6,
+      skips: 0,
+      pops: 0,
+      ghostMax: 0.62,
+      ghostGrade: 'moderate',
+      ghostStepPx: 9.4,
+      ghostCopies: 2.8,
+      anomalyCount: 1,
+      anomalies: [
+        { tRelMs: 120, kind: 'moderate-ghosting', severity: 'medium', ghostMax: 0.62, stepPx: 9.4 },
+      ],
+      trace: [
+        { op: 'wheel', t: 100, dt: 180, dx: 0, dy: -240, x: 0.5, y: 0.5, ghostMax: 0.62 },
+      ],
+      swipes: [
+        {
+          op: 'wheel',
+          target: 'pattern',
+          t: 100,
+          dt: 180,
+          coastMs: 0,
+          x0: 0.5,
+          y0: 0.5,
+          x1: 0.5,
+          y1: 0.5,
+          dist: 0.25,
+          pathLen: 0.25,
+          straightness: 1,
+          angleDeg: 270,
+          dir: 'vert',
+          flick: false,
+          ptr: 'wheel',
+          fingers: 1,
+          vMean: 1.389,
+          vRelease: 0,
+          vPeakPx: 1333,
+          stepMaxPx: 24,
+          frames: 6,
+          skips: 0,
+          pops: 0,
+          tierChanges: 0,
+          ghostMax: 0.62,
+          handedMaxMs: 1.2,
+          surrogate: false,
+        },
+        {
+          op: 'zoom',
+          target: 'pattern',
+          t: 500,
+          dt: 140,
+          coastMs: 0,
+          x0: 0.5,
+          y0: 0.5,
+          x1: 0.5,
+          y1: 0.5,
+          dist: 0.12,
+          pathLen: 0.12,
+          straightness: 1,
+          angleDeg: 90,
+          dir: 'vert',
+          flick: false,
+          ptr: 'wheel',
+          fingers: 2,
+          vMean: 0.857,
+          vRelease: 0,
+          vPeakPx: 800,
+          stepMaxPx: 18,
+          frames: 4,
+          skips: 0,
+          pops: 0,
+          tierChanges: 0,
+          ghostMax: 0.85,
+          handedMaxMs: 1.0,
+          surrogate: false,
+        },
+      ],
+      device: { deviceId: 'dev_m5', os: 'macOS 15.2', browser: 'Chrome', deviceClass: 'desktop' },
+    }),
+  });
+  assert.equal(ingest.status, 200);
+  const ingJson = await ingest.json();
+  assert.equal(ingJson.inserted, 1);
+  assert.equal(ingJson.swipesInserted, 2);
+
+  // Verify trace ghostMax preserved on episode detail
+  const epRes = await (await callApi(worker, env, `/api/episodes/${ingJson.ids[0]}`)).json();
+  assert.equal(epRes.trace[0].op, 'wheel');
+  assert.equal(epRes.trace[0].ghostMax, 0.62);
+
+  // Verify /api/swipes preserves op='wheel'/'zoom', ptr='wheel', sort=ghost, onlyGhosting=1, and SQL/JS parity
+  const swGhost = await (await callApi(worker, env, '/api/swipes?onlyGhosting=1&sort=ghost&includeCorpus=1')).json();
+  assert.equal(swGhost.totalSwipes, 2);
+  assert.equal(swGhost.wheelSwipes, 2);
+  assert.equal(swGhost.ghostedSwipes, 2);
+  assert.equal(swGhost.swipes[0].op, 'zoom');
+  assert.equal(swGhost.swipes[0].ptr, 'wheel');
+  assert.equal(swGhost.swipes[0].ghostMax, 0.85);
+  assert.equal(swGhost.swipes[1].op, 'wheel');
+  assert.equal(swGhost.swipes[1].ghostMax, 0.62);
+  assert.equal(swGhost.byPtr.wheel.count, 2);
+  assert.equal(swGhost.byCombo[0].ghostMax, 0.85);
+  assert.equal(swGhost.corpus.combos[0].ghostMax, 0.85);
+
+  const swRows = sqlite.prepare('SELECT * FROM swipes ORDER BY ts DESC, id DESC').all();
+  const devRows = sqlite.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const refSwipes = buildSwipesReport(swRows, devRows, { limit: 50 });
+  assert.equal(refSwipes.wheelSwipes, 2);
+  assert.equal(refSwipes.ghostedSwipes, 2);
+});
+
 test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs, enriched trace, static visit) and ?around= overlap lookup', async () => {
   const now = 1796600000000;
   const { worker, env } = makeTestEnv(now);
-  const oldEpisodeStart = now - 12 * 86400_000;
-  const oldEpisodeEnd = oldEpisodeStart + 180_000;
-  const voiceNoteTs = oldEpisodeStart + 90_000;
+  const oldEpisodeStart = now - 12 * 86400_000; // 12 days ago (outside default 7d window!)
+  const oldEpisodeEnd = oldEpisodeStart + 180_000; // 3-minute episode spanning [oldStart, oldStart+180s]
+  const voiceNoteTs = oldEpisodeStart + 90_000; // voice note right in the middle of the episode
 
   const ingest = await callApi(worker, env, '/api/ingest', {
     method: 'POST',
@@ -2562,6 +2687,7 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
     body: JSON.stringify({
       episodes: [
         {
+          // 0-frame static visit breadcrumb (must NOT be dropped!)
           ts: now - 60_000,
           episodeStartTs: now - 62_000,
           durationMs: 2000,
@@ -2583,6 +2709,7 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
           },
         },
         {
+          // Rich historical episode spanning voiceNoteTs
           ts: oldEpisodeEnd,
           episodeStartTs: oldEpisodeStart,
           durationMs: 180_000,
@@ -2621,8 +2748,9 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
   });
   assert.equal(ingest.status, 200);
   const ingJson = await ingest.json();
-  assert.equal(ingJson.inserted, 2);
+  assert.equal(ingJson.inserted, 2, 'visit breadcrumb and rich episode must both be stored');
 
+  // Compact list exposes lightweight ui context
   const compactRes = await (await callApi(worker, env, '/api/episodes?window=all&compact=1')).json();
   assert.equal(compactRes.total, 2);
   const visitEp = compactRes.episodes.find((e) => e.reason === 'visit');
@@ -2632,6 +2760,7 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
   assert.equal(visitEp.ui.framed, true);
   assert.equal(visitEp.ui.catalogCat, 'friezes');
 
+  // Detail endpoint preserves full voice-note diagnostics, collapsed GPU cause, and enriched trace
   const richId = ingJson.ids[1];
   const detail = await (await callApi(worker, env, `/api/episodes/${richId}`)).json();
   assert.deepEqual(detail.causes, { gpu: 3 });
@@ -2654,6 +2783,7 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
   assert.equal(detail.trace[3].brushPx, 22.5);
   assert.equal(detail.trace[3].ink, '#ff0080');
 
+  // Markdown export includes voice-note triage lines
   const md = await (await callApi(worker, env, `/api/episodes/${richId}?format=md`)).text();
   assert.match(md, /UI Context:/);
   assert.match(md, /Came From:/);
@@ -2661,12 +2791,296 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
   assert.match(md, /Last Paint:/);
   assert.match(md, /JS Errors:/);
 
+  // ?around= lookup finds the 12-day-old overlapping episode even without ?window=all!
   const aroundIso = new Date(voiceNoteTs).toISOString();
   const aroundRes = await (await callApi(worker, env, `/api/episodes?around=${encodeURIComponent(aroundIso)}&padSec=30`)).json();
   assert.equal(aroundRes.total, 1);
   assert.equal(aroundRes.episodes[0].id, richId);
 
+  // ?around= with epoch ms on /api/summary also matches only the overlapping episode
   const aroundSum = await (await callApi(worker, env, `/api/summary?around=${voiceNoteTs}&padSec=30`)).json();
   assert.equal(aroundSum.kpis.totalEpisodes, 1);
   assert.equal(aroundSum.kpis.totalSkips, 2);
+});
+
+test('T1.2 Hz/drawHz/pacerDiv, T1.5 wheel/motion cadence-jerk, and T1.7-T1.9 ingest/Markdown/SQL-JS parity', async () => {
+  const now = 1796600000000;
+  const { sqlite, worker, env } = makeTestEnv(now);
+
+  // Confirm ZERO new columns were added to D1 episodes table (<= 100 limit)
+  const epCols = sqlite.prepare('PRAGMA table_info(episodes)').all();
+  assert.ok(epCols.length <= 100, `episodes table must stay <= 100 cols, got ${epCols.length}`);
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          // 120 Hz div=2 with wheel/motion cadence-jerk (no explicit skipBreakdown) + T1.7-T1.9 fields
+          ts: now - 5000,
+          sessionId: 'ses_hz1',
+          deviceId: 'dev_ipad',
+          deviceName: 'iPad Pro M5',
+          host: 'spacesheep',
+          app: 'cut',
+          sig: '433',
+          kind: 'H',
+          print: 'chain',
+          chart: 'disc',
+          frames: 240,
+          skips: 3,
+          fps: 59.5,
+          hz: 120,
+          drawHz: 60,
+          pacerDiv: 2,
+          handoverMaxMs: 6.2,
+          actions: ['wheel', 'play', 'catalog'],
+          anomalies: [
+            { tRelMs: 120, kind: 'wheel-cadence-jerk', severity: 'medium', cv: 0.92, maxStepPx: 22.4, meanStepPx: 5.1, kinMode: 'wheel' },
+            { tRelMs: 240, kind: 'motion-cadence-jerk', severity: 'medium', cv: 0.85, maxStepPx: 18.0, meanStepPx: 4.8, kinMode: 'coast' },
+            { tRelMs: 360, kind: 'drs-flicker', severity: 'medium', snapCount: 6, windowMs: 1800 },
+            { tRelMs: 480, kind: 'cold-start-hitch', severity: 'high', workMs: 61.5, clockMs: 59.2, handedMs: 28.4 },
+            { tRelMs: 600, kind: 'tab-return-reload', severity: 'high', tabReturnMs: 215.8 },
+            { tRelMs: 720, kind: 'comma-screen-fill', severity: 'high', maxSpanFrac: 0.94 },
+            { tRelMs: 840, kind: 'border-stray-ink', severity: 'medium', borderFgFrac: 0.142, flatFrac: 0.78 },
+            { tRelMs: 960, kind: 'play-dir-flip', severity: 'medium', prevDirDeg: 44.6, nextDirDeg: -135.4, deltaDeg: 180 },
+          ],
+          trace: [
+            {
+              op: 'catalog', t: 100, dt: 240, kind: 'glide-done',
+              frames: 9, actualMs: 242.5, half1MaxDtMs: 17.2, half2MaxDtMs: 68.4,
+              half2Frames: 2, blurChanges: 3, dearTripped: true, timedOut: false,
+            },
+            {
+              op: 'wheel', t: 400, dt: 160, dx: 0, dy: -180, x: 0.5, y: 0.5,
+              kind: 'mouse', routed: 'pan', firstFrameMs: 48.2, events: 7, maxGapMs: 54.6,
+            },
+            { op: 'play', t: 700, dt: 0, to: 'on', v: 0.16, dirDeg: -135.4 },
+          ],
+          diagnostics: {
+            firstInteractionMs: 62.4,
+            tabReturnMs: 215.8,
+            play: { kind: 'go', v: 0.16, dirDeg: -135.4, kept: 2, anew: 1 },
+            surface: { nonFiniteVerts: 0, zeroAreaTris: 3, maxCuffGap: 0.082, glErr: 1282 },
+          },
+        },
+        {
+          // 120 Hz native div=1
+          ts: now - 4000,
+          sessionId: 'ses_hz1',
+          deviceId: 'dev_ipad',
+          deviceName: 'iPad Pro M5',
+          host: 'spacesheep',
+          app: 'cut',
+          sig: '433',
+          kind: 'H',
+          print: 'chain',
+          chart: 'disc',
+          frames: 360,
+          skips: 1,
+          fps: 118.2,
+          hz: 120,
+          drawHz: 120,
+          pacerDiv: 1,
+          actions: ['drag'],
+        },
+        {
+          // 60 Hz display
+          ts: now - 3000,
+          sessionId: 'ses_hz2',
+          deviceId: 'dev_dell',
+          deviceName: 'M5 Max Dell',
+          host: 'github-pages',
+          app: 'cut',
+          sig: '*432',
+          kind: 'S',
+          print: 'kagome',
+          chart: 'globe',
+          frames: 300,
+          skips: 0,
+          fps: 60.0,
+          hz: 60,
+          drawHz: 60,
+          pacerDiv: 1,
+          actions: ['play'],
+        },
+        {
+          // Other Hz: 144 Hz snapped -> drawHz=72, div=2
+          ts: now - 2000,
+          sessionId: 'ses_hz3',
+          deviceId: 'dev_ipad',
+          deviceName: 'iPad Pro M5',
+          host: 'spacesheep',
+          app: 'cut',
+          sig: '433',
+          kind: 'H',
+          print: 'chain',
+          chart: 'disc',
+          frames: 180,
+          skips: 12,
+          fps: 58.1,
+          hz: 144,
+          drawHz: 72,
+          pacerDiv: 2,
+          actions: ['drag'],
+        },
+        {
+          // Other Hz: 90 Hz exact numeric test
+          ts: now - 1000,
+          sessionId: 'ses_hz4',
+          deviceId: 'dev_phone90',
+          deviceName: 'Pixel 90Hz',
+          host: 'github-pages',
+          app: 'cut',
+          sig: '333',
+          kind: 'E',
+          print: 'pebbles',
+          chart: 'plane',
+          frames: 180,
+          skips: 2,
+          fps: 45.0,
+          hz: 90,
+          drawHz: 45,
+          pacerDiv: 2,
+          actions: ['drag'],
+        },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+  const ingJson = await ingest.json();
+  assert.equal(ingJson.inserted, 5);
+
+  // 1. Verify full SQL/JS parity on /api/summary (including byHz, hz KPIs, avgHz/avgDrawHz/maxPacerDiv, inputCadence)
+  const epRows = sqlite.prepare('SELECT * FROM episodes ORDER BY ts ASC, id ASC').all();
+  const devRows = sqlite.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const refSummary = buildSummary({
+    window: '7d',
+    windowStartTs: now - 7 * 86400000,
+    windowEndTs: now,
+    episodeRows: epRows,
+    noDeviceEpisodeRows: epRows,
+    noBuildEpisodeRows: epRows,
+    deviceRows: devRows,
+  });
+  const sqlSummary = await (await callApi(worker, env, '/api/summary?window=7d')).json();
+
+  assert.deepEqual(sqlSummary.kpis, refSummary.kpis);
+  assert.deepEqual(sqlSummary.skipBreakdown, refSummary.skipBreakdown);
+  assert.deepEqual(sqlSummary.byHz, refSummary.byHz);
+  assert.deepEqual(sqlSummary.byCombo, refSummary.byCombo);
+  assert.deepEqual(sqlSummary.byAction, refSummary.byAction);
+  assert.deepEqual(sqlSummary.byPrint, refSummary.byPrint);
+  assert.deepEqual(sqlSummary.byOrbifold, refSummary.byOrbifold);
+  assert.deepEqual(sqlSummary.devices, refSummary.devices);
+
+  // KPIs Hz counts & T1.5 cadence-jerk fallback counting (wheel + motion = 2)
+  assert.equal(sqlSummary.kpis.hz60Episodes, 1);
+  assert.equal(sqlSummary.kpis.hz120Episodes, 2);
+  assert.equal(sqlSummary.kpis.hzOtherEpisodes, 2);
+  assert.equal(sqlSummary.skipBreakdown.inputCadence, 2);
+
+  // byHz rollup buckets
+  const byHzMap = new Map(sqlSummary.byHz.map((h) => [h.hzBucket, h]));
+  assert.equal(byHzMap.get('60 Hz')?.episodes, 1);
+  assert.equal(byHzMap.get('60 Hz')?.avgDrawHz, 60);
+  assert.equal(byHzMap.get('120 Hz (div2)')?.episodes, 1);
+  assert.equal(byHzMap.get('120 Hz (div2)')?.avgDrawHz, 60);
+  assert.equal(byHzMap.get('120 Hz (div2)')?.skips, 3);
+  assert.equal(byHzMap.get('120 Hz (div1)')?.episodes, 1);
+  assert.equal(byHzMap.get('120 Hz (div1)')?.avgDrawHz, 120);
+  assert.equal(byHzMap.get('120 Hz (div1)')?.avgFps, 118.2);
+  assert.equal(byHzMap.get('Other Hz')?.episodes, 2);
+  assert.equal(byHzMap.get('Other Hz')?.skips, 14);
+  assert.equal(byHzMap.get('Other Hz')?.avgDrawHz, 58.5);
+
+  // Hotspots (byCombo) includes avgHz, avgDrawHz, maxPacerDiv
+  const ipadDragCombo = sqlSummary.byCombo.find((c) => c.deviceId === 'dev_ipad' && c.primaryAction === 'drag');
+  assert.ok(ipadDragCombo);
+  assert.equal(ipadDragCombo.avgHz, 132);
+  assert.equal(ipadDragCombo.avgDrawHz, 96);
+  assert.equal(ipadDragCombo.maxPacerDiv, 2);
+
+  // 2. Verify ?hz= filtering (60, 120, other, exact 90 & 144) on /api/episodes, /api/summary, and /agent.json
+  const eps60 = await (await callApi(worker, env, '/api/episodes?hz=60')).json();
+  assert.equal(eps60.total, 1);
+  assert.equal(eps60.episodes[0].hz, 60);
+
+  const eps120 = await (await callApi(worker, env, '/api/episodes?hz=120')).json();
+  assert.equal(eps120.total, 2);
+  assert.ok(eps120.episodes.every((e) => e.hz === 120));
+
+  const epsOther = await (await callApi(worker, env, '/api/episodes?hz=other')).json();
+  assert.equal(epsOther.total, 2);
+  assert.deepEqual(epsOther.episodes.map((e) => e.hz).sort((a, b) => a - b), [90, 144]);
+
+  const eps90 = await (await callApi(worker, env, '/api/episodes?hz=90')).json();
+  assert.equal(eps90.total, 1);
+  assert.equal(eps90.episodes[0].hz, 90);
+  assert.equal(eps90.episodes[0].drawHz, 45);
+  assert.equal(eps90.episodes[0].pacerDiv, 2);
+
+  const sum144 = await (await callApi(worker, env, '/api/summary?hz=144')).json();
+  assert.equal(sum144.kpis.totalEpisodes, 1);
+  assert.equal(sum144.kpis.hzOtherEpisodes, 1);
+  assert.equal(sum144.kpis.totalSkips, 12);
+
+  const agent120 = await (await callApi(worker, env, '/agent.json?hz=120')).json();
+  assert.equal(agent120.filters.hz, '120');
+  assert.equal(agent120.kpis.hz120Episodes, 2);
+  assert.ok(agent120.breakdowns.byHz.length === 2);
+  assert.equal(agent120.hotspots[0].avgHz, 120);
+
+  // 3. Verify T1.7-T1.9 diagnostics, trace, and anomalies sanitization on detail endpoint & Markdown export
+  const richEpId = ingJson.ids[0];
+  const det = await (await callApi(worker, env, `/api/episodes/${richEpId}`)).json();
+  assert.equal(det.drawHz, 60);
+  assert.equal(det.pacerDiv, 2);
+  assert.equal(det.diagnostics.firstInteractionMs, 62.4);
+  assert.equal(det.diagnostics.tabReturnMs, 215.8);
+  assert.equal(det.diagnostics.play.dirDeg, -135.4);
+  assert.deepEqual(det.diagnostics.surface, { nonFiniteVerts: 0, zeroAreaTris: 3, maxCuffGap: 0.082, glErr: 1282 });
+
+  // Trace T1.5 / T1.9 fields
+  assert.equal(det.trace[0].kind, 'glide-done');
+  assert.equal(det.trace[0].frames, 9);
+  assert.equal(det.trace[0].actualMs, 242.5);
+  assert.equal(det.trace[0].half1MaxDtMs, 17.2);
+  assert.equal(det.trace[0].half2MaxDtMs, 68.4);
+  assert.equal(det.trace[0].half2Frames, 2);
+  assert.equal(det.trace[0].blurChanges, 3);
+  assert.equal(det.trace[0].dearTripped, true);
+  assert.equal(det.trace[0].timedOut, false);
+  assert.equal(det.trace[1].firstFrameMs, 48.2);
+  assert.equal(det.trace[1].events, 7);
+  assert.equal(det.trace[1].maxGapMs, 54.6);
+  assert.equal(det.trace[2].dirDeg, -135.4);
+
+  // Anomalies T1.4 / T1.5 / T1.7-T1.9 fields
+  const anByKind = new Map(det.anomalies.map((a) => [a.kind, a]));
+  assert.equal(anByKind.get('drs-flicker').snapCount, 6);
+  assert.equal(anByKind.get('cold-start-hitch').workMs, 61.5);
+  assert.equal(anByKind.get('cold-start-hitch').clockMs, 59.2);
+  assert.equal(anByKind.get('cold-start-hitch').handedMs, 28.4);
+  assert.equal(anByKind.get('tab-return-reload').tabReturnMs, 215.8);
+  assert.equal(anByKind.get('comma-screen-fill').maxSpanFrac, 0.94);
+  assert.equal(anByKind.get('border-stray-ink').borderFgFrac, 0.142);
+  assert.equal(anByKind.get('play-dir-flip').prevDirDeg, 44.6);
+  assert.equal(anByKind.get('play-dir-flip').nextDirDeg, -135.4);
+  assert.equal(anByKind.get('play-dir-flip').deltaDeg, 180);
+
+  // Markdown export includes drawHz/div + new voice-context fields
+  const md = await (await callApi(worker, env, `/api/episodes/${richEpId}?format=md`)).text();
+  assert.match(md, /59\.5 fps \/ 60 drawHz @ 120 Hz \(div2/);
+  assert.match(md, /First Interaction:.*62\.4 ms/);
+  assert.match(md, /Tab Return:.*215\.8 ms/);
+  assert.match(md, /Surface 3D Mesh:.*zeroAreaTris=3.*maxCuffGap=0\.082/);
+  assert.match(md, /dirDeg=-135\.4/);
+
+  // CSV export includes drawHz & pacerDiv while preserving clientIp,clientLocation suffix
+  const csv = await (await callApi(worker, env, '/api/export?format=csv')).text();
+  const [hdr] = csv.trim().split('\n');
+  assert.ok(hdr.includes(',hz,drawHz,pacerDiv,'));
+  assert.ok(hdr.endsWith(',clientIp,clientLocation'));
 });

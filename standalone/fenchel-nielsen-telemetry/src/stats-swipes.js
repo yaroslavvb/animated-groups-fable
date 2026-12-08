@@ -116,6 +116,7 @@ export function parseSwipeFilters(searchParams, options = {}) {
   const surrogate = surrogateRaw === '1' || surrogateRaw === 'true' ? 1 : (surrogateRaw === '0' || surrogateRaw === 'false' ? 0 : null);
   const onlySkips = searchParams.get('onlySkips') === '1' || searchParams.get('onlySkips') === 'true';
   const onlyIssues = searchParams.get('onlyIssues') === '1' || searchParams.get('onlyIssues') === 'true';
+  const onlyGhosting = searchParams.get('onlyGhosting') === '1' || searchParams.get('onlyGhosting') === 'true';
 
   const bucketFromRaw = searchParams.get('bucketFrom');
   const bucketToRaw = searchParams.get('bucketTo');
@@ -128,6 +129,7 @@ export function parseSwipeFilters(searchParams, options = {}) {
   let sortSql = 'ts DESC, id DESC';
   if (sortParam === 'skips') sortSql = 'skips DESC, handed_max_ms DESC, ts DESC, id DESC';
   else if (sortParam === 'pops') sortSql = 'pops DESC, skips DESC, ts DESC, id DESC';
+  else if (sortParam === 'ghost') sortSql = 'ghost_max DESC, skips DESC, ts DESC, id DESC';
   else if (sortParam === 'vpeak') sortSql = 'v_peak_px DESC, v_mean DESC, ts DESC, id DESC';
   else if (sortParam === 'dist') sortSql = 'dist DESC, ts DESC, id DESC';
   else if (sortParam === 'handed') sortSql = 'handed_max_ms DESC, skips DESC, ts DESC, id DESC';
@@ -154,6 +156,7 @@ export function parseSwipeFilters(searchParams, options = {}) {
   if (surrogate !== null) { clauses.push('surrogate = ?'); params.push(surrogate); }
   if (onlySkips) { clauses.push('skips > 0'); }
   if (onlyIssues) { clauses.push('(skips > 0 OR pops > 0 OR ghost_max >= 0.40)'); }
+  if (onlyGhosting) { clauses.push('ghost_max >= 0.40'); }
 
   return {
     window: windowKey,
@@ -169,6 +172,7 @@ export function parseSwipeFilters(searchParams, options = {}) {
     surrogate,
     onlySkips,
     onlyIssues,
+    onlyGhosting,
     sort: sortParam,
     sortSql,
     limit,
@@ -188,9 +192,11 @@ export function buildSwipesReport(swipeRows = [], deviceRows = [], { limit = 50 
   let drags = 0;
   let touchSwipes = 0;
   let mouseSwipes = 0;
+  let wheelSwipes = 0;
   let surrogateSwipes = 0;
   let skippedSwipes = 0;
   let poppedSwipes = 0;
+  let ghostedSwipes = 0;
   let totalSkips = 0;
   let totalPops = 0;
 
@@ -218,9 +224,11 @@ export function buildSwipesReport(swipeRows = [], deviceRows = [], { limit = 50 
     else drags++;
     if (s.ptr === 'touch') touchSwipes++;
     else if (s.ptr === 'mouse') mouseSwipes++;
+    else if (s.ptr === 'wheel' || s.op === 'wheel' || s.op === 'zoom') wheelSwipes++;
     if (s.surrogate) surrogateSwipes++;
     if (s.skips > 0) skippedSwipes++;
     if (s.pops > 0) poppedSwipes++;
+    if (s.ghostMax >= 0.40) ghostedSwipes++;
     totalSkips += s.skips;
     totalPops += s.pops;
 
@@ -315,7 +323,7 @@ export function buildSwipesReport(swipeRows = [], deviceRows = [], { limit = 50 
         sampleSwipe: c.sampleSwipe,
       };
     })
-    .sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || b.swipes - a.swipes)
+    .sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || (b.ghostMax >= 0.40 ? 1 : 0) - (a.ghostMax >= 0.40 ? 1 : 0) || b.swipes - a.swipes)
     .slice(0, 15);
 
   const recent = [...items]
@@ -328,9 +336,11 @@ export function buildSwipesReport(swipeRows = [], deviceRows = [], { limit = 50 
     drags,
     touchSwipes,
     mouseSwipes,
+    wheelSwipes,
     surrogateSwipes,
     skippedSwipes,
     poppedSwipes,
+    ghostedSwipes,
     totalSkips,
     totalPops,
     quantiles: {
@@ -420,6 +430,7 @@ export function buildSwipeCorpus(swipeRows = [], deviceRows = [], { maxTemplates
       pops: c.pops,
       skipRate: c.swipes > 0 ? round3(c.skips / c.swipes) : 0,
       dominantDir: c.dominantDir,
+      ghostMax: round3(c.ghostMax),
       medianDtMs: c.dtP50,
       medianDist: c.distP50,
       medianVMean: c.vMeanP50,

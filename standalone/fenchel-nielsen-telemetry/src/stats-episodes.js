@@ -296,6 +296,9 @@ export function buildReproSteps(ep) {
           s.kind ? s.kind : '',
           s.routed ? `routed=${s.routed}` : '',
           s.from !== undefined && s.to !== undefined ? `zoom ${s.from}->${s.to}` : '',
+          s.firstFrameMs !== undefined ? `1stFr=${s.firstFrameMs}ms` : '',
+          s.events !== undefined ? `${s.events} ev` : '',
+          s.maxGapMs !== undefined ? `maxGap=${s.maxGapMs}ms` : '',
         ].filter(Boolean).join(', ');
         steps.push(
           `${tLabel}: ${s.op === 'zoom' ? 'Zoom' : 'Wheel scroll'}${wMeta ? ` [${wMeta}]` : ''} (dx=${s.dx ?? 0}, dy=${s.dy ?? 0}) at (${s.x ?? 0.5}, ${s.y ?? 0.5}) over ${s.dt || 0}ms`
@@ -305,7 +308,18 @@ export function buildReproSteps(ep) {
           `${tLabel}: Scrub slider ${s.param || 'param'}${s.cutId ? ` (cut ${s.cutId})` : ''} from ${s.from ?? '?'} to ${s.to ?? '?'} over ${s.dt || 0}ms`
         );
       } else if (s.op === 'catalog') {
-        const cParts = [s.kind, s.from && s.to && s.from !== s.to ? `${s.from} -> ${s.to}` : (s.bag || s.to || s.from), s.label, s.v ? `v=${s.v}` : '', s.ms ? `${s.ms}ms` : ''].filter(Boolean);
+        const cParts = [
+          s.kind,
+          s.from && s.to && s.from !== s.to ? `${s.from} -> ${s.to}` : (s.bag || s.to || s.from),
+          s.label,
+          s.v ? `v=${s.v}` : '',
+          s.ms ? `${s.ms}ms` : '',
+          s.frames !== undefined ? `${s.frames}fr` : '',
+          s.actualMs !== undefined ? `actual=${s.actualMs}ms` : '',
+          s.half1MaxDtMs !== undefined || s.half2MaxDtMs !== undefined ? `h1/h2=${s.half1MaxDtMs ?? '-'}/${s.half2MaxDtMs ?? '-'}ms` : '',
+          s.dearTripped ? 'dearTripped' : '',
+          s.timedOut ? 'timedOut' : '',
+        ].filter(Boolean);
         steps.push(`${tLabel}: Catalog ${cParts.join(' · ')}`);
       } else {
         const meta = [
@@ -313,6 +327,7 @@ export function buildReproSteps(ep) {
           s.from !== undefined && s.to !== undefined ? `${s.from} -> ${s.to}` : (s.to !== undefined ? `-> ${s.to}` : ''),
           s.label || '',
           s.dir !== undefined ? `dir=${s.dir}` : '',
+          s.dirDeg !== undefined ? `dir=${s.dirDeg}deg` : '',
           s.v !== undefined ? `v=${s.v}` : '',
           s.note || '',
         ].filter(Boolean).join(' ');
@@ -330,8 +345,10 @@ export function buildReproSteps(ep) {
   if (ep.pops > 0) popDetails.push(`${ep.pops} pop(s)`);
   if (ep.tierChanges > 0) popDetails.push(`${ep.tierChanges} tier shift(s) T${ep.tierMin}->T${ep.tierMax}`);
   if (ep.fidGrade && ep.fidGrade !== 'sharp') popDetails.push(`sharpness=${ep.fidWorstGrade || ep.fidGrade}`);
+  const drawHzVal = Number(ep.drawHz || 60);
+  const pacerDivVal = Number(ep.pacerDiv || 1);
   steps.push(
-    `Result: ${ep.skips} skip(s) across ${ep.frames} frames (${ep.fps} fps @ ${ep.hz} Hz; ` +
+    `Result: ${ep.skips} skip(s) across ${ep.frames} frames (${ep.fps} fps / ${drawHzVal} drawHz @ ${ep.hz} Hz, div${pacerDivVal}; ` +
     `handover max ${ep.handoverMaxMs} ms, work max ${ep.frameWorkMaxMs} ms, worst interval ${ep.intervalWorstMs} ms` +
     (ep.maxShownLateMs > 0 ? `, shown late max ${ep.maxShownLateMs} ms` : '') +
     (popDetails.length ? `; ${popDetails.join(', ')}` : '') + ')'
@@ -357,6 +374,9 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.zoomRange ? [`- **Zoom Range:** start=${ep.diagnostics.zoomRange.start}, min=${ep.diagnostics.zoomRange.min}, max=${ep.diagnostics.zoomRange.max}, end=${ep.diagnostics.zoomRange.end}`] : []),
     ...(ep.diagnostics?.play ? [`- **Play Trajectory:** ${Object.entries(ep.diagnostics.play).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.lastPaint ? [`- **Last Paint:** ${Object.entries(ep.diagnostics.lastPaint).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
+    ...(ep.diagnostics?.firstInteractionMs !== undefined ? [`- **First Interaction:** ${ep.diagnostics.firstInteractionMs} ms`] : []),
+    ...(ep.diagnostics?.tabReturnMs !== undefined ? [`- **Tab Return:** ${ep.diagnostics.tabReturnMs} ms`] : []),
+    ...(ep.diagnostics?.surface ? [`- **Surface 3D Mesh:** ${Object.entries(ep.diagnostics.surface).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.jsErrorMsgs?.length ? [`- **JS Errors:** ${ep.diagnostics.jsErrorMsgs.map((m) => `\`${m}\``).join('; ')}`] : []),
     `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
     '',
@@ -370,7 +390,7 @@ export function formatEpisodeMarkdown(ep) {
     '',
     '## Timing & Delays',
     '',
-    `- **Frames / Skips:** ${ep.frames} frames, **${ep.skips} skips** (session total ${ep.totalSkips}), ${ep.fps} fps @ ${ep.hz} Hz (method: \`${ep.by || '-'}\`, slowFrames=${ep.slowFrames})`,
+    `- **Frames / Skips:** ${ep.frames} frames, **${ep.skips} skips** (session total ${ep.totalSkips}), ${ep.fps} fps / ${ep.drawHz || 60} drawHz @ ${ep.hz} Hz (div${ep.pacerDiv || 1}, method: \`${ep.by || '-'}\`, slowFrames=${ep.slowFrames})`,
     `- **Handover:** usual ${ep.handoverUsualMs} ms, max **${ep.handoverMaxMs} ms**`,
     `- **Frame Work:** usual ${ep.frameWorkUsualMs} ms, max **${ep.frameWorkMaxMs} ms**`,
     `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,
@@ -443,6 +463,14 @@ export function parseQueryFilters(searchParams, options = {}) {
   const chart = sanitizeStr(searchParams.get('chart') || '', 64);
   const action = sanitizeStr(searchParams.get('action') || '', 64);
   const buildId = sanitizeStr(searchParams.get('buildId') || '', 48);
+  const hzRaw = sanitizeStr(searchParams.get('hz') || '', 16).toLowerCase();
+  let hz = '';
+  if (hzRaw === '60' || hzRaw === '120' || hzRaw === 'other') {
+    hz = hzRaw;
+  } else if (/^\d{1,4}$/.test(hzRaw)) {
+    const n = Number(hzRaw);
+    if (n >= 1 && n <= 1000) hz = String(n);
+  }
   const session = sanitizeStr(searchParams.get('session') || '', 128);
   const onlySkipsRaw = searchParams.get('onlySkips');
   const onlySkips = onlySkipsRaw === '1' || onlySkipsRaw === 'true';
@@ -541,6 +569,15 @@ export function parseQueryFilters(searchParams, options = {}) {
   if (sig) pushAll('sig = ?', sig);
   if (print) pushAll('print = ?', print);
   if (chart) pushAll('chart = ?', chart);
+  if (hz === '60') {
+    pushAll('COALESCE(hz, 60) BETWEEN 50 AND 70');
+  } else if (hz === '120') {
+    pushAll('COALESCE(hz, 60) BETWEEN 110 AND 130');
+  } else if (hz === 'other') {
+    pushAll('COALESCE(hz, 60) > 0 AND NOT (COALESCE(hz, 60) BETWEEN 50 AND 70) AND NOT (COALESCE(hz, 60) BETWEEN 110 AND 130)');
+  } else if (hz) {
+    pushAll('COALESCE(hz, 60) = ?', Number(hz));
+  }
   if (session) pushAll('session_id = ?', session);
   if (onlySkips) pushAll('skips > 0');
   if (onlyPops) pushAll('COALESCE(pops, 0) > 0');
@@ -587,6 +624,7 @@ export function parseQueryFilters(searchParams, options = {}) {
     chart,
     action,
     buildId,
+    hz,
     session,
     onlySkips,
     onlyPops,

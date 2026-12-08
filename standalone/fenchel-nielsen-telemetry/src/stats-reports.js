@@ -21,6 +21,17 @@ function emptySkipBreakdown() {
   };
 }
 
+const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
+
+function classifyHzBucket(hzVal, pacerDivVal) {
+  if (hzVal >= 50 && hzVal <= 70) return '60 Hz';
+  if (hzVal >= 110 && hzVal <= 130) {
+    const d = pacerDivVal >= 1 ? Math.round(pacerDivVal) : 1;
+    return d >= 2 ? `120 Hz (div${d})` : '120 Hz (div1)';
+  }
+  return 'Other Hz';
+}
+
 function accumulateSkipBreakdown(target, ep) {
   const sb = ep.skipBreakdown || ep.diagnostics?.skipBreakdown || null;
   if (sb && typeof sb === 'object') {
@@ -33,7 +44,7 @@ function accumulateSkipBreakdown(target, ep) {
     target.displayExternal += Number(ep.causes.screen) || 0;
   }
   for (const an of ep.anomalies || []) {
-    if (an && an.kind === 'drag-cadence-jerk') target.inputCadence += 1;
+    if (an && CADENCE_JERK_KINDS.has(an.kind)) target.inputCadence += 1;
   }
 }
 
@@ -59,6 +70,11 @@ function createAggSlot(base) {
     frames: 0,
     fpsSum: 0,
     fpsCount: 0,
+    hzSum: 0,
+    hzCount: 0,
+    drawHzSum: 0,
+    drawHzCount: 0,
+    maxPacerDiv: 0,
     maxHandoverMs: 0,
     maxWorkMs: 0,
     maxIntervalMs: 0,
@@ -122,6 +138,16 @@ function accumulateSlot(slot, row, ep) {
     slot.fpsSum += Number(row.fps);
     slot.fpsCount += 1;
   }
+  const hzVal = row.hz !== null && row.hz !== undefined ? Number(row.hz) : 60;
+  const drawHzVal = Number(row.draw_hz) > 0 ? Number(row.draw_hz) : 60;
+  const pacerDivVal = Number(row.pacer_div) > 0 ? Math.round(Number(row.pacer_div)) : 1;
+  if (hzVal > 0) {
+    slot.hzSum += hzVal;
+    slot.hzCount += 1;
+  }
+  slot.drawHzSum += drawHzVal;
+  slot.drawHzCount += 1;
+  if (pacerDivVal > slot.maxPacerDiv) slot.maxPacerDiv = pacerDivVal;
   const ho = round2(row.handover_max_ms || 0);
   const wk = round2(row.frame_work_max_ms || 0);
   const iv = round2(row.interval_worst_ms || 0);
@@ -185,6 +211,8 @@ function finalizeSlot(slot, includeDetails = false) {
     ? round2((slot.pops * 1000) / slot.frames)
     : 0;
   const avgFps = slot.fpsCount > 0 ? round1(slot.fpsSum / slot.fpsCount) : 0;
+  const avgHz = slot.hzCount > 0 ? round1(slot.hzSum / slot.hzCount) : 0;
+  const avgDrawHz = slot.drawHzCount > 0 ? round1(slot.drawHzSum / slot.drawHzCount) : 0;
   const base = {
     episodes: slot.episodes,
     skippedEpisodes: slot.skippedEpisodes,
@@ -206,6 +234,9 @@ function finalizeSlot(slot, includeDetails = false) {
     skipRatePer1kFrames,
     popRatePer1kFrames,
     avgFps,
+    avgHz,
+    avgDrawHz,
+    maxPacerDiv: slot.maxPacerDiv,
     maxHandoverMs: slot.maxHandoverMs,
     maxWorkMs: slot.maxWorkMs,
     maxIntervalMs: slot.maxIntervalMs,
@@ -418,6 +449,9 @@ export function buildSummary({
   let totalEpisodes = 0;
   let skippedEpisodes = 0;
   let smoothEpisodes = 0;
+  let hz60Episodes = 0;
+  let hz120Episodes = 0;
+  let hzOtherEpisodes = 0;
   let poppedEpisodes = 0;
   let tierChangedEpisodes = 0;
   let softEpisodes = 0;
@@ -452,6 +486,7 @@ export function buildSummary({
   const actionMap = new Map();
   const printMap = new Map();
   const orbifoldMap = new Map();
+  const hzMap = new Map();
   const sessionMap = new Map();
   const gpuHotspotsMap = new Map();
   const byBuildMap = new Map();
@@ -463,6 +498,11 @@ export function buildSummary({
     totalEpisodes += 1;
     if (ep.skips > 0) skippedEpisodes += 1;
     else smoothEpisodes += 1;
+    const hzVal = row.hz !== null && row.hz !== undefined ? Number(row.hz) : 60;
+    const pacerDivVal = Number(row.pacer_div) > 0 ? Math.round(Number(row.pacer_div)) : 1;
+    if (hzVal >= 50 && hzVal <= 70) hz60Episodes += 1;
+    else if (hzVal >= 110 && hzVal <= 130) hz120Episodes += 1;
+    else if (hzVal > 0) hzOtherEpisodes += 1;
     if (ep.pops > 0) poppedEpisodes += 1;
     if (ep.tierChanges > 0) tierChangedEpisodes += 1;
     const wg = ep.fidWorstGrade || ep.fidGrade || '';
@@ -676,6 +716,15 @@ export function buildSummary({
     }
     accumulateSlot(og, row, ep);
 
+    // byHz
+    const hzBucket = classifyHzBucket(hzVal, pacerDivVal);
+    let hg = hzMap.get(hzBucket);
+    if (!hg) {
+      hg = createAggSlot({ hzBucket });
+      hzMap.set(hzBucket, hg);
+    }
+    accumulateSlot(hg, row, ep);
+
     // sessions
     const sesKey = ep.sessionId || `anon_${ep.deviceId || 'dev'}_${Math.floor(ep.ts / 1800000)}`;
     let ses = sessionMap.get(sesKey);
@@ -760,6 +809,9 @@ export function buildSummary({
       skipRatePer1kFrames: 0,
       popRatePer1kFrames: 0,
       avgFps: 0,
+      avgHz: 0,
+      avgDrawHz: 0,
+      maxPacerDiv: 0,
       maxHandoverMs: 0,
       maxWorkMs: 0,
       maxIntervalMs: 0,
@@ -890,6 +942,9 @@ export function buildSummary({
       totalEpisodes,
       skippedEpisodes,
       smoothEpisodes,
+      hz60Episodes,
+      hz120Episodes,
+      hzOtherEpisodes,
       poppedEpisodes,
       tierChangedEpisodes,
       softEpisodes,
@@ -940,6 +995,7 @@ export function buildSummary({
     byAction: [...actionMap.values()].map((s) => ({ action: s.action, ...finalizeSlot(s) })).sort(sortGroupsDesc),
     byPrint: [...printMap.values()].map((s) => ({ print: s.print, ...finalizeSlot(s, 'sample') })).sort(sortGroupsDesc),
     byOrbifold: [...orbifoldMap.values()].map((s) => ({ sig: s.sig, kind: s.kind, ...finalizeSlot(s, 'sample') })).sort(sortGroupsDesc),
+    byHz: [...hzMap.values()].map((s) => ({ hzBucket: s.hzBucket, ...finalizeSlot(s) })).sort((a, b) => sortGroupsDesc(a, b) || (a.hzBucket < b.hzBucket ? -1 : a.hzBucket > b.hzBucket ? 1 : 0)),
     devices,
     sessions,
   };
@@ -1000,7 +1056,7 @@ export function episodesToCsv(episodes) {
     'host', 'app', 'buildId', 'reason', 'sig', 'kind', 'print', 'chart', 'mode', 'jetsLook',
     'zoom', 'tier', 'tierMin', 'tierMax', 'tierChanges', 'toy', 'decomposing', 'playing', 'primaryAction', 'actions',
     'frames', 'skips', 'totalSkips', 'pops', 'totalPops', 'maxPopScore', 'fidGrade', 'fidWorstGrade', 'fidPpt', 'fidWorstPpt',
-    'dyeRes', 'drsScale', 'childActive', 'fps', 'hz',
+    'dyeRes', 'drsScale', 'childActive', 'fps', 'hz', 'drawHz', 'pacerDiv',
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
     'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', 'clientIp', 'clientLocation',
@@ -1053,6 +1109,8 @@ export function episodesToCsv(episodes) {
       ep.childActive ? 1 : 0,
       ep.fps,
       ep.hz,
+      ep.drawHz ?? 60,
+      ep.pacerDiv ?? 1,
       ep.handoverUsualMs,
       ep.handoverMaxMs,
       ep.frameWorkUsualMs,
@@ -1201,6 +1259,8 @@ function formatAgentEpisode(ep, baseUrl) {
       by: ep.by,
       fps: ep.fps,
       hz: ep.hz,
+      drawHz: ep.drawHz ?? 60,
+      pacerDiv: ep.pacerDiv ?? 1,
       slowFrames: ep.slowFrames,
       handoverUsualMs: ep.handoverUsualMs,
       handoverMaxMs: ep.handoverMaxMs,
@@ -1319,6 +1379,7 @@ export function buildAgentReport({
         chart: 'chart name (e.g. disc, uhp, klein, globe, peirce)',
         action: 'action tag (e.g. drag, zoom, play, paint, slide, surface-drag)',
         buildId: 'exact build SHA (e.g. abc1234)',
+        hz: 'display refresh bucket: 60 | 120 | other | exact integer (e.g. 90, 144)',
         onlySkips: '0 | 1',
         onlyPops: '0 | 1',
         onlyTierChanges: '0 | 1',
@@ -1370,6 +1431,7 @@ export function buildAgentReport({
       chart: filters.chart || null,
       action: filters.action || null,
       buildId: filters.buildId || null,
+      hz: filters.hz || null,
       onlySkips: !!filters.onlySkips,
       onlyPops: !!filters.onlyPops,
       onlyTierChanges: !!filters.onlyTierChanges,
@@ -1384,6 +1446,9 @@ export function buildAgentReport({
       totalEpisodes: k.totalEpisodes || 0,
       skippedEpisodes: k.skippedEpisodes || 0,
       smoothEpisodes: k.smoothEpisodes || 0,
+      hz60Episodes: k.hz60Episodes || 0,
+      hz120Episodes: k.hz120Episodes || 0,
+      hzOtherEpisodes: k.hzOtherEpisodes || 0,
       poppedEpisodes: k.poppedEpisodes || 0,
       tierChangedEpisodes: k.tierChangedEpisodes || 0,
       softEpisodes: k.softEpisodes || 0,
@@ -1466,6 +1531,19 @@ export function buildAgentReport({
         skipRatePer1kFrames: o.skipRatePer1kFrames,
         maxDelayMs: o.maxDelayMs,
       })),
+      byHz: (summary.byHz || []).slice(0, 20).map((h) => ({
+        hzBucket: h.hzBucket,
+        episodes: h.episodes,
+        skippedEpisodes: h.skippedEpisodes,
+        skips: h.skips,
+        frames: h.frames,
+        skipRatePer1kFrames: h.skipRatePer1kFrames,
+        avgFps: h.avgFps,
+        avgHz: h.avgHz,
+        avgDrawHz: h.avgDrawHz,
+        maxPacerDiv: h.maxPacerDiv,
+        maxDelayMs: h.maxDelayMs,
+      })),
     },
     hotspots: hotspotsSorted.slice(0, topN).map((c, idx) => {
       const repro = c.reproUrls || buildReproUrls({
@@ -1490,6 +1568,9 @@ export function buildAgentReport({
         frames: c.frames,
         skipRatePer1kFrames: c.skipRatePer1kFrames,
         avgFps: c.avgFps,
+        avgHz: c.avgHz || 0,
+        avgDrawHz: c.avgDrawHz || 0,
+        maxPacerDiv: c.maxPacerDiv || 0,
         delaysMs: {
           handoverMax: c.maxHandoverMs,
           frameWorkMax: c.maxWorkMs,
@@ -1540,8 +1621,8 @@ export function buildAgentMarkdown(report) {
     '',
     `- **Machine JSON:** ${report.service.endpoints.agentJson}`,
     `- **Dashboard:** ${report.service.dashboardUrl}`,
-    `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.buildId ? ` | **buildId:** \`${f.buildId}\`` : ''}${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
-    `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
+    `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.buildId ? ` | **buildId:** \`${f.buildId}\`` : ''}${f.hz ? ` | **hz:** \`${f.hz}\`` : ''}${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
+    `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth; ${k.hz60Episodes || 0}@60Hz / ${k.hz120Episodes || 0}@120Hz${k.hzOtherEpisodes ? ` / ${k.hzOtherEpisodes}@other` : ''}), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
     ...(report.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(report.skipBreakdown).filter(([, v]) => v > 0).map(([bk, bv]) => `${bk}=${bv}`).join(', ') || 'none'}`] : []),
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
     `- **Ghosting & Anomalies:** maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} ghosted / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomalies** (${k.anomalyEpisodes || 0} ops, ${k.totalBlankFrames || 0} blank frames${anomKindStr ? `: ${anomKindStr}` : ''})`,
@@ -1584,7 +1665,7 @@ export function buildAgentMarkdown(report) {
     for (const ep of report.recentSkippedEpisodes.slice(0, 10)) {
       const m = ep.metrics;
       const stages = (ep.topStages || []).slice(0, 3).map((s) => `${s.name}:${s.ms}ms`).join(', ');
-      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.hz}Hz, maxDelay=${m.maxDelayMs}ms${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
+      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
     }
   }
 
