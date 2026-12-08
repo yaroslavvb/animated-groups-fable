@@ -273,6 +273,21 @@ html.no-topline .fps-row { display: none; }
 .print-visc input[type="range"] { flex: 1 1 auto; min-width: 84px; height: 36px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
+/* (under a finger the line is as high as a finger needs, and the slider with it) */
+@media (pointer: coarse) { .print-visc { min-height: 44px; } .print-visc input[type="range"] { height: 44px; } .print-visc-lab { font-size: 14px; } .print-visc-out { font-size: 13.5px; } }
+/* The Viscosity line by itself. His note of Mon 7 Dec 2026, 21:24, asked for it because of what he saw in the
+   picture ("there's like too much details"), and the list it stands in lies over the picture: over the most of it on
+   a phone. So once the slider is taken hold of where the list stands over the picture, the rest of the list is out of
+   the way and the line is there alone, until the list is closed (page.js, setPrintTuning). Nothing moves under the
+   finger: the rows keep their places unseen, the list's own frame goes clear and lets a press through to the
+   picture, and round the line stands a frame of its own, as the list's is, laid behind it and taking no room:
+   6 px out on three sides, over the list's padding and border, so that the foot and the sides of what is left
+   stand where the list's stood (the Jets' pencil, which the list lies over, stays under it, out of sight and out
+   of reach). The list does not clip that frame: this is only done where the list has nothing to scroll (page.js). */
+.print-menu.tuning { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; overflow: visible; }
+.print-menu.tuning .print-opt { visibility: hidden; }
+.print-menu.tuning .print-visc { pointer-events: auto; position: relative; z-index: 0; border-top-color: transparent; }
+.print-menu.tuning .print-visc::after { content: ""; position: absolute; inset: -6px; z-index: -1; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .print-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The print is the pattern's: its icon is there only while the pattern is on the screen (his note, Thu 3 Dec 2026:
    "if I'm in the surface visualizer view, maybe I don't need the pattern. The pattern button maybe should disappear.

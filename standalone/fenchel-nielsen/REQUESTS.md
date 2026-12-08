@@ -3708,3 +3708,22 @@ that is zoomed out stands at 1; his address of that evening opens at 1. The two 
 → **His to judge:** no zoom out at all (rather than a pinch out that slides the picture down its upright line, the
 chart's own zoom); one zoom for the three views (a disc at 0.35, through the half-plane and back, is at 1); an
 address with a smaller zoom opens as the same address without one.
+
+## Mon 7 Dec 2026, 21:24, his note with the page open: a viscosity parameter for the Jets
+
+(Session `cca6d512`, on the Intel. A spoken note. README, "The Viscosity line leaves the picture in sight".)
+
+> UI request for Fenchel Nielsen. For the jets view, maybe I need some kind of a viscosity parameter or something.
+> So [add] the user interface to specify some extra parameter for the jets because right now, um, I feel like
+> there's like too much details, uh, so they're not artistically pleasing at some scales anymore.
+
+→ **Built by the other session** (`c51121a3`, Tue 8 Dec 2026, 00:02): a Viscosity slider as the last line of the
+list of prints while the print is the Jets, 0 to 1, 0.50 where the Jets were; `visc=` in the address.
+
+→ **Built here** (Tue 8 Dec 2026, night), on its interface only. The list lay over the picture the slider changes
+(66 in a hundred of it on a phone): where it does, the slider taken hold of leaves the Viscosity line alone, where
+it stood, until the list is closed. The keyboard reaches the slider (it could not). Under a finger it is 44 px
+high.
+
+→ **His to judge:** the line stays alone after the finger lifts (another print right after is two taps on the
+key); the control stays in the list of prints, not on the page.

@@ -11799,12 +11799,14 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
     return { vw: innerWidth, vh: innerHeight, dw: document.documentElement.scrollWidth, dh: document.documentElement.scrollHeight, y: scrollY,
       sig: s.sig, main: s.main, dec: s.dec, print: s.print, full: s.full, cuts: s.cuts.length, toy: s.toy,
       slot: q('#slot-main'), fps: q('.fps-row'), top: q('.app > .top'), row: q('#ctrl-bar .seg'), foot: q('.win-foot'), bar: q('.win-bar'), bench: q('#bench'), feats: q('#feats'), status: q('#status'), small: q('#slot-small'), cards: q('#cards'),
-      card: cards.length ? box(cards[cards.length - 1]) : null, range: ranges.length ? box(ranges[ranges.length - 1]) : null, menu: q('#print-menu'), opt: q('#print-menu .print-opt:last-child'), cut: q('#cut'), keyFull: q('#full-btn'), keys: q('#ctrl-bar .bar-keys'), pick: q('#print-pick'), scis: q('#dec'),
+      card: cards.length ? box(cards[cards.length - 1]) : null, range: ranges.length ? box(ranges[ranges.length - 1]) : null, menu: q('#print-menu'), opt: box([...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).pop()), visc: q('#print-visc'), cut: q('#cut'), keyFull: q('#full-btn'), keys: q('#ctrl-bar .bar-keys'), pick: q('#print-pick'), scis: q('#dec'),
       c2: { ...q('#c2'), px: [document.getElementById('c2').width, document.getElementById('c2').height] }, c3: { ...q('#c3'), px: [document.getElementById('c3').width, document.getElementById('c3').height] }, app: app ? getComputedStyle(app).display : null, work: work ? getComputedStyle(work).display : null, frame: slot ? getComputedStyle(slot).borderTopWidth + ' ' + getComputedStyle(slot).position : null };
   });
   // (in the column: at the picture's right, inside the screen's width. In sight: inside the screen's height)
   const inCol = (L, b) => !!b && b.shown && b.x >= L.slot.r + 4 && b.r <= L.vw - 4;
   const inSight = (L, b) => !!b && b.shown && b.y >= -0.5 && b.b <= L.vh + 0.5;
+  // (the Viscosity line, the list's last since Mon 7 Dec 2026 where the print is the Jets: in sight with the prints)
+  const viscIn = (L) => !L.visc || !L.visc.shown || inSight(L, L.visc);
   const same = (p, q) => Math.abs(p.x - q.x) < 0.6 && Math.abs(p.y - q.y) < 0.6 && Math.abs(p.w - q.w) < 0.6 && Math.abs(p.h - q.h) < 0.6;
   // (the picture's own canvas fills the picture's frame, which is a hairline; and the pixels it holds have the shape of
   // its box: it was drawn for this size, not stretched from another)
@@ -11861,9 +11863,9 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
   const e = await lay(P);
   await choose(P, 'drops');
   const e2 = await lay(P);
-  ok(e.menu.shown && e.menu.y >= e.bar.y + 30 && e.menu.x >= e.foot.x - 1 && e.menu.r <= e.foot.r + 1 && inSight(e, e.menu) && inSight(e, e.opt) && e2.print === 'drops' && !e2.menu.shown,
+  ok(e.menu.shown && e.menu.y >= e.bar.y + 30 && e.menu.x >= e.foot.x - 1 && e.menu.r <= e.foot.r + 1 && inSight(e, e.menu) && inSight(e, e.opt) && viscIn(e) && e2.print === 'drops' && !e2.menu.shown,
     'on the tablet the list of prints opens downwards from the bar, inside the column and inside the screen, all its prints in sight; a tap on Commas chooses them and the list closes',
-    `(the list at ${R(e.menu.x)}, ${R(e.menu.y)}, ${R(e.menu.w)} × ${R(e.menu.h)} px; the bar from ${R(e.bar.y)} to ${R(e.bar.b)})`);
+    `(the list at ${R(e.menu.x)}, ${R(e.menu.y)}, ${R(e.menu.w)} × ${R(e.menu.h)} px; the bar from ${R(e.bar.y)} to ${R(e.bar.b)}; its last print to ${e.opt ? R(e.opt.b) : '?'}${e.visc && e.visc.shown ? ', the Viscosity line to ' + R(e.visc.b) : ''})`);
 
   // -- the whole screen, and back
   const f0 = await lay(P);
@@ -11942,9 +11944,9 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
     const pm = await lay(Q);
     await choose(Q, 'chain');
     const pc = await lay(Q);
-    ok(pm.menu.shown && pm.menu.x >= pm.slot.x && pm.menu.r <= pm.foot.x && inSight(pm, pm.menu) && inSight(pm, pm.opt) && pc.print === 'chain' && !pc.menu.shown,
+    ok(pm.menu.shown && pm.menu.x >= pm.slot.x && pm.menu.r <= pm.foot.x && inSight(pm, pm.menu) && inSight(pm, pm.opt) && viscIn(pm) && pc.print === 'chain' && !pc.menu.shown,
       'there the list of prints stands beside the column, over the picture\'s right edge, from the top of the screen down, all its prints in sight; a tap on Voronoi chooses it and the list closes',
-      `(the list at ${R(pm.menu.x)}, ${R(pm.menu.y)}, ${R(pm.menu.w)} × ${R(pm.menu.h)} px; the column begins at ${R(pm.foot.x)})`);
+      `(the list at ${R(pm.menu.x)}, ${R(pm.menu.y)}, ${R(pm.menu.w)} × ${R(pm.menu.h)} px; the column begins at ${R(pm.foot.x)}; its last print to ${pm.opt ? R(pm.opt.b) : '?'}${pm.visc && pm.visc.shown ? ', the Viscosity line to ' + R(pm.visc.b) : ''})`);
     await toSurface(Q); await scissorsOn(Q);
     const ps = await lay(Q);
     await Q.evaluate(() => window.scrollTo(0, 1e6)); await waitFrames(Q, 4);
@@ -17120,6 +17122,182 @@ section('his note of Mon 7 Dec 2026, 19:46: a hand on the picture does not send 
 // rosette kept by its point, with a fluid, opens whole: the picture's nearer side is 3.2 from the point, the half
 // side of the fluid's square (euclidean.js: ROSETTE_WHOLE, rosetteWhole, flatFit; disc.js: setWhole). The plain
 // plane, which has no point, and a rosette beyond the fluid, which has no pool, open as they did.
+section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of prints ("maybe I need some kind of a viscosity parameter") leaves the picture in sight while it is tuned, and the keyboard reaches it', async () => {
+  const err0 = errors.length;
+  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
+  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
+  const side = { viewport: { width: 1194, height: 834 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
+  const JETS = 'k=23f&print=jets';
+  // (the list as it stands: its rows that this surface has, its Viscosity line, how much of the picture it lies over,
+  // and what a press would land on where the second row is, and where the Jets' pencil is)
+  const look = (pg) => pg.evaluate(() => {
+    const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, seen: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }; };
+    const q = (s) => box(document.querySelector(s));
+    const s = window.fn.state(), menu = document.getElementById('print-menu'), ae = document.activeElement;
+    const rows = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) }));
+    const at = (x, y) => { const e = document.elementFromPoint(x, y); return !e ? null : e.closest('#print-visc') ? 'line' : e.closest('#print-menu') ? 'list' : e.closest('#draw-btn') ? 'pencil' : e.closest('#slot-main') ? 'picture' : (e.id || e.tagName); };
+    const slot = q('#slot-main'), m = q('#print-menu'), pen = q('#draw-btn');
+    const over = m && slot && m.seen ? (Math.max(0, Math.min(m.r, slot.r) - Math.max(m.x, slot.x)) * Math.max(0, Math.min(m.b, slot.b) - Math.max(m.y, slot.y))) / (slot.w * slot.h) : 0;
+    return { print: s.print, visc: s.jetsViscosity, tuning: s.printTuning, address: s.address, open: !!menu && !menu.hidden,
+      slot, menu: m, line: q('#print-visc'), range: q('#visc-range'), out: document.getElementById('visc-out').textContent, label: document.querySelector('.print-visc-lab').textContent, pen, rows, over,
+      ground: menu ? getComputedStyle(menu).backgroundColor : null,
+      focus: ae ? (ae.id || (ae.dataset && ae.dataset.print) || ae.tagName) : null,
+      atRow: rows.length > 1 ? at(rows[1].x + rows[1].w / 2, rows[1].y + rows[1].h / 2) : null,
+      atPen: pen && pen.seen ? at(pen.x + pen.w / 2, pen.y + pen.h / 2) : null, atPenFoot: pen && pen.seen ? at(pen.x + pen.w / 2, pen.b - 1.5) : null, atPenSide: pen && pen.seen ? at(pen.r - 1.5, pen.y + pen.h / 2) : null };
+  });
+  const clear = (c) => /^rgba\(0, 0, 0, 0\)$|^transparent$/.test(c || '');
+  const unmoved = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.w - b.w) < 0.01 && Math.abs(a.h - b.h) < 0.01;
+  const seenRows = (L) => L.rows.filter((r) => r.seen).length;
+  const names = (L) => L.rows.map((r) => r.k).join(' ');
+  const said = (L, v) => { const m = /[&]visc=([0-9.]+)(&|$)/.exec(L.address); return !!m && Math.abs(Number(m[1]) - v) < 1e-9; };
+  // (a finger, as the browser's own touches: down on a place, moved, lifted)
+  const finger = async (pg) => { const cdp = await pg.context().newCDPSession(pg); return (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts }); };
+  const R = (v) => Math.round(v), pc = (v) => Math.round(100 * v);
+  const key = async (pg, k) => { await pg.keyboard.press(k); await waitFrames(pg, 2); };
+
+  // -- a phone: the list lies over the picture
+  const { ctx, page: P } = await open(phone, JETS, true, true);
+  await settled(P);
+  await P.tap('#print-pick'); await waitFrames(P, 3);
+  const a = await look(P);
+  ok(a.open && !a.tuning && a.rows.length === 6 && seenRows(a) === 6 && a.line.seen && a.label === 'Viscosity' && a.out === '0.50' && a.visc === 0.5 && a.line.y >= a.rows[5].b - 0.5 && a.line.b <= a.menu.b + 0.5
+      && a.line.h >= 43.5 && a.range.h >= 43.5 && a.over > 0.4 && a.atRow === 'list',
+    'on a phone (390 by 844) the list of prints of the Jets has its six prints and under them the Viscosity line, at 0.50, the line and its slider as high as a finger needs (44 px); and the list lies over the most of the picture',
+    `(${names(a)}; "${a.label}" ${a.out}; the line ${R(a.line.w)} by ${R(a.line.h)} px, its slider ${R(a.range.w)} by ${R(a.range.h)}; the list ${R(a.menu.w)} by ${R(a.menu.h)} px over ${pc(a.over)} in a hundred of the picture)`);
+
+  const touch = await finger(P), fx = a.range.x + a.range.w / 2, fy = a.range.y + a.range.h / 2;
+  await touch('touchStart', [{ x: fx, y: fy, id: 1 }]); await waitFrames(P, 3);
+  const b = await look(P);
+  ok(b.open && b.tuning && seenRows(b) === 0 && clear(b.ground) && b.line.seen && unmoved(a.line, b.line) && unmoved(a.range, b.range) && b.atRow === 'picture' && b.visc === 0.5 && b.print === 'jets',
+    'a finger down on the slider, not yet moved: the six prints are out of sight and the list\'s frame is clear, the line alone is left and stands exactly where it stood; where the second print was, a finger is on the picture now',
+    `(prints in sight ${seenRows(b)}; the list's ground ${b.ground}; the line at ${R(b.line.x)}, ${R(b.line.y)}, as before: ${unmoved(a.line, b.line)}; at the second print's place: ${b.atRow}; viscosity ${b.visc})`);
+  ok((a.atPen === 'list' || a.atPen === 'line') && (a.atPenFoot === 'list' || a.atPenFoot === 'line') && (a.atPenSide === 'list' || a.atPenSide === 'line') && b.atPen === 'line' && b.atPenFoot === 'line' && b.atPenSide === 'line',
+    'the Jets\' pencil, which the list lay over, is still under what is left of it: out of reach at its middle, at its foot and at its far side',
+    `(under the list: ${a.atPen}, ${a.atPenFoot}, ${a.atPenSide}; under the line alone: ${b.atPen} at its middle, ${b.atPenFoot} at its foot, ${b.atPenSide} at its side; the pencil ${R(b.pen.w)} by ${R(b.pen.h)} px at ${R(b.pen.x)}, ${R(b.pen.y)}; the line from ${R(b.line.x)} to ${R(b.line.r)}, ${R(b.line.y)} to ${R(b.line.b)})`);
+
+  for (let i = 1; i <= 6; i++) { await touch('touchMove', [{ x: fx + (0.3 * a.range.w * i) / 6, y: fy, id: 1 }]); await waitFrames(P, 1); }
+  const c0 = await look(P);
+  await touch('touchEnd', []); await waitFrames(P, 3);
+  const c = await look(P);
+  ok(c0.tuning && c0.visc > 0.7 && c0.visc < 0.95 && c0.out === c0.visc.toFixed(2) && c.tuning && c.visc === c0.visc && c.out === c0.out && said(c, c.visc) && unmoved(a.line, c.line) && seenRows(c) === 0 && c.print === 'jets',
+    'the finger moved three tenths of the slider\'s length to the right: the Jets have between 0.7 and 0.95 and the line says so while the finger is down; lifted, the same, the address says it too, and the line is alone still, where it stood',
+    `(under the finger: ${c0.visc}, "${c0.out}"; lifted: ${c.visc}, "${c.out}", alone ${c.tuning}; ${c.address})`);
+
+  // (a press where the second print was: it is the picture's, and closes the list; it chooses no print)
+  await P.touchscreen.tap(a.rows[1].x + a.rows[1].w / 2, a.rows[1].y + a.rows[1].h / 2); await waitFrames(P, 3);
+  const d = await look(P);
+  await P.tap('#print-pick'); await waitFrames(P, 3);
+  const e = await look(P);
+  ok(!d.open && !d.tuning && d.print === 'jets' && d.visc === c.visc && e.open && !e.tuning && seenRows(e) === 6 && !clear(e.ground) && e.out === c.out && unmoved(a.line, e.line),
+    'a finger where the second print was closes the line and chooses no print; the list opened again is whole, its prints in sight in its own frame, the slider where it was left',
+    `(after the press: open ${d.open}, print ${d.print}; opened again: ${seenRows(e)} prints in sight, ground ${e.ground}, "${e.out}")`);
+  await touch('touchStart', [{ x: fx, y: fy, id: 1 }]); await waitFrames(P, 2); await touch('touchEnd', []); await waitFrames(P, 3);
+  const f = await look(P);
+  await P.tap('#print-pick'); await waitFrames(P, 3);
+  const g = await look(P);
+  ok(f.tuning && f.open && !g.open && !g.tuning,
+    'with the line alone, a tap on the list\'s key closes it', `(alone: ${f.tuning}; after the key: open ${g.open})`);
+  await ctx.close();
+
+  // -- a desk, with a mouse: the press clears the list before the slider has moved
+  {
+    const { ctx: c2, page: D } = await open(desk, JETS, true, true);
+    await settled(D);
+    await D.click('#print-pick'); await waitFrames(D, 3);
+    const u = await look(D);
+    const x0 = u.range.x + u.range.w / 2, y0 = u.range.y + u.range.h / 2;
+    await D.mouse.move(x0, y0); await D.mouse.down(); await waitFrames(D, 2);
+    const v = await look(D);
+    await D.mouse.move(x0 + 0.15 * u.range.w, y0, { steps: 4 }); await D.mouse.move(x0 + 0.3 * u.range.w, y0, { steps: 4 }); await waitFrames(D, 2);
+    const w = await look(D);
+    await D.mouse.up(); await waitFrames(D, 2);
+    const x = await look(D);
+    ok(u.open && !u.tuning && seenRows(u) === 6 && u.over > 0.02 && v.tuning && v.visc === 0.5 && seenRows(v) === 0 && unmoved(u.line, v.line)
+        && w.visc > 0.7 && w.visc < 0.95 && w.out === w.visc.toFixed(2) && unmoved(u.line, w.line) && x.tuning && x.visc === w.visc && said(x, x.visc) && x.atPen === 'line' && x.atPenFoot === 'line' && x.atPenSide === 'line',
+      'on a desk (1280 by 800) the mouse pressed on the slider clears the list before the slider has moved; dragged three tenths of its length to the right it says what the Jets have, between 0.7 and 0.95; let go, the line is alone still, the pencil under it',
+      `(the list over ${pc(u.over)} in a hundred of the picture; at the press: alone ${v.tuning}, viscosity ${v.visc}; dragged: ${w.visc}, "${w.out}"; let go: ${x.visc}, alone ${x.tuning}; the pencil's place: ${x.atPen}, ${x.atPenFoot}, ${x.atPenSide}; ${x.address})`);
+    await key(D, 'Escape');
+    const y = await look(D);
+    ok(!y.open && !y.tuning && y.focus === 'print-pick' && y.visc === x.visc, 'Escape closes it and the list\'s key has the keyboard', `(open ${y.open}; the keyboard on ${y.focus})`);
+
+    // -- the keyboard's round of the list
+    const seen = [];
+    const note = async (k) => { await key(D, k); const L = await look(D); seen.push(`${k}: ${L.focus}${L.tuning ? ' (alone)' : ''}${L.visc !== x.visc ? ' ' + L.visc : ''}`); return L; };
+    await D.focus('#print-pick');
+    const k1 = await note('ArrowDown'), k2 = await note('End'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
+    const want = Math.round(100 * Math.min(1, x.visc + 0.05)) / 100;
+    ok(k1.open && k1.focus === 'jets' && k2.focus === 'pebbles' && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 6
+        && k4.focus === 'visc-range' && k4.tuning && Math.abs(k4.visc - want) < 1e-9 && seenRows(k4) === 0
+        && k5.focus === 'pebbles' && !k5.tuning && seenRows(k5) === 6 && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
+      'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, and one arrow down from it is the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the last print again, the list whole; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
+      `(${seen.join('; ')})`);
+    await key(D, 'Escape');
+
+    // -- a window too short for the list: the list scrolls, and stays as it is under the slider
+    await D.setViewportSize({ width: 1280, height: 330 }); await waitFrames(D, 4);
+    await D.focus('#print-pick');
+    await key(D, 'ArrowDown'); await key(D, 'End'); await key(D, 'ArrowDown');
+    const short = (pg) => pg.evaluate(() => { const m = document.getElementById('print-menu'), r = m.getBoundingClientRect(), l = document.getElementById('visc-range').getBoundingClientRect(); return { room: m.clientHeight, tall: m.scrollHeight, top: m.scrollTop, inSight: l.top >= r.top - 0.5 && l.bottom <= r.bottom + 0.5 && l.bottom <= innerHeight + 0.5 }; });
+    const h0 = await look(D), hs = await short(D);
+    await D.mouse.move(h0.range.x + h0.range.w / 2, h0.range.y + h0.range.h / 2); await D.mouse.down(); await waitFrames(D, 2);
+    await D.mouse.move(h0.range.x + 0.25 * h0.range.w, h0.range.y + h0.range.h / 2, { steps: 4 }); await D.mouse.up(); await waitFrames(D, 2);
+    const h1 = await look(D), hs1 = await short(D);
+    ok(h0.open && hs.tall > hs.room + 1 && h0.focus === 'visc-range' && hs.inSight && !h1.tuning && seenRows(h1) === 6 && !clear(h1.ground) && hs1.top === hs.top && h1.visc < h0.visc && h1.out === h1.visc.toFixed(2),
+      'in a window too short for the list (1280 by 330) the list scrolls, and the arrows bring the slider into sight; pressed and dragged there, the slider moves and the list stays as it is, where it was scrolled to: its rows could not be left where they are',
+      `(the list ${hs.tall} px tall in ${hs.room}, scrolled ${R(hs.top)}; the slider in sight: ${hs.inSight}; after the drag: alone ${h1.tuning}, ${seenRows(h1)} prints not hidden, scrolled ${R(hs1.top)}; viscosity ${h0.visc} then ${h1.visc})`);
+    await key(D, 'Escape');
+    await D.setViewportSize({ width: 1280, height: 800 }); await waitFrames(D, 4);
+
+    // -- another print has no Viscosity line, and its round is its prints
+    await D.evaluate(() => window.fn.setPrint ? window.fn.setPrint('chain') : null); await waitFrames(D, 3);
+    const pr = await D.evaluate(() => window.fn.state().print);
+    await D.focus('#print-pick');
+    await key(D, 'ArrowDown'); await key(D, 'End');
+    const n1 = await look(D);
+    await key(D, 'ArrowDown');
+    const n2 = await look(D);
+    ok(pr === 'chain' && n1.open && !n1.line.seen && n1.focus === 'pebbles' && n2.focus === 'jets' && !n2.tuning,
+      'in the Voronoi print the list has no Viscosity line, and an arrow down from its last print is its first',
+      `(print ${pr}; the line in sight: ${n1.line.seen}; End: ${n1.focus}; then the arrow down: ${n2.focus})`);
+    await c2.close();
+  }
+
+  // -- a rosette's list: the prints it has not are no stops
+  {
+    const { ctx: c3, page: Q } = await open(desk, 'k=*5.', true, true);
+    await settled(Q);
+    await Q.focus('#print-pick');
+    await key(Q, 'ArrowDown');
+    const r0 = await look(Q), stops = [r0.focus];
+    for (let i = 0; i < r0.rows.length + 2; i++) { await key(Q, 'ArrowDown'); stops.push((await look(Q)).focus); }
+    const has = r0.rows.map((r) => r.k), all = await Q.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].length);
+    const round = r0.print === 'jets' ? [...has, 'visc-range'] : has, from = round.indexOf(stops[0]);
+    ok(r0.open && has.length >= 1 && has.length < all && from >= 0 && stops.every((s, i) => s === round[(from + i) % round.length]),
+      'a rosette\'s list (∗5•) has fewer prints than the list holds, and the arrows go round those it has, and the slider where it is in the Jets: no stop is a print out of sight',
+      `(${r0.print}; ${has.length} of ${all} prints: ${has.join(' ')}; the round: ${stops.join(' → ')})`);
+    await c3.close();
+  }
+
+  // -- a touch screen on its side: the list stands in the column, beside the picture, and stays whole
+  {
+    const { ctx: c4, page: T } = await open(side, JETS, true, true);
+    await settled(T);
+    await T.tap('#print-pick'); await waitFrames(T, 3);
+    const s0 = await look(T);
+    const tt = await finger(T), tx = s0.range.x + s0.range.w / 2, ty = s0.range.y + s0.range.h / 2;
+    await tt('touchStart', [{ x: tx, y: ty, id: 1 }]); await waitFrames(T, 3);
+    const s1 = await look(T);
+    for (let i = 1; i <= 6; i++) { await tt('touchMove', [{ x: tx - (0.2 * s0.range.w * i) / 6, y: ty, id: 1 }]); await waitFrames(T, 1); }
+    await tt('touchEnd', []); await waitFrames(T, 3);
+    const s2 = await look(T);
+    ok(s0.open && s0.over === 0 && s0.line.seen && s0.range.h >= 43.5 && !s1.tuning && seenRows(s1) === 6 && !clear(s1.ground) && s2.visc < 0.4 && s2.visc >= 0.1 && s2.out === s2.visc.toFixed(2) && !s2.tuning && seenRows(s2) === 6 && said(s2, s2.visc),
+      'on a touch screen on its side (1194 by 834) the list stands in the column, over none of the picture: a finger on the slider leaves the list whole, and moved two tenths of the slider\'s length to the left it gives the Jets between 0.1 and 0.4',
+      `(the list over ${pc(s0.over)} in a hundred of the picture; after the finger: alone ${s1.tuning}, ${seenRows(s1)} prints in sight; viscosity ${s2.visc}, "${s2.out}"; ${s2.address})`);
+    await c4.close();
+  }
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 10);
+
 section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, and its rim stays at the foot of the picture ("the bottom one third of the visualization window is just black, which is weird")', async () => {
   const err0 = errors.length;
   const his = { viewport: { width: 1728, height: 929 }, colorScheme: 'dark' };

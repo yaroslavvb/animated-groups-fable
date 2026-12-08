@@ -4583,6 +4583,33 @@ stage2.addEventListener('pointerdown', (ev) => {
   goCaught = !draws && !!pl && pl.kind === 'go';
 }, { capture: true });
 let printMenuOpen = false;
+/**
+ * The Viscosity line by itself: the rest of the list of prints cleared away, so that the picture is seen while the
+ * slider moves. His note of Mon 7 Dec 2026, 21:24: "For the jets view, maybe I need some kind of a viscosity
+ * parameter or something ... because right now, um, I feel like there's like too much details, uh, so they're not
+ * artistically pleasing at some scales anymore." The slider came that night with the other session's c51121a3, as the
+ * last line of the list of prints; and the list lies over the picture (over six tenths of it on a phone), which is
+ * the one thing the slider changes. So where the list stands over the picture, the slider taken hold of (a press on
+ * it, or a value changed from the keyboard) leaves its line alone on the page: page.css, .print-menu.tuning. It stays
+ * so until the list is closed (a press elsewhere, Escape, the key) or the keyboard goes back up into the list. Where
+ * the list stands beside the picture (a touch screen on its side with the column at the right) nothing is cleared:
+ * nothing is hidden there.
+ */
+let printTuning = false;
+const printOverPicture = () => {
+  const slot = $('slot-main');
+  if (!slot || !printMenuEl) return false;
+  const a = printMenuEl.getBoundingClientRect(), b = slot.getBoundingClientRect();
+  return a.width > 0 && b.width > 0 && a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
+};
+function setPrintTuning(on) {
+  if (!!on === printTuning) return;                                        // (asked at every move of the slider: nothing is measured then)
+  // (not where the list is so short that it scrolls: there the rows cannot be left where they are)
+  on = !!on && printMenuOpen && !!printViscEl && !printViscEl.hidden && printMenuEl.scrollHeight <= printMenuEl.clientHeight + 1 && printOverPicture();
+  if (on === printTuning) return;
+  printTuning = on;
+  if (printMenuEl) printMenuEl.classList.toggle('tuning', on);
+}
 function printOpts() {
   return printMenuEl ? [...printMenuEl.querySelectorAll('.print-opt')] : [];
 }
@@ -4648,6 +4675,7 @@ function openPrintMenu(focusItem = false) {
 }
 function closePrintMenu(restoreFocus = false) {
   if (!printMenuOpen) return;
+  setPrintTuning(false);
   printMenuOpen = false;
   if (printMenuEl) printMenuEl.hidden = true;
   if (printPickBtn) printPickBtn.setAttribute('aria-expanded', 'false');
@@ -4703,23 +4731,25 @@ if (printPickBtn && printMenuEl) {
     closePrintMenu(true);
     if (k) setPrint(k);
   });
+  // (The keyboard's round of the list: the prints this surface has, top to bottom, and after the last of them the
+  // Viscosity slider where the list has it. Until Tue 8 Dec 2026 the slider was no stop on it, and Tab closes the
+  // list: the keyboard could not reach it. On the slider the arrows across move it; the arrows up and down go back
+  // into the list, which is whole again then.)
+  const viscStop = () => !!viscRangeEl && !!printViscEl && !printViscEl.hidden;
+  const toStop = (el) => { if (el !== viscRangeEl) setPrintTuning(false); el.focus(); };   // (the list scrolls to it where the list is taller than its room)
   printMenuEl.addEventListener('keydown', (ev) => {
-    const opts = printOpts(), i = opts.indexOf(document.activeElement);
-    if (ev.target === viscRangeEl) {
-      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
-      else if (ev.key === 'Tab') { closePrintMenu(false); }
-      else if (ev.key === 'ArrowUp' && opts.length) { ev.preventDefault(); const vis = opts.filter((o) => !o.hidden); if (vis.length) vis[vis.length - 1].focus(); }
-      return;
-    }
+    const opts = printOpts().filter((o) => !o.hidden), stops = viscStop() ? [...opts, viscRangeEl] : opts, i = stops.indexOf(document.activeElement);
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
     else if (ev.key === 'Tab') { closePrintMenu(false); }
-    else if (ev.key === 'ArrowDown' && opts.length) { ev.preventDefault(); opts[(i + 1 + opts.length) % opts.length].focus(); }
-    else if (ev.key === 'ArrowUp' && opts.length) { ev.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
-    else if (ev.key === 'Home' && opts.length) { ev.preventDefault(); opts[0].focus(); }
-    else if (ev.key === 'End' && opts.length) { ev.preventDefault(); opts[opts.length - 1].focus(); }
+    else if (ev.key === 'ArrowDown' && stops.length) { ev.preventDefault(); toStop(stops[(i + 1 + stops.length) % stops.length]); }
+    else if (ev.key === 'ArrowUp' && stops.length) { ev.preventDefault(); toStop(stops[(i - 1 + stops.length) % stops.length]); }
+    else if (ev.target === viscRangeEl) return;                             // (Home and End there are the slider's own ends)
+    else if (ev.key === 'Home' && opts.length) { ev.preventDefault(); toStop(opts[0]); }
+    else if (ev.key === 'End' && opts.length) { ev.preventDefault(); toStop(opts[opts.length - 1]); }
   });
   if (viscRangeEl) {
-    viscRangeEl.addEventListener('input', () => { setViscosity(Number(viscRangeEl.value), { syncAddr: true }); });
+    viscRangeEl.addEventListener('pointerdown', () => setPrintTuning(true));
+    viscRangeEl.addEventListener('input', () => { setPrintTuning(true); setViscosity(Number(viscRangeEl.value), { syncAddr: true }); });
     viscRangeEl.addEventListener('change', () => { setViscosity(Number(viscRangeEl.value), { syncAddr: false }); address(); });
   }
 }
@@ -5150,6 +5180,7 @@ registerApi({
       fluidMode: fluid.getMode(),
       jetsLook: fluid.getJetsLook(),
       jetsViscosity: getViscosity(),
+      printTuning,
       quality: meter.qualityName(),
       meterFit: meter.getMeterFit(),
       fluidActive: fluid.isActive(),

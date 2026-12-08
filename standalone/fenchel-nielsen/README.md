@@ -12210,8 +12210,77 @@ The whole suite, on the mini, on top of main `dba2e0a6`: `node --test`, 1114 of 
 **Not tried:** in hand; two fingers on a trackpad or on a screen (the checks pinch with the wheel and Ctrl held,
 which is what a trackpad's pinch sends).
 
+**Live,** as commit `7a906223` (Tue 8 Dec 2026, pushed at 00:42): GitHub Pages served it byte for byte at 00:44, and the Spacesheep copy the same. Against the Pages address its section passed, 10 of 10 (with the lines that no error was logged).
+
+## The Viscosity line leaves the picture in sight (Tue 8 Dec 2026)
+
+His note of Mon 7 Dec 2026, 21:24:
+
+> UI request for Fenchel Nielsen. For the jets view, maybe I need some kind of a viscosity parameter or something.
+> So [add] the user interface to specify some extra parameter for the jets because right now, um, I feel like
+> there's like too much details, uh, so they're not artistically pleasing at some scales anymore.
+
+(One transcript has "I had to find the user interface", the other "add the find the user interface".)
+
+**What was there.** The other session built the control that night (`c51121a3`, pushed at 00:02): a Viscosity
+slider, 0 to 1 in steps of 0.05, at 0.50 where the Jets were, as the last line of the list of prints while the
+print is the Jets, and `visc=` in the address. More of it is a smoother fluid with less detail: more damping and
+less curl (`resolveViscosityTuning` in `src/fluid-quality.js`). None of that is changed here.
+
+**What was wrong with it as an interface.**
+
+- The list lies over the picture: over 66 in a hundred of it on a phone (390 by 844), over 15 on a desk (1280 by
+  800). The slider changes nothing but the picture, so on a phone it was moved blind.
+- The keyboard could not reach it: the arrows went round the prints alone, and Tab closes the list.
+- Under a finger the slider was 36 px high.
+
+**What is built** (`src/page.js`, `setPrintTuning`; `src/page.css`, `.print-menu.tuning`).
+
+- *The line by itself.* Where the list stands over the picture, the slider taken hold of leaves the Viscosity
+  line alone: the prints go out of sight and the list's frame goes clear, at the press, before the slider has
+  moved (or at the first step from the keyboard). The line keeps a frame of its own and stands exactly where it
+  stood: nothing moves under the finger. It stays alone, for as many drags as he likes, until the list is closed:
+  a press anywhere else, Escape, or the list's key. Opened again, the list is whole.
+- A press where the prints were is the picture's. It closes the line and chooses no print. (In the Jets it also
+  paints there, as a press beside the list always has.)
+- The Jets' pencil, which the list lies over, stays under the line: the line's frame reaches as far as the list's.
+- Where the list stands beside the picture (a touch screen on its side, the column at the right) nothing is
+  cleared: nothing is hidden there. Nor in a window too short for the list, where the list scrolls (under 366 px
+  high with a mouse): its rows could not be left where they are.
+- *The keyboard.* The slider is the last stop of the list's round: an arrow down from the last print, an arrow up
+  from the first. On it the arrows across move it, and the arrows up and down go back to the prints, the list
+  whole again. The round also passes over the prints that a rosette's list does not show: it stopped dead at those
+  before.
+- *A finger's size.* On a touch screen the slider is 44 px high, and the label and the number a size larger.
+
+**Choices of mine he has not judged.**
+
+- *The line stays alone after the finger lifts*, where the list could have come back. The fluid takes a few seconds
+  to show a change, and that is when the picture is looked at. The price: another print chosen right after takes
+  two taps on the key, one to close and one to open.
+- *It stays in the list of prints*, where it could stand on the page beside the bar. It belongs to one print, and
+  a phone has no room to spare. The price: one tap to get at it.
+- *The number* is the other session's 0.00 to 1.00, as it came.
+
+**Found on the way.** Two checks of the list on a touch screen on its side asked that the list's last child be in
+sight, meaning its last print; since `c51121a3` the last child is the Viscosity line, and both failed on main with
+nothing wrong on the page. They ask for the last print now, and for the Viscosity line under it.
+
+**Checks.** `tools/check.mjs`: a new section of 13 checks (a phone: the line, its size, how much of the picture
+the list covers; a finger down, by the browser's own touches, before it moves; the pencil's place at its middle
+and at two edges; the finger moved and lifted; a press where the second print was; the key; a desk with a mouse,
+pressed, dragged, let go; Escape; the keyboard's round; a window 330 px high, where the list scrolls; the Voronoi
+print, which has no such line; a rosette's shorter list; a touch screen on its side). Wrong versions of the page: 14 (six of the stylesheet, eight of the script), each run on the mini; all 14 are refused.
+
+The whole suite, on the mini: `node --test`, 1114 of 1114; `tools/check.mjs`, 1973 of 1978, and 16 more that the mini did not judge (the checks of frame timing: its frame clock runs late). The five that failed fail on main without this change: the sparks' shapes and their strength, the half-plane's lead after a zoom, `oo∗∗`'s blurred frame on the iPad's screen, and the specks through a zoom (since main's `c51121a3`: the ink's grid no longer gets finer).
+
+**Not tried:** a finger in hand; an iPad or Safari, where the slider is the system's own and may take its press
+otherwise; a screen reader.
+
 ## Choices of mine he has not judged
 
+- The Viscosity line by itself (Tue 8 Dec 2026): it stays alone after the finger lifts; the control stays in the
+  list of prints. The list is in that section.
 - The half-plane is not zoomed out (Mon 7 Dec 2026): no zoom out at all, rather than a pinch out that slides the
   picture down; one zoom for the three views; an address with a smaller zoom opens nearer than it was made. The
   list is in that section.
