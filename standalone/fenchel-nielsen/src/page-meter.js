@@ -1,0 +1,749 @@
+// page-meter.js — Top-bar sync/fidelity/latency meter & readback/probe scheduling extracted from page.js.
+
+import { setFramesAhead, framesAhead, isFrameHandoverPending } from './ahead.js';
+import { loop, later } from './loop.js';
+import { perf } from './perf.js';
+import { protoStats as sceneStats } from './pattern.js';
+import { QUALITY_MARKS, COUNT_DIGITS, countParts, partRoom } from './meter-line.js';
+import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
+import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
+import { createScreenLink } from './screen.js';
+import { createFidelityTracker, fidelityMark, fidelityTitle } from './fidelity.js';
+
+const TOPLINE_KEY = 'fn-topline';
+const APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
+const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away, and brings it back.`;
+const FPS_W = 412, FPS_H = 16;
+const QUALITY_NAMES = ['high', 'medium', 'low'];
+const FIDELITY_POLL_MIN_MS = 120;
+const SCREEN_KEY = 'fn-sync-screen';
+const SYNC_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+
+export const QUALITY_TRANSITION_KINDS = new Set(['tier-change', 'child-drop', 'child-init', 'dye-res', 'render-res', 'drs-snap', 'quality-switch', 'bloom-levels', 'octave']);
+
+export function createPageMeter(deps) {
+  const { rootEl, fpsBtn, fpsCanvas } = deps;
+  const latencyMeter = createLatencyMeter({ capacity: 300 });
+  const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
+
+  let toplineOff = false;
+  // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
+  // screen itself can be watched; until then it is the template's short one)
+  let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
+  let meterFit = { px: 11, showGrade: true, slots: true };      // (how the line was last set: its size, whether the word of the sharpness stands in it, and whether the counts have their slots)
+  let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
+  let qualityNow = null;
+  const qualityName = (q = qualityNow) => (q && QUALITY_NAMES[q.tier] ? QUALITY_NAMES[q.tier] : '');
+
+  const syncCfg = parseSyncConfig(typeof location !== 'undefined' ? location.search : '', typeof location !== 'undefined' ? location.hash : '');
+  let syncProbeOn = syncCfg.probe || (SYNC_ANDROID && !syncCfg.noprobe);      // (the browser is asked when each frame was shown)
+  let syncTrust = syncCfg.shown || SYNC_ANDROID;                              // (and what it says is the count, not a word beside it)
+  setFramesAhead(syncCfg.ahead);        // (each frame is drawn straight after the last was handed over: ahead.js)
+
+  const syncMon = createSyncMonitor({ absSlowShare: STEADY_SLOW_SHARE });
+  const fidelity = createFidelityTracker({
+    spatialStats: true,
+    onPop: () => {
+      metaDirty = true;
+      schedulePaintLatency(true);
+      const skipLog = deps.getSkipLog();
+      if (skipLog) skipLog.onPopsChanged();
+    },
+    onAnomaly: () => {
+      metaDirty = true;
+      schedulePaintLatency(true);
+      const skipLog = deps.getSkipLog();
+      if (skipLog && typeof skipLog.onAnomalyChanged === 'function') skipLog.onAnomalyChanged();
+    },
+  });
+  fidelity.suppress(1000);
+
+  let fidelityGlAttached = false;
+  let fidelityReadbackTimer = 0;
+  let fidelityReadbackTimerDelay = 0;
+  let lastFidelityPollAt = 0;
+  let lastNonFluidProbeAt = 0;
+  let wantNonFluidProbe = false;
+  let lastGlErrCheckAt = 0;
+  let viewSwitchStartAt = typeof performance !== 'undefined' ? performance.now() : 0;
+  let viewSwitchPending = false;
+  let probe2dCanvas = null;
+  let probe2dCtx = null;
+
+  let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
+  let pendingLatencyForce = false;
+  let hzPaint = 0;
+
+  function markViewSwitch() {
+    if (deps.getFrameDrawCount() > 0) {
+      viewSwitchStartAt = performance.now();
+      viewSwitchPending = true;
+    }
+    wantNonFluidProbe = true;
+  }
+
+  function checkViewSwitch() {
+    if (!viewSwitchPending) return;
+    const swMs = performance.now() - viewSwitchStartAt;
+    viewSwitchPending = false;
+    const skipLog = deps.getSkipLog();
+    if (skipLog && typeof skipLog.recordViewSwitchMs === 'function') skipLog.recordViewSwitchMs(swMs);
+    if (swMs >= 150) {
+      const print = deps.getPrint();
+      fidelity.recordAnomaly('view-switch-stall', { ms: +swMs.toFixed(1), source: print ? print.kind : '' });
+    }
+  }
+
+  function runNonFluidProbe() {
+    if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
+    const fluid = deps.getFluid();
+    if (deps.fluidy() && fluid.hasDomain() && fluid.isActive() && deps.isShown2()) return false;
+    const now = performance.now();
+    const m = deps.getModel();
+    const disc = deps.getDisc();
+    const print = deps.getPrint();
+    const isHypDisc = Boolean(m && m.kind === 'H' && deps.activeChart() === 'disc');
+    const glActive = !!(disc.isGlActive && disc.isGlActive());
+    if (glActive) {
+      const glProbe = disc.pollGlProbe ? disc.pollGlProbe() : null;
+      if (glProbe && glProbe.buf) {
+        lastNonFluidProbeAt = now;
+        fidelity.sampleCanvasPixels(glProbe.buf, glProbe.w, glProbe.h, {
+          source: print ? print.kind : '',
+          isHyperbolicDisc: isHypDisc,
+        });
+        return true;
+      }
+      return false;
+    }
+    const c2El = deps.getC2El();
+    if (c2El && c2El.width >= 32 && c2El.height >= 32 && typeof document !== 'undefined') {
+      if (!probe2dCanvas) {
+        probe2dCanvas = document.createElement('canvas');
+        probe2dCanvas.width = 32;
+        probe2dCanvas.height = 32;
+        probe2dCtx = probe2dCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      if (probe2dCtx) {
+        try {
+          probe2dCtx.clearRect(0, 0, 32, 32);
+          probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
+          const img = probe2dCtx.getImageData(0, 0, 32, 32);
+          lastNonFluidProbeAt = now;
+          fidelity.sampleCanvasPixels(img.data, 32, 32, {
+            source: print ? print.kind : '',
+            isHyperbolicDisc: isHypDisc,
+          });
+          return true;
+        } catch { /* ignore tainted/empty canvas */ }
+      }
+    }
+    return false;
+  }
+
+  const runNonFluidProbeTask = () => runNonFluidProbe();
+
+  function maybeScheduleNonFluidProbe() {
+    const disc = deps.getDisc();
+    const nowMs = performance.now();
+    if (wantNonFluidProbe || nowMs - lastNonFluidProbeAt >= 480) {
+      wantNonFluidProbe = false;
+      if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {
+        disc.kickGlProbe();
+      }
+      later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
+    } else if (disc.hasGlProbePending && disc.hasGlProbePending()) {
+      later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
+    }
+  }
+
+  const glErrorCheckTask = () => {
+    const fluid = deps.getFluid();
+    const g = (fluid && fluid.gl && fluid.gl.gl) || deps.getChainGl();
+    if (!g || (typeof g.isContextLost === 'function' && g.isContextLost())) return;
+    try {
+      const err = g.getError();
+      if (err && err !== g.NO_ERROR) {
+        const print = deps.getPrint();
+        fidelity.recordAnomaly('gl-error', { code: err, source: print ? print.kind : '' });
+      }
+    } catch { /* ignore */ }
+  };
+
+  function scheduleGlErrorCheck(now) {
+    if (now - lastGlErrCheckAt < 2000) return;
+    lastGlErrCheckAt = now;
+    later('fidelity.glErr', glErrorCheckTask, 0.5);
+  }
+
+  function clearFidelityReadbackTimer() {
+    if (fidelityReadbackTimer) {
+      clearTimeout(fidelityReadbackTimer);
+      fidelityReadbackTimer = 0;
+      fidelityReadbackTimerDelay = 0;
+    }
+  }
+
+  function ensureFidelityGlAttached(fluid) {
+    if (!fidelityGlAttached) {
+      const ctxGl = fluid.getGlContext();
+      if (ctxGl && ctxGl.gl) fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
+    }
+  }
+
+  function runFidelityReadback(flushStale = false) {
+    if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return false;
+    if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
+    const now = performance.now();
+    const res = fidelity.pollReadback(now, { flush: flushStale, flushStale });
+    lastFidelityPollAt = now;
+    if (res.popsDelta > 0) {
+      metaDirty = true;
+      schedulePaintLatency(true);
+      const skipLog = deps.getSkipLog();
+      if (skipLog) skipLog.onPopsChanged();
+    }
+    if (res.pending) scheduleFidelityReadback(false);
+    return true;
+  }
+
+  function scheduleFidelityReadback(urgent = false) {
+    if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
+    const now = performance.now();
+    if (loop.isActive()) {
+      if (urgent || now - lastFidelityPollAt >= FIDELITY_POLL_MIN_MS) {
+        later('fidelity.readback', () => {
+          if (!urgent && performance.now() - lastFidelityPollAt < FIDELITY_POLL_MIN_MS) return;
+          runFidelityReadback(false);
+        }, 2.0);
+      }
+    }
+    const wantDelay = loop.isActive() ? 180 : 16;
+    if (fidelityReadbackTimer) {
+      if (wantDelay >= fidelityReadbackTimerDelay) return;
+      clearTimeout(fidelityReadbackTimer);
+      fidelityReadbackTimer = 0;
+    }
+    fidelityReadbackTimerDelay = wantDelay;
+    fidelityReadbackTimer = setTimeout(() => {
+      fidelityReadbackTimer = 0;
+      fidelityReadbackTimerDelay = 0;
+      if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
+      if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) {
+        scheduleFidelityReadback(urgent);
+        return;
+      }
+      if (loop.isActive()) {
+        later('fidelity.readback', () => runFidelityReadback(false), 2.0);
+        scheduleFidelityReadback(false);
+        return;
+      }
+      runFidelityReadback(true);
+    }, wantDelay);
+  }
+
+  const paintLatencyTask = () => {
+    const f = pendingLatencyForce;
+    pendingLatencyForce = false;
+    paintLatency(f);
+  };
+
+  function schedulePaintLatency(force = false) {
+    if (force) pendingLatencyForce = true;
+    later('meter.paint', paintLatencyTask);
+  }
+
+  function syncChanged() {
+    const st = syncMon.stats();
+    metaDirty = true;
+    if (st.skips !== syncSkipsSeen) {
+      syncSkipsSeen = st.skips;
+      const skipLog = deps.getSkipLog();
+      if (skipLog) skipLog.onSkipsChanged();
+      schedulePaintLatency(true);
+      clearTimeout(syncFade);
+      syncFade = setTimeout(() => schedulePaintLatency(true), 1600);      // (the mark goes from red to amber)
+    } else schedulePaintLatency(false);
+  }
+
+  const syncProbe = createPresentationProbe((n, at) => { if (syncProbeOn && syncMon.presented(n, at)) syncChanged(); });      // (a time that comes back after it was switched off is let go)
+  if (syncProbe) syncProbe.set(syncProbeOn);
+  /** Are the browser's times the count? Where it can be asked, is asked, and its times are trusted. */
+  const syncByShown = () => !!syncProbe && syncProbeOn && syncTrust;
+  syncMon.setTrust(syncByShown());
+
+  const screenLink = createScreenLink({
+    onHeld: (t, n, how) => { const counted = syncMon.screen(t, n, how); if (counted) syncChanged(); return counted; },
+    onChange: () => { metaDirty = true; paintLatency(true); syncLatencyMeta(); },
+  });
+
+  /** The monitor's numbers, with what the helper says of the screen beside them (what the mark and its note are made from). */
+  function syncStats() {
+    const st = syncMon.stats();
+    st.screen = screenLink.stats();
+    return st;
+  }
+
+  /** Listen to the helper, or stop; `keep` writes it down for this browser's next visit (never for a helper at an address of its own: the checks'). */
+  function setScreenWatch(on, { keep = true, url = null } = {}) {
+    const ok = screenLink.set(on, url);
+    if (ok && keep && !url) { try { if (on) localStorage.setItem(SCREEN_KEY, '1'); else localStorage.removeItem(SCREEN_KEY); } catch { /* a page that may keep nothing still listens */ } }
+    return ok;
+  }
+
+  function initScreenWatch() {
+    let kept = false;
+    try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ }
+    if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen);
+    else if (kept) setScreenWatch(true, { keep: false });
+  }
+
+  /** What the page was doing in the frame just drawn, for a frame that took long (vsync.js keeps it with the frame). */
+  function frameNote() {
+    const parts = [];
+    if (syncLagT === syncSerialT && syncLag >= 1.5) parts.push(`its script began ${syncLag.toFixed(1)} ms late`);
+    if (sceneStats.fullRebuilds > syncRebuildsSeen) parts.push(`the tiles were walked afresh${sceneStats.lastRebuildWhy ? ` (${sceneStats.lastRebuildWhy})` : ''}`);
+    // Attribute top-2 perf.js stages for this frame (works for Fluid/Jets, sliders, both(), and steady crawls).
+    const rec = perf.ring(1)[0];
+    let addedPerf = 0;
+    if (rec && rec.stages && rec.tRaf === syncSerialT) {
+      let top1Name = '', top1Ms = 0, top2Name = '', top2Ms = 0;
+      for (const [k, v] of Object.entries(rec.stages)) {
+        if (!(v >= 0.5)) continue;
+        if (v > top1Ms) { top2Name = top1Name; top2Ms = top1Ms; top1Name = k; top1Ms = v; }
+        else if (v > top2Ms) { top2Name = k; top2Ms = v; }
+      }
+      if (top1Name) { parts.push(`${top1Name} ${top1Ms.toFixed(1)} ms`); addedPerf++; }
+      if (top2Name) { parts.push(`${top2Name} ${top2Ms.toFixed(1)} ms`); addedPerf++; }
+    }
+    if (!addedPerf) {
+      const times = deps.getTimes();
+      const add = (name, ms) => { if (ms >= 1) parts.push(`${name} ${ms.toFixed(1)} ms`); };
+      if (times && syncDrew2 === syncSerial) { add('scene', times.scene); add('paint', times.paint); add('weave', times.weave); add('collars', times.collars); }
+      if (times && syncDrew3 === syncSerial && times.gl3) for (const [k, v] of Object.entries(times.gl3)) if (typeof v === 'number') add(`surface ${k}`, v);
+    }
+    return parts.join(', ');
+  }
+
+  // (frames drawn ahead, frame clock, and post-frame end clock are owned by loop.js)
+  loop.configure({
+    perf,
+    onHandoverEvent: (t, late) => { if (syncMon.handed(t, late)) syncChanged(); },
+    onClockEvent: (t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
+    onFrameEnd: (n, at) => {
+      if (syncMon.ended(n, at, frameNote)) syncChanged();
+      syncRebuildsSeen = sceneStats.fullRebuilds;
+    },
+  });
+
+  function sizeLatencyCanvas() {
+    if (!fpsCanvas || !fpsCtx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    fpsW = Math.max(120, Math.min(FPS_W, Math.round(fpsCanvas.clientWidth || FPS_W)));       // (as wide as the line it stands in lets it be)
+    const pw = Math.round(fpsW * dpr), ph = Math.round(FPS_H * dpr);
+    if (fpsCanvas.width !== pw || fpsCanvas.height !== ph) {
+      fpsCanvas.width = pw;
+      fpsCanvas.height = ph;
+    }
+    fpsDpr = dpr;
+    paintLatency(true);
+  }
+
+  const paceOpts = { hz: 60, div: 1 };
+
+  /**
+   * The screen's refresh rate as the page has it: the beat of the browser's frame clock, measured while the page moves
+   * (vsync.js, clock()). Before anything has moved (`sure` false) it is what the pattern's pacer made of the clock when
+   * the page opened or came back into view (its probe of 14 frames). `paceHz` and `every`: the rate the pacer of the
+   * last frame went by, and every how-manyth refresh it drew (the note says so where the two rates differ).
+   */
+  function screenHz() {
+    let pace = { hz: 60, div: 1 };
+    const motionPacer = deps.getMotionPacer();
+    if (motionPacer) {
+      try { pace = { hz: motionPacer.hz() || 60, div: motionPacer.div() || 1 }; } catch (e) { /* (the pacer is made further down: not yet) */ }
+    }
+    const c = syncMon.clockHz(), drawn = syncSerial >= 0;
+    if (c > 0) return { hz: c, sure: true, paceHz: drawn ? paceOpts.hz : pace.hz, every: drawn ? paceOpts.div : pace.div };
+    return { hz: pace.hz, sure: false, paceHz: pace.hz, every: pace.div };
+  }
+
+  /**
+   * What the meter's line says: the rate of the last frames, the screen's Hertz, then the sync mark's dot and count
+   * (vsync.js). `text` is the line as it is read; a count of 0 stands there too, so that the counter is seen to be there.
+   */
+  function meterFace(now = performance.now()) {
+    const st = latencyMeter.stats();
+    const motionPacer = deps.getMotionPacer();
+    const targetHz = Math.max(30, Math.round((motionPacer && motionPacer.drawHz ? motionPacer.drawHz() : 60) || 60));
+    const fps = fmtFps(st.recentFps);
+    const fpsTone = st.n === 0 ? 'faint' : st.recentFps < 0.45 * targetHz ? 'bad' : st.recentFps < 0.85 * targetHz ? 'warn' : 'ink';
+    const sm = syncMark(syncStats(), now);
+    const skips = sm.skips || '0 skips', skipTone = sm.skips ? sm.skipTone : st.n === 0 ? 'faint' : 'muted';
+    const scr = screenHz(), hz = String(Math.round(scr.hz)), hzTone = scr.sure ? 'muted' : 'faint';
+    const fidSt = fidelity.get();
+    const fm = fidelityMark(fidSt, now);
+    const pops = fm.popsText, popTone = st.n === 0 && fidSt.pops === 0 ? 'faint' : fm.popTone;
+    const grade = fm.grade, gradeTone = st.n === 0 && fm.grade === 'sharp' ? 'faint' : fm.gradeTone;
+    const quality = qualityName(), qualityTone = qualityNow && qualityNow.tier > 0 ? 'ink' : 'muted';
+    return {
+      fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm,
+      pops, popTone, grade, gradeTone,
+      quality, qualityTone,
+      text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
+    };
+  }
+
+  function paintLatency(force = false, now = performance.now(), as = null) {
+    if (!fpsCtx) return;
+    if (!force && now - lastMeterPaint < 150) return;
+    // (`as`: a check paints the line once as it would stand with other parts in it, fn.meterAs)
+    let f = meterFace(performance.now());
+    if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
+    const sm = f.sm;
+    const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
+    lastMeterPaint = now;
+    if (!force && key === lastMeterKey) return;
+    lastMeterKey = key;
+
+    const ctx = fpsCtx;
+    ctx.setTransform(fpsDpr, 0, 0, fpsDpr, 0, 0);
+    ctx.clearRect(0, 0, fpsW, FPS_H);
+    ctx.textBaseline = 'middle';
+    const y = FPS_H * 0.5 + 0.5;
+    // what stands in the line: the sync mark's dot (in a ring while the screen itself is watched), the rate, the
+    // screen's Hertz, the count of skips, how many of them were the screen's own, visual pops, sharpness grade, and quality; words (0) and numbers (1)
+    const DOT = null, mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
+    // Nothing in the line slides when a number in it changes its length (his note of Sun 6 Dec 2026, 15:54: "the top
+    // line which gives the hertz and frames per second, um, I don't want it to jerk when it switches from sixty to one
+    // hundred and twenty hertz, so pad it properly so that they don't slide around"). The rate and the Hertz each
+    // stand in a slot three digits wide, set to its right (a fourth member: so many digits), so 60 or 120, 9.5 or 59,
+    // what stands after them keeps its place. A count of one takes the room of its plural ("1 skip", "2 skips"), and
+    // the word of the sharpness the room of the widest of its three (a fourth member: the words). The counts of
+    // skips and of pops have slots as well, three digits each, the number at the right of its slot and its word
+    // after it, so a count that grows moves nothing that stands after it until it passes 999 (his note of that day,
+    // 18:29: "if the skips increases, I don't want this to affect the text after. So pre-allocate some space").
+    // (meter-line.js: partRoom, countParts)
+    const [skipN, skipWord] = countParts(f.skips), [popN, popWord] = countParts(f.pops), popPaint = meterPal[f.popTone || 'muted'];
+    /** The line's parts: with the word of the sharpness or without it, the counts in their slots or as wide as they are. */
+    const partsOf = (withGrade, withSlots) => {
+      const digits = withSlots ? COUNT_DIGITS : 0;
+      const list = [DOT, [f.fps, 1, meterPal[f.fpsTone], 3], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone], 3], [' Hz', 0, mu], [' · ', 0, mu], [skipN, 1, meterPal[f.skipTone], digits], [skipWord, 1, meterPal[f.skipTone]]];
+      if (f.screens) list.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
+      list.push([' · ', 0, mu], [popN, 1, popPaint, digits], [popWord, 1, popPaint]);
+      if (withGrade) list.push([' · ', 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], ['sharp', 'soft', 'blurry']]);
+      if (f.quality) list.push([' · ', 0, mu], [QUALITY_MARKS[f.quality] || f.quality, 1, meterPal[f.qualityTone]]);
+      return list;
+    };
+    const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
+    // (the room a part takes, and how far into it its text begins; the font is left set for the part)
+    const roomOf = (g, px) => partRoom(g, (t, kind) => { ctx.font = fontOf(kind, px); return ctx.measureText(t).width; });
+    const widthAt = (list, px) => {
+      let w = 0;
+      for (const g of list) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } w += roomOf(g, px).room; }
+      return w;
+    };
+    // (on a screen narrower than the line: when healthy (0 pops & sharp), the default "sharp" is left out; then the
+    // counts give up the room kept for them and are as wide as they are; and only then the line is set smaller,
+    // never cut off. Until Sun 6 Dec 2026 the word "quality" stood in it, and went first. A phone 360 px wide has
+    // room for the whole line with its slots; it is the count of the screen's own skips, where the screen itself is
+    // watched, that makes a line too long for it.)
+    const room = 0.96 * fpsW;
+    let showGrade = true, slots = true;
+    let segs = partsOf(true, true);
+    if (f.grade === 'sharp' && f.pops === '0 pops' && widthAt(segs, 11) > room) {
+      showGrade = false;
+      segs = partsOf(false, true);
+    }
+    if (widthAt(segs, 11) > room) {
+      slots = false;
+      segs = partsOf(showGrade, false);
+    }
+    let px = 11;
+    for (; px > 7; px -= 0.5) if (widthAt(segs, px) <= room) break;
+    meterFit = { px, showGrade, slots };
+    let x = 0;
+    for (const g of segs) {
+      if (g === DOT) {
+        const k = px / 11;
+        x += LEAD * k;
+        ctx.beginPath();
+        if (sm.solid) { ctx.fillStyle = meterPal[sm.dot]; ctx.arc(x + 3.5 * k, y - 0.5, 3.3 * k, 0, 2 * Math.PI); ctx.fill(); }
+        else { ctx.strokeStyle = meterPal[sm.dot]; ctx.lineWidth = 1.4 * k; ctx.arc(x + 3.5 * k, y - 0.5, 2.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (hollow: by the frame clock alone)
+        if (sm.ring) { ctx.beginPath(); ctx.strokeStyle = meterPal.screen; ctx.lineWidth = 1.1 * k; ctx.arc(x + 3.5 * k, y - 0.5, 5.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (a ring: the screen itself is watched)
+        x += AFTER * k;
+        continue;
+      }
+      const r = roomOf(g, px);
+      ctx.fillStyle = g[2];
+      ctx.fillText(g[0], x + r.at, y);                                         // (a number: at the right of its slot)
+      x += r.room;
+    }
+    // (the line stays at the top of the screen over whatever the page scrolls under it: the ground behind it is only
+    // as wide as what is written, page.css; avoid style invalidation mid-motion unless width grows > 4 px)
+    const tab = Math.min(fpsW, Math.ceil(x) + 10);
+    if (fpsBtn && (fpsTabW === 0 || tab > fpsTabW + 4 || (force && fpsTabW - tab > 16))) {
+      fpsTabW = tab;
+      fpsBtn.style.setProperty('--fps-tab', `${tab}px`);
+    }
+  }
+
+  /** What the note says of the level of detail: which, and who chose it. */
+  function qualityNote() {
+    let q = qualityNow;
+    const governor = deps.getGovernor();
+    if (governor) {
+      try { q = governor.snapshot(); } catch (e) { /* (the governor is made further down: not yet) */ }
+    }
+    if (!q || !qualityName(q)) return '';
+    const who = q.mode === 'manual' ? 'held there by the address (tier=)' : q.mode === 'locked' ? 'this device draws everything in full' : 'the page lowers the detail by itself while frames come late, and raises it again';
+    return ` Quality: ${qualityName(q)} (level ${q.tier + 1} of 3; ${who}); the line says ${QUALITY_MARKS[qualityName(q)]}.`;
+  }
+
+  function syncLatencyMeta() {
+    if (!fpsBtn) return;
+    const st = latencyMeter.stats();
+    const syncTxt = syncTitle(syncStats(), { ahead: framesAhead() }) + qualityNote() + ' ' + fidelityTitle(fidelity.get());
+    // (the Hertz in the line: the screen's rate by the frame clock, and how the page's pacer stands to it)
+    const scr = screenHz();
+    const screenTxt = screenRateNote(scr.hz, { paceHz: scr.paceHz, every: scr.every, phone: SYNC_ANDROID });
+    if (st.n === 0) {
+      fpsBtn.title = `Frames a second while the pattern or the surface moves, then the screen's refresh rate, then the skips. ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
+      fpsBtn.setAttribute('aria-label', `Frames a second: nothing has moved yet. ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`);
+      return;
+    }
+    // ("came late", not "skips": the note has one count of skips, the sync mark's. This one is the frame clock's part of
+    // it within the last frames timed, and stays 0 for a picture handed over late in a frame that came on time.)
+    const msg = `${fmtFps(st.recentFps)} frames a second over the last ${st.recentN} frames of motion (pattern & surface). Of the last ${st.n} (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
+    fpsBtn.title = msg;
+    fpsBtn.setAttribute('aria-label', msg);
+  }
+
+  function recordFrame(stream, t, pace = null) {
+    const src = pace || deps.getMotionPacer().snapshot();
+    paceOpts.hz = src.hz;
+    paceOpts.div = src.div;
+    const sn = syncMon.frame(stream, t, src.hz, src.div);
+    if (syncMon.skips() !== syncSkipsSeen) syncChanged();      // (a skip that waited for the browser's word and got none is counted with this frame)
+    if (sn !== syncSerial) {            // (the first of the page's streams to draw in this animation frame)
+      syncSerial = sn;
+      syncSerialT = t;
+      if (syncProbe) syncProbe.mark(sn);
+      loop.armFrameEnd(sn);
+    }
+    if (stream === 'surface') syncDrew3 = sn; else syncDrew2 = sn;
+    const r = latencyMeter.frame(stream, t, paceOpts);
+    if (r.dt > 0) {
+      metaDirty = true;
+      if (r.newWorst || t - lastMeterPaint >= 150) schedulePaintLatency(r.newWorst);
+    }
+  }
+
+  function endStreak(stream) {
+    if (!stream || stream === 'pattern') deps.onEndPatternStreak();
+    latencyMeter.breakStreak(stream);
+    syncMon.rest(stream);
+    const skipLog = deps.getSkipLog();
+    if (skipLog) skipLog.onMotionEnd();
+    if (metaDirty) {
+      paintLatency(true);
+      syncLatencyMeta();
+      metaDirty = false;
+    }
+  }
+
+  function setTopline(on, keep = true) {
+    toplineOff = !on;
+    rootEl.classList.toggle('no-topline', toplineOff);
+    if (keep) { try { if (toplineOff) localStorage.setItem(TOPLINE_KEY, '0'); else localStorage.removeItem(TOPLINE_KEY); } catch { /* nothing kept */ } }
+    if (!toplineOff) { sizeLatencyCanvas(); metaDirty = true; }
+    // (the pictures stand a line higher or lower: the main one is fitted to the window anew)
+    deps.fitMain();
+    return !toplineOff;
+  }
+
+  if (fpsBtn) {
+    try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
+    window.addEventListener('keydown', (ev) => {
+      if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
+      if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
+      ev.preventDefault();                                                   // (no bookmark)
+      if (!ev.repeat) setTopline(toplineOff);
+    });
+    fpsBtn.addEventListener('click', () => {
+      const skipLog = deps.getSkipLog();
+      if (skipLog) skipLog.onSyncReset();
+      latencyMeter.reset();
+      syncMon.reset();
+      fidelity.reset();
+      screenLink.reset();
+      syncSkipsSeen = 0;
+      perfSkipsSeen = 0;
+      metaDirty = false;
+      paintLatency(true);
+      syncLatencyMeta();
+    });
+    fpsBtn.addEventListener('pointerenter', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
+    fpsBtn.addEventListener('focus', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
+  }
+
+  // (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
+  const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => { metaDirty = true; paintLatency(true); }, ms); };
+
+  function applyTheme(dark) {
+    meterPal = dark
+      ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b', ok: '#5fd08a', screen: '#6aa9ff' }
+      : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
+    if (syncProbe) {            // (the mark that asks when a frame was shown is drawn one step from the page's own colour)
+      let bg = null;
+      try { for (const el of [document.body, rootEl]) { const c = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor || ''); if (c && c[4] !== '0') { bg = c; break; } } } catch { bg = null; }
+      if (bg) syncProbe.tint(Number(bg[1]), Number(bg[2]), Number(bg[3])); else syncProbe.tint(dark ? 16 : 250, dark ? 16 : 250, dark ? 18 : 248);
+    }
+    paintLatency(true);
+  }
+
+  function noteFrameLag(lag, t) {
+    syncLag = lag;
+    syncLagT = t;
+  }
+
+  function fillEndSkipInfo(endInfo) {
+    const curSkips = syncMon.skips();
+    if (curSkips !== perfSkipsSeen) {
+      perfSkipsSeen = curSkips;
+      const evs = syncMon.stats().events;
+      const lastEv = evs[evs.length - 1];
+      endInfo.skip = true;
+      endInfo.lateKind = lastEv ? lastEv.kinds.join('+') : 'late';
+      endInfo.cause = lastEv ? lastEv.cause : '';
+    } else {
+      endInfo.skip = false;
+      endInfo.lateKind = '';
+      endInfo.cause = '';
+    }
+  }
+
+  function resetReproMetrics() {
+    latencyMeter.reset();
+    syncMon.reset();
+    screenLink.reset();
+    perf.reset();
+    fidelity.reset();
+    syncSkipsSeen = 0;
+    perfSkipsSeen = 0;
+    metaDirty = false;
+    paintLatency(true);
+    syncLatencyMeta();
+  }
+
+  function latencyApi() {
+    return {
+      get: () => latencyMeter.stats(),
+      reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); },
+    };
+  }
+
+  function syncApi() {
+    return {
+      get: () => {
+        const st = syncStats();
+        return {
+          ...st,
+          ahead: framesAhead(),
+          probe: syncProbeOn,
+          byShown: syncByShown(),
+          canSee: !!syncProbe,
+          screenHz: screenHz().hz,
+          paceHz: screenHz().paceHz,
+          mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz },
+        };
+      },
+      reset: () => {
+        const skipLog = deps.getSkipLog();
+        if (skipLog) skipLog.onSyncReset();
+        syncMon.reset();
+        fidelity.reset();
+        screenLink.reset();
+        syncSkipsSeen = 0;
+        perfSkipsSeen = 0;
+        paintLatency(true);
+        syncLatencyMeta();
+      },
+      /* (for a check: the line painted once as it would stand with these parts in it, for instance { skips: '16 skips',
+         screens: "1 the screen's", sm: { ring: true } }, a count of the screen's own skips being what makes it longest;
+         says how it was set. The next paint of the line as it is takes it away.) */
+      paintAs: (as = {}) => { paintLatency(true, performance.now(), as); return { px: meterFit.px, showGrade: meterFit.showGrade, slots: meterFit.slots }; },
+      skips: () => syncMon.skips(),
+      /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */
+      hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }),
+      /* (the frames after number `since`, each [number, frame time, due after the one before, the browser's time for it, handed over after]: for tools/sync-android.mjs) */
+      frames: (since = -1) => syncMon.trace(since),
+      set: (cfg = {}) => {
+        let changed = false;
+        if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; }
+        if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; }
+        /* (trust: the browser's times are the count, as in Chrome on Android) */
+        if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; }
+        if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }
+        /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */
+        if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false });
+        return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked };
+      },
+    };
+  }
+
+  function fidelityApi() {
+    return {
+      get: () => fidelity.get(),
+      mark: (now = performance.now()) => fidelityMark(fidelity.get(), now),
+      reset: () => { fidelity.reset(); metaDirty = true; paintLatency(true); syncLatencyMeta(); },
+      suppress: (ms = 350) => fidelity.suppress(ms),
+      injectPop: (d = {}) => { fidelity.injectPop(d); metaDirty = true; paintLatency(true); syncLatencyMeta(); return fidelity.get(); },
+      noteTransition: (k, d = {}) => fidelity.noteTransition(k, d),
+      sampleCanvasPixels: (rgba, w, h, opts = {}) => fidelity.sampleCanvasPixels(rgba, w, h, opts),
+    };
+  }
+
+  return {
+    latencyMeter,
+    syncMon,
+    fidelity,
+    screenLink,
+    markViewSwitch,
+    checkViewSwitch,
+    runNonFluidProbe,
+    maybeScheduleNonFluidProbe,
+    scheduleGlErrorCheck,
+    clearFidelityReadbackTimer,
+    ensureFidelityGlAttached,
+    runFidelityReadback,
+    scheduleFidelityReadback,
+    schedulePaintLatency,
+    sizeLatencyCanvas,
+    screenHz,
+    meterFace,
+    paintLatency,
+    qualityNote,
+    syncLatencyMeta,
+    recordFrame,
+    endStreak,
+    setTopline,
+    syncStats,
+    setScreenWatch,
+    initScreenWatch,
+    paintAfterProbe,
+    applyTheme,
+    noteFrameLag,
+    fillEndSkipInfo,
+    resetReproMetrics,
+    latencyApi,
+    syncApi,
+    fidelityApi,
+    qualityName,
+    getQualityNow: () => qualityNow,
+    setQualityNow: (q) => { qualityNow = q; },
+    markMetaDirty: () => { metaDirty = true; },
+    getMeterFit: () => ({ px: meterFit.px, showGrade: meterFit.showGrade, slots: meterFit.slots }),
+    isToplineOff: () => toplineOff,
+  };
+}

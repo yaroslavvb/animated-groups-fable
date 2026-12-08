@@ -5,42 +5,37 @@ import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spac
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { setFramesAhead, framesAhead, isFrameHandoverPending } from './ahead.js';
 import { loop, request, later } from './loop.js';
 import { perf, playTrace, createDomTraceDrivers } from './perf.js';
 import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs, onFlagsChange } from './flags.js';
 import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs, onKnobsChange } from './knobs.js';
 import { createGovernor, parseTierConfig } from './governor.js';
 import { registerApi, attachApi } from './api.js';
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, fence, settle, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, restand, badDiagram, COLORS } from './model.js';
-import { collars, rims, scene, playableNearH, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
-import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
-import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
-import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, partOf, crossOf, rightRun, KAGOME } from './weaving.js';
-import { sizesFor, cornerSizes, placesFor, figureDiscs, discsMeeting, polysFor, figuresFor, cornerFigure, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, badDiagram, COLORS } from './model.js';
+import { scene, playableNearH, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
+import { rippleStep, CELL_PRINTS } from './prints.js';
+import { weave, bandOf } from './weave.js';
+import { partOf, crossOf } from './weaving.js';
+import { sizesFor, cornerSizes, placesFor, figureDiscs, discsMeeting, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
 import { MOTIFS, isMotif } from './motifs.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
-import { viewFamily, viewRows, viewsHead } from './views-note.js';
-import { PATH, pathTokens, pathOf } from './play-path.js';
+import { PATH } from './play-path.js';
 import { createPathPop } from './path-pop.js';
 import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
-import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
+import { CHARTS, CHART_NAMES, chartOf, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
-import { EUCLID_CHARTS, RING_KAPPA, euclidSubtype, euclidChartsFor, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, euclidChartSays, euclidChartNext, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
-import { leadUpright, lapOf } from './play.js';
-import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
-import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel } from './tree.js';
-import { tileOf, spinorOf } from './pane.js';
-import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
+import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
+import { I3, apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
+import { keyOf, cusped, funnelled } from './tree.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
 import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
 import { psuI, psuMul, psuInv } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
-import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_ZOOM_MIN, rosetteLocked, rosetteTurn, rosetteShare } from './euclidean.js';
+import { modelOfEuclid, rosetteStreams, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_ZOOM_MIN, rosetteLocked, rosetteTurn, rosetteShare } from './euclidean.js';
 import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
@@ -52,18 +47,19 @@ import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
 import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
-import { tabDots } from './tab-dots.js';
-import { QUALITY_MARKS, COUNT_DIGITS, countParts, partRoom } from './meter-line.js';
-import { createFamous, sigTextOf } from './famous.js';
+import { createFamous, sigTextOf, SWIPE } from './famous.js';
 import { SLIDE, slideThrough, runSlide } from './slide.js';
-import { SWIPE } from './famous.js';
-import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
-import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
-import { createScreenLink } from './screen.js';
+import { parseSyncConfig } from './vsync.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createReproRunner } from './repro.js';
-import { createFidelityTracker, fidelityMark, fidelityTitle, computeCameraFidelityMotion } from './fidelity.js';
+import { computeCameraFidelityMotion } from './fidelity.js';
 import { PLAY, createPlayController } from './play-controller.js';
+import { createPageMeter, QUALITY_TRANSITION_KINDS } from './page-meter.js';
+import { createViewsUI, createFunnelAim, AIM, aimedStep, nextChart, nextSphereChart } from './page-views.js';
+import { createSceneHelper, WEAVE, rimsMapToCollar } from './page-scene.js';
+import { createCardsUI, escHtml, triesHtml, wireTryButtons } from './page-cards.js';
+import { decFlagOf, fullAddress as buildFullAddress, lookOf as parseLookOf } from './page-address.js';
+import { createPaneBridge } from './page-pane.js';
 
 const $ = (id) => document.getElementById(id);
 const INITIAL_SEARCH = typeof location !== 'undefined' ? (location.search || '') : '';
@@ -126,7 +122,7 @@ let sharpAnchor = null, lastFrameReproj = false;
 let dirty2 = true, dirty3 = true, sc = null, scStale = true, scOnlyLines = false, scMoves = -1, scKey = '', bareFluidRimKey = '', tagsSeeded = false, layoutStale = false;
 let fluid = null;
 let pendingSlide = null;
-let geoStale = false, slideUntil = 0, slideRestTimer = 0, paneBuildAt = 0, collarFast = false, inLodStill = false;
+let geoStale = false, slideUntil = 0, slideRestTimer = 0, collarFast = false, inLodStill = false;
 let cutInkCached = '#0f766e';
 // (what the line over the features and the status say, so that each is written only when it changes. null: not
 // known, write it whatever it is. A surface with every cut made says nothing in either, and a line that is not
@@ -378,52 +374,6 @@ function promote(item) {
   return item;
 }
 
-const latencyMeter = createLatencyMeter({ capacity: 300 });
-// The top line, the rate and the skips, is put away with Command+D and brought back with it (his note of Sat 5 Dec
-const TOPLINE_KEY = 'fn-topline';
-const APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
-const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away, and brings it back.`;
-let toplineOff = false;
-const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
-const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
-const FPS_W = 412, FPS_H = 16;
-// (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
-// screen itself can be watched; until then it is the template's short one)
-let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
-let meterFit = { px: 11, showGrade: true, slots: true };      // (how the line was last set: its size, whether the word of the sharpness stands in it, and whether the counts have their slots)
-let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
-// The line reads one rate, the screen's Hertz and the skips: `60 fps · 120 Hz · 2 skips` (his asks of Fri 4 Dec 2026:
-// "Right now, it shows three different FPS settings. Maybe just keep a single FPS and then the skips", and that
-// evening: "that indicator should also have a Hertz representing the underlying screen. Which would be 120 in some
-// situations. But I still aim to keep frames per second at 60"). The rate is how many frames a second the last frames
-// of motion came at (latency.js, recentFps); the worst, the 1% and the 5% that stood here are in the note. The Hertz
-// is the beat of the browser's frame clock, which is all a page knows of the screen (vsync.js, clock(); screenHz()).
-// Whether every frame is shown in step with the screen (vsync.js): the dot and the count. Each frame is
-// drawn ahead, straight after the last was handed over, so that it is ready when the browser asks (ahead.js;
-// `sync=direct` in the address draws inside the browser's call, as before), and every handover is timed: one that
-// comes too late for its refresh is a skip. With `sync=probe` a mark of a few pixels also goes into every frame, by
-// which Chrome says when it reached the screen: kept beside the count, not in it (vsync.js says why).
-// In Chrome on Android the page asks for those times of itself, and there they ARE the count (his ask of Fri 4 Dec
-// 2026: "make sure that the app is instrumented so that all skips are counted. I want to see the counter on mobile, on
-// Android"; "Make sure there is instrumentation that never skips"): on his Pixel 9 they were what Android itself
-// recorded of the frames it presented, picture for picture, while the handover times missed most of the pictures that
-// came late (vsync.js). `sync=noprobe` leaves them out there, and `sync=shown` makes them the count anywhere.
-// Last in the line is the level of detail the page draws at (his note, Sat 5 Dec 2026: "the top bar should also
-// indicate which quality level ... I'm running currently"): `high quality`, `medium quality` or `low quality`, the
-// three tiers of governor.js (0, 1, 2), which a phone's GPU can be put on from the start and which the page steps
-// between by itself while frames come late. `qualityNow` is the governor's last word (it tells of every change); the
-// note says whether the level is the page's own choice, this device's for good, or held by the address (tier=).
-// The line says it in two letters, HQ, MQ or LQ, since his note of Sun 6 Dec 2026, 15:54 ("the quality, maybe, uh,
-// shorten the quality indicator. Right now it says high, low, medium quality, and just writes it out in words"); the
-// words are in the note (QUALITY_MARKS: meter-line.js).
-const QUALITY_NAMES = ['high', 'medium', 'low'];
-let qualityNow = null;
-const qualityName = (q = qualityNow) => (q && QUALITY_NAMES[q.tier] ? QUALITY_NAMES[q.tier] : '');
-const syncCfg = parseSyncConfig(typeof location !== 'undefined' ? location.search : '', typeof location !== 'undefined' ? location.hash : '');
-const SYNC_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
-let syncProbeOn = syncCfg.probe || (SYNC_ANDROID && !syncCfg.noprobe);      // (the browser is asked when each frame was shown)
-let syncTrust = syncCfg.shown || SYNC_ANDROID;                              // (and what it says is the count, not a word beside it)
-setFramesAhead(syncCfg.ahead);        // (each frame is drawn straight after the last was handed over: ahead.js)
 const NOOP_GPU = () => {};
 const spanCollars = perf.registerStage('collars');
 const spanScene = perf.registerStage('scene');
@@ -439,466 +389,57 @@ onFlagsChange(() => {
 });
 onKnobsChange(() => { knobsSnap = getKnobs(); });
 
-const syncMon = createSyncMonitor({ absSlowShare: STEADY_SLOW_SHARE });
 let skipLog = null;
-const fidelity = createFidelityTracker({
-  spatialStats: true,
-  onPop: () => {
-    metaDirty = true;
-    schedulePaintLatency(true);
-    if (skipLog) skipLog.onPopsChanged();
-  },
-  onAnomaly: () => {
-    metaDirty = true;
-    schedulePaintLatency(true);
-    if (skipLog && typeof skipLog.onAnomalyChanged === 'function') skipLog.onAnomalyChanged();
-  },
-});
-fidelity.suppress(1000);
-let fidelityGlAttached = false;
+let lastActiveAt = 0, idleTicks = 0;
 let fidelityLastZoom = 1;
-let fidelityReadbackTimer = 0;
-let fidelityReadbackTimerDelay = 0;
-let lastFidelityPollAt = 0;
-let lastNonFluidProbeAt = 0;
-let wantNonFluidProbe = false;
-let lastGlErrCheckAt = 0;
-let viewSwitchStartAt = typeof performance !== 'undefined' ? performance.now() : 0;
-let viewSwitchPending = false;
-let probe2dCanvas = null;
-let probe2dCtx = null;
-const FIDELITY_POLL_MIN_MS = 120;
-const QUALITY_TRANSITION_KINDS = new Set(['tier-change', 'child-drop', 'child-init', 'dye-res', 'render-res', 'drs-snap', 'quality-switch', 'bloom-levels', 'octave']);
-function markViewSwitch() {
-  if (frameDrawCount > 0) {
-    viewSwitchStartAt = performance.now();
-    viewSwitchPending = true;
-  }
-  wantNonFluidProbe = true;
-}
-function runNonFluidProbe() {
-  if (loop.isInTick() || inTick || isFrameHandoverPending()) return false;
-  if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) return false;
-  const now = performance.now();
-  const isHypDisc = Boolean(m && m.kind === 'H' && activeChart() === 'disc');
-  const glActive = !!(disc.isGlActive && disc.isGlActive());
-  if (glActive) {
-    const glProbe = disc.pollGlProbe ? disc.pollGlProbe() : null;
-    if (glProbe && glProbe.buf) {
-      lastNonFluidProbeAt = now;
-      fidelity.sampleCanvasPixels(glProbe.buf, glProbe.w, glProbe.h, {
-        source: print ? print.kind : '',
-        isHyperbolicDisc: isHypDisc,
-      });
-      return true;
-    }
-    return false;
-  }
-  const c2El = $('c2');
-  if (c2El && c2El.width >= 32 && c2El.height >= 32 && typeof document !== 'undefined') {
-    if (!probe2dCanvas) {
-      probe2dCanvas = document.createElement('canvas');
-      probe2dCanvas.width = 32;
-      probe2dCanvas.height = 32;
-      probe2dCtx = probe2dCanvas.getContext('2d', { willReadFrequently: true });
-    }
-    if (probe2dCtx) {
-      try {
-        probe2dCtx.clearRect(0, 0, 32, 32);
-        probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
-        const img = probe2dCtx.getImageData(0, 0, 32, 32);
-        lastNonFluidProbeAt = now;
-        fidelity.sampleCanvasPixels(img.data, 32, 32, {
-          source: print ? print.kind : '',
-          isHyperbolicDisc: isHypDisc,
-        });
-        return true;
-      } catch { /* ignore tainted/empty canvas */ }
-    }
-  }
-  return false;
-}
-function scheduleGlErrorCheck(now) {
-  if (now - lastGlErrCheckAt < 2000) return;
-  lastGlErrCheckAt = now;
-  later('fidelity.glErr', () => {
-    const g = (fluid && fluid.gl && fluid.gl.gl) || chainGl;
-    if (!g || (typeof g.isContextLost === 'function' && g.isContextLost())) return;
-    try {
-      const err = g.getError();
-      if (err && err !== g.NO_ERROR) {
-        fidelity.recordAnomaly('gl-error', { code: err, source: print ? print.kind : '' });
-      }
-    } catch { /* ignore */ }
-  }, 0.5);
-}
-function clearFidelityReadbackTimer() {
-  if (fidelityReadbackTimer) {
-    clearTimeout(fidelityReadbackTimer);
-    fidelityReadbackTimer = 0;
-    fidelityReadbackTimerDelay = 0;
-  }
-}
-function runFidelityReadback(flushStale = false) {
-  if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return false;
-  if (loop.isInTick() || inTick || isFrameHandoverPending()) return false;
-  const now = performance.now();
-  const res = fidelity.pollReadback(now, { flush: flushStale, flushStale });
-  lastFidelityPollAt = now;
-  if (res.popsDelta > 0) {
-    metaDirty = true;
-    schedulePaintLatency(true);
-    if (skipLog) skipLog.onPopsChanged();
-  }
-  if (res.pending) scheduleFidelityReadback(false);
-  return true;
-}
-function scheduleFidelityReadback(urgent = false) {
-  if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
-  const now = performance.now();
-  if (loop.isActive()) {
-    if (urgent || now - lastFidelityPollAt >= FIDELITY_POLL_MIN_MS) {
-      later('fidelity.readback', () => {
-        if (!urgent && performance.now() - lastFidelityPollAt < FIDELITY_POLL_MIN_MS) return;
-        runFidelityReadback(false);
-      }, 2.0);
-    }
-  }
-  const wantDelay = loop.isActive() ? 180 : 16;
-  if (fidelityReadbackTimer) {
-    if (wantDelay >= fidelityReadbackTimerDelay) return;
-    clearTimeout(fidelityReadbackTimer);
-    fidelityReadbackTimer = 0;
-  }
-  fidelityReadbackTimerDelay = wantDelay;
-  fidelityReadbackTimer = setTimeout(() => {
-    fidelityReadbackTimer = 0;
-    fidelityReadbackTimerDelay = 0;
-    if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
-    if (loop.isInTick() || inTick || isFrameHandoverPending()) {
-      scheduleFidelityReadback(urgent);
-      return;
-    }
-    if (loop.isActive()) {
-      later('fidelity.readback', () => runFidelityReadback(false), 2.0);
-      scheduleFidelityReadback(false);
-      return;
-    }
-    runFidelityReadback(true);
-  }, wantDelay);
-}
-let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
-let pendingLatencyForce = false;
-function schedulePaintLatency(force = false) {
-  if (force) pendingLatencyForce = true;
-  later('meter.paint', () => {
-    const f = pendingLatencyForce;
-    pendingLatencyForce = false;
-    paintLatency(f);
-  });
-}
-function syncChanged() {
-  const st = syncMon.stats();
-  metaDirty = true;
-  if (st.skips !== syncSkipsSeen) {
-    syncSkipsSeen = st.skips;
-    if (skipLog) skipLog.onSkipsChanged();
-    schedulePaintLatency(true);
-    clearTimeout(syncFade);
-    syncFade = setTimeout(() => schedulePaintLatency(true), 1600);      // (the mark goes from red to amber)
-  } else schedulePaintLatency(false);
-}
-const syncProbe = createPresentationProbe((n, at) => { if (syncProbeOn && syncMon.presented(n, at)) syncChanged(); });      // (a time that comes back after it was switched off is let go)
-if (syncProbe) syncProbe.set(syncProbeOn);
-/** Are the browser's times the count? Where it can be asked, is asked, and its times are trusted. */
-const syncByShown = () => !!syncProbe && syncProbeOn && syncTrust;
-syncMon.setTrust(syncByShown());
-let hzPaint = 0;
-const SCREEN_KEY = 'fn-sync-screen';
-const screenLink = createScreenLink({
-  onHeld: (t, n, how) => { const counted = syncMon.screen(t, n, how); if (counted) syncChanged(); return counted; },
-  onChange: () => { metaDirty = true; paintLatency(true); syncLatencyMeta(); },
+const meter = createPageMeter({
+  rootEl,
+  fpsBtn: $('fps-meter'),
+  fpsCanvas: $('fps-c'),
+  isDark,
+  getModel: () => m,
+  getPrint: () => print,
+  getDisc: () => disc,
+  getFluid: () => fluid,
+  getChainGl: () => { try { return chainGl; } catch { return null; } },
+  getMotionPacer: () => { try { return motionPacer; } catch { return null; } },
+  getGovernor: () => { try { return governor; } catch { return null; } },
+  getSkipLog: () => skipLog,
+  getTimes: () => { try { return times; } catch { return null; } },
+  getC2El: () => $('c2'),
+  getFrameDrawCount: () => frameDrawCount,
+  isInTick: () => inTick,
+  isShown2: () => shown2(),
+  fluidy: () => fluidy(),
+  activeChart: () => activeChart(),
+  fitMain: () => { if (typeof fitMain === 'function') fitMain(); },
+  onEndPatternStreak: () => { lastActiveAt = 0; idleTicks = 0; },
 });
-/** The monitor's numbers, with what the helper says of the screen beside them (what the mark and its note are made from). */
-function syncStats() {
-  const st = syncMon.stats();
-  st.screen = screenLink.stats();
-  return st;
-}
-/** Listen to the helper, or stop; `keep` writes it down for this browser's next visit (never for a helper at an address of its own: the checks'). */
-function setScreenWatch(on, { keep = true, url = null } = {}) {
-  const ok = screenLink.set(on, url);
-  if (ok && keep && !url) { try { if (on) localStorage.setItem(SCREEN_KEY, '1'); else localStorage.removeItem(SCREEN_KEY); } catch { /* a page that may keep nothing still listens */ } }
-  return ok;
-}
-/** What the page was doing in the frame just drawn, for a frame that took long (vsync.js keeps it with the frame). */
-function frameNote() {
-  const parts = [];
-  if (syncLagT === syncSerialT && syncLag >= 1.5) parts.push(`its script began ${syncLag.toFixed(1)} ms late`);
-  if (sceneStats.fullRebuilds > syncRebuildsSeen) parts.push(`the tiles were walked afresh${sceneStats.lastRebuildWhy ? ` (${sceneStats.lastRebuildWhy})` : ''}`);
-  // Attribute top-2 perf.js stages for this frame (works for Fluid/Jets, sliders, both(), and steady crawls).
-  const rec = perf.ring(1)[0];
-  let addedPerf = 0;
-  if (rec && rec.stages && rec.tRaf === syncSerialT) {
-    let top1Name = '', top1Ms = 0, top2Name = '', top2Ms = 0;
-    for (const [k, v] of Object.entries(rec.stages)) {
-      if (!(v >= 0.5)) continue;
-      if (v > top1Ms) { top2Name = top1Name; top2Ms = top1Ms; top1Name = k; top1Ms = v; }
-      else if (v > top2Ms) { top2Name = k; top2Ms = v; }
-    }
-    if (top1Name) { parts.push(`${top1Name} ${top1Ms.toFixed(1)} ms`); addedPerf++; }
-    if (top2Name) { parts.push(`${top2Name} ${top2Ms.toFixed(1)} ms`); addedPerf++; }
-  }
-  if (!addedPerf) {
-    const add = (name, ms) => { if (ms >= 1) parts.push(`${name} ${ms.toFixed(1)} ms`); };
-    if (syncDrew2 === syncSerial) { add('scene', times.scene); add('paint', times.paint); add('weave', times.weave); add('collars', times.collars); }
-    if (syncDrew3 === syncSerial && times.gl3) for (const [k, v] of Object.entries(times.gl3)) if (typeof v === 'number') add(`surface ${k}`, v);
-  }
-  return parts.join(', ');
-}
-// (frames drawn ahead, frame clock, and post-frame end clock are owned by loop.js)
-loop.configure({
-  perf,
-  onHandoverEvent: (t, late) => { if (syncMon.handed(t, late)) syncChanged(); },
-  onClockEvent: (t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
-  onFrameEnd: (n, at) => {
-    if (syncMon.ended(n, at, frameNote)) syncChanged();
-    syncRebuildsSeen = sceneStats.fullRebuilds;
-  },
-});
+const {
+  latencyMeter,
+  syncMon,
+  fidelity,
+  screenLink,
+  markViewSwitch,
+  checkViewSwitch,
+  maybeScheduleNonFluidProbe,
+  scheduleGlErrorCheck,
+  ensureFidelityGlAttached,
+  scheduleFidelityReadback,
+  schedulePaintLatency,
+  sizeLatencyCanvas,
+  meterFace,
+  paintLatency,
+  recordFrame,
+  endStreak,
+  setTopline,
+  syncStats,
+  setScreenWatch,
+  initScreenWatch,
+  paintAfterProbe,
+} = meter;
 // (the tiler's walk ahead waits for post-frame slack, time-sliced to 1.4 ms so 120 Hz beats never skip: loop.js, later)
 setSceneDefer((fn) => later('scene.ahead', fn, 1.4));
-function sizeLatencyCanvas() {
-  if (!fpsCanvas || !fpsCtx) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  fpsW = Math.max(120, Math.min(FPS_W, Math.round(fpsCanvas.clientWidth || FPS_W)));       // (as wide as the line it stands in lets it be)
-  const pw = Math.round(fpsW * dpr), ph = Math.round(FPS_H * dpr);
-  if (fpsCanvas.width !== pw || fpsCanvas.height !== ph) {
-    fpsCanvas.width = pw;
-    fpsCanvas.height = ph;
-  }
-  fpsDpr = dpr;
-  paintLatency(true);
-}
-/**
- * The screen's refresh rate as the page has it: the beat of the browser's frame clock, measured while the page moves
- * (vsync.js, clock()). Before anything has moved (`sure` false) it is what the pattern's pacer made of the clock when
- * the page opened or came back into view (its probe of 14 frames). `paceHz` and `every`: the rate the pacer of the
- * last frame went by, and every how-manyth refresh it drew (the note says so where the two rates differ).
- */
-function screenHz() {
-  let pace = { hz: 60, div: 1 };
-  try { pace = { hz: motionPacer.hz() || 60, div: motionPacer.div() || 1 }; } catch (e) { /* (the pacer is made further down: not yet) */ }
-  const c = syncMon.clockHz(), drawn = syncSerial >= 0;
-  if (c > 0) return { hz: c, sure: true, paceHz: drawn ? paceOpts.hz : pace.hz, every: drawn ? paceOpts.div : pace.div };
-  return { hz: pace.hz, sure: false, paceHz: pace.hz, every: pace.div };
-}
-/**
- * What the meter's line says: the rate of the last frames, the screen's Hertz, then the sync mark's dot and count
- * (vsync.js). `text` is the line as it is read; a count of 0 stands there too, so that the counter is seen to be there.
- */
-function meterFace(now = performance.now()) {
-  const st = latencyMeter.stats();
-  const targetHz = Math.max(30, Math.round((typeof motionPacer !== 'undefined' && motionPacer.drawHz ? motionPacer.drawHz() : 60) || 60));
-  const fps = fmtFps(st.recentFps);
-  const fpsTone = st.n === 0 ? 'faint' : st.recentFps < 0.45 * targetHz ? 'bad' : st.recentFps < 0.85 * targetHz ? 'warn' : 'ink';
-  const sm = syncMark(syncStats(), now);
-  const skips = sm.skips || '0 skips', skipTone = sm.skips ? sm.skipTone : st.n === 0 ? 'faint' : 'muted';
-  const scr = screenHz(), hz = String(Math.round(scr.hz)), hzTone = scr.sure ? 'muted' : 'faint';
-  const fidSt = fidelity.get();
-  const fm = fidelityMark(fidSt, now);
-  const pops = fm.popsText, popTone = st.n === 0 && fidSt.pops === 0 ? 'faint' : fm.popTone;
-  const grade = fm.grade, gradeTone = st.n === 0 && fm.grade === 'sharp' ? 'faint' : fm.gradeTone;
-  const quality = qualityName(), qualityTone = qualityNow && qualityNow.tier > 0 ? 'ink' : 'muted';
-  return {
-    fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm,
-    pops, popTone, grade, gradeTone,
-    quality, qualityTone,
-    text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
-  };
-}
-function paintLatency(force = false, now = performance.now(), as = null) {
-  if (!fpsCtx) return;
-  if (!force && now - lastMeterPaint < 150) return;
-  // (`as`: a check paints the line once as it would stand with other parts in it, fn.meterAs)
-  let f = meterFace(performance.now());
-  if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
-  const sm = f.sm;
-  const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.quality}|${isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
-  lastMeterPaint = now;
-  if (!force && key === lastMeterKey) return;
-  lastMeterKey = key;
-
-  const ctx = fpsCtx;
-  ctx.setTransform(fpsDpr, 0, 0, fpsDpr, 0, 0);
-  ctx.clearRect(0, 0, fpsW, FPS_H);
-  ctx.textBaseline = 'middle';
-  const y = FPS_H * 0.5 + 0.5;
-  // what stands in the line: the sync mark's dot (in a ring while the screen itself is watched), the rate, the
-  // screen's Hertz, the count of skips, how many of them were the screen's own, visual pops, sharpness grade, and quality; words (0) and numbers (1)
-  const DOT = null, mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
-  // Nothing in the line slides when a number in it changes its length (his note of Sun 6 Dec 2026, 15:54: "the top
-  // line which gives the hertz and frames per second, um, I don't want it to jerk when it switches from sixty to one
-  // hundred and twenty hertz, so pad it properly so that they don't slide around"). The rate and the Hertz each
-  // stand in a slot three digits wide, set to its right (a fourth member: so many digits), so 60 or 120, 9.5 or 59,
-  // what stands after them keeps its place. A count of one takes the room of its plural ("1 skip", "2 skips"), and
-  // the word of the sharpness the room of the widest of its three (a fourth member: the words). The counts of
-  // skips and of pops have slots as well, three digits each, the number at the right of its slot and its word
-  // after it, so a count that grows moves nothing that stands after it until it passes 999 (his note of that day,
-  // 18:29: "if the skips increases, I don't want this to affect the text after. So pre-allocate some space").
-  // (meter-line.js: partRoom, countParts)
-  const [skipN, skipWord] = countParts(f.skips), [popN, popWord] = countParts(f.pops), popPaint = meterPal[f.popTone || 'muted'];
-  /** The line's parts: with the word of the sharpness or without it, the counts in their slots or as wide as they are. */
-  const partsOf = (withGrade, withSlots) => {
-    const digits = withSlots ? COUNT_DIGITS : 0;
-    const list = [DOT, [f.fps, 1, meterPal[f.fpsTone], 3], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone], 3], [' Hz', 0, mu], [' · ', 0, mu], [skipN, 1, meterPal[f.skipTone], digits], [skipWord, 1, meterPal[f.skipTone]]];
-    if (f.screens) list.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
-    list.push([' · ', 0, mu], [popN, 1, popPaint, digits], [popWord, 1, popPaint]);
-    if (withGrade) list.push([' · ', 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], ['sharp', 'soft', 'blurry']]);
-    if (f.quality) list.push([' · ', 0, mu], [QUALITY_MARKS[f.quality] || f.quality, 1, meterPal[f.qualityTone]]);
-    return list;
-  };
-  const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
-  // (the room a part takes, and how far into it its text begins; the font is left set for the part)
-  const roomOf = (g, px) => partRoom(g, (t, kind) => { ctx.font = fontOf(kind, px); return ctx.measureText(t).width; });
-  const widthAt = (list, px) => {
-    let w = 0;
-    for (const g of list) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } w += roomOf(g, px).room; }
-    return w;
-  };
-  // (on a screen narrower than the line: when healthy (0 pops & sharp), the default "sharp" is left out; then the
-  // counts give up the room kept for them and are as wide as they are; and only then the line is set smaller,
-  // never cut off. Until Sun 6 Dec 2026 the word "quality" stood in it, and went first. A phone 360 px wide has
-  // room for the whole line with its slots; it is the count of the screen's own skips, where the screen itself is
-  // watched, that makes a line too long for it.)
-  const room = 0.96 * fpsW;
-  let showGrade = true, slots = true;
-  let segs = partsOf(true, true);
-  if (f.grade === 'sharp' && f.pops === '0 pops' && widthAt(segs, 11) > room) {
-    showGrade = false;
-    segs = partsOf(false, true);
-  }
-  if (widthAt(segs, 11) > room) {
-    slots = false;
-    segs = partsOf(showGrade, false);
-  }
-  let px = 11;
-  for (; px > 7; px -= 0.5) if (widthAt(segs, px) <= room) break;
-  meterFit = { px, showGrade, slots };
-  let x = 0;
-  for (const g of segs) {
-    if (g === DOT) {
-      const k = px / 11;
-      x += LEAD * k;
-      ctx.beginPath();
-      if (sm.solid) { ctx.fillStyle = meterPal[sm.dot]; ctx.arc(x + 3.5 * k, y - 0.5, 3.3 * k, 0, 2 * Math.PI); ctx.fill(); }
-      else { ctx.strokeStyle = meterPal[sm.dot]; ctx.lineWidth = 1.4 * k; ctx.arc(x + 3.5 * k, y - 0.5, 2.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (hollow: by the frame clock alone)
-      if (sm.ring) { ctx.beginPath(); ctx.strokeStyle = meterPal.screen; ctx.lineWidth = 1.1 * k; ctx.arc(x + 3.5 * k, y - 0.5, 5.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (a ring: the screen itself is watched)
-      x += AFTER * k;
-      continue;
-    }
-    const r = roomOf(g, px);
-    ctx.fillStyle = g[2];
-    ctx.fillText(g[0], x + r.at, y);                                         // (a number: at the right of its slot)
-    x += r.room;
-  }
-  // (the line stays at the top of the screen over whatever the page scrolls under it: the ground behind it is only
-  // as wide as what is written, page.css; avoid style invalidation mid-motion unless width grows > 4 px)
-  const tab = Math.min(fpsW, Math.ceil(x) + 10);
-  if (fpsBtn && (fpsTabW === 0 || tab > fpsTabW + 4 || (force && fpsTabW - tab > 16))) {
-    fpsTabW = tab;
-    fpsBtn.style.setProperty('--fps-tab', `${tab}px`);
-  }
-}
-/** What the note says of the level of detail: which, and who chose it. */
-function qualityNote() {
-  let q = qualityNow;
-  try { q = governor.snapshot(); } catch (e) { /* (the governor is made further down: not yet) */ }
-  if (!q || !qualityName(q)) return '';
-  const who = q.mode === 'manual' ? 'held there by the address (tier=)' : q.mode === 'locked' ? 'this device draws everything in full' : 'the page lowers the detail by itself while frames come late, and raises it again';
-  return ` Quality: ${qualityName(q)} (level ${q.tier + 1} of 3; ${who}); the line says ${QUALITY_MARKS[qualityName(q)]}.`;
-}
-function syncLatencyMeta() {
-  if (!fpsBtn) return;
-  const st = latencyMeter.stats();
-  const syncTxt = syncTitle(syncStats(), { ahead: framesAhead() }) + qualityNote() + ' ' + fidelityTitle(fidelity.get());
-  // (the Hertz in the line: the screen's rate by the frame clock, and how the page's pacer stands to it)
-  const scr = screenHz();
-  const screenTxt = screenRateNote(scr.hz, { paceHz: scr.paceHz, every: scr.every, phone: SYNC_ANDROID });
-  if (st.n === 0) {
-    fpsBtn.title = `Frames a second while the pattern or the surface moves, then the screen's refresh rate, then the skips. ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
-    fpsBtn.setAttribute('aria-label', `Frames a second: nothing has moved yet. ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`);
-    return;
-  }
-  // ("came late", not "skips": the note has one count of skips, the sync mark's. This one is the frame clock's part of
-  // it within the last frames timed, and stays 0 for a picture handed over late in a frame that came on time.)
-  const msg = `${fmtFps(st.recentFps)} frames a second over the last ${st.recentN} frames of motion (pattern & surface). Of the last ${st.n} (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
-  fpsBtn.title = msg;
-  fpsBtn.setAttribute('aria-label', msg);
-}
-const paceOpts = { hz: 60, div: 1 };
-function recordFrame(stream, t, pace = null) {
-  const src = pace || motionPacer.snapshot();
-  paceOpts.hz = src.hz;
-  paceOpts.div = src.div;
-  const sn = syncMon.frame(stream, t, src.hz, src.div);
-  if (syncMon.skips() !== syncSkipsSeen) syncChanged();      // (a skip that waited for the browser's word and got none is counted with this frame)
-  if (sn !== syncSerial) {            // (the first of the page's streams to draw in this animation frame)
-    syncSerial = sn;
-    syncSerialT = t;
-    if (syncProbe) syncProbe.mark(sn);
-    loop.armFrameEnd(sn);
-  }
-  if (stream === 'surface') syncDrew3 = sn; else syncDrew2 = sn;
-  const r = latencyMeter.frame(stream, t, paceOpts);
-  if (r.dt > 0) {
-    metaDirty = true;
-    if (r.newWorst || t - lastMeterPaint >= 150) schedulePaintLatency(r.newWorst);
-  }
-}
-function endStreak(stream) {
-  if (!stream || stream === 'pattern') { lastActiveAt = 0; idleTicks = 0; }
-  latencyMeter.breakStreak(stream);
-  syncMon.rest(stream);
-  if (skipLog) skipLog.onMotionEnd();
-  if (metaDirty) {
-    paintLatency(true);
-    syncLatencyMeta();
-    metaDirty = false;
-  }
-}
-function setTopline(on, keep = true) {
-  toplineOff = !on;
-  rootEl.classList.toggle('no-topline', toplineOff);
-  if (keep) { try { if (toplineOff) localStorage.setItem(TOPLINE_KEY, '0'); else localStorage.removeItem(TOPLINE_KEY); } catch { /* nothing kept */ } }
-  if (!toplineOff) { sizeLatencyCanvas(); metaDirty = true; }
-  // (the pictures stand a line higher or lower: the main one is fitted to the window anew)
-  if (typeof fitMain === 'function') fitMain();
-  return !toplineOff;
-}
-if (fpsBtn) {
-  try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
-  window.addEventListener('keydown', (ev) => {
-    if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
-    if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
-    ev.preventDefault();                                                   // (no bookmark)
-    if (!ev.repeat) setTopline(toplineOff);
-  });
-  fpsBtn.addEventListener('click', () => {
-    if (skipLog) skipLog.onSyncReset();
-    latencyMeter.reset();
-    syncMon.reset();
-    fidelity.reset();
-    screenLink.reset();
-    syncSkipsSeen = 0;
-    perfSkipsSeen = 0;
-    metaDirty = false;
-    paintLatency(true);
-    syncLatencyMeta();
-  });
-  fpsBtn.addEventListener('pointerenter', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
-  fpsBtn.addEventListener('focus', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // the two pictures
@@ -909,8 +450,6 @@ const motionPacer = createMotionPacer(parseMotionConfig(
 ));
 loop.setPacer(motionPacer);
 motionPacer.probeDisplayHz(14);
-// (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
-const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => { metaDirty = true; paintLatency(true); }, ms); };
 paintAfterProbe();
 
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
@@ -1049,30 +588,44 @@ let frameDrawCount = 0, blurredDrawCount = 0;
 // The pane has its own view V (it slides under the finger, with a coast). This page's state has one too (st.view:
 // how the standing pair of pants lies in the picture), which the address, the taps and the target go by. They are
 // kept as one: st.view = V B, with B how the standing pair of pants lies in the pane's own frame.
-let pane = null, paneOn = false, paneStale = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true, paneBuilds = 0, paneMark = null;
-const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
-try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
-let paneGl = stage2 ? stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') : null;
-if (paneGl) perf.registerGl('pane', paneGl);
-const finishPaneGl = () => {
-  if (!paneGl && stage2) {
-    paneGl = stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') || null;
-    if (paneGl) perf.registerGl('pane', paneGl);
-  }
-  finishGlSync(paneGl);
-};
+const paneBridge = createPaneBridge({
+  canvas: $('p2'),
+  stage2,
+  perf,
+  spanPanePush,
+  finishGlSync,
+  getModel: () => m,
+  getFeats: () => feats,
+  getPrint: () => print,
+  getDisc: () => disc,
+  getTimes: () => { try { return times; } catch { return null; } },
+  getPatZoom: () => patZoom,
+  getLastFrameBlurred: () => lastFrameBlurred,
+  marksOn: () => marksOn(),
+  ensureCommas: () => ensureCommas(),
+  requestPaneBuild: (moving, fresh) => paneBuild(moving, fresh),
+});
+const pane = paneBridge.pane;
+const { paneGap, paneSync, panePush, settleAll } = paneBridge;
+function paneOff() { paneBridge.paneOff(); }
+function paneBuild(moving = false, fresh = false) {
+  ensureGeoFresh();
+  // (a surface with a cusp, open funnel, elementary tube, or non-H geometry is drawn by the page itself)
+  if (!pane || !paneBridge.want || !m || m.kind !== 'H' || m.st.elementary || chartKind !== 'disc' || print.kind !== 'commas' || cusped(m.st) || funnelled(m.st)) { paneOff(); return null; }
+  return paneBridge.paneBuild(moving, fresh);
+}
 const fluidInitStats = fluid ? fluid.stats() : null;
 let prevGovTier = -1;
 let prevNonFluidDrs = 1.0;
 let prevNonFluidPrint = '';
 const governor = createGovernor({
-  getGl: () => (fluid && fluid.gl && fluid.gl.gl) || chainGl || paneGl || (stage && stage.ok && $('c3') && $('c3').getContext ? $('c3').getContext('webgl2') : null),
+  getGl: () => (fluid && fluid.gl && fluid.gl.gl) || chainGl || paneBridge.getGl() || (stage && stage.ok && $('c3') && $('c3').getContext ? $('c3').getContext('webgl2') : null),
   isPhone: fluidInitStats ? !!fluidInitStats.isPhone : undefined,
   isTouch: fluidInitStats ? !!fluidInitStats.isMobile : undefined,
   baseIters: fluidInitStats && Number.isFinite(fluidInitStats.pressureIters) ? fluidInitStats.pressureIters : undefined,
   onTierChange: (snap) => {
     const prevTier = prevGovTier;
-    qualityNow = snap || qualityNow;
+    meter.setQualityNow(snap || meter.getQualityNow());
     if (snap && Number.isFinite(snap.tier)) prevGovTier = snap.tier;
     if (prevTier >= 0 && snap && snap.tier !== prevTier) {
       fidelity.noteTransition('tier-change', {
@@ -1094,7 +647,7 @@ const governor = createGovernor({
         });
       }
     }
-    metaDirty = true;
+    meter.markMetaDirty();
     paintLatency(true);
     knobsSnap = getKnobs();
     if (m) {
@@ -1105,16 +658,16 @@ const governor = createGovernor({
   },
 });
 knobsSnap = getKnobs();
-qualityNow = governor.snapshot();
-prevGovTier = qualityNow && Number.isFinite(qualityNow.tier) ? qualityNow.tier : 0;
+meter.setQualityNow(governor.snapshot());
+prevGovTier = meter.getQualityNow() && Number.isFinite(meter.getQualityNow().tier) ? meter.getQualityNow().tier : 0;
 /**
  * The level is held where an address or a check says, or given back to the page. The governor tells of a change of
  * level only, and who holds it may change while the level stays: the line's note is written anew either way.
  */
 function holdTier(next) {
   const snap = governor.setTier(next);
-  try { qualityNow = governor.snapshot(); } catch (e) { /* as it was */ }
-  metaDirty = true; paintLatency(true);
+  try { meter.setQualityNow(governor.snapshot()); } catch (e) { /* as it was */ }
+  meter.markMetaDirty(); paintLatency(true);
   return snap;
 }
 const initHref = typeof location !== 'undefined' ? location.href : '';
@@ -1171,282 +724,31 @@ const chartBtn = $('chart-btn');
 // (the three keys of the pattern stand in the field's row since his note of Sat 5 Dec 2026, 10:52: the row is told what
 // kind of surface is up, which picture is in front and whether the scissors are on, and page.css shows the keys by that)
 const barEl = $('ctrl-bar');
-const CHART_SAYS = {
-  disc: 'Poincaré disc: angles are true, geodesics are circular arcs meeting the rim at right angles',
-  uhp: 'Upper half-plane: angles are true, cusps sit upright with horizontal horocycles',
-  klein: 'Beltrami–Klein disc: every geodesic is a straight chord',
-};
-const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc' };   // (as said in the middle of a sentence)
-const SPHERE_CHART_SAYS = {
-  globe: '3D Globe: orthographic hemisphere, drag to turn',
-  stereo: 'Stereographic projection: conformal map of the whole sphere onto the plane',
-  peirce: 'Peirce Quincuncial: conformal square-tiled whole-sphere map, pan infinitely',
-};
-const SPHERE_CHART_NEXT = { globe: '3D globe', stereo: 'stereographic projection', peirce: 'Peirce quincuncial map' };
-const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
-const nextSphereChart = (kind) => SPHERE_CHARTS[(SPHERE_CHARTS.indexOf(kind) + 1) % SPHERE_CHARTS.length];
-// The views' note (views-note.js). His note of Sun 6 Dec 2026, 22:54, on his iPad: "put the question mark in the UI
-// somewhere so that I can learn what the views are. 'Cause right now for wallpaper groups, there is now three
-// different views, and I'm not sure what they are." What a view is was said in the tooltip of the key that goes
-// through them, and a touch screen shows no tooltip. The question mark stands under the picture, beside the ⓘ, while
-// the pattern is on the screen. Its note lists the views this surface has, in that key's order, each with the key's
-// own drawing of it. A row puts its view in front and the note stays, so that the views can be gone through with
-// what is said of them beside the picture. (Till his note of Mon 7 Dec 2026, 11:29, a key at the top stepped
-// through them as well; the note is now the one place the view is chosen.) A drag
-// leaves the note up as well (on the picture it slides or turns the view that is being read about; elsewhere a
-// finger's drag scrolls the page); a tap anywhere else puts it away.
-const viewsKey = $('views-key'), viewsNote = $('views-note'), viewsHeadEl = $('views-head'), viewsRowsEl = $('views-rows');
-const viewsNowName = $('views-now-name'), viewsNowSays = $('views-now-says');
-let viewsOpen = false, viewsFor = '', viewsTap = null, viewsSlide = 0;
-/** The note's form, as page.css says it: 'up' and 'down' are popovers over and under the bar, 'flow' is a drawer of
- *  the bar in the page's flow (a phone held upright), anything else is placed by its styles alone. */
-const viewsFlip = () => (viewsNote ? getComputedStyle(viewsNote).getPropertyValue('--views-flip').trim() : '');
-/** The views of the surface on the page, in the order the key goes through them, and the one in front. */
-function viewsNow() {
-  if (!m || m.kind === 'B') return { family: null, ids: [], now: '', nameOf: () => '' };
-  if (m.kind === 'S') return { family: 'S', ids: SPHERE_CHARTS, now: sphereChart, nameOf: (id) => SPHERE_CHART_NAMES[id] };
-  if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; return { family: viewFamily('E', sub), ids: euclidChartsFor(sub), now: activeEuclidChart(), nameOf: (id) => euclidChartName(id, sub) }; }
-  return { family: 'H', ids: CHARTS, now: chartKind, nameOf: (id) => CHART_NAMES[id] };
-}
-/** The key's own drawing of a view: a copy of it, for the note. (A frieze's flat view is drawn as a strip.) */
-function viewPic(family, id) {
-  const src = chartBtn ? chartBtn.querySelector('.ic-' + (family === 'frieze' && id === 'plane' ? 'strip' : id)) : null;
-  if (!src) return null;
-  const c = src.cloneNode(true);
-  c.setAttribute('class', 'views-pic');
-  return c;
-}
-/** The note as the page stands: its rows are made anew where the surface has other views, and the one in front is ticked. */
-function syncViewsNote() {
-  if (!viewsKey || !viewsNote) return;
-  const v = viewsNow();
-  viewsKey.disabled = !v.family;
-  if (!v.family) { closeViewsNote(false); return; }
-  if (!viewsOpen) return;
-  const rows = viewRows(v.family, v.ids, v.nameOf, v.now), sig = v.family + ':' + rows.map((r) => r.id).join();
-  const mk = (tag, cls, text = null) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== null) e.textContent = text; return e; };
-  if (viewsFor !== sig) {
-    viewsFor = sig;
-    const had = viewsRowsEl.contains(document.activeElement);
-    viewsRowsEl.textContent = '';
-    for (const r of rows) {
-      const b = mk('button', 'views-row');
-      b.type = 'button'; b.dataset.view = r.id; b.setAttribute('role', 'radio');
-      const ic = mk('span', 'views-ic'); ic.setAttribute('aria-hidden', 'true');
-      const pic = viewPic(v.family, r.id); if (pic) ic.append(pic);
-      const tx = mk('span', 'views-text'); tx.append(mk('span', 'views-name', r.name), mk('span', 'views-says', r.says));
-      const chk = mk('span', 'views-chk'); chk.setAttribute('aria-hidden', 'true');
-      b.append(ic, tx, chk);
-      viewsRowsEl.append(b);
-    }
-    if (had) { const on = viewsRowsEl.querySelector('[data-view="' + v.now + '"]') || viewsRowsEl.firstElementChild; if (on) { try { on.focus({ preventScroll: true }); } catch { /* no matter */ } } }
-  }
-  // (the first line: how many, and what a tap does)
-  viewsHeadEl.textContent = '';
-  viewsHeadEl.append(mk('b', '', viewsHead(rows.length)), '. Tap one to put it in front.');
-  for (const b of viewsRowsEl.children) { const on = b.dataset.view === v.now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
-  // (a phone's strip: the name of the view in front and what it shows, beside and under the row of keys)
-  const cur = rows.find((r) => r.now);
-  if (viewsNowName) viewsNowName.textContent = cur ? cur.name : '';
-  if (viewsNowSays) viewsNowSays.textContent = cur ? cur.says : '';
-  placeViewsNote();
-}
-/** On which side of the bar the note opens, and how tall it may be: all the room that side has, and no more. The
- *  list opens over the bar. A strip that is a popover opens under it, where the picture stays whole, unless the
- *  screen ends there (less than 100 px under the bar): then over it. A touch screen on its side places the note by
- *  its styles. A phone's drawer has no side to choose and no cap: its words get the room of the longest of them, so
- *  that it is one height for all the views and nothing under it moves when the view changes. */
-function placeViewsNote() {
-  if (!viewsOpen || !viewsNote) return;
-  const flip = viewsFlip();
-  viewsNote.removeAttribute('data-drop');
-  if (flip === 'flow') {
-    if (!viewsSlide) viewsNote.style.maxHeight = '';
-    const keep = viewsNowSays.textContent;
-    let h = 0;
-    viewsNowSays.style.minHeight = '';
-    for (const b of viewsRowsEl.children) { viewsNowSays.textContent = b.querySelector('.views-says').textContent; h = Math.max(h, viewsNowSays.getBoundingClientRect().height); }
-    viewsNowSays.textContent = keep;
-    viewsNowSays.style.minHeight = Math.ceil(h) + 'px';
-    return;
-  }
-  viewsNowSays.style.minHeight = '';
-  viewsNote.style.marginBottom = '';
-  viewsNote.style.maxHeight = '';
-  if (flip !== 'up' && flip !== 'down') return;
-  const foot = viewsNote.parentElement.getBoundingClientRect();
-  const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
-  const below = window.innerHeight - band - foot.bottom - 10, above = foot.top - 10;
-  const up = flip === 'up' || (below < 100 && above > below);
-  if (flip === 'down' && up) viewsNote.dataset.drop = 'up';
-  viewsNote.style.maxHeight = Math.max(96, Math.round(up ? above : below)) + 'px';
-}
-/** A phone's drawer slides open and shut by its height, so that what is under it, and the page's own scroll where
- *  the page ends with it, follow it instead of jumping. (Where less motion is asked for it is there at once.) from:
- *  the height it has as the slide starts: none, all of it, or where a slide the other way had got to. Opened, it is
- *  brought into sight. */
-function slideViews(open, from) {
-  clearTimeout(viewsSlide); viewsSlide = 0;
-  const n = viewsNote;
-  const done = () => {
-    viewsSlide = 0;
-    n.style.transition = ''; n.style.maxHeight = '';
-    if (open) viewsIntoSight(); else { n.hidden = true; n.style.marginBottom = ''; }
-  };
-  n.style.transition = 'none'; n.style.maxHeight = '';
-  const to = open ? n.getBoundingClientRect().height : 0, ms = open ? 180 : 150;
-  if (still || Math.abs(to - from) < 1) { done(); return; }
-  n.style.maxHeight = from + 'px';
-  void n.offsetHeight;                                     // (the start is laid out before the run is asked for)
-  n.style.transition = `max-height ${ms}ms ${open ? 'cubic-bezier(0.2, 0.7, 0.2, 1)' : 'ease-in'}, margin-bottom ${ms}ms ease-in`;
-  n.style.maxHeight = to + 'px';
-  if (!open) n.style.marginBottom = '0px';
-  viewsSlide = setTimeout(done, ms + 30);
-}
-/** Where the screen ends before the drawer does, the page is slid up by what is missing: the title's row makes way.
- *  On the smallest phones the screen cannot hold the picture, the bar and the drawer at once (588 px of 553 on a
- *  phone of 375 by 553): there the top of the picture makes way too, by what is missing and no more, so that the
- *  words are all in sight; the bar never leaves the screen. Once, as the drawer opens: afterwards the page is the
- *  reader's to scroll. (Where the page ends too soon for that, under a band that a viewer lays over its foot, the
- *  drawer is given the room under it.) */
-function viewsIntoSight() {
-  if (!viewsOpen || !viewsNote || viewsFlip() !== 'flow') return;
-  const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
-  const over = viewsNote.getBoundingClientRect().bottom + 6 - (window.innerHeight - band);
-  const by = Math.round(Math.min(over, viewsNote.parentElement.getBoundingClientRect().top - 4));
-  if (!(by > 0)) return;
-  const de = document.documentElement, room = de.scrollHeight - window.innerHeight - window.scrollY;
-  if (by > room) viewsNote.style.marginBottom = Math.ceil(by - room) + 'px';
-  window.scrollBy({ top: by, behavior: still ? 'auto' : 'smooth' });
-}
-function openViewsNote() {
-  if (!viewsKey || !viewsNote || viewsOpen || viewsKey.disabled) return;
-  closePrintMenu(false);
-  hostFoot();
-  const from = viewsSlide && !viewsNote.hidden ? viewsNote.getBoundingClientRect().height : 0;   // (shutting still: from there)
-  viewsOpen = true;
-  viewsNote.hidden = false;
-  viewsKey.setAttribute('aria-expanded', 'true');
-  syncViewsNote();
-  if (viewsFlip() === 'flow') slideViews(true, from);
-  else { clearTimeout(viewsSlide); viewsSlide = 0; viewsNote.style.transition = ''; }
-  const on = viewsRowsEl.querySelector('[aria-checked="true"]') || viewsRowsEl.firstElementChild;
-  if (on) { try { on.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
-}
-function closeViewsNote(restoreFocus = false) {
-  if (!viewsOpen) return;
-  viewsOpen = false;
-  if (viewsKey) viewsKey.setAttribute('aria-expanded', 'false');
-  if (viewsNote) {
-    if (viewsFlip() === 'flow' && !viewsNote.hidden) slideViews(false, viewsNote.getBoundingClientRect().height);
-    else { clearTimeout(viewsSlide); viewsSlide = 0; viewsNote.style.transition = ''; viewsNote.style.maxHeight = ''; viewsNote.style.marginBottom = ''; viewsNote.hidden = true; }
-  }
-  if (restoreFocus && viewsKey) { try { viewsKey.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
-}
-if (viewsKey && viewsNote) {
-  viewsKey.addEventListener('click', (ev) => { ev.stopPropagation(); if (viewsOpen) closeViewsNote(false); else openViewsNote(); });
-  viewsRowsEl.addEventListener('click', (ev) => {
-    const b = ev.target instanceof Element ? ev.target.closest('.views-row') : null;
-    // (the row of the view in front does nothing: putting a view in front anew would take the picture home)
-    if (b && b.dataset.view && b.dataset.view !== viewsNow().now) setChart(b.dataset.view);   // (syncChartUI moves the tick)
-  });
-  // (the keys, as in any group of choices of which one holds: an arrow goes to the next row and puts its view in
-  //  front, Home and End go to the first and the last; Escape puts the note away and hands the keyboard back to the
-  //  question mark. Nothing of it reaches the page, whose own arrows slide the picture.)
-  viewsNote.addEventListener('keydown', (ev) => {
-    const rows = [...viewsRowsEl.children], i = rows.indexOf(document.activeElement), n = rows.length;
-    const to = (j) => {
-      ev.preventDefault(); ev.stopPropagation();
-      if (!n) return;
-      const b = rows[((j % n) + n) % n];
-      b.focus();
-      if (b.dataset.view && b.dataset.view !== viewsNow().now) setChart(b.dataset.view);
-    };
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeViewsNote(true); }
-    else if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') to(i + 1);
-    else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') to(i < 0 ? n - 1 : i - 1);
-    else if (ev.key === 'Home') to(0);
-    else if (ev.key === 'End') to(n - 1);
-  });
-  // (a tap anywhere else puts it away: a press that comes up within 8 px of where it went down. Not one on the key
-  //  at the top, which goes through the views the note is about. A drag does not: on the picture it slides or turns
-  //  the view that is being read about, and elsewhere a finger's drag scrolls the page, which a phone's drawer may
-  //  need. It is put away as the press comes up, not as it goes down: a phone's drawer moves what is under it, and a
-  //  key pressed there must still be under the finger when the finger leaves)
-  document.addEventListener('pointerdown', (ev) => {
-    viewsTap = null;
-    if (!viewsOpen || !(ev.target instanceof Element)) return;
-    if (ev.target.closest('#views-note') || ev.target.closest('#views-key') || ev.target.closest('#chart-btn')) return;
-    viewsTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
-  }, true);
-  const viewsTapEnd = (ev) => {
-    const t = viewsTap;
-    if (!t || ev.pointerId !== t.id) return;
-    viewsTap = null;
-    if (viewsOpen && ev.type === 'pointerup' && Math.hypot(ev.clientX - t.x, ev.clientY - t.y) < 8) closeViewsNote(false);
-  };
-  document.addEventListener('pointerup', viewsTapEnd, true);
-  document.addEventListener('pointercancel', viewsTapEnd, true);
-  window.addEventListener('resize', placeViewsNote);
-}
-function syncChartUI() {
-  const k = m ? m.kind : 'H';
-  stage2.dataset.kind = k;
-  if ($('work')) $('work').dataset.kind = k;
-  if (barEl) barEl.dataset.kind = k;
-  const cur = k === 'S' ? sphereChart : k === 'E' ? activeEuclidChart() : chartKind;
-  stage2.dataset.chart = cur;
-  if (chartBtn) {
-    chartBtn.dataset.chart = cur;
-    // (which kind of flat surface: a frieze's flat chart is a strip, and the key shows the strip's icon for it)
-    chartBtn.dataset.sub = k === 'E' ? (euclidSubtype(m) || 'wallpaper') : '';
-    if (k === 'S') {
-      const next = SPHERE_CHART_NEXT[nextSphereChart(sphereChart)];
-      chartBtn.title = `${SPHERE_CHART_SAYS[sphereChart]}. Tap for the ${next}.`;
-      chartBtn.setAttribute('aria-label', `Chart: ${SPHERE_CHART_NAMES[sphereChart]}. Press for the ${next}.`);
-    } else if (k === 'E') {
-      const sub = euclidSubtype(m) || 'wallpaper';
-      const curE = activeEuclidChart();
-      const next = euclidChartNext(nextEuclidChart(curE, sub), sub);
-      chartBtn.title = `${euclidChartSays(curE, sub)}. Tap for the ${next}.`;
-      chartBtn.setAttribute('aria-label', `Chart: ${euclidChartName(curE, sub)}. Press for the ${next}.`);
-    } else {
-      const next = CHART_NEXT[nextChart(chartKind)];
-      chartBtn.title = `${CHART_SAYS[chartKind]}. Tap for the ${next}.`;
-      chartBtn.setAttribute('aria-label', `Chart: ${CHART_NAMES[chartKind]}. Press for the ${next}.`);
-    }
-  }
-  const c2El = $('c2');
-  if (c2El) {
-    if (k === 'E') {
-      const sub = euclidSubtype(m) || 'wallpaper';
-      const curE = activeEuclidChart();
-      const chartPhrase = euclidChartNext(curE, sub);
-      c2El.setAttribute('aria-label', `The pattern, in the ${chartPhrase}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.`);
-    } else {
-      c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.');
-    }
-  }
-  syncViewsNote();
-  const tabP = $('tab-pattern');
-  if (tabP) {
-    tabP.title = !m || m.kind === 'H'
-      ? `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}`
-      : m.kind === 'S'
-        ? (sphereChart === 'peirce' ? 'The pattern, on the Peirce quincuncial map' : sphereChart === 'stereo' ? 'The pattern, in stereographic projection' : 'The pattern, on the 3D globe')
-        : m.kind === 'B' ? 'Holonomy obstruction diagram'
-          : `The pattern, in the ${euclidChartNext(activeEuclidChart(), euclidSubtype(m) || 'wallpaper')}`;
-  }
-}
-/** The marks' key says what it would do. It is no use on a bad orbifold, whose picture is a diagram and has no marks. */
-function syncMarksUI() {
-  if (!marksBtn) return;
-  const on = marksOn(), isBad = !!m && m.kind === 'B';
-  marksBtn.setAttribute('aria-pressed', String(on));
-  marksBtn.disabled = isBad;
-  marksBtn.title = isBad ? 'Bad orbifold: no marks to show' : on ? 'The points\u2019 marks and the mirrors\u2019 lines are shown: tap to hide them' : 'The points\u2019 marks and the mirrors\u2019 lines are hidden: tap to show them';
-  marksBtn.setAttribute('aria-label', on ? 'Marks of the group: shown. Press to hide the points\u2019 marks and the mirrors\u2019 lines.' : 'Marks of the group: hidden. Press to show the points\u2019 marks and the mirrors\u2019 lines.');
-}
+const viewsUI = createViewsUI({
+  stage2,
+  barEl,
+  chartBtn,
+  marksBtn,
+  viewsKey: $('views-key'),
+  viewsNote: $('views-note'),
+  viewsHeadEl: $('views-head'),
+  viewsRowsEl: $('views-rows'),
+  viewsNowName: $('views-now-name'),
+  viewsNowSays: $('views-now-says'),
+  still,
+  getModel: () => m,
+  getChartKind: () => chartKind,
+  getSphereChart: () => sphereChart,
+  activeEuclidChart: () => activeEuclidChart(),
+  marksOn: () => marksOn(),
+  getWorkEl: () => $('work'),
+  getC2El: () => $('c2'),
+  getTabPatternEl: () => $('tab-pattern'),
+  setChart: (kind) => setChart(kind),
+  closePrintMenu: (restoreFocus) => closePrintMenu(restoreFocus),
+  hostFoot: () => hostFoot(),
+});
+const { openViewsNote, closeViewsNote, syncChartUI, syncMarksUI } = viewsUI;
 /** The marks of the group, on or off: the pattern is drawn anew where it stands. */
 function setMarks(on, quiet = false) {
   on = !!on;
@@ -1463,246 +765,14 @@ function setMarks(on, quiet = false) {
   if (!quiet) address();
 }
 if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
-// Up and down for ever, on a surface with an open funnel (his note of Sat 5 Dec 2026, 10:53, of the torus with a
-// funnel: "If I keep scrolling up, I hit the funnel and make it so that the default orientation is made so that I
-// keep scrolling up forever without hitting this funnel edge"). On such a surface nearly every point of the rim is
-// in a funnel; the ends of the closed geodesics are not, and a way to one of them runs ever nearer to that geodesic
-// and into no funnel. The surface opens standing ON its shortest closed geodesic, upright (tree.js, funnelView): an
-// end of it is straight up and the other straight down, and in the half-plane the first is the point at infinity
-// (uhpAngleFor). The picture is then AIMED both ways (aim.top, aim.bot), and stays so while three things are seen to.
-//   The hand. A finger never goes quite straight, and under a disc's own rule (straightStep) the first swipe that
-//   leans leaves other points of the rim straight up and down. So while a disc is aimed it moves as the half-plane
-//   does: by the one motion that takes what the finger holds where the finger goes AND leaves an end where it is
-//   (chart.js, uhpBorelMotion, about that point of the rim). Which end: the one that is aimed; with both, the end the
-//   eye is going to (the bottom when the picture is pushed up more than aside, the top otherwise). Those motions
-//   keep one end and not the other, unless they go along the line itself: so the first move that leans settles
-//   which end the picture keeps, and whichever way he set out, that way goes on for ever, however the picture is
-//   then dragged, swiped, coasted, moved by the arrow keys or slid to a cut. How the picture is turned depends on
-//   where it stands alone (the motions that keep one point of the rim are a group with one motion for every place),
-//   so no round of the hand can leave it turned.
-//   What that costs: a move across swings the picture about the point that is kept, by one radian for every unit
-//   the middle goes sideways: what is near that point hardly moves and what is across the disc from it swings wide,
-//   as when the half-plane is slid sideways. A disc that is not aimed moves by its own rule, as every other surface.
-//   The rail. While the picture is aimed both ways it stands on the line, and a step that sets out near the line and
-//   leans from it by no more than AIM.RAIL (a quarter of its length: 15 degrees) goes along the line itself, by as
-//   far as the hand went that way: the picture keeps both ends, and a wheel can go up, come back and go on down.
-//   The half-plane has one rule of its own, about its point at infinity, so there only the way up can be kept by
-//   following the hand; the way down (the picture grows out of the point under the middle: "goes down zooming in",
-//   his words of Fri 4 Dec 2026) is kept by the rail alone, which is therefore wide that way (AIM.RAIL_IN: 35
-//   degrees). A hand that goes more across than that takes the picture off the line, and that way down then ends
-//   in a funnel like any other.
-//   Arithmetic. A way to an end is a line the picture can only just keep to: what a step is off by grows e-fold with
-//   every unit that follows, so after some 25 units the picture had left the line and was in a funnel (measured: 120
-//   notches of a wheel in the half-plane). So every unit and a half the page looks where the ends of the closed
-//   geodesics stand (aimNow): one within AIM.TOL of the place it is to keep, a hundred-thousandth of a turn's sixth,
-//   and the picture is moved back by that much, which no screen shows, and nothing adds up. Far to the side of its
-//   geodesic the page cannot see an end (closedLines looks 5.5 round the middle, and a line is listed while the
-//   middle is within some 2.5 of it): the picture is then still aimed, since every step is looked at as it is made
-//   (moveStep: did it leave the end where it was?), and going on brings the line back in sight long before the
-//   arithmetic tells.
-// What takes an aim away: any step that moves that end (two fingers turning the picture, a played motion, a drag in a
-// disc that is aimed the other way only), and a slider, a cut, a join or another chart unless the page then finds an
-// end there again (aim.loose). Centre puts the picture on the line anew.
-const AIM = { TOL: 1e-5, EVERY: 1.5, SEEK: 4, FINE: 1e-12, LOOK: 5.5, WIDE: 7, RAIL: 0.27, RAIL_IN: 0.7, NEAR: 0.25, HELD: 1e-9 };
-const aim = { top: false, bot: false, loose: false, travel: 0, turns: 0 };
-const wrapTurn = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
-/** Is this a surface that is aimed: hyperbolic, with an open funnel, no cusp, and more to it than a tube? */
-const aims = (model = m) => !!model && model.kind === 'H' && !!model.geo && !model.st.elementary && funnelled(model.st) && !cusped(model.st);
-/** By how much the point the chart aims at is off the disc's straight up: the half-plane's own angle; a disc's is none. */
-const aimTilt = () => (chartKind === 'uhp' ? uhpAngle : 0);
-/** By how much are the nearest ends of closed geodesics off straight up and off straight down (in the half-plane: off its point at infinity, and off the point under the middle)? Infinity where there is none. */
-function aimOffs(wide = false) {
-  const out = { top: Infinity, bot: Infinity };
-  if (!aims()) return out;
-  const up = Math.PI / 2 - aimTilt();
-  for (const l of closedLines(m.geo, wide ? AIM.WIDE : AIM.LOOK)) for (const X of [l.to, l.from]) {
-    const a = Math.atan2(X[1], X[0]), dT = wrapTurn(a - up), dB = wrapTurn(a - up - Math.PI);
-    if (Math.abs(dT) < Math.abs(out.top)) out.top = dT;
-    if (Math.abs(dB) < Math.abs(out.bot)) out.bot = dB;
-  }
-  return out;
-}
-/**
- * The same, looked for near, and wider where an end that is wanted is not found near: three funnels and nothing else,
- * fff, have their shortest closed geodesic that is no cuff 5.6 long, and the near look lists none of it; and a line
- * is listed from farther to the side by the wide look. (The near look costs 0.03 to 0.2 ms, the wide one 0.1 to 0.5.)
- */
-function aimLook(wantTop = true, wantBot = true) {
-  const off = aimOffs();
-  if ((wantTop && !(Math.abs(off.top) < AIM.TOL)) || (wantBot && !(Math.abs(off.bot) < AIM.TOL))) {
-    const far = aimOffs(true);
-    if (Math.abs(far.top) < Math.abs(off.top)) off.top = far.top;
-    if (Math.abs(far.bot) < Math.abs(off.bot)) off.bot = far.bot;
-  }
-  return off;
-}
-/** A point of the plane in the half-plane whose point at infinity is the disc's point straight up turned by -A (A = 0: straight up; pi: straight down): [u, v]; null at that point. */
-const uvAt = (A, p) => { const c = Math.cos(A), sn = Math.sin(A), den = p[2] - (sn * p[0] + c * p[1]); return den > 1e-12 ? [(c * p[0] - sn * p[1]) / den, 1 / den] : null; };
-/** The motion that keeps that point of the rim and takes a to b (points of the plane), as a step for moveStep; null if there is none. */
-const aimedStep = (a, b, A) => uhpBorelMotion(A, uvAt(A, a), uvAt(A, b));
-/**
- * Look where the ends stand. One within AIM.TOL of straight up, or of straight down: the picture is moved back onto
- * it, and is aimed there. None: the picture is still aimed there only if it was and the surface has not changed
- * under it since (aim.loose): the line is then too far to the side to be seen.
- * anew: the picture has just been put where it stands.
- */
-function aimNow(anew = false) {
-  aim.travel = 0;
-  if (!aims()) { aim.top = aim.bot = aim.loose = false; return false; }
-  const sure = !aim.loose, A = aimTilt();
-  // (anew: the picture has been put somewhere, by Centre or by another chart: both ends are looked for, wide if need be.
-  // As the picture goes: the ends it is aimed at)
-  let off = aimLook(anew || !sure || aim.top, anew || !sure || aim.bot);
-  const onT = Math.abs(off.top) < AIM.TOL;
-  // (the end at the top: a turn about the middle. The end at the bottom, with the top held: a slide across, about the
-  // top; alone: a turn)
-  if (onT && Math.abs(off.top) > AIM.FINE) { aim.turns++; moveStep({ S: rot(-off.top) }, 0, true, true); off = { top: 0, bot: off.bot - off.top }; }
-  const onB = Math.abs(off.bot) < AIM.TOL;
-  if (onB && Math.abs(off.bot) > AIM.FINE) {
-    aim.turns++;
-    if (onT) { const step = uhpBorelMotion(A, [Math.tan(off.bot / 2), 1], [0, 1]); if (step) moveStep({ S: step.S }, 0, true, true); }
-    else moveStep({ S: rot(-off.bot) }, 0, true, true);
-  }
-  aim.top = onT || (aim.top && sure);
-  aim.bot = onB || (aim.bot && sure);
-  aim.loose = false;
-  return aim.top || aim.bot;
-}
-/** A step S has been made: is each end the picture is aimed at where it was? (moveStep) */
-function aimKept(S) {
-  const up = Math.PI / 2 - aimTilt(), c = Math.cos(up), sn = Math.sin(up);
-  const held = (sg) => { const q = apply(S, [sg * c, sg * sn, 1]); return q[0] * sg * c + q[1] * sg * sn > 0 && Math.abs(q[0] * sn - q[1] * c) < AIM.HELD * Math.abs(q[2]); };
-  if (aim.top && !held(1)) aim.top = false;
-  if (aim.bot && !held(-1)) aim.bot = false;
-}
-/**
- * How is a disc to move now: about which point of the rim, as the angle for aimedStep (0: the top, pi: the bottom),
- * or null: by its own rule. eyeUp: the picture is being pulled down, the eye goes up.
- */
-function aimedDisc(eyeUp) {
-  if (chartKind === 'uhp' || !aims()) return null;
-  if (aim.loose) aimNow();
-  if (aim.top && aim.bot) return eyeUp ? 0 : Math.PI;
-  return aim.top ? 0 : aim.bot ? Math.PI : null;
-}
-/**
- * The rail in a disc: how far along the line does this step go, if it is to go along the line (from, to: points of the
- * disc; a, b: the same on the plane)? null: it is no step for the rail (the picture is not aimed both ways, or the
- * step sets out far from the line, or leans).
- */
-function railAlong(from, to, a, b) {
-  if (!aim.top || !aim.bot) return null;
-  const dx = to[0] - from[0], dy = to[1] - from[1];
-  if (!(Math.abs(dy) > 0) || Math.abs(from[0]) > AIM.NEAR || Math.abs(dx) > AIM.RAIL * Math.abs(dy)) return null;
-  const za = uvAt(0, a), zb = uvAt(0, b);
-  if (!za || !zb) return null;
-  const t = Math.log(Math.hypot(zb[0], zb[1]) / Math.hypot(za[0], za[1]));
-  return Number.isFinite(t) ? t : null;
-}
-/** The rail in the half-plane: where the step from `from` is to end, if it is to go along the line (points of the half-plane, the middle at [0, 1]); `to` itself where it is no step for the rail. */
-function railUhp(from, to) {
-  if (!aims()) return to;
-  if (aim.loose) aimNow();
-  if (!aim.top || !aim.bot || !(from[1] > 0) || !(to[1] > 0)) return to;
-  const dx = to[0] - from[0], dy = to[1] - from[1];
-  if (!(Math.abs(dy) > 0) || dx === 0 || Math.abs(from[0]) > AIM.NEAR * from[1] || Math.abs(dx) > (dy > 0 ? AIM.RAIL_IN : AIM.RAIL) * Math.abs(dy)) return to;
-  return [(from[0] * to[1]) / from[1], to[1]];
-}
-const uhpAngleCache = new Map();
-/**
- * Orientation of the upper half-plane chart for a hyperbolic surface: cusped surfaces keep their canonical cusp at
- * infinity (defaultUhpAngle), while funnelled surfaces without cusps (such as `of`, `22f`, `ff`) align vertical scroll
- * along a closed geodesic's ideal endpoint so scrolling up and down travels deep into the surface instead of hitting
- * an open funnel cuff after a few hundred pixels.
- */
-function uhpAngleFor(model, kind = chartKind) {
-  if (!model || model.kind !== 'H') return 0;
-  const base = defaultUhpAngle(model);
-  if (kind !== 'uhp' || !model.geo || cusped(model.st) || !funnelled(model.st)) return base;
-  // (the end of a closed geodesic that stands nearest to straight up in the disc is the half-plane's point at
-  // infinity: every way up the half-plane then runs to that geodesic. As the surface opens that end IS straight up
-  // (tree.js, funnelView), and the angle is 0. What follows is for a surface that has no such line: a tube, 22f.)
-  if (aims(model)) {
-    const ends = [];
-    for (const reach of [AIM.LOOK, AIM.WIDE]) {
-      ends.length = 0;
-      for (const l of closedLines(model.geo, reach)) for (const X of [l.to, l.from]) ends.push({ l, d: wrapTurn(Math.atan2(X[1], X[0]) - Math.PI / 2) });
-      ends.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
-      // (an end that is straight up as the surface opens is found by the near look, or, fff, by the wide one alone)
-      for (const e of ends.slice(0, 12)) if (!alongFunnel(model.geo, e.l) && (reach === AIM.WIDE || Math.abs(e.d) < AIM.TOL)) return Math.abs(e.d) < 1e-12 ? 0 : -e.d;
-    }
-  }
-  const key = encode(model);
-  if (uhpAngleCache.has(key)) return uhpAngleCache.get(key);
-  const view0 = model.st.view.slice(), root0 = model.st.root;
-  const cam0 = model.geo.cam ? model.geo.cam.slice() : null;
-  const camPrev0 = model.geo.camPrev ? model.geo.camPrev.slice() : null;
-  const camEpoch0 = model.geo.camEpoch || 0;
-  const probe = (A, dirSign, maxSteps = 120) => {
-    model.st.view = view0.slice();
-    model.st.root = root0;
-    refreshView(model);
-    let total = 0;
-    const step = 0.25;
-    for (let i = 0; i < maxSteps; i++) {
-      const mot = uhpBorelMotion(A, [0, 1], [0, Math.exp(dirSign * step)]);
-      if (!mot || !mot.S) break;
-      shift(model, mot.S);
-      if (!model.st.elementary) {
-        const c = apply(model.geo.M[model.st.root], model.geo.hex[model.st.root].centre);
-        if (c[2] >= Math.cosh(2.2)) settle(model);
-      }
-      if (!model.st.view.every(Number.isFinite) || funnelDepth(model) > FUNNEL_DEPTH_MAX + 1e-9) break;
-      total += step;
-    }
-    return total;
-  };
-  let bestA = base;
-  try {
-    const up0 = probe(base, 1), dn0 = probe(base, -1);
-    let bestScore = Math.min(up0, dn0) + 0.01 * (up0 + dn0);
-    if (Math.min(up0, dn0) < 25) {
-      model.st.view = view0.slice();
-      model.st.root = root0;
-      refreshView(model);
-      const cands = [Math.PI / 2];
-      const W = weave(model, null, WEAVE);
-      const lines = W.classes && W.classes.length ? linesOf(model, W, scene(model, 3.2, { cache: false }).tiles || [], 2.8) : [];
-      for (const l of lines.slice(0, 16)) {
-        const foot = footOn(ORIGIN, l.n), T = mcross(foot, l.n);
-        for (const sgn of [1, -1]) {
-          const X0 = foot[0] + sgn * T[0], X1 = foot[1] + sgn * T[1];
-          cands.push(Math.PI / 2 - Math.atan2(X1, X0));
-        }
-      }
-      const normA = (a) => ((a % Math.PI) + Math.PI) % Math.PI;
-      const uniq = [normA(base)];
-      for (const a of cands) {
-        const w = normA(a);
-        if (uniq.some((u) => Math.min(Math.abs(u - w), Math.PI - Math.abs(u - w)) < 1e-5)) continue;
-        uniq.push(w);
-        const up = probe(w, 1), dn = probe(w, -1);
-        const sc = Math.min(up, dn) + 0.01 * (up + dn);
-        if (sc > bestScore) { bestScore = sc; bestA = w; }
-        if (Math.min(up, dn) >= 28) break;
-      }
-    }
-  } finally {
-    model.st.view = view0;
-    model.st.root = root0;
-    refreshView(model);
-    if (model.geo) {
-      model.geo.cam = cam0;
-      model.geo.camPrev = camPrev0;
-      model.geo.camEpoch = camEpoch0;
-      model.geo._expectedView = view0.slice();
-      model.geo._expectedRoot = root0;
-    }
-  }
-  if (uhpAngleCache.size >= 64) uhpAngleCache.clear();
-  uhpAngleCache.set(key, bestA);
-  return bestA;
-}
+const funnelAim = createFunnelAim({
+  getModel: () => m,
+  getChartKind: () => chartKind,
+  getUhpAngle: () => uhpAngle,
+  moveStep: (step, halved, batch, aiming) => moveStep(step, halved, batch, aiming),
+  weaveOpts: WEAVE,
+});
+const { aim, aims, aimTilt, aimLook, aimNow, aimKept, aimedDisc, railAlong, railUhp, uhpAngleFor } = funnelAim;
 
 function setChart(kind, quiet = false) {
   const isSphere = SPHERE_CHARTS.includes(kind);
@@ -1861,7 +931,7 @@ function setMain(tab, quiet = false) {
   governor.resetWindow();
   if (!shown3()) stage.stop();
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
-  if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
+  if (shown2() && paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
   fluid.markDirty();
   dirty2 = dirty3 = true; request();
   if (!quiet) address();
@@ -1892,7 +962,7 @@ function setDecompose(on, quiet = false) {
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
-  if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
+  if (shown2() && paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
   fluid.markDirty();
   stage.setCuff(on, still || !cuffSet);
   dirty2 = dirty3 = true; request();
@@ -2042,7 +1112,6 @@ if (fullBtn && slotMain) {
     if (full && d && d.id === ev.pointerId && ev.timeStamp - d.t < 400 && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 10) fullSeen();
   }, { passive: true });
 }
-const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
 // this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
 // backward in the zipping/unzipping process"). The key stands on the surface. The view covered the screen until Sun
@@ -2142,19 +1211,6 @@ function unfoldUp(at = null, quiet = false) {
   return opened;
 }
 if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => { if (unfView && unfView.isOpen()) unfView.close(); else unfoldUp(null); });
-function triesHtml(tries) {
-  if (!tries || !tries.length) return '';
-  return ' Try a valid neighbour: ' + tries.map((t) => `<button class="try-btn" type="button" data-try="${escHtml(t)}">${escHtml(t.replace(/\*/g, '∗'))}</button>`).join(' ');
-}
-function wireTryButtons(root) {
-  if (!root) return;
-  for (const b of root.querySelectorAll('.try-btn')) {
-    b.addEventListener('click', () => {
-      const r = parseSignature(b.dataset.try || '');
-      if (r && r.orders) load(makeModel(r));
-    });
-  }
-}
 /**
  * The card the book, or the ⓘ's card itself, last put on the page (load is told): a surface the list has twice (∗245
  * and ∗452 are one triangle) then has the card of the entry that was pressed. Any other way of putting a surface up
@@ -2210,142 +1266,6 @@ function reveal(el) {
   const over = el.getBoundingClientRect().bottom + 8 - window.innerHeight, room = slotMain.getBoundingClientRect().top - 8;
   if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
 }
-function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } paneStale = false; times.build = 0; stage2.dataset.pane = '0'; }
-/** The print as the pane takes it: ONE outline for every kind of comma (it lays the copies), in the picture's coordinates. */
-function designOf(raw) {
-  ensureCommas();
-  const frames = framesOf(m, print.theta), out = [];
-  for (const x of feats) {
-    const polys = print.polys[x.i];
-    if (!polys || !polys.length) continue;
-    let best = null;
-    if (x.kind === 'cone') { for (const c of raw.cones) if (c.f === x.end.f && (!best || c.p[2] < best.p[2])) best = c; if (best) { const T = mul(best.T, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
-    else if (x.kind === 'port') { for (const r of raw.rows || []) if (keyOf(r) === x.key && (!best || r.p[2] < best.p[2])) best = r; if (best) { const T = mul(best.F, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
-    else if (x.kind === 'mirror' || x.kind === 'cross' || x.kind === 'funnel') {
-      let bestZ = Infinity;
-      for (const e of raw.edges || []) {
-        if (e.c !== x.end.c) continue;
-        const T = mul(e.F, frames[x.i]);
-        if (T[8] < bestZ) { bestZ = T[8]; best = T; }
-      }
-      if (best) out.push({ pts: polys[0].map((q) => apply(best, q)) });
-    }
-  }
-  const corners = m.st.corners || [];
-  if (print.corner.length !== corners.length) print.corner = corners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
-  corners.forEach((_, k) => { let best = null; for (const c of raw.corners || []) if (c.k === k && (!best || c.p[2] < best.p[2])) best = c; if (best) out.push({ pts: print.corner[k][0].map((q) => apply(best.T, q)) }); });
-  return out;
-}
-/**
- * Which way the pane's own marks point (a triangle at a cone point of order 3, ...): along the feature's own print,
- * so that a mark looks the same whichever tile the pane was handed (a Cut changes the tile, not the pattern).
- */
-function markRefsOf(T, raw) {
-  const refs = {}, frames = framesOf(m, print.theta);
-  for (const c of T.A.classes) {
-    if (!(c.n > 1) || !c.verts || !c.verts.length) continue;
-    const P = apply(T.Ci, T.D.verts[c.verts[0]]);                         // (the corner, in the picture)
-    let dir = null;
-    if (c.kind === 'cone') { for (const q of raw.cones) if (dist(q.p, P) < 1e-6) { dir = apply(mul(q.T, frames[q.f]), [1, 0, 0]); break; } }
-    else { for (const q of raw.corners || []) if (dist(q.p, P) < 1e-6) { dir = apply(q.T, [1, 0, 0]); break; } }
-    if (dir) refs[c.id] = { v: c.verts[0], dir: apply(T.C, dir) };         // (and back in the tile's frame)
-  }
-  return refs;
-}
-/**
- * Hand the pane the pattern as it is now. moving: a slider is still held (the pane then draws coarser and fills in
- * when it rests). fresh: a new surface or a jump of the picture: the pane starts from this page's view. If no tile
- * can be had (pane.js says why), or the print is not the commas, or the surface is flat, the page draws the pattern
- * itself as before.
- */
-function paneBuild(moving = false, fresh = false) {
-  ensureGeoFresh();
-  // (a surface with a cusp, open funnel, elementary tube, or non-H geometry is drawn by the page itself)
-  if (!pane || !paneWant || !m || m.kind !== 'H' || m.st.elementary || chartKind !== 'disc' || print.kind !== 'commas' || cusped(m.st) || funnelled(m.st)) { paneOff(); return null; }
-  const nowMs = performance.now();
-  if (moving && !fresh && paneOn && nowMs - paneBuildAt < 32) return null;
-  paneBuildAt = nowMs;
-  const t0 = nowMs;
-  let T = null;
-  try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
-  if (!T) { paneOff(); return null; }
-  paneSig = sigText(m); paneReach = T.reach;
-  // (everything is handed over in the tile's own frame: picture = Ci frame)
-  const paneR = moving ? Math.min(disc.radius(), 4.2) : disc.radius();
-  const raw = scene(m, paneR), shapes = designOf(raw).map((sh) => ({ pts: sh.pts.map((q) => apply(T.C, q)) })), refs = markRefsOf(T, raw);
-  // (bare: with the marks' key off the pane leaves its mirrors' lines and its points' marks out)
-  const model = { D: T.D, A: T.A, design: () => shapes, lines: [], dots: [], markRefs: refs, outline: false, tileEdges: false, dimMarks: false, bare: !marksOn(), center: [0, 0, 1] };
-  try {
-    const v = paneOn && !fresh ? pane.getView() : null;
-    if (!v) pane.set({ ...model, firstV: T.Ci.slice() }, {});
-    // (the pane keeps its view, and is told by what motion this frame differs from the last one's: then nothing moves on the screen)
-    else pane.set(model, { keepView: true, moving, carry: spinorOf(mul(inv(mul(v.V, v.base)), T.Ci)) });
-  } catch { paneOff(); return null; }
-  if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
-  paneOn = true; stage2.dataset.pane = '1'; paneBuilds++;
-  if (!paneGl && stage2) {
-    paneGl = stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') || null;
-    if (paneGl) perf.registerGl('pane', paneGl);
-  }
-  paneSync();
-  // (for the checks: one cone point of the pattern, in the frame of the tile the pane now has)
-  paneMark = null;
-  for (const c of raw.cones) if (!paneMark || c.p[2] < paneMark.z) paneMark = { f: c.f, p: apply(T.C, c.p), z: c.p[2] };
-  times.build = performance.now() - t0; times.builds = paneBuilds;
-  return raw;
-}
-/**
- * For the checks: how far apart (a length of the pattern) the pane and this page have the pattern. The pane lays the
- * print, this page draws the names and lines over it: the two must be one picture. One cone point of the tile the
- * pane was handed, where the pane now has it, against this page's copies of that cone point. null with no pane.
- */
-function paneGap() {
-  const v = paneOn && paneMark ? pane.getView() : null;
-  if (!v) return null;
-  const q = apply(mul(v.V, v.base), paneMark.p), far = Math.acosh(Math.max(1, q[2]));
-  let gap = Infinity;
-  for (const c of scene(m, Math.min(7.4, far + 1), { cache: false }).cones) if (c.f === paneMark.f) gap = Math.min(gap, dist(c.p, q));
-  return { gap, far, builds: paneBuilds };
-}
-/** After the pane was handed a pattern: B anew (st.view = V B). */
-function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB = mul(inv(v.V), m.st.view); paneV = v.V.slice(); } }
-/**
- * How far the pane's own view may be from the middle. The pane's view is this page's in the frame of the tile the
- * pane was last handed, and the pane takes it to be near the middle: left to grow while this page slid the pattern on
- * and on, it drew noise from 15 or so away (found Tue 1 Dec 2026, in the commas after long swipes: the pane keeps its
- * view small itself only when the hand moves the pattern in the pane's own way). Beyond this the pane is handed its
- * tile anew, where the page now stands, which brings its view back.
- */
-const PANE_FAR = Math.cosh(5);
-/** The page moved the picture (a drag, a swipe, the target's slide): the pane follows. */
-function panePush(moving = false, motion = null, frameTs = NaN) {
-  const v = paneOn ? pane.getView() : null;
-  if (!v || !paneB) return;
-  const V = mul(m.st.view, inv(paneB));
-  if (!(V[8] < PANE_FAR)) { paneBuild(moving); return; }
-  // (while the page moves the picture the pane draws at once, in this very frame: a frame late, the names and marks
-  // this page draws over it would run ahead of it)
-  perf.startSpan(spanPanePush);
-  try {
-    pane.setView({ V, base: v.base, turned: v.turned }, { moving, sync: moving || !!motion || lastFrameBlurred, motion, frameTs });
-    paneV = pane.getView().V.slice();
-  } finally {
-    perf.endSpan(spanPanePush, finishPaneGl);
-  }
-}
-/**
- * Stand the page on the pair of pants under the middle again (the numbers stay small). The picture is the same, told
- * from another pair of pants: st.view is other numbers, and B (st.view = V B) changes with it, by what st.view itself
- * changed by. (B used to be read off the pane's view here. In the middle of a move the pane has not been shown that
- * move yet, and B then took the move into itself: the pane stood still for a frame, and its print stayed behind the
- * names and lines this page draws over it by that much, for good.)
- */
-function settleAll() {
-  if (!m || !m.st || !m.st.view) return;
-  const before = m.st.view.slice();
-  settle(m);
-  if (paneOn && paneB && !sameMat9(m.st.view, before)) paneB = mul(paneB, mul(inv(before), m.st.view));
-}
 // A hand on the pane: this page takes every move of the pattern itself, before the pane does, and shows the pane
 // where it has the pattern (as when the page slides to a cut). Left to itself the pane makes of a stroke one slide
 // from where it began (a long stroke begins afresh on the way, and so does every new stroke), and of a wheel step or
@@ -2354,13 +1274,13 @@ function settleAll() {
 // "there's drift when I do drag in circles on poincare plane, make sure there's no drift"). Here every move goes by
 // the one rule that leaves nothing turned (movePattern). A tap chooses the feature under it, two taps centre, as on
 // the page's own canvas; a drag let go while it moves coasts on, as the pane's did.
-stage2.addEventListener('wheel', (ev) => { if (paneOn && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
+stage2.addEventListener('wheel', (ev) => { if (paneBridge.on && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
 // (and Safari's own events for two fingers that turn on a trackpad: disc.js, D.gesture)
-for (const type of ['gesturestart', 'gesturechange', 'gestureend']) stage2.addEventListener(type, (ev) => { if (paneOn && disc.gesture(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) stage2.addEventListener(type, (ev) => { if (paneBridge.on && disc.gesture(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
 // (a move or a letting go of a finger the disc already holds is its own whatever has become of the pane meanwhile)
 const p2El = $('p2');
-for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) stage2.addEventListener(type, (ev) => { if ((paneOn || type !== 'pointerdown') && ev.target === p2El && disc.pointer(ev)) ev.stopPropagation(); }, { capture: true });
-p2El.addEventListener('dblclick', () => { if (paneOn) centre(); });
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) stage2.addEventListener(type, (ev) => { if ((paneBridge.on || type !== 'pointerdown') && ev.target === p2El && disc.pointer(ev)) ev.stopPropagation(); }, { capture: true });
+p2El.addEventListener('dblclick', () => { if (paneBridge.on) centre(); });
 // Suppress iPadOS long-press Look Up / Copy callout on pattern canvases without blocking buttons inside stage2.
 stage2.addEventListener('contextmenu', (ev) => { if (ev.target === $('c2') || ev.target === p2El || ev.target === stage2) ev.preventDefault(); });
 stage2.addEventListener('selectstart', (ev) => { if (ev.target === $('c2') || ev.target === p2El || ev.target === stage2) ev.preventDefault(); });
@@ -2399,7 +1319,7 @@ if (typeof window !== 'undefined') {
 }
 // (the arrow keys: what is in the middle goes 0.35 that way, the pane's own step; 0 or Home centres)
 stage2.addEventListener('keydown', (ev) => {
-  if (!paneOn || ev.target !== p2El || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (!paneBridge.on || ev.target !== p2El || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
   if (!d && ev.key !== '0' && ev.key !== 'Home') return;
   // (the plain left and right arrows are the book's: the famous orbifold before this one and the next. With Shift
@@ -2415,7 +1335,7 @@ stage2.addEventListener('keydown', (ev) => {
 }, { capture: true });
 let lastP2Cursor = '';
 p2El.addEventListener('pointermove', (ev) => {
-  if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return;
+  if (ev.buttons || ev.pointerType === 'touch' || !paneBridge.on) return;
   let next = '';
   if (decomposing || !disc.moving()) {
     const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
@@ -2431,12 +1351,12 @@ let lastDrawnDark = isDark();
 function shot() {
   const preScene = flushSlide(false);
   ensureGeoFresh();
-  if (paneStale) { paneStale = false; paneBuild(false, true); }
+  if (paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
   const box = stage2.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1), o = document.createElement('canvas');
   o.width = Math.max(2, Math.round(box.width * k)); o.height = Math.max(2, Math.round(box.height * k));
   const g = o.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, o.width, o.height);
-  if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
+  if (paneBridge.on) { try { pane.draw(); } catch { /* as it stands */ } }
   // (a picture that is read shows the names as they stand at rest, not half-way in)
   if (!isFluidBare() && disc.namesPending()) { disc.settleNames(); dirty2 = true; }
   if (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) {
@@ -2452,7 +1372,7 @@ function shot() {
     lastFrameBlurred = false;
     lastFrameReproj = false;
   }
-  else if (!paneOn && !fluidy()) { disc.redrawGL(); }
+  else if (!paneBridge.on && !fluidy()) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
     const r = c.getBoundingClientRect();
@@ -2723,8 +1643,8 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return;
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
-  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, trip, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
-  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; trip = was.trip; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, trip, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneBridge.B, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; trip = was.trip; paneBridge.B = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
   ride(S);
   disc.carry(S); movedAt = performance.now();                              // (the names in the picture ride along too)
   shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip += Math.acosh(Math.max(1, S[8])); moves++;
@@ -2831,7 +1751,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
     }
   }
   if (inTick) frameZoomChanged = true;
-  else { if (paneOn) panePush(false); touch(); }
+  else { if (paneBridge.on) panePush(false); touch(); }
   if (isFluidBare() && bareFluidRimKey === bareFluidRimKeyFor()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
   movedAt = performance.now();
   request();
@@ -2842,7 +1762,7 @@ function setZoom(z, quiet = false) {
   governor.suppressMotionAdaptation(1500);
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
-  if (paneOn) panePush(false);
+  if (paneBridge.on) panePush(false);
   if (isFluidBare() && bareFluidRimKey === bareFluidRimKeyFor()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
   movedAt = performance.now();
   request();
@@ -3047,7 +1967,7 @@ const playCtrl = createPlayController({
   isStill: () => still,
   isInTick: () => inTick,
   getDisc: () => disc,
-  getPaneState: () => ({ paneOn, paneB, setPaneB: (v) => { paneB = v; } }),
+  getPaneState: () => ({ paneOn: paneBridge.on, paneB: paneBridge.B, setPaneB: (v) => { paneBridge.B = v; } }),
   getSlideUntil: () => slideUntil,
   getGone: () => gone,
   resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; },
@@ -3070,7 +1990,7 @@ const playCtrl = createPlayController({
   clearGlide: () => { glide = null; },
   unslide: () => unslide(),
   finishMoves: () => finishMoves(),
-  looseWeave: () => looseWeave(),
+  looseWeave: () => sceneCtrl.looseWeave(),
 });
 const playAt = (p, unit) => playCtrl.playAt(p, unit);
 const goLine = () => playCtrl.goLine();
@@ -3139,221 +2059,52 @@ function draw3(now, pace = null) {
   stage.render(now, pace);
 }
 const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0, gl3: stage.times };
-/**
- * The weave (his ask of Wed 2 Dec 2026: "I want the weave"): a band along every short simple closed geodesic of the
- * surface (weave.js), each in the colour of what it parts (weaving.js). While a slider moves, the classes at hand
- * are read anew for the new numbers (a tenth of a millisecond), and a search for classes that have come near is made
- * as soon as one may be in sight (W.stale reaches 1): a class then comes in with no width, and the picture is a
- * matter of the numbers alone. A search takes 1 to 4 ms on a surface of up to five features. Where it is dear (six
- * cone points: 20 ms) it waits until the hand rests, or until a band could be a tenth of its width (stale 3); a
- * class found already in sight grows to its width.
- */
-const WEAVE = { W0: 0.055 }, GROW_MS = 320, SEARCH_CHEAP = 8;
-// A surface of three features (a sphere with three cone points or cusps) is rigid and has no simple closed geodesic:
-// there is no cut to make. Its shortest closed geodesics are shown instead, which cross themselves; they are many
-// (109 on three cusps under the rule for simple ones), so only those up to 1.4 times the shortest, full to 1.15.
-const WEAVE_LOOSE = { simple: false, CUT: 1.4, FADE0: 1.15 };
-// Where that shows the classes of one length only (237 and 23∞: the next are 1.76 and 1.37 times as long), the
-// weave is of one colour, which he called out (Wed 2 Dec 2026: "Right now it's using single color. It should use
-// multiple colors"). There the cut is moved out to take the next length in too, at its full width: LOOSE_NEXT times
-// that length. A length counts as shown if its band has LOOSE_SEEN of the full width; the next length is looked for
-// as far as LOOSE_WIDE. Only on a surface with no cut, so no slider: nothing there can jump.
-const LOOSE_WIDE = { simple: false, CUT: 2.2, FADE0: 2.1 }, LOOSE_NEXT = { CUT: 1.12, FADE0: 1.02 }, LOOSE_SEEN = 0.25;
-function looseWeave() {
-  const all = weave(m, null, { ...WEAVE, ...WEAVE_LOOSE });
-  if (!(all.lmin > 0) || m.kind !== 'H' || Object.keys(m.st.cuts).length) return all;
-  const longer = (c, W) => c.len / W.lmin > 1 + 1e-6;
-  if (all.classes.some((c, k) => longer(c, all) && bandOf(all, k).half >= LOOSE_SEEN * (all.W0 || WEAVE.W0))) return all;
-  const wide = weave(m, null, { ...WEAVE, ...LOOSE_WIDE });
-  let x2 = Infinity;
-  if (wide.lmin > 0) for (const c of wide.classes) if (longer(c, wide) && c.len / wide.lmin < x2) x2 = c.len / wide.lmin;
-  if (!(x2 <= LOOSE_WIDE.FADE0)) return all;
-  const next = weave(m, null, { ...WEAVE, simple: false, CUT: x2 * LOOSE_NEXT.CUT, FADE0: x2 * LOOSE_NEXT.FADE0 });
-  return next.lmin > 0 ? next : all;
-}
-// A band is no wider than this share of the shortest class's length (half its width): on a small surface (237: 0.98)
-// bands as wide as on a large one would leave little else to see.
-const WEAVE_NARROW = 0.032;
-const wv = { W: null, at: null, memo: new Map(), born: new Map(), loose: false, timer: 0, moved: 0, pointAt: new Map(), cornerAt: new Map(), nF: 0, colors: [], last: null };
-const kgProbe = { W: null, at: '' };
-let kagomeState = null, kagomeStateKey = '';
-const hyp0 = (W) => W.kind === 'H' && W.lmin > 0;
-/** Which handles a class of the weave runs through, as bits: it crosses that handle's waist an odd number of times. */
-function throughOf(c) {
-  if (m.kind !== 'H' || !c.word) return 0;
-  let bits = 0, n = null;
-  for (const [id, q] of Object.entries(m.st.cuts)) if (q.o !== undefined) { n = n || crossingsOf(m, c); if ((n[id] || 0) & 1) bits |= 1 << q.o; }
-  return bits;
-}
-function kagomeKinds(wit, lit = null) {
-  return {
-    colors: wv.colors,
-    // (a polygon of mirrors with no cone point inside it: a run of sides that ends at two right angles is the band that
-    // parts its corners from the others, and has that colour: weaving.js, rightRun and opts.side)
-    side: wv.cornerAt.size && m.kind === 'H' && m.st.mirrorDouble === 'poly' ? (on) => rightRun(on, m.st.corners || [], (k) => wv.cornerAt.get(k)) : null,
-    loose: false,
-    through: throughOf,
-    plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined,
-    own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; },
-    wit,
-    lit: lit && lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null,
-    hasHandles: !!(m.st && m.st.H > 0),
-  };
-}
-/**
- * The Kagome weave's status, kept. The line under the picture is told when the picture's own reading (not quiet)
- * differs from what the line was last told (kagomeSaid), and not from the reading before it: a quiet reading in
- * between (wovenKind at a pick, the page's state for a check) used to swallow the change, and the line then went on
- * saying nothing of a weave whose bands had stopped crossing.
- */
-let kagomeSaid = '';
-function setKagomeState(st, key, quiet = true) {
-  kagomeState = st;
-  kagomeStateKey = key;
-  if (quiet || print.kind !== 'kagome') return;
-  const tag = st ? (st.ok ? 'ok' : String(st.reason)) : '';
-  if (tag !== kagomeSaid) { kagomeSaid = tag; say(); }
-}
-function evalKagomeStatus(quiet = true) {
-  if (!m) return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
-  ensureGeoFresh();
-  const key = encode(m);
-  if (kagomeState && kagomeStateKey === key) return kagomeState;
-  const st0 = kagomeStaticStatus(m, null);
-  if (st0) { setKagomeState(st0, key, quiet); return st0; }
-  let W = null;
-  if (wv.W && wv.at === key) {
-    if (wv.loose) { const stL = kagomeStaticStatus(m, { ...wv.W, lmin: 0 }); setKagomeState(stL, key, quiet); return stL; }
-    W = wv.W;
-  } else {
-    W = kgProbe.W && kgProbe.at === key ? kgProbe.W : weave(m, null, WEAVE);
-    kgProbe.W = W; kgProbe.at = key;
-    const stW = kagomeStaticStatus(m, W);
-    if (stW) { setKagomeState(stW, key, quiet); return stW; }
-  }
-  const hyp = m.kind === 'H';
-  const k0 = hyp0(W) ? Math.min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0;
-  const R = 4.6;
-  const raw = scene(m, R);
-  const lines = hyp ? linesOf(m, W, raw.tiles || [], R) : linesOf(m, W, null, R);
-  const lim = Math.cosh(R - 0.05), pts = [], wit = [];
-  for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
-  for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-  if (wv.cornerAt.size) for (const c of raw.corners || []) { const j = wv.cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-  if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
-  const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
-  const groups = kagomeOf(W, lines, pts, wv.nF, new Map(), { ...kagomeKinds(wit), draw, width: () => k0, rate: rateOf(m, W) });
-  const st = kagomeStatus(m, W, groups);
-  setKagomeState(st, key, quiet);
-  return st;
-}
+const sceneCtrl = createSceneHelper({
+  ensureGeoFresh,
+  getModel: () => m,
+  getFeats: () => feats,
+  getFeatAt: () => featAt,
+  getPrint: () => print,
+  getDisc: () => disc,
+  getFluid: () => fluid,
+  getTimes: () => times,
+  getCollar: () => collar,
+  getMoves: () => moves,
+  getMainTab: () => mainTab,
+  getSel: () => sel,
+  getActive: () => active,
+  getPv: () => pv,
+  getLodGov: () => lodGov,
+  getGovernor: () => governor,
+  getChartKind: () => chartKind,
+  getUhpAngle: () => uhpAngle,
+  getPatZoom: () => patZoom,
+  isPaneOn: () => paneBridge.on,
+  isInLodStill: () => inLodStill,
+  both,
+  fluidy,
+  strandy,
+  woven,
+  marksOn,
+  figured,
+  styleOf,
+  figureTheta,
+  activeEuclidChart,
+  isFrieze,
+  isRosette,
+  fluidHasStructuralOverlay,
+  ensureCommas,
+  layCorners,
+  say,
+  markDirty2AndRequest: () => { dirty2 = true; request(); },
+  setSceneState: (nextSc, stale, onlyLines, nextMoves, nextKey) => {
+    sc = nextSc; scStale = stale; scOnlyLines = onlyLines; scMoves = nextMoves; scKey = nextKey;
+  },
+  getProtoStats: () => protoStats,
+});
+const { wv, evalKagomeStatus, weaveOf, chainOf, buildSceneForCurrent } = sceneCtrl;
 /** Which of the Weave's two prints this surface is shown in: the Kagome weave where it can be drawn clean, else the Weave. */
 function wovenKind() { return evalKagomeStatus(true).ok ? 'kagome' : 'weave'; }
-function weaveOf(raw, lit) {
-  if (m.kind === 'B' || m.kind === 'S') {
-    if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, null), encode(m), false);
-    wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null; return null;
-  }
-  const now = performance.now(), key = encode(m);
-  let W = wv.W;
-  if (!W || wv.at !== key) {
-    W = weave(m, W, WEAVE);
-    if (W.fresh) {
-      wv.memo = new Map(); wv.born = new Map(); wv.loose = false;
-      // (a surface of three features has no simple closed geodesic: its shortest closed geodesics are shown instead)
-      if (m.kind === 'H' && !m.st.elementary && !(W.lmin > 0)) { const all = looseWeave(); if (all.lmin > 0) { W = all; wv.loose = true; } }
-    }
-    wv.W = W; wv.at = key;
-  }
-  if (m.kind === 'E' && m.euclid) {
-    const lines = linesOf(m, W, null, disc.radius());
-    const byK = new Map();
-    for (const l of lines) {
-      let g = byK.get(l.k);
-      if (!g) {
-        const cls = W.classes[l.k] || {};
-        g = { color: l.color || cls.color || COLORS[l.k % COLORS.length], lines: [], on: cls.cut !== undefined && lit.has(String(cls.cut)), over: [] };
-        byK.set(l.k, g);
-      }
-      g.lines.push({ p: l.p, t: l.t, half: l.half, a: l.a, b: l.b });
-    }
-    if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, W), key, false);
-    wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null;
-    times.bands = lines.length;
-    return [...byK.values()].reverse();
-  }
-  if (m.kind === 'H' && m.st.elementary) {
-    const lines = linesOf(m, W, [], disc.radius());
-    const half = bandOf(W, 0).half || WEAVE.W0;
-    if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, W), key, false);
-    wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null;
-    times.bands = lines.length;
-    return lines.length ? [{ color: feats[0] ? feats[0].color : COLORS[0], lines: lines.map((l) => ({ n: l.n, half })), on: lit.has('1'), over: [] }] : [];
-  }
-  if (W.stale >= 1) {
-    if ((W.walk && W.walk.ms <= SEARCH_CHEAP) || now - wv.moved > 140 || W.stale >= 3) {
-      const next = weave(m, null, { was: W });
-      for (const c of next.classes) if (c.born) wv.born.set(c.key, now);
-      wv.W = W = next;
-    } else if (!wv.timer) wv.timer = setTimeout(() => { wv.timer = 0; if (woven()) { dirty2 = true; request(); } }, 170);
-  }
-  const wide = hyp0(W) ? Math.min(1, (WEAVE_NARROW * W.lmin) / (W.W0 || WEAVE.W0)) : 1;
-  // (the Kagome's bands are wider than the Weave's: lines are listed as far out as a band of its width can be seen)
-  const k0 = print.kind === 'kagome' ? (hyp0(W) ? Math.min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0) : 0;
-  const hyp = m.kind === 'H', R = hyp ? Math.min(sceneRadius(), disc.sightOf(k0 || (W.W0 || WEAVE.W0) * wide)) : disc.radius();
-  const lines = hyp ? linesOf(m, W, raw.tiles || [], R) : linesOf(m, W, null, R);
-  // (the copies of the point features that every line between them and the middle is listed for)
-  const lim = Math.cosh(R - 0.05), pts = [];
-  for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
-  for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-  // (and, of a polygon of mirrors, the copies of its corners: load, wv.cornerAt)
-  if (wv.cornerAt.size) for (const c of raw.corners || []) { const j = wv.cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-  // (and the places on the handles' waists, once a turn: what tells that a band runs round a handle)
-  const wit = [];
-  if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
-  let growing = false;
-  const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
-  const kinds = { ...kagomeKinds(wit.length ? wit : null, lit), loose: wv.loose };
-  let groups;
-  if (print.kind === 'kagome' && wv.loose) {
-    // (a surface of three features has no simple closed geodesic, and its closed geodesics cross themselves: no band
-    // of the kagome weave can be drawn there, which never lets a band of one colour cross one of its own)
-    groups = []; wv.picked = []; wv.pile = [];
-    setKagomeState(kagomeStaticStatus(m, { ...W, lmin: 0 }), key, false);
-  } else if (print.kind === 'kagome') {
-    // (the kagome weave: one band of each colour, woven over and under by colour; weaving.js kagomeOf. Its bands are
-    // wider than the Weave's, as there are fewer; on the flat pillow they lie half way between the rows of cone
-    // points, where no three meet, and take the colours of their lines through them: the study's proposal 4)
-    const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
-    groups = kagomeOf(W, lines, pts, wv.nF, wv.memo, { ...kinds, draw, width: () => k0, born: wv.born.size ? (c) => grow(c.key) / (wide || 1) : null, rate: rateOf(m, W) });
-    wv.picked = groups.picked;
-    wv.pile = groups.filter((g) => !g.on).map((g) => ({ color: g.color, over: g.over.map((j) => groups[j].color) }));
-    setKagomeState(kagomeStatus(m, W, groups), key, false);
-  } else {
-    groups = groupsOf(W, lines, bandOf, pts, wv.nF, wv.memo, { ...kinds, grow: wv.born.size || wide < 1 ? grow : null });
-    wv.picked = null; wv.pile = null;
-  }
-  if (growing) { dirty2 = true; request(); }
-  times.bands = lines.length;
-  wv.last = { lines, pts, wit };                                           // (for the checks: fn.weaveParts)
-  return groups;
-}
-/**
- * The chainmail: a rim for every feature, by its place in the list of features (pattern.js, rims): round a cone
- * point a ring, beside a handle's waist, a mirror or a crown's neck a band. Its points are counted from where the
- * feature's comma stands (which no slider jerks and no Cut moves), so that a Cut leaves it as it is.
- */
-function rimsMapToCollar(got, targetFeats = feats) {
-  return targetFeats.map((x) => {
-    const r = got[x.key];
-    if (!r) return null;
-    const pts = r.pts;
-    pts.open = r.open; pts.reach = r.reach; pts.h = r.h; pts.i0 = r.i0;
-    pts.prev = r.prev; pts.next = r.next; pts.room = r.room; pts.fine = true;
-    if (r.open || r.reach > 1e-6) pts.rib = ribOf(r.room);
-    return pts;
-  });
-}
 const workerCollarCache = { key: '', fast: false, collar: null };
 let geoWorkerSeq = 0;
 geoWorker.setOnResult((res) => {
@@ -3371,39 +2122,6 @@ geoWorker.setOnResult((res) => {
     if (shown2()) { dirty2 = true; request(); }
   }
 });
-function chainOf(opts = {}) {
-  if (m.kind === 'B') return [];
-  const kind = fluidy() ? 'chain' : print.kind;
-  if (m.kind === 'S') {
-    if (kind !== 'chain') return printOf(m, print.theta, kind);
-    return collars(m, undefined, null, opts);
-  }
-  if (m.kind === 'E') { if (kind !== 'chain') return printOf(m, print.theta, kind); const got = collars(m, undefined, print.theta, opts); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
-  const starts = {};
-  for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
-  // (another print of the same cells: a list of strands for every feature)
-  if (kind !== 'chain') { const made = printOf(m, starts, kind); return feats.map((x) => made[x.key] || null); }
-  const got = rims(m, starts, undefined, opts);
-  // (a ribbon is no wider than the gap its rim has to its neighbours': pattern.js, ribOf. A rim that is a point, a
-  // cone point on another feature's line, is a dot as wide as a ribbon ever is)
-  return rimsMapToCollar(got, feats);
-}
-/**
- * How far out the list of what is printed goes. A rim stands off its feature, so a feature out of sight still
- * reaches into the picture: with the chainmail the list goes that much farther (less one, where a ribbon is a pixel
- * wide), or pieces of rim near the edge would come and go as the picture moves.
- */
-function sceneRadius() {
-  if (m.kind === 'E') return Math.min(20 / (disc.cellScale || 1), disc.radius());
-  let reach = 0;
-  if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
-  // On Disc/Klein with WebGL2 chainGL, include a slight outer pad so the smooth boundary fade band sits
-  // right at the rim and outer Voronoi collars never pop in or out under Twist/Length sliders.
-  // Use static capability (hasChainGL) + print kind rather than transient isActive() so sceneRadius
-  // never toggles ±0.35 between rest and motion on 2D-rest prints (Kagome/Weave/Pebbles/Commas).
-  const glPad = print.kind === 'chain' && disc.hasChainGL() && chartKind !== 'uhp' ? 0.35 : 0;
-  return Math.min(7.4, disc.radius() + Math.max(glPad, reach - 0.65));
-}
 const DRS_REST_MS = 120;
 const protoStats = {
   name: 'incremental+motion-lod',
@@ -3502,212 +2220,6 @@ function isFluidBare() {
     !disc.fading() &&
     !fluidHasStructuralOverlay()
   );
-}
-function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, allowOnlyLines = false) {
-  ensureGeoFresh();
-  if (!m || m.kind === 'B') {
-    sc = { kind: 'B', cones: [], lines: [] };
-    scStale = false; scOnlyLines = false; scMoves = moves; scKey = m ? encode(m) : '';
-    return { raw: sc, frames: [], euclidCommas: null, onlyLines: false };
-  }
-  if (m.kind === 'S') {
-    sc = scene(m, 2);
-    scStale = false; scOnlyLines = false; scMoves = moves; scKey = encode(m);
-    return { raw: sc, frames: [], euclidCommas: null, onlyLines: false };
-  }
-  const nF = feats.length;
-  const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
-  const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
-  const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  let rBase = sceneRadius();
-  if (both() && mainTab === 'surface') rBase = Math.min(rBase, 3.6);
-  const fluidOn = fluidy() && fluid.hasDomain();
-  const slimFluid = !!(
-    !inLodStill &&
-    flag('fluid.skipBareScene') &&
-    fluidOn &&
-    !marksOn() &&
-    !sel.length &&
-    active === null &&
-    !pv &&
-    !(m.kind === 'H' && (m.st.elementary || (m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0)) &&
-    !(m.kind === 'E' && m.euclid && m.st && (m.st.frieze || m.st.rosette))
-  );
-  const onlyLines = !!(allowOnlyLines && slimFluid && !preRaw);
-  if (slimFluid) {
-    const hasArcs = m.kind === 'H' && cutsOf(m).some((c) => c.arc !== undefined);
-    rBase = Math.min(rBase, hasArcs ? 3.8 : 3.4);
-  } else if (sliding && (!disc.chainGL() || lodGov.jsEma >= 6 || (governor && governor.tier >= 2))) {
-    // Only trim scene radius during slider drag on slow/low-tier/2D paths so fast WebGL2 Voronoi/chainmail
-    // never drops outer rings when grabbing a Twist or Length slider.
-    rBase = Math.min(rBase, 5.0);
-  }
-  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 4.5 && lodGov.lod >= 0.25 && lodGov.hasDir;
-  let dirCull = null;
-  if (useDirCull) {
-    const jsLod = lodGov.jsEma > 3.5 ? Math.min(1, (lodGov.jsEma - 3.5) / 5.0) : 0;
-    const rFront = rBase;
-    const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.55 * jsLod);
-    dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
-  }
-  let uhpCull = null;
-  if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) {
-    const box = disc.rect();
-    if (box && box.width > 0 && box.height > 0) {
-      const G = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
-      let maxReach = 0;
-      if (strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
-      const marksOnly = fluidy() && !strandy();
-      const reach = maxReach > 0 ? maxReach : marksOnly ? 0.12 : 1.6;
-      const er = Math.exp(reach + (marksOnly ? 0.15 : 0.6));
-      uhpCull = {
-        cosA: G.cosA,
-        sinA: G.sinA,
-        maxDen: Math.max(10, (G.S * er) / (marksOnly ? 8.0 : (moving ? 2.5 : 1.0))),
-        uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
-        ...(marksOnly ? { marksOnly: true } : null),
-      };
-    }
-  }
-  if (onlyLines && !fluidHasStructuralOverlay()) {
-    const emptyRaw = { kind: m.kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
-    sc = emptyRaw;
-    scOnlyLines = true;
-    scStale = true;
-    scMoves = moves;
-    scKey = encode(m);
-    return { raw: emptyRaw, frames: [], euclidCommas: null, onlyLines: true };
-  }
-  const skipSegs = !marksOn();
-  const boxSc = !preRaw && !paneOn && !inLodStill && !uhpCull && m.kind === 'H' ? disc.rect() : null;
-  const RpxSc = disc.Rpx ? disc.Rpx() : (boxSc ? 0.5 * Math.min(boxSc.width, boxSc.height) : 0);
-  const scaleCull = (m.kind === 'H' && !uhpCull && !preRaw && !paneOn && !inLodStill && RpxSc > 0)
-    ? { Rpx: RpxSc, kMin: moving ? 0.65 : 0.25, segKMin: moving ? 0.85 : 0.35 }
-    : null;
-  const sceneOpts = dirCull || uhpCull || scaleCull || onlyLines || skipSegs
-    ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null), ...(scaleCull ? { scaleCull } : null), ...(onlyLines ? { onlyLines: true } : null), ...(skipSegs ? { skipSegs: true } : null) }
-    : null;
-  if (m.kind === 'E') {
-    const ec = activeEuclidChart();
-    if (isFrieze(m) && ec === 'ring') rBase = Math.max(rBase, 9);
-    else if (isRosette(m) && ec === 'logpolar') rBase = Math.max(rBase, 3.6);
-  }
-  const raw = preRaw || scene(m, rBase, sceneOpts);
-  let frames = [], euclidCommas = null;
-  if (onlyLines) {
-    sc = {
-      ...raw,
-      cones: [],
-      funnels: [],
-      rims: [],
-      ideal: [],
-    };
-    scOnlyLines = true;
-    scStale = true;
-    scMoves = moves;
-    scKey = encode(m);
-    return { raw, frames, euclidCommas, onlyLines: true };
-  }
-  if (m.kind === 'E' && m.euclid) {
-    euclidCommas = commasEuclid(m.st, styleOf());
-    frames = euclidCommas.frames;
-    // Extended Euclidean scene ALREADY merges corners & o's center into raw.cones and keeps band rims in raw.rims!
-    sc = raw;
-  } else {
-    frames = framesOf(m, figureTheta());
-    const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
-    const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
-      || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
-    const rawFunnels = raw.funnels;
-    const funnelsOut = [];
-    if (rawFunnels && rawFunnels.length) {
-      for (let idx = 0; idx < rawFunnels.length; idx++) {
-        const l = rawFunnels[idx], x = funnelFeat(l, idx);
-        if (x) funnelsOut.push({ c: l.c, n: l.n, f: x.i });
-      }
-    }
-    const rawEdges = raw.edges;
-    const rimsOut = [];
-    if (rawEdges && rawEdges.length) {
-      for (let i = 0; i < rawEdges.length; i++) {
-        const e = rawEdges[i], x = edgeFeat(e);
-        if (x) rimsOut.push({ f: x.i, T: e.F, p: e.p });
-      }
-    }
-    const rawRows = raw.rows, rawCusps = raw.cusps, rawCorners = raw.corners;
-    const hasExtraCones = (rawRows && rawRows.length) || (rawCusps && rawCusps.length) || (rawCorners && rawCorners.length);
-    let conesOut = raw.cones;
-    if (hasExtraCones) {
-      conesOut = raw.cones.slice();
-      if (rawRows && rawRows.length) {
-        for (let i = 0; i < rawRows.length; i++) {
-          const r = rawRows[i], x = featAt.get(keyOf(r)) || featAt.get('c' + r.c);
-          if (!x) continue;
-          const T = r.F, C = frames[x.i] || ID;
-          const c2 = C[2], c5 = C[5], c8 = C[8];
-          conesOut.push({
-            f: x.i,
-            T,
-            p: [
-              T[0] * c2 + T[1] * c5 + T[2] * c8,
-              T[3] * c2 + T[4] * c5 + T[5] * c8,
-              T[6] * c2 + T[7] * c5 + T[8] * c8,
-            ],
-            port: true,
-          });
-        }
-      }
-      if (rawCusps && rawCusps.length) {
-        for (let i = 0; i < rawCusps.length; i++) {
-          const r = rawCusps[i], T = r.F, C = frames[r.f] || ID;
-          const c2 = C[2], c5 = C[5], c8 = C[8];
-          conesOut.push({
-            f: r.f,
-            T,
-            p: [
-              T[0] * c2 + T[1] * c5 + T[2] * c8,
-              T[3] * c2 + T[4] * c5 + T[5] * c8,
-              T[6] * c2 + T[7] * c5 + T[8] * c8,
-            ],
-            port: true,
-            cusp: true,
-          });
-        }
-      }
-      if (rawCorners && rawCorners.length) {
-        for (let i = 0; i < rawCorners.length; i++) {
-          const c = rawCorners[i], cf = isMD ? featAt.get('k' + c.k) : null;
-          conesOut.push({ f: cf ? cf.i : nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal });
-        }
-      }
-    }
-    const rawIdeal = raw.ideal || [];
-    const rawTips = raw.tips;
-    let idealOut = rawIdeal;
-    if (rawTips && rawTips.length) {
-      idealOut = rawIdeal.slice();
-      for (let i = 0; i < rawTips.length; i++) {
-        const c = rawTips[i], cf = isMD ? featAt.get('k' + c.k) : null;
-        idealOut.push({ f: cf ? cf.i : nF + c.k, X: c.X, tip: true });
-      }
-    }
-    sc = {
-      ...raw,
-      funnels: funnelsOut,
-      rims: rimsOut,
-      cones: conesOut,
-      ideal: idealOut,
-    };
-  }
-  if (figured(print.kind)) {
-    ensureCommas();
-    if (print.corner.length !== extraCorners.length) layCorners(extraCorners);
-  }
-  scOnlyLines = false;
-  scStale = false;
-  scMoves = moves;
-  scKey = encode(m);
-  return { raw, frames, euclidCommas, onlyLines: false, rBase };
 }
 function ensureScene() {
   if (!m) return null;
@@ -3970,7 +2482,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     disc.canUseDomainGL &&
     !inLodStill &&
     !fluidOn &&
-    !paneOn &&
+    !paneBridge.on &&
     !woven() &&
     !decomposing &&
     !sel.length &&
@@ -3988,7 +2500,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     domain: fluid.domain ? fluid.domain() : null,
     marks: marksOn(),
     fluid: fluidOn,
-    over: paneOn,
+    over: paneBridge.on,
     sel: { cones: new Set(), cuts: new Set() },
     preview: null,
     names: null,
@@ -4003,7 +2515,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     m.kind === 'H' &&
     (chartKind === 'disc' || chartKind === 'klein') &&
     !fluidOn &&
-    !paneOn &&
+    !paneBridge.on &&
     !decomposing &&
     !sel.length &&
     active === null &&
@@ -4168,7 +2680,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     m.kind === 'H' &&
     (chartKind === 'disc' || chartKind === 'klein') &&
     !fluidOn &&
-    !paneOn &&
+    !paneBridge.on &&
     !decomposing &&
     !sel.length &&
     active === null &&
@@ -4186,7 +2698,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     markUnit: needMarkUnits ? markUnitsCached : null, sel: { cones, cuts }, mark,
     preview: sel.length === 2 ? pv : null,
     names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
-    rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
+    rest, dark: isDark(), over: paneBridge.on, cutInk: cutInkCached, motion,
     lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
     captureSharp,
     model: m, theta: thetaNow, domain: fluidDomainNow, print: print.kind, st: m.st,
@@ -4216,7 +2728,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       m.kind === 'H' &&
       (chartKind === 'disc' || chartKind === 'klein') &&
       !fluidOn &&
-      !paneOn &&
+      !paneBridge.on &&
       !decomposing &&
       !sel.length &&
       active === null &&
@@ -4348,7 +2860,6 @@ function buildFrameMotion(p) {
   }
   return null;
 }
-let lastActiveAt = 0, idleTicks = 0;
 // Reusable per-frame scratch state shared across loop.js stages (zero per-frame allocations).
 const fstate = {
   hadSlide: false,
@@ -4375,7 +2886,7 @@ const _endInfo = {
 
 loop.configure({
   beforeFrame(t) {
-    syncLag = performance.now() - t; syncLagT = t;      // (how long after the frame's own time its script began: a slow frame says so)
+    meter.noteFrameLag(performance.now() - t, t);      // (how long after the frame's own time its script began: a slow frame says so)
     const fluidRunning = fluid.isRunning();
     const patAnim = phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
     const fluidDirty = fluidy() && fluid.getNeedsRender();
@@ -4422,7 +2933,7 @@ loop.configure({
   },
   afterFrame(ctx) {
     const t = ctx.t, p = ctx.pace;
-    const blurNow = paneOn && pane && pane.state().glInfo
+    const blurNow = paneBridge.on && pane && pane.state().glInfo
       ? !!pane.state().glInfo.blurActive
       : !!(disc.blurInfo && disc.blurInfo().blurActive);
     frameDrawCount++;
@@ -4499,18 +3010,10 @@ loop.configure({
       }
     }
 
-    if (viewSwitchPending) {
-      const swMs = performance.now() - viewSwitchStartAt;
-      viewSwitchPending = false;
-      if (skipLog && typeof skipLog.recordViewSwitchMs === 'function') skipLog.recordViewSwitchMs(swMs);
-      if (swMs >= 150) fidelity.recordAnomaly('view-switch-stall', { ms: +swMs.toFixed(1), source: print ? print.kind : '' });
-    }
+    checkViewSwitch();
 
     if (isFluidNow) {
-      if (!fidelityGlAttached) {
-        const ctxGl = fluid.getGlContext();
-        if (ctxGl && ctxGl.gl) fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
-      }
+      ensureFidelityGlAttached(fluid);
       const fm = fluid.getFidelityMetrics();
       if (fm) fidelity.sampleMetrics(fm);
       let hadQualityTransition = false;
@@ -4582,16 +3085,7 @@ loop.configure({
     }
 
     if (!isFluidNow && shown2()) {
-      const nowMs = performance.now();
-      if (wantNonFluidProbe || nowMs - lastNonFluidProbeAt >= 480) {
-        wantNonFluidProbe = false;
-        if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {
-          disc.kickGlProbe();
-        }
-        later('fidelity.canvasProbe', () => runNonFluidProbe(), 1.5);
-      } else if (disc.hasGlProbePending && disc.hasGlProbePending()) {
-        later('fidelity.canvasProbe', () => runNonFluidProbe(), 1.5);
-      }
+      maybeScheduleNonFluidProbe();
     }
 
     if (isFluidNow || activeDraw) {
@@ -4610,19 +3104,7 @@ loop.configure({
     _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) || surfKeep;
     _endInfo.flags = flagsSnap;
     _endInfo.knobs = knobsSnap;
-    const curSkips = syncMon.skips();
-    if (curSkips !== perfSkipsSeen) {
-      perfSkipsSeen = curSkips;
-      const evs = syncMon.stats().events;
-      const lastEv = evs[evs.length - 1];
-      _endInfo.skip = true;
-      _endInfo.lateKind = lastEv ? lastEv.kinds.join('+') : 'late';
-      _endInfo.cause = lastEv ? lastEv.cause : '';
-    } else {
-      _endInfo.skip = false;
-      _endInfo.lateKind = '';
-      _endInfo.cause = '';
-    }
+    meter.fillEndSkipInfo(_endInfo);
     return _endInfo;
   },
 });
@@ -4700,7 +3182,7 @@ loop.registerStage('input.step', (ctx) => {
     }
     lodGov.velEma = vNorm > lodGov.velEma ? (0.7 * vNorm + 0.3 * lodGov.velEma) : (0.35 * vNorm + 0.65 * lodGov.velEma);
     lodGov.lastMotionAt = t;
-    const govSnap = governor ? governor.snapshot() : qualityNow;
+    const govSnap = governor ? governor.snapshot() : meter.getQualityNow();
     const lockDesktopDrs = !!(govSnap && govSnap.tier === 0 && (govSnap.gpuClass === 'desktop_high' || govSnap.mode === 'manual'));
     if (lodGov.jsEma > 13.5 || (!lockDesktopDrs && lodGov.velEma >= 0.65)) lodGov.drsTier = 2;
     else if (lodGov.jsEma > 10.5 || (!lockDesktopDrs && (lodGov.velEma >= 0.25 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.45)))) lodGov.drsTier = 1;
@@ -4751,7 +3233,7 @@ loop.registerStage('input.step', (ctx) => {
 }, { order: 10, perfSpan: false });
 
 loop.registerStage('pane.sync', (ctx) => {
-  if (paneOn && shown2() && (fstate.didMove || fstate.zoomChanged || fstate.restSnap)) {
+  if (paneBridge.on && shown2() && (fstate.didMove || fstate.zoomChanged || fstate.restSnap)) {
     panePush(fstate.didMove || !!fstate.motion, fstate.motion, ctx.t);
   }
 }, { order: 20, perfSpan: false });
@@ -4896,6 +3378,7 @@ function say(text = null, tone = '') {
     if (statusTone !== tone) { statusTone = tone; st.dataset.tone = tone; }
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
+    const kagomeState = sceneCtrl.getKagomeState();
     const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean'
@@ -4931,207 +3414,42 @@ function say(text = null, tone = '') {
     if (statusHtml !== nextStatus) {
       statusHtml = nextStatus;
       st.innerHTML = nextStatus;
-      if (m.kind === 'B') wireTryButtons(st);
+      if (m.kind === 'B') wireTryButtons(st, (model) => load(model));
     }
   }
   const nextAuto = text === null ? '1' : '0';
   if (statusAuto !== nextAuto) { statusAuto = nextAuto; st.dataset.auto = nextAuto; }
 }
-/**
- * The two sides of a cut as they are named, each a list of its features: the smaller side first, and of two equal
- * sides the one the surface's tree has first; a mirror, a crown, a funnel or a crosscap has itself alone.
- */
-function sidesOf(c) {
-  const known = (ks) => (ks || []).map((k) => featAt.get(k)).filter(Boolean);
-  const s = c.sides || [[], []];
-  if (c.label) return [known(s[0]), known(s[1])];
-  if (c.mir !== undefined || c.crown !== undefined || c.cross !== undefined || c.halfFunnel !== undefined || c.elementary === 'f*' || c.elementary === 'fx') return [known(s[0]), []];
-  return c.o !== undefined || (s[0] || []).length <= (s[1] || []).length ? [known(s[0]), known(s[1])] : [known(s[1]), known(s[0])];
-}
-/** A cut in words: its features by their names, the two sides parted by a bar ("P3 Q3 | R3 S3"). What its tab is called, and what a pointer held over the tab is told. */
-function partsText(c) {
-  const [a, b] = sidesOf(c), words = (xs) => xs.map((x) => x.name).join(' ');
-  return a.length && b.length ? words(a) + ' | ' + words(b) : words(a) || words(b) || c.label || 'cut';
-}
-/**
- * A cut's mark on its tab: a dot for every feature it goes round, in the feature's colour (his note, Sun 6 Dec 2026,
- * 15:40: "I think the tabs should be uniform in size. Um, maybe use some other way to indicate which cut it is.
- * Maybe, maybe just use colors like two dots. If I have like an orange and a purple corner, maybe have, uh, orange
- * and purple dots on the tab, but the tab should be the same size. I don't need this whole specification of the
- * names, the labels"). The features are those of one side of the cut, the smaller as a rule; a handle's waist has
- * its two ends. Four dots at most (two rows of two), so that every tab is as wide as every other. No two tabs
- * show the same dots where that can be helped (`used`: what the tabs before this one show): a cut whose smaller
- * side an earlier tab has shown shows its other side, or both sides together (o33: the waist has the handle's two
- * ends, so the cut round the handle shows the two cone points beyond it). A cut that goes round no feature of its
- * own (a flat surface's shape) keeps its word.
- */
-function dotsHtml(c, used = null) {
-  const [a, b] = sidesOf(c), byKey = new Map([...a, ...b].map((x) => [x.key, x]));
-  const xs = tabDots(a.map((x) => x.key), b.map((x) => x.key), { waist: c.o !== undefined, used }).map((k) => byKey.get(k));     // (tab-dots.js)
-  if (!xs.length) return `<span class="parts">${escHtml(c.label || 'cut')}</span>`;
-  return `<span class="dots" data-n="${xs.length}" aria-hidden="true">${xs.map((x) => `<i data-f="${x.i}" style="background:${x.color}"></i>`).join('')}</span>`;
-}
-const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return s; };
-/**
- * Two fingers dragged sideways on a trackpad, with the pointer anywhere on a slider's row, move that slider as a drag
- * of its knob would: the knob goes with the fingers, a slider's width for its whole range (his ask, Sun 29 Nov
- * 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"). Up and down stays the page's
- * own scroll: which of the two a gesture is, is settled by its first few pixels and held until the fingers rest.
- *   Both sliders of a card take it, the Length as the Twist (his note, Fri 4 Dec 2026: "the twist parameter, I can
- * adjust it using trackpad, but the length parameter, dragging doesn't do anything. I have to click. So the control
- * should be uniform"): until then only the Twist's row listened. Where the surface will not take the number the
- * knob was brought to (a Length it cannot have) the slider is set to the one it has, and the fingers go on from
- * there, so a drag back moves the knob at once.
- */
-function wheelSlide(inp) {
-  const row = inp.closest('.row') || inp;
-  let lock = '', sx = 0, sy = 0, value = null, rest = 0, cachedW = 0;
-  row.addEventListener('wheel', (ev) => {
-    if (ev.ctrlKey || inp.disabled) return;                                 // (a pinch is no drag)
-    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1, dx = ev.deltaX * unit, dy = ev.deltaY * unit;
-    clearTimeout(rest);
-    rest = setTimeout(() => { const moved = value !== null; lock = ''; sx = sy = 0; value = null; cachedW = 0; if (moved) inp.dispatchEvent(new Event('change', { bubbles: true })); }, 180);
-    if (!lock) { sx += dx; sy += dy; if (Math.abs(sx) + Math.abs(sy) >= 3) lock = Math.abs(sx) > Math.abs(sy) ? 'x' : 'y'; }
-    if (lock === 'y' || (!lock && Math.abs(dx) <= Math.abs(dy))) return;     // (the page scrolls)
-    ev.preventDefault();
-    if (!dx) return;
-    // (the knob follows the fingers: with macOS's natural scrolling they give a negative deltaX going right; WebKit says when it is the other way)
-    const dir = ev.webkitDirectionInvertedFromDevice === false ? 1 : -1, lo = Number(inp.min), hi = Number(inp.max);
-    if (value === null) { value = Number(inp.value); cachedW = inp.getBoundingClientRect().width || 200; }
-    const w = cachedW || 200;
-    value = Math.max(lo, Math.min(hi, value + (dir * dx * (hi - lo)) / w));
-    const before = inp.value;
-    inp.value = String(value);
-    if (inp.value !== before) {
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      // (the slider now shows what the surface took: further than a step from what was asked, it was refused)
-      const got = Number(inp.value), step = Number(inp.step) || 0.01;
-      if (Math.abs(got - value) > step) value = got;
-    }
-  }, { passive: false });
-}
-/** The target on a card: bring this cut to the middle of the pattern. */
-const TARGET = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="5.2"/><path d="M10 1.8v3.2M10 15v3.2M1.8 10h3.2M15 10h3.2"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/></svg>';
-function buildCards() {
-  const box = $('cards'), cuts = cutsOf(m), R = rangeOf(m);
-  box.textContent = '';
-  box.style.setProperty('--n', String(Math.max(1, cuts.length)));           // (how many tabs share the tabs' line: page.css)
-  if (!cuts.length) {
-    const p = document.createElement('p'); p.className = 'empty';
-    p.textContent = m.kind === 'B'
-      ? 'No cuts: a bad orbifold admits no constant-curvature geometry.'
-      : m.kind === 'S'
-      ? 'No cuts: spherical orbifolds are rigid.'
-      : m.kind === 'E' && m.euclid
-      ? (m.st.rosette ? 'No cuts: a rosette is rigid.' : m.st.frieze ? 'No cuts: friezes are rigid strips.' : 'No cuts: this flat wallpaper is rigid.')
-      : m.kind === 'H' && m.st.mirrorDouble
-      ? 'No cuts: this mirror polygon is rigid.'
-      : feats.length <= 3
-      ? 'No cuts: a pair of pants has no shape to change.'
-      : 'No cuts yet. Each cut you make gets a card here, with its Length and its Twist.';
-    box.appendChild(p); buildFeats(); return;
-  }
-  const shownDots = new Set();
-  cuts.forEach((c, i) => {
-    const card = document.createElement('article');
-    card.className = 'card'; card.dataset.cut = String(c.id);
-    const hi = Math.max(R.hi, Math.ceil(c.len * 10) / 10), lo = Math.min(R.lo, Math.max(0.05, Math.floor(c.len * 10) / 10));
-    const waist = c.o !== undefined;
-    const halfFunnel = c.halfFunnel !== undefined;
-    const funnel = !!c.open && !halfFunnel;
-    const mirror = c.mir !== undefined && !c.open && !halfFunnel;
-    const cross = c.cross !== undefined;
-    const arc = c.arc !== undefined;
-    const crown = c.crown !== undefined;
-    const twoCrown = !!c.twoCrown;
-    const fixed = isFixedCut(c);
-    const noTwist = c.hasTwist === false || (c.hasTwist !== true && (mirror || funnel || halfFunnel || cross || arc || !!c.elementary));
-    const kindLabel = waist ? 'handle' : halfFunnel ? 'half-funnel' : funnel ? 'funnel' : mirror ? 'mirror' : cross ? 'crosscap' : arc ? 'arc' : crown ? 'crown' : twoCrown ? 'neck' : '';
-    const pickTitle = waist ? "The handle's waist: choose its two ends" : halfFunnel ? 'Choose this half-funnel' : funnel ? "The funnel's cuff: choose the funnel as a feature" : mirror ? 'Choose this mirror as a feature' : cross ? 'Choose this crosscap as a feature' : arc ? 'Orthogeodesic arc across the mirror polygon' : crown || twoCrown ? "The crown's neck: choose the crown as a feature" : 'Choose this cut as a feature';
-    // (the tab says which cut it is by its number and its dots; its features' names, and what kind of cut it is,
-    // are what it is called and what a pointer held over it is told)
-    const called = `Cut ${i + 1}: ${partsText(c)}${kindLabel ? ' (' + kindLabel + ')' : ''}`;
-    const mark = dotsHtml(c, shownDots);
-    if (kindLabel) card.dataset.kind = kindLabel;
-    // (the cut's two keys, its target and Join, are one group: on the tabs' line they stand at its end together)
-    const tools = (m.kind === 'H' && !m.st.elementary && !SIMPLE ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : '') + (fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>');
-    if (!mark.startsWith('<span class="dots"')) card.dataset.word = '1';    // (a word, not dots: its tab is as wide as the word)
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" aria-label="${escHtml(called)}" title="${escHtml(called)}. ${pickTitle}"><span class="no">${i + 1}</span>${mark}</button>${tools ? `<span class="card-tools">${tools}</span>` : ''}</div>
-<div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>` + (noTwist ? '' : `
-<div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
-    const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
-    let lastLenText = lenOut.textContent, lastTwText = twOut ? twOut.textContent : '';
-    len.addEventListener('input', () => {
-      const nextLenVal = Number(len.value);
-      slide(() => setLen(m, c.id, nextLenVal, true), c.id);
-      const now = (cutsOf(m).find((q) => q.id === c.id) || c).len;
-      if (Math.abs(now - nextLenVal) > 0.006) {
-        const nextStr = String(now);
-        if (len.value !== nextStr) len.value = nextStr;
-      }
-      const nextText = now.toFixed(2);
-      if (nextText !== lastLenText) { lastLenText = nextText; lenOut.textContent = nextText; }
-    });
-    if (tw) tw.addEventListener('input', () => {
-      clearTimeout(twistOff);
-      twisting = c.id;
-      const nextTwVal = Number(tw.value);
-      slide(() => setTw(m, c.id, nextTwVal, true), c.id);
-      const nextText = fmtTw(nextTwVal);
-      if (nextText !== lastTwText) { lastTwText = nextText; twOut.textContent = nextText; }
-    });
-    if (tw) tw.addEventListener('change', () => { clearTimeout(twistOff); twistOff = setTimeout(() => { twisting = null; dirty3 = true; request(); }, 900); });
-    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0; probedSlideId = null; flushSlide(false); ensureGeoFresh(); settleAll(); const preScene = shown2() ? paneBuild(false) : (paneWant && print.kind === 'commas' && (paneStale = true), null); if (preScene && shown2()) { dirty2 = false; draw2(preScene); } address(); });
-    for (const el of [len, tw]) if (el) wheelSlide(el);
-    card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
-    const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; fluid.setOverlayDirty(true); dirty2 = dirty3 = true; request(); } };
-    card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
-    card.addEventListener('focusin', () => point(true)); card.addEventListener('focusout', () => point(false));
-    if (!fixed) card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
-    const show = card.querySelector('.show');
-    if (show) show.addEventListener('click', () => showCut(c.id));
-    box.appendChild(card);
-  });
-  syncOpen();
-  buildFeats();
-}
-/** The row of chips over the surface: every feature in its colour (the cone points, the two ends of each handle), every cut made by its number. A tap chooses, as a tap in a picture does. */
-function buildFeats() {
-  const box = $('feats'), ps = piecesOf(m), open = ps.filter((p) => (p.ends || []).length >= 4);
-  box.textContent = '';
-  for (const x of feats) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'feat'; b.dataset.key = x.key; b.textContent = x.name; b.style.color = x.color;
-    if (!open.some((p) => (p.ends || []).some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
-    b.title = b.dataset.inside
-      ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it')
-      : x.kind === 'cone' ? 'Cone point of order ' + x.order
-      : x.kind === 'cusp' ? 'A cusp: a cone point of order ∞ (its angle is 0, its tip infinitely far)'
-      : x.kind === 'funnel' ? 'An open funnel: beyond its cuff, a closed geodesic, the surface flares out to infinity, and nothing is reflected'
-      : x.kind === 'halfFunnel' ? 'An open half-funnel between two mirrors'
-      : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it'
-      : x.kind === 'cross' ? 'A crosscap: a one-sided glide-reflection core'
-      : x.kind === 'corner' ? 'Mirror corner of order ' + x.order
-      : x.kind === 'ideal-corner' ? 'Ideal mirror corner at infinity'
-      : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.map(orderText).join(', ') + ', hanging by its neck' + (x.orders.includes(Infinity) ? ' (a corner of order ∞ lies at infinity: two lines of the mirror that run to one point of the rim)' : '')
-      : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
-    b.addEventListener('click', () => choose(promote(x.end)));
-    box.appendChild(b);
-  }
-  cutsOf(m).forEach((c, i) => {
-    if (isFixedCut(c)) return;
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'feat'; b.dataset.key = 'c' + c.id; b.dataset.cut = '1';
-    b.innerHTML = `<span class="no">${i + 1}</span>cut`;
-    if (!open.some((p) => (p.ends || []).some((e) => e.c === c.id && e.s === undefined))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? 'The cut ' + (i + 1) + ' is used up (a pair of pants on either side)' + (open.length ? ': a tap chooses the cut round it' : '') : 'The cut ' + (i + 1) + ', as a feature';
-    b.addEventListener('click', () => choose(promote({ c: c.id })));
-    box.appendChild(b);
-  });
-  syncCards();
-}
-function syncCards() {
-  for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut) && (!card.dataset.kind || sel.filter((e) => String(e.c) === card.dataset.cut).length === 2); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
+const cardsUI = createCardsUI({
+  simple: SIMPLE,
+  getCardsEl: () => $('cards'),
+  getFeatsEl: () => $('feats'),
+  getModel: () => m,
+  getFeats: () => feats,
+  getFeatAt: () => featAt,
+  getSel: () => sel,
+  getActive: () => active,
+  setActive: (v) => { active = v; },
+  isFixedCut,
+  slide,
+  choose,
+  promote,
+  joinNow,
+  showCut,
+  syncOpen,
+  onTwistInput: (cutId) => { clearTimeout(twistOff); twisting = cutId; },
+  onTwistChange: () => { clearTimeout(twistOff); twistOff = setTimeout(() => { twisting = null; dirty3 = true; request(); }, 900); },
+  onSliderChange: () => {
+    clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0; probedSlideId = null;
+    flushSlide(false); ensureGeoFresh(); settleAll();
+    const preScene = shown2() ? paneBuild(false) : (paneBridge.want && print.kind === 'commas' && (paneBridge.stale = true), null);
+    if (preScene && shown2()) { dirty2 = false; draw2(preScene); }
+    address();
+  },
+  onPointChange: () => { fluid.setOverlayDirty(true); dirty2 = dirty3 = true; request(); },
+  onLoadModel: (model) => load(model),
+});
+const { buildCards, syncCards } = cardsUI;
 function slide(change, id = null) {
   if (skipLog) skipLog.recordAction('slide');
   finishMoves();
@@ -5167,7 +3485,7 @@ function slide(change, id = null) {
     probedSlideId = null;
     if (!m) return;
     flushSlide(false);
-    if (shown2() && paneWant && print.kind === 'commas') paneBuild(false);
+    if (shown2() && paneBridge.want && print.kind === 'commas') paneBuild(false);
     dirty2 = dirty3 = true;
     request();
   }, 150);
@@ -5193,7 +3511,7 @@ function flushSlide(moving = true) {
     say();
     fluid.markDirty();
     dirty2 = dirty3 = true;
-    if (paneWant && print.kind === 'commas') paneStale = true;
+    if (paneBridge.want && print.kind === 'commas') paneBridge.stale = true;
     return null;
   }
   const oldPicToDom = fluid.captureOldPicToDom();
@@ -5211,7 +3529,7 @@ function flushSlide(moving = true) {
   say();
   fluid.markDirty();
   dirty2 = dirty3 = true;
-  if (!shown2()) { if (paneWant && print.kind === 'commas') paneStale = true; return null; }
+  if (!shown2()) { if (paneBridge.want && print.kind === 'commas') paneBridge.stale = true; return null; }
   return moving ? paneBuild(true) : null;
 }
 function cutNow() {
@@ -5269,65 +3587,41 @@ function joinNow(id) {
 // figure stands (g), what is chosen (s), and whether the cuts are drawn. What a fresh page would show anyway is left
 // out, so that a fresh page's address stays short.
 const EYE0 = { az: -0.32, el: 0.2, zoom: 1, roll: 0 };
-/**
- * Is Decompose pressed on a page opened at an address that does not say? Where there is something of it to show: a
- * cut that was made (not a handle's waist, a mirror or a crown's neck, which are there from the start), or a feature
- * chosen. So an address written before Thu 3 Dec 2026 opens with its cuts' cards as it did, and a bare one stays bare.
- */
-const madeCut = (c) => c.o === undefined && c.mir === undefined && c.crown === undefined;
-const decByDefault = (model, chosen) => chosen || cutsOf(model).some(madeCut);
-/** What the address says of Decompose: nothing where it is as a page opened there would have it. */
-const decFlag = () => (decomposing === decByDefault(m, sel.length > 0) ? '' : 'dec=' + (decomposing ? 1 : 0));
-const r3 = (x) => String(Math.round(x * 1e3) / 1e3);
+const decFlag = () => decFlagOf(m, decomposing, sel.length > 0);
 let fresh = { key: '', v: '', g: '' };
-/** What a page opened on the bare address of this shape would show: where its pattern stands, how its figure stands. */
-function freshOf(base, tok) {
-  if (fresh.key !== base) {
-    let v = '';
-    try { const d = decode(base); if (d) v = viewToken(d); } catch { /* then the view is written out */ }
-    fresh = { key: base, v, g: layoutToken(build(viewOf()), tok.of) };
-  }
-  return fresh;
-}
-/** Do two view tokens say the same place? (The bare address rounds the lengths, so a fresh page's view is its own only to five places.) */
-function sameView(a, b) {
-  const x = a.split('_'), y = b.split('_');
-  if (x.length !== y.length || (m.kind === 'H' && x[0] !== y[0])) return false;
-  return x.every((t, i) => t === y[i] || Math.abs(Number(t) - Number(y[i])) < 5e-5);
-}
 function fullAddress() {
   ensureLayoutFresh();
-  const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
-  if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
-  if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
-  // (a flat surface's address names its chart where it is not the one it opens in: a frieze's strip, not its ring)
-  if (m.kind === 'E' && activeEuclidChart() !== opensIn(euclidSubtype(m) || 'wallpaper')) parts.push('chart=' + activeEuclidChart());
-  // (the print, always: an address that names none shows the print its reader wants, printWant. The simplified page
-  // has one print it opens in, and says only another)
-  if (!SIMPLE || print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);
-  if (marksOn() !== marksDefault()) parts.push('marks=' + (marksOn() ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
-  if (print.kind === 'jets' && fluid.getJetsLook() === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
-  if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
-  const v = viewToken(m);
-  if (v && !sameView(v, f.v)) parts.push('v=' + v);
-  if (Math.abs(patZoom - 1) > 5e-4) parts.push('z=' + r3(patZoom));
-  const e = stage.view;
-  // (where the eye is: its azimuth, its elevation, the zoom; and a fourth number when the picture is turned about the
-  // line of sight, which it could not be before 3 Dec 2026: gl3.js, S.view)
-  const rolled = e && Math.abs(e.roll || 0) > 5e-4;
-  if (e && (rolled || Math.abs(e.az - EYE0.az) > 5e-4 || Math.abs(e.el - EYE0.el) > 5e-4 || Math.abs(e.zoom - EYE0.zoom) > 5e-4)) parts.push('eye=' + (rolled ? [e.az, e.el, e.zoom, e.roll] : [e.az, e.el, e.zoom]).map(r3).join('_'));
-  const g = layoutToken(L, tok.of);
-  if (g && g !== f.g) parts.push('g=' + g);
-  if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
-  if (mainTab !== defaultTabOf(m)) parts.push('tab=' + mainTab);           // (a bare address has the pattern in front; of a bad orbifold, the surface)
-  // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
-  if (workEl) { const d = decFlag(); if (d) parts.push(d); const at = about ? about.token() : ''; if (at) parts.push('info=' + at); }
-  if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it; the simplified page never is)
-  if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
-  if (unfView && unfView.isOpen()) parts.push('unf=' + r3(unfView.pos()));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
-  parts.push(...pathTokens(playCtrl.getPath()));                           // (Play's path, where it is not the page's own: play-path.js)
-  if (playCtrl.getPlay() && playCtrl.getPlay().kind === 'go') parts.push('play=1');                    // (the slide that goes on is going: a page opened on this sets it going)
-  return parts.join('&');
+  return buildFullAddress({
+    m,
+    viewOf,
+    fresh,
+    L,
+    chartKind,
+    sphereChart,
+    activeEuclidChart: activeEuclidChart(),
+    opensIn,
+    simple: SIMPLE,
+    print,
+    defaultPrintOf,
+    marksOn: marksOn(),
+    marksDefault: marksDefault(),
+    jetsLook: fluid.getJetsLook(),
+    patZoom,
+    stageView: stage.view,
+    eye0: EYE0,
+    sel,
+    mainTab,
+    defaultTabOf,
+    hasWorkEl: !!workEl,
+    decomposing,
+    aboutToken: about ? about.token() : '',
+    toyAsked,
+    toy,
+    zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
+    unfPos: unfView && unfView.isOpen() ? unfView.pos() : null,
+    playPath: playCtrl.getPath(),
+    isPlayingGo: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
+  });
 }
 /** Is the page shown inside another (Spacesheep's viewer)? Then its own address is out of sight. */
 const framed = (() => { try { return window.parent !== window; } catch { return true; } })();
@@ -5365,28 +3659,7 @@ function address() {
 function touch() { if (!addrTimer) addrTimer = setTimeout(address, 350); }
 /** What an address says beyond the shape: the print, the eye, the figure, what is chosen. */
 function lookOf(hash, model) {
-  const q = new URLSearchParams(String(hash || '').replace(/^#/, '')), n = featuresOf(model).length;
-  const a = (q.get('a') || '').split(/[,_]/).map(Number), eye = (q.get('eye') || '').split('_').map(Number);
-  const zv = Number(q.get('z'));
-  const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-  const eSub = euclidSubtype(model);
-  return {
-    chart: chartOf(hash),
-    euclidChart: eSub ? flatChartOf(hash, eSub) : null,
-    zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv, model.kind) : 1,
-    sphereChart: sphereChartOf(hash),
-    named: PRINTS.includes(q.get('print')),
-    print: PRINTS.includes(q.get('print')) ? q.get('print') : null, theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
-    eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
-    g: q.get('g') || '', s: q.get('s') || '', tabNamed: q.has('tab'), tab: q.has('tab') ? (q.get('tab') === 'surface' ? 'surface' : 'pattern') : defaultTabOf(model),
-    dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.has('info') && q.get('info') !== '0' && q.get('info') !== '', infoAt: q.get('info') && q.get('info') !== '1' ? q.get('info') : null,
-    zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
-    unf: q.has('unf') && q.get('unf') !== '' && Number.isFinite(Number(q.get('unf'))) ? lim(Number(q.get('unf')), 0, 1) : null,
-    go: q.get('play') === '1',
-    path: pathOf((k) => q.get(k)),
-    marks: q.has('marks') ? q.get('marks') !== '0' : null,
-    jets: q.get('jets') === 'fill' ? 'fill' : q.get('jets') === 'glow' ? 'glow' : null,
-  };
+  return parseLookOf(hash, model, { prints: PRINTS, eye0: EYE0, flatChartOf, clampPatZoom, defaultTabOf });
 }
 /**
  * Open what an address names: the surface as it looked, and, where the address says play=1, the slide that goes on
@@ -5465,10 +3738,10 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   layoutStale = false;
   probedSlideId = null;
   clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0;
-  collarFast = false; paneBuildAt = 0;
+  collarFast = false; paneBridge.buildAt = 0;
   bareFluidRimKey = ''; scStale = true; scOnlyLines = false; tagsSeeded = false;
   fluid.resetOnLoad();
-  kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
+  sceneCtrl.resetKagome();
   closePrintMenu(false);
   // (Play's path is a surface's: an address brings its own, another surface starts with the page's)
   if (look) playCtrl.setPath(look.path || null, true); else if (!m || sigText(m) !== sigText(model)) playCtrl.setPath(null, true);
@@ -5734,7 +4007,7 @@ if (famous) {
     const isWarmBusy = () => {
       const now = performance.now();
       const fluidActiveNow = !!(fluid && fluid.isRunning());
-      const blurNow = paneOn && pane && pane.state().glInfo
+      const blurNow = paneBridge.on && pane && pane.state().glInfo
         ? !!pane.state().glInfo.blurActive
         : !!(disc.blurInfo && disc.blurInfo().blurActive);
       const activePointer = activeAllPtrs.size > 0 || disc.hasHand() || disc.holding() || !!pendingSlide;
@@ -6395,15 +4668,7 @@ if (typeof ResizeObserver === 'function') {
 }
 function theme() {
   const dark = isDark();
-  meterPal = dark
-    ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b', ok: '#5fd08a', screen: '#6aa9ff' }
-    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
-  if (syncProbe) {            // (the mark that asks when a frame was shown is drawn one step from the page's own colour)
-    let bg = null;
-    try { for (const el of [document.body, rootEl]) { const c = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor || ''); if (c && c[4] !== '0') { bg = c; break; } } } catch { bg = null; }
-    if (bg) syncProbe.tint(Number(bg[1]), Number(bg[2]), Number(bg[3])); else syncProbe.tint(dark ? 16 : 250, dark ? 16 : 250, dark ? 18 : 248);
-  }
-  paintLatency(true);
+  meter.applyTheme(dark);
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
@@ -6483,7 +4748,7 @@ loop.bindVisibility(document, {
 
 // (the toy: only where the address asks for it)
 // (the screen's own count: where the address asks for it, or says not to; otherwise as this browser last had it)
-{ let kept = false; try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ } if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen); else if (kept) setScreenWatch(true, { keep: false }); }
+initScreenWatch();
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); toyAsked = asked === true; setToy(toyDue(), { quiet: true }); }
 { const on = () => setToy(toyDue(), { quiet: true }); if (phoneMq) { if (phoneMq.addEventListener) phoneMq.addEventListener('change', on); else if (phoneMq.addListener) phoneMq.addListener(on); } }
 // (no address, or one that names no print: the page opens in the print it is at home in, the Jets; without WebGL2
@@ -6503,7 +4768,7 @@ if (!stage.ok) { $('hint3').classList.remove('dec-only'); $('hint3').textContent
 // line at every level since Thu 3 Dec 2026, and tools/check.mjs holds that, and what the one-pass blur shows, with
 // this. The next frame draws the picture as it is again, and what this draw cost is not counted as a frame's cost.)
 function lodStill(lod = 0, tier = 0, motion = null) {
-  if (!m || !shown2() || paneOn) return false;
+  if (!m || !shown2() || paneBridge.on) return false;
   const was = [lodGov.lod, lodGov.drsTier, lodGov.hasDir, lodGov.jsEma];
   lodGov.lod = Math.max(0, Math.min(1, Number(lod) || 0)); lodGov.drsTier = tier === 2 ? 2 : tier === 1 ? 1 : 0; lodGov.hasDir = false;
   inLodStill = true;
@@ -6671,7 +4936,7 @@ registerApi({
       moving: phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || (shown3() && stage.wheeling()),
       address: fullAddress(),
       gliding: glide ? glide.id : null,
-      pane: paneOn,
+      pane: paneBridge.on,
       chainGL: disc.chainGL(),
       print: print.kind,
       zipSteps,
@@ -6682,8 +4947,8 @@ registerApi({
       kagomeReason: ks.reason || null,
       fluidMode: fluid.getMode(),
       jetsLook: fluid.getJetsLook(),
-      quality: qualityName(),
-      meterFit: { px: meterFit.px, showGrade: meterFit.showGrade, slots: meterFit.slots },
+      quality: meter.qualityName(),
+      meterFit: meter.getMeterFit(),
       fluidActive: fluid.isActive(),
       main: mainTab,
       dec: decomposing,
@@ -6702,7 +4967,7 @@ registerApi({
   motion: {
     get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }),
     set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); },
-    blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()),
+    blurInfo: () => (paneBridge.on && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()),
     lod: () => ({
       ...protoStats,
       culledTrailing: protoStats.culledTrailing,
@@ -6714,46 +4979,8 @@ registerApi({
       fullRebuilds: protoStats.fullRebuilds,
     }),
   },
-  latency: {
-    get: () => latencyMeter.stats(),
-    reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); },
-  },
-  sync: {
-    get: () => {
-      const st = syncStats();
-      return {
-        ...st,
-        ahead: framesAhead(),
-        probe: syncProbeOn,
-        byShown: syncByShown(),
-        canSee: !!syncProbe,
-        screenHz: screenHz().hz,
-        paceHz: screenHz().paceHz,
-        mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz },
-      };
-    },
-    reset: () => { if (skipLog) skipLog.onSyncReset(); syncMon.reset(); fidelity.reset(); screenLink.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); },
-    /* (for a check: the line painted once as it would stand with these parts in it, for instance { skips: '16 skips',
-       screens: "1 the screen's", sm: { ring: true } }, a count of the screen's own skips being what makes it longest;
-       says how it was set. The next paint of the line as it is takes it away.) */
-    paintAs: (as = {}) => { paintLatency(true, performance.now(), as); return { px: meterFit.px, showGrade: meterFit.showGrade, slots: meterFit.slots }; },
-    skips: () => syncMon.skips(),
-    /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */
-    hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }),
-    /* (the frames after number `since`, each [number, frame time, due after the one before, the browser's time for it, handed over after]: for tools/sync-android.mjs) */
-    frames: (since = -1) => syncMon.trace(since),
-    set: (cfg = {}) => {
-      let changed = false;
-      if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; }
-      if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; }
-      /* (trust: the browser's times are the count, as in Chrome on Android) */
-      if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; }
-      if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }
-      /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */
-      if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false });
-      return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked };
-    },
-  },
+  latency: meter.latencyApi(),
+  sync: meter.syncApi(),
 });
 
 skipLog = createSkipLogger({
@@ -6808,18 +5035,7 @@ const reproRunner = createReproRunner({
   skipLog,
   search: INITIAL_SEARCH,
   hash: INITIAL_HASH,
-  resetMetrics: () => {
-    latencyMeter.reset();
-    syncMon.reset();
-    screenLink.reset();
-    perf.reset();
-    fidelity.reset();
-    syncSkipsSeen = 0;
-    perfSkipsSeen = 0;
-    metaDirty = false;
-    paintLatency(true);
-    syncLatencyMeta();
-  },
+  resetMetrics: () => meter.resetReproMetrics(),
   getSync: () => syncStats(),
   getLatency: () => latencyMeter.stats(),
   getPerfSummary: (n) => perf.summary(n),
@@ -6844,19 +5060,11 @@ const reproRunner = createReproRunner({
 reproRunner.init();
 
 registerApi({
-  fidelity: {
-    get: () => fidelity.get(),
-    mark: (now = performance.now()) => fidelityMark(fidelity.get(), now),
-    reset: () => { fidelity.reset(); metaDirty = true; paintLatency(true); syncLatencyMeta(); },
-    suppress: (ms = 350) => fidelity.suppress(ms),
-    injectPop: (d = {}) => { fidelity.injectPop(d); metaDirty = true; paintLatency(true); syncLatencyMeta(); return fidelity.get(); },
-    noteTransition: (k, d = {}) => fidelity.noteTransition(k, d),
-    sampleCanvasPixels: (rgba, w, h, opts = {}) => fidelity.sampleCanvasPixels(rgba, w, h, opts),
-  },
+  fidelity: meter.fidelityApi(),
   skipLog: skipLog.api(),
   repro: reproRunner.api(),
   /** The top line: is it on the page, and put it there or away (as Command+D does). */
-  topline: () => !toplineOff,
+  topline: () => !meter.isToplineOff(),
   setTopline: (on, keep = true) => setTopline(!!on, keep),
   choose: (k) => choose(k),
   setChart,
@@ -6877,7 +5085,7 @@ registerApi({
   marks: () => disc.marks(),
   nextView: () => stepView(),
   // (for the checks: the views' note as it stands)
-  views: () => ({ open: viewsOpen, family: viewsNow().family, now: viewsNow().now, head: viewsHeadEl ? viewsHeadEl.textContent : '', rows: viewsRowsEl ? [...viewsRowsEl.children].map((b) => ({ id: b.dataset.view, name: (b.querySelector('.views-name') || {}).textContent || '', says: (b.querySelector('.views-says') || {}).textContent || '', on: b.getAttribute('aria-checked') === 'true', pic: !!b.querySelector('.views-ic svg') })) : [], drop: viewsNote ? (viewsNote.dataset.drop || '') : '', flip: viewsFlip(), sliding: viewsSlide !== 0, nowName: viewsNowName ? viewsNowName.textContent : '', nowSays: viewsNowSays ? viewsNowSays.textContent : '' }),
+  views: () => viewsUI.viewsApiState(),
   marksShown: () => disc.marksShown(),
   commaStats: () => disc.commaStats(),
   /**
@@ -6897,8 +5105,8 @@ registerApi({
   join: joinNow,
   show: showCut,
   shot,
-  pane: () => (pane && paneOn ? pane.state() : null),
-  usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); },
+  pane: () => (pane && paneBridge.on ? pane.state() : null),
+  usePane: (on) => { paneBridge.want = !!on; paneBuild(false, true); dirty2 = true; request(); },
   paneApi: () => pane,
   layout: () => (ensureLayoutFresh(), L),
   stage,

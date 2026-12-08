@@ -1,0 +1,137 @@
+// page-address.js — Pure URL/hash serialization & look parsing extracted from page.js.
+
+import { cutsOf, encode, decode, viewToken, endTokens, featuresOf } from './model.js';
+import { build, layoutToken } from './figure.js';
+import { chartOf } from './chart.js';
+import { sphereChartOf } from './sphere-chart.js';
+import { euclidSubtype } from './euclid-chart.js';
+import { pathTokens, pathOf } from './play-path.js';
+
+/**
+ * Is Decompose pressed on a page opened at an address that does not say? Where there is something of it to show: a
+ * cut that was made (not a handle's waist, a mirror or a crown's neck, which are there from the start), or a feature
+ * chosen. So an address written before Thu 3 Dec 2026 opens with its cuts' cards as it did, and a bare one stays bare.
+ */
+export const madeCut = (c) => c.o === undefined && c.mir === undefined && c.crown === undefined;
+export const decByDefault = (model, chosen) => chosen || cutsOf(model).some(madeCut);
+/** What the address says of Decompose: nothing where it is as a page opened there would have it. */
+export const decFlagOf = (model, decomposing, hasSel) => (decomposing === decByDefault(model, hasSel) ? '' : 'dec=' + (decomposing ? 1 : 0));
+export const r3 = (x) => String(Math.round(x * 1e3) / 1e3);
+
+/** What a page opened on the bare address of this shape would show: where its pattern stands, how its figure stands. */
+export function freshOf(fresh, base, tok, viewOf) {
+  if (fresh.key !== base) {
+    let v = '';
+    try { const d = decode(base); if (d) v = viewToken(d); } catch { /* then the view is written out */ }
+    fresh.key = base;
+    fresh.v = v;
+    fresh.g = layoutToken(build(viewOf()), tok.of);
+  }
+  return fresh;
+}
+
+/** Do two view tokens say the same place? (The bare address rounds the lengths, so a fresh page's view is its own only to five places.) */
+export function sameView(a, b, kind) {
+  const x = a.split('_'), y = b.split('_');
+  if (x.length !== y.length || (kind === 'H' && x[0] !== y[0])) return false;
+  return x.every((t, i) => t === y[i] || Math.abs(Number(t) - Number(y[i])) < 5e-5);
+}
+
+/** Serialize the current page state into a hash address string. */
+export function fullAddress(state) {
+  const {
+    m,
+    viewOf,
+    fresh,
+    L,
+    chartKind,
+    sphereChart,
+    activeEuclidChart,
+    opensIn,
+    simple,
+    print,
+    defaultPrintOf,
+    marksOn,
+    marksDefault,
+    jetsLook,
+    patZoom,
+    stageView,
+    eye0,
+    sel,
+    mainTab,
+    defaultTabOf,
+    hasWorkEl,
+    decomposing,
+    aboutToken,
+    toyAsked,
+    toy,
+    zipPos,
+    unfPos,
+    playPath,
+    isPlayingGo,
+  } = state;
+  const base = encode(m), tok = endTokens(m), f = freshOf(fresh, base, tok, viewOf), parts = [base];
+  if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
+  if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
+  // (a flat surface's address names its chart where it is not the one it opens in: a frieze's strip, not its ring)
+  if (m.kind === 'E' && activeEuclidChart !== opensIn(euclidSubtype(m) || 'wallpaper')) parts.push('chart=' + activeEuclidChart);
+  // (the print, always: an address that names none shows the print its reader wants, printWant. The simplified page
+  // has one print it opens in, and says only another)
+  if (!simple || print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);
+  if (marksOn !== marksDefault) parts.push('marks=' + (marksOn ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
+  if (print.kind === 'jets' && jetsLook === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
+  if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
+  const v = viewToken(m);
+  if (v && !sameView(v, f.v, m.kind)) parts.push('v=' + v);
+  if (Math.abs(patZoom - 1) > 5e-4) parts.push('z=' + r3(patZoom));
+  const e = stageView;
+  // (where the eye is: its azimuth, its elevation, the zoom; and a fourth number when the picture is turned about the
+  // line of sight, which it could not be before 3 Dec 2026: gl3.js, S.view)
+  const rolled = e && Math.abs(e.roll || 0) > 5e-4;
+  if (e && (rolled || Math.abs(e.az - eye0.az) > 5e-4 || Math.abs(e.el - eye0.el) > 5e-4 || Math.abs(e.zoom - eye0.zoom) > 5e-4)) parts.push('eye=' + (rolled ? [e.az, e.el, e.zoom, e.roll] : [e.az, e.el, e.zoom]).map(r3).join('_'));
+  const g = layoutToken(L, tok.of);
+  if (g && g !== f.g) parts.push('g=' + g);
+  if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
+  if (mainTab !== defaultTabOf(m)) parts.push('tab=' + mainTab);           // (a bare address has the pattern in front; of a bad orbifold, the surface)
+  // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
+  if (hasWorkEl) { const d = decFlagOf(m, decomposing, sel.length > 0); if (d) parts.push(d); if (aboutToken) parts.push('info=' + aboutToken); }
+  if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it; the simplified page never is)
+  if (zipPos !== null && zipPos !== undefined) parts.push('zip=' + zipPos);    // (Zip it up is open, with so many pairs zipped)
+  if (unfPos !== null && unfPos !== undefined) parts.push('unf=' + r3(unfPos));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
+  parts.push(...pathTokens(playPath));                                      // (Play's path, where it is not the page's own: play-path.js)
+  if (isPlayingGo) parts.push('play=1');                                   // (the slide that goes on is going: a page opened on this sets it going)
+  return parts.join('&');
+}
+
+/** What an address says beyond the shape: the print, the eye, the figure, what is chosen. */
+export function lookOf(hash, model, opts) {
+  const { prints, eye0, flatChartOf, clampPatZoom, defaultTabOf } = opts;
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, '')), n = featuresOf(model).length;
+  const a = (q.get('a') || '').split(/[,_]/).map(Number), eye = (q.get('eye') || '').split('_').map(Number);
+  const zv = Number(q.get('z'));
+  const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const eSub = euclidSubtype(model);
+  return {
+    chart: chartOf(hash),
+    euclidChart: eSub ? flatChartOf(hash, eSub) : null,
+    zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv, model.kind) : 1,
+    sphereChart: sphereChartOf(hash),
+    named: prints.includes(q.get('print')),
+    print: prints.includes(q.get('print')) ? q.get('print') : null,
+    theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
+    eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...eye0 },
+    g: q.get('g') || '',
+    s: q.get('s') || '',
+    tabNamed: q.has('tab'),
+    tab: q.has('tab') ? (q.get('tab') === 'surface' ? 'surface' : 'pattern') : defaultTabOf(model),
+    dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')),
+    info: q.has('info') && q.get('info') !== '0' && q.get('info') !== '',
+    infoAt: q.get('info') && q.get('info') !== '1' ? q.get('info') : null,
+    zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
+    unf: q.has('unf') && q.get('unf') !== '' && Number.isFinite(Number(q.get('unf'))) ? lim(Number(q.get('unf')), 0, 1) : null,
+    go: q.get('play') === '1',
+    path: pathOf((k) => q.get(k)),
+    marks: q.has('marks') ? q.get('marks') !== '0' : null,
+    jets: q.get('jets') === 'fill' ? 'fill' : q.get('jets') === 'glow' ? 'glow' : null,
+  };
+}
