@@ -482,9 +482,11 @@ const meter = createPageMeter({
   getSkipLog: () => skipLog,
   getTimes: () => { try { return times; } catch { return null; } },
   getC2El: () => $('c2'),
+  getC3El: () => $('c3'),
   getFrameDrawCount: () => frameDrawCount,
   isInTick: () => inTick,
   isShown2: () => shown2(),
+  isShown3: () => shown3(),
   fluidy: () => fluidy(),
   activeChart: () => activeChart(),
   fitMain: () => { if (typeof fitMain === 'function') fitMain(); },
@@ -502,6 +504,8 @@ const {
   markViewSwitch,
   checkViewSwitch,
   maybeScheduleNonFluidProbe,
+  maybeScheduleSurfaceProbe,
+  triggerImmediateProbe,
   scheduleGlErrorCheck,
   noteGpuMetrics,
   ensureFidelityGlAttached,
@@ -1034,7 +1038,7 @@ function setMain(tab, quiet = false) {
     skipLog.recordEvent('tab', { from: prevTab, to: tab });
   }
   endStreak();
-  fidelity.suppress(450);
+  fidelity.suppress(450, { keepBlankWatch: true });
   governor.suppressMotionAdaptation(1200);
   governor.resetWindow();
   if (!shown3()) stage.stop();
@@ -2103,6 +2107,16 @@ const playCtrl = createPlayController({
   unslide: () => unslide(),
   finishMoves: () => finishMoves(),
   looseWeave: () => sceneCtrl.looseWeave(),
+  onPlayDirFlip: (d) => {
+    if (!d) return;
+    fidelity.recordAnomaly('play-dir-flip', {
+      prevDirDeg: d.prevDirDeg,
+      nextDirDeg: d.nextDirDeg,
+      deltaDeg: d.deltaDeg,
+      severity: 'medium',
+      source: print ? print.kind : '',
+    });
+  },
 });
 const playAt = (p, unit) => playCtrl.playAt(p, unit);
 const goLine = () => playCtrl.goLine();
@@ -3031,13 +3045,37 @@ const fstate = {
   restSnap: false,
   drewNonFluid2: false,
 };
+function activeGpuMetrics() {
+  if (fluidy() && fluid && typeof fluid.hasDomain === 'function' && fluid.hasDomain() && typeof fluid.isActive === 'function' && fluid.isActive()) {
+    return typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null;
+  }
+  return disc && typeof disc.getGpuMetrics === 'function' ? disc.getGpuMetrics() : null;
+}
 function sampleNonFluidFidelity() {
   const li = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
   const sc = Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
   const pKind = print ? print.kind : '';
   const pathNow = typeof disc.renderPath === 'function' ? disc.renderPath() : '';
+  const bInfo = disc.blurInfo ? disc.blurInfo() : null;
+  const faceSize = bInfo && Number.isFinite(bInfo.sphereFaceSize) ? bInfo.sphereFaceSize : 0;
+  const c2 = $('c2');
+  const canvasW = c2 ? (c2.width || 0) : 0;
+  const canvasH = c2 ? (c2.height || 0) : 0;
+  const dpr = Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
+  const rpx = typeof disc.Rpx === 'function' ? disc.Rpx() : 0;
+  let ppt = 1 / sc;
+  if (m && m.kind === 'S' && pathNow === 'sphere-gl' && faceSize > 0 && rpx > 0) {
+    ppt = Math.max(ppt, (2 * rpx * dpr) / faceSize);
+  }
   const gradeBefore = fidelity.get().grade;
-  fidelity.sampleMetrics({ ppt: 1 / sc, drsScale: sc, source: pKind });
+  fidelity.sampleMetrics({
+    ppt,
+    drsScale: sc,
+    source: pKind,
+    canvasW,
+    canvasH,
+    dyeRes: faceSize || 0,
+  });
   if (fidelity.get().grade !== gradeBefore) {
     meter.markMetaDirty();
     schedulePaintLatency(true);
@@ -3140,6 +3178,7 @@ loop.configure({
       ? !!pane.state().glInfo.blurActive
       : !!(disc.blurInfo && disc.blurInfo().blurActive);
     frameDrawCount++;
+    if (skipLog && typeof skipLog.noteFrameRendered === 'function') skipLog.noteFrameRendered();
     if (blurNow) blurredDrawCount++;
     lastFrameBlurred = blurNow || fstate.fluidShutNow;       // (a fluid left blurred where it stopped is drawn once more, sharp)
 
@@ -3214,6 +3253,8 @@ loop.configure({
           isPhone: !!(fluidInitStats && fluidInitStats.isPhone),
           blurActive: blurNow || fstate.fluidShutNow,
           blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? bInfo.blurTaps : 0),
+          blurPasses: fstate.fluidShutNow ? 2 : (bInfo ? (bInfo.blurPasses || 0) : 0),
+          blurJitter: fstate.fluidShutNow ? false : !!(bInfo && bInfo.blurJitter),
         });
         if (ghostRes && ghostRes.counted) {
           meter.markMetaDirty();
@@ -3269,7 +3310,7 @@ loop.configure({
       }
     }
 
-    const gpuMFrame = fluid && typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null;
+    const gpuMFrame = activeGpuMetrics();
     const c2ElFrame = $('c2');
     const resKeyNow = `${c2ElFrame ? c2ElFrame.width : 0}x${c2ElFrame ? c2ElFrame.height : 0}|${lodGov.drsTier}|${gpuMFrame ? `${gpuMFrame.renderW}x${gpuMFrame.renderH}|${gpuMFrame.simRes}|${gpuMFrame.dyeRes}|${gpuMFrame.childRes}` : ''}`;
     frameResChanged = (lastResKey !== '' && resKeyNow !== lastResKey) || !!(gpuMFrame && gpuMFrame.fboAllocThisFrame > 0);
@@ -3346,6 +3387,7 @@ loop.configure({
       if (slideSettleFrames > 0 && !pendingSlide) slideSettleFrames -= 1;
       schedulePaintLatency(false);
     } else if (activeDraw || (fstate.drewNonFluid2 && shown2())) {
+      if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
       sampleNonFluidFidelity();
       schedulePaintLatency(false);
     }
@@ -3353,6 +3395,14 @@ loop.configure({
     fstate.drewNonFluid2 = false;
 
     if (!isFluidNow && shown2()) {
+      const cStats = disc.commaStats ? disc.commaStats() : null;
+      if (cStats && Number.isFinite(cStats.maxSpanFrac) && cStats.maxSpanFrac > 0.85) {
+        fidelity.recordAnomaly('comma-screen-fill', {
+          maxSpanFrac: +cStats.maxSpanFrac.toFixed(3),
+          severity: 'high',
+          source: print ? print.kind : '',
+        });
+      }
       const renderPathNow = typeof disc.renderPath === 'function' ? disc.renderPath() : '2d';
       const renderPathChanged = prevProbeRenderPath !== '' && renderPathNow !== prevProbeRenderPath;
       prevProbeRenderPath = renderPathNow;
@@ -3365,6 +3415,13 @@ loop.configure({
       const drsNow = Math.max(0.25, Math.min(liProbe.drsScale || 1, liProbe.patScale || 1));
       const drsChanged = Math.abs(drsNow - prevProbeDrs) >= 0.05;
       prevProbeDrs = drsNow;
+      const isCircularOrRosette = Boolean(
+        m && (
+          (m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein'))
+          || (m.kind === 'S' && chartNow === 'globe')
+          || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m)))
+        )
+      );
       maybeScheduleNonFluidProbe({
         source: print ? print.kind : '',
         renderPath: renderPathNow,
@@ -3379,9 +3436,16 @@ loop.configure({
         discMask,
         isHyperbolicDisc,
         isUhPlane,
+        isCircularOrRosette,
         stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
         zooming: !!fstate.zoomChanged,
         sliding: slidingNow,
+        t,
+      });
+    } else if (shown3() && !shown2()) {
+      const st3Now = stage && typeof stage.loopState === 'function' ? stage.loopState(t) : null;
+      maybeScheduleSurfaceProbe({
+        moving: !!(st3Now && st3Now.animating),
         t,
       });
     }
@@ -4231,6 +4295,14 @@ const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous
       dir: ev.dir,
       v: ev.v,
       ms: ev.ms,
+      ...(ev.actualMs !== undefined ? { actualMs: ev.actualMs } : {}),
+      ...(ev.frames !== undefined ? { frames: ev.frames } : {}),
+      ...(ev.half1MaxDtMs !== undefined ? { half1MaxDtMs: ev.half1MaxDtMs } : {}),
+      ...(ev.half2MaxDtMs !== undefined ? { half2MaxDtMs: ev.half2MaxDtMs } : {}),
+      ...(ev.half2Frames !== undefined ? { half2Frames: ev.half2Frames } : {}),
+      ...(ev.blurChanges !== undefined ? { blurChanges: ev.blurChanges } : {}),
+      ...(ev.dearTripped !== undefined ? { dearTripped: !!ev.dearTripped } : {}),
+      ...(ev.timedOut !== undefined ? { timedOut: !!ev.timedOut } : {}),
     });
   },
   from: $('famous-key'),
@@ -5428,7 +5500,18 @@ skipLog = createSkipLogger({
     const snap = governor ? governor.snapshot() : null;
     return (snap && snap.gpuClass) || '';
   },
-  getGpuMetrics: () => (fluid && typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null),
+  getGpuMetrics: () => activeGpuMetrics(),
+  getSurfaceStats: () => (shown3() && stage && typeof stage.meshStats === 'function' ? stage.meshStats() : null),
+  onTabReturn: (info) => {
+    if (!info) return;
+    const kind = info.kind || (info.reload ? 'tab-return-reload' : 'tab-return');
+    fidelity.recordAnomaly(kind, {
+      tabReturnMs: Number.isFinite(info.hiddenMs) ? Math.round(info.hiddenMs) : 0,
+      severity: info.reload ? 'high' : 'low',
+      source: print ? print.kind : '',
+    });
+    triggerImmediateProbe();
+  },
   getFramePhase: () => {
     const rec = perf && typeof perf.ring === 'function' ? perf.ring(1)[0] : null;
     let stageName = '';
@@ -5441,7 +5524,7 @@ skipLog = createSkipLogger({
     const jsMs = rec && Number.isFinite(rec.scriptTotalMs)
       ? +rec.scriptTotalMs.toFixed(2)
       : +((times.scene + times.paint + times.weave + times.collars) || 0).toFixed(2);
-    const gpuM = fluid && typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null;
+    const gpuM = activeGpuMetrics();
     const phase = (fluidy() && fluid.isPainting && fluid.isPainting()) ? 'paint'
       : (playCtrl.getPlay() && playCtrl.getPlay().kind === 'go') ? 'play'
       : (glide || playCtrl.getPlay()) ? 'glide'

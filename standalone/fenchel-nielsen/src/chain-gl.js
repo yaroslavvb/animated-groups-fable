@@ -109,6 +109,257 @@ defineFlag('kagome.glRest', true, { desc: 'Render Kagome in WebGL2 at rest as we
 defineKnob('chain.blurTaps', [12, 8, 6], 12);
 defineKnob('chain.blurPasses', [2, 1], 2);
 
+/**
+ * Lightweight async WebGL2 GPU timer + compile/FBO counter tracker for non-fluid WebGL2 renderers
+ * (`chain-gl`, `domain-gl`, `sphere-gl`). Uses a 2-slot non-blocking `EXT_disjoint_timer_query_webgl2`
+ * ring sampling 1 query every `everyNthMoving` (default 4) moving frames with zero GPU stall.
+ */
+export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, historySize = 32, getDims = null, getMeta = null } = {}) {
+  const qSize = Math.max(1, ringSize | 0);
+  const hSize = Math.max(4, historySize | 0);
+  const stride = Math.max(1, everyNthMoving | 0);
+  const gpuQueries = new Array(qSize).fill(null);
+  const gpuQueryInFlight = new Array(qSize).fill(false);
+  const gpuMsRing = new Float64Array(hSize);
+  const gpuSortScratch = new Float64Array(hSize);
+  let timerExt = null;
+  let gpuQueryActive = false;
+  let gpuQueryWriteIdx = 0;
+  let gpuMsRingCount = 0;
+  let gpuMsRingHead = 0;
+  let lastGpuMs = 0;
+  let lastGpuMsP95 = 0;
+  let lastGpuMsMax = 0;
+  let gpuSampleSeq = 0;
+  let movingQueryTick = 0;
+  let gpuFrameDepth = 0;
+  let gpuBoundFbo = null;
+  let frameFboPasses = 0;
+  let frameDrawCalls = 0;
+  let frameCompiles = 0;
+  let frameFboAllocs = 0;
+  let totalCompilesCount = 0;
+  let totalFboAllocsCount = 0;
+
+  const scratch = {
+    source: 'chain-gl',
+    gpuMs: 0,
+    gpuMsP95: 0,
+    gpuMsMax: 0,
+    gpuSampleSeq: 0,
+    fboPasses: 0,
+    drawCalls: 0,
+    renderW: 0,
+    renderH: 0,
+    simRes: 0,
+    dyeRes: 0,
+    childActive: false,
+    childRes: 0,
+    cuspCount: 0,
+    bloomLevels: 0,
+    shutTaps: 0,
+    compiledThisFrame: 0,
+    fboAllocThisFrame: 0,
+    totalCompiles: 0,
+    totalFboAllocs: 0,
+  };
+
+  function installHooks(targetGl) {
+    if (!targetGl || targetGl.__fnChainMetricsHooked) return;
+    targetGl.__fnChainMetricsHooked = true;
+    gpuBoundFbo = null;
+    if (typeof targetGl.bindFramebuffer === 'function') {
+      const origBindFramebuffer = targetGl.bindFramebuffer;
+      targetGl.bindFramebuffer = function (target, framebuffer) {
+        if (target === targetGl.FRAMEBUFFER || target === targetGl.DRAW_FRAMEBUFFER) {
+          gpuBoundFbo = framebuffer || null;
+        }
+        return origBindFramebuffer.call(this, target, framebuffer);
+      };
+    }
+    for (const drawName of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+      if (typeof targetGl[drawName] === 'function') {
+        const origDraw = targetGl[drawName];
+        targetGl[drawName] = function () {
+          frameDrawCalls++;
+          if (gpuBoundFbo !== null) frameFboPasses++;
+          return origDraw.apply(this, arguments);
+        };
+      }
+    }
+    if (typeof targetGl.linkProgram === 'function') {
+      const origLink = targetGl.linkProgram;
+      targetGl.linkProgram = function () {
+        frameCompiles++;
+        totalCompilesCount++;
+        return origLink.apply(this, arguments);
+      };
+    }
+    if (typeof targetGl.createFramebuffer === 'function') {
+      const origCreateFbo = targetGl.createFramebuffer;
+      targetGl.createFramebuffer = function () {
+        frameFboAllocs++;
+        totalFboAllocsCount++;
+        return origCreateFbo.apply(this, arguments);
+      };
+    }
+  }
+
+  function initTimer(targetGl) {
+    gpuQueryActive = false;
+    gpuQueryWriteIdx = 0;
+    gpuFrameDepth = 0;
+    for (let i = 0; i < qSize; i++) {
+      gpuQueries[i] = null;
+      gpuQueryInFlight[i] = false;
+    }
+    timerExt = targetGl && typeof targetGl.getExtension === 'function'
+      ? targetGl.getExtension('EXT_disjoint_timer_query_webgl2')
+      : null;
+    if (
+      timerExt
+      && typeof targetGl.createQuery === 'function'
+      && typeof targetGl.beginQuery === 'function'
+      && typeof targetGl.endQuery === 'function'
+      && typeof targetGl.getQueryParameter === 'function'
+      && typeof timerExt.TIME_ELAPSED_EXT === 'number'
+    ) {
+      try {
+        for (let i = 0; i < qSize; i++) gpuQueries[i] = targetGl.createQuery();
+      } catch {
+        timerExt = null;
+      }
+    } else {
+      timerExt = null;
+    }
+  }
+
+  function poll() {
+    if (!gl || !timerExt || !gl.QUERY_RESULT_AVAILABLE || !gl.QUERY_RESULT) return false;
+    const disjoint = typeof timerExt.GPU_DISJOINT_EXT === 'number'
+      ? !!gl.getParameter(timerExt.GPU_DISJOINT_EXT)
+      : false;
+    if (disjoint) {
+      for (let i = 0; i < qSize; i++) gpuQueryInFlight[i] = false;
+      return false;
+    }
+    let updated = false;
+    for (let i = 0; i < qSize; i++) {
+      if (!gpuQueryInFlight[i] || !gpuQueries[i]) continue;
+      const avail = gl.getQueryParameter(gpuQueries[i], gl.QUERY_RESULT_AVAILABLE);
+      if (!avail) continue;
+      const ns = gl.getQueryParameter(gpuQueries[i], gl.QUERY_RESULT);
+      gpuQueryInFlight[i] = false;
+      if (Number.isFinite(ns) && ns >= 0) {
+        const ms = ns * 1e-6;
+        if (ms <= 5000) {
+          lastGpuMs = ms;
+          gpuSampleSeq += 1;
+          gpuMsRing[gpuMsRingHead] = ms;
+          gpuMsRingHead = (gpuMsRingHead + 1) % hSize;
+          if (gpuMsRingCount < hSize) gpuMsRingCount++;
+          updated = true;
+        }
+      }
+    }
+    if (updated && gpuMsRingCount > 0) {
+      let mx = 0;
+      for (let k = 0; k < gpuMsRingCount; k++) {
+        const v = gpuMsRing[k];
+        gpuSortScratch[k] = v;
+        if (v > mx) mx = v;
+      }
+      for (let a = 1; a < gpuMsRingCount; a++) {
+        const key = gpuSortScratch[a];
+        let b = a - 1;
+        while (b >= 0 && gpuSortScratch[b] > key) {
+          gpuSortScratch[b + 1] = gpuSortScratch[b];
+          b--;
+        }
+        gpuSortScratch[b + 1] = key;
+      }
+      const p95Idx = Math.min(gpuMsRingCount - 1, Math.floor((gpuMsRingCount - 1) * 0.95));
+      lastGpuMsP95 = gpuSortScratch[p95Idx];
+      lastGpuMsMax = mx;
+    }
+    return updated;
+  }
+
+  function refreshScratch() {
+    const dims = typeof getDims === 'function' ? getDims() : null;
+    const meta = typeof getMeta === 'function' ? getMeta() : null;
+    scratch.gpuMs = +lastGpuMs.toFixed(3);
+    scratch.gpuMsP95 = +lastGpuMsP95.toFixed(3);
+    scratch.gpuMsMax = +lastGpuMsMax.toFixed(3);
+    scratch.gpuSampleSeq = gpuSampleSeq;
+    scratch.fboPasses = frameFboPasses;
+    scratch.drawCalls = frameDrawCalls;
+    scratch.renderW = dims && dims.w > 0 ? dims.w : 0;
+    scratch.renderH = dims && dims.h > 0 ? dims.h : 0;
+    scratch.dyeRes = meta && meta.dyeRes > 0 ? meta.dyeRes : 0;
+    scratch.shutTaps = meta && meta.shutTaps > 0 ? meta.shutTaps : 0;
+    scratch.compiledThisFrame = frameCompiles;
+    scratch.fboAllocThisFrame = frameFboAllocs;
+    scratch.totalCompiles = totalCompilesCount;
+    scratch.totalFboAllocs = totalFboAllocsCount;
+    return scratch;
+  }
+
+  function beginFrame(isMoving = false) {
+    if (gpuFrameDepth++ > 0) return false;
+    frameFboPasses = 0;
+    frameDrawCalls = 0;
+    frameCompiles = 0;
+    frameFboAllocs = 0;
+    poll();
+    if (isMoving) {
+      const sampleNow = (movingQueryTick % stride) === 0;
+      movingQueryTick += 1;
+      if (sampleNow && gl && timerExt && !gpuQueryActive && !gpuQueryInFlight[gpuQueryWriteIdx] && gpuQueries[gpuQueryWriteIdx]) {
+        try {
+          gl.beginQuery(timerExt.TIME_ELAPSED_EXT, gpuQueries[gpuQueryWriteIdx]);
+          gpuQueryActive = true;
+          return true;
+        } catch {
+          gpuQueryActive = false;
+        }
+      }
+    }
+    return false;
+  }
+
+  function endFrame() {
+    if (gpuFrameDepth <= 0) return scratch;
+    gpuFrameDepth -= 1;
+    if (gpuFrameDepth > 0) return scratch;
+    if (gl && timerExt && gpuQueryActive) {
+      try {
+        gl.endQuery(timerExt.TIME_ELAPSED_EXT);
+        gpuQueryInFlight[gpuQueryWriteIdx] = true;
+        gpuQueryWriteIdx = (gpuQueryWriteIdx + 1) % qSize;
+      } catch { /* ignore */ }
+      gpuQueryActive = false;
+    }
+    poll();
+    return refreshScratch();
+  }
+
+  installHooks(gl);
+  initTimer(gl);
+
+  return {
+    beginFrame,
+    endFrame,
+    poll,
+    resetTimer: () => initTimer(gl),
+    getMetrics: () => {
+      poll();
+      return refreshScratch();
+    },
+    hasTimerExt: () => Boolean(timerExt),
+  };
+}
+
 export function createChainGL(overlayCanvas) {
   if (typeof document === 'undefined' || !overlayCanvas) return null;
   const glCanvas = document.createElement('canvas');
@@ -149,10 +400,12 @@ export function createChainGL(overlayCanvas) {
   const probeSyncs = [null, null];
   const probePending = [false, false];
   const probeMeta = [null, null];
+  const probeSeq = [0, 0];
+  let nextProbeSeq = 1;
   let probeWriteSlot = 0;
   let probeFailed = false;
   let drewDefaultFboThisFrame = false;
-  const probeBuf = new Uint8Array(PROBE_BYTES);
+  const probeBufs = [new Uint8Array(PROBE_BYTES), new Uint8Array(PROBE_BYTES)];
 
   function disposePixelProbe() {
     if (gl) {
@@ -186,6 +439,7 @@ export function createChainGL(overlayCanvas) {
       probeSyncs[i] = null;
       probePending[i] = false;
       probeMeta[i] = null;
+      probeSeq[i] = 0;
     }
     for (let i = 0; i < PROBE_MIP_SIZES.length; i++) {
       probeMipTex[i] = null;
@@ -317,6 +571,7 @@ export function createChainGL(overlayCanvas) {
       probeSyncs[slot] = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (typeof gl.flush === 'function') gl.flush();
       probeMeta[slot] = meta;
+      probeSeq[slot] = nextProbeSeq++;
       probePending[slot] = true;
       probeWriteSlot = 1 - slot;
       return true;
@@ -330,11 +585,10 @@ export function createChainGL(overlayCanvas) {
 
   function pollPixelProbe() {
     if (!ready || lost || !gl || probeFailed) {
-      return { buf: null, w: PROBE_SIZE, h: PROBE_SIZE, pending: false, meta: null };
+      return { buf: null, w: PROBE_SIZE, h: PROBE_SIZE, pending: false, meta: null, results: [] };
     }
-    let gotBuf = null;
-    let gotMeta = null;
-    const order = [(probeWriteSlot + 1) & 1, probeWriteSlot];
+    const results = [];
+    const order = probeSeq[0] <= probeSeq[1] ? [0, 1] : [1, 0];
     for (const slot of order) {
       if (!probePending[slot] || !probeSyncs[slot]) continue;
       const st = gl.clientWaitSync(probeSyncs[slot], 0, 0);
@@ -344,24 +598,26 @@ export function createChainGL(overlayCanvas) {
       probePending[slot] = false;
       const slotMeta = probeMeta[slot];
       probeMeta[slot] = null;
+      probeSeq[slot] = 0;
       if (st === gl.ALREADY_SIGNALED || st === gl.CONDITION_SATISFIED) {
         try {
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, probePbos[slot]);
-          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, probeBuf);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, probeBufs[slot]);
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-          gotBuf = probeBuf;
-          gotMeta = slotMeta;
+          results.push({ buf: probeBufs[slot], w: PROBE_SIZE, h: PROBE_SIZE, meta: slotMeta });
         } catch {
           try { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } catch {}
         }
       }
     }
+    const last = results.length > 0 ? results[results.length - 1] : null;
     return {
-      buf: gotBuf,
+      buf: last ? last.buf : null,
       w: PROBE_SIZE,
       h: PROBE_SIZE,
       pending: Boolean(probePending[0] || probePending[1]),
-      meta: gotMeta,
+      meta: last ? last.meta : null,
+      results,
     };
   }
 
@@ -428,6 +684,13 @@ export function createChainGL(overlayCanvas) {
   let sharpAnchorMeta = null;
   let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0, lastPreparedSharpSrgb = null;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurPasses = 0, lastDrewCones = false, lastDrsScale = 1.0;
+  let lastSphereFaceSize = 0;
+  const gpuTimer = createChainGpuTimer(gl, {
+    everyNthMoving: 4,
+    ringSize: 2,
+    getDims: () => ({ w: glCanvas.width || 0, h: glCanvas.height || 0 }),
+    getMeta: () => ({ dyeRes: lastSphereFaceSize || 0, shutTaps: lastBlurActive ? (lastBlurTaps || 0) : 0 }),
+  });
   let lastDrewLines = false, lastDrewSegs = false, lastDrewIdeal = false, lastDrewOverlay = false;
   let lastBlurJitter = false;       // (did the last one-pass blur take its moments each pixel its own way? motion-60hz.js, 4)
   let lastPxPerCss = 0;             // (how many pixels to the CSS pixel the last picture was drawn at, before any blur)
@@ -1344,6 +1607,7 @@ export function createChainGL(overlayCanvas) {
   glCanvas.addEventListener('webglcontextrestored', () => {
     lost = false;
     resetPixelProbe();
+    gpuTimer.resetTimer();
     try { initResources(); } catch { ready = false; }
   });
 
@@ -2309,12 +2573,14 @@ export function createChainGL(overlayCanvas) {
       drewOverlay: lastDrewOverlay,
       drsScale: lastDrsScale,
       pxPerCss: lastPxPerCss,
+      sphereFaceSize: lastSphereFaceSize,
     }),
     setVisible(on) {
       const want = !!on;
       if (!want) {
         lastArgs = null;
         lastSphereArgs = null;
+        lastSphereFaceSize = 0;
         sharpAnchorSlot = null;
         sharpAnchorMeta = null;
         lastBlurActive = false;
@@ -2358,28 +2624,33 @@ export function createChainGL(overlayCanvas) {
       const srcRect = [meta.cx, H - meta.cy, meta.Rpx, 1.0];
       const useBlur = !!(motion && motion.open > 0 && (!motion.gate || motion.gate <= 0));
       const travel = useBlur ? psuMaxTravel(motion.X, motion.open) * G.Rpx : 0;
-      if (useBlur && travel >= 0.35) {
-        const info = applyFastBlur({
-          isEuclid: false, G, gW: W, gH: H, scalePx: G.Rpx, dstW: wPx, dstH: hPx, motion, travelPx: travel, reprojPsu, srcRect,
-        });
-        if (!info) return false;
-        lastBlurActive = true;
-        lastBlurPasses = info.passes || (motion.passes === 1 ? 1 : 2);
-        lastBlurJitter = !!info.jitter;
-        lastBlurTaps = info.taps || (motion.taps || 12);
-      } else {
-        const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;
-        runPass(sharpAnchorSlot.sharpTex, null, wPx, hPx, {
-          G, gW: W, gH: H, motion: null, tau0: 0, tau1: 0, taps: 1,
-          srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: sharpAnchorSlot.sharpSrgb ? 1 : 0, dstLinear: 0,
-          reprojPsu, srcRect,
-        });
-        gl.bindVertexArray(null);
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        lastBlurActive = false;
-        lastBlurPasses = 0;
-        lastBlurTaps = 0;
-        lastBlurJitter = false;
+      gpuTimer.beginFrame(true);
+      try {
+        if (useBlur && travel >= 0.35) {
+          const info = applyFastBlur({
+            isEuclid: false, G, gW: W, gH: H, scalePx: G.Rpx, dstW: wPx, dstH: hPx, motion, travelPx: travel, reprojPsu, srcRect,
+          });
+          if (!info) return false;
+          lastBlurActive = true;
+          lastBlurPasses = info.passes || (motion.passes === 1 ? 1 : 2);
+          lastBlurJitter = !!info.jitter;
+          lastBlurTaps = info.taps || (motion.taps || 12);
+        } else {
+          const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;
+          runPass(sharpAnchorSlot.sharpTex, null, wPx, hPx, {
+            G, gW: W, gH: H, motion: null, tau0: 0, tau1: 0, taps: 1,
+            srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: sharpAnchorSlot.sharpSrgb ? 1 : 0, dstLinear: 0,
+            reprojPsu, srcRect,
+          });
+          gl.bindVertexArray(null);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          lastBlurActive = false;
+          lastBlurPasses = 0;
+          lastBlurTaps = 0;
+          lastBlurJitter = false;
+        }
+      } finally {
+        gpuTimer.endFrame();
       }
       lastDrewCones = meta.drewCones;
       lastDrewLines = meta.drewLines;
@@ -2388,13 +2659,21 @@ export function createChainGL(overlayCanvas) {
       lastDrewOverlay = meta.drewOverlay;
       lastDrsScale = meta.drsScale;
       lastPxPerCss = meta.pxPerCss;
+      lastSphereFaceSize = 0;
       drewDefaultFboThisFrame = true;
       return true;
     },
     render(args) {
       lastSphereArgs = null;
+      lastSphereFaceSize = 0;
       lastArgs = args;
-      return drawFrame(args);
+      const isMoving = Boolean(args && args.motion && args.motion.open > 0);
+      gpuTimer.beginFrame(isMoving);
+      try {
+        return drawFrame(args);
+      } finally {
+        gpuTimer.endFrame();
+      }
     },
     renderSphere(args) {
       sharpAnchorSlot = null;
@@ -2414,10 +2693,18 @@ export function createChainGL(overlayCanvas) {
         active = true;
       }
       const lowTier = (knob('chain.blurPasses') || 2) === 1;
-      const info = spherePass.render({ ...args, lowTier });
+      const isMoving = Boolean(args && args.motion && args.motion.open > 0);
+      gpuTimer.beginFrame(isMoving);
+      let info = null;
+      try {
+        info = spherePass.render({ ...args, lowTier });
+      } finally {
+        gpuTimer.endFrame();
+      }
       if (!info) return false;
       lastArgs = null;
       lastSphereArgs = args;
+      lastSphereFaceSize = info.faceSize || (spherePass ? spherePass.faceSize : 0) || 0;
       lastBlurActive = !!info.blurActive;
       lastBlurPasses = info.blurPasses || 0;
       lastBlurTaps = info.blurTaps || 0;
@@ -2458,7 +2745,19 @@ export function createChainGL(overlayCanvas) {
         }
       }
     },
-    blurCanvas2D,
+    blurCanvas2D(args) {
+      lastSphereFaceSize = 0;
+      const isMoving = Boolean(args && args.motion && args.motion.open > 0);
+      gpuTimer.beginFrame(isMoving);
+      try {
+        return blurCanvas2D(args);
+      } finally {
+        gpuTimer.endFrame();
+      }
+    },
+    beginGpuFrame: (isMoving = false) => gpuTimer.beginFrame(isMoving),
+    endGpuFrame: () => gpuTimer.endFrame(),
+    getGpuMetrics: () => gpuTimer.getMetrics(),
     kickPixelProbe,
     pollPixelProbe,
     hasPixelProbePending: () => Boolean(probePending[0] || probePending[1]),

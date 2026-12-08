@@ -434,13 +434,14 @@ export function createSpherePainter() {
   /**
    * Paint the 2D canvas 3D orthographic globe (weave, commas, collars, mirrors, glides, marks, name pills, shading, rim).
    */
-  function paintSphereGlobe(ctx, { o, scS, viewS, nS, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats }) {
+  function paintSphereGlobe(ctx, { o, scS, viewS, nS, W = 0, H = 0, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats }) {
+    const minDim = Math.max(1, Math.min(W > 0 ? W : 2 * cx, H > 0 ? H : 2 * cy));
     const byFS = Array.from({ length: nS }, () => []);
     for (const c of (scS && scS.cones) || []) if (c.f >= 0 && c.f < nS) byFS[c.f].push(c);
     const selCS = (o.sel && o.sel.cones) || new Set();
     const RIB_S = o.ribbon || 0.075;
     // Trace a 3D unit-sphere polyline onto path, clipping segments accurately at the limb z = 0
-    const traceS2 = (path, pts, M, closed, fillMode = false) => {
+    const traceS2 = (path, pts, M, closed, fillMode = false, trackCommaSpan = false) => {
       if (!pts || pts.length < 2) return false;
       const m = pts.length;
       const w = new Array(m);
@@ -466,9 +467,20 @@ export function createSpherePainter() {
           }
         }
         if (clipped.length < 3) return false;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let i = 0; i < clipped.length; i++) {
           const px = cx + Rpx * clipped[i][0], py = cy - Rpx * clipped[i][1];
+          if (trackCommaSpan && Number.isFinite(px) && Number.isFinite(py)) {
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
           if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        if (trackCommaSpan && commaStats && maxX >= minX && maxY >= minY) {
+          const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
+          if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
         }
         path.closePath();
         return true;
@@ -624,10 +636,20 @@ export function createSpherePainter() {
         const m = pts.length;
         if (m < 3) return false;
         if (s2x.length < m) { s2x = new Float64Array(m + 32); s2y = new Float64Array(m + 32); }
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let i = 0; i < m; i++) {
           const q = xform3(M, pts[i]);
           if (!(q[2] >= 0)) return false;
-          s2x[i] = cx + Rpx * q[0]; s2y[i] = cy - Rpx * q[1];
+          const px = cx + Rpx * q[0], py = cy - Rpx * q[1];
+          s2x[i] = px; s2y[i] = py;
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        if (commaStats && maxX >= minX && maxY >= minY) {
+          const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
+          if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
         }
         roundOutline(path, s2x, s2y, m);
         return true;
@@ -639,7 +661,7 @@ export function createSpherePainter() {
         let path = byCol.get(col);
         if (!path) byCol.set(col, (path = new Path2D()));
         // (one that faces the eye whole: the curve through its points; one the limb cuts: its straight sides, cut)
-        if (roundS2(path, p.pts, viewS)) commaStats.round++; else { traceS2(path, p.pts, viewS, true, true); commaStats.plain++; }
+        if (roundS2(path, p.pts, viewS)) commaStats.round++; else { traceS2(path, p.pts, viewS, true, true, true); commaStats.plain++; }
       }
       for (const [col, path] of byCol) { ctx.fillStyle = col; ctx.fill(path); }
     }

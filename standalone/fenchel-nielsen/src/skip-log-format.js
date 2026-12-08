@@ -20,6 +20,11 @@ export const MAX_TIER_EVENTS = 24;
 export const MAX_ANOMALIES = 16;
 export const MAX_SLOW_NOTES = 4;
 export const MAX_TOP_STAGES = 6;
+export const CADENCE_JERK_KINDS = new Set([
+  'drag-cadence-jerk',
+  'wheel-cadence-jerk',
+  'motion-cadence-jerk',
+]);
 export const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
 export const GHOST_RANK = { none: 0, mild: 1, moderate: 2, severe: 3 };
 export const AUTO_HOST_RE = /^(yaroslavvb\.github\.io|(?:[a-z0-9-]+\.)?spacesheep\.(?:dev|app))$/i;
@@ -257,7 +262,7 @@ export function summarizeSkipReports(reports) {
       for (const an of r.anomalies) {
         if (!an || !an.kind) continue;
         anomalyKinds[an.kind] = (anomalyKinds[an.kind] || 0) + 1;
-        if (an.kind === 'drag-cadence-jerk') rJerks += 1;
+        if (CADENCE_JERK_KINDS.has(an.kind)) rJerks += 1;
       }
     }
     const rSb = (r.diagnostics && r.diagnostics.skipBreakdown) || r.skipBreakdown || null;
@@ -431,6 +436,11 @@ export function formatWheelStep(b, episodeStartMs) {
   if (b.routed) step.routed = String(b.routed).slice(0, 16);
   if (Number.isFinite(b.deltaMode) && b.deltaMode > 0) step.deltaMode = Math.round(b.deltaMode);
   if (Number.isFinite(b.maxDeltaPx) && b.maxDeltaPx > 0) step.maxDeltaPx = round1(b.maxDeltaPx);
+  if (Number.isFinite(b.events) && b.events > 0) step.events = Math.round(b.events);
+  if (Number.isFinite(b.maxGapMs) && b.maxGapMs > 0) step.maxGapMs = round1(b.maxGapMs);
+  if (b.firstFrameMs !== null && b.firstFrameMs !== undefined && Number.isFinite(Number(b.firstFrameMs))) {
+    step.firstFrameMs = round1(Number(b.firstFrameMs));
+  }
   if (Number.isFinite(b.startZoom) && Number.isFinite(b.endZoom) && Math.abs(b.endZoom - b.startZoom) > 1e-3) {
     step.from = round2(b.startZoom);
     step.to = round2(b.endZoom);
@@ -457,10 +467,18 @@ export function formatUiEventStep(op, detail, tNow, episodeStartMs) {
         step[k] = typeof detail[k] === 'number' ? round3(detail[k]) : String(detail[k]).slice(0, 48);
       }
     }
-    for (const k of ['dir', 'v', 'ms', 'brushPx', 'x', 'y']) {
-      if (detail[k] !== undefined && Number.isFinite(Number(detail[k]))) {
+    for (const k of [
+      'dir', 'v', 'ms', 'brushPx', 'x', 'y',
+      'firstFrameMs', 'events', 'maxGapMs',
+      'frames', 'actualMs', 'half1MaxDtMs', 'half2MaxDtMs', 'half2Frames', 'blurChanges',
+      'dirDeg', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'tabReturnMs',
+    ]) {
+      if (detail[k] !== undefined && detail[k] !== null && Number.isFinite(Number(detail[k]))) {
         step[k] = round3(Number(detail[k]));
       }
+    }
+    for (const k of ['dearTripped', 'timedOut']) {
+      if (detail[k] !== undefined) step[k] = !!detail[k];
     }
   }
   return step;
@@ -942,7 +960,7 @@ export function formatAnomaliesBatch(newAnomsRaw, tierEventsOut, durationMsNow, 
       kind,
       severity: String(an.severity || 'medium').slice(0, 16),
     };
-    if (kind === 'drag-cadence-jerk') {
+    if (CADENCE_JERK_KINDS.has(kind)) {
       if (Number.isFinite(Number(an.cv))) entry.cv = round3(Number(an.cv));
       if (Number.isFinite(Number(an.zeroFrac))) entry.zeroFrac = round3(Number(an.zeroFrac));
       if (Number.isFinite(Number(an.maxStepPx))) entry.maxStepPx = round1(Number(an.maxStepPx));
@@ -996,6 +1014,9 @@ export function formatFidelityAndDiagnostics({
   addSlowNote,
   skipBreakdown: rawSkipBreakdown,
   gpuMetrics: rawGpuMetrics,
+  firstInteractionMs = null,
+  tabReturnMs = null,
+  surfaceDiag = null,
 }) {
   const fidGhost = fid && fid.ghost ? fid.ghost : null;
   const useGhost = (gw && gw.samples > 0) ? gw : fidGhost;
@@ -1111,7 +1132,7 @@ export function formatFidelityAndDiagnostics({
     displayExternal: Number(rawSkipBreakdown?.displayExternal) || 0,
   };
   for (let i = 0; i < anomaliesOut.length; i++) {
-    if (anomaliesOut[i] && anomaliesOut[i].kind === 'drag-cadence-jerk') {
+    if (anomaliesOut[i] && CADENCE_JERK_KINDS.has(anomaliesOut[i].kind)) {
       skipBreakdown.inputCadence += 1;
     }
   }
@@ -1130,6 +1151,11 @@ export function formatFidelityAndDiagnostics({
     ...(Array.isArray(jsErrorMsgs) && jsErrorMsgs.length ? { jsErrorMsgs: jsErrorMsgs.slice(0, 3) } : {}),
     skipBreakdown,
     ...(rawGpuMetrics ? { gpuMetrics: rawGpuMetrics } : {}),
+    ...(firstInteractionMs !== null && firstInteractionMs !== undefined && Number.isFinite(Number(firstInteractionMs))
+      ? { firstInteractionMs: round1(Number(firstInteractionMs)) } : {}),
+    ...(tabReturnMs !== null && tabReturnMs !== undefined && Number.isFinite(Number(tabReturnMs))
+      ? { tabReturnMs: round1(Number(tabReturnMs)) } : {}),
+    ...(surfaceDiag && typeof surfaceDiag === 'object' ? { surface: surfaceDiag } : {}),
     ...(uiState ? { ui: uiState } : {}),
     ...(prevView ? { prevView } : {}),
     ...(zoomRange ? { zoomRange } : {}),

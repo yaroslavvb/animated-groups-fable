@@ -470,6 +470,7 @@ export function createDiscPaint2D() {
             const pr = pre[pi];
             const pts = round ? pr.keepPts : pr.allPts, m = round ? pr.mKeep : pr.mAll;
             let x0 = 0, y0 = 0, mx0 = 0, my0 = 0, lx = 0, ly = 0;
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
             for (let j = 0; j < m; j += step) {
               const j3 = 3 * j, q0 = pts[j3], q1 = pts[j3 + 1], q2 = pts[j3 + 2];
               const x = T0 * q0 + T1 * q1 + T2 * q2, y = T3 * q0 + T4 * q1 + T5 * q2, z = T6 * q0 + T7 * q1 + T8 * q2;
@@ -486,6 +487,12 @@ export function createDiscPaint2D() {
                 const pk = G.Rpx / (1 + z);
                 px = G.cx + pk * x; py = G.cy - pk * y;
               }
+              if (layer && Number.isFinite(px) && Number.isFinite(py)) {
+                if (px < minX) minX = px;
+                if (px > maxX) maxX = px;
+                if (py < minY) minY = py;
+                if (py > maxY) maxY = py;
+              }
               if (round) {
                 // (from the middle of the side before this point to the middle of the side after it, bent towards the point)
                 if (j === 0) { x0 = px; y0 = py; }
@@ -493,6 +500,10 @@ export function createDiscPaint2D() {
                 else path.quadraticCurveTo(lx, ly, (lx + px) / 2, (ly + py) / 2);
                 lx = px; ly = py;
               } else if (j === 0) path.moveTo(px, py); else path.lineTo(px, py);
+            }
+            if (layer && maxX > 0 && minX < W && maxY > 0 && minY < H) {
+              const spanFrac = Math.max(maxX - minX, maxY - minY) / Math.max(1, Math.min(W, H));
+              if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
             }
             if (round) { path.quadraticCurveTo(lx, ly, (lx + x0) / 2, (ly + y0) / 2); path.quadraticCurveTo(x0, y0, mx0, my0); }
             path.closePath();

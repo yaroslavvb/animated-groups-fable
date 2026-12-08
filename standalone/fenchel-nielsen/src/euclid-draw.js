@@ -174,7 +174,7 @@ function clipS2Runs(w, closed, zCut = 0) {
 /**
  * Trace a closed S^2 polygon (in view space, CCW around interior) clipped against pz >= 0 with smooth limb arcs.
  */
-function traceS2Fill(path, wCCW, G) {
+function traceS2Fill(path, wCCW, G, commaStats = null) {
   const m = wCCW.length;
   if (m < 3) return false;
   let anyIn = false, allIn = true;
@@ -182,11 +182,23 @@ function traceS2Fill(path, wCCW, G) {
     if (wCCW[i][2] >= 0) anyIn = true; else allIn = false;
   }
   if (!anyIn) return false;
-  const { cx, cy, Rpx } = G;
+  const { cx, cy, Rpx, W, H } = G;
+  const minDim = Math.max(1, Math.min(W || (2 * cx), H || (2 * cy)));
   if (allIn) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < m; i++) {
       const px = cx + Rpx * wCCW[i][0], py = cy - Rpx * wCCW[i][1];
+      if (commaStats && Number.isFinite(px) && Number.isFinite(py)) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
       if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+    }
+    if (commaStats && maxX >= minX && maxY >= minY) {
+      const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
+      if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
     }
     path.closePath();
     return true;
@@ -232,9 +244,20 @@ function traceS2Fill(path, wCCW, G) {
   }
   if (prevExit && firstEntry) pushBoundaryArc(prevExit, firstEntry);
   if (clipped.length < 3) return false;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < clipped.length; i++) {
     const px = cx + Rpx * clipped[i][0], py = cy - Rpx * clipped[i][1];
+    if (commaStats && Number.isFinite(px) && Number.isFinite(py)) {
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
     if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+  }
+  if (commaStats && maxX >= minX && maxY >= minY) {
+    const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
+    if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
   }
   path.closePath();
   return true;
@@ -788,6 +811,22 @@ export function createEuclidDrawer() {
 
     // ---- 3. Commas / Scrolls / Pinwheels / Drops ----
     if (!isFluid && !overlayOnly && o.commas && o.commas.polys) {
+      const minDimEu = Math.max(1, Math.min(G.W || (2 * cx), G.H || (2 * cy)));
+      const trackSpan = (xs, ys, count) => {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < count; i++) {
+          const px = xs[i], py = ys[i];
+          if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        if (maxX > 0 && minX < (G.W || Infinity) && maxY > 0 && minY < (G.H || Infinity)) {
+          const sf = Math.max(maxX - minX, maxY - minY) / minDimEu;
+          if (sf > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = sf;
+        }
+      };
       for (let f = n - 1; f >= 0; f--) {
         const fillPolys = o.commas.polys[f], C = o.commas.frames && o.commas.frames[f], size = o.commas.size && o.commas.size[f];
         if (!fillPolys || !C || !size) continue;
@@ -872,7 +911,10 @@ export function createEuclidDrawer() {
                     scY[j] = cy - Rpx * wPts[j][1];
                   }
                   rOutline(path, scX, scY, pr.mKeep);
-                  if (layer) commaStats.round++;
+                  if (layer) {
+                    trackSpan(scX, scY, pr.mKeep);
+                    commaStats.round++;
+                  }
                 } else {
                   const fullPts = [];
                   for (let j = 0; j < pr.mAll; j += step) {
@@ -881,7 +923,7 @@ export function createEuclidDrawer() {
                   }
                   if (signedArea2D(fullPts) < 0) fullPts.reverse();
                   const s2Full = fullPts.map((pt) => euclidToS2View(G, pt[0], pt[1]));
-                  if (traceS2Fill(path, s2Full, G) && layer) commaStats.plain++;
+                  if (traceS2Fill(path, s2Full, G, layer ? commaStats : null) && layer) commaStats.plain++;
                 }
               } else if (chartId === 4) {
                 // Logpolar: unwrap continuously and repeat across visible 2πk shifts
@@ -904,13 +946,13 @@ export function createEuclidDrawer() {
                   }
                   if (wantRound && !wraps) {
                     rOutline(path, scX, scY, um);
-                    if (layer) commaStats.round++;
+                    if (layer) { trackSpan(scX, scY, um); commaStats.round++; }
                   } else {
                     for (let j = 0; j < um; j++) {
                       if (j === 0) path.moveTo(scX[0], scY[0]); else path.lineTo(scX[j], scY[j]);
                     }
                     if (!wraps) path.closePath();
-                    if (layer) commaStats.plain++;
+                    if (layer) { trackSpan(scX, scY, um); commaStats.plain++; }
                   }
                 }
               } else {
@@ -928,13 +970,13 @@ export function createEuclidDrawer() {
                 }
                 if (wantRound) {
                   rOutline(path, scX, scY, idx);
-                  if (layer) commaStats.round++;
+                  if (layer) { trackSpan(scX, scY, idx); commaStats.round++; }
                 } else {
                   for (let j = 0; j < idx; j++) {
                     if (j === 0) path.moveTo(scX[0], scY[0]); else path.lineTo(scX[j], scY[j]);
                   }
                   path.closePath();
-                  if (layer) commaStats.plain++;
+                  if (layer) { trackSpan(scX, scY, idx); commaStats.plain++; }
                 }
               }
             }

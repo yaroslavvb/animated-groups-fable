@@ -316,6 +316,99 @@ export function createSkipLogger(deps = {}) {
   let viscBatch = null;
   let viscBatchTimer = null;
 
+  const LAST_HIDDEN_KEY = 'fn.lastHidden';
+  const sStorage = deps.sessionStorage !== undefined
+    ? deps.sessionStorage
+    : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+  let firstInteractionPending = true;
+  let firstInteractionStartPerf = 0;
+  let firstInteractionStartFrames = 0;
+  let episodeFirstInteractionMs = null;
+  let tabReturnPendingPerf = 0;
+  let tabReturnStartFrames = 0;
+  let episodeTabReturnMs = null;
+  let pendingBootTabReturnStep = null;
+
+  function curLocationUrl() {
+    if (typeof deps.getLocationUrl === 'function') {
+      try { return String(deps.getLocationUrl() || ''); } catch { return ''; }
+    }
+    if (loc) return `${loc.origin || ''}${loc.pathname || ''}${loc.search || ''}${loc.hash || ''}`;
+    return '';
+  }
+
+  function readLastHidden() {
+    if (!sStorage || typeof sStorage.getItem !== 'function') return null;
+    try {
+      const raw = sStorage.getItem(LAST_HIDDEN_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      return obj && typeof obj === 'object' ? obj : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeLastHidden(rec) {
+    if (!sStorage || typeof sStorage.setItem !== 'function') return;
+    try { sStorage.setItem(LAST_HIDDEN_KEY, JSON.stringify(rec)); } catch { /* ignore */ }
+  }
+
+  function clearLastHidden() {
+    if (!sStorage || typeof sStorage.removeItem !== 'function') return;
+    try { sStorage.removeItem(LAST_HIDDEN_KEY); } catch { /* ignore */ }
+  }
+
+  function currentSyncFrames() {
+    if (typeof deps.getSync !== 'function') return 0;
+    try {
+      const st = deps.getSync();
+      return st ? (Number(st.frames) || 0) : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function noteInteractionStart(op) {
+    if (!firstInteractionPending || episodeFirstInteractionMs !== null || firstInteractionStartPerf > 0) return;
+    if (op !== 'drag' && op !== 'wheel' && op !== 'zoom' && op !== 'play' && op !== 'surface-turn' && op !== 'paint') return;
+    firstInteractionPending = false;
+    firstInteractionStartPerf = perfNow();
+    firstInteractionStartFrames = currentSyncFrames();
+  }
+
+  function samplePendingLatencies(ptNow = perfNow()) {
+    if (!wheelBatch && !(firstInteractionStartPerf > 0) && !(tabReturnPendingPerf > 0)) return;
+    const framesNow = currentSyncFrames();
+    if (wheelBatch && wheelBatch.firstFrameMs === null && framesNow > wheelBatch.startFrames) {
+      wheelBatch.firstFrameMs = Math.max(0, ptNow - wheelBatch.startPerfT);
+    }
+    if (firstInteractionStartPerf > 0 && episodeFirstInteractionMs === null && framesNow > firstInteractionStartFrames) {
+      episodeFirstInteractionMs = Math.max(0, ptNow - firstInteractionStartPerf);
+      firstInteractionStartPerf = 0;
+    }
+    if (tabReturnPendingPerf > 0 && episodeTabReturnMs === null && framesNow > tabReturnStartFrames) {
+      episodeTabReturnMs = Math.max(0, ptNow - tabReturnPendingPerf);
+      tabReturnPendingPerf = 0;
+    }
+  }
+
+  function snapshotSurfaceDiag() {
+    if (typeof deps.getSurfaceStats !== 'function') return null;
+    try {
+      const s = deps.getSurfaceStats();
+      if (!s || typeof s !== 'object') return null;
+      return {
+        nonFiniteVerts: Math.max(0, Math.round(Number(s.nonFiniteVerts) || 0)),
+        zeroAreaTris: Math.max(0, Math.round(Number(s.zeroAreaTris) || 0)),
+        maxCuffGap: round3(Math.max(0, Number(s.maxCuffGap) || 0)),
+        glErr: Math.max(0, Math.round(Number(s.glErr) || 0)),
+      };
+    } catch {
+      return null;
+    }
+  }
+
   // Non-blocking high-entropy UA hints query to recover exact Pixel/Android model names.
   if (nav && nav.userAgentData && typeof nav.userAgentData.getHighEntropyValues === 'function') {
     try {
@@ -424,6 +517,7 @@ export function createSkipLogger(deps = {}) {
       if (p.led && typeof p.led === 'object' && Number.isFinite(Number(p.led.turn))) {
         out.ledTurn = round2(Number(p.led.turn));
       }
+      if (Number.isFinite(Number(p.dirDeg))) out.dirDeg = round1(Number(p.dirDeg));
       return Object.keys(out).length ? out : null;
     } catch {
       return null;
@@ -530,6 +624,7 @@ export function createSkipLogger(deps = {}) {
   function flushWheelBatch() {
     if (wheelBatchTimer !== null) { clearTimeout(wheelBatchTimer); wheelBatchTimer = null; }
     if (!wheelBatch) return;
+    samplePendingLatencies();
     const b = wheelBatch;
     wheelBatch = null;
     if (b.dx === 0 && b.dy === 0) return;
@@ -627,7 +722,7 @@ export function createSkipLogger(deps = {}) {
         pops,
         tierChanges,
         coastMs: 0,
-        firstFrameMs: null,
+        firstFrameMs: b.firstFrameMs !== null ? b.firstFrameMs : (frames > 0 && handedMaxMs > 0 ? handedMaxMs : null),
         handedMaxMs,
         surrogate: false,
       }));
@@ -1311,6 +1406,8 @@ export function createSkipLogger(deps = {}) {
     episodeMaxLongTaskMs = 0;
     episodeJsErrors = 0;
     episodeJsErrorMsgs.length = 0;
+    episodeFirstInteractionMs = null;
+    episodeTabReturnMs = null;
     hasUiEventInEpisode = false;
     const zInit = readCurrentZoom(vNow.zoom);
     episodeZoomStart = zInit;
@@ -1597,9 +1694,11 @@ export function createSkipLogger(deps = {}) {
         }
       : gw;
 
+    samplePendingLatencies();
     const uiState = snapshotUiState();
     const playSummary = snapshotPlaySummary(view, actions);
     const lastPaint = snapshotPaintState(actions.includes('paint'));
+    const surfaceDiag = snapshotSurfaceDiag();
     const zoomRange = (episodeZoomStart !== null && episodeZoomMin !== null && episodeZoomMax !== null && episodeZoomEnd !== null
       && (Math.abs(episodeZoomMax - episodeZoomMin) > 0.01 || Math.abs(episodeZoomStart - 1) > 0.02 || Math.abs(episodeZoomEnd - 1) > 0.02))
       ? {
@@ -1681,6 +1780,9 @@ export function createSkipLogger(deps = {}) {
       addSlowNote,
       skipBreakdown,
       gpuMetrics: gpuMetricsSummary,
+      firstInteractionMs: episodeFirstInteractionMs,
+      tabReturnMs: episodeTabReturnMs,
+      surfaceDiag,
     });
 
     const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS);
@@ -1918,8 +2020,13 @@ export function createSkipLogger(deps = {}) {
   }
 
   function tick() {
+    samplePendingLatencies();
     sampleGpuMetrics();
     updateEpisodeFidelityExtremes(snapshotFidelity());
+  }
+
+  function noteFrameRendered() {
+    samplePendingLatencies();
   }
 
   function onPopsChanged() {
@@ -2000,6 +2107,7 @@ export function createSkipLogger(deps = {}) {
     if (!op || typeof op !== 'string') return;
     const tNow = now();
     noteActivity(tNow);
+    if (op === 'play' && detail && detail.to === 'on') noteInteractionStart('play');
     consecutiveSmoothPeriodic = 0;
     hasUiEventInEpisode = true;
     recordAction(op);
@@ -2065,6 +2173,7 @@ export function createSkipLogger(deps = {}) {
   }
 
   function onMotionEnd() {
+    samplePendingLatencies();
     currentView = snapshotView();
     scheduleIdleFlush();
   }
@@ -2107,11 +2216,18 @@ export function createSkipLogger(deps = {}) {
       }
       prevViewSnapshot = compactPrevView(leavingView, leavingUi, reason);
       visitLoggedForView = false;
+      firstInteractionPending = true;
+      firstInteractionStartPerf = 0;
       resetEpisodeWindow(safeGetAddressHash() || next.url || '');
       scheduleVisitBreadcrumb();
     } else if (!currentView) {
       visitLoggedForView = false;
       resetEpisodeWindow(safeGetAddressHash() || next.url || '');
+      if (pendingBootTabReturnStep) {
+        pushTrace(pendingBootTabReturnStep);
+        hasUiEventInEpisode = true;
+        pendingBootTabReturnStep = null;
+      }
       scheduleVisitBreadcrumb();
     }
     currentView = next;
@@ -2271,6 +2387,7 @@ export function createSkipLogger(deps = {}) {
           ptr: ev.pointerType || 'mouse',
         });
         recordAction(op);
+        noteInteractionStart(op);
       };
       const onMove = (ev) => {
         const p = activePointers.get(ev.pointerId);
@@ -2406,6 +2523,10 @@ export function createSkipLogger(deps = {}) {
             target: targetKind,
             t0: tNow,
             lastAt: tNow,
+            startPerfT: perfNow(),
+            firstFrameMs: null,
+            events: 0,
+            maxGapMs: 0,
             startRelMs: Math.max(0, Math.round(tNow - episodeStartMs)),
             dx: 0,
             dy: 0,
@@ -2432,6 +2553,11 @@ export function createSkipLogger(deps = {}) {
         }
         const evDx = Number(ev.deltaX) || 0;
         const evDy = Number(ev.deltaY) || 0;
+        if (wheelBatch.events > 0) {
+          const gapMs = Math.max(0, tNow - wheelBatch.lastAt);
+          if (gapMs > wheelBatch.maxGapMs) wheelBatch.maxGapMs = gapMs;
+        }
+        wheelBatch.events += 1;
         wheelBatch.dx += evDx;
         wheelBatch.dy += evDy;
         const evMode = Number(ev.deltaMode) || 0;
@@ -2439,10 +2565,12 @@ export function createSkipLogger(deps = {}) {
         const dMag = Math.hypot(evDx, evDy);
         if (dMag > wheelBatch.maxDeltaPx) wheelBatch.maxDeltaPx = dMag;
         wheelBatch.lastAt = tNow;
+        samplePendingLatencies();
         if (wheelBatchTimer !== null) clearTimeout(wheelBatchTimer);
         wheelBatchTimer = setTimeout(() => { flushWheelBatch(); }, 260);
         if (wheelBatchTimer && typeof wheelBatchTimer.unref === 'function') wheelBatchTimer.unref();
         recordAction(op);
+        noteInteractionStart(op);
         onMotionEnd();
       };
 
@@ -2530,11 +2658,75 @@ export function createSkipLogger(deps = {}) {
   }
 
   const onVisibility = () => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    if (typeof document === 'undefined') return;
+    if (document.visibilityState === 'hidden') {
+      const vNow = currentView || snapshotView();
+      writeLastHidden({
+        ts: now(),
+        sig: vNow.sig || '',
+        print: vNow.print || '',
+        url: curLocationUrl(),
+        sessionId,
+      });
       const flushed = flush('hidden');
       if (!flushed && persistDirty) persistNow();
+    } else if (document.visibilityState === 'visible') {
+      const prev = readLastHidden();
+      if (prev && Number.isFinite(prev.ts)) {
+        const hiddenMs = Math.max(0, Math.round(now() - prev.ts));
+        clearLastHidden();
+        if (hiddenMs <= 30000) {
+          tabReturnPendingPerf = perfNow();
+          tabReturnStartFrames = currentSyncFrames();
+          episodeTabReturnMs = null;
+          if (typeof deps.onTabReturn === 'function') {
+            try {
+              deps.onTabReturn({
+                kind: 'tab-return',
+                reload: false,
+                hiddenMs,
+                prevSig: prev.sig || '',
+                prevPrint: prev.print || '',
+              });
+            } catch { /* ignore */ }
+          }
+          recordEvent('tab-return', { ms: hiddenMs, tabReturnMs: hiddenMs });
+        }
+      }
     }
   };
+
+  // Detect WKWebView/browser cold reload within 30s of tab hide on the same URL.
+  {
+    const prevHidden = readLastHidden();
+    if (prevHidden && Number.isFinite(prevHidden.ts) && prevHidden.sessionId && prevHidden.sessionId !== sessionId) {
+      const hiddenMs = now() - prevHidden.ts;
+      const curUrl = curLocationUrl();
+      const sameUrl = !prevHidden.url || !curUrl || prevHidden.url === curUrl;
+      clearLastHidden();
+      if (sameUrl && hiddenMs >= 0 && hiddenMs <= 30000) {
+        const roundedMs = Math.round(hiddenMs);
+        tabReturnPendingPerf = perfNow();
+        tabReturnStartFrames = currentSyncFrames();
+        episodeTabReturnMs = null;
+        const step = formatUiEventStep('tab-return-reload', { ms: roundedMs, tabReturnMs: roundedMs }, now(), episodeStartMs);
+        pushTrace(step);
+        pendingBootTabReturnStep = step;
+        hasUiEventInEpisode = true;
+        if (typeof deps.onTabReturn === 'function') {
+          try {
+            deps.onTabReturn({
+              kind: 'tab-return-reload',
+              reload: true,
+              hiddenMs: roundedMs,
+              prevSig: prevHidden.sig || '',
+              prevPrint: prevHidden.print || '',
+            });
+          } catch { /* ignore */ }
+        }
+      }
+    }
+  }
   const onPageHide = () => {
     const flushed = flush('pagehide');
     if (!flushed && persistDirty) persistNow();
@@ -2626,6 +2818,7 @@ export function createSkipLogger(deps = {}) {
     onSyncReset,
     refreshDevice,
     tick,
+    noteFrameRendered,
     flush,
     clear,
     setEndpoint,

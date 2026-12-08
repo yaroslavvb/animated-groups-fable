@@ -354,7 +354,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return r ? { off: r.off, cones: len(r.cones), lines: len(r.lines), mirrors: count(r.lines, 'mirror'), crosses: count(r.lines, 'cross'), arcs: count(r.lines, 'arc'), open: count(r.lines, 'open'), segs: len(r.segs), glides: len(r.glides), ideal: len(r.ideal) } : null;
   };
   /** How the last picture drew its commas (for the checks): { round: copies drawn as curves, plain: with straight sides, sizes: how large each feature's print is }. */
-  let commaStats = { round: 0, plain: 0, sizes: [] };
+  let commaStats = { round: 0, plain: 0, sizes: [], maxSpanFrac: 0 };
   D.commaStats = () => commaStats;
   /** For the checks: the names as last drawn. */
   D.names = () => tags.list.map((t) => ({ kind: t.kind, f: t.f, x: t.x, y: t.y, a: t.a, goal: t.goal, seen: t.seen }));
@@ -362,7 +362,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.draw = (o) => {
     lastUsedRimOnly = false;
     D.kind = o.kind;
-    commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [] };
+    commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [], maxSpanFrac: 0 };
     if (o.euclidSubtype !== undefined) D.setEuclidSubtype(o.euclidSubtype);
     if (o.riemannView !== undefined) D.setRiemannView(o.riemannView);
     if (o.lpPanY !== undefined) D.setLpPanY(o.lpPanY);
@@ -493,7 +493,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       shownRef = { off: marksOff, cones: marksOff ? null : scS && scS.cones, lines: null, segs: marksOff ? null : scS && scS.segs, glides: marksOff ? null : scS && scS.glides, ideal: null };
       pendingMarkStats = null;
       markStats = { n: {}, big: {}, dots: 0 };
-      spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });
+      spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });
       return;
     }
 
@@ -1014,6 +1014,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.pollGlProbe = () => (chainGL && typeof chainGL.pollPixelProbe === 'function' ? chainGL.pollPixelProbe() : null);
   D.hasGlProbePending = () => !!(chainGL && typeof chainGL.hasPixelProbePending === 'function' && chainGL.hasPixelProbePending());
   D.isGlActive = () => !!(chainGL && typeof chainGL.isReady === 'function' && chainGL.isReady() && typeof chainGL.isActive === 'function' && chainGL.isActive());
+  D.getGpuMetrics = () => (D.isGlActive() && typeof chainGL.getGpuMetrics === 'function' ? chainGL.getGpuMetrics() : null);
   D.Rpx = () => { ensureSize(); return Rpx; };
   D.paintView = () => {
     ensureSize();

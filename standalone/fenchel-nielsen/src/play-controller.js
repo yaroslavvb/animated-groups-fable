@@ -261,6 +261,42 @@ export function playViewSig(m) {
   return `${root}:${m.st.view.map(round9).join(',')}`;
 }
 
+export function computePlayDirDeg(q, kind = '') {
+  if (!q || q.kind !== 'go') return null;
+  let fx = 0, fy = 0;
+  if (kind === 'H' || (!kind && q.F)) {
+    if (!q.F) return null;
+    const fl = flowAt(q.F, q.Fi || inv(q.F));
+    if (!fl || !Number.isFinite(fl[0]) || !Number.isFinite(fl[1])) return null;
+    fx = fl[0]; fy = fl[1];
+  } else if (kind === 'E') {
+    if (q.spin || !q.t) return null;
+    fx = q.t[0]; fy = q.t[1];
+  } else if (kind === 'S') {
+    if (q.pan && q.t) {
+      fx = q.t[0]; fy = q.t[1];
+    } else if (q.axis) {
+      fx = q.axis[1]; fy = -q.axis[0];
+    } else {
+      return null;
+    }
+  } else if (q.t) {
+    fx = q.t[0]; fy = q.t[1];
+  } else if (q.axis) {
+    fx = q.axis[1]; fy = -q.axis[0];
+  } else {
+    return null;
+  }
+  if (Math.hypot(fx, fy) < 1e-9) return null;
+  const deg = Math.round((Math.atan2(fy, fx) * 180 / Math.PI) * 10) / 10;
+  return deg === 0 ? 0 : deg;
+}
+
+function playAngleDeltaDeg(a, b) {
+  const d = (((b - a) % 360) + 540) % 360 - 180;
+  return Math.abs(d);
+}
+
 export function playCacheKey(m, chartKind, uhpAngle = 0) {
   if (!m || m.kind === 'B') return '';
   const a = m.kind === 'H' && chartKind === 'uhp' ? round9(uhpAngle) : 0;
@@ -283,6 +319,22 @@ function cloneCachedPlayLine(c) {
 export function createPlayController(deps) {
   let play = null;
   let playPausedForBad = false;
+  let lastPlayHeading = null;
+  const playViewKey = (m) => {
+    if (!m || m.kind === 'B') return '';
+    const ck = typeof deps.getChartKind === 'function' ? deps.getChartKind() : '';
+    const sc = typeof deps.getSphereChart === 'function' ? deps.getSphereChart() : '';
+    const ec = typeof deps.activeEuclidChart === 'function' ? deps.activeEuclidChart() : '';
+    const ua = m.kind === 'H' && ck === 'uhp' && typeof deps.getUhpAngle === 'function' ? round9(deps.getUhpAngle()) : 0;
+    return `${m.kind}|${encode(m)}|${ck}|${sc}|${ec}|${ua}`;
+  };
+  const playPoseSig = (m) => {
+    const base = playViewSig(m);
+    if (m && m.kind === 'S' && m.st && Array.isArray(m.st.peircePan)) {
+      return `${base}|${round9(m.st.peircePan[0])},${round9(m.st.peircePan[1])}`;
+    }
+    return base;
+  };
   // (how many steps of the picture Play itself is making just now: its line does not ride along with those; see ride)
   let own = 0;
   const ownStep = (step) => { own++; try { deps.moveStep(step, 0, true); } finally { own--; } };
@@ -680,8 +732,18 @@ export function createPlayController(deps) {
   function stopPlay() {
     playPausedForBad = false;
     if (!play) return;
-    play = null;
+    const prevPlay = play;
     const m = deps.getModel();
+    if (prevPlay.kind === 'go' && m) {
+      const liveDir = computePlayDirDeg(prevPlay, m.kind);
+      lastPlayHeading = {
+        viewKey: playViewKey(m),
+        viewSigAtStop: playPoseSig(m),
+        dirDeg: liveDir !== null ? liveDir : (prevPlay.dirDeg ?? null),
+        hadDrag: !!prevPlay.hadDrag,
+      };
+    }
+    play = null;
     if (m && m.kind === 'E' && m.euclid) deps.fenceFlat();
     deps.settleAll();
     if (!deps.isInTick()) deps.panePush(false);
@@ -694,7 +756,9 @@ export function createPlayController(deps) {
   }
 
   function handOnPlay() {
+    if (lastPlayHeading) lastPlayHeading.hadDrag = true;
     if (!play) return;
+    play.hadDrag = true;
     if (play.kind !== 'go') { stopPlay(); return; }
     const m = deps.getModel();
     if (m && m.kind === 'H') {
@@ -1113,9 +1177,30 @@ export function createPlayController(deps) {
       play.led = lead ? { turn: lead.turn, h: lead.h, ms: lead.ms } : null;
       if (!play.lead) lapFrom(play);
     }
+    const dirDeg = computePlayDirDeg(play, m.kind);
+    play.dirDeg = dirDeg;
+    const nextViewKey = playViewKey(m);
+    const nextPoseSig = playPoseSig(m);
     const sl = deps.getSkipLog();
-    if (sl && typeof sl.recordEvent === 'function') sl.recordEvent('play', { to: 'on', v: Number(play.v.toFixed(3)) });
-    else if (sl) sl.recordAction('play');
+    if (
+      lastPlayHeading
+      && lastPlayHeading.viewKey === nextViewKey
+      && lastPlayHeading.viewSigAtStop === nextPoseSig
+      && !lastPlayHeading.hadDrag
+      && lastPlayHeading.dirDeg !== null
+      && dirDeg !== null
+    ) {
+      const deltaDeg = Math.round(playAngleDeltaDeg(lastPlayHeading.dirDeg, dirDeg) * 10) / 10;
+      if (deltaDeg > 20) {
+        const flipDetail = { prevDirDeg: lastPlayHeading.dirDeg, nextDirDeg: dirDeg, deltaDeg };
+        if (sl && typeof sl.recordEvent === 'function') sl.recordEvent('play-dir-flip', flipDetail);
+        if (typeof deps.onPlayDirFlip === 'function') deps.onPlayDirFlip(flipDetail);
+      }
+    }
+    lastPlayHeading = { viewKey: nextViewKey, viewSigAtStop: null, dirDeg, hadDrag: false };
+    if (sl && typeof sl.recordEvent === 'function') {
+      sl.recordEvent('play', { to: 'on', v: Number(play.v.toFixed(3)), ...(dirDeg !== null ? { dirDeg } : {}) });
+    } else if (sl) sl.recordAction('play');
     syncGo();
     deps.address();
     deps.request();
@@ -1359,6 +1444,7 @@ export function createPlayController(deps) {
       // was from the middle, how long it took; null on another chart)
       led: play.led ? { turn: play.led.turn, h: play.led.h, ms: play.led.ms } : null,
       v: play.v || 0,
+      dirDeg: computePlayDirDeg(play, deps.getModel()?.kind),
       spin: !!play.spin,
       pan: !!play.pan,
       F: play.kind === 'go' && play.F ? play.F.slice() : null,

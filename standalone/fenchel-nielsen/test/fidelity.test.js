@@ -13,6 +13,8 @@ import {
 import { chartGeom, unproject, projectInto, toUhp, uhpBorelMotion } from '../src/chart.js';
 import { apply } from '../src/hyp.js';
 import { so21StepToPSU } from '../../two-features-two-handles/src/motion-60hz.js';
+import { createChainGpuTimer } from '../src/chain-gl.js';
+import { computeMeshSanity } from '../src/gl3.js';
 
 function checkBalanced(src, name) {
   let p = 0, b = 0, s = 0;
@@ -2349,4 +2351,323 @@ test('ghostWindowMax preserves earlier ghostFrames on >1024-frame episodes and i
   assert.ok(sp.rimFine > 0);
   assert.ok(sp.botSharpness > sp.topSharpness);
   assert.ok(sp.topBlurRatio < 0.25);
+  assert.ok(Number.isFinite(sp.rimContrast) && sp.rimContrast >= 0, 'Fluid ingestSpatialStatsBytes exposes rimContrast');
+});
+
+test('T1.3: motionOnset forwarding, opponent chroma + 4x4 block delta, inkMass, outerRimContrast, and periodic center-seam guard', () => {
+  const w = 32, h = 32;
+  const makeSolid = (r, g, b) => {
+    const a = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      a[i * 4] = r; a[i * 4 + 1] = g; a[i * 4 + 2] = b; a[i * 4 + 3] = 255;
+    }
+    return a;
+  };
+
+  // 1. Localized oof-style hue flip at IDENTICAL saturation and luma -> caught by opponent chroma & 4x4 blkColorDelta + motionOnset
+  const imgA = makeSolid(220, 220, 220);
+  const imgB = makeSolid(220, 220, 220);
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 12; x++) {
+      const o = (y * w + x) * 4;
+      // Same luma (~132) & same saturation ((200-90)/255), opposite opponent hue (red-orange vs cyan-blue)
+      imgA[o] = 200; imgA[o + 1] = 120; imgA[o + 2] = 90;
+      imgB[o] = 90;  imgB[o + 1] = 140; imgB[o + 2] = 200;
+    }
+  }
+  let now = 1000;
+  const tc = createFidelityTracker({ nowFn: () => now });
+  tc.sampleCanvasPixels(imgA, w, h, { t: now, source: 'voronoi', moving: false });
+  now += 200;
+  tc.sampleCanvasPixels(imgB, w, h, { t: now, source: 'voronoi', moving: true, motionOnset: true });
+  assert.ok(tc.get().pops >= 1, 'localized hue shift on motionOnset must fire chroma/color pop');
+
+  // 2. Thin 442 Voronoi line thickening where every cell delta is < 0.08 (fgCov === 0) -> caught by continuous inkMass!
+  const thinA = makeSolid(240, 240, 240);
+  const thinB = makeSolid(240, 240, 240);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (x % 4 === 0 || y % 4 === 0) {
+        const o = (y * w + x) * 4;
+        // 240 - 235 = 5 (~0.02 < 0.08), thickened to 240 - 222 = 18 (~0.071 < 0.08): fgCov stays 0 on both!
+        thinA[o] = 235; thinA[o + 1] = 235; thinA[o + 2] = 235;
+        thinB[o] = 222; thinB[o + 1] = 222; thinB[o + 2] = 222;
+      }
+    }
+  }
+  const gA = analyzePixelGrid(thinA, w, h);
+  const gB = analyzePixelGrid(thinB, w, h);
+  assert.equal(gA.fgCov, 0);
+  assert.equal(gB.fgCov, 0);
+  assert.ok(gB.inkMass > gA.inkMass * 2.5, `inkMass must grow cleanly (${gA.inkMass} -> ${gB.inkMass})`);
+  now = 2000;
+  const ti = createFidelityTracker({ nowFn: () => now });
+  ti.sampleCanvasPixels(thinA, w, h, { t: now, source: 'voronoi', moving: true });
+  now += 150;
+  ti.sampleCanvasPixels(thinB, w, h, { t: now, source: 'voronoi', moving: false, restSnap: true });
+  assert.ok(ti.get().events.some((e) => e.kind === 'thickness-pop'), 'thin-line inkMass jump on restSnap must emit thickness-pop');
+
+  // 3. 238 outer hyperbolic rim ring q in [0.82, 0.98] intensity drop -> caught by outerRimContrast!
+  const makeDiscRim = (rimVal) => {
+    const a = makeSolid(242, 242, 242);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = (x + 0.5 - 16) / 14;
+        const dy = (y + 0.5 - 16) / 14;
+        const q = Math.hypot(dx, dy);
+        const o = (y * w + x) * 4;
+        if (q < 0.78) {
+          const v = (((x + y) & 1) ? 200 : 120);
+          a[o] = v; a[o + 1] = v; a[o + 2] = v;
+        } else if (q >= 0.82 && q <= 0.98) {
+          a[o] = rimVal; a[o + 1] = rimVal; a[o + 2] = rimVal;
+        }
+      }
+    }
+    return a;
+  };
+  const rimStrong = makeDiscRim(110);
+  const rimFaded = makeDiscRim(232);
+  const discMask = [14 / 32, 14 / 32, 1.0];
+  const gr1 = analyzePixelGrid(rimStrong, w, h, { isHyperbolicDisc: true, discMask });
+  const gr2 = analyzePixelGrid(rimFaded, w, h, { isHyperbolicDisc: true, discMask });
+  assert.ok(gr1.outerRimContrast > 0.35 && gr2.outerRimContrast < 0.12);
+  now = 3000;
+  const tr = createFidelityTracker({ nowFn: () => now });
+  tr.sampleCanvasPixels(rimStrong, w, h, { t: now, source: 'voronoi', isHyperbolicDisc: true, discMask, moving: true });
+  now += 150;
+  tr.sampleCanvasPixels(rimFaded, w, h, { t: now, source: 'voronoi', isHyperbolicDisc: true, discMask, moving: false, restSnap: true });
+  assert.ok(tr.get().events.some((e) => e.kind === 'rim-intensity-pop'), 'outer rim drop must emit rim-intensity-pop');
+
+  // 4. Periodic 442 symmetric vertical lines at W/4, W/2, 3W/4 suppress false center-seam, while isolated W/2 seam still scores high
+  const periodicGrid = makeSolid(230, 230, 230);
+  const trueSeam = makeSolid(230, 230, 230);
+  for (let y = 0; y < h; y++) {
+    for (const cx of [7, 8, 15, 16, 23, 24]) {
+      const o = (y * w + cx) * 4;
+      periodicGrid[o] = 30; periodicGrid[o + 1] = 30; periodicGrid[o + 2] = 30;
+    }
+    // Isolated split right at x = 15..16 (left side bright, right side dark)
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = x < 16 ? 220 : 60;
+      trueSeam[o] = v; trueSeam[o + 1] = v; trueSeam[o + 2] = v;
+    }
+  }
+  const gp = analyzePixelGrid(periodicGrid, w, h);
+  const gs = analyzePixelGrid(trueSeam, w, h);
+  assert.ok(gp.seamScore < 0.08, `periodic grid must not false-fire center-seam, got ${gp.seamScore}`);
+  assert.ok(gs.seamScore > 0.25, `true center-seam must score high, got ${gs.seamScore}`);
+});
+
+test('T1.4: 1-pass jittered blur floor >= 0.55, 60 Hz stroboscopic combTerm on fast 442 drags, and drs-flicker anomaly', () => {
+  // 1. 1-pass jittered blur cannot claim shutterAtten < 0.55
+  const jitterRes = computePerceptualGhosting({
+    stepPx: 14, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9,
+    blurActive: true, blurTaps: 8, blurPasses: 1, blurJitter: true,
+  });
+  assert.ok(jitterRes.shutterAtten >= 0.55, `1-pass jitter shutterAtten must be >= 0.55, got ${jitterRes.shutterAtten}`);
+  assert.ok(jitterRes.score >= 0.45, `1-pass jitter ghost score must be >= 0.45, got ${jitterRes.score}`);
+
+  // 2. Fast 442 drag at 60 Hz with 2-pass blur still gets stroboscopic comb flicker penalty (out of 0.265 mild floor!)
+  const fast442 = computePerceptualGhosting({
+    stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9,
+    blurActive: true, blurTaps: 12, blurPasses: 2, blurJitter: false,
+  });
+  assert.ok(fast442.score >= 0.50, `fast 60 Hz high-contrast drag must exceed mild 0.265 floor, got ${fast442.score}`);
+  assert.ok(fast442.grade === 'moderate' || fast442.grade === 'severe');
+
+  // 3. drs-flicker fires on >= 4 drs-snap transitions in <= 2500 ms, and stays silent when spread out
+  let now = 1000;
+  const td = createFidelityTracker({ nowFn: () => now });
+  for (let i = 0; i < 4; i++) {
+    now += 400;
+    td.noteTransition('drs-snap', { fromScale: 1, toScale: 0.75, t: now });
+  }
+  const flicker = td.get().anomalies.find((a) => a.kind === 'drs-flicker');
+  assert.ok(flicker, '4 drs-snaps in 1600 ms must emit drs-flicker');
+  assert.equal(flicker.snapCount, 4);
+
+  const tdSlow = createFidelityTracker({ nowFn: () => now });
+  now = 10000;
+  for (let i = 0; i < 4; i++) {
+    now += 1500;
+    tdSlow.noteTransition('drs-snap', { fromScale: 1, toScale: 0.75, t: now });
+  }
+  assert.equal(tdSlow.get().anomalies.some((a) => a.kind === 'drs-flicker'), false, 'slow drs-snaps (>2500ms window) must not emit drs-flicker');
+});
+
+test('T1.5: wheel impulse jump and non-zero sawtooth surges fire wheel-cadence-jerk without zero frames', () => {
+  // 1. Impulse jump during wheeling (0 zero frames)
+  let now = 1000;
+  const t1 = createFidelityTracker({ nowFn: () => now });
+  for (let i = 0; i < 6; i++) {
+    now += 16.67;
+    assert.equal(t1.sampleDragCadence({ wheeling: true, moving: true, stepPx: 4, dtMs: 16.67, t: now }).jerk, false);
+  }
+  now += 16.67;
+  const imp = t1.sampleDragCadence({ wheeling: true, moving: true, stepPx: 20, dtMs: 16.67, t: now });
+  assert.equal(imp.jerk, true);
+  assert.ok(t1.get().anomalies.some((a) => a.kind === 'wheel-cadence-jerk'));
+
+  // 2. Non-zero sawtooth wheel surges (3, 18, 3, 18... -> kZeroFrac === 0)
+  now = 5000;
+  const t2 = createFidelityTracker({ nowFn: () => now });
+  for (let i = 0; i < 10; i++) {
+    now += 16.67;
+    t2.sampleDragCadence({ wheeling: true, moving: true, stepPx: i % 2 === 0 ? 3 : 18, dtMs: 16.67, t: now });
+  }
+  assert.ok(t2.get().anomalies.some((a) => a.kind === 'wheel-cadence-jerk'), 'non-zero sawtooth wheeling must fire wheel-cadence-jerk');
+});
+
+test('T1.6: createChainGpuTimer samples 1-in-4 moving frames via 2-slot non-blocking timer ring and tracks compiles/FBO allocs', () => {
+  const queries = [];
+  const begun = [];
+  let disjoint = false;
+  let nextResultNs = 7_500_000; // 7.5 ms
+  const ext = {
+    TIME_ELAPSED_EXT: 0x88BF,
+    GPU_DISJOINT_EXT: 0x8FBB,
+  };
+  const gl = {
+    QUERY_RESULT_AVAILABLE: 0x8867,
+    QUERY_RESULT: 0x8866,
+    getExtension: (name) => (name === 'EXT_disjoint_timer_query_webgl2' ? ext : null),
+    createQuery: () => { const q = { id: queries.length + 1, ready: false, ns: 0 }; queries.push(q); return q; },
+    beginQuery: (_t, q) => { q.begun = true; begun.push(q); },
+    endQuery: () => {},
+    getParameter: (p) => (p === ext.GPU_DISJOINT_EXT ? disjoint : 0),
+    getQueryParameter: (q, p) => (p === 0x8867 ? q.ready : q.ns),
+    linkProgram: () => {},
+    createFramebuffer: () => ({}),
+    drawArrays: () => {},
+    drawElements: () => {},
+  };
+  const timer = createChainGpuTimer(gl, { getRenderSize: () => ({ w: 800, h: 600 }) });
+
+  gl.linkProgram({});
+  gl.createFramebuffer();
+  gl.createFramebuffer();
+
+  // Idle frames never issue GPU timer queries
+  timer.beginFrame(false);
+  gl.drawArrays(4, 0, 3);
+  timer.endFrame();
+  assert.equal(begun.length, 0);
+  assert.equal(timer.getMetrics().totalCompiles, 1);
+  assert.equal(timer.getMetrics().totalFboAllocs, 2);
+
+  // Moving frames issue 1 query every 4th moving frame
+  for (let f = 0; f < 4; f++) {
+    timer.beginFrame(true);
+    gl.drawArrays(4, 0, 6);
+    timer.endFrame();
+  }
+  assert.equal(begun.length, 1, '1 query issued on 4th moving frame');
+  assert.equal(timer.getMetrics().gpuSampleSeq, 0, 'non-blocking before query ready');
+
+  // Mark query ready -> next frame polls without blocking
+  begun[0].ready = true;
+  begun[0].ns = nextResultNs;
+  timer.beginFrame(true);
+  timer.endFrame();
+  const gm = timer.getMetrics();
+  assert.equal(gm.gpuSampleSeq, 1);
+  assert.ok(Math.abs(gm.gpuMs - 7.5) < 0.01);
+  assert.equal(gm.source, 'chain-gl');
+
+  // Disjoint GPU event discards corrupt query cleanly
+  for (let f = 0; f < 3; f++) { timer.beginFrame(true); timer.endFrame(); }
+  assert.equal(begun.length, 2);
+  disjoint = true;
+  begun[1].ready = true;
+  begun[1].ns = 999_000_000;
+  timer.beginFrame(true);
+  timer.endFrame();
+  assert.equal(timer.getMetrics().gpuSampleSeq, 1, 'disjoint result must be discarded');
+});
+
+test('T1.8 + T1.9c + T1.9d: suppress keepBlankWatch, border-stray-ink on circular/rosette, and computeMeshSanity', () => {
+  const w = 32, h = 32;
+  const goodGrid = new Uint8Array(w * h * 4);
+  const blankGrid = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = (((x >> 1) + (y >> 1)) & 1) ? 230 : 40;
+      goodGrid[o] = v; goodGrid[o + 1] = v; goodGrid[o + 2] = v; goodGrid[o + 3] = 255;
+      blankGrid[o] = 245; blankGrid[o + 1] = 245; blankGrid[o + 2] = 245; blankGrid[o + 3] = 255;
+    }
+  }
+
+  // T1.8: suppress(ms, { keepBlankWatch: true }) keeps blank-screen / content-vanished armed across tab switches
+  let now = 1000;
+  const tb = createFidelityTracker({ nowFn: () => now });
+  tb.sampleCanvasPixels(goodGrid, w, h, { t: now, source: 'voronoi' });
+  now += 50;
+  tb.suppress(500, { keepBlankWatch: true });
+  now += 100; // Still inside 500 ms suppress window!
+  tb.sampleCanvasPixels(blankGrid, w, h, { t: now, source: 'surface' });
+  now += 100;
+  tb.sampleCanvasPixels(blankGrid, w, h, { t: now, source: 'surface' });
+  assert.ok(
+    tb.get().anomalies.some((a) => a.kind === 'content-vanished' || a.kind === 'blank-screen'),
+    'keepBlankWatch must still detect blank canvas during tab-switch suppression',
+  );
+  // Default suppress(ms) without keepBlankWatch resets blank history and stays silent during window
+  now = 1000;
+  const tbDef = createFidelityTracker({ nowFn: () => now });
+  tbDef.sampleCanvasPixels(goodGrid, w, h, { t: now, source: 'voronoi' });
+  now += 50;
+  tbDef.suppress(500);
+  now += 100;
+  tbDef.sampleCanvasPixels(blankGrid, w, h, { t: now, source: 'surface' });
+  now += 100;
+  tbDef.sampleCanvasPixels(blankGrid, w, h, { t: now, source: 'surface' });
+  assert.equal(tbDef.get().anomalies.some((a) => a.kind === 'content-vanished' || a.kind === 'blank-screen'), false);
+
+  // T1.9c: border-stray-ink on circular/rosette view when borderFgFrac > 0.08 && flatFrac > 0.65
+  const strayGrid = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const onBorder = x === 0 || x === w - 1 || y === 0 || y === h - 1;
+      const stray = onBorder && (x === 0 || x === w - 1) && y < 12; // 24 / 124 border px (~19% > 8%)
+      const inCenter = Math.hypot(x - 15.5, y - 15.5) < 5;
+      const v = (stray || inCenter) ? 20 : 242;
+      strayGrid[o] = v; strayGrid[o + 1] = v; strayGrid[o + 2] = v; strayGrid[o + 3] = 255;
+    }
+  }
+  now = 2000;
+  const ts = createFidelityTracker({ nowFn: () => now });
+  ts.sampleCanvasPixels(strayGrid, w, h, { t: now, source: 'commas', isCircularOrRosette: true });
+  const strayAnom = ts.get().anomalies.find((a) => a.kind === 'border-stray-ink');
+  assert.ok(strayAnom, 'stray edge ink on circular/rosette must emit border-stray-ink');
+  assert.ok(strayAnom.borderFgFrac > 0.08);
+
+  // Non-circular rectangular view must NOT fire border-stray-ink
+  const tsRect = createFidelityTracker({ nowFn: () => now });
+  tsRect.sampleCanvasPixels(strayGrid, w, h, { t: now, source: 'commas', isCircularOrRosette: false });
+  assert.equal(tsRect.get().anomalies.some((a) => a.kind === 'border-stray-ink'), false);
+
+  // T1.9d: computeMeshSanity checks finite verts, zero-area triangles, and cuff attachment gaps
+  const verts = new Float32Array(6 * 12);
+  // Healthy tri (0, 1, 2)
+  verts.set([0, 0, 0, 0, 0, 1], 0);
+  verts.set([1, 0, 0, 0, 0, 1], 12);
+  verts.set([0, 1, 0, 0, 0, 1], 24);
+  // Degenerate collinear tri (3, 4, 5) with one NaN normal
+  verts.set([0, 0, 0, NaN, 0, 1], 36);
+  verts.set([1, 0, 0, 0, 0, 1], 48);
+  verts.set([2, 0, 0, 0, 0, 1], 60);
+  const idx = new Uint32Array([0, 1, 2, 3, 4, 5]);
+  const cleanPose = { tubes: [{ path: [[0, 0, 0], [1, 0, 0]], rho: 0.2, a: { rimC: [0, 0, 0], rimR: 0.2 }, b: { rimC: [1, 0, 0], rimR: 0.2 } }], pieces: [] };
+  const cleanRes = computeMeshSanity(verts, 3, idx, 3, cleanPose);
+  assert.deepEqual(cleanRes, { nonFiniteVerts: 0, zeroAreaTris: 0, maxCuffGap: 0 });
+
+  const brokenPose = { tubes: [{ path: [[0.42, 0, 0], [1, 0, 0]], rho: 0.2, a: { rimC: [0, 0, 0], rimR: 0.2 }, b: { rimC: [1, 0, 0], rimR: 0.2 } }], pieces: [] };
+  const brokenRes = computeMeshSanity(verts, 6, idx, 6, brokenPose);
+  assert.equal(brokenRes.nonFiniteVerts, 1);
+  assert.equal(brokenRes.zeroAreaTris, 1);
+  assert.equal(brokenRes.maxCuffGap, 0.42);
 });

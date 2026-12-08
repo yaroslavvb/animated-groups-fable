@@ -1185,6 +1185,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
   let faceCtx = null;
   let bakeCount = 0;
   let cacheHits = 0;
+  let lastFaceSize = 0;
   let blurTurn = 0;
 
   const viewTMat = new Float32Array(9);
@@ -1761,6 +1762,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     // Fast 512x512 cubemap bake keeps orbifold/print browsing switches ~3x faster (~10-15 ms M5, ~30 ms iPad),
     // with automatic mipmapped 4x RGSSAA sharpness (matching fluid-sphere-gl's 512x512 desktop dye cubemap).
     const faceSize = 512;
+    lastFaceSize = faceSize;
     // Bucket base globe radius (chart- & zoom-independent) so switching globe <-> stereo <-> peirce
     // and interactive wheel zooming reuse the exact same mipmapped cubemap in 0.0 ms!
     const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
@@ -2066,5 +2068,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
     get bakeCount() { return bakeCount; },
     get cacheHits() { return cacheHits; },
     get cacheSize() { return cubeCache.size; },
+    get faceSize() { return lastFaceSize; },
   };
 }

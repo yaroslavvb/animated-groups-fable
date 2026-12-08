@@ -899,18 +899,40 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function glide(parts, { v0 = 0, up = false, done = () => {} } = {}) {
     const dist = Math.abs(parts[0].to - parts[0].from), anims = [];
     let on = true, id = 0, timer = 0, was = 0, changed = 0, ticks = 0;
-    const end = () => {
+    let planMs = 0, startedAt = 0, lastTickAt = 0, half1MaxDtMs = 0, half2MaxDtMs = 0, half2Frames = 0, blurChanges = 0, dearTripped = false, timedOut = false, animated = false;
+    const end = (fromTimeout = false) => {
       if (!on) return;
       on = false;
+      if (fromTimeout === true) timedOut = true;
       if (id && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
       clearTimeout(timer);
       for (const { node, to } of parts) putAt(node, to, 0, up);
       for (const a of anims) { try { a.cancel(); } catch { /* no matter */ } }
       setBlur(0, up);
+      if (animated) {
+        const nowEnd = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const actualMs = Math.max(0, Math.round((nowEnd - startedAt) * 10) / 10);
+        emitEvent({
+          kind: 'glide-done',
+          cat: at || '',
+          ms: Math.round(planMs),
+          actualMs,
+          frames: ticks,
+          half1MaxDtMs: Math.round(half1MaxDtMs * 10) / 10,
+          half2MaxDtMs: Math.round(half2MaxDtMs * 10) / 10,
+          half2Frames,
+          blurChanges,
+          dearTripped,
+          timedOut,
+        });
+      }
       done();
     };
-    if (!(dist > GLIDE.eps) || noMotion() || typeof requestAnimationFrame !== 'function' || parts.some((p) => typeof p.node.animate !== 'function')) { end(); return { cancel() {}, running: () => false }; }
+    if (!(dist > GLIDE.eps) || noMotion() || typeof requestAnimationFrame !== 'function' || parts.some((p) => typeof p.node.animate !== 'function')) { end(false); return { cancel() {}, running: () => false }; }
     const plan = glidePlan(dist, v0), top = glideTop(plan, dist);
+    planMs = plan.ms;
+    startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    animated = true;
     glideV = v0; glideMs = plan.ms;
     for (const { node, from, to } of parts) {
       putAt(node, to, 0, up);                                                // (where it stands once the glide is over, or is cut short)
@@ -920,21 +942,30 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       if (v0 > 0) { try { a.currentTime = Math.min(GLIDE.lead, plan.ms / 2); } catch { /* no matter */ } }
       anims.push(a);
     }
-    anims[0].onfinish = end;
-    timer = setTimeout(end, plan.ms + 400);                                  // (a page out of sight is told of no frame)
+    anims[0].onfinish = () => end(false);
+    timer = setTimeout(() => end(true), plan.ms + 400);                      // (a page out of sight is told of no frame)
     const tick = (now) => {
       if (!on) return;
+      const tAnim = Number(anims[0].currentTime) || 0;
+      const inHalf2 = planMs > 0 && tAnim >= planMs * 0.5;
+      if (lastTickAt > 0 && Number.isFinite(now)) {
+        const dtTick = Math.max(0, now - lastTickAt);
+        if (inHalf2) { if (dtTick > half2MaxDtMs) half2MaxDtMs = dtTick; }
+        else if (dtTick > half1MaxDtMs) half1MaxDtMs = dtTick;
+      }
+      if (Number.isFinite(now)) lastTickAt = now;
+      if (inHalf2) half2Frames++;
       // (the frame that redrew the blur: did it take longer than a frame may?)
-      if (changed && now - changed > GLIDE.dear) dear = true;
+      if (changed && now - changed > GLIDE.dear) { dear = true; dearTripped = true; }
       changed = 0;
       // (the blur of the travel in the frame to come: the pace half a frame on. Not in the frame fingers let go in)
-      const t = Number(anims[0].currentTime) || 0, want = ++ticks === 1 && v0 > 0 ? 0 : glideBlur(slideBlur((Math.abs(glidePace(t + GLIDE.grid, plan.nu)) * dist) / 60));
+      const want = ++ticks === 1 && v0 > 0 ? 0 : glideBlur(slideBlur((Math.abs(glidePace(tAnim + GLIDE.grid, plan.nu)) * dist) / 60));
       const sigma = thrifty() ? glideThrift(want, top) : want;
-      if (sigma !== was) { was = sigma; setBlur(sigma, up); for (const { node } of parts) node.style.filter = blurOf(sigma, up); changed = now; }
+      if (sigma !== was) { was = sigma; blurChanges++; setBlur(sigma, up); for (const { node } of parts) node.style.filter = blurOf(sigma, up); changed = now; }
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
-    return { cancel: end, running: () => on };
+    return { cancel: () => end(false), running: () => on };
   }
   /**
    * Under a finger that takes an open bag's board across, the kind it goes toward stands beside it from the first

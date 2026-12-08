@@ -146,6 +146,81 @@ const hex3 = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 2
 export const CUFF_MS = 360;
 export const MARK_SMEAR_MIN = 1.5, MARK_SIZE = 13, MARK_FAINTEST = 0.16;
 
+export function computeMeshSanity(verts, vertCount, idx, idxCount, pose = null) {
+  let nonFiniteVerts = 0;
+  let zeroAreaTris = 0;
+  let maxCuffGap = 0;
+  const vCount = Math.max(0, Math.min(vertCount | 0, verts ? Math.floor(verts.length / 12) : 0));
+  for (let i = 0; i < vCount; i++) {
+    const o = i * 12;
+    if (
+      !Number.isFinite(verts[o]) || !Number.isFinite(verts[o + 1]) || !Number.isFinite(verts[o + 2])
+      || !Number.isFinite(verts[o + 3]) || !Number.isFinite(verts[o + 4]) || !Number.isFinite(verts[o + 5])
+    ) {
+      nonFiniteVerts++;
+    }
+  }
+  const iCount = Math.max(0, Math.min(idxCount | 0, idx ? idx.length : 0));
+  for (let i = 0; i + 2 < iCount; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    if (a >= vCount || b >= vCount || c >= vCount) {
+      zeroAreaTris++;
+      continue;
+    }
+    const oa = a * 12, ob = b * 12, oc = c * 12;
+    const ux = verts[ob] - verts[oa], uy = verts[ob + 1] - verts[oa + 1], uz = verts[ob + 2] - verts[oa + 2];
+    const vx = verts[oc] - verts[oa], vy = verts[oc + 1] - verts[oa + 1], vz = verts[oc + 2] - verts[oa + 2];
+    const cx = uy * vz - uz * vy;
+    const cy = uz * vx - ux * vz;
+    const cz = ux * vy - uy * vx;
+    const area2 = cx * cx + cy * cy + cz * cz;
+    if (!Number.isFinite(area2) || area2 <= 1e-18) zeroAreaTris++;
+  }
+  if (pose && typeof pose === 'object') {
+    const tubes = Array.isArray(pose.tubes) ? pose.tubes : [];
+    for (let ti = 0; ti < tubes.length; ti++) {
+      const t = tubes[ti];
+      if (!t || !Array.isArray(t.path) || t.path.length < 2) continue;
+      const p0 = t.path[0], p1 = t.path[t.path.length - 1];
+      if (t.a && Array.isArray(t.a.rimC) && p0) {
+        const d = Math.hypot(p0[0] - t.a.rimC[0], p0[1] - t.a.rimC[1], p0[2] - t.a.rimC[2]);
+        if (Number.isFinite(d) && d > maxCuffGap) maxCuffGap = d;
+      }
+      if (t.b && Array.isArray(t.b.rimC) && p1) {
+        const d = Math.hypot(p1[0] - t.b.rimC[0], p1[1] - t.b.rimC[1], p1[2] - t.b.rimC[2]);
+        if (Number.isFinite(d) && d > maxCuffGap) maxCuffGap = d;
+      }
+      if (t.a && Number.isFinite(t.a.rimR) && Number.isFinite(t.rho)) {
+        const dr = Math.abs(t.a.rimR - t.rho);
+        if (dr > maxCuffGap) maxCuffGap = dr;
+      }
+      if (t.b && Number.isFinite(t.b.rimR) && Number.isFinite(t.rho)) {
+        const dr = Math.abs(t.b.rimR - t.rho);
+        if (dr > maxCuffGap) maxCuffGap = dr;
+      }
+    }
+    const pieces = Array.isArray(pose.pieces) ? pose.pieces : [];
+    for (let pi0 = 0; pi0 < pieces.length; pi0++) {
+      const p = pieces[pi0];
+      if (!p || !Array.isArray(p.c) || !Array.isArray(p.ends)) continue;
+      for (let ei = 0; ei < p.ends.length; ei++) {
+        const e = p.ends[ei];
+        if (!e || !Array.isArray(e.dir) || !Array.isArray(e.rimC) || !Number.isFinite(e.rimH)) continue;
+        const ex = p.c[0] + e.dir[0] * e.rimH;
+        const ey = p.c[1] + e.dir[1] * e.rimH;
+        const ez = p.c[2] + e.dir[2] * e.rimH;
+        const d = Math.hypot(ex - e.rimC[0], ey - e.rimC[1], ez - e.rimC[2]);
+        if (Number.isFinite(d) && d > maxCuffGap) maxCuffGap = d;
+      }
+    }
+  }
+  return {
+    nonFiniteVerts,
+    zeroAreaTris,
+    maxCuffGap: Math.round(maxCuffGap * 10000) / 10000,
+  };
+}
+
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice()).gpuClass : 'desktop_high';
@@ -190,6 +265,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.camera = () => null;                // (a stage that cannot draw has no eye to lend: unfoldview.js then looks from its own)
   // (the page hands the stage its colours as it opens. A stage that cannot draw had no setTheme, so in a browser with
   // no WebGL2 the page stopped there and never came up: found on Sat 5 Dec 2026. It keeps the colours and draws nothing)
+  let meshDiag = { nonFiniteVerts: 0, zeroAreaTris: 0, maxCuffGap: 0, glErr: 0 };
+  S.meshStats = () => ({ ...meshDiag });
   S.setTheme = (t) => { Object.assign(S.theme, t); };
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
@@ -965,6 +1042,15 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pi > pibCap) { pibCap = pidx.length; gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx, gl.DYNAMIC_DRAW); }
     else if (pi > 0) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, pidx, 0, pi);
     gl.bindVertexArray(null);
+    const sanity = computeMeshSanity(pverts, pn, pidx, pi, S.pose);
+    let glErr = 0;
+    try {
+      if (gl && typeof gl.getError === 'function' && (!gl.isContextLost || !gl.isContextLost())) {
+        const err = gl.getError();
+        if (err && err !== gl.NO_ERROR) glErr = err;
+      }
+    } catch { /* ignore */ }
+    meshDiag = { ...sanity, glErr };
   }
 
   // ---- the shutter (blur3.js)

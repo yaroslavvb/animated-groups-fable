@@ -176,10 +176,13 @@ export function computePerceptualGhosting({
   edgeContrast = 0.8,
   blurActive = false,
   blurTaps = 0,
+  blurPasses = 0,
+  blurJitter = false,
 } = {}) {
   const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
   const safeDt = clampVal(Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67, 4, 250);
   const effHz = Number.isFinite(drawHz) && drawHz > 0 ? drawHz : (1000 / safeDt);
+  const effContrast = Number.isFinite(edgeContrast) ? edgeContrast : 0.8;
   const ppd = isPhone ? 38 : 45;
   const velPxPerSec = step * (1000 / safeDt);
   const velDegPerSec = velPxPerSec / ppd;
@@ -189,16 +192,30 @@ export function computePerceptualGhosting({
   const t = clampVal((step - 1.5) / 7.5, 0, 1);
   const sepVis = t * t * (3 - 2 * t);
   const effTaps = Number.isFinite(blurTaps) ? Math.max(0, blurTaps) : 0;
+  const effPasses = Number.isFinite(blurPasses) ? Math.max(0, Math.round(blurPasses)) : 0;
+  const isSinglePassJitter = blurActive && effPasses === 1 && Boolean(blurJitter);
   let shutterAtten = 1.0;
   if (blurActive && effTaps >= 2) {
     const tapGap = step / Math.max(1, effTaps);
     const coverage = 1 - clampVal((tapGap - 1.5) / 1.5, 0, 1);
     const idealAtten = 1 / (1 + 0.30 * Math.min(effTaps, 16));
     shutterAtten = 1 - coverage * (1 - idealAtten);
+    if (isSinglePassJitter) {
+      shutterAtten = Math.max(shutterAtten, 0.55);
+    }
   }
   const rateFactor = Math.pow(60 / Math.max(20, effHz), 0.65);
-  const contrastW = clampVal(0.35 + 0.85 * (Number.isFinite(edgeContrast) ? edgeContrast : 0.8), 0.35, 1.2);
-  const score = clampVal(sepVis * shutterAtten * rateFactor * contrastW, 0, 2.0);
+  const contrastW = clampVal(0.35 + 0.85 * effContrast, 0.35, 1.2);
+  let combTerm = 0;
+  if (blurActive && step >= 6 && effHz <= 65 && effContrast >= 0.75) {
+    const tapGap = effTaps >= 1 ? step / effTaps : step;
+    const gapOrigin = effPasses === 1 ? 0.85 : 1.5;
+    const gapSpan = effPasses === 1 ? 1.2 : 1.0;
+    const combGap = clampVal((tapGap - gapOrigin) / gapSpan, 0, 1) * 0.45;
+    const strobeSpeed = 0.28 * (60 / Math.max(20, effHz)) * clampVal((step - 11) / 8, 0, 1);
+    combTerm = combGap + strobeSpeed;
+  }
+  const score = clampVal(sepVis * shutterAtten * rateFactor * contrastW + combTerm, 0, 2.0);
   const grade = score >= 0.70 ? 'severe' : score >= 0.40 ? 'moderate' : score >= 0.15 ? 'mild' : 'none';
   return {
     score,
@@ -210,6 +227,7 @@ export function computePerceptualGhosting({
     velPxPerSec,
     velDegPerSec,
     shutterAtten,
+    combTerm,
     drawHz: effHz,
     screenHz: Number.isFinite(screenHz) && screenHz > 0 ? screenHz : effHz,
     dpr: Number.isFinite(dpr) && dpr > 0 ? dpr : 1,
@@ -240,13 +258,21 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   const sats = new Float32Array(n);
   const validMask = dm ? new Uint8Array(n) : null;
   const validLumaBuf = new Float32Array(n);
+  const blkSumRgb = new Float32Array(48);
+  const blkCnt = new Uint16Array(16);
+  const blkAllRgb = new Float32Array(48);
+  const blkAllCnt = new Uint16Array(16);
   let validCnt = 0;
   let sumL = 0;
   let sumSat = 0;
+  let sumRg = 0;
+  let sumYb = 0;
   let blackCnt = 0;
   let whiteCnt = 0;
   let allSumL = 0;
   let allSumSat = 0;
+  let allSumRg = 0;
+  let allSumYb = 0;
   let allBlackCnt = 0;
   let allWhiteCnt = 0;
 
@@ -255,20 +281,35 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
     const dstRow = y * width;
     const srcRow = srcY * width;
     const v = (y + 0.5) / height;
+    const by = Math.min(3, Math.floor((y * 4) / height));
     for (let x = 0; x < width; x++) {
       const idx = dstRow + x;
       const o = (srcRow + x) * 4;
       const r = rgbaBytes[o];
       const g = rgbaBytes[o + 1];
       const b = rgbaBytes[o + 2];
+      const rf = r / 255;
+      const gf = g / 255;
+      const bf = b / 255;
       const l = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
       const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
       const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
       const sat = (maxC - minC) / 255;
+      const rg = rf - gf;
+      const yb = 0.5 * (rf + gf) - bf;
+      const bx = Math.min(3, Math.floor((x * 4) / width));
+      const bi = by * 4 + bx;
+      const bo = bi * 3;
       lumas[idx] = l;
       sats[idx] = sat;
       allSumL += l;
       allSumSat += sat;
+      allSumRg += rg;
+      allSumYb += yb;
+      blkAllRgb[bo] += rf;
+      blkAllRgb[bo + 1] += gf;
+      blkAllRgb[bo + 2] += bf;
+      blkAllCnt[bi] += 1;
       if (l < 0.03) allBlackCnt += 1;
       if (l > 0.94) allWhiteCnt += 1;
 
@@ -280,6 +321,12 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
           validLumaBuf[validCnt++] = l;
           sumL += l;
           sumSat += sat;
+          sumRg += rg;
+          sumYb += yb;
+          blkSumRgb[bo] += rf;
+          blkSumRgb[bo + 1] += gf;
+          blkSumRgb[bo + 2] += bf;
+          blkCnt[bi] += 1;
           if (l < 0.03) blackCnt += 1;
           if (l > 0.94) whiteCnt += 1;
         }
@@ -287,6 +334,12 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
         validLumaBuf[validCnt++] = l;
         sumL += l;
         sumSat += sat;
+        sumRg += rg;
+        sumYb += yb;
+        blkSumRgb[bo] += rf;
+        blkSumRgb[bo + 1] += gf;
+        blkSumRgb[bo + 2] += bf;
+        blkCnt[bi] += 1;
         if (l < 0.03) blackCnt += 1;
         if (l > 0.94) whiteCnt += 1;
       }
@@ -297,8 +350,28 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   const effCnt = useValid ? validCnt : n;
   const lumaMean = (useValid ? sumL : allSumL) / effCnt;
   const satMean = (useValid ? sumSat : allSumSat) / effCnt;
+  const rgMean = (useValid ? sumRg : allSumRg) / effCnt;
+  const ybMean = (useValid ? sumYb : allSumYb) / effCnt;
   const blackFrac = (useValid ? blackCnt : allBlackCnt) / effCnt;
   const whiteFrac = (useValid ? whiteCnt : allWhiteCnt) / effCnt;
+  const blockRgb = new Float32Array(48);
+  const blockChroma = new Float32Array(32);
+  for (let bi = 0; bi < 16; bi++) {
+    const bo = bi * 3;
+    const co = bi * 2;
+    const cnt = (useValid && blkCnt[bi] > 0) ? blkCnt[bi] : blkAllCnt[bi];
+    const src = (useValid && blkCnt[bi] > 0) ? blkSumRgb : blkAllRgb;
+    if (cnt > 0) {
+      const mr = src[bo] / cnt;
+      const mg = src[bo + 1] / cnt;
+      const mb = src[bo + 2] / cnt;
+      blockRgb[bo] = mr;
+      blockRgb[bo + 1] = mg;
+      blockRgb[bo + 2] = mb;
+      blockChroma[co] = mr - mg;
+      blockChroma[co + 1] = 0.5 * (mr + mg) - mb;
+    }
+  }
 
   let varL = 0;
   for (let i = 0; i < n; i++) {
@@ -317,6 +390,7 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   const topBandEnd = height / 3;
   const botBandStart = (2 * height) / 3;
   let fgCnt = 0;
+  let inkMassSum = 0;
   let coreL = 0;
   let coreS = 0;
   let coreFg = 0;
@@ -325,23 +399,32 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   let rimS = 0;
   let rimFg = 0;
   let rimCnt = 0;
+  let outerRimL = 0;
+  let outerRimS = 0;
+  let outerRimFg = 0;
+  let outerRimCnt = 0;
   let topBandCnt = 0;
   let topBlackCnt = 0;
   let botBandCnt = 0;
   let botBlackCnt = 0;
+  const borderLumas = [];
+  const borderSats = [];
 
   for (let y = 0; y < height; y++) {
     const rowOff = y * width;
     const v = (y + 0.5) / height;
     const inTop = y < topBandEnd;
     const inBot = y >= botBandStart;
+    const isBorderY = y === 0 || y === height - 1;
     for (let x = 0; x < width; x++) {
       const idx = rowOff + x;
       const isValid = !dm || !useValid || validMask[idx] === 1;
       const l = lumas[idx];
       const sat = sats[idx];
-      const isFg = Math.abs(l - bgL) > 0.08 || sat > 0.08;
+      const absDiff = Math.abs(l - bgL);
+      const isFg = absDiff > 0.08 || sat > 0.08;
       if (isValid) {
+        inkMassSum += absDiff;
         if (isFg) fgCnt += 1;
         if (inTop) {
           topBandCnt += 1;
@@ -356,6 +439,10 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
       const q = dm
         ? Math.hypot((u - 0.5) / dm[0], (v - 0.5) / dm[1])
         : Math.hypot((u - 0.5) * 2, (v - 0.5) * 2);
+      if ((isBorderY || x === 0 || x === width - 1) && (!dm || q > 1.02)) {
+        borderLumas.push(l);
+        borderSats.push(sat);
+      }
       if (q < 0.65) {
         coreL += l;
         coreS += sat;
@@ -366,11 +453,18 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
         rimS += sat;
         if (isFg) rimFg += 1;
         rimCnt += 1;
+        if (q >= 0.82) {
+          outerRimL += l;
+          outerRimS += sat;
+          if (isFg) outerRimFg += 1;
+          outerRimCnt += 1;
+        }
       }
     }
   }
 
   const fgCov = fgCnt / effCnt;
+  const inkMass = inkMassSum / effCnt;
   const lumaContrast = Math.abs(lumaMean - bgL);
   const coreLuma = coreCnt > 0 ? coreL / coreCnt : lumaMean;
   const coreSat = coreCnt > 0 ? coreS / coreCnt : satMean;
@@ -380,6 +474,20 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   const rimSat = rimCnt > 0 ? rimS / rimCnt : satMean;
   const rimCov = rimCnt > 0 ? rimFg / rimCnt : fgCov;
   const rimContrast = Math.abs(rimLuma - bgL);
+  const outerRimLuma = outerRimCnt > 0 ? outerRimL / outerRimCnt : rimLuma;
+  const outerRimSat = outerRimCnt > 0 ? outerRimS / outerRimCnt : rimSat;
+  const outerRimCov = outerRimCnt > 0 ? outerRimFg / outerRimCnt : rimCov;
+  const outerRimContrast = Math.abs(outerRimLuma - bgL);
+  let borderFgFrac = 0;
+  if (borderLumas.length > 0) {
+    const bSorted = borderLumas.slice().sort((a, b) => a - b);
+    const borderBgL = bSorted[bSorted.length >> 1];
+    let bFg = 0;
+    for (let i = 0; i < borderLumas.length; i++) {
+      if (Math.abs(borderLumas[i] - borderBgL) > 0.08 || borderSats[i] > 0.08) bFg += 1;
+    }
+    borderFgFrac = bFg / borderLumas.length;
+  }
   const topBlackFrac = topBandCnt > 0 ? topBlackCnt / topBandCnt : 0;
   const botBlackFrac = botBandCnt > 0 ? botBlackCnt / botBandCnt : 0;
 
@@ -480,47 +588,79 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   const botSharpness = inner.botFineCnt > 0 ? inner.botFineSum / inner.botFineCnt : meanFine;
   const topBlurRatio = topSharpness / Math.max(0.015, botSharpness);
 
-  // Measure center vertical & horizontal bright/contrast seam lines.
+  // Measure center vertical & horizontal bright/contrast seam lines, guarding against
+  // symmetric periodic grids (e.g. 442 centered lines) whose line repeats at W/4 or 3W/4.
+  const colSeamAt = (x0, x1) => {
+    if (x0 < 2 || x1 > width - 3) return 0;
+    let exSum = 0;
+    let hit = 0;
+    let valid = 0;
+    for (let y = 1; y < height - 1; y++) {
+      const r = y * width;
+      const l0 = lumas[r + x0];
+      const l1 = lumas[r + x1];
+      const mid = Math.max(l0, l1);
+      const midSat = l0 >= l1 ? sats[r + x0] : sats[r + x1];
+      const flank = 0.5 * (lumas[r + x0 - 2] + lumas[r + x1 + 2]);
+      if (flank <= 0.02) continue;
+      valid += 1;
+      const ex = Math.max(0, mid - flank);
+      exSum += ex;
+      if (ex > 0.14 && (midSat < 0.18 || ex > 0.28)) hit += 1;
+    }
+    const hitFrac = valid > 0 ? hit / valid : 0;
+    return hitFrac >= 0.5 ? (exSum / valid) * hitFrac : 0;
+  };
+  const rowSeamAt = (y0, y1) => {
+    if (y0 < 2 || y1 > height - 3) return 0;
+    let exSum = 0;
+    let hit = 0;
+    let valid = 0;
+    for (let x = 1; x < width - 1; x++) {
+      const l0 = lumas[y0 * width + x];
+      const l1 = lumas[y1 * width + x];
+      const mid = Math.max(l0, l1);
+      const midSat = l0 >= l1 ? sats[y0 * width + x] : sats[y1 * width + x];
+      const flank = 0.5 * (lumas[(y0 - 2) * width + x] + lumas[(y1 + 2) * width + x]);
+      if (flank <= 0.02) continue;
+      valid += 1;
+      const ex = Math.max(0, mid - flank);
+      exSum += ex;
+      if (ex > 0.14 && (midSat < 0.18 || ex > 0.28)) hit += 1;
+    }
+    const hitFrac = valid > 0 ? hit / valid : 0;
+    return hitFrac >= 0.5 ? (exSum / valid) * hitFrac : 0;
+  };
+
   const midX0 = Math.max(2, Math.floor(width / 2) - 1);
   const midX1 = Math.min(width - 3, Math.floor(width / 2));
-  let vExcess = 0;
-  let vHit = 0;
-  let vValid = 0;
-  for (let y = 1; y < height - 1; y++) {
-    const r = y * width;
-    const l0 = lumas[r + midX0];
-    const l1 = lumas[r + midX1];
-    const mid = Math.max(l0, l1);
-    const midSat = l0 >= l1 ? sats[r + midX0] : sats[r + midX1];
-    const flank = 0.5 * (lumas[r + midX0 - 2] + lumas[r + midX1 + 2]);
-    if (flank <= 0.02) continue;
-    vValid += 1;
-    const ex = Math.max(0, mid - flank);
-    vExcess += ex;
-    if (ex > 0.14 && (midSat < 0.18 || ex > 0.28)) vHit += 1;
+  let vSeam = colSeamAt(midX0, midX1);
+  if (vSeam > 0 && width >= 16) {
+    const q1X = Math.floor(width / 4);
+    const q3X = Math.floor((3 * width) / 4);
+    const qv = Math.max(
+      colSeamAt(q1X - 1, q1X),
+      colSeamAt(q1X, q1X + 1),
+      colSeamAt(q3X - 1, q3X),
+      colSeamAt(q3X, q3X + 1),
+    );
+    if (qv >= 0.5 * vSeam && qv >= 0.08) vSeam = 0;
   }
-  const vHitFrac = vValid > 0 ? vHit / vValid : 0;
-  const vSeam = vHitFrac >= 0.5 ? (vExcess / vValid) * vHitFrac : 0;
 
   const midY0 = Math.max(2, Math.floor(height / 2) - 1);
   const midY1 = Math.min(height - 3, Math.floor(height / 2));
-  let hExcess = 0;
-  let hHit = 0;
-  let hValid = 0;
-  for (let x = 1; x < width - 1; x++) {
-    const l0 = lumas[midY0 * width + x];
-    const l1 = lumas[midY1 * width + x];
-    const mid = Math.max(l0, l1);
-    const midSat = l0 >= l1 ? sats[midY0 * width + x] : sats[midY1 * width + x];
-    const flank = 0.5 * (lumas[(midY0 - 2) * width + x] + lumas[(midY1 + 2) * width + x]);
-    if (flank <= 0.02) continue;
-    hValid += 1;
-    const ex = Math.max(0, mid - flank);
-    hExcess += ex;
-    if (ex > 0.14 && (midSat < 0.18 || ex > 0.28)) hHit += 1;
+  let hSeam = rowSeamAt(midY0, midY1);
+  if (hSeam > 0 && height >= 16) {
+    const q1Y = Math.floor(height / 4);
+    const q3Y = Math.floor((3 * height) / 4);
+    const qh = Math.max(
+      rowSeamAt(q1Y - 1, q1Y),
+      rowSeamAt(q1Y, q1Y + 1),
+      rowSeamAt(q3Y - 1, q3Y),
+      rowSeamAt(q3Y, q3Y + 1),
+    );
+    if (qh >= 0.5 * hSeam && qh >= 0.08) hSeam = 0;
   }
-  const hHitFrac = hValid > 0 ? hHit / hValid : 0;
-  const hSeam = hHitFrac >= 0.5 ? (hExcess / hValid) * hHitFrac : 0;
   const seamScore = Math.max(vSeam, hSeam);
 
   return {
@@ -539,7 +679,12 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
     seamScore,
     bgLuma: bgL,
     satMean,
+    rgMean,
+    ybMean,
+    blockRgb,
+    blockChroma,
     fgCov,
+    inkMass,
     lumaContrast,
     coreLuma,
     coreSat,
@@ -549,6 +694,11 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
     rimSat,
     rimCov,
     rimContrast,
+    outerRimLuma,
+    outerRimSat,
+    outerRimCov,
+    outerRimContrast,
+    borderFgFrac,
     hvAniso,
     diagAniso,
     topSharpness,

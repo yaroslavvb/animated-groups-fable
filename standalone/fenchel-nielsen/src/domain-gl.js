@@ -1098,7 +1098,11 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   const domainMemo = new Map(); // shapeKey -> domain (bounded 16 entries)
   let fallbackSlot = null;
 
+  let totalCompiles = 0;
+  let totalFboAllocs = 0;
+
   const compile = (vsSrc, fsSrc) => {
+    totalCompiles += 1;
     const prog = gl.createProgram();
     const vs = gl.createShader(gl.VERTEX_SHADER);
     const fs = gl.createShader(gl.FRAGMENT_SHADER);
@@ -1211,6 +1215,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
   function createBakeTarget(size) {
     const fbo = gl.createFramebuffer();
+    totalFboAllocs += 1;
     let tex = gl.createTexture();
     let isSrgb = srgbFboCap !== false;
 
@@ -1260,6 +1265,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     const srgb = canRenderSrgbFbo();
     const makeFboTex = () => {
       const fbo = gl.createFramebuffer();
+      totalFboAllocs += 1;
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1505,8 +1511,16 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     const groundSrgb = safeHexRgb(opts.ground, opts.dark ? [0.035, 0.055, 0.062] : [0.953, 0.980, 0.973]);
     const groundLin = rgbToLin(groundSrgb);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
-    gl.viewport(0, 0, targetW, targetH);
+    let blurActive = false;
+    let blurPasses = 0;
+    let blurTaps = 0;
+    let blurJitter = false;
+    if (chainGL && typeof chainGL.beginGpuFrame === 'function') {
+      chainGL.beginGpuFrame(Boolean(motion && motion.open > 0));
+    }
+    try {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
+      gl.viewport(0, 0, targetW, targetH);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
@@ -1600,11 +1614,6 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    let blurActive = false;
-    let blurPasses = 0;
-    let blurTaps = 0;
-    let blurJitter = false;
-
     if (useBlur && sharpSlot) {
       const bRes = chainGL.applyBlurToFbo(sharpSlot.sharpTex, null, wPx, hPx, {
         W, H, dpr,
@@ -1654,6 +1663,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       if (chainGL && typeof chainGL.setVisible === 'function') chainGL.setVisible(true);
       if (chainGL && typeof chainGL.markDefaultFboDrawn === 'function') chainGL.markDefaultFboDrawn();
     }
+    } finally {
+      if (chainGL && typeof chainGL.endGpuFrame === 'function') chainGL.endGpuFrame();
+    }
 
     return {
       rendered: true,
@@ -1691,6 +1703,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     render,
     invalidateCache: () => { cache.clear(); domainMemo.clear(); },
     cacheStats: () => cache.stats(),
+    getMetrics: () => ({ totalCompiles, totalFboAllocs }),
     destroy() {
       ready = false;
       cache.clear();

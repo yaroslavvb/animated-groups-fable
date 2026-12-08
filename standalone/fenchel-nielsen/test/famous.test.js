@@ -741,6 +741,7 @@ test('Apple Pencil taps on catalog keys survive touchmove micro-jitter and fire 
     getAttribute(k) { return this.attrs[k] ?? null; }
     removeAttribute(k) { delete this.attrs[k]; }
     append(...nodes) { for (const n of nodes) { if (n && typeof n === 'object') { n.parent = this; this.children.push(n); } } }
+    appendChild(n) { this.append(n); return n; }
     replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
     addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
     dispatch(type, ev) {
@@ -779,6 +780,7 @@ test('Apple Pencil taps on catalog keys survive touchmove micro-jitter and fire 
   globalThis.document = {
     createElement: (tag) => new FakeEl(tag),
     createElementNS: (_ns, tag) => new FakeEl(tag),
+    getElementById: () => null,
     activeElement: null,
   };
   try {
@@ -823,5 +825,164 @@ test('Apple Pencil taps on catalog keys survive touchmove micro-jitter and fire 
     globalThis.document = prevDoc;
     globalThis.Element = prevEl;
     globalThis.getComputedStyle = prevGcs;
+  }
+});
+
+test('T1.9e: catalog glide emits glide-done telemetry with 1st/2nd-half frame timing, blurChanges, dearTripped, and timedOut', () => {
+  const anims = [];
+  class FakeEl {
+    constructor(tag, cls = '') {
+      this.tagName = tag.toUpperCase();
+      this.className = cls;
+      this.classList = {
+        add: (...c) => { this.className = [...new Set([...this.className.split(/\s+/).filter(Boolean), ...c])].join(' '); },
+        remove: (...c) => { this.className = this.className.split(/\s+/).filter((x) => x && !c.includes(x)).join(' '); },
+        toggle: (c, on) => { if (on) this.classList.add(c); else this.classList.remove(c); },
+      };
+      this.dataset = {};
+      this.attrs = {};
+      this.children = [];
+      this.childNodes = this.children;
+      this.parent = null;
+      this.listeners = new Map();
+      this.style = { setProperty() {}, removeProperty() {}, transform: '', transition: '', filter: '' };
+      this.scrollHeight = 400;
+      this.clientHeight = 400;
+      this.clientWidth = 360;
+      this.scrollTop = 0;
+      this.hidden = false;
+      this.open = false;
+      this.disabled = false;
+      this.isConnected = true;
+    }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    getBoundingClientRect() { return { left: 0, top: 0, width: 360, height: 400 }; }
+    cloneNode() { return new FakeEl(this.tagName, this.className); }
+    append(...nodes) { for (const n of nodes) { if (n && typeof n === 'object') { n.parent = this; this.children.push(n); } } }
+    appendChild(n) { this.append(n); return n; }
+    replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+    contains(node) { let c = node; while (c) { if (c === this) return true; c = c.parent; } return false; }
+    addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
+    dispatch(type, ev) {
+      ev.target = ev.target || this;
+      for (const fn of this.listeners.get(type) || []) fn(ev);
+      if (this.parent) this.parent.dispatch(type, ev);
+    }
+    matches(sel) {
+      return sel.split(',').some((s) => {
+        const cls = s.trim().replace(/^\./, '');
+        return this.className.split(/\s+/).includes(cls);
+      });
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) { if (cur.matches(sel)) return cur; cur = cur.parent; }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => { for (const c of n.children) { if (c.matches(sel)) out.push(c); walk(c); } };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    animate(_frames, opts) {
+      const a = { id: '', currentTime: 0, duration: opts?.duration || 300, onfinish: null, cancel() {} };
+      anims.push(a);
+      return a;
+    }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    focus() {}
+  }
+
+  const prevDoc = globalThis.document;
+  const prevEl = globalThis.Element;
+  const prevGcs = globalThis.getComputedStyle;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCaf = globalThis.cancelAnimationFrame;
+  const rafQueue = new Map();
+  let nextRafId = 1;
+
+  globalThis.Element = FakeEl;
+  globalThis.getComputedStyle = () => ({
+    paddingLeft: '14px', paddingRight: '14px', paddingTop: '6px', paddingBottom: '16px', transform: 'none',
+  });
+  globalThis.document = {
+    createElement: (tag) => new FakeEl(tag),
+    createElementNS: (_ns, tag) => new FakeEl(tag),
+    getElementById: () => null,
+    activeElement: null,
+  };
+  globalThis.requestAnimationFrame = (cb) => {
+    const id = nextRafId++;
+    rafQueue.set(id, cb);
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id) => rafQueue.delete(id);
+
+  try {
+    const dlg = new FakeEl('dialog', 'famous');
+    const body = new FakeEl('div', 'famous-body');
+    const board = new FakeEl('div', 'famous-board');
+    const back = new FakeEl('button', 'famous-back');
+    const shut = new FakeEl('button', 'famous-shut');
+    const prev = new FakeEl('button', 'famous-prev');
+    const next = new FakeEl('button', 'famous-next');
+    const steps = new FakeEl('div', 'famous-steps');
+    const head = new FakeEl('div', 'famous-head');
+    body.append(board);
+    steps.append(prev, next);
+    head.append(back, steps, shut);
+    dlg.append(head, body);
+
+    const events = [];
+    const sheet = createFamous(
+      { dialog: dlg, body, head, list: board, back, steps, prev, next, close: shut },
+      { read, current: () => '3333', onChoose: () => {}, onEvent: (ev) => events.push(ev) },
+    );
+    sheet.open();
+    // Drill into first category bag via its .famous-sign button so next button slides between bags via glide()
+    const signBtn = board.querySelector('.famous-sign');
+    assert.ok(signBtn && signBtn.dataset.open, 'bags view renders .famous-sign openers');
+    signBtn.dispatch('click', {});
+    next.dispatch('click', {});
+    assert.ok(anims.length > 0, 'bag transition started WAAPI glide');
+
+    const dur = anims[0].duration;
+    const stepFrame = (nowMs, animTime) => {
+      for (const a of anims) a.currentTime = animTime;
+      const entries = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of entries) cb(nowMs);
+    };
+    // 1st half frames: frame 1 sets initial blur (changed = 100), frame 2 stalls 45 ms (> GLIDE.dear -> dearTripped = true)
+    stepFrame(100, 10);
+    stepFrame(145, dur * 0.25);
+    stepFrame(161, dur * 0.40);
+    // 2nd half frames with a 50 ms stall
+    stepFrame(177, dur * 0.60);
+    stepFrame(227, dur * 0.85);
+    // Complete animation
+    anims[0].onfinish();
+
+    const doneEv = events.find((e) => e.kind === 'glide-done');
+    assert.ok(doneEv, 'glide() must emit glide-done event on end()');
+    assert.equal(doneEv.frames, 5);
+    assert.ok(doneEv.half1MaxDtMs >= 44, `expected half1MaxDtMs >= 44, got ${doneEv.half1MaxDtMs}`);
+    assert.ok(doneEv.half2MaxDtMs >= 49, `expected half2MaxDtMs >= 49, got ${doneEv.half2MaxDtMs}`);
+    assert.equal(doneEv.half2Frames, 2);
+    assert.ok(doneEv.blurChanges >= 1);
+    assert.equal(doneEv.dearTripped, true);
+    assert.equal(doneEv.timedOut, false);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.Element = prevEl;
+    globalThis.getComputedStyle = prevGcs;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCaf;
   }
 });

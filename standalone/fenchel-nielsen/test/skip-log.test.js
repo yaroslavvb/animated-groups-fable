@@ -19,6 +19,8 @@ import {
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
 import { createPerf } from '../src/perf.js';
 import { normalizeCause } from '../src/skip-log-format.js';
+import { computePlayDirDeg, createPlayController } from '../src/play-controller.js';
+import { makeModel, parseSignature } from '../src/model.js';
 
 function makeMemoryStorage() {
   const m = new Map();
@@ -1744,4 +1746,228 @@ test('skip-log: voice-note context (ui, prevView, zoomRange, play, lastPaint, wh
   assert.equal(viscStep.to, 0.72);
 
   logger.close();
+});
+
+test('T1.5 + T1.7 + T1.8 + T1.9: wheel firstFrameMs/events/maxGapMs, inputCadence jerks, firstInteractionMs, tab-return/reload, play.dirDeg/flip, and surface diagnostics', () => {
+  const storage = makeMemoryStorage();
+  const sessStorage = makeMemoryStorage();
+  let clock = 100_000;
+  let perfClock = 5_000;
+  const sent = [];
+  const tabReturns = [];
+  const syncState = {
+    skips: 0, frames: 10, fps: 60, clockHz: 120, by: 'handover',
+    usualMs: 1.5, handoverMs: { usual: 1.2, worst: 2.0 },
+    slowFrames: [], events: [], causes: {},
+  };
+  const fidState = {
+    pops: 0, readbacks: 1, grade: 'sharp', ppt: 1, worstPpt: 1,
+    events: [], nearMisses: [],
+    anomalies: [],
+    ghost: { score: 0, maxScore: 0, ghostFrames: 0, grade: 'none' },
+  };
+  const listeners = new Map();
+  const fakeDoc = {
+    visibilityState: 'visible',
+    addEventListener: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener: (type, fn) => {
+      const arr = listeners.get(type);
+      if (arr) listeners.set(type, arr.filter((f) => f !== fn));
+    },
+    dispatch: (type) => { for (const fn of listeners.get(type) || []) fn(); },
+  };
+  const makeTarget = () => {
+    const map = new Map();
+    return {
+      addEventListener: (type, fn) => {
+        if (!map.has(type)) map.set(type, []);
+        map.get(type).push(fn);
+      },
+      removeEventListener: (type, fn) => {
+        const arr = map.get(type);
+        if (arr) map.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatch: (type, ev = {}) => { for (const fn of map.get(type) || []) fn(ev); },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
+    };
+  };
+  const patternEl = makeTarget();
+  const prevDoc = globalThis.document;
+  const prevSess = globalThis.sessionStorage;
+  globalThis.document = fakeDoc;
+  globalThis.sessionStorage = sessStorage;
+
+  try {
+    const logger = createSkipLogger({
+      search: '?skiplog=https://fn-telemetry.test/api/ingest',
+      storage,
+      sessionStorage: sessStorage,
+      now: () => clock,
+      perfNow: () => perfClock,
+      send: (_url, body) => sent.push(JSON.parse(body)),
+      getSync: () => syncState,
+      getFidelity: () => fidState,
+      getView: () => ({ sig: '3333', kind: 'H', print: 'voronoi', chart: 'disc', mode: 'pattern', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
+      getPlaySummary: () => ({ kind: 'go', v: 0.45, dirDeg: -35.5, len: 1.2, laps: 0 }),
+      getSurfaceStats: () => ({ nonFiniteVerts: 1, zeroAreaTris: 2, maxCuffGap: 0.125, glErr: 1282 }),
+      onTabReturn: (info) => tabReturns.push(info),
+      batchDelayMs: 0,
+      persistIdleMs: 0,
+      visitDwellMs: 0,
+      attachLifecycle: true,
+    });
+    logger.attachGestureCapture({ patternEl });
+    logger.onViewChange('init');
+
+    // Emit wheel-cadence-jerk and motion-cadence-jerk anomalies inside this episode
+    fidState.anomalies.push(
+      { seq: 1, t: perfClock + 100, kind: 'wheel-cadence-jerk', severity: 'medium', cv: 1.05, zeroFrac: 0, maxStepPx: 21, meanStepPx: 7.5, streak: 8 },
+      { seq: 2, t: perfClock + 200, kind: 'motion-cadence-jerk', severity: 'medium', cv: 0.95, zeroFrac: 0.2, maxStepPx: 16, meanStepPx: 5.0, streak: 6 },
+    );
+
+    // T1.5 + T1.7: multi-event wheel batch -> firstFrameMs + events + maxGapMs + firstInteractionMs
+    clock += 100; perfClock += 100;
+    patternEl.dispatch('wheel', { clientX: 200, clientY: 200, deltaX: 0, deltaY: -40, deltaMode: 0 });
+    clock += 22; perfClock += 22;
+    syncState.frames += 1;
+    logger.noteFrameRendered();
+    patternEl.dispatch('wheel', { clientX: 200, clientY: 200, deltaX: 0, deltaY: -45, deltaMode: 0 });
+    clock += 65; perfClock += 65;
+    patternEl.dispatch('wheel', { clientX: 200, clientY: 200, deltaX: 0, deltaY: -50, deltaMode: 0 });
+    syncState.frames += 15;
+
+    // T1.8: hide -> return within 30s records tab-return + tabReturnMs
+    clock += 500; perfClock += 500;
+    fakeDoc.visibilityState = 'hidden';
+    fakeDoc.dispatch('visibilitychange');
+    clock += 4200; perfClock += 4200;
+    fakeDoc.visibilityState = 'visible';
+    fakeDoc.dispatch('visibilitychange');
+    clock += 38; perfClock += 38;
+    syncState.frames += 1;
+    logger.noteFrameRendered();
+
+    const ep = logger.flush('manual');
+    assert.ok(ep);
+    // The hidden visibilitychange flushed the first episode (wheel + cadence jerks + firstInteractionMs)
+    const ep1 = sent[0];
+    assert.ok(ep1, 'hidden visibilitychange flushed episode 1');
+    assert.equal(ep1.diagnostics.skipBreakdown.inputCadence, 2, 'wheel + motion cadence jerks counted in inputCadence');
+    assert.equal(ep1.diagnostics.firstInteractionMs, 22);
+    assert.equal(ep.diagnostics.tabReturnMs, 38);
+    assert.equal(ep.diagnostics.play.dirDeg, -35.5);
+    assert.deepEqual(ep.diagnostics.surface, { nonFiniteVerts: 1, zeroAreaTris: 2, maxCuffGap: 0.125, glErr: 1282 });
+
+    const wheelStep = ep1.trace.find((s) => s.op === 'wheel');
+    assert.ok(wheelStep);
+    assert.equal(wheelStep.events, 3);
+    assert.equal(wheelStep.maxGapMs, 65);
+    assert.equal(wheelStep.firstFrameMs, 22);
+    assert.ok(tabReturns.some((tr) => tr.kind === 'tab-return' && !tr.reload && tr.hiddenMs === 4200));
+
+    const sum = logger.summary();
+    assert.equal(sum.totalDragCadenceJerks, 2);
+    assert.equal(sum.skipBreakdown.inputCadence, 2);
+    logger.close();
+
+    // T1.8b: cold boot within 30s of fn.lastHidden on same URL emits tab-return-reload surviving onViewChange('init')
+    const reloadReturns = [];
+    sessStorage.setItem('fn.lastHidden', JSON.stringify({ ts: clock - 3500, sig: '3333', print: 'voronoi', url: '#k=3333', sessionId: 'prev-sess' }));
+    const logger2 = createSkipLogger({
+      search: '?skiplog=https://fn-telemetry.test/api/ingest',
+      storage: makeMemoryStorage(),
+      sessionStorage: sessStorage,
+      now: () => clock,
+      perfNow: () => perfClock,
+      send: () => {},
+      getSync: () => ({ ...syncState, frames: 20 }),
+      getView: () => ({ sig: '3333', kind: 'H', print: 'voronoi', chart: 'disc', mode: 'pattern', zoom: 1, tier: 0, playing: false, url: '#k=3333' }),
+      getAddressHash: () => '#k=3333',
+      onTabReturn: (info) => reloadReturns.push(info),
+      batchDelayMs: 0,
+      persistIdleMs: 0,
+      visitDwellMs: 0,
+      attachLifecycle: false,
+    });
+    logger2.onViewChange('init');
+    const epReload = logger2.flush('manual');
+    assert.ok(reloadReturns.some((tr) => tr.kind === 'tab-return-reload' && tr.reload === true));
+    assert.ok(epReload && epReload.trace.some((s) => s.op === 'tab-return-reload'));
+    logger2.close();
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.sessionStorage = prevSess;
+  }
+
+  // T1.9a: computePlayDirDeg + play-dir-flip detection on consecutive play:on without drag
+  assert.equal(computePlayDirDeg({ kind: 'go', F: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 'H'), 0);
+  assert.equal(computePlayDirDeg({ kind: 'go', t: [0, 1] }, 'E'), 90);
+  assert.equal(computePlayDirDeg({ kind: 'go', axis: [0, 1, 0] }, 'S'), 0);
+
+  const flips = [];
+  const recordedEvents = [];
+  const mockModel = makeModel(parseSignature('o'));
+  const playCtrl = createPlayController({
+    getModel: () => mockModel,
+    getChartKind: () => 'disc',
+    getSphereChart: () => 'globe',
+    activeEuclidChart: () => 'plane',
+    getUhpAngle: () => 0,
+    getWeave: () => ({ W: null }),
+    getWeaveOpts: () => ({}),
+    isFluidy: () => false,
+    isRosette: () => false,
+    isFrieze: () => false,
+    isShown2: () => true,
+    isDecomposing: () => false,
+    isStill: () => false,
+    isInTick: () => false,
+    getDisc: () => ({ stop() {}, hasHand: () => false, moving: () => false }),
+    getPaneState: () => ({ paneOn: false }),
+    getSlideUntil: () => 0,
+    getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    resetGone: () => {},
+    resetHome: () => {},
+    getSkipLog: () => ({ recordEvent: (op, detail) => recordedEvents.push({ op, detail }) }),
+    getGoBtn: () => null,
+    orderAt: () => 0,
+    playable: () => null,
+    moveStep: () => {},
+    movePattern: () => {},
+    turnPattern: () => {},
+    fenceFlat: () => {},
+    settleAll: () => {},
+    panePush: () => {},
+    refreshPreview: () => {},
+    fluidMarkDirty: () => {},
+    markDirty2: () => {},
+    request: () => {},
+    address: () => {},
+    clearGlide: () => {},
+    unslide: () => {},
+    finishMoves: () => {},
+    looseWeave: () => false,
+    onPlayDirFlip: (d) => flips.push(d),
+  });
+  assert.equal(playCtrl.goOn(true), true);
+  const initialDir = playCtrl.playSummary().dirDeg;
+  assert.ok(Number.isFinite(initialDir), `expected finite dirDeg, got ${initialDir}`);
+  // Rotate heading 90 degrees while playing to simulate unexpected heading change on next play:on without drag
+  const q0 = playCtrl.getPlay();
+  q0.t = [-q0.t[1], q0.t[0]];
+  playCtrl.stopPlay();
+  assert.equal(playCtrl.goOn(true), true);
+  assert.equal(flips.length, 1);
+  assert.ok(flips[0].deltaDeg > 80 && flips[0].deltaDeg < 100, `expected ~90 deg flip, got ${flips[0].deltaDeg}`);
+  assert.ok(recordedEvents.some((e) => e.op === 'play-dir-flip' && e.detail.deltaDeg > 80));
+
+  const q1 = playCtrl.getPlay();
+  q1.t = [-q1.t[1], q1.t[0]];
+  playCtrl.handOnPlay();
+  playCtrl.stopPlay();
+  assert.equal(playCtrl.goOn(true), true);
+  assert.equal(flips.length, 1, 'dragged Play must not emit false play-dir-flip');
 });

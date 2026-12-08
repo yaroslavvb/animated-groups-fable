@@ -119,7 +119,7 @@ export const STEADY_SLOW_SHARE = 0.45;  // (absolute slow-frame ceiling: catches
  * so steady crawls where `usualMs` is itself elevated still record `slowFrames` and stage culprits in `cause`.
  * `maxClockHz`: optional upper ceiling for the measured frame-clock Hertz (defaults to 120 on iOS/iPadOS, Infinity elsewhere).
  */
-export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0, maxClockHz } = {}) {
+export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0, maxClockHz, onColdStartHitch = null } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
   const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
@@ -134,6 +134,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   let gpuOverrunStreak = 0, lastGpuSkipFrame = -1e9;
   let usualN = 0, usualHead = 0, usual = 0, latN = 0, latHead = 0;
   let events = [], beside = [], besideN = 0, slowFrames = [];
+  let coldStartHitches = 0, coldStartEvents = [];
   let lastShown = -1e9, lastHanded = -1e9, answerN = 0, answerHead = 0, answerWorst = 0;
   let trust = !!trust0;
   const tickGaps = new Float64Array(CLOCK_KEEP), tickSort = new Float64Array(CLOCK_KEEP), tickPairSort = new Float64Array(CLOCK_KEEP);
@@ -155,6 +156,37 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     coarseTimerMs = coarseN >= COARSE_MIN && coarseSum === coarseN ? 1.0 : 0;
   };
   const notes = new Map();
+
+  function recordColdStartHitch(info) {
+    const last = coldStartEvents.length > 0 ? coldStartEvents[coldStartEvents.length - 1] : null;
+    if (last && last.frame === info.frame) {
+      if (info.workMs > (last.workMs || 0)) last.workMs = info.workMs;
+      if (info.clockMs > (last.clockMs || 0)) last.clockMs = info.clockMs;
+      if (info.handedMs > (last.handedMs || 0)) last.handedMs = info.handedMs;
+      if (info.cause && !last.cause) last.cause = info.cause;
+      if (typeof onColdStartHitch === 'function') {
+        try { onColdStartHitch({ ...last, updated: true }); } catch { /* ignore */ }
+      }
+      return last;
+    }
+    const entry = {
+      at: info.at,
+      frame: info.frame,
+      pos: info.pos,
+      kind: info.kind,
+      ...(info.workMs > 0 ? { workMs: info.workMs } : {}),
+      ...(info.clockMs > 0 ? { clockMs: info.clockMs } : {}),
+      ...(info.handedMs > 0 ? { handedMs: info.handedMs } : {}),
+      ...(info.cause ? { cause: info.cause } : {}),
+    };
+    coldStartHitches++;
+    coldStartEvents.push(entry);
+    if (coldStartEvents.length > log) coldStartEvents.shift();
+    if (typeof onColdStartHitch === 'function') {
+      try { onColdStartHitch({ ...entry }); } catch { /* ignore */ }
+    }
+    return entry;
+  }
 
   const has = (s) => s >= 0 && s <= serial && s > serial - ring;
   /**
@@ -354,7 +386,13 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     hz = displayHz > 0 ? displayHz : 60; div = d;
     if (follows) {
       n++;
-      if (pos[i] > GRACE_FRAMES && t - seen >= (d + 0.4) * T) slip('late', serial, Math.max(1, Math.round((t - seen) / T) - d), { clockMs: t - seen, beatMs: d * T });
+      const clockGap = t - seen;
+      const clockLimit = (d + (d > 1 ? 0.55 : 0.4)) * T + coarseTimerMs;
+      if (pos[i] > GRACE_FRAMES) {
+        if (clockGap >= clockLimit) slip('late', serial, Math.max(1, Math.round(clockGap / T) - d), { clockMs: clockGap, beatMs: d * T });
+      } else if (clockGap >= 45) {
+        recordColdStartHitch({ at: t, frame: serial, pos: pos[i], kind: 'clock', clockMs: clockGap });
+      }
     }
     inStreak = true;
     lastT = t;
@@ -386,14 +424,15 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
    * nine of the last sixty are fast, which is a second of it at 60 Hz. A rest of the clock is no interval.
    * Returns true if the rate changed.
    */
-  const snapClockHz = (estRaw) => {
+  const snapClockHz = (estRaw, hasFastBeats = false) => {
     const est = estRaw > capHz ? capHz : estRaw;
     let near = CLOCK_RATES[0];
     for (const r of CLOCK_RATES) {
       if (r > capHz) break;
       if (Math.abs(r - est) < Math.abs(near - est)) near = r;
     }
-    const got = Math.abs(near - est) <= 0.05 * near ? near : Math.round(est);
+    const tol = hasFastBeats && (near === 60 || near === 120) ? 0.06 : 0.05;
+    const got = Math.abs(near - est) <= tol * near ? near : Math.round(est);
     return got > capHz ? capHz : got;
   };
   function clock(t) {
@@ -489,7 +528,22 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
         if (pK > 0) { c = pSum / pK; est = 1000 / c; }
       }
     }
-    const got = snapClockHz(est);
+    let fast120N = 0, fast120Sum = 0, slow60N = 0;
+    for (let i = 0; i < tickN; i++) {
+      const g = s[i];
+      if (g >= 7.0 && g <= 9.4) { fast120N++; fast120Sum += g; }
+      else if (g >= 14.5 && g <= 19.0) slow60N++;
+    }
+    const hasFastBeats = fast120N >= 4;
+    if (
+      est > 75 && est < 120
+      && fast120N >= Math.max(4, Math.ceil(CLOCK_SHARE * tickN))
+      && (slow60N >= 2 || (est > 100 && fast120N >= Math.ceil(0.35 * tickN)))
+    ) {
+      c = recenter(fast120Sum / fast120N, 0.80, 1.20);
+      est = 1000 / c;
+    }
+    const got = snapClockHz(est, hasFastBeats);
     if (got < tickHz && fastUpHold > 0) return false;
     if (got === tickHz) return false;
     tickHz = got;
@@ -521,18 +575,21 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
    */
   function handed(t, lateMs) {
     if (!(lateMs >= 0) || serial < 0 || !inStreak) return false;
-    const i = serial % ring, T = 1000 / hz;
-    if (!(t > tRaf[i]) || t - tRaf[i] > 1.6 * T * div) return false;    // (not the frame straight after the last drawing: at most one of the page's own frames later. The frame clock may run slower than the pacer has it: Chrome on Android, after a finger lifts)
+    const i = serial % ring, T = 1000 / hz, drawBeat = T * div;
+    if (!(t > tRaf[i]) || t - tRaf[i] > 1.6 * drawBeat) return false;    // (not the frame straight after the last drawing: at most one of the page's own frames later. The frame clock may run slower than the pacer has it: Chrome on Android, after a finger lifts)
+    if (div > 1 && handMs[i] >= 0 && lateMs <= 0.5 * drawBeat) return false; // (ignore duplicate empty-odd-beat handed() on paced 120 Hz div=2 unless a severe >0.5*drawBeat stall hits)
     answerBuf[answerHead] = lateMs; answerHead = (answerHead + 1) % answerBuf.length; if (answerN < answerBuf.length) answerN++;
     if (lateMs > answerWorst) answerWorst = lateMs;
     handMs[i] = lateMs;
     lastHanded = serial;
     recordCoarseSample(isIntMs(t) && isIntMs(lateMs));
-    // (too late for its refresh: a share of the frame clock's own beat then, which is a refresh of the screen, or
-    // more where the clock runs slower than the screen, plus 1 ms slack when timestamps are 1 ms integer-quantized)
-    const beat = Math.max(T, Math.min(T * div, t - tRaf[i]));
-    const limit = LATE_SHARE * beat + coarseTimerMs;
-    if (pos[i] <= GRACE_FRAMES || lateMs <= limit) return false;
+    // (too late for its refresh: a share of the page's paced draw beat T*div, plus 1 ms slack when timestamps are 1 ms integer-quantized)
+    const limit = LATE_SHARE * drawBeat + coarseTimerMs;
+    if (pos[i] <= GRACE_FRAMES) {
+      if (lateMs >= 25) recordColdStartHitch({ at: t, frame: serial, pos: pos[i], kind: 'handed', handedMs: lateMs });
+      return false;
+    }
+    if (lateMs <= limit) return false;
     return slip('late', serial, Math.max(1, Math.round(lateMs / T)), { handedMs: lateMs });
   }
   /**
@@ -600,6 +657,10 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (w > worstWork) worstWork = w;
     let isSlow = false;
     const beatBudget = beat[i] * div;
+    if ((pos[i] <= GRACE_FRAMES || usualN < 20) && w >= 35) {
+      const what = note ? String(note() || '') : '';
+      recordColdStartHitch({ at: tRaf[i], frame: s, pos: pos[i], kind: 'work', workMs: w, cause: what });
+    }
     const spike = usualN >= 20 && w > Math.max(1.8 * usual, usual + 2, 0.3 * beatBudget);
     const crawl = absSlowShare > 0 && pos[i] > GRACE_FRAMES && w > absSlowShare * beatBudget;
     if (spike || crawl) {
@@ -622,6 +683,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   function reset() {
     n = 0; shown = 0; skips = 0; slow = 0; clockSkips = 0; lastSkipAt = -Infinity; lastSlowAt = -Infinity; worstWork = 0;
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
+    coldStartHitches = 0; coldStartEvents = [];
     inTime = 0; lastSkipScreen = false;
     gpuOverrunStreak = 0; lastGpuSkipFrame = -1e9;
     latN = 0; latHead = 0; answerN = 0; answerHead = 0; answerWorst = 0;
@@ -668,8 +730,10 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       by: byShown ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
       // frames drawn ahead: how long after a frame's time the picture was handed over (the usual, and the worst), and from when that is too late
       handoverMs: answerN ? { usual: answerUsualOf(), worst: answerWorst } : null,
-      lateAfterMs: LATE_SHARE * 1000 / hz,
+      lateAfterMs: LATE_SHARE * (1000 * div) / hz + coarseTimerMs,
       coarseTimerMs,
+      coldStartHitches,
+      coldStartEvents: coldStartEvents.map((e) => ({ ...e })),
       // by the browser's times: from how much later than its frame allows a picture is late on the screen; of the skips,
       // those whose picture the page handed over in time; and the frames for which the page was late whose pictures
       // still came in time (beside the count)

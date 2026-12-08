@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createSyncMonitor, defaultMaxClockHz, syncMark, syncTitle, screenRateNote, parseSyncConfig, createPresentationProbe, createFrameEndClock } from '../src/vsync.js';
+import { attachFastStepUpPacer } from '../src/loop.js';
+import { createMotionPacer } from '../../two-features-two-handles/src/motion-60hz.js';
 import { rgbaOverGroundToLin } from '../src/chain-gl.js';
 
 const T = 1000 / 60;
@@ -979,18 +981,19 @@ test('120 Hz 1 ms coarse-quantized timers allow 3.0 ms handovers without false s
     assert.equal(mon.stats().skips, 1);
   }
 
-  // 2. 60 fps paced on 120 Hz (div = 2) with 1 ms quantized timers:
-  //    At 120 Hz rAF beat (~8.33 ms), 3.0 ms passes and 5.0 ms skips; if rAF itself slows to 60 Hz (~16.67 ms), beat clamps to T*div.
+  // 2. 60 fps paced on 120 Hz (div = 2) with 1 ms quantized timers (T1.1):
+  //    drawBeat = T * div = 16.67 ms -> limit = 0.32 * 16.67 + 1.0 = 6.33 ms:
+  //    both 3.0 ms and 5.0 ms handovers pass cleanly, while 7.0 ms skips.
   {
     const mon = createSyncMonitor();
     for (let i = 0; i < 30; i++) {
-      const t = Math.round(2000 + i * P120);
-      if (i > 0) assert.equal(mon.handed(t, 3.0), false, `div=2 quantized 3.0 ms at frame ${i} must not skip`);
+      const t = Math.round(2000 + i * P120 * 2);
+      if (i > 0) assert.equal(mon.handed(t - Math.round(P120), 5.0), false, `div=2 quantized 5.0 ms at frame ${i} must not skip`);
       mon.frame('pattern', t, 120, 2);
     }
     assert.equal(mon.stats().skips, 0);
-    const tSkip = Math.round(2000 + 30 * P120);
-    assert.equal(mon.handed(tSkip, 5.0), true, 'div=2 quantized 5.0 ms on 120 Hz rAF beat must skip');
+    const tSkip = Math.round(2000 + 30 * P120 * 2);
+    assert.equal(mon.handed(tSkip - Math.round(P120), 7.0), true, 'div=2 quantized 7.0 ms on 120 Hz div=2 must skip');
     assert.equal(mon.stats().skips, 1);
   }
 
@@ -1064,4 +1067,104 @@ test('noteGpuOverrun records desktop GPU spikes/sustained overruns and stays sil
   andMon.presented(ta, ta + 5);
   assert.equal(andMon.noteGpuOverrun(ta, 28.0, T), false);
   assert.equal(andMon.stats().skips, 0);
+});
+
+test('T1.1: 120 Hz div=2 drawBeat handover & duplicate-odd-beat ignore, 20 ms coarse clock guard, bimodal 120 Hz snap, and maxClockHz pacer cap', () => {
+  const P120 = 1000 / 120;
+
+  // 1. High-res 120 Hz div=2 (drawHz=60): 4.3 ms handover on empty odd beat passes; duplicate handed() ignored;
+  //    6.0 ms skips; lateAfterMs reflects drawBeat (5.33 ms, not 2.67 ms).
+  {
+    const mon = createSyncMonitor();
+    let t = 1000;
+    for (let i = 0; i < 12; i++, t += 2 * P120) {
+      mon.frame('pattern', t, 120, 2);
+      assert.equal(mon.handed(t + P120, 4.3), false, `frame ${i}: 4.3 ms handover on 120 Hz div=2 must pass`);
+      assert.equal(mon.handed(t + 2 * P120, 4.1), false, `frame ${i}: duplicate odd-beat handed() must be ignored`);
+    }
+    const st0 = mon.stats();
+    assert.equal(st0.skips, 0);
+    assert.ok(Math.abs(st0.lateAfterMs - (0.32 * 2 * P120)) < 0.05, `expected lateAfterMs ~5.33, got ${st0.lateAfterMs}`);
+
+    mon.frame('pattern', t, 120, 2);
+    assert.equal(mon.handed(t + P120, 6.0), true, '6.0 ms handover on high-res 120 Hz div=2 must skip');
+    assert.equal(mon.stats().skips, 1);
+  }
+
+  // 2. Coarse 1 ms timer at 120 Hz div=2: 20 ms gap must NOT false-skip (limit = 2.55*8.333 + 1 = 22.25 ms),
+  //    while 25 ms gap DOES skip.
+  {
+    const mon = createSyncMonitor();
+    let t = 5000;
+    for (let i = 0; i < 25; i++) {
+      t = Math.round(5000 + i * 2 * P120);
+      mon.frame('pattern', t, 120, 2);
+      mon.handed(t + 8, 2);
+    }
+    assert.equal(mon.stats().coarseTimerMs, 1.0);
+    assert.equal(mon.stats().skips, 0);
+    t += 20;
+    mon.frame('pattern', t, 120, 2);
+    assert.equal(mon.stats().skips, 0, '20 ms coarse clock gap at 120 Hz div=2 must not false-skip');
+    t += 25;
+    mon.frame('pattern', t, 120, 2);
+    assert.equal(mon.stats().skips, 1, '25 ms coarse clock gap at 120 Hz div=2 must still skip');
+  }
+
+  // 3. Bimodal 8.33 / 16.67 ms clock stream snaps to 120 Hz instead of drifting to 107/114 Hz
+  {
+    const mon = createSyncMonitor();
+    let t = 1000;
+    for (let i = 0; i < 40; i++) {
+      const step = (i % 7 === 0) ? 2 * P120 : P120;
+      t += step;
+      mon.clock(t);
+    }
+    assert.equal(mon.clockHz(), 120, `bimodal 120/60 stream must snap to 120 Hz, got ${mon.clockHz()}`);
+  }
+
+  // 4. attachFastStepUpPacer with maxClockHz=120 never snaps to 144 Hz -> 72 Hz
+  {
+    const base = createMotionPacer({ rate: '60hz' });
+    const pacer = attachFastStepUpPacer(base, { maxClockHz: 120 });
+    const P144 = 1000 / 144;
+    let t = 1000;
+    for (let i = 0; i < 30; i++, t += P144) {
+      pacer.step(t, { policy: 'step' });
+    }
+    const snap = pacer.snapshot();
+    assert.ok(snap.hz <= 120, `display hz must be capped at 120, got ${snap.hz}`);
+    assert.ok(snap.drawHz <= 60.5, `drawHz must stay <= 60 (never 72 Hz), got ${snap.drawHz}`);
+  }
+});
+
+test('T1.7: severe cold-start hitches inside GRACE_FRAMES emit onColdStartHitch without mutating grace skips', () => {
+  const hitches = [];
+  const mon = createSyncMonitor({ onColdStartHitch: (ev) => hitches.push(ev) });
+  // Frame 1 (pos 1): normal 18 ms work inside grace -> no hitch
+  const s0 = mon.frame('pattern', 1000, 60, 1);
+  mon.ended(s0, 1018);
+  assert.equal(hitches.length, 0);
+
+  // Frame 2 (pos 2): severe workMs = 42 ms inside grace -> cold-start hitch!
+  const s1 = mon.frame('pattern', 1016.67, 60, 1);
+  mon.ended(s1, 1016.67 + 42);
+  assert.equal(mon.stats().skips, 0, 'grace skip count stays 0');
+  assert.equal(mon.stats().coldStartHitches, 1);
+  assert.ok(hitches.some((h) => h.workMs >= 42));
+
+  // Frame 3 (pos 3): severe clockMs = 55 ms inside grace -> cold-start hitch!
+  const s2 = mon.frame('pattern', 1071.67, 60, 1);
+  mon.ended(s2, 1073);
+  assert.equal(mon.stats().skips, 0);
+  assert.equal(mon.stats().coldStartHitches, 2);
+  assert.ok(hitches.some((h) => h.clockMs >= 50));
+
+  // Fresh streak: severe handedMs = 30 ms inside grace -> cold-start hitch!
+  mon.rest('pattern');
+  mon.frame('pattern', 2000, 60, 1);
+  mon.handed(2016.67, 30);
+  assert.equal(mon.stats().skips, 0);
+  assert.equal(mon.stats().coldStartHitches, 3);
+  assert.ok(hitches.some((h) => h.handedMs >= 30));
 });
