@@ -425,6 +425,7 @@ export function formatWheelStep(b, episodeStartMs) {
     y: round3(b.y),
   };
   if (b.target && b.target !== 'pattern') step.target = b.target;
+  if (Number.isFinite(b.ghostMax) && b.ghostMax > 0) step.ghostMax = round3(b.ghostMax);
   return step;
 }
 

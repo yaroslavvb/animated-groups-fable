@@ -423,12 +423,15 @@ export function createPageMeter(deps) {
     const fm = fidelityMark(fidSt, now);
     const pops = fm.popsText, popTone = st.n === 0 && fidSt.pops === 0 ? 'faint' : fm.popTone;
     const grade = fm.grade, gradeTone = st.n === 0 && fm.grade === 'sharp' ? 'faint' : fm.gradeTone;
+    const ghost = fm.ghostText || '', ghostTone = ghost ? fm.ghostTone : 'muted';
     const quality = qualityName(), qualityTone = qualityNow && qualityNow.tier > 0 ? 'ink' : 'muted';
     return {
       fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm,
       pops, popTone, grade, gradeTone,
+      ghost, ghostTone,
+      ghostGrade: fm.ghostGrade, ghostScore: fm.ghostScore, ghostMax: fm.ghostMax, lastGhostAt: fm.lastGhostAt,
       quality, qualityTone,
-      text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
+      text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${ghost ? ` · ${ghost}` : ''}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
     };
   }
 
@@ -439,7 +442,7 @@ export function createPageMeter(deps) {
     let f = meterFace(performance.now());
     if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
     const sm = f.sm;
-    const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
+    const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.ghost || ''}|${f.ghostTone || ''}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
     lastMeterPaint = now;
     if (!force && key === lastMeterKey) return;
     lastMeterKey = key;
@@ -470,6 +473,7 @@ export function createPageMeter(deps) {
       if (f.screens) list.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
       list.push([' · ', 0, mu], [popN, 1, popPaint, digits], [popWord, 1, popPaint]);
       if (withGrade) list.push([' · ', 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], ['sharp', 'soft', 'blurry']]);
+      if (f.ghost) list.push([' · ', 0, mu], [f.ghost, 0, meterPal[f.ghostTone || 'warn']]);
       if (f.quality) list.push([' · ', 0, mu], [QUALITY_MARKS[f.quality] || f.quality, 1, meterPal[f.qualityTone]]);
       return list;
     };
@@ -602,12 +606,14 @@ export function createPageMeter(deps) {
 
   if (fpsBtn) {
     try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
-    window.addEventListener('keydown', (ev) => {
-      if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
-      if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
-      ev.preventDefault();                                                   // (no bookmark)
-      if (!ev.repeat) setTopline(toplineOff);
-    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', (ev) => {
+        if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
+        if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
+        ev.preventDefault();                                                   // (no bookmark)
+        if (!ev.repeat) setTopline(toplineOff);
+      });
+    }
     fpsBtn.addEventListener('click', () => {
       const skipLog = deps.getSkipLog();
       if (skipLog) skipLog.onSyncReset();

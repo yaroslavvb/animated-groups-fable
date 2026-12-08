@@ -3153,15 +3153,18 @@ loop.configure({
         hadSlide: slidingNow,
         slideDelta: fidSlideDelta,
       });
-      if ((fstate.didMove || fstate.zoomChanged) && (camMotion.flowPx > 0.1 || fstate.zoomChanged)) {
+      const ghostStepPx = Math.max(camMotion.flowPx, camMotion.zoomPx);
+      if ((fstate.didMove || fstate.zoomChanged) && (ghostStepPx > 0.1 || fstate.zoomChanged)) {
         const stSync = syncStats();
         const bInfo = disc.blurInfo ? disc.blurInfo() : null;
         const flStats = fstate.fluidShutNow && fluid.stats ? fluid.stats() : null;
         const fluidTaps = flStats
           ? ((flStats.flowTaps && flStats.flowTaps.n2) || (flStats.shut && flStats.shut.taps) || 8)
           : 0;
-        fidelity.sampleGhosting({
-          stepPx: camMotion.flowPx,
+        const ghostRes = fidelity.sampleGhosting({
+          stepPx: ghostStepPx,
+          zoomPx: camMotion.zoomPx,
+          t: ctx.t,
           dtMs: (ctx.dtSec || 1 / 60) * 1000,
           drawHz: stSync.drawHz || 60,
           screenHz: stSync.clockHz || 60,
@@ -3170,6 +3173,11 @@ loop.configure({
           blurActive: blurNow || fstate.fluidShutNow,
           blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? bInfo.blurTaps : 0),
         });
+        if (ghostRes && ghostRes.score >= 0.40) {
+          meter.markMetaDirty();
+          schedulePaintLatency(true);
+          if (skipLog && typeof skipLog.recordGhosting === 'function') skipLog.recordGhosting();
+        }
       }
     }
 

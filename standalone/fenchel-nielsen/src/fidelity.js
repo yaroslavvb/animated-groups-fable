@@ -262,8 +262,10 @@ export function createFidelityTracker({
   let ghostFrames = 0;
   let movingFrames = 0;
   let shutterCoveredFrames = 0;
-  let severeGhostReported = false;
+  let severeGhostReported = false; // kept false; anomalies use ANOMALY_COOLDOWN_MS
   let prevGhostStep = 0;
+  let lastGhostSampleAt = -Infinity;
+  let lastGhostAt = -Infinity;
   let ghostRingPos = 0;
   let ghostSerial = 0;
   const GHOST_RING = 240;
@@ -1435,6 +1437,10 @@ export function createFidelityTracker({
   }
 
   function sampleGhosting(opts = {}) {
+    const ghostT = Number.isFinite(opts.t) ? opts.t : nowFn();
+    if (lastGhostSampleAt > -1e8 && ghostT - lastGhostSampleAt > 180) {
+      prevGhostStep = 0;
+    }
     const step = Number.isFinite(opts.stepPx) && opts.stepPx > 0 ? opts.stepPx : 0;
     const defaultContrast = spatialValid
       ? clampVal(Math.max(meanEdge * 6.0, lumaStd * 3.5, 0.65), 0.65, 1.0)
@@ -1444,52 +1450,71 @@ export function createFidelityTracker({
       edgeContrast: opts.edgeContrast !== undefined ? opts.edgeContrast : defaultContrast,
     });
     const sustained = step >= 1.5 && prevGhostStep >= 1.5;
+    const singleJump = !opts.blurActive && step >= 18;
+    const register = sustained || singleJump;
     prevGhostStep = step;
+    lastGhostSampleAt = ghostT;
 
-    const effScore = sustained ? g.score : Math.min(g.score, 0.25);
+    const effScore = register ? g.score : Math.min(g.score, 0.25);
     const effGrade = effScore >= 0.70 ? 'severe' : effScore >= 0.40 ? 'moderate' : effScore >= 0.15 ? 'mild' : 'none';
     ghostScore = ghostScore + 0.25 * (effScore - ghostScore);
-    if (sustained) {
-      if (g.score > ghostMax) {
-        ghostMax = g.score;
-        ghostGrade = g.grade;
+    if (register) {
+      if (effScore > ghostMax) {
+        ghostMax = effScore;
+        ghostGrade = effGrade;
       }
       if (g.stepPx > ghostStepPx) ghostStepPx = g.stepPx;
       if (g.copies > ghostCopies) ghostCopies = g.copies;
       if (g.mprtBlurPx > mprtBlurPx) mprtBlurPx = g.mprtBlurPx;
       if (g.velPxPerSec > scrollVelPx) scrollVelPx = g.velPxPerSec;
-      if (g.score >= 0.40) ghostFrames += 1;
+      if (effScore >= 0.40) ghostFrames += 1;
     } else if (g.score > ghostMax && ghostMax === 0) {
       ghostScore = Math.min(ghostScore, 0.25);
+    }
+    if (effScore >= 0.40 && ghostT >= suppressUntil) {
+      lastGhostAt = Math.max(lastGhostAt, ghostT);
     }
     if (step >= 3.0) {
       movingFrames += 1;
       if (opts.blurActive) shutterCoveredFrames += 1;
     }
-    const ghostT = Number.isFinite(opts.t) ? opts.t : nowFn();
+    const activeGhost = register && ghostT >= suppressUntil;
     const gSlot = ghostRingPos;
     ghostRingPos = (ghostRingPos + 1) % GHOST_RING;
     ghostSerial += 1;
     gSerialBuf[gSlot] = ghostSerial;
-    gScoreBuf[gSlot] = sustained && ghostT >= suppressUntil ? g.score : 0;
-    gStepBuf[gSlot] = sustained && ghostT >= suppressUntil ? g.stepPx : 0;
-    gCopiesBuf[gSlot] = sustained && ghostT >= suppressUntil ? g.copies : 1;
-    gMprtBuf[gSlot] = sustained && ghostT >= suppressUntil ? g.mprtBlurPx : 0;
-    gVelBuf[gSlot] = sustained && ghostT >= suppressUntil ? g.velPxPerSec : 0;
+    gScoreBuf[gSlot] = activeGhost ? effScore : 0;
+    gStepBuf[gSlot] = activeGhost ? g.stepPx : 0;
+    gCopiesBuf[gSlot] = activeGhost ? g.copies : 1;
+    gMprtBuf[gSlot] = activeGhost ? g.mprtBlurPx : 0;
+    gVelBuf[gSlot] = activeGhost ? g.velPxPerSec : 0;
     gShutBuf[gSlot] = (step >= 3.0 ? 1 : 0) | (step >= 3.0 && opts.blurActive ? 2 : 0);
 
-    if (sustained && ghostT >= suppressUntil && !severeGhostReported && ghostMax >= 0.70 && ghostFrames >= 4) {
-      severeGhostReported = true;
-      recordAnomaly('severe-ghosting', {
-        t: ghostT,
-        ghostMax: +ghostMax.toFixed(3),
-        stepPx: +ghostStepPx.toFixed(2),
-        copies: +ghostCopies.toFixed(2),
-        velPxPerSec: Math.round(scrollVelPx),
-        drawHz: Math.round(g.drawHz),
-      });
+    if (activeGhost && effScore >= 0.40) {
+      if (effScore >= 0.70) {
+        recordAnomaly('severe-ghosting', {
+          t: ghostT,
+          ghostMax: +effScore.toFixed(3),
+          stepPx: +g.stepPx.toFixed(2),
+          copies: +g.copies.toFixed(2),
+          velPxPerSec: Math.round(g.velPxPerSec),
+          drawHz: Math.round(g.drawHz),
+        });
+      } else {
+        const lastSevereAt = lastAnomalyAt.get('severe-ghosting');
+        if (lastSevereAt === undefined || ghostT - lastSevereAt >= ANOMALY_COOLDOWN_MS) {
+          recordAnomaly('moderate-ghosting', {
+            t: ghostT,
+            ghostMax: +effScore.toFixed(3),
+            stepPx: +g.stepPx.toFixed(2),
+            copies: +g.copies.toFixed(2),
+            velPxPerSec: Math.round(g.velPxPerSec),
+            drawHz: Math.round(g.drawHz),
+          });
+        }
+      }
     }
-    return sustained ? g : { ...g, score: effScore, grade: effGrade };
+    return register ? g : { ...g, score: effScore, grade: effGrade };
   }
 
   function ghostWindowMax(sinceSerial = -1) {
@@ -1702,6 +1727,7 @@ export function createFidelityTracker({
     centerBlurStreak = 0;
     seamStreak = 0;
     prevGhostStep = 0;
+    lastGhostSampleAt = -Infinity;
     resetDragCadenceWindow();
   }
 
@@ -1720,6 +1746,30 @@ export function createFidelityTracker({
     });
   }
 
+  function resetGhostState() {
+    prevGhostStep = 0;
+    lastGhostSampleAt = -Infinity;
+    lastGhostAt = -Infinity;
+    ghostScore = 0;
+    ghostMax = 0;
+    ghostGrade = 'none';
+    ghostStepPx = 0;
+    ghostCopies = 1;
+    mprtBlurPx = 0;
+    scrollVelPx = 0;
+    ghostFrames = 0;
+    movingFrames = 0;
+    shutterCoveredFrames = 0;
+    severeGhostReported = false;
+    gSerialBuf.fill(-1);
+    gScoreBuf.fill(0);
+    gStepBuf.fill(0);
+    gCopiesBuf.fill(1);
+    gMprtBuf.fill(0);
+    gVelBuf.fill(0);
+    gShutBuf.fill(0);
+  }
+
   function reset() {
     pops = 0;
     recentPops = 0;
@@ -1736,19 +1786,7 @@ export function createFidelityTracker({
     empiricalBlurGrade = null;
     hadValidFrame = false;
     seamStreak = 0;
-    prevGhostStep = 0;
-    ghostScore = 0;
-    ghostMax = 0;
-    ghostGrade = 'none';
-    ghostStepPx = 0;
-    ghostCopies = 1;
-    mprtBlurPx = 0;
-    scrollVelPx = 0;
-    ghostFrames = 0;
-    movingFrames = 0;
-    shutterCoveredFrames = 0;
-    severeGhostReported = false;
-    prevGhostStep = 0;
+    resetGhostState();
     lastScore = 0;
     maxScore = 0;
     maxDL = 0;
@@ -1778,6 +1816,7 @@ export function createFidelityTracker({
     hadValidFrame = false;
     fineHist[0] = 0; fineHist[1] = 0; fineHist[2] = 0;
     fineHistCount = 0;
+    resetGhostState();
   }
 
   function get() {
@@ -1823,6 +1862,7 @@ export function createFidelityTracker({
         ghostFrames,
         movingFrames,
         shutterCoveredPct: movingFrames > 0 ? Math.round((shutterCoveredFrames * 100) / movingFrames) : 100,
+        lastGhostAt,
       },
       spatial: {
         valid: spatialValid,
@@ -1885,11 +1925,28 @@ export function fidelityMark(st, now = performance.now()) {
     ? st.lastPopAt
     : -Infinity;
   const grade = (st && st.grade) || 'sharp';
+  const g = st && st.ghost && typeof st.ghost === 'object' ? st.ghost : null;
+  const ghostScore = g && Number.isFinite(g.score) ? g.score : 0;
+  const ghostMax = g && Number.isFinite(g.maxScore) ? g.maxScore : 0;
+  const lastGhostAt = g && typeof g.lastGhostAt === 'number' && !Number.isNaN(g.lastGhostAt)
+    ? g.lastGhostAt
+    : (st && typeof st.lastGhostAt === 'number' && !Number.isNaN(st.lastGhostAt) ? st.lastGhostAt : -Infinity);
+  const ghostGrade = (g && g.grade) || (ghostMax >= 0.70 ? 'severe' : ghostMax >= 0.40 ? 'moderate' : ghostMax >= 0.15 ? 'mild' : 'none');
+  const hasGhost = ghostMax >= 0.40;
+  const ghostSevere = ghostGrade === 'severe' || ghostMax >= 0.70;
+  const ghostText = hasGhost ? (ghostSevere ? 'ghost!' : 'ghost') : '';
+  const ghostTone = hasGhost ? (ghostSevere ? 'bad' : 'warn') : 'muted';
   return {
     popsText: pops === 1 ? '1 pop' : `${pops} pops`,
     popTone: pops > 0 ? (now - lastPopAt < RECENT_MARK_MS ? 'bad' : 'warn') : 'muted',
     grade,
     gradeTone: grade === 'blurry' ? 'bad' : grade === 'soft' ? 'warn' : 'muted',
+    ghostText,
+    ghostTone,
+    ghostGrade,
+    ghostScore,
+    ghostMax,
+    lastGhostAt,
   };
 }
 
@@ -1942,7 +1999,8 @@ export function fidelityTitle(st) {
     parts.push(`filament ${st.filamentSharpness.toFixed(2)}`);
   }
   if (st.ghost && st.ghost.maxScore >= 0.40) {
-    parts.push(`ghost ${st.ghost.grade} (${st.ghost.stepPx.toFixed(1)}px)`);
+    const stepStr = Number.isFinite(st.ghost.stepPx) ? `, ${st.ghost.stepPx.toFixed(1)}px` : '';
+    parts.push(`ghost ${st.ghost.grade || 'moderate'} (${st.ghost.maxScore.toFixed(2)}${stepStr})`);
   }
   if (Array.isArray(st.anomalies) && st.anomalies.length > 0) {
     const ak = [];

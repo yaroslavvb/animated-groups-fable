@@ -1263,3 +1263,101 @@ test('skip-log: skips 0-frame empty hidden flushes, backs off repeated anomaly b
   assert.ok(sent.length >= 2, 'marker must flush queued episodes immediately');
   logger.close();
 });
+
+test('skip-log: always reports ghosting episodes, backs off recordGhosting, tracks swipe startGhostSerial, and logs wheel/zoom swipes', async () => {
+  const { createFidelityTracker } = await import('../src/fidelity.js');
+  const storage = makeMemoryStorage();
+  const sent = [];
+  let clock = 500_000;
+  const fid = createFidelityTracker({ nowFn: () => clock });
+  const syncState = { frames: 2, skips: 0, fps: 60, clockHz: 60, events: [], slowFrames: [], handoverMs: { usual: 0.7, worst: 1.1 } };
+  let view = { sig: '**', kind: 'E', print: 'jets', chart: 'plane', zoom: 1, tier: 0, playing: false, url: '#k=**' };
+
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock - 400_000,
+    search: '?skiplog=https://collector.test/ingest',
+    flushDelayMs: 25,
+    idleFlushDelayMs: 0,
+    batchDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getFidelity: () => fid.get(),
+    getGhostWindowMax: (sinceSerial) => fid.ghostWindowMax(sinceSerial),
+    getView: () => view,
+    send: (_ep, body) => sent.push(JSON.parse(body)),
+  });
+
+  logger.onViewChange('init');
+
+  // 1. Ghosting-only episode with < 10 frames (deltaFrames=2, 0 skips, 0 pops, 0 swipes) is NOT dropped
+  const patternEl = makeFakeElement({ left: 0, top: 0, width: 400, height: 600 });
+  logger.attachGestureCapture({ patternEl });
+
+  clock += 50;
+  fid.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+  logger.recordGhosting();
+  const epGhostOnly = logger.flush('burst');
+  assert.ok(epGhostOnly, 'ghosting-only episode with < 10 frames must not be dropped');
+  assert.ok(epGhostOnly.ghostMax >= 0.70);
+  assert.equal(epGhostOnly.ghostGrade, 'severe');
+  assert.ok(epGhostOnly.anomalies.some((a) => a.kind === 'severe-ghosting'));
+
+  // 2. recordGhosting() exponential backoff: 2nd burst flushes after 25ms, 4th burst on same view is backed off
+  for (let i = 0; i < 2; i++) {
+    clock += 1600;
+    fid.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+    logger.recordGhosting();
+    assert.ok(logger.flush('burst'));
+  }
+  const sentBeforeBackoff = sent.length;
+  clock += 1600;
+  fid.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+  logger.recordGhosting();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(sent.length, sentBeforeBackoff, '4th ghost-only burst on same view must back off past 25ms');
+  logger.flush('manual');
+
+  // 3. Wheel/zoom gesture records ghostMax on trace step AND emits wheel swipe into episodeSwipes
+  view = { ...view, sig: '3333', url: '#k=3333' };
+  logger.onViewChange('orbifold');
+  clock += 500;
+  patternEl.dispatch('wheel', { deltaX: 0, deltaY: -120, clientX: 200, clientY: 300, ctrlKey: false });
+  clock += 32;
+  syncState.frames += 2;
+  fid.sampleGhosting({ stepPx: 20, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+  clock += 32;
+  syncState.frames += 2;
+  patternEl.dispatch('wheel', { deltaX: 0, deltaY: -120, clientX: 200, clientY: 300, ctrlKey: false });
+  const epWheel = logger.flush('manual');
+  assert.ok(epWheel);
+  const wheelTrace = epWheel.trace.find((tr) => tr.op === 'wheel');
+  assert.ok(wheelTrace && wheelTrace.ghostMax >= 0.70, 'wheel trace step must carry ghostMax');
+  assert.equal(epWheel.swipes.length, 1, 'ghosted wheel gesture must emit swipe record');
+  assert.equal(epWheel.swipes[0].op, 'wheel');
+  assert.equal(epWheel.swipes[0].ptr, 'wheel');
+  assert.ok(epWheel.swipes[0].ghostMax >= 0.70);
+
+  // 4. Pointer swipe isolates ghostMax via startGhostSerial (earlier ghosting does not leak; subsequent ghosting is captured)
+  clock += 300;
+  patternEl.dispatch('pointerdown', { pointerId: 7, pointerType: 'mouse', clientX: 100, clientY: 200 });
+  clock += 30;
+  syncState.frames += 2;
+  fid.sampleGhosting({ stepPx: 2.0, dtMs: 16.67, drawHz: 60, edgeContrast: 0.85, blurActive: false, t: clock });
+  patternEl.dispatch('pointermove', { pointerId: 7, clientX: 180, clientY: 200 });
+  patternEl.dispatch('pointerup', { pointerId: 7, clientX: 180, clientY: 200 });
+  const epCleanDrag = logger.flush('manual');
+  assert.equal(epCleanDrag.swipes.length, 1);
+  assert.ok(epCleanDrag.swipes[0].ghostMax < 0.15, `clean drag after ghosted wheel must not leak old ghostMax (got ${epCleanDrag.swipes[0].ghostMax})`);
+
+  // 5. onSyncReset + fid.reset clears ghost serials cleanly
+  logger.onSyncReset();
+  fid.reset();
+  clock += 100;
+  syncState.frames += 1;
+  const afterReset = logger.flush('manual');
+  assert.equal(afterReset, null, '1-frame flush after reset with no issues should be skipped');
+
+  logger.close();
+});

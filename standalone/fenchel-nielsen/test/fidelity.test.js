@@ -592,15 +592,78 @@ test('noteTransition abrupt, injectPop, log cap, and reset preserve live metrics
 test('fidelityMark and fidelityTitle produce expected tones, singular/plural labels, and tooltips', () => {
   assert.deepEqual(
     fidelityMark({ pops: 0, lastPopAt: -Infinity, grade: 'sharp' }, 5000),
-    { popsText: '0 pops', popTone: 'muted', grade: 'sharp', gradeTone: 'muted' }
+    {
+      popsText: '0 pops',
+      popTone: 'muted',
+      grade: 'sharp',
+      gradeTone: 'muted',
+      ghostText: '',
+      ghostTone: 'muted',
+      ghostGrade: 'none',
+      ghostScore: 0,
+      ghostMax: 0,
+      lastGhostAt: -Infinity,
+    }
   );
   assert.deepEqual(
     fidelityMark({ pops: 1, lastPopAt: 4000, grade: 'soft' }, 5000),
-    { popsText: '1 pop', popTone: 'bad', grade: 'soft', gradeTone: 'warn' }
+    {
+      popsText: '1 pop',
+      popTone: 'bad',
+      grade: 'soft',
+      gradeTone: 'warn',
+      ghostText: '',
+      ghostTone: 'muted',
+      ghostGrade: 'none',
+      ghostScore: 0,
+      ghostMax: 0,
+      lastGhostAt: -Infinity,
+    }
   );
   assert.deepEqual(
     fidelityMark({ pops: 3, lastPopAt: 1000, grade: 'blurry' }, 5000),
-    { popsText: '3 pops', popTone: 'warn', grade: 'blurry', gradeTone: 'bad' }
+    {
+      popsText: '3 pops',
+      popTone: 'warn',
+      grade: 'blurry',
+      gradeTone: 'bad',
+      ghostText: '',
+      ghostTone: 'muted',
+      ghostGrade: 'none',
+      ghostScore: 0,
+      ghostMax: 0,
+      lastGhostAt: -Infinity,
+    }
+  );
+  assert.deepEqual(
+    fidelityMark({ pops: 0, lastPopAt: -Infinity, grade: 'sharp', ghost: { score: 0.45, maxScore: 0.55, grade: 'moderate', lastGhostAt: 4800 } }, 5000),
+    {
+      popsText: '0 pops',
+      popTone: 'muted',
+      grade: 'sharp',
+      gradeTone: 'muted',
+      ghostText: 'ghost',
+      ghostTone: 'warn',
+      ghostGrade: 'moderate',
+      ghostScore: 0.45,
+      ghostMax: 0.55,
+      lastGhostAt: 4800,
+    }
+  );
+  assert.deepEqual(
+    fidelityMark({ pops: 0, lastPopAt: -Infinity, grade: 'sharp', ghost: { score: 0.88, maxScore: 0.92, grade: 'severe', lastGhostAt: 4900 } }, 5000),
+    {
+      popsText: '0 pops',
+      popTone: 'muted',
+      grade: 'sharp',
+      gradeTone: 'muted',
+      ghostText: 'ghost!',
+      ghostTone: 'bad',
+      ghostGrade: 'severe',
+      ghostScore: 0.88,
+      ghostMax: 0.92,
+      lastGhostAt: 4900,
+    }
   );
 
   const title = fidelityTitle({
@@ -1516,6 +1579,12 @@ test('spherical fluid empirical blur detection upgrades *432 and 2*2 views promp
     popTone: 'muted',
     grade: 'blurry',
     gradeTone: 'bad',
+    ghostText: '',
+    ghostTone: 'muted',
+    ghostGrade: 'none',
+    ghostScore: 0,
+    ghostMax: 0,
+    lastGhostAt: -Infinity,
   });
 
   // Quantized-zero meanFine (f=0) with real meanEdge still detects severe blur
@@ -1593,6 +1662,137 @@ test('spherical fluid empirical blur detection upgrades *432 and 2*2 views promp
     await new Promise((r) => setTimeout(r, 10));
   }
   assert.ok(paintCalls > 0, 'page-meter schedules repaint when effectiveGrade changes with 0 pops');
+  meter.clearFidelityReadbackTimer();
+  meter.fidelity.dispose();
+});
+
+test('zoom/wheel ghosting: 180ms gap reset, unblurred single-step >= 18px jump, cooldown anomalies, and page-meter surface/reset', async () => {
+  let now = 2000;
+  const anoms = [];
+  const t = createFidelityTracker({
+    nowFn: () => now,
+    onAnomaly: (ev) => anoms.push(ev),
+  });
+
+  // 1. Sub-18px jump (< 18) suppressed on 1st tick, but consecutive discrete wheel ticks (80ms apart <= 180ms) sustain
+  const r1 = t.sampleGhosting({ stepPx: 5.5, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: now });
+  assert.ok(r1.score <= 0.25, 'first sub-18px jump capped at 0.25');
+  assert.equal(t.get().ghost.lastGhostAt, -Infinity);
+
+  now += 80; // within 180ms window
+  const r2 = t.sampleGhosting({ stepPx: 5.5, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: now });
+  assert.ok(r2.score >= 0.40 && r2.score < 0.70, `discrete wheel ticks 80ms apart sustain moderate ghosting (got ${r2.score})`);
+  assert.equal(t.get().ghost.lastGhostAt, now);
+  assert.equal(anoms.filter((a) => a.kind === 'moderate-ghosting').length, 1);
+
+  // 2. Gap > 180ms resets prevGhostStep (no stale carry across minutes)
+  now += 300;
+  const rGap = t.sampleGhosting({ stepPx: 5.5, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: now });
+  assert.ok(rGap.score <= 0.25, 'gap > 180ms must reset prevGhostStep');
+
+  // 3. Unblurred large single-step jump (>= 18px) registers immediately as severe-ghosting
+  now += 500;
+  const rJump = t.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: now });
+  assert.ok(rJump.score >= 0.70, 'unblurred >= 18px jump registers immediately without 0.25 cap');
+  assert.equal(t.get().ghost.grade, 'severe');
+  assert.equal(t.get().ghost.lastGhostAt, now);
+  assert.equal(anoms.filter((a) => a.kind === 'severe-ghosting').length, 1);
+
+  // Cooldown suppresses duplicate severe-ghosting within ANOMALY_COOLDOWN_MS (1500ms), then emits again after cooldown
+  now += 200;
+  t.sampleGhosting({ stepPx: 24, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: now });
+  assert.equal(anoms.filter((a) => a.kind === 'severe-ghosting').length, 1);
+  now += 1600;
+  t.sampleGhosting({ stepPx: 24, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: now });
+  assert.equal(anoms.filter((a) => a.kind === 'severe-ghosting').length, 2);
+
+  // 4. resetMetrics() clears ghost state & lastGhostAt
+  t.resetMetrics();
+  assert.equal(t.get().ghost.maxScore, 0);
+  assert.equal(t.get().ghost.grade, 'none');
+  assert.equal(t.get().ghost.lastGhostAt, -Infinity);
+
+  // 5. page-meter meterFace + paintLatency surface ghost/ghost! and fit on 360px phone width, while none/mild preserves exact format
+  const { createPageMeter } = await import('../src/page-meter.js');
+  const drawnTexts = [];
+  const mockCtx = {
+    font: '',
+    setTransform() {},
+    clearRect() {},
+    measureText: (s) => ({ width: String(s).length * 5.8 }),
+    beginPath() {},
+    arc() {},
+    fill() {},
+    stroke() {},
+    fillText(txt) { drawnTexts.push(String(txt)); },
+  };
+  let resetHandler = null;
+  const mockBtn = {
+    title: '',
+    style: { setProperty() {} },
+    setAttribute() {},
+    addEventListener(ev, fn) { if (ev === 'click') resetHandler = fn; },
+  };
+  const meter = createPageMeter({
+    rootEl: { classList: { toggle() {}, add() {} } },
+    fpsBtn: mockBtn,
+    fpsCanvas: { clientWidth: 348, width: 348, height: 16, getContext: () => mockCtx },
+    getSkipLog: () => null,
+    getModel: () => ({ kind: 'E' }),
+    getDisc: () => ({ isGlActive: () => false }),
+    getPrint: () => ({ kind: 'jets' }),
+    getFluid: () => ({ getGlContext: () => null, hasDomain: () => false, isActive: () => false }),
+    getChainGl: () => null,
+    getC2El: () => null,
+    getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1, drawHz: () => 60 }),
+    getGovernor: () => null,
+    getTimes: () => null,
+    getFrameDrawCount: () => 1,
+    isInTick: () => false,
+    isDark: () => false,
+    isShown2: () => true,
+    fluidy: () => false,
+    activeChart: () => 'plane',
+    fitMain: () => {},
+    onEndPatternStreak: () => {},
+  });
+  meter.setQualityNow({ tier: 0, mode: 'auto' });
+
+  // Mild ghosting (< 0.40): meterFace().text must stay 100% identical (no ghost segment)
+  meter.fidelity.sampleGhosting({ stepPx: 3.2, dtMs: 16.67, drawHz: 60, edgeContrast: 0.7, blurActive: false, t: 1000 });
+  const mildFace = meter.meterFace(1000);
+  assert.match(mildFace.text, /^\S+ fps · \d+ Hz · 0 skips · 0 pops · sharp · HQ$/);
+  assert.equal(mildFace.ghost, '');
+
+  // Moderate ghosting -> 'ghost' (warn)
+  meter.fidelity.sampleGhosting({ stepPx: 5.2, dtMs: 16.67, drawHz: 60, edgeContrast: 0.85, blurActive: false, t: 1030 });
+  meter.fidelity.sampleGhosting({ stepPx: 5.2, dtMs: 16.67, drawHz: 60, edgeContrast: 0.85, blurActive: false, t: 1060 });
+  const modFace = meter.meterFace(1060);
+  assert.equal(modFace.ghost, 'ghost');
+  assert.equal(modFace.ghostTone, 'warn');
+  assert.match(modFace.text, / · 0 pops · sharp · ghost · HQ$/);
+
+  // Severe ghosting -> 'ghost!' (bad) and fits cleanly at 348px canvas width
+  meter.fidelity.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: 1100 });
+  const sevFace = meter.meterFace(1100);
+  assert.equal(sevFace.ghost, 'ghost!');
+  assert.equal(sevFace.ghostTone, 'bad');
+  drawnTexts.length = 0;
+  meter.paintLatency(true, 1100);
+  assert.ok(drawnTexts.includes('ghost!'), 'paintLatency must draw ghost! segment');
+  const fit = meter.getMeterFit();
+  assert.ok(fit.px >= 7 && fit.px <= 11, `phone font size stays readable (got ${fit.px})`);
+
+  // Clicking #fps-meter resets ghostMax/ghostScore/ghostGrade/lastGhostAt and restores baseline meterFace
+  assert.ok(resetHandler);
+  resetHandler();
+  const afterReset = meter.meterFace(1200);
+  assert.equal(afterReset.ghost, '');
+  assert.equal(afterReset.ghostMax, 0);
+  assert.equal(afterReset.ghostScore, 0);
+  assert.equal(afterReset.ghostGrade, 'none');
+  assert.equal(afterReset.lastGhostAt, -Infinity);
+  assert.match(afterReset.text, /^\S+ fps · \d+ Hz · 0 skips · 0 pops · sharp · HQ$/);
   meter.clearFidelityReadbackTimer();
   meter.fidelity.dispose();
 });
