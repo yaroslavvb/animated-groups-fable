@@ -410,6 +410,7 @@ async function runPlayCheck(page, frame, box, opts) {
       kind: mod?.kind || '',
       view: mod?.st?.view ? mod.st.view.slice() : null,
       peircePan: mod?.st?.peircePan ? mod.st.peircePan.slice() : null,
+      frameDpr: window.devicePixelRatio || 1,
       canvasRect: (() => {
         const c = document.querySelector('#c2');
         const r = c ? c.getBoundingClientRect() : null;
@@ -489,7 +490,7 @@ async function runPlayCheck(page, frame, box, opts) {
   if (jerks > 0) failures.push(`drag-cadence-jerk=${jerks}`);
   if (requireSphereZoom && !snap.fl?.sphereZoomActive) failures.push('sphereZoomGL inactive');
   if (checkPptDpr !== null) {
-    const effExpectedDpr = Math.min(2, checkPptDpr);
+    const effExpectedDpr = Math.min(2, before.frameDpr || checkPptDpr);
     const cssW = before.canvasRect?.w || box.width;
     const obsDpr = cssW > 0 ? (snap.fid?.canvasW || 0) / cssW : 0;
     if (Math.abs(obsDpr - effExpectedDpr) > 0.15) {

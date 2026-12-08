@@ -797,7 +797,7 @@ export function snapSphereSpan(wantHalfR, prevHalfR = 0) {
   const MAX_HALF = 0.92;
   const safeWant = Math.max(MIN_HALF, Math.min(MAX_HALF, Number.isFinite(wantHalfR) ? wantHalfR : 0.4));
   if (Number.isFinite(prevHalfR) && prevHalfR > 0.01 && prevHalfR <= MAX_HALF) {
-    if (safeWant <= prevHalfR * 1.03 && safeWant >= prevHalfR * 0.56) {
+    if (safeWant <= prevHalfR * 1.12 && safeWant >= prevHalfR * 0.56) {
       return prevHalfR;
     }
     if (prevHalfR >= MAX_HALF - 1e-6 && safeWant >= MAX_HALF * 0.56) {
@@ -1507,8 +1507,8 @@ export function createFluidSphereZoomGL(
         stateAge = 0;
       } else {
         if (!wasActive || targetBlend <= 0.5) stateAge = 0;
-        if (octaveChanged) {
-          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        if (octaveChanged && nextHalfR > curHalfR) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.60);
         }
       }
       targetBlend = 1;

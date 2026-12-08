@@ -1435,8 +1435,8 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         stateAge = 0;
       } else {
         if (!wasActive || targetBlend <= 0.001) stateAge = 0;
-        if (octaveChanged) {
-          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        if (octaveChanged && snapped.span > prevSpanVal) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.60);
         }
       }
       targetBlend = nextBlend;

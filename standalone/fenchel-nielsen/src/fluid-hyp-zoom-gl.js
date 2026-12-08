@@ -1659,8 +1659,8 @@ export function createFluidHypZoomGL(
         if (!wasActive || targetBlend <= 0.5) stateAge = 0;
       } else {
         if (!wasActive || targetBlend <= 0.5) stateAge = 0;
-        if (octaveChanged) {
-          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        if (octaveChanged && nextHalfR > curHalfR) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.60);
         }
       }
       targetBlend = 1;

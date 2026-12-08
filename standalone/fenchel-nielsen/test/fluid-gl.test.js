@@ -15,7 +15,7 @@ import { defineKnob, setKnob, knob, forceKnobs, clearForcedKnobs } from '../src/
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap, viewSplatRadius } from '../src/fluid-domain.js';
 import { computeBrushNormalization } from '../src/fluid-quality.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
-import { HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
 function stripComments(src) {
@@ -2713,6 +2713,54 @@ test('EXT_disjoint_timer_query_webgl2 zero-stall polling, getGpuMetrics zero-all
   } finally {
     resetFlags();
     clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('octave transitions in hypZoomGL and sphereZoomGL keep detailWeight >= 0.25 without parent blur lock-snap', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    setFlags({ 'fluid.hypZoom': true, 'fluid.sphereZoom': true });
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const parentTex = { tex: { id: 10 }, attach: (u) => u };
+
+    // 1. Hyperbolic child zoom octave in & out
+    const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const mHyp = makeModel(parseSignature('222i'));
+    const dHyp = buildFluidDomain(mHyp);
+    for (let i = 0; i < 40; i++) {
+      hz.syncWindow(dHyp, { wantHalfR: 0.5, zoom: 2.0, parentPpt: 2.5, parentVelTex: parentTex, parentDyeTex: parentTex, dt: 1 / 60 });
+    }
+    assert.ok(hz.detailWeight() > 0.9, `hyp warm detailWeight=${hz.detailWeight()}`);
+    // Zooming IN to finer octave keeps detailWeight intact
+    hz.syncWindow(dHyp, { wantHalfR: 0.2, zoom: 4.0, parentPpt: 4.5, parentVelTex: parentTex, parentDyeTex: parentTex, dt: 1 / 60 });
+    assert.equal(hz.didTransition().kind, 'octave');
+    assert.ok(hz.detailWeight() >= 0.9, `hyp zoom-in octave preserves detailWeight (${hz.detailWeight()})`);
+    // Zooming OUT to coarser octave clamps detailTimer above lockFactor threshold (detailWeight >= 0.25)
+    hz.syncWindow(dHyp, { wantHalfR: 0.6, zoom: 1.8, parentPpt: 2.1, parentVelTex: parentTex, parentDyeTex: parentTex, dt: 1 / 60 });
+    assert.equal(hz.didTransition().kind, 'octave');
+    assert.ok(hz.detailWeight() >= 0.25, `hyp zoom-out octave avoids lock-snap (detailWeight=${hz.detailWeight()})`);
+    hz.dispose();
+
+    // 2. Spherical child zoom octave in & out + snapSphereSpan 1.12 stay band
+    const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const dSph = buildFluidDomain(makeModel(parseSignature('*532')));
+    const cubeTex = { tex: { id: 11 }, attach: (u) => u };
+    for (let i = 0; i < 40; i++) {
+      sz.syncWindow(dSph, { wantHalfR: 0.4, zoom: 2.2, parentPpt: 2.6, parentDyeTex: cubeTex, dt: 1 / 60 });
+    }
+    const baseSpan = sz.halfR();
+    sz.syncWindow(dSph, { wantHalfR: baseSpan * 1.10, zoom: 2.2, parentPpt: 2.6, parentDyeTex: cubeTex, dt: 1 / 60 });
+    assert.equal(sz.halfR(), baseSpan, 'snapSphereSpan 1.12 stay band absorbs modest upward drift');
+    sz.syncWindow(dSph, { wantHalfR: 0.16, zoom: 6.0, parentPpt: 5.0, parentDyeTex: cubeTex, dt: 1 / 60 });
+    assert.equal(sz.didTransition().kind, 'octave');
+    assert.ok(sz.detailWeight() >= 0.9, `sphere zoom-in octave preserves detailWeight (${sz.detailWeight()})`);
+    sz.syncWindow(dSph, { wantHalfR: 0.55, zoom: 2.0, parentPpt: 2.4, parentDyeTex: cubeTex, dt: 1 / 60 });
+    assert.equal(sz.didTransition().kind, 'octave');
+    assert.ok(sz.detailWeight() >= 0.25, `sphere zoom-out octave avoids lock-snap (detailWeight=${sz.detailWeight()})`);
+    sz.dispose();
+  } finally {
+    resetFlags();
     env.restore();
   }
 });

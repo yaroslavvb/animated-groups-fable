@@ -184,13 +184,16 @@ function recordRenderTransitionsAndMetrics(
         initial: ctx.rendersSinceDomain <= 45,
         abrupt: false,
       });
-    } else if (prevRenderInfo.childActive && !childActive && !pendingTransitions.some((x) => x && x.kind === 'child-drop')) {
-      pendingTransitions.push({
-        kind: 'child-drop',
-        tier: tierR,
-        prevBlend: +prevRenderInfo.childBlend.toFixed(3),
-        abrupt: false,
-      });
+    } else if (prevRenderInfo.childActive && !childActive) {
+      const trKind = prevRenderInfo.childBlend > 0.15 ? 'child-drop' : 'child-exit';
+      if (!pendingTransitions.some((x) => x && x.kind === trKind)) {
+        pendingTransitions.push({
+          kind: trKind,
+          tier: tierR,
+          prevBlend: +prevRenderInfo.childBlend.toFixed(3),
+          abrupt: false,
+        });
+      }
     }
   }
   prevRenderInfo.W = W; prevRenderInfo.H = H;
@@ -266,7 +269,10 @@ export function renderSphericalBranch(ctx, frame) {
   const sphereFlagOn = !!flag('fluid.sphereZoom');
   const existingSphereZoom = ctx.sphereZoomGL;
   const sphereWasActive = !!(existingSphereZoom && existingSphereZoom.isActive());
-  const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || parentGridS.worstPpt > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));
+  const enterPptS = (chart === 'peirce' && zoom < 1.35)
+    ? Math.min(parentGridS.worstPpt, parentGridS.centerPpt * 1.35)
+    : parentGridS.worstPpt;
+  const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || enterPptS > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));
   if (wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive)) {
     const szReady = !!(existingSphereZoom && (existingSphereZoom.isReady() || (ctx.hasParallelCompile && existingSphereZoom.pollReady())));
     const allowTouchColdDeferS = !activePlayOrPaint && (isPhone || isTouch);
@@ -296,7 +302,7 @@ export function renderSphericalBranch(ctx, frame) {
             B: spPlan.B,
             wantHalfR: spPlan.wantHalfR,
             zoom,
-            parentPpt: parentGridS.worstPpt,
+            parentPpt: enterPptS,
             parentDyeTex: sParentTex,
             simTime,
             dt: ctx.lastStepDt,
@@ -335,7 +341,7 @@ export function renderSphericalBranch(ctx, frame) {
           B: spPlan.B,
           wantHalfR: spPlan.wantHalfR,
           zoom,
-          parentPpt: parentGridS.worstPpt,
+          parentPpt: enterPptS,
           parentDyeTex: sParentTex,
           simTime,
           dt: ctx.lastStepDt,
