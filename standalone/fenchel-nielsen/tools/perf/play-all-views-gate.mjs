@@ -937,10 +937,10 @@ async function runSuiteForProfile(browser, targetUrl, profile, screenshotsDir) {
     }));
     rows.push(await runPlayCheck(page, frame, box, { sig: '3333', chart: 'disc', zoom: 3.0, durationMs: 1500 }));
     rows.push(await runPlayCheck(page, frame, box, { sig: '222i', chart: 'disc', zoom: 1.0, zoomTo: 4.0, durationMs: 3000 }));
-    rows.push(await runPlayCheck(page, frame, box, { sig: '*iii', chart: 'uhp', zoom: 1.0, durationMs: 1200 }));
-    rows.push(await runPlayCheck(page, frame, box, { sig: '*iii', chart: 'uhp', zoom: 3.0, durationMs: 1200 }));
+    rows.push(await runPlayCheck(page, frame, box, { sig: '*iii', chart: 'uhp', zoom: 1.0, durationMs: 1800 }));
+    rows.push(await runPlayCheck(page, frame, box, { sig: '*iii', chart: 'uhp', zoom: 3.0, durationMs: 1800 }));
     rows.push(await runPlayCheck(page, frame, box, { sig: '*642', chart: 'disc', zoom: 1.0, durationMs: 1200 }));
-    rows.push(await runPlayCheck(page, frame, box, { sig: 'oof', chart: 'disc', zoom: 1.0, durationMs: 1200 }));
+    rows.push(await runPlayCheck(page, frame, box, { sig: 'oof', chart: 'disc', zoom: 1.0, durationMs: 1800 }));
 
     // 2. Euclidean Jets Play + Zoom + Paint
     rows.push(await run632PaintTest(page, frame, cdp, isMobile, box, isMobile ? shot('632-mobile-paint.png') : null));
