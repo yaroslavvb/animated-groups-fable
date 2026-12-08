@@ -681,8 +681,19 @@ export function attachPatternGestures(
   // 2-stage exponential tangent-space filter (30 ms per stage), seeding frame-1 dt from prior rAF intervals.
   const WHEEL_TAU = 30, WHEEL_EPS = 4e-5;
   const ZOOM_TAU = 24, ZOOM_EPS = 5e-4;
+  // Discrete mouse wheel notches arrive 40-100 ms apart; a 3-stage C1 critically-damped
+  // filter bridges rapid notches into a continuous exponential glide without sawtooth jerks,
+  // while trackpad pinch / Safari gestures / zoomBy stay on the crisp 24 ms 2-stage channel.
+  const MOUSE_ZOOM_TAU = 55, MOUSE_ZOOM_EPS = 2e-4;
   let acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H', wheelChart = 'disc';
-  let zRem = 0, zLead = 0, zPrev = 0, zooming = false, zAnchor = null;
+  let zRem = 0, zLead = 0, zm0 = 0, zm1 = 0, zm2 = 0, zPrev = 0, zooming = false, zAnchor = null;
+  const sampleFrameMs = (raw) => {
+    if (raw >= 3 && raw <= 35) {
+      const k = frameN < 6 ? 0.5 : 0.15;
+      frameMs = frameN === 0 ? raw : frameMs * (1 - k) + raw * k;
+      frameN++;
+    }
+  };
   // Held-finger touch cadence smoother: spreads out-of-phase 60/120 Hz pointermove bursts across
   // ~1 frame with sub-frame lead while keeping mouse drag 1:1 immediate and snapping on lift/pause.
   const softPend = { dx: 0, dy: 0 }, softCarry = { dx: 0, dy: 0, left: 0 };
@@ -752,9 +763,10 @@ export function attachPatternGestures(
     softPend.dx = 0; softPend.dy = 0;
     swipe(ex, ey, softMoveAt > -1e8 ? softMoveAt : now);
   };
-  const queueZoom = (dLogZ, x, y) => {
+  const queueZoom = (dLogZ, x, y, smooth = false) => {
     if (!Number.isFinite(dLogZ) || !dLogZ) return;
-    zRem += dLogZ;
+    if (smooth) zm0 += dLogZ;
+    else zRem += dLogZ;
     zAnchor = [x, y];
     if (!zooming) { zooming = true; zPrev = 0; }
     onMotion();
@@ -867,7 +879,7 @@ export function attachPatternGestures(
       const dLogZ = mouse ? wheelZoom(ev) : isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
       const [ax, ay] = D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
       run = null;
-      queueZoom(dLogZ, ax, ay);
+      queueZoom(dLogZ, ax, ay, mouse);
       return true;
     }
     const at = D.toPoint(x, y);
@@ -1222,7 +1234,7 @@ export function attachPatternGestures(
     return { x: h.x - (rem[0] + lead[0]) * k + sx, y: h.y + (rem[1] + lead[1]) * k + sy, r: h.r };
   };
   D.isAutonomous = () => !!run && pts.size === 0 && !pend;
-  /** One frame of the zoom being played out via 2-stage exponential filter; true while there is more to come. */
+  /** One frame of the zoom being played out via exponential smoothing; true while there is more to come. */
   const stepZoom = (now, dtOverrideMs = NaN) => {
     if (!zooming) return false;
     let dt = frameMs;
@@ -1230,21 +1242,48 @@ export function attachPatternGestures(
       dt = Math.min(50, Math.max(2, dtOverrideMs));
     } else if (zPrev) {
       const raw = now - zPrev;
+      sampleFrameMs(raw);
       dt = raw > 0 ? Math.min(40, Math.max(2, raw)) : frameMs;
     }
     zPrev = now;
-    const a = 1 - Math.exp(-dt / ZOOM_TAU);
-    const m = zRem * a;
-    zRem -= m;
-    zLead += m;
-    let step = zLead * a;
-    zLead -= step;
-    const more = Math.abs(zRem) >= ZOOM_EPS || Math.abs(zLead) >= ZOOM_EPS;
-    if (!more) {
-      step += zRem + zLead;
-      zRem = 0;
-      zLead = 0;
+    let step = 0;
+    let moreCrisp = Math.abs(zRem) >= ZOOM_EPS || Math.abs(zLead) >= ZOOM_EPS;
+    if (zRem || zLead) {
+      const a = 1 - Math.exp(-dt / ZOOM_TAU);
+      const m = zRem * a;
+      zRem -= m;
+      zLead += m;
+      const s = zLead * a;
+      zLead -= s;
+      step += s;
+      moreCrisp = Math.abs(zRem) >= ZOOM_EPS || Math.abs(zLead) >= ZOOM_EPS;
+      if (!moreCrisp) {
+        step += zRem + zLead;
+        zRem = 0;
+        zLead = 0;
+      }
     }
+    let moreMouse = Math.abs(zm0) + Math.abs(zm1) + Math.abs(zm2) >= MOUSE_ZOOM_EPS;
+    if (zm0 || zm1 || zm2) {
+      const am = 1 - Math.exp(-dt / MOUSE_ZOOM_TAU);
+      const m0 = zm0 * am;
+      zm0 -= m0;
+      zm1 += m0;
+      const m1 = zm1 * am;
+      zm1 -= m1;
+      zm2 += m1;
+      const s = zm2 * am;
+      zm2 -= s;
+      step += s;
+      moreMouse = Math.abs(zm0) + Math.abs(zm1) + Math.abs(zm2) >= MOUSE_ZOOM_EPS;
+      if (!moreMouse) {
+        step += zm0 + zm1 + zm2;
+        zm0 = 0;
+        zm1 = 0;
+        zm2 = 0;
+      }
+    }
+    const more = moreCrisp || moreMouse;
     if (step) {
       const ax = zAnchor ? zAnchor[0] : getCx();
       const ay = D.lockY ? getCy() : (zAnchor ? zAnchor[1] : getCy());
@@ -1266,11 +1305,7 @@ export function attachPatternGestures(
       dt = Math.min(50, Math.max(2, dtOverrideMs));
     } else if (wPrev) {
       const raw = now - wPrev;
-      if (raw >= 3 && raw <= 35) {
-        const k = frameN < 6 ? 0.5 : 0.15;
-        frameMs = frameN === 0 ? raw : frameMs * (1 - k) + raw * k;
-        frameN++;
-      }
+      sampleFrameMs(raw);
       dt = raw > 0 ? Math.min(40, Math.max(2, raw)) : frameMs;
     }
     wPrev = now;
@@ -1339,7 +1374,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });
