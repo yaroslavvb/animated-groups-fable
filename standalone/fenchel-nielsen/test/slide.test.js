@@ -96,3 +96,15 @@ test('a push with its own ease and its own way is blurred by that way', () => {
   assert.ok(Math.max(...ends.map((x) => x[1])) < 2, 'slow at both ends');
   for (let k = 1; k < seen.length; k++) assert.ok(Math.abs(seen[k][0] - seen[k - 1][0]) < 0.06 || k === seen.length - 1, 'the time goes evenly');
 });
+
+test('with a stall set, a frame that came late counts for no more than that: nothing of the way is jumped over', () => {
+  const run = (stall) => { const F = fake(), seen = []; let over = 0; const r = runSlide({ width: 400, ms: 400, stall, ease: (u) => Math.max(0, Math.min(1, u)), place: (p) => seen.push(p), done: () => over++, raf: F.raf, caf: F.caf, clock: F.clock }); F.step(0); F.step(16); F.step(16); F.step(300); F.step(16); return { seen, over: () => over, r, F }; };
+  const a = run(0), b = run(50);
+  // (no stall: the late frame lands at 332 of 400 ms; with one of 50 ms: at 82)
+  assert.ok(Math.abs(a.seen[a.seen.length - 2] - 332 / 400) < 1e-9 && Math.abs(a.seen[a.seen.length - 1] - 348 / 400) < 1e-9);
+  assert.ok(Math.abs(b.seen[b.seen.length - 2] - 82 / 400) < 1e-9 && Math.abs(b.seen[b.seen.length - 1] - 98 / 400) < 1e-9);
+  assert.equal(b.over(), 0);
+  for (let i = 0; i < 40 && b.r.running(); i++) b.F.step(16);
+  assert.ok(!b.r.running() && b.over() === 1 && b.seen[b.seen.length - 1] === 1);
+  assert.equal(SLIDE.stall, 50);
+});

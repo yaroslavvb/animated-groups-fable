@@ -6,6 +6,7 @@ import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { uprightLine } from './play-line.js';
 import { PLAY_CACHE } from './play-cache-data.js';
+import { PATH0, normPath, isOwnPath, pathCan, applyPath, dirTicks } from './play-path.js';
 import {
   I3,
   ORIGIN,
@@ -237,7 +238,7 @@ export function createPlayController(deps) {
     const sphereChart = deps.getSphereChart();
     const fluidy = deps.isFluidy();
     const isRosette = deps.isRosette(m);
-    return PLAY.V * (inRing() ? RING_KAPPA * PLAY.RING : 1) * (
+    return Math.abs(path.rate) * PLAY.V * (inRing() ? RING_KAPPA * PLAY.RING : 1) * (
       m && m.kind === 'H' && chartKind === 'uhp'
         ? PLAY.UHP
         : (m && m.kind === 'S' && sphereChart === 'peirce')
@@ -278,6 +279,54 @@ export function createPlayController(deps) {
       if (oldest !== undefined) prewarmCache.delete(oldest);
     }
     prewarmCache.set(ck, cloneCachedPlayLine(out));
+  }
+
+  // Play's path (play-path.js): his note of Sun 6 Dec 2026, 18:41. The pace, the sense and, on a wallpaper, the
+  // closed line Play takes; the page's own choice (goLine) stays as it was, and the path is laid over it.
+  let path = PATH0;
+  const pathCtx = (withDirs = true) => {
+    const m = deps.getModel();
+    if (!m || m.kind === 'B') return { kind: 'B' };
+    const ctx = { kind: m.kind, uhp: m.kind === 'H' && deps.getChartKind() === 'uhp', rosette: !!deps.isRosette(m), frieze: m.kind === 'E' && !!deps.isFrieze(m) };
+    if (withDirs && pathCan(ctx).dir) ctx.dirs = pathDirs();
+    return ctx;
+  };
+  /** A wallpaper's closed lines by direction, both ways along each: [{ t: [x, y] of length 1, len }], as the picture stands. */
+  function pathDirs() {
+    const m = deps.getModel();
+    if (!m || m.kind !== 'E' || deps.isRosette(m) || deps.isFrieze(m)) return [];
+    const wv = deps.getWeave();
+    const atKey = encode(m);
+    let W = wv && wv.W && wv.at === atKey && wv.W.classes ? wv.W
+      : cachedWeave && cachedWeave.at === atKey && cachedWeave.W && cachedWeave.W.classes ? cachedWeave.W
+        : weave(m, null, deps.getWeaveOpts());
+    if (!(W.lmin > 0)) W = deps.looseWeave();
+    if (!W || !W.classes || !W.classes.length) return [];
+    const out = [], seen = new Set();
+    for (const l of linesOf(m, W, null, 4)) {
+      if (seen.has(l.k)) continue;
+      seen.add(l.k);
+      const c = W.classes[l.k], h = Math.hypot(l.t[0], l.t[1]);
+      if (!c || !(h > 0)) continue;
+      const len = c.glide ? 2 * c.len : c.len;
+      out.push({ t: [l.t[0] / h, l.t[1] / h], len }, { t: [-l.t[0] / h + 0, -l.t[1] / h + 0], len });
+    }
+    return out;
+  }
+  const lineNow = (opts = null) => { const line = goLine(opts); return isOwnPath(path) ? line : applyPath(line, path, pathCtx()); };
+  const getPath = () => ({ rate: path.rate, dir: path.dir });
+  /** Set Play's path. A slide that goes on takes it at once: its pace now, its line when the picture is at rest. */
+  function setPath(p, quiet = false) {
+    const next = normPath(p);
+    if (next.rate === path.rate && next.dir === path.dir) return false;
+    path = next;
+    if (play && play.kind === 'go') {
+      if (!play.customV) play.v = goSpeed();
+      play.lap = null;
+      play.resync = true;
+    }
+    if (!quiet) { deps.address(); deps.request(); }
+    return true;
   }
 
   function goLine(opts = null) {
@@ -589,7 +638,7 @@ export function createPlayController(deps) {
     const disc = deps.getDisc();
     if (disc) disc.stop();
     deps.finishMoves();
-    const line = goLine() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
+    const line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
     const customV = speed > 0 && Number.isFinite(speed);
     play = {
       kind: 'go',
@@ -682,7 +731,7 @@ export function createPlayController(deps) {
       }
       if (q.resync && !(deps.getSlideUntil() > performance.now()) && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
         q.resync = false;
-        const line = goLine();
+        const line = lineNow();
         if (line) {
           q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
           if (m.kind === 'H') {
@@ -725,7 +774,7 @@ export function createPlayController(deps) {
             }
           }
           if (!recovered) {
-            const freshLine = goLine();
+            const freshLine = lineNow();
             if (freshLine && freshLine.F) {
               q.F = freshLine.F; q.Fi = freshLine.Fi; q.len = freshLine.len; q.lap = null;
               if (playStep(q, by * 0.5)) { recovered = true; lapFrom(q); }
@@ -808,6 +857,10 @@ export function createPlayController(deps) {
       lap: play.lap ? { at: play.lap.at, next: play.lap.next, miss: play.lap.miss } : null,
     } : null),
     goLine,
+    getPath,
+    setPath,
+    pathCan: () => pathCan(pathCtx(false)),
+    pathTicks: () => dirTicks(pathDirs()),
     hasWarmLine,
     prewarmPlay,
     goSpeed,

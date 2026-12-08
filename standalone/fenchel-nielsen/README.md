@@ -11343,8 +11343,73 @@ quote, the new message was never written, and a file of the same name left from 
 code of `3c4649ff` is this section's; the commit after it adds this text and says the same in its message. Main
 is shared with the other session, so its history was not rewritten.
 
+**Live,** as commits `3c4649ff` and `b379f1c5` (Mon 7 Dec 2026, pushed at 15:33): GitHub Pages served it byte for byte at 15:35, and against that address the section of the page's arrows passed 22 of 22 and the catalog's slide 16 of 16. Spacesheep read back the same as the build.
+
+## Play's path: a pace, a direction, and a link to hand on (Mon 7 Dec 2026)
+
+> If somebody finds a good animation, they should be able to share it. And actually for the play, maybe add
+> another interface, maybe like double click on the play button or long hold or something that's not obvious,
+> which allows me to specify the play trajectory. So I want a way to give people a way to specify a nice
+> trajectory and then share it with people. It should be encoded in the URL.
+
+(His note of Sun 6 Dec 2026, 18:41, spoken.)
+
+**What is built.**
+
+- **The Play key held for half a second opens a card under it**, "Play's path". The right button on the key and
+  the keyboard's menu key open it too. The press that opens it neither starts nor stops Play; a short press is
+  Play, as it was. Escape, a press outside, or a new surface shuts it.
+- **Pace:** a slider from a quarter of the page's own pace to four times it, with the page's own held over a
+  stretch in the middle. Moved while Play goes, the pace changes at once.
+- **The other way:** the same line taken backwards. Not offered in the half-plane (there the slide is the
+  chart's own zoom along an upright line) nor on a rosette (which turns about its one point).
+- **Line, on a wallpaper:** a dial with one tick for each direction in which the pattern has a closed line (both
+  ways along each). A press or a drag on the dial takes the tick nearest; Play then slides along that closed line,
+  so the picture still comes round and the view stays bounded. On 333 there are 12 directions, on 442 eight.
+  On the disc, the half-plane, a sphere and a frieze there is no dial: there Play follows the closed line nearest
+  the middle of the picture, so the hand already chooses it by moving the picture.
+- **The link:** the card shows the address of this picture with its path and with Play going, and "Copy link"
+  puts it on the clipboard (where the clipboard is refused, the field is selected to copy from). A page opened
+  on it plays the same: the same line, the same way, the same pace.
+- **In the address:** `rate=1.5` (negative: the other way) and `dir=40` (degrees, counter-clockwise from "to the
+  right"), each only when it is not the page's own; `play=1` as before.
+- Another surface starts with the page's own path. Stop and start keep it.
+
+`src/play-path.js` holds the rules (pure), `src/path-pop.js` the card; the controller lays the path over the
+line the page chooses (`lineNow` in `src/play-controller.js`), so the page's own choice and its cache are as
+they were. `fn.path.{get, set, can, ticks, open, close, state, link}`.
+
+### Choices of mine he has not judged
+
+- **How it opens:** a long hold (and the right button), not a double click: a double click would start and stop
+  Play on its way. The key's tooltip says "Hold the key for its path"; nothing else on the page shows it ("not
+  obvious", his words).
+- **A direction only on wallpapers, and only along closed lines.** A free direction would not come round.
+- **Inside Spacesheep's frame the link is the page's address on GitHub Pages**, since the frame's own address is
+  not the viewer's.
+- The path is one line at one pace. A trajectory of several legs (turn here, zoom there) is not built.
+
+### Also in this commit: the page's own slide holds back for a late frame
+
+The whole run, under load, caught the slide of the page's arrows (his note of 16:22) showing the next picture
+first when it was already part of the way in: changing the surface half-way takes about a tenth of a second,
+and the slide went by the clock. Now a frame that came late counts for no more than 50 ms (`stall` in
+`runSlide`): the slide takes that much longer and nothing of its way is jumped over.
+
+### Checks
+
+`test/play-path.test.js`: 8 tests, with 29 wrong versions, each refused. `test/slide.test.js`: 11 tests, 26
+wrong versions, each refused. `tools/check.mjs`: a new section of 31 checks (a desk: hold, short press, pace,
+the other way, the dial by mouse and keyboard, the link, the clipboard, a second page opened on the link, the
+page's own, Escape, the right button, a press outside, another surface; the disc, the half-plane, a sphere, a
+frieze; a phone with a finger held), with 22 wrong versions of the page, each refused.
+
+The whole suite, on the mini, on top of main `b379f1c5`: `node --test`, 1027 of 1027 (and the test added after it passes with its file); `tools/check.mjs`, 1798 of 1805, and 17 more that the mini cannot judge (frame timing). Of the seven that failed, four fail on main without this change (the group's marks twice, the blurred frame's tiers on oo∗∗, a check of Play), two are timing checks that passed alone, and one was the page's slide, cured as said above; after the cure the touched sections ran again alone, 114 of 114. The 120 Hz run was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- Play's path (Mon 7 Dec 2026): it opens by a long hold on the Play key; a direction is offered on wallpapers
+  only, along closed lines; inside a frame the link is the Pages address. The list is in that section.
 - The page's sliding arrows (Mon 7 Dec 2026): a sweep to the left goes to the next, where his words say
   "previous"; the sweep is across the head. The list is in that section.
 - The catalog's slide (Mon 7 Dec 2026): the next board comes with the push, not under the finger; 0.3 s. The

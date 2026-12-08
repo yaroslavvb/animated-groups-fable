@@ -3425,3 +3425,16 @@ too".
 
 → **His to judge:** a sweep to the left goes to the next (his words say "previous"); the sweep is taken across
 the head, not across the picture.
+
+## Sun 6 Dec 2026, 18:41, his note: a way to set Play's trajectory and share it, encoded in the URL
+
+> If somebody finds a good animation, they should be able to share it. And actually for the play, maybe add
+> another interface, maybe like double click on the play button or long hold or something that's not obvious,
+> which allows me to specify the play trajectory. So I want a way to give people a way to specify a nice
+> trajectory and then share it with people. It should be encoded in the URL.
+
+→ **Built** (Mon 7 Dec 2026). README, "Play's path: a pace, a direction, and a link to hand on".
+
+→ **His to judge:** it opens by a long hold; a direction is offered on wallpapers only, along closed lines.
+
+→ **Not built:** a trajectory of several legs; a dial on the disc or the sphere.

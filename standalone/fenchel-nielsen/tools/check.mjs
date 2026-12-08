@@ -16078,6 +16078,146 @@ section('his note of Sun 6 Dec 2026, 16:22: the page\'s own arrows slide the pic
   }
 }, 8);
 
+section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of Play\'s path (pace, the other way, a wallpaper\'s line), and the address carries it', async () => {
+  const desk = { viewport: { width: 1280, height: 860 } };
+  const P0 = () => ({ ...window.fn.path.state(), path: window.fn.path.get(), can: window.fn.path.can(), play: window.fn.play(), addr: window.fn.state().address, sig: window.fn.state().sig, focus: document.activeElement && document.activeElement.id });
+  const hold = async (pg, ms) => { const b = await pg.locator('#go2').boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(ms); await pg.mouse.up(); await waitFrames(pg, 2); };
+  const view = (pg) => pg.evaluate(() => Array.from(window.fn.model().st.view));
+  const drift = async (pg, n = 24) => { const a = await view(pg); await waitFrames(pg, n); const b = await view(pg); return [b[2] - a[2], b[5] - a[5]]; };
+  const slide = (pg, x) => pg.evaluate((x) => { const r = document.getElementById('path-rate'); r.value = String(x); r.dispatchEvent(new Event('input', { bubbles: true })); }, x);
+  {
+    const { ctx: xc, page: P } = await openBare(desk, 'k=333&print=chain');
+    await rest(P);
+    await xc.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    let s = await P.evaluate(P0);
+    ok(!s.open && s.path.rate === 1 && s.path.dir === null && !/rate=|dir=/.test(s.addr) && await P.locator('#path-pop').isHidden(), 'at first there is no card, the path is the page\'s own and the address says nothing of it');
+    await hold(P, 120);
+    s = await P.evaluate(P0);
+    ok(!s.open && s.play && s.play.kind === 'go', 'a short press of the key starts Play, as it did');
+    const v1 = s.play.v, t1 = s.play.t.slice();
+    await hold(P, 120);
+    s = await P.evaluate(P0);
+    ok(!s.open && !s.play, 'and another stops it');
+    await hold(P, 700);
+    s = await P.evaluate(P0);
+    const box = await P.locator('#path-pop').boundingBox(), kb = await P.locator('#go2').boundingBox();
+    ok(s.open && !s.play && box && box.y >= kb.y + kb.height && box.y < kb.y + kb.height + 20 && box.x >= 0 && box.x + box.width <= 1280 && await P.getAttribute('#go2', 'aria-expanded') === 'true', 'the key held for more than half a second opens the card under it, and Play is neither started nor stopped by that press ("long hold or something that\'s not obvious")', `(${JSON.stringify(box)})`);
+    ok(s.dirShown && s.wayShown && s.ticks.length >= 6 && s.ticks.every((t) => s.ticks.some((u) => Math.abs(((u - t - 180 + 540) % 360) - 180) <= 1)) && s.focus === 'path-rate', 'on a wallpaper it has the pace, the other way and a dial of the closed lines, each to be taken both ways', `(${s.ticks.length} directions: ${s.ticks.join(' ')})`);
+    // -- the pace
+    await slide(P, 0.5);
+    s = await P.evaluate(P0);
+    ok(s.path.rate === 2 && /(^|&)rate=2(&|$)/.test(s.addr) && (await P.textContent('#path-rate-out')).trim() === '×2', 'the slider half-way up is twice the pace, and the address says rate=2', `(${s.addr})`);
+    await P.evaluate(() => window.fn.goOn(true)); await waitFrames(P, 3);
+    s = await P.evaluate(P0);
+    ok(s.play && Math.abs(s.play.v / v1 - 2) < 1e-9 && s.open, 'Play then goes at twice its speed, with the card still open', `(${v1} → ${s.play && s.play.v})`);
+    await slide(P, -1); await waitFrames(P, 2);
+    s = await P.evaluate(P0);
+    ok(Math.abs(s.play.v / v1 - 0.25) < 1e-9 && /rate=0\.25/.test(s.addr), 'moved while Play goes, the pace changes at once');
+    await slide(P, 0.03);
+    s = await P.evaluate(P0);
+    ok(s.path.rate === 1 && !/rate=/.test(s.addr), 'near the middle the slider holds the page\'s own pace, and the address drops the word');
+    // -- the other way
+    let d0 = await drift(P);
+    await P.click('#path-rev'); await waitFrames(P, 6);
+    s = await P.evaluate(P0);
+    let d1 = await drift(P);
+    ok(s.path.rate === -1 && /rate=-1/.test(s.addr) && s.play && s.play.t[0] === -t1[0] && d0[0] * d1[0] < 0 && await P.getAttribute('#path-rev', 'aria-pressed') === 'true', 'The other way: the pattern slides back along the same line', `(${d0.map((x) => x.toFixed(3))} → ${d1.map((x) => x.toFixed(3))})`);
+    await P.click('#path-rev'); await waitFrames(P, 6);
+    // -- the line
+    const up = s.ticks.reduce((b, t) => (Math.abs(t - 90) < Math.abs(b - 90) ? t : b), s.ticks[0]);
+    const at = await P.evaluate((deg) => { const b = document.getElementById('path-dial').getBoundingClientRect(), a = (deg * Math.PI) / 180; return { x: b.left + b.width / 2 + 0.4 * b.width * Math.cos(a), y: b.top + b.height / 2 - 0.4 * b.height * Math.sin(a) }; }, up + 4);
+    await P.mouse.click(at.x, at.y); await waitFrames(P, 8);
+    s = await P.evaluate(P0);
+    d1 = await drift(P);
+    const want = [Math.cos((up * Math.PI) / 180), Math.sin((up * Math.PI) / 180)], got = Math.hypot(d1[0], d1[1]) || 1;
+    ok(s.path.dir === up && new RegExp('(^|&)dir=' + up + '(&|$)').test(s.addr) && (d1[0] * want[0] + d1[1] * want[1]) / got > 0.99 && s.play.len > 0, 'a press on the dial near a tick takes that closed line: the pattern slides that way on the screen, and the address says dir', `(dir=${up}; the picture went ${d1.map((x) => x.toFixed(3))}; the line ${s.play.len.toFixed(3)} long)`);
+    await P.focus('#path-dial'); await P.keyboard.press('ArrowRight'); await waitFrames(P, 3);
+    let s2 = await P.evaluate(P0);
+    ok(s2.path.dir === s.ticks[(s.ticks.indexOf(up) + 1) % s.ticks.length] && s2.sig === '333', 'the keyboard\'s arrow on the dial goes to the next line, not to the next famous orbifold');
+    await P.focus('#path-rate'); for (let i = 0; i < 12; i++) await P.keyboard.press('ArrowRight'); await waitFrames(P, 3);
+    s2 = await P.evaluate(P0);
+    ok(s2.sig === '333' && s2.path.rate > 1, 'and on the slider it is the slider\'s', `(${s2.sig}, ${JSON.stringify(s2.path)}, ${s2.focus})`);
+    await P.evaluate(() => window.fn.path.set({ rate: 1.5, dir: 0 })); await waitFrames(P, 8);
+    const going = await P.evaluate(P0);
+    await P.evaluate(() => window.fn.goOn(false)); await P.waitForTimeout(500);   // (stopped, so that the link stands still while it is read)
+    // -- the link
+    s = await P.evaluate(P0);
+    const link = await P.evaluate(() => window.fn.path.link());
+    ok(/#.*k=333/.test(link) && /rate=1\.5/.test(link) && /dir=\d+/.test(link) && /&play=1$/.test(link) && link.split('play=1').length === 2 && !s.play && await P.inputValue('#path-link') === link, 'the card shows the link: this picture, its path, and Play going', `(${link.slice(link.indexOf('#'))})`);
+    await P.click('#path-copy'); await P.waitForTimeout(150);
+    const clip = await P.evaluate(() => navigator.clipboard.readText().catch(() => null));
+    s2 = await P.evaluate(P0);
+    ok((clip === link && s2.said === 'Link copied') || (clip === null && s2.said === 'Copy it from the field'), 'Copy link puts it on the clipboard and says so (or, where the clipboard is refused, selects it in the field)', `("${s2.said}")`);
+    const Q = await xc.newPage();
+    await Q.goto(link); await Q.waitForFunction(() => window.fn && window.fn.play && window.fn.play()); await waitFrames(Q, 6);
+    const o = await Q.evaluate(P0), dq = await drift(Q);
+    ok(o.path.rate === 1.5 && o.path.dir === s.path.dir && o.play && o.play.kind === 'go' && Math.abs(o.play.v / v1 - 1.5) < 1e-9 && Math.abs(o.play.t[0] - going.play.t[0]) < 1e-6 && Math.abs(o.play.t[1] - going.play.t[1]) < 1e-6 && Math.hypot(dq[0], dq[1]) > 0 && !o.open, 'a page opened on the link plays the same path: the same line, the same way, the same pace ("share it with people. It should be encoded in the URL")', `(${JSON.stringify(o.path)}; t ${o.play && o.play.t.map((x) => x.toFixed(3))})`);
+    await Q.close();
+    // -- the page's own; shutting
+    await P.evaluate(() => window.fn.goOn(true));
+    await P.click('#path-own'); await waitFrames(P, 6);
+    s = await P.evaluate(P0);
+    ok(s.path.rate === 1 && s.path.dir === null && !/rate=|dir=/.test(s.addr) && s.play.v === v1 && Math.abs(s.play.t[0] - t1[0]) < 1e-9 && await P.isDisabled('#path-own'), 'The page\'s own puts everything back: the page\'s line and pace, and no word in the address');
+    await P.keyboard.press('Escape'); await waitFrames(P, 2);
+    s = await P.evaluate(P0);
+    ok(!s.open && s.focus === 'go2' && s.play && await P.getAttribute('#go2', 'aria-expanded') === 'false', 'Escape shuts the card and gives the keyboard back to the key; Play goes on');
+    await P.click('#go2', { button: 'right' }); await waitFrames(P, 2);
+    s = await P.evaluate(P0);
+    ok(s.open && s.play, 'the right button on the key opens it too, without stopping Play');
+    await P.mouse.click(640, 600); await waitFrames(P, 2);
+    ok(!(await P.evaluate(P0)).open, 'a press outside shuts it');
+    // -- another surface starts with the page's own
+    await P.evaluate(() => { window.fn.goOn(false); window.fn.path.set({ rate: 3, dir: 90 }); });
+    await P.fill('#custom-in', '442'); await P.keyboard.press('Enter'); await rest(P);
+    s = await P.evaluate(P0);
+    ok(s.sig === '442' && s.path.rate === 1 && s.path.dir === null && !/rate=|dir=/.test(s.addr), 'another surface starts with the page\'s own path', `(${s.sig}, ${JSON.stringify(s.path)}, ${s.addr})`);
+    await xc.close();
+  }
+  { // -- what the card offers elsewhere
+    for (const [hash, way, dir, what] of [['k=237&print=chain', true, false, 'the disc'], ['k=237&chart=uhp&print=chain', false, false, 'the half-plane'], ['k=532&print=chain', true, false, 'a sphere'], ['k=22i&print=chain', true, false, 'a frieze']]) {
+      const { ctx: xc, page: P } = await openBare(desk, hash);
+      await rest(P);
+      await P.evaluate(() => window.fn.path.open()); await waitFrames(P, 2);
+      const s = await P.evaluate(P0);
+      const v0 = await view(P);
+      await P.evaluate(() => { window.fn.path.set({ rate: -2 }); window.fn.goOn(true); }); await waitFrames(P, 30);
+      const b = await P.evaluate(P0), v1 = await view(P);
+      const moved = v0.some((x, i) => Math.abs(x - v1[i]) > 1e-6) || what === 'the half-plane';
+      ok(s.open && s.wayShown === way && s.dirShown === dir && b.play && b.play.kind === 'go' && moved && /rate=-2/.test(b.addr), `${what}: the pace${way ? ' and the other way' : ' alone'}; no dial; Play runs with the path`, `(${JSON.stringify(s.can)})`);
+      await xc.close();
+    }
+    // (the disc: the other way is the same line backwards)
+    const { ctx: xc, page: P } = await openBare(desk, 'k=237&print=chain');
+    await rest(P);
+    const F1 = await P.evaluate(() => { window.fn.goOn(true); const p = window.fn.play(); window.fn.goOn(false); return p.F; });
+    const F2 = await P.evaluate(() => { window.fn.path.set({ rate: -1 }); window.fn.goOn(true); const p = window.fn.play(); return p.F; });
+    ok(F1 && F2 && [0, 1, 3, 4, 6, 7].every((i) => Math.abs(F2[i] + F1[i]) < 1e-9) && [2, 5, 8].every((i) => Math.abs(F2[i] - F1[i]) < 1e-9), 'on the disc the other way is the same line taken backwards');
+    await xc.close();
+  }
+  { // -- a phone: a finger held
+    const { ctx: xc, page: P } = await openBare({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, 'k=333&print=chain');
+    await rest(P);
+    const cdp = await xc.newCDPSession(P);
+    const kb = await P.locator('#go2').boundingBox(), x = Math.round(kb.x + kb.width / 2), y = Math.round(kb.y + kb.height / 2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+    await P.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await waitFrames(P, 4);
+    const s = await P.evaluate(P0), box = await P.locator('#path-pop').boundingBox();
+    ok(s.open && !s.play && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, 'on a phone a finger held on the key opens the card, whole on the screen, and Play is not started', `(${JSON.stringify(box)})`);
+    const small = await P.evaluate(() => [...document.querySelectorAll('#path-pop button, #path-pop input[type=range]')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().height).filter((h) => h < 40));
+    ok(small.length === 0, 'its keys and slider are 40 px tall or more', `(${small.join(' ')})`);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 700, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await waitFrames(P, 3);
+    ok(!(await P.evaluate(P0)).open, 'a tap outside shuts it');
+    await P.tap('#go2'); await waitFrames(P, 3);
+    const t = await P.evaluate(P0);
+    ok(!t.open && t.play && t.play.kind === 'go', 'and a tap on the key is Play, as before');
+    await xc.close();
+  }
+}, 8);
+
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

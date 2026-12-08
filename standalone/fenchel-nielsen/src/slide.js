@@ -9,7 +9,7 @@
 // eases (slideEase), how much blur a speed asks for (slideBlur: the page's shutter of 0.3 of a frame, as the
 // pattern's and the figure's), and whether fingers that let go have gone far enough (slideGoes). runSlide plays a
 // push frame by frame on whatever it is handed.
-export const SLIDE = Object.freeze({ ms: 300, shutter: 0.3, most: 16, least: 0.35, far: 0.3, drag: 0.3, through: 400 });
+export const SLIDE = Object.freeze({ ms: 300, shutter: 0.3, most: 16, least: 0.35, far: 0.3, drag: 0.3, through: 400, stall: 50 });
 
 const clamp01 = (u) => Math.max(0, Math.min(1, u));
 /** The push's way, 0 to 1, at the part u of its time: quick at first, slowing to its place. */
@@ -55,8 +55,11 @@ export const slideGoes = (dx, width, swept, P = SLIDE) => swept || Math.abs(dx) 
  * Play a push. `place(p, sigma)` puts things where they are at the part p of the way, with that blur; `done()` when
  * it is over. `still`: no motion is wanted, so it is over at once. Returns { cancel(), running() }.
  */
-export function runSlide({ width, place, done = () => {}, still = false, ms = SLIDE.ms, ease = slideEase, way = null, raf = (f) => requestAnimationFrame(f), caf = (i) => cancelAnimationFrame(i), clock = () => performance.now(), P = SLIDE }) {
-  let id = 0, on = true, t0 = null, pWas = 0, tWas = 0;
+export function runSlide({ width, place, done = () => {}, still = false, ms = SLIDE.ms, ease = slideEase, way = null, stall = 0, raf = (f) => requestAnimationFrame(f), caf = (i) => cancelAnimationFrame(i), clock = () => performance.now(), P = SLIDE }) {
+  // (stall: where it is set, a frame that came late counts for no more than so many ms: the slide takes that much
+  //  longer and nothing of its way is jumped over. The page's own slide changes the surface half-way, which can take
+  //  a tenth of a second: without this the next picture would be seen first half-way in.)
+  let id = 0, on = true, t0 = null, pWas = 0, tWas = 0, el = 0;
   const end = () => { if (!on) return; on = false; place(1, 0); done(); };
   if (still || !(ms > 0)) { end(); return { cancel() {}, running: () => false }; }
   place(0, 0);
@@ -64,9 +67,10 @@ export function runSlide({ width, place, done = () => {}, still = false, ms = SL
     if (!on) return;
     const t = clock();
     if (t0 === null) { t0 = t; tWas = t; id = raf(tick); return; }
-    const u = (t - t0) / ms;
+    el += stall > 0 ? Math.min(stall, t - tWas) : t - tWas;
+    const u = el / ms;
     if (u >= 1) { end(); return; }
-    const p = ease(u), dt = Math.max(1, t - tWas);
+    const p = ease(u), dt = Math.max(1, stall > 0 ? Math.min(stall, t - tWas) : t - tWas);
     // (the speed in px a frame of sixty to the second, whatever the screen's own rate; `way(p)` says how far a
     //  thing has gone at p where that is not p of the width)
     const went = way ? way(p) - way(pWas) : (p - pWas) * width;

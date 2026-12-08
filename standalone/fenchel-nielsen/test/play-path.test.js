@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PATH, PATH0, normPath, isOwnPath, pathTokens, pathOf, rateOfSlider, sliderOfRate, pathCan, pickDir, dirTicks, applyPath } from '../src/play-path.js';
+
+const mul = (A, B) => { const C = new Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) C[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j]; return C; };
+const tx = (s) => [Math.cosh(s), 0, Math.sinh(s), 0, 1, 0, Math.sinh(s), 0, Math.cosh(s)];
+const near = (A, B, eps = 1e-12) => A.every((v, i) => Math.abs(v - B[i]) < eps);
+
+test('a path is made of anything: the pace within its bounds and never 0, the direction a whole degree or none', () => {
+  assert.deepEqual(normPath(null), { rate: 1, dir: null });
+  assert.deepEqual(normPath({ rate: 'x', dir: '' }), { rate: 1, dir: null });
+  assert.deepEqual(normPath({ rate: 0 }), { rate: 1, dir: null });
+  assert.deepEqual(normPath({ rate: 9, dir: -30.4 }), { rate: PATH.max, dir: 330 });
+  assert.deepEqual(normPath({ rate: -0.01, dir: 725 }), { rate: -PATH.min, dir: 5 });
+  assert.deepEqual(normPath({ rate: '1.456', dir: '0' }), { rate: 1.46, dir: 0 });
+  assert.ok(isOwnPath(PATH0) && isOwnPath(normPath({})) && !isOwnPath(normPath({ rate: -1 })) && !isOwnPath(normPath({ dir: 0 })));
+});
+
+test('the address says a path only where it is not the page\'s own, and reads back the same', () => {
+  assert.deepEqual(pathTokens(PATH0), []);
+  assert.deepEqual(pathTokens(normPath({ rate: 1.5 })), ['rate=1.5']);
+  assert.deepEqual(pathTokens(normPath({ dir: 0 })), ['dir=0']);
+  for (const p of [{ rate: -2, dir: 40 }, { rate: 0.25, dir: null }, { rate: 1, dir: 359 }, { rate: 3.33, dir: 0 }]) {
+    const q = new URLSearchParams(pathTokens(normPath(p)).join('&'));
+    assert.deepEqual(pathOf((k) => q.get(k)), normPath(p));
+  }
+});
+
+test('the pace slider: a quarter to four times, the page\'s own held in the middle', () => {
+  assert.equal(rateOfSlider(-1), 0.25);
+  assert.equal(rateOfSlider(1), 4);
+  assert.equal(rateOfSlider(0.5), 2);
+  assert.equal(rateOfSlider(0.05), 1);
+  assert.equal(rateOfSlider(-0.05), 1);
+  assert.notEqual(rateOfSlider(0.1), 1);
+  assert.equal(rateOfSlider(7), 4);
+  for (const r of [0.25, 0.5, 1, 2, 4]) assert.ok(Math.abs(rateOfSlider(sliderOfRate(r)) - r) < 1e-9);
+  assert.equal(sliderOfRate(-2), 0.5);
+});
+
+test('what a path may set: no turning round in the half-plane or on a rosette; a direction on a wallpaper only', () => {
+  assert.deepEqual(pathCan({ kind: 'H' }), { rate: true, reverse: true, dir: false });
+  assert.deepEqual(pathCan({ kind: 'H', uhp: true }), { rate: true, reverse: false, dir: false });
+  assert.deepEqual(pathCan({ kind: 'E' }), { rate: true, reverse: true, dir: true });
+  assert.deepEqual(pathCan({ kind: 'E', frieze: true }), { rate: true, reverse: true, dir: false });
+  assert.deepEqual(pathCan({ kind: 'E', rosette: true }), { rate: true, reverse: false, dir: false });
+  assert.deepEqual(pathCan({ kind: 'S' }), { rate: true, reverse: true, dir: false });
+  assert.deepEqual(pathCan({ kind: 'B' }), { rate: false, reverse: false, dir: false });
+});
+
+const DIRS = [{ t: [1, 0], len: 1 }, { t: [-1, 0], len: 1 }, { t: [0, 1], len: 2 }, { t: [0, -1], len: 2 }, { t: [Math.SQRT1_2, Math.SQRT1_2], len: 3 }, { t: [1, 0], len: 5 }];
+
+test('the closed line nearest a direction; of equals the shortest; the dial\'s ticks', () => {
+  assert.deepEqual(pickDir(DIRS, 10).t, [1, 0]);
+  assert.equal(pickDir(DIRS, 10).len, 1);
+  assert.deepEqual(pickDir(DIRS, 30).t, [Math.SQRT1_2, Math.SQRT1_2]);
+  assert.deepEqual(pickDir(DIRS, 100).t, [0, 1]);
+  assert.deepEqual(pickDir(DIRS, 185).t, [-1, 0]);
+  assert.deepEqual(pickDir(DIRS, 350).t, [1, 0]);
+  assert.deepEqual(pickDir(DIRS, 280).t, [0, -1]);
+  assert.equal(pickDir([{ t: [1, 0], len: 5 }, { t: [1, 0], len: 1 }, { t: [1, 0], len: 3 }], 10).len, 1);
+  assert.equal(pickDir([], 10), null);
+  assert.deepEqual(dirTicks(DIRS), [0, 45, 90, 180, 270]);
+});
+
+test('the page\'s own path leaves the line as it is: the very same', () => {
+  const line = { t: [-1, 0], len: 1 };
+  assert.equal(applyPath(line, PATH0, { kind: 'E', dirs: DIRS }), line);
+  assert.equal(applyPath(null, normPath({ rate: -1 }), { kind: 'E' }), null);
+  assert.equal(applyPath(line, normPath({ rate: 2 }), { kind: 'E', dirs: DIRS }), line);
+});
+
+test('a direction on a wallpaper takes that closed line with its own length; nowhere else', () => {
+  const line = { t: [-1, 0], len: 1 };
+  assert.deepEqual(applyPath(line, normPath({ dir: 85 }), { kind: 'E', dirs: DIRS }), { t: [0, 1], len: 2 });
+  assert.deepEqual(line, { t: [-1, 0], len: 1 });
+  assert.equal(applyPath(line, normPath({ dir: 85 }), { kind: 'E', frieze: true, dirs: DIRS }), line);
+  assert.equal(applyPath(line, normPath({ dir: 85 }), { kind: 'E', dirs: [] }), line);
+  const pan = { t: [-1, 0], len: 1, pan: true };
+  assert.equal(applyPath(pan, normPath({ dir: 85 }), { kind: 'S', dirs: DIRS }), pan);
+  // (with the other way as well: that line, backwards)
+  assert.deepEqual(applyPath(line, normPath({ dir: 85, rate: -1 }), { kind: 'E', dirs: DIRS }), { t: [0, -1], len: 2 });
+});
+
+test('the other way: a flat line and a sphere\'s axis turned round; a hyperbolic frame whose step is the step back', () => {
+  assert.deepEqual(applyPath({ t: [-1, 0], len: 1 }, normPath({ rate: -1 }), { kind: 'E' }), { t: [1, 0], len: 1 });
+  assert.deepEqual(applyPath({ axis: [0, 0, 1], len: 2 }, normPath({ rate: -2 }), { kind: 'S' }), { axis: [0, 0, -1], len: 2 });
+  assert.deepEqual(applyPath({ t: [-1, 0], len: 3, pan: true }, normPath({ rate: -1 }), { kind: 'S' }), { t: [1, 0], len: 3, pan: true });
+  const F = mul(tx(0.3), [Math.cos(0.7), -Math.sin(0.7), 0, Math.sin(0.7), Math.cos(0.7), 0, 0, 0, 1]);
+  const Fi = mul([Math.cos(0.7), Math.sin(0.7), 0, -Math.sin(0.7), Math.cos(0.7), 0, 0, 0, 1], tx(-0.3));
+  assert.ok(near(mul(F, Fi), [1, 0, 0, 0, 1, 0, 0, 0, 1]));
+  const line = { F, Fi, len: 1.2 }, back = applyPath(line, normPath({ rate: -1 }), { kind: 'H' });
+  assert.ok(near(mul(back.F, back.Fi), [1, 0, 0, 0, 1, 0, 0, 0, 1]));
+  assert.ok(near(mul(back.F, mul(tx(0.4), back.Fi)), mul(F, mul(tx(-0.4), Fi))));
+  assert.equal(back.len, 1.2);
+  assert.ok(near(line.F, F) && back.F !== line.F);
+  // (not in the half-plane, not on a rosette)
+  assert.equal(applyPath(line, normPath({ rate: -1 }), { kind: 'H', uhp: true }), line);
+  const spin = { t: [-1, 0], len: 1, spin: true };
+  assert.equal(applyPath(spin, normPath({ rate: -1 }), { kind: 'E', rosette: true }), spin);
+});

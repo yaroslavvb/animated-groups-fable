@@ -25,6 +25,8 @@ import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { viewFamily, viewRows, viewsHead } from './views-note.js';
+import { PATH, pathTokens, pathOf } from './play-path.js';
+import { createPathPop } from './path-pop.js';
 import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
@@ -5323,6 +5325,7 @@ function fullAddress() {
   if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it; the simplified page never is)
   if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
   if (unfView && unfView.isOpen()) parts.push('unf=' + r3(unfView.pos()));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
+  parts.push(...pathTokens(playCtrl.getPath()));                           // (Play's path, where it is not the page's own: play-path.js)
   if (playCtrl.getPlay() && playCtrl.getPlay().kind === 'go') parts.push('play=1');                    // (the slide that goes on is going: a page opened on this sets it going)
   return parts.join('&');
 }
@@ -5380,6 +5383,7 @@ function lookOf(hash, model) {
     zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
     unf: q.has('unf') && q.get('unf') !== '' && Number.isFinite(Number(q.get('unf'))) ? lim(Number(q.get('unf')), 0, 1) : null,
     go: q.get('play') === '1',
+    path: pathOf((k) => q.get(k)),
     marks: q.has('marks') ? q.get('marks') !== '0' : null,
     jets: q.get('jets') === 'fill' ? 'fill' : q.get('jets') === 'glow' ? 'glow' : null,
   };
@@ -5466,6 +5470,8 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   fluid.resetOnLoad();
   kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
   closePrintMenu(false);
+  // (Play's path is a surface's: an address brings its own, another surface starts with the page's)
+  if (look) playCtrl.setPath(look.path || null, true); else if (!m || sigText(m) !== sigText(model)) playCtrl.setPath(null, true);
   m = model;
   if (look && m.kind === 'H' && look.chart) chartKind = look.chart;
   if (look && m.kind === 'S' && look.sphereChart) sphereChart = look.sphereChart;
@@ -5684,7 +5690,7 @@ function bookGo(dir) {
   win.dataset.sliding = '1';
   bookSlides++;
   const run = runSlide({
-    width, ms: SLIDE.through, ease: (u) => Math.max(0, Math.min(1, u)),
+    width, ms: SLIDE.through, stall: SLIDE.stall, ease: (u) => Math.max(0, Math.min(1, u)),
     // (how far it has gone: out a width, then in a width; the jump from one side to the other is no speed)
     way: (p) => { const a = slideThrough(dir, width, p); return a.next ? 2 * width - Math.abs(a.x) : Math.abs(a.x); },
     place: (p, sigma) => { const a = slideThrough(dir, width, p); if (a.next) swap(); xWas = a.x; put(a.x, p >= 1 ? 0 : sigma); },
@@ -6066,7 +6072,46 @@ $('cut').addEventListener('click', cutNow);
 $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { if (zipView && zipView.isOpen()) zipView.resetView(); else stage.resetView(); });
 $('reset2').addEventListener('click', centre);
-if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () => { hush(); goOn(); }); }
+// Play's path. His note of Sun 6 Dec 2026, 18:41: "for the play, maybe add another interface, maybe like double click
+// on the play button or long hold or something that's not obvious, which allows me to specify the play trajectory
+// ... share it with people. It should be encoded in the URL." The key held for half a second (or pressed with the
+// right button, or with the menu key) opens a card under it: a pace, the other way, on a wallpaper the closed line,
+// and the link. The press that opened it does not start or stop Play.
+/** The address to hand on: this picture, its path, and Play going. Inside a frame, the page's own home. */
+function shareLink() {
+  const parts = fullAddress().split('&').filter((w) => w && w !== 'play=1');
+  parts.push('play=1');
+  return (framed ? FULL : location.origin + location.pathname) + '#' + parts.join('&');
+}
+const pathPop = createPathPop({
+  pop: $('path-pop'), key: $('go2'),
+  getPath: () => playCtrl.getPath(),
+  setPath: (p) => playCtrl.setPath(p),
+  can: () => playCtrl.pathCan(),
+  ticks: () => playCtrl.pathTicks(),
+  ownDir: () => { const l = playCtrl.goLine(); return l && l.t ? Math.round(((Math.atan2(l.t[1], l.t[0]) * 180) / Math.PI + 360) % 360) : null; },
+  link: shareLink,
+  copy: (text) => navigator.clipboard.writeText(text),
+});
+if ($('go2')) {
+  const key = $('go2');
+  key.hidden = still;
+  let holdTimer = 0, heldOpen = false;
+  const openPath = () => { clearTimeout(holdTimer); holdTimer = 0; if (pathPop.isOpen()) return; hush(); pathPop.open(); };
+  key.addEventListener('pointerdown', (ev) => {
+    heldOpen = false;
+    if (ev.button !== 0 || pathPop.isOpen()) return;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { holdTimer = 0; heldOpen = true; openPath(); }, PATH.hold);
+  });
+  const letGo = () => { clearTimeout(holdTimer); holdTimer = 0; };
+  key.addEventListener('pointerup', letGo); key.addEventListener('pointerleave', letGo); key.addEventListener('pointercancel', letGo);
+  key.addEventListener('contextmenu', (ev) => { ev.preventDefault(); heldOpen = ev.button === 0 || heldOpen; openPath(); });
+  key.addEventListener('click', (ev) => {
+    if (heldOpen) { heldOpen = false; ev.preventDefault(); return; }       // (the press that opened the card)
+    hush(); goOn();
+  });
+}
 // (a finger on the pattern does not stop the slide that goes on: handOnPlay, his note of Sun 6 Dec 2026, 16:01. Until
 // then it did, as it catches a picture that coasts. A tap made while the slide goes on plays nothing, as before: the
 // marks are on their way, and what it played would take the slide's place)
@@ -6870,6 +6915,7 @@ registerApi({
     return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null;
   },
   goOn: (on, until, speed) => goOn(on, until, speed),
+  path: { get: () => playCtrl.getPath(), set: (p) => playCtrl.setPath(p), can: () => playCtrl.pathCan(), ticks: () => playCtrl.pathTicks(), open: () => pathPop.open(), close: () => pathPop.close(), state: () => pathPop.state(), link: () => shareLink() },
   goLine: () => {
     const l = goLine();
     return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null, spin: !!l.spin, pan: !!l.pan } : null;
