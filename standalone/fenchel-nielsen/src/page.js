@@ -159,6 +159,8 @@ let home = ORIGIN.slice();
 // checks: where the picture stands and how it is turned. (`home` told them that until Wed 2 Dec 2026; a swipe that
 // goes straight now takes home along.)
 let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+// (moveStep tells Play of every step of the picture that is made, once there is a Play to tell: its line rides along)
+let playRide = null;
 // How far the picture has been moved in all, step by step, for the checks: the lengths of the moves that were made,
 // added up. `gone` tells how far the picture is from where it stood only while that is under about 18: beyond it
 // cosh^2 passes 1e15, the norm tidy() divides by cancels to nothing, and the matrix overflows and is set back to
@@ -1714,6 +1716,8 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
       if (step.F) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
     }
   } else {
+    // (a slide that goes on rides along with a hand's step: play-controller.js, ride)
+    if (playRide) playRide(S);
     const gS = so21StepToPSU(S);
     if (inTick) frameAccH = psuMul(gS, frameAccH);
     fidFrameAccH = psuMul(gS, fidFrameAccH);
@@ -2048,6 +2052,7 @@ const goLine = () => playCtrl.goLine();
 const goSpeed = () => playCtrl.goSpeed();
 const goOn = (on, until, speed) => playCtrl.goOn(on, until, speed);
 const handOnPlay = () => playCtrl.handOnPlay();
+playRide = (S) => playCtrl.ride(S);
 const stopPlay = () => playCtrl.stopPlay();
 const stepPlay = (t, dtMs) => playCtrl.stepPlay(t, dtMs);
 const syncGo = () => playCtrl.syncGo();

@@ -7,6 +7,7 @@ import { leadUpright, lapOf } from './play.js';
 import { uprightLine } from './play-line.js';
 import { PLAY_CACHE } from './play-cache-data.js';
 import { PATH0, normPath, isOwnPath, pathCan, applyPath, dirTicks } from './play-path.js';
+import { refoot, snapTo, inSenseOf, lineAt, tooFar } from './play-keep.js';
 import {
   I3,
   ORIGIN,
@@ -208,6 +209,9 @@ function cloneCachedPlayLine(c) {
 export function createPlayController(deps) {
   let play = null;
   let playPausedForBad = false;
+  // (how many steps of the picture Play itself is making just now: its line does not ride along with those; see ride)
+  let own = 0;
+  const ownStep = (step) => { own++; try { deps.moveStep(step, 0, true); } finally { own--; } };
   let cachedWeave = null;
   const prewarmCache = new Map();
 
@@ -324,9 +328,38 @@ export function createPlayController(deps) {
       if (!play.customV) play.v = goSpeed();
       play.lap = null;
       play.resync = true;
+      play.why = 'path';                                                     // (the line as the path now has it, whichever way the slide was going)
     }
     if (!quiet) { deps.address(); deps.request(); }
     return true;
+  }
+
+  /** The closed lines of the surface as its numbers stand (the picture's weave, or one made for Play): null if it knows none. */
+  function weaveNow(m) {
+    const wv = deps.getWeave();
+    const WEAVE = deps.getWeaveOpts();
+    const atKey = encode(m);
+    let W = wv && wv.W && wv.at === atKey && wv.W.classes
+      ? wv.W
+      : cachedWeave && cachedWeave.at === atKey && cachedWeave.W && cachedWeave.W.classes
+        ? cachedWeave.W
+        : weave(m, null, WEAVE);
+    if (!(W.lmin > 0)) W = deps.looseWeave();
+    if (W && W.classes && W.classes.length) cachedWeave = { at: atKey, W };
+    if (!W.classes || !W.classes.length) return null;
+    return W;
+  }
+
+  /**
+   * The pattern's own closed line that the frame F lies along, to the last digit and in F's sense (play-keep.js,
+   * snapTo): of the lines `len` long in sight of the middle, as the disc's Play looks for them. Null if none is there.
+   */
+  function lineAlong(F, len) {
+    const m = deps.getModel();
+    const W = weaveNow(m);
+    if (!W) return null;
+    const tiles = scene(m, 3.6, { cache: false }).tiles || [];
+    return snapTo(F, linesOf(m, W, tiles, 3.2).filter((l) => { const c = W.classes[l.k]; return Math.abs((c.glide ? 2 * c.len : c.len) - len) < 1e-6; }));
   }
 
   function goLine(opts = null) {
@@ -388,17 +421,8 @@ export function createPlayController(deps) {
         return out;
       }
     }
-    const wv = deps.getWeave();
-    const WEAVE = deps.getWeaveOpts();
-    const atKey = encode(m);
-    let W = wv && wv.W && wv.at === atKey && wv.W.classes
-      ? wv.W
-      : cachedWeave && cachedWeave.at === atKey && cachedWeave.W && cachedWeave.W.classes
-        ? cachedWeave.W
-        : weave(m, null, WEAVE);
-    if (!(W.lmin > 0)) W = deps.looseWeave();
-    if (W && W.classes && W.classes.length) cachedWeave = { at: atKey, W };
-    if (!W.classes || !W.classes.length) return null;
+    const W = weaveNow(m);
+    if (!W) return null;
     if (m.kind === 'E') {
       let k0 = 0;
       W.classes.forEach((c, k) => { if (c.len < W.classes[k0].len - 1e-9) k0 = k; });
@@ -506,7 +530,7 @@ export function createPlayController(deps) {
     const e = u >= 1 ? 1 : u * u * (3 - 2 * u);
     if (e > L.e) {
       const before = deps.getGone();
-      deps.moveStep({ S: L.step(L.e, e) }, 0, true);
+      ownStep({ S: L.step(L.e, e) });
       deps.resetHome();
       if (deps.getGone() === before) {
         q.F = L.frame(L.e);
@@ -547,13 +571,13 @@ export function createPlayController(deps) {
       return true;
     }
     const before = deps.getGone();
-    deps.moveStep({
+    ownStep({
       S: q.kind === 'turn'
         ? turnAbout(q.p, by)
         : q.kind === 'round'
           ? slideRound(q.X, by)
           : mul(q.F, mul(tx(by), q.Fi)),
-    }, 0, true);
+    });
     deps.resetHome();
     return deps.getGone() !== before;
   }
@@ -592,7 +616,40 @@ export function createPlayController(deps) {
     if (!play) return;
     if (play.kind !== 'go') { stopPlay(); return; }
     const m = deps.getModel();
-    if (m && m.kind === 'H') { play.lap = null; play.resync = true; }
+    if (m && m.kind === 'H') {
+      // (the hand finds the slide on a line this far from the middle: ride asks, at each step the hand makes)
+      if (!play.resync) { play.why = 'hand'; play.farWas = play.F && !play.lead ? lineAt(play.F, play.Fi).d : 0; }
+      play.lap = null;
+      play.resync = true;
+    }
+  }
+
+  /**
+   * A step S of the picture has been made (page.js, moveStep tells of every one). While a hand moves the picture
+   * under a slide that goes on, in the disc or in Klein's disc, the slide's line rides along with the picture, as
+   * what Cut would do and the names in the picture do: the slide is then still on the same closed line of the
+   * pattern when the hand lets go (play-keep.js; his note of Mon 7 Dec 2026, 19:46). Play's own steps carry nothing:
+   * they are along the line. In the half-plane the line stays where it is on the screen: there the slide is the
+   * chart's own zoom.
+   * The line rides only as far as a slide stays on a line (tooFar). A step that would carry it further is not
+   * ridden, nor is any after it while this hand is at work: the line has slipped, it stays where it is on the
+   * screen, and a line is chosen anew once the hand has let go. Far from its line the picture would whirl.
+   * A surface with no closed line to its name (len 0: the slide goes level through the middle) is as it was: its
+   * line stays where it is on the screen, and one is looked for again when the hand lets go.
+   */
+  function ride(S) {
+    const q = play;
+    if (own || !q || q.kind !== 'go' || !q.F || q.lead || !(q.len > 0) || q.why !== 'hand' || q.slipped || !S) return;
+    const m = deps.getModel();
+    if (!m || m.kind !== 'H' || deps.getChartKind() === 'uhp') return;
+    // (named from the foot of the middle at each step: a long slide along the line, two fingers going on and on,
+    // would otherwise take the frame's own point far off, where a step along the line loses its digits)
+    const r = refoot(mul(S, q.F));
+    if (!r) return;
+    if (tooFar(r.d, q.farWas)) { q.slipped = true; return; }
+    q.F = r.F;
+    q.Fi = r.Fi;
+    q.rode = (q.rode || 0) + 1;
   }
 
   function carryPlay(q) {
@@ -728,11 +785,32 @@ export function createPlayController(deps) {
         q.at = curAt;
         q.lap = null;
         q.resync = true;
+        q.why = 'numbers';                                                   // (another surface: its lines are other lines)
       }
       if (q.resync && !(deps.getSlideUntil() > performance.now()) && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
         q.resync = false;
-        const line = lineNow();
-        if (line) {
+        const why = q.why || 'numbers';
+        q.why = null;
+        // His note of Mon 7 Dec 2026, 19:46: "the thing was rotating, but I just zoomed in, zoomed out, and then
+        // changed directions. That was unexpected." A hand that had moved the picture made the slide choose its line
+        // anew, from nothing. In the disc and in Klein's disc it now stays on the line it was on, which rode along
+        // with the picture (ride), unless the hand carried that line far from the middle and it slipped (play-keep.js).
+        const flat = m.kind === 'H' && chartKind !== 'uhp';
+        const rode = flat && why === 'hand' && !q.slipped && !q.lead && q.len > 0 ? refoot(q.F) : null;
+        // (held to the pattern's own line where the carried one lies: a line carried along a long slide is known
+        // less and less well. Where the page finds no such line, the carried one is taken as it is)
+        const kept = rode ? (lineAlong(rode.F, q.len) || rode) : null;
+        q.slipped = false;
+        let line = kept ? null : lineNow();
+        // (a line chosen anew goes the way the picture was going; one the path has just turned about goes as the
+        // path says. In the half-plane this changes nothing: the lead heads a line upward whichever way it is given)
+        if (why !== 'path') line = inSenseOf(line, q.F);
+        if (kept) {
+          q.F = kept.F; q.Fi = kept.Fi; q.lead = null; q.kept = (q.kept || 0) + 1;
+          q.off = kept.off >= 0 ? kept.off : -1;                              // (how far the carried line was from the pattern's; -1: none was found to hold it to)
+          lapFrom(q);
+        } else if (line) {
+          q.anew = (q.anew || 0) + 1;
           q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
           if (m.kind === 'H') {
             const lead = chartKind === 'uhp' && line.len > 0
@@ -768,9 +846,9 @@ export function createPlayController(deps) {
             const pull = straightStep(ORIGIN, axisPt, ORIGIN);
             if (pull && pull.d > 0) {
               const before = deps.getGone();
-              deps.moveStep(partStep(pull, Math.min(pull.d, Math.max(by, 0.04))), 0, true);
+              ownStep(partStep(pull, Math.min(pull.d, Math.max(by, 0.04))));
               deps.resetHome();
-              if (deps.getGone() !== before) { recovered = true; q.lap = null; q.resync = true; }
+              if (deps.getGone() !== before) { recovered = true; q.lap = null; q.resync = true; q.why = 'blocked'; }
             }
           }
           if (!recovered) {
@@ -854,6 +932,13 @@ export function createPlayController(deps) {
       axis: play.axis ? play.axis.slice() : null,
       t: play.t ? play.t.slice() : null,
       resync: !!play.resync,
+      // (under a hand: how often the slide stayed on its line, how often a line was chosen anew, and how many of the
+      // hand's steps the line rode along with)
+      kept: play.kept || 0,
+      anew: play.anew || 0,
+      rode: play.rode || 0,
+      slipped: !!play.slipped,
+      off: play.off === undefined ? null : play.off,                        // (the last line kept: how far the carried one was from the pattern's own; -1 if none was found)
       lap: play.lap ? { at: play.lap.at, next: play.lap.next, miss: play.lap.miss } : null,
     } : null),
     goLine,
@@ -871,6 +956,7 @@ export function createPlayController(deps) {
     stepLead,
     playStep,
     handOnPlay,
+    ride,
     carryPlay,
     stopPlay,
     stepPlay,

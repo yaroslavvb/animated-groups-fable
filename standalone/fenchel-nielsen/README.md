@@ -9764,6 +9764,9 @@ picture, and after:
   along the line Play had on the screen. Once the hand has let go and its run is over, Play takes the closed
   geodesic nearest the middle of the picture as it then stands, as it does after a slider has moved. Carried
   along with the pattern, its first line would soon lie far from the middle, and the picture would whirl round it.
+  (Since the evening of 7 Dec the line is carried along with the pattern after all, in the disc and in Klein's
+  disc, as far as 1 from the middle, and the slide stays on it: his note of 19:46, "Under a hand a slide that
+  goes on stays on its line". The half-plane is as this says.)
 - **A tap made while Play goes on plays nothing.** With Play off, a tap on a generator's mark plays the turn
   about it, as before.
 - **What stops Play**, as before: its own key; the round arrow, which brings the picture home at rest; the
@@ -11723,8 +11726,106 @@ The whole suite, on the mini, on top of main `d9968346`: `node --test`, 1071 of 
 protocol); an iPad; Safari; a trackpad; a screen reader. The browser ran on the mini; the Intel ran node only.
 `npm run test:120hz` was not run, at his word of 3 Dec.
 
+**Live,** as commit `f1f83b66` (Mon 7 Dec 2026, pushed at 19:51): GitHub Pages served it byte for byte at 19:52, and the Spacesheep copy the same. Against the Pages address its new section passed, 18 of 18.
+
+## Under a hand a slide that goes on stays on its line (Mon 7 Dec 2026)
+
+> The thing was rotating, but I just zoomed in, zoomed out, and then changed directions. That was unexpected.
+
+(His note of Mon 7 Dec 2026, 19:46, spoken at `∗237` in the disc with the Jets and Play on; on the M5, in Chrome,
+the GitHub Pages copy, the build of `d9968346`.)
+
+**The cause.** A zoom alone left a slide as it was, then as now. But by the page's record of that minute two
+fingers slid 17 px (a wheel's turn with no key) 150 ms before the pinch began: fingers that land for a pinch slide
+a little first. A slide of the picture by a hand made Play choose its line anew, from nothing: the shortest closed
+line nearest the middle, going leftward. At `∗237` several such lines lie about as near, and the least slide
+brings another one nearest. His gesture, made again on the live page, took the middle's way from up
+(−0.22, 0.98) to up and left (−0.90, 0.43), 52° off; made once more, to (−0.13, 0.99). What had looked like a
+turn about one place became a turn about another.
+
+**What is built.** In the disc and in Klein's disc:
+
+- **The slide's line rides along with the picture** while a hand moves it: a finger, a mouse, two fingers that
+  slide or turn it, the keyboard's arrows where the commas' pane takes them. The slide goes on along it
+  meanwhile.
+- **When the hand lets go the slide is on that line still,** going the way it went. The line taken is the
+  pattern's own closed line where the carried one lies, found again by the page's search for lines. (A carried
+  line is known less and less well the further the picture slid along it: two lines that part by 1e-12 at one
+  place are 0.04 apart 25 further on, and a flick of two fingers goes that far.) In the checks the two were 1e-11
+  apart and less.
+- **A line carried far slips.** Further than 1 from the middle (or 0.25 further than it was before the hand, if
+  it was far already) the line rides no more: about a line far away the picture would whirl, since the middle
+  goes cosh of that distance as fast as the line's own points. It stays where it is on the screen while the hand
+  goes on, and when the hand lets go a line is chosen anew, as before, but **in the sense the picture was
+  going,** not leftward.
+- **A line chosen anew after a slider has moved keeps that sense too.** Going leftward, a slide turned about
+  where its line tipped past the upright.
+- His gesture now: the middle's way is 2° off after it and 5° after two. (The line is an arc of a circle on the
+  screen, and the middle has moved along it.)
+
+**As before:** the half-plane (there the slide is the chart's own zoom, along a line upright through the middle:
+the line cannot ride, and one is brought upright anew when the hand lets go); the globe and a flat pattern (their
+axis and direction were carried with the picture already); a pinch or a wheel's zoom, which moves no line; Play's
+path turned about (the line as the path says, whichever way the slide went); a surface the page finds no closed
+line on.
+
+**Where.** `src/play-keep.js` (new, pure: `KEEP`, `tooFar`, `lineAt`, `refoot`, `flowAt`, `reversed`, `snapTo`,
+`inSenseOf`). `src/play-controller.js`: `ride` (a step of the picture carries the line), `handOnPlay` (how far
+the line was before the hand), the choice in `stepPlay` once the hand has let go, `lineAlong` (the pattern's own
+line where a frame lies), `weaveNow` (taken out of `goLine` as it was), `ownStep` (Play's own steps carry
+nothing). `src/page.js`: `moveStep` tells Play of every step it makes (`playRide`). In `fn.play()`: `kept` and
+`anew` count the two outcomes, `rode` the steps ridden, `slipped`, and `off`, how far the carried line was from
+the pattern's own when it was last kept (−1: none was found, and the carried one was taken as it was).
+
+### Choices of mine he has not judged
+
+- **How far a line may be carried: 1, or 0.25 further than it was** (`KEEP.far`, `KEEP.more`). At 1 the middle
+  goes 1.54 times as fast as the line's points, on a curve that is plain to see. A lower bound gives the line up
+  sooner; a higher one lets the slide become a whirl.
+- **Carried too far, another line is taken** (the nearest), not the old one brought back to the middle: bringing
+  it back would move the picture against the hand.
+- **While the hand has the picture the slide follows the carried line.** Until now it kept to the line as it
+  stood on the screen.
+- **After a slider the new line keeps the sense** the picture had. His note is about a hand; this is the same
+  flaw under a slider, mended with it.
+- **The half-plane is as it was.** His gesture there still brings a line anew. It is upright through the middle
+  either way, so the direction on the screen does not change; which line of the pattern it is does.
+- A carried line is held to a line of the pattern no further than 0.02 from it (`KEEP.snap`).
+- This is a change in Play's controller, which the other session works in. It is small there (two new functions,
+  a few lines in three more), and the geometry is in a file of its own.
+
+### Not built
+
+- The half-plane: a line that rode there would have to turn the picture to stay upright.
+- Bringing a far line back to the middle, or letting the slide follow a line however far.
+
+### Checks
+
+`test/play-keep.test.js`: 23 new tests, of the geometry and of the controller on stand-ins for the page (a hand
+that slides, turns, carries the line far, comes down twice; a long slide along the line; the half-plane; the
+path; a lead; numbers changed under a hand; the page's own search for lines run in node, with a carried line a
+thousandth of a turn off). Wrong versions: 39 of `play-keep.js` and 34 of the controller, all refused.
+`tools/check.mjs`: one new section, 11 checks: his gesture twice at `∗237` (the record's slide of 17 px, then
+the pinch in and out); a pinch alone; a mouse's drag, and the laps counted after it; two fingers' quarter turn;
+a far drag, as the picture stands and upside down; Klein's disc; his own screen with the Jets; the commas and the
+keyboard's arrow; the half-plane; a finger on a phone (the browser's own touches). The older check of 6 Dec,
+16:01, that said the slide takes the nearest line after a hand now says what holds either way. Wrong versions of the page: 14, each run on the mini against the new section; all 14 are refused.
+
+The whole suite, on the mini, on top of main `f1f83b66`: `node --test`, 1093 of 1093; `tools/check.mjs`, 1889 of 1895, and 16 more that the mini did not judge in that run (the checks of frame timing: its frame clock ran late). Of the six that failed, four fail on main without this change (the sparks' shapes and their strength, the half-plane's lead after a zoom, and `oo∗∗`'s blurred frame on the iPad's screen), and two are checks of timing under the ten browsers of a whole run (the run after two fingers let go: its speed at the start, and how far the picture turns on); their sections pass alone. After that run a condition that the half-plane makes idle left the controller, one unit test and one check (the keyboard's arrow) were added, and the new checks' words were made safe. On that tree `node --test` is 1094 of 1094; the new section, the older one of a hand under Play, the half-plane's, the path's, `oof`'s, the two of two fingers that let go and the handle's passed alone, 130 of 130; and the new section again with its last check, 12 of 12 (11 and the line that no error was logged). A first whole run, before the kept line was held to the pattern's own, gave 1888 of 1894: the same four, and two other checks of timing (a hard pinch's run, the handle's cuffs), which pass alone too.
+
+**Not tried:** a trackpad in hand (his gesture was made of wheel events as the page's record has them, on the
+mini); his phone in hand; an iPad; Safari; a screen reader. The browser ran on the mini; the Intel ran node only.
+`npm run test:120hz` was not run, at his word of 3 Dec.
+
+**Paths no check reaches:** a slide whose recovery from a blocked step falls under a hand (`why` is then
+`blocked`, and a line is chosen anew); a frame whose numbers overflow. And a build is no longer the same to the
+byte twice: the other session's builds stamp their time (`__FN_BUILD_TS__`), so the wrong versions' tool says
+that the build at its end differs from the one at its start; the sources were compared instead.
+
 ## Choices of mine he has not judged
 
+- Play's line under a hand (Mon 7 Dec 2026): how far it may be carried before another is taken; that the
+  half-plane is as it was; that a slider's new line keeps the sense. The list is in that section.
 - The catalog's step up (Mon 7 Dec 2026): the kinds come with the push, not under the finger; the head changes
   at once; going into a bag still pops; in a push nothing pops at all. The list is in that section.
 - The views' key, hidden marks, a frieze, the torus (Mon 7 Dec 2026): no question mark is left on the key; a

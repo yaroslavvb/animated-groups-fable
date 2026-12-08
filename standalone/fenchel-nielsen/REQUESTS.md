@@ -3078,7 +3078,9 @@ the round arrow, the scissors and a card's target, as before. README, "A hand on
 
 → **His to judge:** that it holds on every surface (his note names the rosettes); what Play goes along after the
 hand on the hyperbolic plane (the closed geodesic nearest the middle of the picture as the hand left it); that
-the round arrow still stops it; that a tap on a generator's mark plays nothing while Play goes on.
+the round arrow still stops it; that a tap on a generator's mark plays nothing while Play goes on. (The first he
+judged on Mon 7 Dec 2026, 19:46: "I just zoomed in, zoomed out, and then changed directions. That was
+unexpected." It goes on along the line it was on now.)
 
 ## Sun 6 Dec 2026, 16:09, his note with the page open: inertia for the zoom, and for the zoom with a turn
 
@@ -3548,3 +3550,34 @@ to its top where it was scrolled. All three are mended.
 going into a bag still pops; no pop at all in a push.
 
 → **Not built:** the kinds following the finger from above; a push down into a bag; a trackpad's swipe.
+
+## Mon 7 Dec 2026, 19:46, his note: I just zoomed in, zoomed out, and then it changed directions
+
+> The thing was rotating, but I just zoomed in, zoomed out, and then changed directions. That was unexpected.
+
+(At `∗237` in the disc, the Jets, Play on.)
+
+→ **Built** (Mon 7 Dec 2026, evening). In the disc and in Klein's disc the slide's line rides along with the
+picture under a hand, and when the hand lets go the slide is on that line still, going the way it went: the
+pattern's own closed line, found again. README, "Under a hand a slide that goes on stays on its line".
+
+→ **Found on the way.** It was not the zoom. By the page's record two fingers slid 17 px before the pinch began,
+and any slide by a hand made Play choose its line anew: at `∗237` another line, 52° off. A line chosen anew after
+a slider went leftward whatever the picture was doing, and could turn the slide about; it keeps the sense now.
+
+→ **His to judge:** how far a line may be carried before another is taken (1 from the middle, or 0.25 further
+than it was); that a far carry brings the nearest line and does not bring the old one back; that the half-plane
+is as it was.
+
+→ **Not built:** the half-plane; a far line brought back.
+
+## Mon 7 Dec 2026, 19:43 and 19:45, his notes: skips that are not counted, a blur that is called sharp
+
+> There is obvious skips, but there is no skips being registered. (19:43, `∗642` in the disc, the Jets, Play.)
+
+> Things are super blurry, but the diagnostics are saying things are sharp. (19:45, `2∗2` on the globe, the Jets,
+> Play.)
+
+→ **Not mine.** Both are about what the page measures of itself (the count of skipped frames, the measure of
+sharpness), not about its interface: left to the other session, at his word of that afternoon ("Scan voice notes
+for any suggestions to user interface and implement. Just follow the user interface.").
