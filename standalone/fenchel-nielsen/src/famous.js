@@ -553,6 +553,8 @@ function signSvg(name) {
  */
 /** A finger's sweep across an open bag (createFamous): how far across at least, how steep at most, how long at most. */
 export const SWIPE = { far: 56, slope: 0.6, ms: 700 };
+/** Two-finger trackpad wheel swipe across an open bag: slop before engaging, gesture-end debounce, inertial cooldown, and mid-flick commit fraction. */
+export const WHEEL = { slop: 8, endMs: 100, cooldown: 380, tailMs: 120, commit: 0.35 };
 export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, from = null } = {}) {
   let tree = null, open = false, at = null, focusOn = null, laid = null, keepOn = null;
   let lastRoom = null;
@@ -598,7 +600,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function key(e, cls, i, now) {
     const here = e.live && e.text === now, b = el(e.live ? 'button' : 'a', cls, e.sig);
     if (e.live) b.type = 'button';
-    else { b.href = e.tf ? TWO_FEATURES + '#k=' + encodeURIComponent(e.tf) : SHOWCASE + '#id=' + encodeURIComponent(e.id); b.target = '_blank'; b.rel = 'noopener'; }
+    else { b.href = e.tf ? TWO_FEATURES + '#k=' + encodeURIComponent(e.tf) : SHOWCASE + '#id=' + encodeURIComponent(e.id); b.target = '_blank'; b.rel = 'noopener'; b.draggable = false; }
     b.dataset.id = e.id; b.dataset.live = e.live ? '1' : '0'; b.dataset.w = String(widthClass(e.sig));
     b.style.setProperty('--i', String(i));
     if (here) b.setAttribute('aria-current', 'true');
@@ -697,7 +699,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     warming = setTimeout(() => {
       warming = 0;
       if (!open || !at) return;
-      if (sliding || pair || dragOn) { warmBeside(); return; }
+      if (sliding || pair || dragOn || wheelOn) { warmBeside(); return; }
       const r = room();
       if (!(r.w > 0 && r.h > 0)) return;
       for (const d of [1, -1]) { const c = beside(d); if (c) traysFor(c, current(), r); }
@@ -785,6 +787,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function relay() {
     lastRoom = null; warmFor = null;
     if (!open || !tree) return;
+    if (wheelOn || mouseDragOn || dragOn) { cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0; }
     if (sliding || pair) endSlide();                                         // (nothing is measured half-way)
     const c = catOf(), r = room(true);
     if (!c) {
@@ -1022,6 +1025,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
    *  keyboard begin it from the board's place, from rest. */
   function back(y0 = 0, v0 = 0) {
     if (!open || !at) return;
+    cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0;
     endSlide();
     const from = typeof y0 === 'number' && y0 > 0 ? y0 : 0;
     const ghost = noMotion() ? null : ghostOf();
@@ -1034,6 +1038,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function close() {
     if (!open) return;
     open = false;
+    cancelWheel(false); cancelMouseDrag(false);
+    wheelLocked = false; clearTimeout(wheelLockTimer); wheelLockTimer = 0; suppressClickUntil = 0;
     endSlide(); dragOn = false; dragX = 0;                                   // (nothing is left half-way on a sheet that is put away)
     if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
     if (from && typeof from.focus === 'function') { try { from.focus({ preventScroll: true }); } catch { /* no matter */ } }
@@ -1074,6 +1080,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   /** Go into a bag (a kind's id), or to the bags. A bag that shows all it has stays shut. */
   function go(cat = null) {
     if (!tree) tree = famousTree(read);
+    cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0;
     endSlide();
     at = cat && opens(cat) ? cat : null;
     if (open) { board.removeAttribute('data-from'); render(); }
@@ -1094,6 +1101,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   let lastPenPressAt = 0;
   let lastPenTarget = null;
   let activePen = null;
+  let mouseDrag = null;
+  let mouseDragOn = false;
+  let mousePts = [];
+  let suppressClickUntil = 0;
+  const isClickSuppressed = () => suppressClickUntil > 0 && clock() < suppressClickUntil;
+  const haltClick = (ev) => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); };
   const recentPenDup = (target) => {
     if (!lastPenPressAt || target !== lastPenTarget) return false;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1109,26 +1122,75 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     lastPenTarget = target;
   };
   const keyAt = (target) => (target instanceof Element ? target.closest('.famous-sign, .famous-mini, .famous-tile') : null);
+  dlg.addEventListener('click', (ev) => {
+    if (!isClickSuppressed()) return;
+    if (ev.eventPhase === 1) {
+      suppressClickUntil = 0;
+      haltClick(ev);
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    }
+  }, true);
   board.addEventListener('click', (ev) => {
+    if (isClickSuppressed()) { haltClick(ev); return; }
     const b = keyAt(ev.target);
     if (!b || recentPenDup(b)) return;
     press(b);
   });
-  els.back.addEventListener('click', () => { if (!recentPenDup(els.back)) back(); });
-  if (els.close) els.close.addEventListener('click', () => { if (!recentPenDup(els.close)) close(); });
-  if (els.down) els.down.addEventListener('click', () => { if (!recentPenDup(els.down)) close(); });
-  if (els.prev) els.prev.addEventListener('click', () => { if (!recentPenDup(els.prev)) step(-1, els.prev); });
-  if (els.next) els.next.addEventListener('click', () => { if (!recentPenDup(els.next)) step(1, els.next); });
+  els.back.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.back)) back(); });
+  if (els.close) els.close.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.close)) close(); });
+  if (els.down) els.down.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.down)) close(); });
+  if (els.prev) els.prev.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.prev)) step(-1, els.prev); });
+  if (els.next) els.next.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.next)) step(1, els.next); });
   // (a tap beside the sheet shuts it: the dialog itself is the ground round the sheet)
-  dlg.addEventListener('click', (ev) => { if (ev.target === dlg && !recentPenDup(dlg)) close(); });
+  dlg.addEventListener('click', (ev) => {
+    if (isClickSuppressed()) { suppressClickUntil = 0; haltClick(ev); return; }
+    if (ev.target === dlg && !recentPenDup(dlg)) close();
+  });
+  dlg.addEventListener('dragstart', (ev) => {
+    if (at && (mouseDrag || mouseDragOn) && typeof ev.preventDefault === 'function') ev.preventDefault();
+  });
   dlg.addEventListener('pointerdown', (ev) => {
+    suppressClickUntil = 0;
+    if (ev.pointerType === 'mouse' && ev.isPrimary !== false && ev.button === 0 && open && at && ev.target instanceof Element && ev.target.closest('.famous-sheet')) {
+      cancelWheel(true);
+      mouseDrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, t0: clock() };
+      mouseDragOn = false;
+      mousePts = [{ x: ev.clientX, t: stamp(ev) }];
+      return;
+    }
     if (ev.pointerType !== 'pen' || ev.isPrimary === false) return;
     const b = keyAt(ev.target);
     const hit = b || (ev.target instanceof Element && ev.target.closest('.famous-back')) || (ev.target instanceof Element && ev.target.closest('.famous-shut')) || (ev.target instanceof Element && ev.target.closest('.famous-down')) || (ev.target instanceof Element && ev.target.closest('.famous-step')) || (ev.target === dlg ? dlg : null);
     if (!hit) return;
     activePen = { id: ev.pointerId, hit, x: ev.clientX, y: ev.clientY };
   });
+  dlg.addEventListener('pointermove', (ev) => {
+    if (!mouseDrag || ev.pointerId !== mouseDrag.id) return;
+    if (!open || !at) { cancelMouseDrag(true); return; }
+    const dx = ev.clientX - mouseDrag.x0, dy = ev.clientY - mouseDrag.y0;
+    mousePts.push({ x: ev.clientX, t: stamp(ev) });
+    if (mousePts.length > 24) mousePts.shift();
+    if (!mouseDragOn) {
+      if (Math.abs(dx) <= 8 || Math.abs(dy) > SWIPE.slope * Math.abs(dx)) return;
+      mouseDragOn = true;
+      dragOn = true;
+      endSlide();
+      try { if (typeof dlg.setPointerCapture === 'function') dlg.setPointerCapture(ev.pointerId); } catch { /* no matter */ }
+    }
+    followDrag(dx);
+  });
   dlg.addEventListener('pointerup', (ev) => {
+    if (mouseDrag && ev.pointerId === mouseDrag.id) {
+      try { if (mouseDragOn && typeof dlg.releasePointerCapture === 'function') dlg.releasePointerCapture(ev.pointerId); } catch { /* no matter */ }
+      if (!mouseDragOn) { mouseDrag = null; mousePts = []; return; }
+      const dx = ev.clientX - mouseDrag.x0, dy = ev.clientY - mouseDrag.y0, t0 = mouseDrag.t0;
+      const pts = mousePts;
+      mouseDrag = null; mouseDragOn = false; mousePts = [];
+      suppressClickUntil = clock() + 250;
+      if (open && at) finishDrag(dx, dy, t0, pts, stamp(ev));
+      else { dragOn = false; dragX = 0; if (pair) unpair(); }
+      return;
+    }
     if (!activePen || ev.pointerId !== activePen.id) return;
     const start = activePen;
     activePen = null;
@@ -1142,11 +1204,21 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (hit.isConnected !== false) { notePenPress(hit); press(hit); }
   });
   dlg.addEventListener('pointercancel', (ev) => {
+    if (mouseDrag && ev.pointerId === mouseDrag.id) {
+      try { if (mouseDragOn && typeof dlg.releasePointerCapture === 'function') dlg.releasePointerCapture(ev.pointerId); } catch { /* no matter */ }
+      cancelMouseDrag(true);
+      return;
+    }
     if (activePen && ev.pointerId === activePen.id) activePen = null;
   });
   dlg.addEventListener('cancel', (ev) => { ev.preventDefault(); close(); });
   // (the dialog says it has closed a moment after it does: by then the book may be open again, and that word is stale)
-  dlg.addEventListener('close', () => { if (dlg.open) return; open = false; activePen = null; });
+  dlg.addEventListener('close', () => {
+    if (dlg.open) return;
+    open = false; activePen = null;
+    cancelMouseDrag(false); cancelWheel(false);
+    wheelLocked = false; clearTimeout(wheelLockTimer); wheelLockTimer = 0; suppressClickUntil = 0;
+  });
   /** What can be pressed, as it stands on the board: in lines from the top, each from the left. (Two things are in
    * one line where their middles are less than half the smaller one's height apart.) */
   function lines() {
@@ -1218,8 +1290,68 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }
   /** A board that a finger had goes back to its place: the finger is gone, or is one of two now. */
   const dropDrag = (v0 = 0) => { const x = dragX; dragOn = false; dragX = 0; if (x || pair) settle(x, v0); };
+  /** Drag the open category board by `dx` px across, pairing the neighbouring category's board when present. */
+  function followDrag(dx) {
+    const dir = dx < 0 ? 1 : -1, c = beside(dir), width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
+    dragX = slideFollow(dx, !!c);
+    if (c && width && pairUp(dir, c)) { putAt(pair.ghost, dragX, 0); putAt(board, dragX + dir * width, 0); }
+    else { if (pair) unpair(); putAt(board, dragX, 0); }
+    return { dir, c, width };
+  }
+  /** Commit a finished horizontal swipe/drag to the next category, or settle back to rest. */
+  function finishDrag(dx, dy, t0, pts, endT, now = clock(), sweptOverride = null) {
+    const swept = sweptOverride !== null
+      ? sweptOverride
+      : !(Math.abs(dx) < SWIPE.far || Math.abs(dy) > SWIPE.slope * Math.abs(dx) || now - t0 > SWIPE.ms);
+    const held = dragX, dir = dx < 0 ? 1 : -1, width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
+    const vx = slidePace(pts, endT) * 1000, on = -dir * vx;                 // (px a second: to the right, and toward the next kind)
+    dragOn = false; dragX = 0;
+    // (a board that followed the finger goes on from where it stands, or back to its place)
+    if (on > -GLIDE.turn && (swept || (held && slideGoes(held, width, false))) && step(dir, null, held, Math.max(0, on))) return true;
+    if (held || pair) settle(held, held > 0 ? -vx : vx);
+    return false;
+  }
+  let wheelOn = false, wheelDx = 0, wheelT0 = 0, wheelLastT = 0, wheelPts = [], wheelTimer = 0;
+  let wheelRawDx = 0, wheelRawDy = 0, wheelRawT = 0, wheelPeakStep = 0;
+  let wheelLocked = false, wheelCoolUntil = 0, wheelLockTimer = 0;
+  const armWheelUnlock = (now = clock()) => {
+    clearTimeout(wheelLockTimer);
+    const wait = Math.max(WHEEL.tailMs, wheelCoolUntil - now);
+    wheelLockTimer = setTimeout(() => { wheelLockTimer = 0; wheelLocked = false; }, wait);
+  };
+  const lockWheel = (now = clock()) => {
+    wheelLocked = true;
+    wheelCoolUntil = now + WHEEL.cooldown;
+    armWheelUnlock(now);
+  };
+  const cancelMouseDrag = (drop = true) => {
+    if (!mouseDrag && !mouseDragOn) return;
+    const wasOn = mouseDragOn;
+    mouseDrag = null; mouseDragOn = false; mousePts = [];
+    if (wasOn && drop) dropDrag();
+  };
+  const cancelWheel = (drop = true) => {
+    clearTimeout(wheelTimer); wheelTimer = 0;
+    wheelRawDx = 0; wheelRawDy = 0; wheelRawT = 0; wheelPeakStep = 0;
+    if (!wheelOn) return;
+    wheelOn = false; wheelDx = 0; wheelPts = [];
+    if (drop) dropDrag();
+  };
+  const wheelFinish = () => {
+    wheelTimer = 0;
+    if (!wheelOn) return;
+    const dx = wheelDx, t0 = wheelT0, lastT = wheelLastT, pts = wheelPts, peak = wheelPeakStep;
+    wheelOn = false; wheelDx = 0; wheelPts = [];
+    wheelRawDx = 0; wheelRawDy = 0; wheelRawT = 0; wheelPeakStep = 0;
+    if (!open || !at) { dragOn = false; dragX = 0; if (pair) unpair(); return; }
+    // Fast flicks on macOS can carry an inertial tail past SWIPE.ms; peak step distinguishes flicks from slow crawls.
+    const swept = Math.abs(dx) >= SWIPE.far && (lastT - t0 <= SWIPE.ms || peak >= 12);
+    const endT = pts.length ? pts[pts.length - 1].t : lastT;
+    if (finishDrag(dx, 0, t0, pts, endT, lastT, swept)) lockWheel(clock());
+  };
   dlg.addEventListener('touchstart', (ev) => {
     if (ev.touches && ev.touches.length === 1) {
+      cancelWheel(false); cancelMouseDrag(false);
       touchX0 = ev.touches[0].clientX;
       touchY0 = ev.touches[0].clientY;
       touchT0 = clock();
@@ -1240,13 +1372,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     hasTouch0 = false;
     if (!was || !touchIn || !at || !ev.changedTouches || ev.changedTouches.length !== 1 || (ev.touches && ev.touches.length)) { if (!(ev.touches && ev.touches.length)) dropDrag(); return; }
     const dx = ev.changedTouches[0].clientX - touchX0, dy = ev.changedTouches[0].clientY - touchY0;
-    const swept = !(Math.abs(dx) < SWIPE.far || Math.abs(dy) > SWIPE.slope * Math.abs(dx) || clock() - touchT0 > SWIPE.ms);
-    const held = dragX, dir = dx < 0 ? 1 : -1, width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
-    const vx = slidePace(touchPts, stamp(ev)) * 1000, on = -dir * vx;         // (px a second: to the right, and toward the next kind)
-    dragOn = false; dragX = 0;
-    // (a board that followed the finger goes on from where it stands, or back to its place)
-    if (on > -GLIDE.turn && (swept || (held && slideGoes(held, width, false))) && step(dir, null, held, Math.max(0, on))) return;
-    if (held || pair) settle(held, held > 0 ? -vx : vx);
+    finishDrag(dx, dy, touchT0, touchPts, stamp(ev));
   }, { passive: true });
   dlg.addEventListener('touchcancel', () => { hasTouch0 = false; dropDrag(); }, { passive: true });
   // (under a finger that goes across an open bag its board goes along: all the way where there is a kind that way,
@@ -1257,10 +1383,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const dx = ev.touches[0].clientX - touchX0, dy = ev.touches[0].clientY - touchY0;
     touchPts.push({ x: ev.touches[0].clientX, t: stamp(ev) }); if (touchPts.length > 24) touchPts.shift();
     if (!dragOn) { if (Math.abs(dx) < 8 || Math.abs(dy) > SWIPE.slope * Math.abs(dx)) return; dragOn = true; endSlide(); }
-    const dir = dx < 0 ? 1 : -1, c = beside(dir), width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
-    dragX = slideFollow(dx, !!c);
-    if (c && width && pairUp(dir, c)) { putAt(pair.ghost, dragX, 0); putAt(board, dragX + dir * width, 0); }
-    else { if (pair) unpair(); putAt(board, dragX, 0); }
+    followDrag(dx);
   }, { passive: true });
   // (a finger that pulls the sheet down takes it along; let go far enough down, or with a flick, an open bag goes
   //  up to the kinds, and the kinds' sheet goes away: his note of Sun 6 Dec 2026, 15:59, "swipe down to go up the
@@ -1284,6 +1407,70 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const inBody = ev.target instanceof Element && ev.target.closest('.famous-body');
     if (!inBody || els.body.scrollHeight <= els.body.clientHeight + 1) ev.preventDefault();
   };
+  /** Drive horizontal category swipes from two-finger trackpad wheel events; returns true when handled. */
+  function swipeWheel(ev) {
+    const scale = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? (els.body && els.body.clientHeight ? els.body.clientHeight : 400) : 1;
+    const dxDelta = (Number(ev.deltaX) || 0) * scale;
+    const dyDelta = (Number(ev.deltaY) || 0) * scale;
+    const absX = Math.abs(dxDelta), absY = Math.abs(dyDelta);
+    const horiz = absX > absY && absX > 0;
+    const now = clock();
+
+    if (wheelLocked) {
+      if (!horiz) return false;
+      if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+      armWheelUnlock(now);
+      return true;
+    }
+
+    if (!wheelOn) {
+      if (!horiz) { wheelRawDx = 0; wheelRawDy = 0; return false; }
+      if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (now - wheelRawT > 150) { wheelRawDx = 0; wheelRawDy = 0; }
+      wheelRawT = now;
+      wheelRawDx += -dxDelta;
+      wheelRawDy += -dyDelta;
+      if (Math.abs(wheelRawDx) < WHEEL.slop || Math.abs(wheelRawDy) > SWIPE.slope * Math.abs(wheelRawDx)) return true;
+      wheelOn = true;
+      endSlide();
+      wheelT0 = now;
+      wheelLastT = now;
+      wheelDx = wheelRawDx;
+      wheelPeakStep = absX;
+      const t = stamp(ev);
+      wheelPts = [{ x: 0, t }, { x: wheelDx, t }];
+    } else {
+      if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (absX === 0 && absY > 0) return true;
+      wheelDx += -dxDelta;
+      wheelLastT = now;
+      if (absX > wheelPeakStep) wheelPeakStep = absX;
+      wheelPts.push({ x: wheelDx, t: stamp(ev) });
+      if (wheelPts.length > 24) wheelPts.shift();
+    }
+
+    const width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
+    if (width > 0) wheelDx = Math.max(-width, Math.min(width, wheelDx));
+    const { dir, c } = followDrag(wheelDx);
+    const commitAt = width > 0 ? Math.max(SWIPE.far, WHEEL.commit * width) : Infinity;
+    const vx = slidePace(wheelPts, wheelPts[wheelPts.length - 1].t) * 1000, on = -dir * vx;
+    if (c && Math.abs(wheelDx) >= commitAt && on > -GLIDE.turn) {
+      clearTimeout(wheelTimer); wheelTimer = 0;
+      const held = dragX;
+      dragX = 0; wheelOn = false; wheelDx = 0; wheelPts = [];
+      wheelRawDx = 0; wheelRawDy = 0; wheelRawT = 0; wheelPeakStep = 0;
+      if (step(dir, null, held, Math.max(0, on))) { lockWheel(now); return true; }
+    }
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(wheelFinish, WHEEL.endMs);
+    return true;
+  }
+  const onWheel = (ev) => {
+    const inSheet = ev.target instanceof Element && !!ev.target.closest('.famous-sheet');
+    if (open && at && inSheet && !ev.ctrlKey && !dragOn && swipeWheel(ev)) return;
+    if (wheelOn) { if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault(); return; }
+    holdWheel(ev);
+  };
   const holdTouch = (ev) => {
     // (a board that goes across under a finger has the finger to itself: nothing scrolls meanwhile)
     if (dragOn) { if (ev.cancelable) ev.preventDefault(); return; }
@@ -1294,7 +1481,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     }
     holdWheel(ev);
   };
-  dlg.addEventListener('wheel', holdWheel, { passive: false });
+  dlg.addEventListener('wheel', onWheel, { passive: false });
   dlg.addEventListener('touchmove', holdTouch, { passive: false });
   if (typeof window !== 'undefined') window.addEventListener('resize', relay, { passive: true });
 
