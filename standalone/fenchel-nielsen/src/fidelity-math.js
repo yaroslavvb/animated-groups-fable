@@ -254,6 +254,7 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
 
   let fineSum = 0;
   let edgeSum = 0;
+  let lapSum = 0;
   let flatCnt = 0;
   let innerN = 0;
   let centerFineSum = 0;
@@ -272,9 +273,13 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
       const gx2 = lumas[idx + s] - lumas[idx - s];
       const gy2 = lumas[idx + s * width] - lumas[idx - s * width];
       const g2 = Math.min(1, Math.hypot(gx2, gy2) * 0.65);
+      const lx = Math.abs(lumas[idx + 1] - 2 * lumas[idx] + lumas[idx - 1]);
+      const ly = Math.abs(lumas[idx + width] - 2 * lumas[idx] + lumas[idx - width]);
+      const lap = Math.min(1, Math.hypot(lx, ly));
 
       fineSum += g1;
       edgeSum += g2;
+      lapSum += lap;
       innerN += 1;
       if (g1 < 0.012) flatCnt += 1;
 
@@ -290,10 +295,12 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
 
   const meanFine = innerN > 0 ? fineSum / innerN : 0;
   const meanEdge = innerN > 0 ? edgeSum / innerN : 0;
+  const meanLap = innerN > 0 ? lapSum / innerN : 0;
   const flatFrac = innerN > 0 ? flatCnt / innerN : 1;
   const centerSharpness = centerCnt > 0 ? centerFineSum / centerCnt : meanFine;
   const edgeSharpness = edgeCnt > 0 ? edgeFineSum / edgeCnt : meanFine;
   const imgSharpness = meanFine / Math.max(0.015, meanEdge);
+  const lapSharpness = meanLap / Math.max(0.015, meanEdge);
   const centerBlurRatio = centerSharpness / Math.max(0.015, edgeSharpness);
 
   // Measure center vertical & horizontal bright/contrast seam lines.
@@ -342,6 +349,7 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
     meanEdge,
     meanFine,
     imgSharpness,
+    lapSharpness,
     centerSharpness,
     edgeSharpness,
     centerBlurRatio,

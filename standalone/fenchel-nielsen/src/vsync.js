@@ -140,6 +140,19 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   let tickLast = 0, tickN = 0, tickHead = 0, tickSince = 0, tickHz = 0, tickBroken = true; // (the frame clock's own beat: clock())
   let fastUpStreak = 0, fastUpSum = 0, fastUpHold = 0;
   const answerBuf = new Float64Array(64), answerSort = new Float64Array(64);
+  const COARSE_WIN = 12, COARSE_MIN = 6;
+  const coarseFlags = new Uint8Array(COARSE_WIN);
+  let coarseHead = 0, coarseN = 0, coarseSum = 0, coarseTimerMs = 0;
+  const isIntMs = (x) => Math.abs(x - Math.round(x)) < 1e-4;
+  const recordCoarseSample = (isInt) => {
+    const q = isInt ? 1 : 0;
+    if (coarseN === COARSE_WIN) coarseSum -= coarseFlags[coarseHead];
+    else coarseN++;
+    coarseFlags[coarseHead] = q;
+    coarseSum += q;
+    coarseHead = (coarseHead + 1) % COARSE_WIN;
+    coarseTimerMs = coarseN >= COARSE_MIN && coarseSum === coarseN ? 1.0 : 0;
+  };
   const notes = new Map();
 
   const has = (s) => s >= 0 && s <= serial && s > serial - ring;
@@ -317,6 +330,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (!(t > 0)) return serial;
     active.add(stream);
     if (t === lastT) return serial;
+    recordCoarseSample(isIntMs(t));
     const T = 1000 / (displayHz > 0 ? displayHz : 60), d = Math.max(1, Math.round(everyNth || 1));
     // (the last time the frame clock was seen before this frame: at the last frame drawn, or at a frame since in which
     // the page had nothing to draw)
@@ -509,9 +523,12 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (lateMs > answerWorst) answerWorst = lateMs;
     handMs[i] = lateMs;
     lastHanded = serial;
+    recordCoarseSample(isIntMs(t) && isIntMs(lateMs));
     // (too late for its refresh: a share of the frame clock's own beat then, which is a refresh of the screen, or
-    // more where the clock runs slower than the screen)
-    if (pos[i] <= GRACE_FRAMES || lateMs <= LATE_SHARE * Math.max(T, Math.min(T * div, t - tRaf[i]))) return false;
+    // more where the clock runs slower than the screen, plus 1 ms slack when timestamps are 1 ms integer-quantized)
+    const beat = Math.max(T, Math.min(T * div, t - tRaf[i]));
+    const limit = LATE_SHARE * beat + coarseTimerMs;
+    if (pos[i] <= GRACE_FRAMES || lateMs <= limit) return false;
     return slip('late', serial, Math.max(1, Math.round(lateMs / T)), { handedMs: lateMs });
   }
   /**
@@ -618,6 +635,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       // frames drawn ahead: how long after a frame's time the picture was handed over (the usual, and the worst), and from when that is too late
       handoverMs: answerN ? { usual: answerUsualOf(), worst: answerWorst } : null,
       lateAfterMs: LATE_SHARE * 1000 / hz,
+      coarseTimerMs,
       // by the browser's times: from how much later than its frame allows a picture is late on the screen; of the skips,
       // those whose picture the page handed over in time; and the frames for which the page was late whose pictures
       // still came in time (beside the count)

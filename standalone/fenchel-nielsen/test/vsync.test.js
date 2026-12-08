@@ -959,3 +959,52 @@ test('stats().clockSkips & causes.clock count WebKit clock-gap skips even when b
   assert.equal(mon.stats().clockSkips, 0);
   assert.equal(mon.stats().causes.clock, 0);
 });
+
+test('120 Hz 1 ms coarse-quantized timers allow 3.0 ms handovers without false skips while flagging >= 4.0 ms and preserving 60 Hz high-res 5.33 ms calibration', () => {
+  // 1. iPad Safari 120 Hz: 1 ms integer-quantized timestamps (t and lateMs are integers).
+  //    Healthy 3.0 ms handovers must yield 0 skips (2.67 + 1.0 = 3.67 ms limit), while 4.0 / 5.0 ms still skip.
+  const P120 = 1000 / 120;
+  {
+    const mon = createSyncMonitor();
+    for (let i = 0; i < 60; i++) {
+      const t = Math.round(1000 + i * P120);
+      if (i > 0) assert.equal(mon.handed(t, 3.0), false, `quantized 3.0 ms at frame ${i} must not skip`);
+      mon.frame('pattern', t, 120, 1);
+    }
+    assert.equal(mon.stats().skips, 0);
+    assert.equal(mon.stats().coarseTimerMs, 1.0);
+
+    const tSkip = Math.round(1000 + 60 * P120);
+    assert.equal(mon.handed(tSkip, 5.0), true, 'quantized 5.0 ms at 120 Hz must still skip');
+    assert.equal(mon.stats().skips, 1);
+  }
+
+  // 2. 60 fps paced on 120 Hz (div = 2) with 1 ms quantized timers:
+  //    At 120 Hz rAF beat (~8.33 ms), 3.0 ms passes and 5.0 ms skips; if rAF itself slows to 60 Hz (~16.67 ms), beat clamps to T*div.
+  {
+    const mon = createSyncMonitor();
+    for (let i = 0; i < 30; i++) {
+      const t = Math.round(2000 + i * P120);
+      if (i > 0) assert.equal(mon.handed(t, 3.0), false, `div=2 quantized 3.0 ms at frame ${i} must not skip`);
+      mon.frame('pattern', t, 120, 2);
+    }
+    assert.equal(mon.stats().skips, 0);
+    const tSkip = Math.round(2000 + 30 * P120);
+    assert.equal(mon.handed(tSkip, 5.0), true, 'div=2 quantized 5.0 ms on 120 Hz rAF beat must skip');
+    assert.equal(mon.stats().skips, 1);
+  }
+
+  // 3. High-res 60 Hz (Chrome/Edge/Firefox): coarseTimerMs stays 0, so 4.2 ms passes and 5.5 ms skips!
+  {
+    const mon = createSyncMonitor();
+    let t = 1000;
+    for (let i = 0; i < 30; i++, t += T) {
+      if (i > 0) assert.equal(mon.handed(t + 4.2, 4.2), false, `high-res 4.2 ms at frame ${i} must pass`);
+      mon.frame('pattern', t, 60, 1);
+    }
+    assert.equal(mon.stats().skips, 0);
+    assert.equal(mon.stats().coarseTimerMs, 0);
+    assert.equal(mon.handed(t + 5.5, 5.5), true, 'high-res 5.5 ms at 60 Hz must still skip');
+    assert.equal(mon.stats().skips, 1);
+  }
+});

@@ -44,6 +44,11 @@ const QUALITY_HINT_RE = /^(?:tier-change|child-drop|child-init|child-blend|dye-r
 const NEAR_MISS_CAP = 16;
 const ANOMALY_CAP = 24;
 const ANOMALY_COOLDOWN_MS = 1500;
+const CADENCE_WIN = 16;
+const CADENCE_MIN_WIN = 8;
+const CADENCE_STREAK_REQ = 10;
+const CADENCE_PAUSE_MS = 180;
+const CADENCE_ZERO_PX = 0.25;
 
 function compileShader(gl, type, src) {
   const s = gl.createShader(type);
@@ -195,6 +200,7 @@ export function createFidelityTracker({
   let ppt = null;
   let pptEma = null;
   let worstPpt = null;
+  let curWorstPpt = null;
   let simPpt = null;
   let hadValidPpt = false;
   let simRes = 0;
@@ -267,6 +273,17 @@ export function createFidelityTracker({
   const gVelBuf = new Float32Array(GHOST_RING);
   const gShutBuf = new Uint8Array(GHOST_RING);
   gSerialBuf.fill(-1);
+
+  // Held-finger drag cadence stutter detector state (60/120 Hz beat aliasing)
+  const cadSteps = new Float32Array(CADENCE_WIN);
+  let cadHead = 0;
+  let cadCount = 0;
+  let cadStreak = 0;
+  let cadStillMs = 0;
+  let cadLastT = -Infinity;
+  let cadJerks = 0;
+  let cadWorstCv = 0;
+  let cadWorstZeroFrac = 0;
 
   let suppressUntil = -Infinity;
   let suppressEpoch = 0;
@@ -415,12 +432,26 @@ export function createFidelityTracker({
       whiteSwathStreak = 0;
     }
 
+    const isLightSparseGround = (st.lumaMean >= 0.78 && st.whiteFrac >= 0.65)
+      || (st.lumaMean >= 0.74 && st.whiteFrac >= 0.45 && st.flatFrac >= 0.75)
+      || (st.lumaMean >= 0.74 && st.flatFrac >= 0.78 && st.blackFrac < 0.15);
+
+    const physPpt = meta && Number.isFinite(meta.worstPpt) ? meta.worstPpt
+      : (meta && Number.isFinite(meta.ppt) ? meta.ppt : (curWorstPpt !== null ? curWorstPpt : ppt));
+    const simMismatch = simPpt !== null && simPpt > SOFT_MAX && grade !== 'blurry';
+    const physMismatch = physPpt !== null && physPpt > SOFT_MAX + GRADE_HYST && grade !== 'blurry';
+    const gradeDisagrees = grade === 'sharp' || simMismatch || physMismatch;
+    const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < 0.52;
+    const globalSharpnessThreshold = (simMismatch || physMismatch) ? 0.55 : 0.45;
+    const lowLap = Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.28;
+    const globalBlurry = st.meanEdge >= 0.05 && ((st.imgSharpness > 0 && st.imgSharpness < globalSharpnessThreshold) || lowLap);
+
     if (
       !meta?.isHyperbolicDisc
-      && st.edgeSharpness >= 0.05
-      && st.centerBlurRatio > 0
-      && st.centerBlurRatio < 0.52
-      && (grade === 'sharp' || (simPpt !== null && simPpt > 2.6))
+      && !isLightSparseGround
+      && st.lumaStd >= 0.04
+      && gradeDisagrees
+      && (centerPixelated || globalBlurry)
     ) {
       centerBlurStreak += 1;
       if (centerBlurStreak >= 3) {
@@ -429,8 +460,10 @@ export function createFidelityTracker({
           centerBlurRatio: +st.centerBlurRatio.toFixed(3),
           centerSharpness: +st.centerSharpness.toFixed(4),
           edgeSharpness: +st.edgeSharpness.toFixed(4),
+          imgSharpness: +st.imgSharpness.toFixed(3),
           reportedGrade: grade,
           ppt: ppt !== null ? +ppt.toFixed(2) : null,
+          worstPpt: physPpt !== null ? +physPpt.toFixed(2) : null,
           simPpt: simPpt !== null ? +simPpt.toFixed(2) : null,
           source: opts.source || source,
         });
@@ -439,7 +472,6 @@ export function createFidelityTracker({
       centerBlurStreak = 0;
     }
 
-    const isLightSparseGround = st.lumaMean >= 0.78 && st.whiteFrac >= 0.65;
     if (!isLightSparseGround && st.seamScore >= 0.15) {
       seamStreak += 1;
       if (seamStreak >= 2) {
@@ -1019,11 +1051,13 @@ export function createFidelityTracker({
         : rawPpt;
       ppt = rawPpt;
       pptEma = pptEma === null ? rawPpt : pptEma + PPT_EMA_ALPHA * (rawPpt - pptEma);
+      curWorstPpt = effWorst;
       worstPpt = worstPpt === null ? effWorst : Math.max(worstPpt, effWorst);
       grade = gradeWithHysteresis(grade, effWorst, hadValidPpt);
       hadValidPpt = true;
     } else {
       ppt = null;
+      curWorstPpt = null;
       grade = 'sharp';
       hadValidPpt = false;
     }
@@ -1424,6 +1458,99 @@ export function createFidelityTracker({
     };
   }
 
+  function resetDragCadenceWindow() {
+    cadHead = 0;
+    cadCount = 0;
+    cadStreak = 0;
+    cadStillMs = 0;
+    cadLastT = -Infinity;
+  }
+
+  function sampleDragCadence({ holding = false, moving = false, stepPx = 0, dtMs = 16.67, t } = {}) {
+    const nowT = Number.isFinite(t) ? t : nowFn();
+    if (!holding) {
+      resetDragCadenceWindow();
+      return { active: false, jerk: false, cv: 0, zeroFrac: 0, meanStepPx: 0, maxStepPx: 0, streak: 0 };
+    }
+    const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
+    const dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67;
+    if ((cadLastT > -1e8 && nowT - cadLastT > CADENCE_PAUSE_MS) || dt > CADENCE_PAUSE_MS) {
+      resetDragCadenceWindow();
+    }
+    cadLastT = nowT;
+    if (step < CADENCE_ZERO_PX) {
+      if (cadCount === 0 && !moving) {
+        return { active: false, jerk: false, cv: 0, zeroFrac: 0, meanStepPx: 0, maxStepPx: 0, streak: 0 };
+      }
+      cadStillMs += dt;
+      if (cadStillMs > CADENCE_PAUSE_MS) {
+        resetDragCadenceWindow();
+        return { active: false, jerk: false, cv: 0, zeroFrac: 0, meanStepPx: 0, maxStepPx: 0, streak: 0 };
+      }
+    } else {
+      cadStillMs = 0;
+    }
+
+    cadSteps[cadHead] = step;
+    cadHead = (cadHead + 1) % CADENCE_WIN;
+    if (cadCount < CADENCE_WIN) cadCount += 1;
+
+    if (cadCount < CADENCE_MIN_WIN) {
+      return { active: true, jerk: false, cv: 0, zeroFrac: 0, meanStepPx: 0, maxStepPx: 0, streak: 0 };
+    }
+
+    let sum = 0;
+    let sum2 = 0;
+    let zeros = 0;
+    let maxStepPx = 0;
+    for (let i = 0; i < cadCount; i++) {
+      const v = cadSteps[i];
+      sum += v;
+      sum2 += v * v;
+      if (v < CADENCE_ZERO_PX) zeros += 1;
+      if (v > maxStepPx) maxStepPx = v;
+    }
+    const meanStepPx = sum / cadCount;
+    const zeroFrac = zeros / cadCount;
+    const variance = Math.max(0, sum2 / cadCount - meanStepPx * meanStepPx);
+    const cv = meanStepPx > 1e-6 ? Math.sqrt(variance) / meanStepPx : 0;
+
+    const isStutter = meanStepPx >= 1.8
+      && zeroFrac >= 0.22
+      && maxStepPx >= 1.8 * meanStepPx
+      && maxStepPx >= 6
+      && cv >= 0.75;
+
+    if (isStutter) {
+      cadStreak += 1;
+      if (cv > cadWorstCv) cadWorstCv = cv;
+      if (zeroFrac > cadWorstZeroFrac) cadWorstZeroFrac = zeroFrac;
+      if (cadStreak >= CADENCE_STREAK_REQ && nowT >= suppressUntil) {
+        const emitted = recordAnomaly('drag-cadence-jerk', {
+          t: nowT,
+          cv: +cv.toFixed(3),
+          zeroFrac: +zeroFrac.toFixed(3),
+          maxStepPx: +maxStepPx.toFixed(2),
+          meanStepPx: +meanStepPx.toFixed(2),
+          streak: cadStreak,
+        });
+        if (emitted) cadJerks += 1;
+      }
+    } else {
+      cadStreak = 0;
+    }
+
+    return {
+      active: true,
+      jerk: cadStreak >= CADENCE_STREAK_REQ,
+      cv,
+      zeroFrac,
+      meanStepPx,
+      maxStepPx,
+      streak: cadStreak,
+    };
+  }
+
   function sampleCanvasPixels(rgbaBytes, w, h, opts = {}) {
     const parsed = analyzePixelGrid(rgbaBytes, w, h);
     if (!parsed) return null;
@@ -1436,6 +1563,7 @@ export function createFidelityTracker({
       {
         skipZoomPop: true,
         skipBlank: Boolean(opts.skipBlank),
+        isPixelProbe: true,
         source: opts.source || source,
       },
     );
@@ -1502,6 +1630,7 @@ export function createFidelityTracker({
     centerBlurStreak = 0;
     seamStreak = 0;
     prevGhostStep = 0;
+    resetDragCadenceWindow();
   }
 
   function injectPop(detail = {}) {
@@ -1554,12 +1683,17 @@ export function createFidelityTracker({
     frameRing.fill(0);
     pendingHint = '';
     pendingHintFrames = 0;
+    resetDragCadenceWindow();
+    cadJerks = 0;
+    cadWorstCv = 0;
+    cadWorstZeroFrac = 0;
   }
 
   function resetMetrics() {
     ppt = null;
     pptEma = null;
     worstPpt = null;
+    curWorstPpt = null;
     simPpt = null;
     grade = 'sharp';
     hadValidPpt = false;
@@ -1628,6 +1762,11 @@ export function createFidelityTracker({
         centerBlurRatio,
         seamScore,
       },
+      dragCadence: {
+        jerks: cadJerks,
+        worstCv: +cadWorstCv.toFixed(3),
+        worstZeroFrac: +cadWorstZeroFrac.toFixed(3),
+      },
       lastPopAt,
       gpuReady,
     };
@@ -1644,6 +1783,7 @@ export function createFidelityTracker({
     sampleFrame,
     sampleGhosting,
     ghostWindowMax,
+    sampleDragCadence,
     sampleCanvasPixels,
     pollReadback,
     hasPendingReadback,

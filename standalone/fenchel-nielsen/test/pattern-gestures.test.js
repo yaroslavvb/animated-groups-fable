@@ -639,9 +639,11 @@ test('the same run from the drawing, on the hyperbolic plane, down the screen, a
   const reach = (p) => 2 * Math.atanh(Math.hypot(p.to[0], p.to[1]));
   const far = h.rig.pans.slice(h.underHand).reduce((s, p) => s + reach(p), 0);
   assert.ok(Math.abs(far - runPx(0.5) / 100) < 1e-9, `H run: ${far}, due ${runPx(0.5) / 100}`);
-  // a fast hand is held to RUN_MAX (3 px a ms), as one finger's is
+  // a fast hand scales proportionally past 3 px/ms (5 px/ms stays 5 px/ms) and caps at RUN_MAX (12 px/ms)
   const f = twoFingerHand(t, { kind: 'E' }, [[80, 0], [80, 0]], { clock });
-  assert.ok(Math.abs(f.run[0] - runPx(3) / 100) < 1e-9, `fast: ${f.run[0]}, due ${runPx(3) / 100}`);
+  assert.ok(Math.abs(f.run[0] - runPx(5) / 100) < 1e-9, `fast: ${f.run[0]}, due ${runPx(5) / 100}`);
+  const fMax = twoFingerHand(t, { kind: 'E' }, [[240, 0], [240, 0]], { clock });
+  assert.ok(Math.abs(fMax.run[0] - runPx(12) / 100) < 1e-9, `capped at RUN_MAX=12: ${fMax.run[0]}, due ${runPx(12) / 100}`);
 });
 
 test('nothing runs on from fingers that rested, went slowly, let go far apart, or were taken away: no slide and no zoom', (t) => {
@@ -1158,5 +1160,113 @@ test('the pair\'s speed is read from whole frames: the second finger\'s move may
   // in the 76 ms before), and the turn runs on from that speed; read without that move, the hand had rested 76 ms
   const last = twoFingerHand(t, { kind: 'E' }, goRoundOne(170, 220, 80, 0.1), { clock, quiet: true, pause: [12, 60] });
   assert.ok(runTurns(last).length > 20 && Math.abs(last.spun - spinRad(0.1 / 76, reachOf(160, 200))) < 1e-9, `the last move after a pause: ${last.spun}, due ${spinRad(0.1 / 76, reachOf(160, 200))}`);
+});
+
+test('held-drag touch smoothing eliminates 0/20/0/20 cadence oscillation while keeping mouse drag 1:1 and snapping on lift', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+
+  // 1. Touch held-drag with 0 / 20 / 0 / 20 out-of-phase pointermove bursts across 16 ms frames
+  {
+    const rig = makeGestureRig({ kind: 'E' });
+    const { canvas, D, pans } = rig;
+    const ev = (type, x, y) => canvas.emit(type, { type, pointerId: 1, pointerType: 'touch', clientX: x, clientY: y, timeStamp: clock.now, target: canvas });
+    let px = 200;
+    ev('pointerdown', px, 200);
+    const frameSteps = [];
+    for (let i = 0; i < 24; i++) {
+      clock.now += 16;
+      if (i % 2 === 0) {
+        px += 20;
+        ev('pointermove', px, 200);
+      }
+      const before = pans.length;
+      D.step(clock.now, 16);
+      let stepDx = 0;
+      for (let j = before; j < pans.length; j++) stepDx += (pans[j].to[0] - pans[j].from[0]) * 100;
+      frameSteps.push(stepDx);
+    }
+    // Steady-state frames (last 12 frames) must have 0 zeros and minimal CV (< 0.10) instead of 0/20 oscillation
+    const tail = frameSteps.slice(12);
+    const mean = tail.reduce((a, b) => a + b, 0) / tail.length;
+    const std = Math.sqrt(tail.reduce((a, b) => a + (b - mean) ** 2, 0) / tail.length);
+    const cv = std / mean;
+    const zeros = tail.filter((s) => s < 0.25).length;
+    assert.equal(zeros, 0, `touch cadence smoothing must eliminate zero frames (got ${JSON.stringify(tail)})`);
+    assert.ok(cv < 0.10, `touch cadence smoothing must suppress 0/20 oscillation (cv=${cv.toFixed(4)}, tail=${JSON.stringify(tail)})`);
+
+    // Pause > 36 ms + lift snaps remaining delta cleanly with no lost pixels (12 * 20 = 240 px total)
+    clock.now += 120;
+    D.step(clock.now, 16);
+    ev('pointerup', px, 200);
+    for (let i = 0; i < 80 && D.moving(); i++) { clock.now += 16; D.step(clock.now, 16); }
+    const totalDx = pans.reduce((a, p) => a + (p.to[0] - p.from[0]) * 100, 0);
+    assert.ok(Math.abs(totalDx - 240) < 1e-6, `total distance preserved (${totalDx} vs 240)`);
+  }
+
+  // 2. Mouse drag remains 1:1 immediate per step
+  {
+    const rig = makeGestureRig({ kind: 'E' });
+    const { canvas, D, pans } = rig;
+    const ev = (type, x, y) => canvas.emit(type, { type, pointerId: 2, pointerType: 'mouse', button: 0, clientX: x, clientY: y, timeStamp: clock.now, target: canvas });
+    ev('pointerdown', 200, 200);
+    clock.now += 16;
+    ev('pointermove', 220, 200);
+    D.step(clock.now, 16);
+    assert.equal(pans.length, 1);
+    assert.ok(Math.abs((pans[0].to[0] - pans[0].from[0]) * 100 - 20) < 1e-9, 'mouse drag moves 1:1 in single frame');
+  }
+});
+
+test('fast swipe release velocities scale proportionally above 3 px/ms across E, H, S and preserve stability', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+
+  const measureTouchSwipe = (kind, stepsPx, dtStep = 16) => {
+    const rig = makeGestureRig({ kind });
+    const { canvas, D, pans } = rig;
+    const ev = (type, x, y) => canvas.emit(type, { type, pointerId: 9, pointerType: 'touch', clientX: x, clientY: y, timeStamp: clock.now, target: canvas });
+    let px = 200;
+    ev('pointerdown', px, 200);
+    for (const dx of stepsPx) {
+      clock.now += dtStep;
+      px += dx;
+      ev('pointermove', px, 200);
+      D.step(clock.now, dtStep);
+    }
+    clock.now += dtStep;
+    ev('pointerup', px, 200);
+    const afterIdx = pans.length;
+    for (let i = 0; i < 400 && D.moving(); i++) {
+      clock.now += 16;
+      D.step(clock.now, 16);
+    }
+    const coastPans = pans.slice(afterIdx);
+    const totalCoast = coastPans.reduce((s, p) => {
+      const dx = p.to[0] - p.from[0];
+      const dy = p.to[1] - p.from[1];
+      assert.ok(Number.isFinite(dx) && Number.isFinite(dy));
+      return s + Math.hypot(dx, dy);
+    }, 0);
+    return { totalCoast, frames: coastPans.length };
+  };
+
+  // Constant fast swipes: 3 px/ms (48 px/16ms), 6 px/ms (96 px/16ms), 10 px/ms (160 px/16ms)
+  const r3 = measureTouchSwipe('E', [48, 48, 48, 48, 48]);
+  const r6 = measureTouchSwipe('E', [96, 96, 96, 96, 96]);
+  const r10 = measureTouchSwipe('E', [160, 160, 160, 160, 160]);
+  assert.ok(r6.totalCoast > r3.totalCoast * 1.5, `6 px/ms coast (${r6.totalCoast.toFixed(2)}) must scale well above 3 px/ms (${r3.totalCoast.toFixed(2)})`);
+  assert.ok(r10.totalCoast > r6.totalCoast * 1.4, `10 px/ms coast (${r10.totalCoast.toFixed(2)}) must scale well above 6 px/ms (${r6.totalCoast.toFixed(2)})`);
+
+  // Accelerating whip flick (slow start + fast tail) incorporates peak release speed vs constant slow drag
+  const slowStart = measureTouchSwipe('E', [4, 4, 4, 4, 4]);
+  const accelWhip = measureTouchSwipe('E', [4, 4, 4, 4, 96, 96]);
+  assert.ok(accelWhip.totalCoast > slowStart.totalCoast * 4, `accelerating whip (${accelWhip.totalCoast.toFixed(2)}) must reflect fast tail`);
+
+  // Fast swipes in H and S remain finite and numerically stable
+  for (const kind of ['H', 'S']) {
+    const fast = measureTouchSwipe(kind, [140, 140, 140, 140, 140]);
+    assert.ok(Number.isFinite(fast.totalCoast) && fast.totalCoast > 0 && fast.frames > 20, `${kind} fast swipe stable`);
+  }
 });
 

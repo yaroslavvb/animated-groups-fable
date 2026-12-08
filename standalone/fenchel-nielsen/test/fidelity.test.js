@@ -1078,3 +1078,93 @@ test('computeCameraFidelityMotion tracks exact UHP Borel warpZoom without false 
   assert.deepEqual(gl.stats.reduceUniforms[0], { shiftUv: [0.01, 0.08], zoomRatio: 1.22 });
   assert.deepEqual(gl.stats.reduceUniforms[1], { shiftUv: [0.02, -0.01], zoomRatio: 1.05 });
 });
+
+test('sampleDragCadence distinguishes steady held drags from 0/20/0/20 beat-aliased jerks and resets on release or pause', () => {
+  let now = 1000;
+  const t = createFidelityTracker({ nowFn: () => now });
+
+  // 1. Steady held drag (10 px/frame) -> 0 jerks
+  for (let i = 0; i < 24; i++) {
+    now += 16.67;
+    const res = t.sampleDragCadence({ holding: true, moving: true, stepPx: 10, dtMs: 16.67, t: now });
+    assert.equal(res.jerk, false);
+  }
+  assert.equal(t.get().dragCadence.jerks, 0);
+  assert.equal(t.get().anomalies.some((a) => a.kind === 'drag-cadence-jerk'), false);
+
+  // 2. Release resets cleanly; oscillating 0 / 20 / 0 / 20 held drag triggers drag-cadence-jerk
+  t.sampleDragCadence({ holding: false, moving: false, stepPx: 0, dtMs: 16.67, t: now });
+  for (let i = 0; i < 24; i++) {
+    now += 16.67;
+    const stepPx = i % 2 === 0 ? 0 : 20;
+    t.sampleDragCadence({ holding: true, moving: stepPx > 0, stepPx, dtMs: 16.67, t: now });
+  }
+  let st = t.get();
+  assert.ok(st.dragCadence.jerks >= 1, `expected >= 1 jerk, got ${st.dragCadence.jerks}`);
+  assert.ok(st.dragCadence.worstCv >= 0.75);
+  assert.ok(st.dragCadence.worstZeroFrac >= 0.22);
+  const anom = st.anomalies.find((a) => a.kind === 'drag-cadence-jerk');
+  assert.ok(anom);
+  assert.ok(anom.cv >= 0.75 && anom.zeroFrac >= 0.22 && anom.maxStepPx >= 20 && anom.streak >= 10);
+
+  // 3. Pause > 180 ms resets streak cleanly without carrying over into a fresh steady drag
+  now += 220;
+  for (let i = 0; i < 16; i++) {
+    now += 16.67;
+    const res = t.sampleDragCadence({ holding: true, moving: true, stepPx: 12, dtMs: 16.67, t: now });
+    assert.equal(res.streak, 0);
+  }
+
+  t.reset();
+  assert.deepEqual(t.get().dragCadence, { jerks: 0, worstCv: 0, worstZeroFrac: 0 });
+});
+
+test('evaluateVisualAnomalies flags blurry Peirce/UHP grade mismatches without false positives on sparse light scenes', () => {
+  const w = 32, h = 32;
+
+  // 1. Sparse light scene: white background (#f3faf8) with thin dark outer ring and empty white center
+  const sparseLight = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const onRim = x === 3 || x === w - 4 || y === 3 || y === h - 4;
+      if (onRim) {
+        sparseLight[o] = 35; sparseLight[o + 1] = 40; sparseLight[o + 2] = 48;
+      } else {
+        sparseLight[o] = 243; sparseLight[o + 1] = 250; sparseLight[o + 2] = 248;
+      }
+      sparseLight[o + 3] = 255;
+    }
+  }
+  let now = 5000;
+  const tSparse = createFidelityTracker({ nowFn: () => now });
+  tSparse.sampleMetrics({ ppt: 1.0, source: 'chain' });
+  for (let i = 0; i < 5; i++) {
+    now += 500;
+    tSparse.sampleCanvasPixels(sparseLight, w, h, { t: now, source: 'chain' });
+  }
+  assert.equal(tSparse.get().anomalies.some((a) => a.kind === 'center-pixelated'), false, 'sparse light scene must not emit center-pixelated');
+
+  // 2. Blurry Peirce/UHP view where reported grade is sharp while empirical imgSharpness is blurry (wide soft ramps)
+  const blurryGrad = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      // 16px-period triangle wave (broad 8px blur ramp -> high meanEdge, low imgSharpness < 0.45)
+      const phase = Math.abs(((x + y) % 16) - 8) / 8;
+      const v = Math.round(30 + 180 * phase);
+      blurryGrad[o] = v; blurryGrad[o + 1] = v; blurryGrad[o + 2] = v; blurryGrad[o + 3] = 255;
+    }
+  }
+  now = 5000;
+  const tPeirce = createFidelityTracker({ nowFn: () => now });
+  tPeirce.sampleMetrics({ ppt: 1.1, simPpt: 3.4, source: 'fluid-s' });
+  assert.equal(tPeirce.get().grade, 'sharp');
+  for (let i = 0; i < 4; i++) {
+    now += 500;
+    tPeirce.sampleCanvasPixels(blurryGrad, w, h, { t: now, source: 'fluid-s', isHyperbolicDisc: false });
+  }
+  const mismatch = tPeirce.get().anomalies.find((a) => a.kind === 'center-pixelated');
+  assert.ok(mismatch, 'blurry Peirce/UHP view with sharp reportedGrade must emit center-pixelated');
+  assert.equal(mismatch.reportedGrade, 'sharp');
+});
