@@ -378,10 +378,12 @@ async function run() {
     assert.ok(mobBox && mobBox.width > 100, 'Mobile canvas #c2 boundingBox missing');
 
     const fastFlick = { name: 'mobile-fast-vert-flick', x0: 0.50, y0: 0.78, x1: 0.52, y1: 0.22, dtMs: 75, flick: true };
+    const horizFlick = { name: 'mobile-fast-horiz-flick', x0: 0.20, y0: 0.28, x1: 0.80, y1: 0.30, dtMs: 75, flick: true };
     const mobileCombos = hotspots.slice(0, 5);
     for (const combo of mobileCombos) {
       await setupView(mobFrame, combo);
-      await performTouchSwipe(mobPage, mobCdp, mobBox, fastFlick);
+      const flick = (combo.chart === 'ring' || combo.chart === 'strip') ? horizFlick : fastFlick;
+      await performTouchSwipe(mobPage, mobCdp, mobBox, flick);
       await waitFrames(mobFrame, 16);
       const flushed = await mobFrame.evaluate(() => ({
         ep: window.fn.skipLog.flush('manual'),
