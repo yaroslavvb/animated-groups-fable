@@ -12381,8 +12381,106 @@ The whole suite, on the mini: `node --test`, 1128 of 1128; `tools/check.mjs`, 19
 from the page: measured are the frames of the page's thread and a video at 25 frames a second, in WebKit 26.5 on
 the M5); a 120 Hz screen (his word of 3 Dec); Firefox.
 
+**Live,** as commit `252dc161` (Tue 8 Dec 2026, pushed at 02:55): GitHub Pages served it byte for byte at 02:58, and the Spacesheep copy the same. Against the Pages address its section passed, 21 of 21, and the section of the step up to the kinds 18 of 18 (each with the line that no error was logged).
+
+## A stroke takes its colour from the picture (Tue 8 Dec 2026)
+
+His note of Mon 7 Dec 2026, 22:11, spoken with the page open:
+
+> When I'm in the Jets view and I paint, the paint should take the color, uh, and intensity of the thing I
+> initially hit. So if I hit black, it should keep painting black, and if I hit, um, bright, uh, blue, it should
+> keep painting bright blue.
+
+**What it was** (the build of `252dc161`). A stroke's colour came off a wheel of hues, a fifth of a turn on at
+each stroke, whatever the pencil came down on. Every fifth stroke was dark, the hue crept on along the stroke,
+and every stroke that was not dark threw sparks near white.
+
+**What is built** (`src/paint-pick.js`, new; `src/fluid-loop.js`). In the Jets:
+
+- *The picture is read where the pencil comes down:* a square of 7 px of the drawing with the press at its
+  middle, and of it the middle value of red, of green and of blue, so that a spark or a speck that crosses the
+  square is not taken for the ink under it. Where less than half the square is picture (a press beyond a round
+  picture's rim) there is no colour to take.
+- *It is read as it is before its glow.* The engine keeps each frame as it is before the glow is laid on it (the
+  frame its sharpness sampler reads too), and that frame is the one read. The glow spreads a bright ink's light
+  over the ink itself, cut off at white, so the screen shows a bright place brighter than its ink: an azure the
+  screen showed as [0.20, 0.78, 1.00] was [0.14, 0.58, 0.84] before its glow. A stroke of the screen's colour
+  would glow once more and come out pale. Where a picture is drawn without a glow the drawing itself is read.
+- *The ink is the one that shows as that colour:* the picture's shading is undone (on a dark page a bright ink
+  is shown lifted by up to 18 %; by day an ink is shown deeper than it is). A unit test reads the lines of the
+  shaders the numbers come from, so a change there is told.
+- *Nothing waits for the graphics card.* The square is asked into a buffer of the drawing's own right after a
+  frame is drawn, and fetched in a later frame once the drawing says it is there (the project's rule for reading
+  pixels: no read that holds a frame up). The colour comes two or three frames after the press in the mini's
+  Chrome (43 to 64 ms) and two to four in Safari's engine on the M5 (20 to 38 ms, at 120 frames a second). What
+  the stroke draws meanwhile is kept, and laid as one piece when the colour comes; a tap's splash waits the same
+  way. After 150 ms without an answer the stroke is drawn as strokes were, in the wheel's ink.
+- *One ink to the stroke's end:* the hue no longer creeps.
+- *Black paints black.* On bare ground the ink is the ground's own colour, and it is laid as ink. Drawn on
+  through a rosette's flower of jets, the picture under the stroke had a brightness of 0.05 to 0.10 at thirteen
+  places that had been 0.32 to 0.73 bright, looked at a sixtieth of a second after each piece was laid. The
+  jets go on: a fast one carries the black off within that step, and a jet's own mouth is filled again in it
+  (in one run five of eighteen such places were bright again at once). A dark ink throws no sparks.
+- *The sparks are as bright as the ink.* A spark is a fleck of ink laid over the picture, and a stroke's flecks
+  were its ink drawn 0.72 of the way to white: along a stroke of a dim blue ran a string of white lights. Now a
+  fleck is whitened by as much as the ink is bright: not at all where the ink's brightest part is 0.2 or less,
+  in full from 0.85 on. A dim blue ink [0.08, 0.22, 0.36] throws flecks of [0.18, 0.31, 0.44] where
+  it threw [0.74, 0.78, 0.82], and the picture under the stroke was 0.05 from the colour hit. By day the flecks
+  are as they were.
+- *The Fluid print keeps its wheel.* There the pencil is the only source of colour, and a canvas that begins
+  black would stay black.
+
+**Choices of mine he has not judged.**
+
+- *Jets only,* for the reason above.
+- *The colour is the ink's, not the glare's.* Where the glow has driven a place to white-blue, the stroke is of
+  the blue ink under it, and glows as that ink does where it lies as broad.
+- *A stroke's first ink is a frame or a few late* (never more than 150 ms): the price of reading the frame
+  without holding it up.
+- *A dim stroke's sparks are flecks of its own ink,* so on its own band they hardly show. A bright stroke's are
+  near white, as before.
+- *Black is laid as ink:* it covers what it is drawn over, and the jets flow over it again.
+- *Where no colour can be taken* (beyond the rim; a drawing that cannot be asked without waiting; no answer in
+  150 ms) the stroke has the wheel's ink, and the wheel goes on a fifth of a turn at every stroke, as before.
+
+**Not built.** The Fluid print. A mark that shows the colour under the pencil before it comes down. A way to
+ask for the wheel's colours in the Jets.
+
+### Checks
+
+`test/paint-pick.test.js`, new: 20 tests (the square's colour and what is not taken for it; the shading and its
+undoing on both grounds, against the shaders' own lines; the sparks' rule; where the square is read; and, on a
+drawing made for the test, that it is asked without waiting, out of the frame the engine keeps, with what was
+bound bound again). Wrong versions of the module: 36, each refused by its tests.
+
+`tools/check.mjs`: a new section of 18 checks, on a desk, on a phone and by day. On the rosette ∗5•: a stroke
+begun on a bright place waits for its colour and lays what it kept when it comes; the colour is the picture's at
+the press as it is before its glow (looked at in the same moment with the engine's glow off), no brighter than
+the screen; the ink is the one that shows as it; every piece of the stroke is of that ink; one square of 7 px is
+read, into the drawing's own buffer, out of the kept frame; a bright ink's sparks; black from the bare ground
+into the flower, with no sparks; a tap; a drawing that does not answer; a picture without its glow. Then the
+disc of ∗732, a press beyond its rim, the sphere of ∗532, a dim place of ∗×, the Fluid print as it was, a finger
+on a phone, and a light page. The Jets' picture changes between a look and a press, so a colour is compared only
+at a place where the picture stands still (two looks, two frames apart, agree to 0.03 there; the press is in the
+second look's own moment), and such a place is looked for until there is one. Under the black stroke and the dim
+one the picture is read with each piece laid and the fluid taken one step of a sixtieth of a second on: the
+page's own step is as long as the machine's frame was, and on a busy machine the jets fill a crossed place again
+within one. Of the places of the black stroke's path that were bright, most must be dark so (not all: a fast jet
+carries the black off within the step). (A look at the picture does not step the fluid: it draws it as it
+stands.) The older check of a flick that ends in the instant of its last move (the section of his note of 14:15)
+asked for the stroke as the pointer lifts; it now waits for the stroke's colour. Wrong versions of the page: 21 (of `src/fluid-loop.js` and `src/paint-pick.js`), each run on the mini against this section; all 21 are refused, in each of four runs (the section was mended three times between them, for checks that hung on the machine's load: see above).
+
+The whole suite, on the mini: `node --test`, 1148 of 1148; `tools/check.mjs`, 2010 of 2016, and 16 more that the mini did not judge (the checks of frame timing: its frame clock runs late). Of the six that failed, five fail on main without this change: the sparks' shapes and their strength, the half-plane's lead after a zoom, `oo∗∗`'s blurred frame on the iPad's screen, and the specks through a zoom (since main's `c51121a3`). The sixth, the handle's cuffs coming by degrees under the scissors, failed among ten workers and passed alone, 5 of 5, from the same tree. `test:120hz` was not run (his word of 3 Dec).
+
+**Not tried:** a finger or a pen in hand; an iPad or a phone in hand (in Safari's engine, WebKit 26.5 on the M5,
+one probe of four strokes: each took its colour, no error was logged); a 120 Hz screen (his word of 3 Dec);
+Firefox.
+
 ## Choices of mine he has not judged
 
+- A stroke takes its colour from the picture (Tue 8 Dec 2026): in the Jets only; under a glare the ink, not the
+  glare; a stroke's first ink a frame or a few late; a dim stroke's sparks are flecks of its own ink; black is
+  laid as ink. The list is in that section.
 - The catalog's boards glide (Tue 8 Dec 2026): the spring's stiffness (a key's push takes 350 ms where it took
   300); a finger that comes back as it lets go sends the board back; the blur at three strengths, and at one where
   a browser is slow at it; no press reaches the board under a finger. The list is in that section.

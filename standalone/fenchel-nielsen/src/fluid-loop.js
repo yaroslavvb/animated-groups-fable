@@ -15,6 +15,7 @@ import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
 import { request as defaultRequest, later as defaultLater, cancelLater as defaultCancelLater } from './loop.js';
 import { speedAfter, swipeGain } from './swipe-force.js';
+import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -245,8 +246,18 @@ export function createFluidLoop(deps) {
   let paintRadius = 0;            // (the radius of the splats the pencil laid last, for the checks)
   let paintForce = 1;             // (how hard the pencil pushed last, of a stroke at the reference speed: swipe-force.js)
   let paintSpeed = null;          // (and the hand's speed it was taken from, pixels a second)
+  // In the Jets a stroke takes its colour from the picture where it begins (his note of Mon 7 Dec 2026, 22:11;
+  // paint-pick.js). A stroke's record in paintHue has `pick` while its colour is on its way, and `ink` once it has
+  // one: the whole stroke is of that ink then.
+  let pickCount = 0;              // (how many strokes took their colour from the picture, for the checks)
+  let pickSeen = null;            // (the colour the last of them found there, and the ink it painted with)
+  let pickInk = null;
+  let pickLate = 0;               // (how many found none: beyond the picture, or no answer in time. They were drawn as strokes were)
+  let paintLast = null;           // (the ink of the last piece the pencil laid)
+  let paintSpark = null;          // (the colour of the sparks that piece threw: none where it threw none)
 
   function fluidStrokeRgb(entry, advance = false) {
+    if (entry && entry.ink) return entry.ink;
     if (entry && entry.dark) return DARK_FLUID_INK;
     let hue = entry ? entry.hue : nextPaintHue;
     if (advance) {
@@ -380,7 +391,7 @@ export function createFluidLoop(deps) {
     if (deps.getPrintKind() === 'jets') jetsMode = mode; else fluidMode = mode;
     const disc = deps.getDisc ? deps.getDisc() : null;
     if (mode === 'draw') { if (disc) disc.stop(); }
-    else { paintHue.clear(); pendingPaintMoves.clear(); heldPaint.clear(); }
+    else { forgetPicks(); paintHue.clear(); pendingPaintMoves.clear(); heldPaint.clear(); }
     syncFluidUI();
     reqFrame('fluid-mode');
   }
@@ -885,6 +896,7 @@ export function createFluidLoop(deps) {
     const m = deps.getModel();
     const disc = deps.getDisc();
     const pic = picToDomMatrix(m, fluidDomain);
+    pickStep(false);
     stepHeldPaint(pic);
     flushPaintMoves();
 
@@ -988,6 +1000,7 @@ export function createFluidLoop(deps) {
       subtype: euclidSubtype(m),
       ...(shut || {}),
     });
+    pickStep(true, r2.width, r2.height);
     fluidNeedsRender = false;
     stepFrame++;
     return true;
@@ -1026,6 +1039,7 @@ export function createFluidLoop(deps) {
   }
 
   function resetOnLoad() {
+    forgetPicks();
     paintHue.clear();
     pendingPaintMoves.clear();
     heldPaint.clear();
@@ -1077,6 +1091,7 @@ export function createFluidLoop(deps) {
       if (kind === 'fluid' && disc) disc.stop();
       fluidMode = 'draw';
       jetsMode = 'pan';
+      forgetPicks();
       paintHue.clear();
       pendingPaintMoves.clear();
       heldPaint.clear();
@@ -1111,6 +1126,7 @@ export function createFluidLoop(deps) {
       return true;
     }
     if (wasFluid) {
+      forgetPicks();
       paintHue.clear();
       pendingPaintMoves.clear();
       heldPaint.clear();
@@ -1140,11 +1156,13 @@ export function createFluidLoop(deps) {
   // Attach directional/radial sparkles to interactive user brush strokes in both Fluid and Jets Draw modes
   // (Hi-Q 2026-12-05 15:35). Respects Tier-2 sparkOff and uses the last 4 emitter slots reserved from Jets.
   function attachBrushSparks(splats, rgb, entry, pointerId, isTap = false) {
+    paintSpark = null;
     if (!splats || !splats.length || (entry && entry.dark)) return;
     if (deps.getTier && deps.getTier() >= 2) return;
     const onLight = !!(deps.isDark && !deps.isDark());
     const w = 0.72;
-    const tint = onLight
+    // (a stroke whose ink was taken from the picture throws sparks as bright as that ink: paint-pick.js, sparkTint)
+    const tint = entry && entry.ink ? sparkTint(entry.ink, !onLight) : onLight
       ? [rgb[0] * 0.75, rgb[1] * 0.75, rgb[2] * 0.75]
       : [rgb[0] + (1 - rgb[0]) * w, rgb[1] + (1 - rgb[1]) * w, rgb[2] + (1 - rgb[2]) * w];
     const slot = Math.max(0, SPARK_EMITTERS - 4 + (Math.abs(pointerId | 0) & 3));
@@ -1161,6 +1179,7 @@ export function createFluidLoop(deps) {
     pk.sparks = count;
     pk.sparkFrom = slot;
     pk.sparkTint = tint;
+    paintSpark = tint;
     pk.sparkSize = Math.max(0.006, Math.min(0.024, 0.20 * r));
     if (isTap) {
       pk.sparkRadial = 1;
@@ -1186,6 +1205,75 @@ export function createFluidLoop(deps) {
     return swipeGain(h.v, Math.min(pv.W, pv.H));
   }
 
+  // ---- The colour under a stroke's first point (his note of Mon 7 Dec 2026, 22:11) ----------------------------------
+  // "When I'm in the Jets view and I paint, the paint should take the color, uh, and intensity of the thing I
+  // initially hit. So if I hit black, it should keep painting black, and if I hit, um, bright, uh, blue, it should
+  // keep painting bright blue."
+  // The press is remembered. The next frame that is drawn has the square under the press asked out of it, and a
+  // frame after that the answer is there (paint-pick.js: no frame waits for the graphics card). What the stroke
+  // draws meanwhile is kept, as one piece from where it began to where the hand is, and laid when its colour is
+  // known: a frame or two after the press. A stroke whose colour has not come in PICK.wait is drawn as strokes were.
+  function pickAsk(pointerId, entry, localXY) {
+    if (deps.getPrintKind() !== 'jets' || !entry || !canPick(fluidGL.gl)) return;
+    if (!Array.isArray(localXY) || !Number.isFinite(localXY[0]) || !Number.isFinite(localXY[1])) return;
+    const pick = { x: localXY[0], y: localXY[1], t: readRealNow(), ticket: null, held: null, end: null, timer: 0 };
+    entry.pick = pick;
+    // (should no frame be drawn in that time, the stroke is not left waiting)
+    if (typeof setTimeout === 'function') pick.timer = setTimeout(() => { if (entry.pick === pick) pickDone(pointerId, entry, null); }, PICK.wait + 40);
+    reqFrame('fluid-pick');
+  }
+
+  /** A stroke's colour has come (rgb, what the picture shows there), or will not (null). What the stroke kept is laid, and an end that waited is carried out. */
+  function pickDone(pointerId, entry, rgb) {
+    const p = entry.pick;
+    if (!p) return;
+    entry.pick = null;
+    if (p.timer) clearTimeout(p.timer);
+    if (p.ticket) { pickDrop(fluidGL.gl, p.ticket); p.ticket = null; }
+    if (rgb) {
+      entry.ink = inkFor(rgb, deps.isDark());
+      entry.dark = isDim(entry.ink);          // (a dark ink throws no sparks)
+      pickCount++; pickSeen = rgb; pickInk = entry.ink;
+    } else pickLate++;
+    if (p.held) applyPaintSegment(p.held.fromPt, p.held.toPt, pointerId, p.held.push);
+    if (p.end) {
+      if (paintHue.get(pointerId) === entry) paintHue.delete(pointerId);
+      if (p.end.pt) splashAt(entry, pointerId, p.end.pt, p.end.screenXY);
+    }
+    reqFrame('fluid-paint');
+  }
+
+  /** A stroke that is put away before its colour came: nothing of it is laid. */
+  function pickForget(entry) {
+    const p = entry && entry.pick;
+    if (!p) return;
+    entry.pick = null;
+    if (p.timer) clearTimeout(p.timer);
+    if (p.ticket) pickDrop(fluidGL.gl, p.ticket);
+  }
+  function forgetPicks() { for (const e of paintHue.values()) pickForget(e); }
+
+  /**
+   * Once a frame before its strokes are laid (after = false): the answers that have come. Once after it is drawn
+   * (after = true; W, H the picture's size): the squares not asked for yet are asked out of that frame.
+   */
+  function pickStep(after, W = 0, H = 0) {
+    if (paintHue.size === 0) return;
+    const gl = fluidGL.gl, now = readRealNow();
+    let waiting = false;
+    for (const [pid, entry] of paintHue) {
+      const p = entry.pick;
+      if (!p) continue;
+      let rgb;                                  // (undefined: not known yet)
+      if (!gl) rgb = null;
+      else if (p.ticket) { rgb = pickRead(gl, p.ticket); if (rgb !== undefined) p.ticket = null; }
+      else if (after) { p.ticket = pickBegin(gl, p.x, p.y, W, H, PICK, typeof fluidGL.getSceneTex === 'function' ? fluidGL.getSceneTex() : null); if (!p.ticket) rgb = null; }
+      if (rgb === undefined && now - p.t > PICK.wait) rgb = null;
+      if (rgb === undefined) waiting = true; else pickDone(pid, entry, rgb);
+    }
+    if (waiting) reqFrame('fluid-pick');
+  }
+
   function applyPaintSegment(fromPt, toPt, pointerId, push = 1) {
     const m = deps.getModel();
     if (!isFluidPrint() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
@@ -1193,7 +1281,13 @@ export function createFluidLoop(deps) {
     if (!fluidDomain) return;
     let entry = paintHue.get(pointerId);
     if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
+    if (entry.pick) {                           // (its colour is on its way: what it draws meanwhile is kept, as one piece)
+      const h = entry.pick.held;
+      if (h) { h.toPt = toPt; h.push = push; } else entry.pick.held = { fromPt, toPt, push };
+      return;
+    }
     const rgb = fluidStrokeRgb(entry, true);
+    paintLast = rgb;
     const brush = { ...deps.getDisc().paintView(), radiusScale: penScale(), forceScale: push };
     const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, brush);
     if (splats.length) { paintRadius = splats[splats.length - 1].radius; paintForce = brush.forceScale; }
@@ -1265,6 +1359,9 @@ export function createFluidLoop(deps) {
 
   function onPaintStart(at, pointerId, localXY, t) {
     if (deps.hush) deps.hush();
+    // (a stroke of this pointer whose colour has not come yet will not wait for it behind a new one)
+    const before = paintHue.get(pointerId);
+    if (before && before.pick) pickDone(pointerId, before, null);
     pendingPaintMoves.delete(pointerId);
     paintStrokeCount++;
     if (paintStrokeCount % 5 === 0) {
@@ -1273,6 +1370,8 @@ export function createFluidLoop(deps) {
       nextPaintHue = (nextPaintHue + 0.19) % 1;
       paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
     }
+    // (in the Jets the stroke's colour is the picture's, where it begins; the wheel's is kept for where none can be taken)
+    pickAsk(pointerId, paintHue.get(pointerId), localXY);
     if (Array.isArray(localXY) && Number.isFinite(localXY[0]) && Number.isFinite(localXY[1])) {
       const m = deps.getModel();
       if (isFluidPrint() && m) ensureFluidDomain(true);
@@ -1326,17 +1425,26 @@ export function createFluidLoop(deps) {
     const held = heldPaint.get(pointerId);
     heldPaint.delete(pointerId);
     const entry = paintHue.get(pointerId);
-    paintHue.delete(pointerId);
     const m = deps.getModel();
-    if (!wasTap || (held && held.trailed) || !pt || !isFluidPrint() || inkMode() !== 'draw' || !m) return;
-    if (deps.isDecomposing()) {
+    const tap = !!(wasTap && !(held && held.trailed) && pt && isFluidPrint() && inkMode() === 'draw' && m);
+    if (tap && deps.isDecomposing()) {
       const hit = deps.hitAt(pt.p, unit);
-      if (hit) { deps.choose(deps.promote(hit)); return; }
+      if (hit) { pickForget(entry); paintHue.delete(pointerId); deps.choose(deps.promote(hit)); return; }
     }
-    if (!fluidGL.isActive()) return;
+    // (a stroke whose colour is still on its way ends when it comes: what it kept is laid then, and a tap splashes then)
+    if (entry && entry.pick) { entry.pick.end = tap ? { pt, screenXY } : {}; return; }
+    paintHue.delete(pointerId);
+    if (tap) splashAt(entry, pointerId, pt, screenXY);
+  }
+
+  /** A tap's splash: a burst of the stroke's ink where the pencil came down. */
+  function splashAt(entry, pointerId, pt, screenXY) {
+    const m = deps.getModel();
+    if (!m || !isFluidPrint() || inkMode() !== 'draw' || !fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
     const rgb = fluidStrokeRgb(entry, false);
+    paintLast = rgb;
     const disc = deps.getDisc();
     const pv = disc.paintView();
     let toPt = null;
@@ -1450,6 +1558,19 @@ export function createFluidLoop(deps) {
     };
   }
 
+  /**
+   * For the checks: what the pencil has done. took, seen, ink, late, waiting: the colours strokes took from the
+   * picture (paint-pick.js): how many did, what the last of them found there and the ink it painted with, how many
+   * found none, how many are waiting now. last: the ink of the last piece laid, whatever gave it. spark: the colour
+   * of the sparks that piece threw (none where it threw none).
+   */
+  const paintedState = () => ({
+    strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius, force: paintForce, speed: paintSpeed,
+    took: pickCount, seen: pickSeen ? pickSeen.slice() : null, ink: pickInk ? pickInk.slice() : null, late: pickLate,
+    waiting: [...paintHue.values()].filter((e) => e.pick).length, last: paintLast ? Array.from(paintLast) : null,
+    spark: paintSpark ? Array.from(paintSpark) : null,
+  });
+
   return {
     gl: fluidGL,
     isFluidPrint,
@@ -1497,7 +1618,7 @@ export function createFluidLoop(deps) {
     jetsTune,
     jetsStep,
     fluidShutter: () => ({ ...fluidShutLog }),
-    painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius, force: paintForce, speed: paintSpeed }),
+    painted: paintedState,
     apiSlice: () => ({
       setFluidMode,
       fluid: () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs }),
@@ -1507,7 +1628,7 @@ export function createFluidLoop(deps) {
       jetsStep,
       specks: specksState,
       fluidShutter: () => ({ ...fluidShutLog }),
-      painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius, force: paintForce, speed: paintSpeed }),
+      painted: paintedState,
     }),
   };
 }

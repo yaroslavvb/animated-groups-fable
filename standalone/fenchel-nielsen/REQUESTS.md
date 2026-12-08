@@ -3754,3 +3754,29 @@ strengths; no press reaches the board under a finger.
 that is pulled down; a moving board cannot be caught.
 
 → **Not tried:** a finger in hand; Safari on an iPad in hand.
+
+## Mon 7 Dec 2026, 22:11, his note with the page open: in the Jets the paint takes the colour it hits
+
+(Session `cca6d512`, on the Intel. A spoken note. README, "A stroke takes its colour from the picture".)
+
+> When I'm in the Jets view and I paint, the paint should take the color, uh, and intensity of the thing I
+> initially hit. So if I hit black, it should keep painting black, and if I hit, um, bright, uh, blue, it should
+> keep painting bright blue.
+
+→ **Built** (Tue 8 Dec 2026, night). In the Jets a stroke reads the picture where the pencil comes down (a
+square of 7 px, its middle colour, as the picture is before its glow), paints with the ink that shows as that
+colour, and keeps it to its end. Black paints black, with no sparks; a dim stroke's sparks are flecks of its own
+ink; a bright one's are near white as before. The read holds no frame up: the colour comes two or three frames
+after the press, and what the stroke drew meanwhile is laid then.
+
+→ **Found on the way:** read off the screen, an azure was painted pale ([0.62, 1, 1] behind the pencil). The
+glow was in the colour taken and then lay on the stroke once more, and a string of white sparks ran along it. So
+the frame is read before its glow, and the sparks follow the ink.
+
+→ **His to judge:** Jets only (in the Fluid print the pencil is the only source of colour, so it keeps its
+wheel); under a glare the colour taken is the ink's, not the glare's; a stroke's first ink is a frame or a few
+late; black is laid as ink, which covers; the wheel's ink where no colour can be taken.
+
+→ **Not built:** a mark that shows the colour under the pencil; the wheel's colours on demand in the Jets.
+
+→ **Not tried:** a finger or a pen in hand; an iPad in hand.
