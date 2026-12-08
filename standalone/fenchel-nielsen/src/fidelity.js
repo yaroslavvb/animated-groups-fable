@@ -584,69 +584,81 @@ export function createFidelityTracker({
   }
 
   function ingestSpatialStatsBytes(buf, nowT, meta = null) {
-    const dm = meta && Array.isArray(meta.discMask) && meta.discMask[2] > 0 ? meta.discMask : null;
-    const aspect = meta && Number.isFinite(meta.aspect) && meta.aspect > 0 ? meta.aspect : 1;
+    const dm = meta
+      && Array.isArray(meta.discMask)
+      && Number.isFinite(meta.discMask[0])
+      && Number.isFinite(meta.discMask[1])
+      && meta.discMask[0] > 0
+      && meta.discMask[1] > 0
+      ? meta.discMask
+      : null;
     const calc = (useMask) => {
+      let sumW = 0;
       let sumL = 0;
       let sumL2 = 0;
       let sumE = 0;
       let sumF = 0;
       let sumFlat = 0;
-      let blackBlks = 0;
-      let whiteBlks = 0;
+      let blackW = 0;
+      let whiteW = 0;
       let innerFine = 0;
-      let innerCnt = 0;
+      let innerW = 0;
       let outerFine = 0;
-      let outerCnt = 0;
-      let cnt = 0;
+      let outerW = 0;
       for (let i = 0; i < 16; i++) {
         const bx = i & 3;
         const by = i >> 2;
+        let w = 1;
         if (useMask && dm) {
           const u = (bx + 0.5) / 4;
           const v = (by + 0.5) / 4;
-          if (Math.hypot((u - dm[0]) * aspect, v - dm[1]) > dm[2] * 0.94) continue;
+          const q = Math.hypot((u - 0.5) / dm[0], (v - 0.5) / dm[1]);
+          if (q >= 1.04) continue;
+          if (q > 0.72) {
+            const t = (1.04 - q) / 0.32;
+            w = t * t * (3 - 2 * t);
+          }
         }
         const o = i * 4;
         const l = buf[o] / 255;
         const e = buf[o + 1] / 255;
         const f = buf[o + 2] / 255;
         const fl = buf[o + 3] / 255;
-        cnt += 1;
-        sumL += l;
-        sumL2 += l * l;
-        sumE += e;
-        sumF += f;
-        sumFlat += fl;
-        if (l < 0.03 && e < 0.015) blackBlks += 1;
-        if (l > 0.88 && f < 0.03) whiteBlks += 1;
+        sumW += w;
+        sumL += l * w;
+        sumL2 += l * l * w;
+        sumE += e * w;
+        sumF += f * w;
+        sumFlat += fl * w;
+        if (l < 0.03 && e < 0.015) blackW += w;
+        if (l > 0.88 && f < 0.03) whiteW += w;
         if ((bx === 1 || bx === 2) && (by === 1 || by === 2)) {
-          innerFine += f;
-          innerCnt += 1;
+          innerFine += f * w;
+          innerW += w;
         } else {
-          outerFine += f;
-          outerCnt += 1;
+          outerFine += f * w;
+          outerW += w;
         }
       }
       return {
-        cnt, sumL, sumL2, sumE, sumF, sumFlat,
-        blackBlks, whiteBlks, innerFine, innerCnt, outerFine, outerCnt,
+        sumW, sumL, sumL2, sumE, sumF, sumFlat,
+        blackW, whiteW, innerFine, innerW, outerFine, outerW,
       };
     };
     let s = calc(true);
-    if (s.cnt < 4) s = calc(false);
-    const denom = Math.max(1, s.cnt);
+    if (s.sumW < 0.5) s = calc(false);
+    const denom = Math.max(1e-6, s.sumW);
     const meanL = s.sumL / denom;
     const varL = Math.max(0, s.sumL2 / denom - meanL * meanL);
     const meanE = s.sumE / denom;
     const meanF = s.sumF / denom;
-    const cSharp = s.innerCnt > 0 ? s.innerFine / s.innerCnt : meanF;
-    const eSharp = s.outerCnt > 0 ? s.outerFine / s.outerCnt : meanF;
+    const cSharp = s.innerW > 0 ? s.innerFine / s.innerW : meanF;
+    const eSharp = s.outerW > 0 ? s.outerFine / s.outerW : meanF;
     applySpatialSnapshot({
       lumaMean: meanL,
       lumaStd: Math.sqrt(varL + 0.25 * meanE * meanE),
-      blackFrac: s.blackBlks / denom,
-      whiteFrac: s.whiteBlks / denom,
+      blackFrac: s.blackW / denom,
+      whiteFrac: s.whiteW / denom,
       flatFrac: s.sumFlat / denom,
       meanEdge: meanE,
       meanFine: meanF,

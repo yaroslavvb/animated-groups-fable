@@ -459,6 +459,98 @@ test('suppress ignores pops, resets prevValid, and drops pre-suppress PBO epochs
   assert.equal(t.get().pops, 0);
 });
 
+test('ingestSpatialStatsBytes weights discMask [rx, ry, exp] smoothly across zoom 1->4 without pops while catching real sharpness jumps', () => {
+  let now = 2000;
+  const t = createFidelityTracker({
+    nowFn: () => now,
+    spatialStats: true,
+  });
+  const gl = createMockWebGL2();
+  assert.equal(t.attachGL(gl, { id: 1 }), true);
+  const tex = { id: 91 };
+  const tex2 = { id: 92 };
+
+  // Sparse light ground with white bottom-right quadrant and textured upper-left quadrants;
+  // at z = 1.0 the 4 corner blocks lie outside discMask = [0.45, 0.45, 1.0] (q >= 1.04).
+  function makeSparseZoomStats({ fineTex = 28 } = {}) {
+    const arr = new Uint8Array(64);
+    for (let i = 0; i < 16; i++) {
+      const bx = i & 3;
+      const by = i >> 2;
+      const isOuterCorner = (bx === 0 || bx === 3) && (by === 0 || by === 3);
+      const isWhiteQuad = bx >= 2 && by >= 2;
+      const off = i * 4;
+      if (isOuterCorner || isWhiteQuad) {
+        arr[off] = 250; arr[off + 1] = 2; arr[off + 2] = 2; arr[off + 3] = 250;
+      } else {
+        arr[off] = 175; arr[off + 1] = 44; arr[off + 2] = fineTex; arr[off + 3] = 20;
+      }
+    }
+    return arr;
+  }
+
+  // Establish initial baseline + verify 4 white corners outside z=1 discMask are excluded
+  t.sampleFrame(tex, 800, 800, { speedPx: 0, discMask: [0.45, 0.45, 1.0], aspect: 1.0 });
+  for (let k = 0; k < 2; k++) {
+    now += 16;
+    gl.pushPboPayload(makeFakePboBytes({ l: 1, hf: 1, c: 1 }));
+    gl.pushPboPayload(makeSparseZoomStats({ fineTex: 28 }));
+    t.sampleFrame(k & 1 ? tex : tex2, 800, 800, {
+      discMask: [0.45, 0.45, 1.0],
+      aspect: 1.0,
+      speedPx: 0,
+    });
+    now += 16;
+    t.pollReadback(now);
+  }
+  let st = t.get();
+  assert.equal(st.anomalies.some((a) => a.kind === 'white-swath'), false, 'outer disc corners must stay excluded at z=1');
+
+  // Ramp zoom smoothly 1.0 -> 4.0 across 40 frames (passing z=1.26 and z=2.87): 0 zoom pops!
+  for (let i = 1; i <= 40; i++) {
+    const z = 1 + (3 * i) / 40;
+    const r = 0.45 * z;
+    now += 16;
+    gl.pushPboPayload(makeFakePboBytes({ l: 2, hf: 2, c: 2 }));
+    gl.pushPboPayload(makeSparseZoomStats({ fineTex: 28 }));
+    t.sampleFrame(i & 1 ? tex : tex2, 800, 800, {
+      zooming: true,
+      zoomRatio: 1.035,
+      speedPx: 60,
+      flowPx: 2,
+      discMask: [r, r, 1.0],
+      aspect: 1.0,
+    });
+    now += 16;
+    t.pollReadback(now);
+  }
+  st = t.get();
+  assert.equal(
+    st.events.filter((e) => e.kind === 'zoom-sharpen-pop' || e.kind === 'zoom-blur-pop').length,
+    0,
+    'smoothly zooming discMask 1->4 must not trigger discontinuity pops',
+  );
+
+  // Real sudden meanFine jump while zoomed at z=2.8 still triggers zoom-sharpen-pop
+  for (const fineVal of [28, 28, 110]) {
+    now += 16;
+    gl.pushPboPayload(makeFakePboBytes({ l: 2, hf: 2, c: 2 }));
+    gl.pushPboPayload(makeSparseZoomStats({ fineTex: fineVal }));
+    t.sampleFrame(tex, 800, 800, {
+      zooming: true,
+      zoomRatio: 1.12,
+      speedPx: 75,
+      flowPx: 3,
+      discMask: [0.45 * 2.8, 0.45 * 2.8, 1.0],
+      aspect: 1.0,
+    });
+    now += 16;
+    t.pollReadback(now);
+  }
+  st = t.get();
+  assert.ok(st.events.some((e) => e.kind === 'zoom-sharpen-pop'), 'real sharpness jump at z=2.8 must still trigger zoom-sharpen-pop');
+});
+
 test('noteTransition abrupt, injectPop, log cap, and reset preserve live metrics and GL', () => {
   let now = 500;
   const t = createFidelityTracker({ log: 3, nowFn: () => now });
@@ -957,7 +1049,7 @@ test('spatialStats PBO pipeline, discMask corner exclusion, d2 zoom pops, and gh
     gl.pushPboPayload(makeFakePboBytes({ l: 1, hf: 1, c: 1 }));
     gl.pushPboPayload(makeDiscMaskStats({ innerFine: 24, cornerWhite: true }));
     t.sampleFrame(k & 1 ? tex : tex2, 800, 800, {
-      discMask: [0.5, 0.5, 0.35],
+      discMask: [0.35, 0.35, 1.0],
       aspect: 1.0,
       speedPx: 0,
     });
@@ -972,7 +1064,7 @@ test('spatialStats PBO pipeline, discMask corner exclusion, d2 zoom pops, and gh
     now += 20;
     gl.pushPboPayload(makeFakePboBytes({ l: 2, hf: 2, c: 2 }));
     gl.pushPboPayload(makeDiscMaskStats({ innerFine: fineVal, cornerWhite: false }));
-    t.sampleFrame(tex, 800, 800, { zooming: true, zoomRatio: 1.15, speedPx: 80, flowPx: 4, discMask: [0.5, 0.5, 0.35], aspect: 1.0 });
+    t.sampleFrame(tex, 800, 800, { zooming: true, zoomRatio: 1.15, speedPx: 80, flowPx: 4, discMask: [0.35, 0.35, 1.0], aspect: 1.0 });
     now += 16;
     t.pollReadback(now);
   }
@@ -1193,4 +1285,96 @@ test('sampleFrame skipCompare refreshes stale baseline without recording a false
   now += 16;
   t.pollReadback(now);
   assert.equal(t.get().pops, 0);
+});
+
+test('ingestSpatialStatsBytes weights discMask [rx, ry, exp] smoothly across zoom 1->4 without pops while catching real sharpness jumps', () => {
+  let now = 2000;
+  const t = createFidelityTracker({
+    nowFn: () => now,
+    spatialStats: true,
+  });
+  const gl = createMockWebGL2();
+  assert.equal(t.attachGL(gl, { id: 1 }), true);
+  const tex = { id: 91 };
+  const tex2 = { id: 92 };
+
+  // Sparse light ground with white bottom-right quadrant and textured upper-left quadrants;
+  // at z = 1.0 the 4 corner blocks lie outside discMask = [0.45, 0.45, 1.0] (q >= 1.04).
+  function makeSparseZoomStats({ fineTex = 28 } = {}) {
+    const arr = new Uint8Array(64);
+    for (let i = 0; i < 16; i++) {
+      const bx = i & 3;
+      const by = i >> 2;
+      const isOuterCorner = (bx === 0 || bx === 3) && (by === 0 || by === 3);
+      const isWhiteQuad = bx >= 2 && by >= 2;
+      const off = i * 4;
+      if (isOuterCorner || isWhiteQuad) {
+        arr[off] = 250; arr[off + 1] = 2; arr[off + 2] = 2; arr[off + 3] = 250;
+      } else {
+        arr[off] = 175; arr[off + 1] = 44; arr[off + 2] = fineTex; arr[off + 3] = 20;
+      }
+    }
+    return arr;
+  }
+
+  // Establish initial baseline + verify 4 white corners outside z=1 discMask are excluded
+  t.sampleFrame(tex, 800, 800, { speedPx: 0, discMask: [0.45, 0.45, 1.0], aspect: 1.0 });
+  for (let k = 0; k < 2; k++) {
+    now += 16;
+    gl.pushPboPayload(makeFakePboBytes({ l: 1, hf: 1, c: 1 }));
+    gl.pushPboPayload(makeSparseZoomStats({ fineTex: 28 }));
+    t.sampleFrame(k & 1 ? tex : tex2, 800, 800, {
+      discMask: [0.45, 0.45, 1.0],
+      aspect: 1.0,
+      speedPx: 0,
+    });
+    now += 16;
+    t.pollReadback(now);
+  }
+  let st = t.get();
+  assert.equal(st.anomalies.some((a) => a.kind === 'white-swath'), false, 'outer disc corners must stay excluded at z=1');
+
+  // Ramp zoom smoothly 1.0 -> 4.0 across 40 frames (passing z=1.26 and z=2.87): 0 zoom pops!
+  for (let i = 1; i <= 40; i++) {
+    const z = 1 + (3 * i) / 40;
+    const r = 0.45 * z;
+    now += 16;
+    gl.pushPboPayload(makeFakePboBytes({ l: 2, hf: 2, c: 2 }));
+    gl.pushPboPayload(makeSparseZoomStats({ fineTex: 28 }));
+    t.sampleFrame(i & 1 ? tex : tex2, 800, 800, {
+      zooming: true,
+      zoomRatio: 1.035,
+      speedPx: 60,
+      flowPx: 2,
+      discMask: [r, r, 1.0],
+      aspect: 1.0,
+    });
+    now += 16;
+    t.pollReadback(now);
+  }
+  st = t.get();
+  assert.equal(
+    st.events.filter((e) => e.kind === 'zoom-sharpen-pop' || e.kind === 'zoom-blur-pop').length,
+    0,
+    'smoothly zooming discMask 1->4 must not trigger discontinuity pops',
+  );
+
+  // Real sudden meanFine jump while zoomed at z=2.8 still triggers zoom-sharpen-pop
+  for (const fineVal of [28, 28, 110]) {
+    now += 16;
+    gl.pushPboPayload(makeFakePboBytes({ l: 2, hf: 2, c: 2 }));
+    gl.pushPboPayload(makeSparseZoomStats({ fineTex: fineVal }));
+    t.sampleFrame(tex, 800, 800, {
+      zooming: true,
+      zoomRatio: 1.12,
+      speedPx: 75,
+      flowPx: 3,
+      discMask: [0.45 * 2.8, 0.45 * 2.8, 1.0],
+      aspect: 1.0,
+    });
+    now += 16;
+    t.pollReadback(now);
+  }
+  st = t.get();
+  assert.ok(st.events.some((e) => e.kind === 'zoom-sharpen-pop'), 'real sharpness jump at z=2.8 must still trigger zoom-sharpen-pop');
 });
