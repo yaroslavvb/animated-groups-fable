@@ -103,7 +103,7 @@ html.no-topline .fps-row { display: none; }
 /* which surface */
 /* (--key: how tall the row is, and how large each key in it: one size for the field, the chart, Play, the round arrow
    and the whole screen. 42 px under a pointer and 46 px under a finger, the size Play had on the picture.) */
-.ctrl-bar { margin: 0 0 6px; --key: 42px; }
+.ctrl-bar { position: relative; margin: 0 0 6px; --key: 42px; }
 @media (pointer: coarse) { .ctrl-bar { --key: 46px; } }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chip {
@@ -132,7 +132,12 @@ html.no-topline .fps-row { display: none; }
 }
 .custom-in::placeholder { color: var(--faint); }
 .custom-in[data-on="1"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
-.custom-pop { margin: 6px 0 0; font-size: 13.5px; color: var(--warn); }
+/* The line that says why a surface is refused comes up over the page, under the field, and pushes nothing. Until
+   Mon 7 Dec 2026 it stood in the page's flow everywhere but on the phone that cuts: the picture went 26 to 45 px
+   down at a wrong sign and up again at the next. It leaves the picture's top right corner free: the Surface's round
+   arrow stands there. (In the column of a touch screen on its side it keeps to the flow, further down: no picture
+   is under it there, and the bar of tabs is.) */
+.custom-pop { position: absolute; left: 0; top: calc(100% + 3px); z-index: 20; box-sizing: border-box; max-width: calc(100% - 52px); margin: 0; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); box-shadow: 0 6px 20px rgba(0,0,0,0.14); font-size: 13.5px; color: var(--warn); }
 /* The page's own keypad for a signature, on a touch screen (his note of Sun 6 Dec 2026, 16:48: "it selected the text
    in the Orbifold editor and allowed me to do copy and cut. That's actually kinda distracting ... mobile, it pops up
    a selector where I can type with a new Orbifold keyboard using just the Orbifold-relevant symbols. Numbers, O, F,
@@ -228,12 +233,18 @@ html.no-topline .fps-row { display: none; }
 .win-bar .btn-icon { width: 38px; height: 38px; }
 .win-bar .btn-icon::after { inset: -3px 0; }
 .win-bar .btn-icon[aria-expanded="true"], .win-bar .btn-icon[aria-expanded="true"]:hover { color: var(--ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* (the ⓘ is not lit while its sheet is up: the sheet lies over it and lets the picture through, and the lit key
+   showed under the sheet's words as a bright box) */
+.win-bar #info-btn[aria-expanded="true"], .win-bar #info-btn[aria-expanded="true"]:hover { color: var(--muted); background: transparent; box-shadow: none; }
 /* The print is chosen from an upward popover menu anchored over the icon in the bar (no CSS transitions or
    animations so iPad WKWebView keeps 120 Hz). Until Sat 5 Dec 2026 it had a Kagome entry, grayed out where the
    Kagome weave cannot be drawn clean; his note of that night, 22:22, put it under the Weave's (page.js, isWoven). */
+/* (The list and the views' note end 6 px from the bar's right edge, where the bar's last key ends and, in the picture
+   over them, the pencil: at 8 px they covered the pencil but for its last 2 px, which showed as a sliver beside
+   them.) */
 .print-menu {
-  position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 6;
-  min-width: 216px; max-width: calc(100% - 16px); max-height: min(340px, calc(100dvh - 84px));
+  position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6;
+  min-width: 216px; max-width: calc(100% - 12px); max-height: min(340px, calc(100dvh - 84px));
   overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 2px;
   padding: 5px; border: 1px solid var(--hairline); border-radius: 10px;
@@ -289,8 +300,8 @@ html.no-topline .fps-row { display: none; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #views-key { display: inline-grid; } }
 .views-note {
   --views-flip: up;
-  position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 6; box-sizing: border-box;
-  width: min(420px, calc(100% - 16px)); max-height: min(470px, calc(100dvh - 84px));
+  position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; box-sizing: border-box;
+  width: min(420px, calc(100% - 12px)); max-height: min(470px, calc(100dvh - 84px));
   overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
   padding: 10px 6px 6px; border: 1px solid var(--hairline); border-radius: 10px;
   background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16);
@@ -471,6 +482,14 @@ html.no-topline .fps-row { display: none; }
   @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main { height: calc(100dvh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); } }
   html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main > .stage > canvas { border-radius: 7px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar { border-top: 0; }
+  /* (the bar is as wide as the column, 300 px on a phone on its side. With the scissors on it holds five keys after
+     the two tabs, 34 px more than it has, and the ⓘ was cut off at the screen's edge. The tabs and the keys give way
+     together, the tabs twice as fast, down to 34 px a tab and 30 a key; with room for them they are as they were) */
+  html:not([data-simple="1"]):not(.toy) .app .win-bar .tabs { display: flex; flex: 0 2 94px; min-width: 74px; }
+  html:not([data-simple="1"]):not(.toy) .app .win-bar .tab { flex: 1 1 44px; min-width: 34px; padding: 0 4px; }
+  html:not([data-simple="1"]):not(.toy) .app .win-bar .btn-icon { flex: 0 1 38px; min-width: 30px; }
+  /* (the line under the field stays in the column's flow: the picture is beside it, and what is under it is the bar) */
+  html:not([data-simple="1"]):not(.toy) .app .custom-pop { position: static; max-width: none; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
   /* (the list of prints opens downwards from the bar: over it is the top of the screen) */
   html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { top: 50px; bottom: auto; right: 6px; max-height: min(340px, calc(100vh - 180px)); }
   /* (and so does the views' note: the picture it is about stays whole beside it) */
@@ -639,6 +658,10 @@ html.no-topline .fps-row { display: none; }
 .hint[data-none="1"] { display: none; }
 /* (on a phone, with Decompose pressed, Cut stands at the foot of the picture on the left: the line stands beside it) */
 @media (max-width: 480px) { .work[data-dec="1"] .slot-main .hint { left: auto; right: 8px; transform: none; max-width: calc(100% - 94px); } }
+/* (in the small pane beside the main picture the line stands in the bottom left corner: at the middle of the foot it
+   lay over the name of the figure's lowest point. The zip's key, whose corner that is, is away while the scissors
+   are on, and the line is there only then) */
+.slot-small .hint { left: 8px; bottom: 8px; transform: none; }
 /* A pencil that hovers over a picture (his note, Sat 5 Dec 2026: "I have a pencil with hover ... it should detect the
    hover and ... incorporate it into the UI"): a small ring under its tip, where a mouse would show its pointer. Wider
    and in the accent over what a tap would choose or turn; a dot of the brush where it would paint. The script moves
@@ -674,6 +697,9 @@ html.no-topline .fps-row { display: none; }
 .row label { color: var(--muted); font-size: 14px; }
 .row output { width: 58px; height: 22px; line-height: 22px; overflow: hidden; text-align: right; font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 600; contain: strict; }
 .row input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+/* (a slider that has the keyboard: its ring is round at the ends and lies within the slider's own box, where it was
+   a square box 2 px outside it that touched the next row's) */
+.row input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .empty { grid-column: 1 / -1; margin: 0; padding: 12px 14px; border: 1px dashed var(--hairline); border-radius: 8px; color: var(--muted); font-size: 14.5px; }
 
 
@@ -999,13 +1025,13 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
    frame). */
 .about { position: fixed; inset: 0; z-index: 82; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.16); color: var(--ink); overflow: hidden;
   --h: 174; --a-top: #ffffff; --a-low: #f6f6fa; --a-top-g: rgba(255,255,255,0.90); --a-low-g: rgba(246,246,250,0.90); --a-card-g: rgba(247,247,248,0.80); --a-rim: rgba(18,18,40,0.10); --a-shade: rgba(20,20,45,0.26); --a-glow: 0.14;
-  --a-ink-s: 66%; --a-ink-l: 29%; --a-soft-s: 72%; --a-soft-l: 95%; --a-soft2-l: 90%; --a-line-s: 46%; --a-line-l: 80%; --a-dot-s: 64%; --a-dot-l: 44%; }
+  --a-ink-s: 66%; --a-ink-l: 29%; --a-soft-s: 72%; --a-soft-l: 95%; --a-soft2-l: 90%; --a-pill-l: 91%; --a-line-s: 46%; --a-line-l: 80%; --a-dot-s: 64%; --a-dot-l: 44%; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .about { --a-top: #1e1e26; --a-low: #131318; --a-top-g: rgba(30,30,38,0.88); --a-low-g: rgba(19,19,24,0.88); --a-card-g: rgba(30,30,36,0.78); --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
-    --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
+    --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-pill-l: 17%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
 }
 :root[data-theme="dark"] .about { --a-top: #1e1e26; --a-low: #131318; --a-top-g: rgba(30,30,38,0.88); --a-low-g: rgba(19,19,24,0.88); --a-card-g: rgba(30,30,36,0.78); --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
-  --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
+  --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-pill-l: 17%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
 /* (the colours themselves, of the sheet and of whatever in it has a hue of its own: a relative's key, a kind's tile) */
 .about, .ab-card, .ab-tile, .ab-sigkey { --a-ink: hsl(var(--h), var(--a-ink-s), var(--a-ink-l)); --a-soft: hsl(var(--h), var(--a-soft-s), var(--a-soft-l)); --a-soft2: hsl(var(--h), var(--a-soft-s), var(--a-soft2-l)); --a-line: hsl(var(--h), var(--a-line-s), var(--a-line-l)); --a-dot: hsl(var(--h), var(--a-dot-s), var(--a-dot-l));
   --a-fill: linear-gradient(160deg, hsl(var(--h), 74%, calc(var(--on-l, 40%) + 5%)), hsl(calc(var(--h) + 14), 74%, calc(var(--on-l, 40%) - 5%))); --a-fill-low: hsl(var(--h), 74%, calc(var(--on-l, 40%) - 16%)); --a-on: hsl(var(--h), 70%, var(--on-ink, 100%)); }
@@ -1028,7 +1054,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .about-head .btn-icon { width: 44px; height: 44px; border-radius: 50%; background: transparent; color: var(--ink); }
 .about-head .about-back { grid-column: 1; color: var(--a-ink); }
 .about-head .about-back[hidden] { display: none; }
-.about-grip { grid-column: 2; justify-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--hairline); pointer-events: none; }
+.about-grip { grid-column: 2; justify-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--a-line); pointer-events: none; }
 .about-shut { grid-column: 3; }
 @media (hover: hover) { .about-head .btn-icon:hover { background: var(--card); } }
 .about-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 2px 18px 22px; }
@@ -1061,7 +1087,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-name { font-size: 21px; font-weight: 750; line-height: 1.18; letter-spacing: -0.01em; text-wrap: balance; }
 .ab-what { margin-top: 4px !important; color: var(--muted); font-size: 13.5px; line-height: 1.35; }
 .ab-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px !important; }
-.ab-pill { display: inline-flex; align-items: center; gap: 2px; height: 25px; padding: 0 10px; border: 0; border-radius: 13px; background: var(--a-soft); color: var(--a-ink); font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap; }
+.ab-pill { display: inline-flex; align-items: center; gap: 2px; height: 25px; padding: 0 10px; border: 0; border-radius: 13px; background: hsl(var(--h), var(--a-soft-s), var(--a-pill-l)); color: var(--a-ink); font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap; }
 .ab-pill-btn { padding-right: 6px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--a-line); cursor: pointer; }
 .ab-chev { flex: none; color: var(--faint); transition: transform 0.12s; }
 .ab-pill-btn .ab-chev, .ab-quiet .ab-chev { color: inherit; opacity: 0.7; }
@@ -1467,3 +1493,4 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .path-foot { justify-content: space-between; }
 .path-said { color: var(--muted); font-size: 13.5px; }
 .path-pop :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.path-row input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }

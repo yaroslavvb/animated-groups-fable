@@ -3805,6 +3805,7 @@ in bags" above:
 the surface that is up, lit, whether it was typed, picked from the book or came with the address (it was empty
 before, whenever a preset was up). A click or a tap in it offers its whole text, so what is typed next takes its
 place. Text that is no surface leaves the page as it is: the field is not lit, and the line under it says why.
+(Since Mon 7 Dec 2026 that line comes up over the page and pushes nothing: "A pass over the page for polish".)
 Enter leaves the field, which puts a phone's keyboard away. A field left empty says the surface again. The gray
 hint of an emptied field is the four examples alone (`23i, 33s, o33, 2346`; since Sat 5 Dec 2026 `23i, 33s, 5., o33`). Where the page fills the field it
 writes the star as it does everywhere else, `22∗∞`; an address used to put `22*∞` there.
@@ -11822,8 +11823,108 @@ mini); his phone in hand; an iPad; Safari; a screen reader. The browser ran on t
 byte twice: the other session's builds stamp their time (`__FN_BUILD_TS__`), so the wrong versions' tool says
 that the build at its end differs from the one at its start; the sources were compared instead.
 
+**Live,** as commit `f25e22d2` (Mon 7 Dec 2026, pushed at 21:09): GitHub Pages served it byte for byte at 21:10, and the Spacesheep copy the same. Against the Pages address its new section passed, 12 of 12.
+
+## A pass over the page for polish (Mon 7 Dec 2026)
+
+His ask of Mon 7 Dec 2026, 20:54, in the session: *"take another pass over the app and apply UI polish"*.
+
+**What was looked at.** 120 stills of the page as it stood, made on the mini before anything was changed: dark and
+light; a desk at 1280 and at 1728; a phone at 448 and at 360; a tablet upright and on its side; a phone on its
+side (880 by 448, 915 by 412); windows at the layout's own turning points (620, 899, 901); the scissors on with
+cuts made and with none to make; the zip and the unfolded figure; a text that is refused and one that is no
+surface (`23`); the list of prints, the views' note, Play's card, the catalog and a bag in it, the sheet of
+people and years and its inner cards; full screen; the keyboard's ring on each of the fourteen stops of Tab and
+on the sliders; the pointer over each kind of key. The page is in good order: what follows is all that was found.
+
+**What was found, and what was done.**
+
+- **A phone on its side with the scissors on: the ⓘ was cut off at the screen's edge.** The column beside the
+  picture is 300 px wide there. With the scissors on, its bar holds five keys after the two tabs, 34 px more than
+  it has, and the last key went past the edge. The tabs and the keys give way together now, the tabs twice as
+  fast: 77.7 px for the two tabs and 34.5 a key. With the scissors off, or with room (a tablet on its side), they
+  are 94 and 38 as they were.
+- **The line that says why a text is refused pushed the picture down.** `23*f` typed (a funnel after a mirror)
+  brought the line up in the page's flow: the picture and all under it went down 26 px (45 on a phone, where the
+  line takes two rows), and up again at the next sign typed. It comes up over the page now, as a small card under
+  the field, and pushes nothing, as it already did on the phone that cuts. It ends 52 px short of the row's end:
+  the Surface's round arrow stands in the picture's top right corner and stays in reach while the line is up. On
+  a touch screen on its side it keeps to the flow: it is in the column there, the picture is beside it, and a
+  card would lie on the bar of tabs.
+- **A slider under the keyboard had a square ring** 2 px outside its box, which touched the next row's. The ring
+  is round at the ends and lies within the slider's own box: a cut's Length and Twist, and the pace in Play's
+  card.
+- **The sheet of people and years.** Its grip was the page's hairline gray on the sheet's tinted head, a dull
+  bar: it is in the sheet's own line colour. The ⓘ stayed lit while its sheet was up, and the sheet lets the
+  picture through (his note of Sun 6 Dec, 16:10), so the lit key showed under the sheet's words as a bright box:
+  the ⓘ is not lit while its sheet is up. In the light look a fact in the sheet's head ("Hyperbolic", "2 numbers
+  of shape") was a pill in the sheet's own soft tint, hard to tell from the sheet: it is a shade under it (91%
+  light for 95%). The dark look's pills are as they were.
+- **The line "Tap features" on the small figure** stood at the middle of the pane's foot, over the name of the
+  figure's lowest point. In the small pane it stands in the bottom left corner: the zip's key, whose corner that
+  is, is away while the scissors are on, and the line is there only then. With the Surface in front it is at the
+  middle as before (Cut has the corner there).
+- **A sliver of the pencil beside the list of prints.** The list and the views' note ended 8 px from the bar's
+  right edge, and the pencil in the picture over them 6: they covered the pencil but for its last 2 px. Both end
+  at 6 px now, where the bar's last key ends.
+
+**Where.** All in `src/page.css`: `.custom-pop` (and its line in the block of a touch screen on its side);
+`.win-bar .tabs`, `.tab` and `.btn-icon` in that block; `.row input[type="range"]:focus-visible` and
+`.path-row input[type="range"]:focus-visible`; `.about-grip`, `.ab-pill` with the new `--a-pill-l`, and
+`.win-bar #info-btn[aria-expanded="true"]`; `.slot-small .hint`; `.print-menu` and `.views-note`. No script
+changed.
+
+### Looked at and left
+
+- **The whole-window key steps left on the Surface tab**, where Play and Centre leave the field's row. A hole in
+  their place, or the key put first in the row, both looked worse.
+- **The sheet's ground lets the picture through**: his ask of 6 Dec.
+- **On the phone that cuts, the two rows under the bar keep their room when they are empty**: so that nothing
+  jumps when they fill.
+- **A key changes its look at once under the pointer**, with no fade. Many checks read a key's colours right
+  after a press; a fade would have each of them wait.
+- **Play's card on a phone ends 2 px past the pane's edge.** It is within the page's margin.
+
+### Choices of mine he has not judged
+
+- **The line under the field lies over the top of the picture while it is up** (30 px of it on a desk, 50 on a
+  phone), where it pushed the picture down before. It stays up until the text is a surface again.
+- **The ⓘ is the one key that is not lit while what it opened is up.** The list's key and the views' key are
+  lit as before: what they open lies beside them, not over them.
+- **The line on the small figure is in its corner**, not at the middle.
+- **On a phone on its side the tabs and the keys are narrower while the scissors are on**: 34.5 px a key, about
+  36 a tab. The other way was a second row, which takes 44 px from a screen 448 px tall.
+- **A slider's ring lies inside the slider's box.** In Play's card that box is 44 px tall, for a finger, so the
+  ring is a tall pill there.
+- **The shade of a fact's pill** in the light look.
+
+### Not built
+
+- A fade on the keys; the whole-window key held in its place across the two tabs.
+
+### Checks
+
+`tools/check.mjs`: one new section, 23 checks: the bar of a phone on its side at two sizes, the scissors on and
+off, and of a tablet on its side; the line under the field on a desk, on a phone with the Surface in front (the
+round arrow free), and on a phone on its side; the ring of a cut's slider and of the pace; the sheet in the light
+and in the dark look (its grip, the ⓘ, a fact's pill, and the views' key still lit); the line on the small figure
+and with the Surface in front; the list of prints and the views' note against the pencil, on a desk and on a
+phone. One older check changed: the section of a phone used the line under the field to move the picture with no
+scroll and no resize, and asked that the picture then knows where it lies. It asks first that the picture stays
+when the line comes up, and then asks the old thing of the field's row made 40 px taller by hand (how tall that
+row is, is what the page watches). Wrong versions of the page: 20 (18 of the style sheet against the new section, 2 of the script against the phone's section), each run on the mini; all 20 are refused.
+
+The whole suite, on the mini, on top of main `ea40a4a9`: `node --test`, 1097 of 1097; `tools/check.mjs`, 1912 of 1919, and 17 more that the mini did not judge (the checks of frame timing: its frame clock runs late). Of the seven that failed, five fail on main without this change: the sparks' shapes and their strength, the half-plane's lead after a zoom, `oo∗∗`'s blurred frame on the iPad's screen, and, new with main's commits of that evening, `4∗2` zoomed from 1 to 6, which settles soft (run alone on main's own tree, it fails there too). Two are checks of the Jets' sharpness under the ten browsers of a whole run (`1.` at 1, the frieze `22∞` at 4); their section passes them alone. The new section alone: 24 of 24 (its 23 and the line that no error was logged).
+
+**Not tried:** a phone on its side in hand (the stills are of a browser on the mini at a phone's size, with
+touch); his phone, which was not driven; an iPad; Safari; a screen reader. The browser ran on the mini; the Intel
+ran node only. `npm run test:120hz` was not run, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The pass for polish (Mon 7 Dec 2026): the line under the field lies over the top of the picture while it is
+  up; the ⓘ is not lit under its sheet; the line on the small figure stands in its corner; on a phone on its side
+  the tabs and the keys narrow while the scissors are on. The list is in that section.
 - Play's line under a hand (Mon 7 Dec 2026): how far it may be carried before another is taken; that the
   half-plane is as it was; that a slider's new line keeps the sense. The list is in that section.
 - The catalog's step up (Mon 7 Dec 2026): the kinds come with the push, not under the finger; the head changes

@@ -3581,3 +3581,25 @@ is as it was.
 → **Not mine.** Both are about what the page measures of itself (the count of skipped frames, the measure of
 sharpness), not about its interface: left to the other session, at his word of that afternoon ("Scan voice notes
 for any suggestions to user interface and implement. Just follow the user interface.").
+
+## Mon 7 Dec 2026, 20:54, in the session: take another pass over the app and apply UI polish
+
+> take another pass over the app and apply UI polish
+
+(Where he said it: this session, `cca6d512`, on the evening the slide that stays on its line shipped.)
+
+Read as: look over the whole Fenchel–Nielsen page as it stands and mend what is rough in its interface; no new
+feature.
+
+→ **Built** (Mon 7 Dec 2026, night). 120 stills of the page were looked over, and six things mended, all in
+`src/page.css`: on a phone on its side with the scissors on the ⓘ was cut off at the screen's edge; the line
+that says why a text is refused pushed the picture down, and comes up over the page now; a slider's ring under
+the keyboard is round and within its box; the sheet's grip, its facts' pills in the light look, and the ⓘ that
+stayed lit under it; the line "Tap features" lay over a name on the small figure; a sliver of the pencil showed
+beside the list of prints. README, "A pass over the page for polish".
+
+→ **His to judge:** the line under the field lies over the top of the picture while it is up; the ⓘ is not lit
+under its sheet; the line on the small figure stands in the corner; on a phone on its side the tabs and the keys
+narrow while the scissors are on.
+
+→ **Looked at and left:** the whole-window key steps left on the Surface tab; the keys do not fade.

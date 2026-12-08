@@ -1276,9 +1276,11 @@ section('a phone', async () => {
     // (Since his note of Sun 6 Dec 2026, 16:58, a phone that cuts has its page on one screen: the chips keep to their
     // one row, which slides sideways. Until then three cuts made the row take another line, under the picture.)
     ok(Math.abs(h1 - h0) < 0.6 && (await state(P)).toy && Math.abs(a1.c - a0.c) < 0.6 && Math.abs(b1.c - b0.c) < 0.6 && a1.y === 0 && b1.y === 0, 'a phone: three cuts, and the row of chips, nine of them now, keeps to its one line; the main picture, the surface or the pattern, stays where it is', `(the row ${Math.round(h0)} px tall, then ${Math.round(h1)}; the surface ${Math.round(a1.c - a0.c)} px lower, the pattern ${Math.round(b1.c - b0.c)})`);
-    // (The line under the field, below: on a phone that cuts it comes up over the page and pushes nothing. So the two
-    // windows are made 620 px wide, a small tablet's, where the page is the full one and the line pushes the picture
-    // down: what is asked is that the picture then knows where it lies.)
+    // (The line under the field, below. On a phone that cuts it comes up over the page and pushes nothing; since the
+    // page was looked over on Mon 7 Dec 2026 it does so on the full page too. The two windows are made 620 px wide, a
+    // small tablet's, where the page is the full one: the line comes up and the picture stays. What was asked here
+    // before, that a picture which does go lower knows where it lies, is asked of the field's row made 40 px taller
+    // by hand: how tall that row is, is what the page watches.)
     for (const pg of [T, P]) { await pg.setViewportSize({ width: 620, height: 2200 }); await waitFrames(pg, 6); await rest(pg); }
     const a1w = await top3(), b1w = await top2();
     // (What moved the picture here with no scroll and no resize was the paragraph under the title, which a "?" opened.
@@ -1286,8 +1288,11 @@ section('a phone', async () => {
     // to the toy". What is left to move it is the line under the field that says why a surface is refused: 23*f is
     // typed, which places a funnel after a mirror.)
     for (const pg of [T, P]) { await pg.fill('#custom-in', '23*f'); await pg.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); await pg.waitForFunction(() => { const e = document.getElementById('custom-pop'); return !!e && !e.hidden && e.textContent.trim().length > 0; }); await waitFrames(pg, 2); }
+    { const a2p = await top3(), b2p = await top2();
+      ok(Math.abs(a2p.c - a1w.c) < 0.6 && Math.abs(b2p.c - b1w.c) < 0.6 && a2p.y === 0 && b2p.y === 0 && (await state(T)).sig === '234567' && (await state(P)).sig === '234567', 'a touch window 620 px wide, the scissors on: the line under the field comes up (23*f is refused) over the page, and the main picture, the surface or the pattern, stays where it is', `(the surface ${Math.round(a2p.c - a1w.c)} px lower, the pattern ${Math.round(b2p.c - b1w.c)}; nothing scrolled)`); }
+    for (const pg of [T, P]) { await pg.evaluate(() => { const b = document.getElementById('ctrl-bar'); b.style.minHeight = (b.getBoundingClientRect().height + 40) + 'px'; }); await waitFrames(pg, 3); }
     const a2 = await top3(), shift = Math.round(a2.c - a1w.c), b2 = await top2(), shift2 = Math.round(b2.c - b1w.c);
-    ok(shift > 12 && shift2 > 12 && a2.y === 0 && b2.y === 0 && Math.abs(a2.kept - a2.c) < 0.6 && Math.abs(b2.kept - b2.c) < 0.6 && (await state(T)).sig === '234567' && (await state(P)).sig === '234567', 'a touch window 620 px wide, the scissors on: the line under the field comes up (23*f is refused); the main picture, the surface or the pattern, knows it now lies lower', `(the surface ${shift} px lower, the pattern ${shift2}; nothing scrolled)`);
+    ok(shift > 12 && shift2 > 12 && a2.y === 0 && b2.y === 0 && Math.abs(a2.kept - a2.c) < 0.6 && Math.abs(b2.kept - b2.c) < 0.6, 'the field\'s row is made 40 px taller, with no scroll and no resize: the main picture, the surface or the pattern, knows it now lies lower', `(the surface ${shift} px lower, the pattern ${shift2}; nothing scrolled)`);
     const spot = await T.evaluate((dy) => {
       const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null);
       for (let y = 30; y < b.height - 30; y += 6) for (let x = 30; x < b.width - 30; x += 6) {
@@ -17102,6 +17107,171 @@ section('his note of Mon 7 Dec 2026, 19:46: a hand on the picture does not send 
     await ctx.close();
   }
 }, 8);
+
+section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and apply UI polish": what the pass found is mended and stays so (the bar of a phone on its side, the line under the field, a slider\'s ring, the sheet\'s grip and facts, the line on the small figure)', async () => {
+  const CUT = 'k=22222&p=01a.a2b.b34&c=2.12255_0_1/2.12255_0_0&print=jets';
+  const told = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v * 10) / 10) : String(v));
+  const phone = (w, h, more = {}) => ({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, ...more });
+
+  // -- 1. a touch screen on its side: the bar of the column holds every key, the scissors on or off
+  {
+    const bar = (pg) => pg.evaluate(() => {
+      const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width }; };
+      const el = document.querySelector('.win-bar'), cs = getComputedStyle(el);
+      const keys = [...el.querySelectorAll('.btn-icon')].filter((b) => getComputedStyle(b).display !== 'none');
+      const box = r(el.querySelector('.tabs'));
+      return { bar: r(el), pad: parseFloat(cs.paddingRight) || 0, tabs: box, tab: [...el.querySelectorAll('.tab')].map((t) => r(t).w), tabIn: [...el.querySelectorAll('.tab')].every((t) => r(t).l >= box.l - 0.6 && r(t).r <= box.r + 0.6), keys: keys.map((b) => ({ id: b.id, ...r(b) })), over: el.scrollWidth - el.clientWidth, side: getComputedStyle(document.querySelector('main.app')).display === 'grid', dec: window.fn.state().dec };
+    });
+    const fits = (g) => g.keys.every((k) => k.r <= g.bar.r - g.pad + 0.6 && k.l >= g.tabs.r - 0.6) && g.over <= 0 && g.tabs.l >= g.bar.l + g.pad - 0.6;
+    const says = (g) => `the bar ${told(g.bar.w)} px, the tabs ${told(g.tabs.w)}, ${g.keys.length} keys of ${g.keys.map((k) => told(k.w)).join(', ')} px, the last ends ${told(g.bar.r - (g.keys.length ? g.keys[g.keys.length - 1].r : 0))} px before the bar does`;
+    for (const [w, h] of [[880, 448], [667, 375]]) {
+      const { ctx, page } = await openBare(phone(w, h), CUT);
+      await page.evaluate(() => window.fn.setDecompose(true)); await rest(page);
+      const on = await bar(page);
+      ok(on.side && on.dec && on.keys.length === 5 && fits(on) && on.tabIn && on.keys.every((k) => k.w >= 34 - 0.6) && on.tab.every((t) => t >= 34 - 0.6), `a phone on its side, ${w} by ${h}, the scissors on: the bar of the column holds its two tabs and all five keys, the ⓘ too (it was cut off at the screen's edge); the tabs and the keys give way together, so that no key and no tab is narrower than 34 px, and the tabs stay in their box`, `(${says(on)}${on.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
+      await page.evaluate(() => window.fn.setDecompose(false)); await rest(page);
+      const off = await bar(page);
+      ok(off.side && !off.dec && off.keys.length === 4 && fits(off) && off.tabIn && off.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(off.tabs.w - 94) < 1.1, `${w} by ${h}, the scissors off: with room for them the tabs and the four keys are the size they had (94 px, and 38 a key)`, `(${says(off)})`);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await openBare(phone(1180, 820), CUT);
+      await page.evaluate(() => window.fn.setDecompose(true)); await rest(page);
+      const on = await bar(page);
+      ok(on.side && on.dec && on.keys.length === 5 && fits(on) && on.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(on.tabs.w - 94) < 1.1, 'a tablet on its side, 1180 by 820, the scissors on: its column has room, and nothing in the bar gives way', `(${says(on)})`);
+      await ctx.close();
+    }
+  }
+
+  // -- 2. the line under the field comes up over the page and pushes nothing
+  {
+    const tops = (pg) => pg.evaluate(() => { const t = (e) => (e ? e.getBoundingClientRect().top : null); return { c2: t(document.getElementById('c2')), c3: t(document.getElementById('c3')), foot: t(document.querySelector('.win-foot')), y: window.scrollY }; });
+    const line = (pg) => pg.evaluate(() => {
+      const p = document.getElementById('custom-pop'), f = document.querySelector('.custom-field'), b = document.getElementById('ctrl-bar'), pad = document.getElementById('sig-pad'), foot = document.querySelector('.win-foot');
+      const r = p.getBoundingClientRect(), fr = f.getBoundingClientRect(), br = b.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + Math.min(40, r.width / 2), r.top + r.height / 2);
+      const arrow = document.getElementById('reset3'), ar = arrow.getBoundingClientRect();
+      const under = ar.width > 0 ? document.elementFromPoint(ar.left + ar.width / 2, ar.top + ar.height / 2) : null;
+      const padIn = pad && !pad.hidden && getComputedStyle(pad).position !== 'fixed' && pad.getBoundingClientRect().height > 4;
+      return { shown: !p.hidden && r.height > 4, pos: getComputedStyle(p).position, top: r.top, left: r.left, right: r.right, bottom: r.bottom, lines: Math.round(r.height), fieldBottom: fr.bottom, barLeft: br.left, barRight: br.right, onTop: at === p, arrowShown: ar.width > 0, arrowFree: !!under && (under === arrow || arrow.contains(under)), next: padIn ? pad.getBoundingClientRect().top : foot.getBoundingClientRect().top };
+    });
+    const refuse = async (pg) => { await pg.fill('#custom-in', '23*f'); await pg.waitForFunction(() => { const e = document.getElementById('custom-pop'); return !!e && !e.hidden && e.textContent.trim().length > 0; }); await waitFrames(pg, 3); };
+    {
+      const { ctx, page } = await openBare({ viewport: { width: 1280, height: 800 } }, 'k=2345&print=chain');
+      await rest(page);
+      const a = await tops(page); await refuse(page); const b = await tops(page), l = await line(page), sig = (await state(page)).sig;
+      ok(l.shown && l.pos === 'absolute' && Math.abs(b.c2 - a.c2) < 0.6 && Math.abs(b.foot - a.foot) < 0.6 && b.y === a.y && l.top >= l.fieldBottom - 0.6 && Math.abs(l.left - l.barLeft) < 1.1 && l.right <= l.barRight - 51 && l.onTop && sig === '2345', 'a desk: 23*f is typed and refused, and the line that says why comes up under the field, over the page: the picture and the bar under it stay where they were (the line stood in the page\'s flow, and the picture went down by its height)', `(the pattern ${told(b.c2 - a.c2)} px lower, the bar ${told(b.foot - a.foot)}; the line ${l.lines} px tall, from ${told(l.top - l.fieldBottom)} px under the field, ending ${told(l.barRight - l.right)} px before the row does; the surface is still ${sig})`);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await openBare(phone(448, 880), 'k=2345&print=chain');
+      await page.click('#tab-surface'); await page.waitForFunction(() => window.fn.state().main === 'surface'); await rest(page);
+      const a = await tops(page); await refuse(page); const b = await tops(page), l = await line(page);
+      ok(l.shown && l.pos === 'absolute' && Math.abs(b.c3 - a.c3) < 0.6 && Math.abs(b.foot - a.foot) < 0.6 && l.right <= l.barRight - 51 && l.onTop && l.arrowShown && l.arrowFree, 'a phone, the Surface in front: the line pushes nothing there either, and it ends before the picture\'s top right corner, where the Surface\'s round arrow stays in reach', `(the surface ${told(b.c3 - a.c3)} px lower, the bar ${told(b.foot - a.foot)}; the line ${l.lines} px tall, ending ${told(l.barRight - l.right)} px before the row does; the arrow ${l.arrowFree ? 'free' : 'UNDER THE LINE'})`);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await openBare(phone(880, 448), 'k=2345&print=chain');
+      await rest(page);
+      const a = await tops(page); await refuse(page); const b = await tops(page), l = await line(page);
+      ok(l.shown && l.pos === 'static' && Math.abs(b.c2 - a.c2) < 0.6 && l.bottom <= l.next + 0.6 && l.top >= l.fieldBottom - 0.6, 'a phone on its side: the picture is beside the column and the bar of tabs is under the field, so the line keeps to the column\'s flow there: it lies over nothing, and the picture stays', `(the pattern ${told(b.c2 - a.c2)} px lower; the line ends ${told(l.next - l.bottom)} px over what follows it)`);
+      await ctx.close();
+    }
+  }
+
+  // -- 3. a slider under the keyboard: a ring round at the ends, within the slider's own box
+  {
+    const { ctx, page } = await openBare({ viewport: { width: 1280, height: 800 } }, CUT);
+    await page.evaluate(() => window.fn.setDecompose(true)); await rest(page);
+    const ring = async (sel, rowSel) => {
+      await page.focus(sel); await page.keyboard.press('ArrowRight'); await waitFrames(page, 2);
+      return page.evaluate(([q, rq]) => {
+        const e = document.querySelector(q), cs = getComputedStyle(e), r = e.getBoundingClientRect(), row = e.closest(rq).getBoundingClientRect();
+        const off = parseFloat(cs.outlineOffset), w = parseFloat(cs.outlineWidth);
+        return { seen: e.matches(':focus-visible'), style: cs.outlineStyle, w, off, round: parseFloat(cs.borderTopLeftRadius), h: r.height, out: off + w, inRow: r.top - off - w >= row.top - 0.6 && r.bottom + off + w <= row.bottom + 0.6 };
+      }, [sel, rowSel]);
+    };
+    const a = await ring('.cards input[type="range"]', '.row');
+    ok(a.seen && a.style === 'solid' && a.w >= 2 && a.out <= 0.01 && a.round >= a.h / 2 - 0.6 && a.inRow, 'a cut\'s slider under the keyboard: its ring is round at the ends and lies within the slider\'s own box (it was a square box 2 px outside it, touching the next row\'s)', `(${told(a.w)} px wide, ${told(a.off)} px from the box, corners of ${told(a.round)} px on a box ${told(a.h)} px tall${a.inRow ? '' : '; IT LEAVES ITS ROW'})`);
+    await page.evaluate(() => window.fn.path.open()); await page.waitForFunction(() => !document.getElementById('path-pop').hidden); await waitFrames(page, 2);
+    const b = await ring('#path-rate', '.path-row');
+    ok(b.seen && b.style === 'solid' && b.w >= 2 && b.out <= 0.01 && b.round >= b.h / 2 - 0.6 && b.inRow, 'and so is the ring of the pace in Play\'s card', `(${told(b.w)} px wide, ${told(b.off)} px from the box, corners of ${told(b.round)} px on a box ${told(b.h)} px tall${b.inRow ? '' : '; IT LEAVES ITS ROW'})`);
+    await ctx.close();
+  }
+
+  // -- 4. the sheet of people and years: its grip in its own colour, its facts told from it, and no lit key under it
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, page } = await openBare(phone(448, 880, { colorScheme: scheme }), 'k=3333');
+    await rest(page);
+    let lit = null;
+    if (scheme === 'light') {
+      await page.click('#views-key'); await page.waitForFunction(() => document.getElementById('views-key').getAttribute('aria-expanded') === 'true'); await waitFrames(page, 2);
+      lit = await page.evaluate(() => getComputedStyle(document.getElementById('views-key')).boxShadow !== 'none');
+      await page.click('#views-key'); await waitFrames(page, 2);
+    }
+    await page.click('#info-btn'); await page.waitForFunction(() => document.getElementById('about').open && !!document.querySelector('.ab-pill:not(.ab-pill-btn)')); await waitFrames(page, 3);
+    const g = await page.evaluate(() => {
+      const about = document.getElementById('about');
+      const probe = (host, bg) => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:1px;height:1px;background:' + bg; host.appendChild(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; };
+      const light = (c) => { const v = (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number); return v.length === 3 ? (Math.max(...v) + Math.min(...v)) / 510 : null; };
+      const pill = document.querySelector('.ab-pill:not(.ab-pill-btn)'), key = document.getElementById('info-btn'), kc = getComputedStyle(key), grip = document.querySelector('.about-grip');
+      const pc = getComputedStyle(pill).backgroundColor, soft = probe(pill.parentElement, 'var(--a-soft)');
+      return { grip: getComputedStyle(grip).backgroundColor, gripSeen: getComputedStyle(grip).visibility !== 'hidden' && grip.getBoundingClientRect().width > 4, line: probe(grip.parentElement, 'var(--a-line)'), hair: probe(grip.parentElement, 'var(--hairline)'), pill: pc, pillL: light(pc), soft, softL: light(soft), open: key.getAttribute('aria-expanded'), keyShadow: kc.boxShadow, keyBg: kc.backgroundColor };
+    });
+    ok(g.gripSeen && g.grip === g.line && g.grip !== g.hair, `the sheet, ${scheme}: its grip is in the sheet's own line colour (the page's hairline gray stood out from the tinted head as a dull bar)`, `(${g.grip}; the sheet's line ${g.line}, the page's hairline ${g.hair})`);
+    ok(g.open === 'true' && g.keyShadow === 'none' && /^rgba\(0, 0, 0, 0\)$|^transparent$/.test(g.keyBg), `${scheme}: the ⓘ is not lit while its sheet is up (the sheet lets the picture through, and the lit key showed under its words)`, `(its ring: ${g.keyShadow}; its ground: ${g.keyBg})`);
+    if (scheme === 'light') {
+      ok(g.pillL !== null && g.softL !== null && g.pillL < g.softL - 0.02 && g.pillL > 0.85, 'light: a fact in the sheet\'s head is a pill that can be told from the sheet, a shade under the sheet\'s soft tint', `(lightness ${told(g.pillL * 100)}%; the soft tint ${told(g.softL * 100)}%)`);
+      ok(lit === true, 'and the key of the views is lit while its note is up, as before: only the ⓘ, whose sheet lies over it, is not', `(${lit})`);
+    } else ok(g.pill === g.soft, 'dark: a fact\'s pill is the sheet\'s soft tint, as it was', `(${g.pill}; the soft tint ${g.soft})`);
+    await ctx.close();
+  }
+
+  // -- 5. the line on the small figure stands in its corner
+  {
+    const { ctx, page } = await openBare({ viewport: { width: 1280, height: 800 } }, CUT);
+    await page.evaluate(() => window.fn.setDecompose(true)); await rest(page);
+    const where = () => page.evaluate(() => { const h = document.getElementById('hint3'), s = document.getElementById('stage3'), a = h.getBoundingClientRect(), b = s.getBoundingClientRect(); return { shown: getComputedStyle(h).display !== 'none' && a.height > 4, slot: s.parentElement.id, left: a.left - b.left, mid: (a.left + a.right) / 2 - (b.left + b.right) / 2, foot: b.bottom - a.bottom, w: b.width }; });
+    const small = await where();
+    ok(small.shown && small.slot === 'slot-small' && small.left >= 0 && small.left <= 12 && small.foot >= 0 && small.foot <= 12 && small.mid < -small.w / 6, 'the scissors on, the surface in the small pane: the line that asks for a tap stands in the pane\'s bottom left corner (at the middle of the foot it lay over the name of the figure\'s lowest point)', `(${told(small.left)} px from the left, ${told(small.foot)} px from the foot, in a pane ${told(small.w)} px wide)`);
+    await page.click('#tab-surface'); await page.waitForFunction(() => window.fn.state().main === 'surface'); await rest(page);
+    const main = await where();
+    ok(main.shown && main.slot === 'slot-main' && Math.abs(main.mid) < 2, 'with the Surface in front the line is at the middle of the picture\'s foot, as before: Cut stands in the corner there', `(${told(main.mid)} px off the middle)`);
+    await ctx.close();
+  }
+
+  // -- 6. the list of prints and the views' note end where the bar's keys do, and the pencil does not show beside them
+  {
+    const over = (pg, id) => pg.evaluate((q) => {
+      const r = (e) => e.getBoundingClientRect(), m = r(document.getElementById(q)), pen = r(document.getElementById('draw-btn')), info = r(document.getElementById('info-btn')), bar = r(document.querySelector('.win-bar'));
+      const meet = Math.max(0, Math.min(m.right, pen.right) - Math.max(m.left, pen.left)) * Math.max(0, Math.min(m.bottom, pen.bottom) - Math.max(m.top, pen.top));
+      // (how much of the pencil is left to see: its box less what the popover lies over)
+      const out = { right: Math.max(0, pen.right - m.right), left: Math.max(0, m.left - pen.left), foot: Math.max(0, pen.bottom - m.bottom), top: Math.max(0, m.top - pen.top) };
+      return { pen: pen.width > 4 && pen.height > 4, meet, whole: meet > 0 && out.right < 0.6 && out.left < 0.6 && out.foot < 0.6 && out.top < 0.6, none: meet === 0, out, toKey: m.right - info.right, toBar: bar.right - m.right, w: m.width };
+    }, id);
+    const says = (g) => `(the popover ${told(g.w)} px wide, ending ${told(g.toBar)} px before the bar does and ${told(g.toKey)} px past the ⓘ; of the pencil ${told(g.out.right)} px show on its right, ${told(g.out.foot)} under it, ${told(g.out.left)} on its left, ${told(g.out.top)} over it)`;
+    for (const [what, opts] of [['a desk', { viewport: { width: 1280, height: 800 } }], ['a phone', phone(448, 880)]]) {
+      const { ctx, page } = await openBare(opts, 'k=3333');
+      await rest(page);
+      await page.click('#print-pick'); await page.waitForFunction(() => !document.getElementById('print-menu').hidden); await waitFrames(page, 2);
+      const g = await over(page, 'print-menu');
+      // (on a phone the bar's own margin is 5 px, so its last key ends a pixel further out than the pencil does)
+      if (what === 'a desk') ok(g.pen && g.whole && Math.abs(g.toKey) < 0.6, 'a desk: the list of prints, open, ends where the bar\'s last key does and lies over the pencil whole (it ended 2 px short, and the pencil\'s edge showed beside it as a sliver)', says(g));
+      else ok(g.pen && g.whole && g.toKey <= 0.6 && g.toKey >= -1.6, 'a phone: the list of prints, open, lies over the pencil whole there too, and ends within a pixel of the bar\'s last key', says(g));
+      await page.keyboard.press('Escape'); await waitFrames(page, 2);
+      if (what === 'a desk') {
+        await page.click('#views-key'); await page.waitForFunction(() => !document.getElementById('views-note').hidden); await waitFrames(page, 2);
+        const v = await over(page, 'views-note');
+        ok(v.pen && v.whole && Math.abs(v.toKey) < 0.6, 'a desk: and so does the note of the views', says(v));
+      } else {
+        await page.click('#views-key'); await page.waitForFunction(() => !document.getElementById('views-note').hidden); await waitFrames(page, 2);
+        const v = await over(page, 'views-note');
+        ok(v.pen && v.none, 'a phone: the note of the views opens under the bar there, and the pencil is clear of it, as before', says(v));
+      }
+      await ctx.close();
+    }
+  }
+});
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
