@@ -706,6 +706,12 @@ const fluidInitStats = fluid ? fluid.stats() : null;
 let prevGovTier = -1;
 let prevNonFluidDrs = 1.0;
 let prevNonFluidPrint = '';
+let prevNonFluidPath = '';
+let prevProbeRenderPath = '';
+let prevProbeMoving = false;
+let prevProbeBlur = false;
+let prevProbeDrs = 1.0;
+let lastWheelAt = -Infinity;
 const governor = createGovernor({
   getGl: () => {
     const fCtx = fluid && typeof fluid.getGlContext === 'function' ? fluid.getGlContext() : null;
@@ -875,7 +881,6 @@ function setChart(kind, quiet = false) {
   const isEuclid = EUCLID_CHARTS.includes(kind);
   if (!isSphere && !isHyp && !isEuclid) return;
   fidelity.suppress(450);
-  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   fidelityLastZoom = patZoom || 1;
   const sub = isEuclid ? (euclidSubtype(m) || 'wallpaper') : null;
   const nc = isEuclid ? normEuclidChart(kind, sub) : kind;
@@ -932,6 +937,7 @@ function setChart(kind, quiet = false) {
     if (!quiet) address();
   }
   if (skipLog) skipLog.onViewChange('chart');
+  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   markViewSwitch();
 }
 /** The view after the one in front, in the views' own order (round to the first after the last). */
@@ -1376,7 +1382,7 @@ function reveal(el) {
 // "there's drift when I do drag in circles on poincare plane, make sure there's no drift"). Here every move goes by
 // the one rule that leaves nothing turned (movePattern). A tap chooses the feature under it, two taps centre, as on
 // the page's own canvas; a drag let go while it moves coasts on, as the pane's did.
-stage2.addEventListener('wheel', (ev) => { if (paneBridge.on && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
+stage2.addEventListener('wheel', (ev) => { lastWheelAt = performance.now(); if (paneBridge.on && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
 // (and Safari's own events for two fingers that turn on a trackpad: disc.js, D.gesture)
 for (const type of ['gesturestart', 'gesturechange', 'gestureend']) stage2.addEventListener(type, (ev) => { if (paneBridge.on && disc.gesture(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
 // (a move or a letting go of a finger the disc already holds is its own whatever has become of the pane meanwhile)
@@ -3029,25 +3035,43 @@ function sampleNonFluidFidelity() {
   const li = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
   const sc = Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
   const pKind = print ? print.kind : '';
+  const pathNow = typeof disc.renderPath === 'function' ? disc.renderPath() : '';
+  const gradeBefore = fidelity.get().grade;
   fidelity.sampleMetrics({ ppt: 1 / sc, drsScale: sc, source: pKind });
+  if (fidelity.get().grade !== gradeBefore) {
+    meter.markMetaDirty();
+    schedulePaintLatency(true);
+  }
   if (pKind !== prevNonFluidPrint) {
     prevNonFluidPrint = pKind;
     prevNonFluidDrs = sc;
-  } else if (Math.abs(sc - prevNonFluidDrs) >= 0.15) {
-    const fromDrs = +prevNonFluidDrs.toFixed(2);
-    const toDrs = +sc.toFixed(2);
-    fidelity.noteTransition('drs-snap', {
-      fromScale: fromDrs,
-      toScale: toDrs,
-      abrupt: Math.abs(sc - prevNonFluidDrs) >= 0.35 && !(fstate.didMove || fstate.keepMoving || fstate.animating || fstate.restSnap || lastFrameBlurred),
-    });
-    if (skipLog && typeof skipLog.recordTierChange === 'function') {
-      skipLog.recordTierChange({
-        kind: 'drs-snap',
-        fromDrs,
-        toDrs,
-        reason: (fstate.restSnap || lodGov.justRestored) ? 'rest-snap' : 'lod-drs',
+    prevNonFluidPath = pathNow;
+  } else {
+    if (pathNow && prevNonFluidPath && pathNow !== prevNonFluidPath) {
+      fidelity.noteTransition('render-path-switch', {
+        fromPath: prevNonFluidPath,
+        toPath: pathNow,
       });
+    }
+    prevNonFluidPath = pathNow;
+    if (Math.abs(sc - prevNonFluidDrs) >= 0.15) {
+      const fromDrs = +prevNonFluidDrs.toFixed(2);
+      const toDrs = +sc.toFixed(2);
+      const drsDuringMotion = !!(fstate.didMove || fstate.keepMoving || fstate.animating || fstate.restSnap || lastFrameBlurred);
+      fidelity.noteTransition('drs-snap', {
+        fromScale: fromDrs,
+        toScale: toDrs,
+        abrupt: false,
+        duringMotion: drsDuringMotion,
+      });
+      if (skipLog && typeof skipLog.recordTierChange === 'function') {
+        skipLog.recordTierChange({
+          kind: 'drs-snap',
+          fromDrs,
+          toDrs,
+          reason: (fstate.restSnap || lodGov.justRestored) ? 'rest-snap' : 'lod-drs',
+        });
+      }
     }
   }
   prevNonFluidDrs = sc;
@@ -3201,14 +3225,48 @@ loop.configure({
 
     checkViewSwitch();
 
+    const chartNow = activeChart();
+    const isHyperbolicDisc = Boolean(m && m.kind === 'H' && chartNow === 'disc');
+    const isUhPlane = Boolean(m && m.kind === 'H' && chartNow === 'uhp');
+    let discMask = camMotion ? camMotion.discMask : null;
+    if (!discMask && shown2()) {
+      const probeBox = box || disc.rect();
+      const curW = probeBox && probeBox.width > 0 ? probeBox.width : 800;
+      const curH = probeBox && probeBox.height > 0 ? probeBox.height : 600;
+      const effRpx = typeof disc.Rpx === 'function' ? disc.Rpx() : 0;
+      const isCircular = !!m && (
+        (m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein'))
+        || (m.kind === 'S' && chartNow === 'globe')
+        || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj'))
+      );
+      discMask = (isCircular && effRpx > 0)
+        ? [effRpx / curW, effRpx / curH, (m.kind === 'S' || chartNow === 'riemann') ? 0.5 : 1.0]
+        : null;
+    }
+
     if (typeof fidelity.sampleDragCadence === 'function') {
+      const popsBefore = fidelity.get().pops;
+      const wheelActive = (ctx.t - lastWheelAt) < 220;
+      const zoomActive = !!(fstate.zoomChanged || (camMotion && Math.abs((camMotion.zoomRatio || 1) - 1) > 1e-3));
       fidelity.sampleDragCadence({
         holding: !!disc.holding(),
         moving: !!fstate.didMove,
-        stepPx: camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : 0,
+        wheeling: wheelActive,
+        playing: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
+        coasting: !!(disc.moving() && !disc.holding()),
+        sliding: slidingNow,
+        zooming: zoomActive,
+        stepPx: wheelActive
+          ? (camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0)
+          : (camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : 0),
         dtMs: (ctx.dtSec || 1 / 60) * 1000,
         t: ctx.t,
       });
+      if (fidelity.get().pops > popsBefore) {
+        meter.markMetaDirty();
+        schedulePaintLatency(true);
+        if (skipLog) skipLog.onPopsChanged();
+      }
     }
 
     const gpuMFrame = fluid && typeof fluid.getGpuMetrics === 'function' ? fluid.getGpuMetrics() : null;
@@ -3264,7 +3322,8 @@ loop.configure({
             rotRad: camMotion.rotRad,
             aspect: curW / Math.max(1, curH),
             discMask: camMotion.discMask,
-            isHyperbolicDisc: Boolean(m && m.kind === 'H' && activeChart() === 'disc'),
+            isHyperbolicDisc,
+            isUhPlane,
             speedPx,
             flowPx: camMotion.flowPx,
             zoomRatio,
@@ -3294,7 +3353,37 @@ loop.configure({
     fstate.drewNonFluid2 = false;
 
     if (!isFluidNow && shown2()) {
-      maybeScheduleNonFluidProbe();
+      const renderPathNow = typeof disc.renderPath === 'function' ? disc.renderPath() : '2d';
+      const renderPathChanged = prevProbeRenderPath !== '' && renderPathNow !== prevProbeRenderPath;
+      prevProbeRenderPath = renderPathNow;
+      const movingNow = !!(fstate.didMove || fstate.zoomChanged || fstate.hadSlide || fstate.hadPhase);
+      const motionOnset = movingNow && !prevProbeMoving;
+      prevProbeMoving = movingNow;
+      const blurChanged = blurNow !== prevProbeBlur;
+      prevProbeBlur = blurNow;
+      const liProbe = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
+      const drsNow = Math.max(0.25, Math.min(liProbe.drsScale || 1, liProbe.patScale || 1));
+      const drsChanged = Math.abs(drsNow - prevProbeDrs) >= 0.05;
+      prevProbeDrs = drsNow;
+      maybeScheduleNonFluidProbe({
+        source: print ? print.kind : '',
+        renderPath: renderPathNow,
+        renderPathChanged,
+        motionOnset,
+        moving: movingNow,
+        restSnap: !!fstate.restSnap,
+        blurChanged,
+        drsChanged,
+        blurActive: blurNow,
+        drsScale: drsNow,
+        discMask,
+        isHyperbolicDisc,
+        isUhPlane,
+        stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
+        zooming: !!fstate.zoomChanged,
+        sliding: slidingNow,
+        t,
+      });
     }
 
     if (isFluidNow || activeDraw) {
@@ -3925,7 +4014,6 @@ function figureTheta() {
 }
 function load(model, { keepField = false, look = null, card = null } = {}) {
   fidelity.suppress(450);
-  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   fidelityLastZoom = look && Number.isFinite(look.zoom) && look.zoom > 0 ? look.zoom : 1;
   const jetsWere = marksHis !== null && !marksDefault();                   // (the Jets were up on the surface before this one)
   const curPlay = playCtrl.getPlay();
@@ -4087,6 +4175,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
     dirty2 = dirty3 = true; request();
   }
   if (skipLog) skipLog.onViewChange('orbifold');
+  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   markViewSwitch();
   bookSync();                                                             // (the book's two arrows: gray where the list ends)
   schedulePlayWarm(420);
@@ -4735,7 +4824,6 @@ function closePrintMenu(restoreFocus = false) {
 function setPrint(kind, exact = false) {
   if (!PRINTS.includes(kind)) return;
   fidelity.suppress(450);
-  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   printWant = entryOf(kind);                                               // (his own choice: it stays)
   endStreak();
   governor.resetWindow();
@@ -4757,6 +4845,7 @@ function setPrint(kind, exact = false) {
   if (!isNowFluid) paneBuild(false, true);
   address(); dirty2 = true; request();
   if (skipLog) skipLog.onViewChange('print');
+  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   markViewSwitch();
 }
 if (printEl) printEl.addEventListener('change', (ev) => setPrint(ev.target.value));

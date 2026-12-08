@@ -1840,3 +1840,513 @@ test('zoom/wheel ghosting: 180ms gap reset, unblurred single-step >= 18px jump, 
   meter.clearFidelityReadbackTimer();
   meter.fidelity.dispose();
 });
+
+test('analyzePixelGrid computes motion-invariant descriptors, flipY, discMask, anisotropy, and tightened center-seam', () => {
+  const w = 32;
+  const h = 32;
+
+  // 1. flipY reverses rows for top/bottom band metrics & partial black detection
+  const bottomBlack = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const isBottomBand = y >= 20;
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = isBottomBand ? 0 : ((((x >> 1) + (y >> 1)) & 1) ? 210 : 70);
+      bottomBlack[o] = v;
+      bottomBlack[o + 1] = v;
+      bottomBlack[o + 2] = v;
+      bottomBlack[o + 3] = 255;
+    }
+  }
+  const topDownRes = analyzePixelGrid(bottomBlack, w, h, { flipY: false });
+  assert.ok(topDownRes.botBlackFrac >= 0.99);
+  assert.equal(topDownRes.topBlackFrac, 0);
+  assert.ok(topDownRes.topSharpness > 0.15);
+  assert.ok(topDownRes.botSharpness < 0.01);
+
+  const flippedRes = analyzePixelGrid(bottomBlack, w, h, { flipY: true });
+  assert.ok(flippedRes.topBlackFrac >= 0.99);
+  assert.equal(flippedRes.botBlackFrac, 0);
+  assert.ok(flippedRes.botSharpness > 0.15);
+  assert.ok(flippedRes.topSharpness < 0.01);
+
+  // 2. discMask restricts valid/bgLuma/fgCov/rim metrics to inside q <= 0.98
+  const discImg = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const vUv = (y + 0.5) / h;
+    for (let x = 0; x < w; x++) {
+      const uUv = (x + 0.5) / w;
+      const q = Math.hypot((uUv - 0.5) / 0.45, (vUv - 0.5) / 0.45);
+      const o = (y * w + x) * 4;
+      if (q > 0.98) {
+        // Outside disc: bright white background
+        discImg[o] = 255; discImg[o + 1] = 255; discImg[o + 2] = 255;
+      } else if (q >= 0.70) {
+        // Rim annulus: saturated orange ring
+        discImg[o] = 230; discImg[o + 1] = 120; discImg[o + 2] = 20;
+      } else {
+        // Core: dark charcoal
+        discImg[o] = 20; discImg[o + 1] = 20; discImg[o + 2] = 20;
+      }
+      discImg[o + 3] = 255;
+    }
+  }
+  const discStats = analyzePixelGrid(discImg, w, h, { discMask: [0.45, 0.45] });
+  assert.ok(discStats.bgLuma < 0.15, `dark disc bgLuma expected < 0.15, got ${discStats.bgLuma}`);
+  assert.ok(discStats.rimSat > 0.6, `orange rimSat expected > 0.6, got ${discStats.rimSat}`);
+  assert.ok(discStats.coreSat < 0.05, `charcoal coreSat expected < 0.05, got ${discStats.coreSat}`);
+  assert.ok(discStats.rimContrast > 0.35);
+  assert.ok(discStats.whiteFrac < 0.05, 'white corners outside discMask must be excluded');
+
+  // 3. Orientation anisotropy (hvAniso vs diagAniso)
+  const hStripes = new Uint8Array(w * h * 4);
+  const dStripes = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const vh = ((y >> 1) & 1) ? 220 : 30;
+      hStripes[o] = vh; hStripes[o + 1] = vh; hStripes[o + 2] = vh; hStripes[o + 3] = 255;
+      const vd = (((x + y) >> 2) & 1) ? 220 : 30;
+      dStripes[o] = vd; dStripes[o + 1] = vd; dStripes[o + 2] = vd; dStripes[o + 3] = 255;
+    }
+  }
+  const rH = analyzePixelGrid(hStripes, w, h);
+  assert.ok(rH.hvAniso > 0.9, `horizontal stripes hvAniso expected > 0.9, got ${rH.hvAniso}`);
+  const rD = analyzePixelGrid(dStripes, w, h);
+  assert.ok(rD.hvAniso < 0.15);
+  assert.ok(rD.diagAniso > 0.85, `diagonal stripes diagAniso expected > 0.85, got ${rD.diagAniso}`);
+
+  // 4. Center-seam tightening: saturated 442 chain ribbon with moderate luma excess does not false-trigger,
+  // while bright neutral white/grey seam or huge excess (> 0.28) still triggers.
+  const satChain = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      if (x === 15 || x === 16) {
+        // Saturated orange ribbon: luma ~ 0.58, sat ~ 0.80, flank luma ~ 0.38 -> ex ~ 0.20 (<= 0.28)
+        satChain[o] = 225; satChain[o + 1] = 125; satChain[o + 2] = 20;
+      } else {
+        satChain[o] = 97; satChain[o + 1] = 97; satChain[o + 2] = 97;
+      }
+      satChain[o + 3] = 255;
+    }
+  }
+  const rSatChain = analyzePixelGrid(satChain, w, h);
+  assert.equal(rSatChain.seamScore, 0, 'saturated ribbon with moderate excess must not trigger center-seam');
+
+  const brightNeutralSeam = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = (x === 15 || x === 16) ? 185 : 95; // luma 0.725 vs 0.373, sat = 0 -> ex ~ 0.35
+      brightNeutralSeam[o] = v; brightNeutralSeam[o + 1] = v; brightNeutralSeam[o + 2] = v; brightNeutralSeam[o + 3] = 255;
+    }
+  }
+  const rBrightNeutral = analyzePixelGrid(brightNeutralSeam, w, h);
+  assert.ok(rBrightNeutral.seamScore >= 0.15, `neutral bright seam must still score >= 0.15, got ${rBrightNeutral.seamScore}`);
+});
+
+test('evaluateAppearancePop catches thickness/chroma/rim/luma/sharpness/structure/flicker/blank pops and guards fluid warmup', () => {
+  const w = 32;
+  const h = 32;
+
+  function makePattern({
+    bg = [245, 245, 245],
+    fg = [25, 25, 25],
+    stripeWidth = 2,
+    period = 8,
+    horizontal = false,
+    rimColor = null,
+    discMask = null,
+    botBlack = false,
+    blank = false,
+  } = {}) {
+    const buf = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const vUv = (y + 0.5) / h;
+      for (let x = 0; x < w; x++) {
+        const uUv = (x + 0.5) / w;
+        const o = (y * w + x) * 4;
+        if (blank) {
+          buf[o] = 0; buf[o + 1] = 0; buf[o + 2] = 0; buf[o + 3] = 255;
+          continue;
+        }
+        if (botBlack && y >= Math.floor((2 * h) / 3)) {
+          buf[o] = 0; buf[o + 1] = 0; buf[o + 2] = 0; buf[o + 3] = 255;
+          continue;
+        }
+        if (discMask && rimColor) {
+          const q = Math.hypot((uUv - 0.5) / discMask[0], (vUv - 0.5) / discMask[1]);
+          if (q >= 0.70 && q <= 0.98) {
+            buf[o] = rimColor[0]; buf[o + 1] = rimColor[1]; buf[o + 2] = rimColor[2]; buf[o + 3] = 255;
+            continue;
+          }
+        }
+        const coord = horizontal ? y : x;
+        const isFg = (coord % period) < stripeWidth;
+        const c = isFg ? fg : bg;
+        buf[o] = c[0]; buf[o + 1] = c[1]; buf[o + 2] = c[2]; buf[o + 3] = 255;
+      }
+    }
+    return buf;
+  }
+
+  // 1. thickness-pop: pan-start (thick->thin) AND pan-stop (thin->thick) within 80ms via 40ms opposite-polarity refractory
+  let now = 1000;
+  const tThick = createFidelityTracker({ nowFn: () => now });
+  const thick = makePattern({ bg: [240, 240, 240], fg: [30, 30, 30], stripeWidth: 4, period: 8 });
+  const thin = makePattern({ bg: [240, 240, 240], fg: [30, 30, 30], stripeWidth: 1, period: 8 });
+
+  tThick.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain', renderPath: 'hq' });
+  assert.equal(tThick.get().readbacks, 1);
+  assert.ok(tThick.get().spatial.fgCov > 0.4);
+
+  now += 16; // pan-start
+  tThick.sampleCanvasPixels(thin, w, h, { t: now, source: 'chain', moving: true, renderPath: 'fast', stepPx: 12 });
+  now += 80; // pan-stop (80ms >= 40ms opposite-polarity refractory, < 250ms same-polarity refractory!)
+  tThick.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain', restSnap: true, moving: false, renderPath: 'hq' });
+
+  let st = tThick.get();
+  assert.equal(st.pops, 2, 'both pan-start drop and pan-stop restore must register');
+  assert.equal(st.events[0].direction, 'drop');
+  assert.equal(st.events[0].renderPathFrom, 'hq');
+  assert.equal(st.events[0].renderPathTo, 'fast');
+  assert.equal(st.events[0].speedPx, 12);
+  assert.equal(st.events[1].direction, 'restore');
+  assert.equal(st.events[1].flicker, false, 'restSnap on pan-stop must not tag as flicker');
+
+  // 2. flicker-pop: rapid opposite-polarity reversal within 320ms mid-motion without restSnap
+  now = 2000;
+  const tFlick = createFidelityTracker({ nowFn: () => now });
+  tFlick.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain', moving: true });
+  now += 60;
+  tFlick.sampleCanvasPixels(thin, w, h, { t: now, source: 'chain', moving: true, stepPx: 6 });
+  now += 60;
+  tFlick.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain', moving: true, stepPx: 6 });
+  st = tFlick.get();
+  assert.equal(st.pops, 2);
+  assert.equal(st.events[1].kind, 'flicker-pop');
+  assert.equal(st.events[1].flicker, true);
+
+  // 3. chroma-pop (saturation jump at similar luma)
+  now = 3000;
+  const tChroma = createFidelityTracker({ nowFn: () => now });
+  const grayPat = makePattern({ bg: [130, 130, 130], fg: [130, 130, 130], stripeWidth: 4, period: 8 });
+  const satPat = makePattern({ bg: [130, 130, 130], fg: [220, 110, 40], stripeWidth: 4, period: 8 });
+  tChroma.sampleCanvasPixels(grayPat, w, h, { t: now, source: 'chain' });
+  now += 100;
+  tChroma.sampleCanvasPixels(satPat, w, h, { t: now, source: 'chain' });
+  assert.equal(tChroma.get().events[0].kind, 'chroma-pop');
+
+  // 4. rim-intensity-pop (disc rim changes while core stays constant)
+  now = 4000;
+  const tRim = createFidelityTracker({ nowFn: () => now });
+  const dm = [0.45, 0.45];
+  const rimDim = makePattern({ bg: [25, 25, 25], fg: [25, 25, 25], discMask: dm, rimColor: [40, 40, 40] });
+  const rimBright = makePattern({ bg: [25, 25, 25], fg: [25, 25, 25], discMask: dm, rimColor: [240, 140, 20] });
+  tRim.sampleCanvasPixels(rimDim, w, h, { t: now, source: 'chain', discMask: dm });
+  now += 100;
+  tRim.sampleCanvasPixels(rimBright, w, h, { t: now, source: 'chain', discMask: dm });
+  assert.equal(tRim.get().events[0].kind, 'rim-intensity-pop');
+  assert.ok(tRim.get().events[0].dRimSat > 0.5);
+
+  // 5. structure-pop (orientation flip: axis-aligned -> diagonal stripes, same lumaMean/fgCov/satMean)
+  now = 5000;
+  const tStruct = createFidelityTracker({ nowFn: () => now });
+  const hStripes = makePattern({ bg: [220, 220, 220], fg: [40, 40, 40], stripeWidth: 4, period: 8, horizontal: true });
+  const diagPat = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = (((x + y) >> 2) & 1) ? 220 : 40;
+      diagPat[o] = v; diagPat[o + 1] = v; diagPat[o + 2] = v; diagPat[o + 3] = 255;
+    }
+  }
+  tStruct.sampleCanvasPixels(hStripes, w, h, { t: now, source: 'chain' });
+  now += 100;
+  tStruct.sampleCanvasPixels(diagPat, w, h, { t: now, source: 'chain' });
+  assert.equal(tStruct.get().events[0].kind, 'structure-pop');
+
+  // 5b. sharpness-pop (sharpness step with pathOrSnap while lumaMean/fgCov/satMean stay constant)
+  now = 5500;
+  const tSharp = createFidelityTracker({ nowFn: () => now });
+  const crispGrid = new Uint8Array(w * h * 4);
+  const softGrid = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const vc = (((x >> 1) + (y >> 1)) & 1) ? 200 : 60;
+      crispGrid[o] = vc; crispGrid[o + 1] = vc; crispGrid[o + 2] = vc; crispGrid[o + 3] = 255;
+      const phaseX = Math.abs((x % 16) - 8) / 8;
+      const phaseY = Math.abs((y % 16) - 8) / 8;
+      const vs = Math.round(60 + 140 * 0.5 * (phaseX + phaseY));
+      softGrid[o] = vs; softGrid[o + 1] = vs; softGrid[o + 2] = vs; softGrid[o + 3] = 255;
+    }
+  }
+  tSharp.sampleCanvasPixels(crispGrid, w, h, { t: now, source: 'chain', renderPath: 'hq' });
+  now += 100;
+  tSharp.sampleCanvasPixels(softGrid, w, h, { t: now, source: 'chain', renderPath: 'fast' });
+  assert.equal(tSharp.get().events[0].kind, 'sharpness-pop');
+
+  // 6. blank-pop and partial-blank-pop
+  now = 6000;
+  const tBlank = createFidelityTracker({ nowFn: () => now });
+  tBlank.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain' });
+  now += 100;
+  tBlank.sampleCanvasPixels(makePattern({ blank: true }), w, h, { t: now, source: 'chain' });
+  assert.equal(tBlank.get().events[0].kind, 'blank-pop');
+
+  now = 7000;
+  const tPartial = createFidelityTracker({ nowFn: () => now });
+  tPartial.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain' });
+  now += 100;
+  tPartial.sampleCanvasPixels(makePattern({ bg: [240, 240, 240], fg: [30, 30, 30], botBlack: true }), w, h, { t: now, source: 'chain' });
+  assert.equal(tPartial.get().events[0].kind, 'partial-blank-pop');
+
+  // 7. Fluid monotonic dye warmup must NOT false-pop, while abrupt disc rim drop or severe flash DOES pop
+  now = 8000;
+  const tFluid = createFidelityTracker({ nowFn: () => now });
+  for (let i = 0; i < 4; i++) {
+    now += 100;
+    const width = 1 + i; // smooth monotonic increase 1 -> 2 -> 3 -> 4 (constant dFg step)
+    const buf = makePattern({ bg: [20, 20, 20], fg: [200, 120, 40], stripeWidth: width, period: 8 });
+    tFluid.sampleCanvasPixels(buf, w, h, { t: now, source: 'fluid-s' });
+  }
+  assert.equal(tFluid.get().pops, 0, 'smooth monotonic fluid dye warmup must not false-pop');
+
+  // Abrupt severe global luminance flash (dL >= 0.12) on fluid DOES pop
+  now += 100;
+  tFluid.sampleCanvasPixels(
+    makePattern({ bg: [180, 180, 180], fg: [240, 240, 240], stripeWidth: 2, period: 8 }),
+    w,
+    h,
+    { t: now, source: 'fluid-s' },
+  );
+  assert.equal(tFluid.get().pops, 1, 'severe non-zoom luminance flash on fluid must pop');
+
+  // 8. prevApp seeded during suppressUntil catches first pan-start pop, survives idle gap, and planar view skips rim-intensity-pop
+  now = 9000;
+  const tSeed = createFidelityTracker({ nowFn: () => now });
+  tSeed.suppress(500);
+  now += 100; // inside suppress window
+  tSeed.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain', discMask: [0.45, 0.45, 1] });
+  now += 3500; // long idle rest (> 900ms, past suppressUntil)
+  tSeed.sampleCanvasPixels(thin, w, h, { t: now, source: 'chain', discMask: [0.45, 0.45, 1] });
+  assert.equal(tSeed.get().pops, 1, 'suppress-seeded non-fluid baseline must catch pan-start after idle rest');
+
+  now = 14000;
+  const tPlanar = createFidelityTracker({ nowFn: () => now });
+  const rimBrightPlanar = makePattern({ bg: [20, 20, 20], fg: [200, 60, 40], stripeWidth: 1, period: 16 });
+  tPlanar.sampleCanvasPixels(rimBrightPlanar, w, h, { t: now, source: 'pebbles', discMask: null });
+  now += 100;
+  const rimDimPlanar = new Uint8Array(rimBrightPlanar);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const r = Math.hypot((x + 0.5 - 16) / 16, (y + 0.5 - 16) / 16);
+      if (r >= 0.70) {
+        const o = (y * w + x) * 4;
+        rimDimPlanar[o] = 20; rimDimPlanar[o + 1] = 20; rimDimPlanar[o + 2] = 20;
+      }
+    }
+  }
+  tPlanar.sampleCanvasPixels(rimDimPlanar, w, h, { t: now, source: 'pebbles', discMask: null });
+  assert.equal(tPlanar.get().events.some((e) => e.kind === 'rim-intensity-pop'), false, 'planar view must never emit rim-intensity-pop');
+
+  // Source change resets prevApp cleanly without popping across modes
+  now += 100;
+  tFluid.sampleCanvasPixels(thick, w, h, { t: now, source: 'chain' });
+  assert.equal(tFluid.get().pops, 1);
+});
+
+test('evaluateVisualAnomalies detects partial-blank, uhp-top-blur, and empirical fluid blur without simMismatch', () => {
+  const w = 32;
+  const h = 32;
+
+  // 1. partial-blank anomaly after 3 non-disc probes with botBlackFrac >= 0.90
+  const botBlank = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const inBot = y >= Math.floor((2 * h) / 3);
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = inBot ? 0 : (((x + y) & 1) ? 220 : 60);
+      botBlank[o] = v; botBlank[o + 1] = v; botBlank[o + 2] = v; botBlank[o + 3] = 255;
+    }
+  }
+  let now = 1000;
+  const tp = createFidelityTracker({ nowFn: () => now });
+  for (let i = 0; i < 3; i++) {
+    now += 1200; // > 900ms gap so appearance pop doesn't interfere
+    tp.sampleCanvasPixels(botBlank, w, h, { t: now, source: 'chain' });
+  }
+  assert.equal(tp.get().anomalies.some((a) => a.kind === 'partial-blank'), true);
+
+  // 2. uhp-top-blur anomaly & 'soft' grade after 3 probes with isUhPlane: true
+  const uhpBlur = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const inTop = y < h / 3;
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = inTop ? 128 : ((((x >> 1) + (y >> 1)) & 1) ? 230 : 25);
+      uhpBlur[o] = v; uhpBlur[o + 1] = v; uhpBlur[o + 2] = v; uhpBlur[o + 3] = 255;
+    }
+  }
+  now = 1000;
+  const tu = createFidelityTracker({ nowFn: () => now });
+  tu.sampleMetrics({ ppt: 1.0, source: 'fluid-h' });
+  for (let i = 0; i < 3; i++) {
+    now += 1200;
+    tu.sampleCanvasPixels(uhpBlur, w, h, { t: now, source: 'fluid-h', isUhPlane: true });
+  }
+  assert.equal(tu.get().anomalies.some((a) => a.kind === 'uhp-top-blur'), true);
+  assert.equal(tu.get().grade, 'soft');
+
+  // 3. Fluid empirical blur without simMismatch/physMismatch when centerBlurRatio < 0.40 or imgSharpness < 0.34
+  const blurryCenter = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const inCenter = x >= 8 && x < 24 && y >= 8 && y < 24;
+      const v = inCenter ? 140 : ((((x >> 1) + (y >> 1)) & 1) ? 235 : 25);
+      blurryCenter[o] = v; blurryCenter[o + 1] = v; blurryCenter[o + 2] = v; blurryCenter[o + 3] = 255;
+    }
+  }
+  now = 1000;
+  const tf = createFidelityTracker({ nowFn: () => now });
+  tf.sampleMetrics({ ppt: 1.0, simPpt: 1.0, childActive: false, source: 'fluid-s' });
+  for (let i = 0; i < 3; i++) {
+    now += 1200;
+    tf.sampleCanvasPixels(blurryCenter, w, h, { t: now, source: 'fluid-s', isHyperbolicDisc: false });
+  }
+  assert.equal(tf.get().grade, 'blurry', 'fluid with severely pixelated center must downgrade even without simMismatch');
+});
+
+test('sampleDragCadence generalizes to wheeling, playing, coasting, and sliding while emitting pops and guarding Play start/stop', () => {
+  let now = 1000;
+  const t = createFidelityTracker({ nowFn: () => now });
+
+  // 1. Held drag stutter records drag-cadence-jerk anomaly (not visual pop, to avoid beat-aliasing false pops on synthetic input)
+  for (let i = 0; i < 20; i++) {
+    now += 16.67;
+    t.sampleDragCadence({ holding: true, moving: i % 2 === 1, stepPx: i % 2 === 0 ? 0 : 20, dtMs: 16.67, t: now });
+  }
+  assert.ok(t.get().anomalies.some((a) => a.kind === 'drag-cadence-jerk'));
+  assert.equal(t.get().events.some((e) => e.kind === 'drag-cadence-jerk'), false);
+
+  // 2. Smooth wheeling does not trigger; stuttery wheeling emits wheel-cadence-jerk + wheel-jerk-pop
+  t.reset();
+  now = 2000;
+  for (let i = 0; i < 10; i++) {
+    now += 16.67;
+    const res = t.sampleDragCadence({ wheeling: true, moving: true, stepPx: 8, dtMs: 16.67, t: now });
+    assert.equal(res.jerk, false);
+  }
+  assert.equal(t.get().anomalies.some((a) => a.kind === 'wheel-cadence-jerk'), false);
+
+  now += 250; // > 180ms gap resets cleanly
+  for (let i = 0; i < 10; i++) {
+    now += 16.67;
+    const stepPx = i % 2 === 0 ? 0 : 18;
+    t.sampleDragCadence({ wheeling: true, moving: stepPx > 0, stepPx, dtMs: 16.67, t: now });
+  }
+  assert.equal(t.get().anomalies.some((a) => a.kind === 'wheel-cadence-jerk'), true);
+  assert.equal(t.get().events.some((e) => e.kind === 'wheel-jerk-pop'), true);
+
+  // 3. Steady Play, Play start, and Play stop NEVER trigger motion-cadence-jerk
+  t.reset();
+  now = 3000;
+  for (let i = 0; i < 20; i++) {
+    now += 16.67;
+    const stepPx = i < 2 ? 0 : (i > 16 ? 0 : 6);
+    const res = t.sampleDragCadence({ playing: true, moving: stepPx > 0, stepPx, dtMs: 16.67, t: now });
+    assert.equal(res.jerk, false);
+  }
+  assert.equal(t.get().anomalies.some((a) => a.kind === 'motion-cadence-jerk'), false);
+
+  // 4. Freeze-then-jump mid-Play emits motion-cadence-jerk + cadence-jerk-pop
+  now += 250;
+  for (let i = 0; i < 10; i++) {
+    now += 16.67;
+    t.sampleDragCadence({ playing: true, moving: true, stepPx: 5, dtMs: 16.67, t: now });
+  }
+  // 2 frozen frames then catch-up jump >= max(8, 2.2 * 5) = 11
+  for (let i = 0; i < 2; i++) {
+    now += 16.67;
+    t.sampleDragCadence({ playing: true, moving: false, stepPx: 0, dtMs: 16.67, t: now });
+  }
+  now += 16.67;
+  const freezeRes = t.sampleDragCadence({ playing: true, moving: true, stepPx: 14, dtMs: 16.67, t: now });
+  assert.equal(freezeRes.jerk, true);
+  assert.equal(t.get().anomalies.some((a) => a.kind === 'motion-cadence-jerk'), true);
+  assert.equal(t.get().events.some((e) => e.kind === 'cadence-jerk-pop'), true);
+
+  // 5. Single-frame velocity impulse during coasting emits motion-cadence-jerk + cadence-jerk-pop
+  t.reset();
+  now = 5000;
+  for (let i = 0; i < 10; i++) {
+    now += 16.67;
+    t.sampleDragCadence({ coasting: true, moving: true, stepPx: 4, dtMs: 16.67, t: now });
+  }
+  now += 16.67;
+  const impRes = t.sampleDragCadence({ coasting: true, moving: true, stepPx: 18, dtMs: 16.67, t: now });
+  assert.equal(impRes.jerk, true);
+  assert.equal(t.get().anomalies.some((a) => a.kind === 'motion-cadence-jerk'), true);
+
+  // 6. Zooming during Play resets kinematic window and never triggers false cadence-jerk-pop
+  t.reset();
+  now = 6000;
+  for (let i = 0; i < 12; i++) {
+    now += 16.67;
+    t.sampleDragCadence({ playing: true, moving: true, zooming: i >= 8, stepPx: i >= 8 ? 24 : 4, dtMs: 16.67, t: now });
+  }
+  assert.equal(t.get().anomalies.some((a) => a.kind === 'motion-cadence-jerk'), false);
+  assert.equal(t.get().events.some((e) => e.kind === 'cadence-jerk-pop'), false);
+});
+
+test('ghostWindowMax preserves earlier ghostFrames on >1024-frame episodes and ingestSpatialStatsBytes exposes rim/top/bot stats', () => {
+  let now = 1000;
+  const t = createFidelityTracker({ nowFn: () => now, spatialStats: true });
+  const gl = createMockWebGL2();
+  t.attachGL(gl, { id: 1 });
+
+  const startSerial = t.ghostWindowMax(-1).serial;
+  // Early burst of ghosting (frames 1..5)
+  for (let i = 0; i < 5; i++) {
+    now += 16.67;
+    t.sampleGhosting({ stepPx: 14, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, t: now });
+  }
+  // Followed by 1200 calm frames (> GHOST_RING = 1024)
+  for (let i = 0; i < 1200; i++) {
+    now += 16.67;
+    t.sampleGhosting({ stepPx: 0.1, dtMs: 16.67, drawHz: 60, t: now });
+  }
+  const win = t.ghostWindowMax(startSerial);
+  assert.equal(win.ghostFrames, 4, 'cumulative ghostFrames must not drop earlier ghosting past 1024 frames');
+  assert.equal(win.grade, 'severe');
+  assert.equal(t.ghostWindowMax(-1).ghostFrames, 4);
+
+  // Verify ingestSpatialStatsBytes exposes rimLuma, rimEdge, rimFine, coreLuma, topSharpness, botSharpness, topBlurRatio
+  const tex = { id: 33 };
+  t.sampleFrame(tex, 800, 800, { speedPx: 0 });
+  const statsBuf = new Uint8Array(64);
+  for (let i = 0; i < 16; i++) {
+    const by = i >> 2;
+    const o = i * 4;
+    statsBuf[o] = by === 0 ? 200 : 100;
+    statsBuf[o + 1] = 50;
+    statsBuf[o + 2] = by === 0 ? 10 : (by === 3 ? 60 : 30);
+    statsBuf[o + 3] = 20;
+  }
+  now += 16;
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+  gl.pushPboPayload(statsBuf);
+  t.sampleFrame(tex, 800, 800, { speedPx: 0 });
+  now += 16;
+  t.pollReadback(now);
+  const sp = t.get().spatial;
+  assert.ok(sp.rimLuma > 0);
+  assert.ok(sp.coreLuma > 0);
+  assert.ok(sp.rimEdge > 0);
+  assert.ok(sp.rimFine > 0);
+  assert.ok(sp.botSharpness > sp.topSharpness);
+  assert.ok(sp.topBlurRatio < 0.25);
+});

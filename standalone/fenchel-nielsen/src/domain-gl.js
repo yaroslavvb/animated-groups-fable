@@ -1647,10 +1647,12 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         gl.viewport(0, 0, wPx, hPx);
         gl.blitFramebuffer(0, 0, targetW, targetH, 0, 0, wPx, hPx, gl.COLOR_BUFFER_BIT, gl.LINEAR);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-        if (typeof chainGL.setVisible === 'function') chainGL.setVisible(true);
+        if (chainGL && typeof chainGL.setVisible === 'function') chainGL.setVisible(true);
+        if (chainGL && typeof chainGL.markDefaultFboDrawn === 'function') chainGL.markDefaultFboDrawn();
       }
-    } else if (chainGL && typeof chainGL.setVisible === 'function') {
-      chainGL.setVisible(true);
+    } else {
+      if (chainGL && typeof chainGL.setVisible === 'function') chainGL.setVisible(true);
+      if (chainGL && typeof chainGL.markDefaultFboDrawn === 'function') chainGL.markDefaultFboDrawn();
     }
 
     return {

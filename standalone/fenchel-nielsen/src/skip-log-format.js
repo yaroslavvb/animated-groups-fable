@@ -816,6 +816,31 @@ export function formatSkipEventsBatch(
   return { causes, skipBreakdown, maxHandoverMs, maxShownLateMs, maxSlowFrameMs, skipEvents };
 }
 
+const POP_DIAG_NUM_FIELDS = ['dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'cv', 'zeroFrac'];
+
+function pickPopDiagnostics(ev) {
+  const out = {};
+  for (let i = 0; i < POP_DIAG_NUM_FIELDS.length; i++) {
+    const k = POP_DIAG_NUM_FIELDS[i];
+    if (ev[k] !== undefined && Number.isFinite(Number(ev[k]))) {
+      out[k] = round3(Number(ev[k]));
+    }
+  }
+  if (ev.direction !== undefined && ev.direction !== null && ev.direction !== '') {
+    out.direction = String(ev.direction).slice(0, 24);
+  }
+  if (ev.flicker !== undefined) {
+    out.flicker = !!ev.flicker;
+  }
+  if (ev.renderPathFrom !== undefined && ev.renderPathFrom !== null && ev.renderPathFrom !== '') {
+    out.renderPathFrom = String(ev.renderPathFrom).slice(0, 24);
+  }
+  if (ev.renderPathTo !== undefined && ev.renderPathTo !== null && ev.renderPathTo !== '') {
+    out.renderPathTo = String(ev.renderPathTo).slice(0, 24);
+  }
+  return out;
+}
+
 export function formatPopAndNearMissBatch(
   newPopEventsRaw,
   newNearMissRaw,
@@ -856,6 +881,7 @@ export function formatPopAndNearMissBatch(
       ppt: Number.isFinite(pev.ppt) ? round2(pev.ppt) : null,
       tier: Number.isFinite(pev.tier) ? Math.round(pev.tier) : viewTier,
       abrupt: !!pev.abrupt,
+      ...pickPopDiagnostics(pev),
     });
   }
 
@@ -885,6 +911,7 @@ export function formatPopAndNearMissBatch(
       ppt: Number.isFinite(nev.ppt) ? round2(nev.ppt) : null,
       suppressed: !!nev.suppressed,
       reason: String(nev.reason || '').slice(0, 32),
+      ...pickPopDiagnostics(nev),
     });
   }
 

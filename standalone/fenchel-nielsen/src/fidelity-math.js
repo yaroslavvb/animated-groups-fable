@@ -218,90 +218,267 @@ export function computePerceptualGhosting({
 
 /**
  * Analyze an RGBA pixel buffer (e.g. 32x32 probe) for empirical sharpness, blank/white screens,
- * center-vs-edge pixelation, and vertical/horizontal center seams.
+ * center-vs-edge pixelation, vertical/horizontal center seams, and motion-invariant appearance descriptors.
  */
-export function analyzePixelGrid(rgbaBytes, w, h) {
+export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   const width = Math.max(4, Math.floor(Number(w) || 0));
   const height = Math.max(4, Math.floor(Number(h) || 0));
   if (!rgbaBytes || rgbaBytes.length < width * height * 4) {
     return null;
   }
+  const dm = opts
+    && Array.isArray(opts.discMask)
+    && Number.isFinite(opts.discMask[0])
+    && Number.isFinite(opts.discMask[1])
+    && opts.discMask[0] > 0
+    && opts.discMask[1] > 0
+    ? opts.discMask
+    : null;
+  const flipY = Boolean(opts && opts.flipY);
   const n = width * height;
   const lumas = new Float32Array(n);
+  const sats = new Float32Array(n);
+  const validMask = dm ? new Uint8Array(n) : null;
+  const validLumaBuf = new Float32Array(n);
+  let validCnt = 0;
   let sumL = 0;
+  let sumSat = 0;
   let blackCnt = 0;
   let whiteCnt = 0;
-  for (let i = 0; i < n; i++) {
-    const o = i * 4;
-    const l = (0.2126 * rgbaBytes[o] + 0.7152 * rgbaBytes[o + 1] + 0.0722 * rgbaBytes[o + 2]) / 255;
-    lumas[i] = l;
-    sumL += l;
-    if (l < 0.03) blackCnt += 1;
-    if (l > 0.94) whiteCnt += 1;
+  let allSumL = 0;
+  let allSumSat = 0;
+  let allBlackCnt = 0;
+  let allWhiteCnt = 0;
+
+  for (let y = 0; y < height; y++) {
+    const srcY = flipY ? (height - 1 - y) : y;
+    const dstRow = y * width;
+    const srcRow = srcY * width;
+    const v = (y + 0.5) / height;
+    for (let x = 0; x < width; x++) {
+      const idx = dstRow + x;
+      const o = (srcRow + x) * 4;
+      const r = rgbaBytes[o];
+      const g = rgbaBytes[o + 1];
+      const b = rgbaBytes[o + 2];
+      const l = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      const sat = (maxC - minC) / 255;
+      lumas[idx] = l;
+      sats[idx] = sat;
+      allSumL += l;
+      allSumSat += sat;
+      if (l < 0.03) allBlackCnt += 1;
+      if (l > 0.94) allWhiteCnt += 1;
+
+      if (dm) {
+        const u = (x + 0.5) / width;
+        const q = Math.hypot((u - 0.5) / dm[0], (v - 0.5) / dm[1]);
+        if (q <= 0.98) {
+          validMask[idx] = 1;
+          validLumaBuf[validCnt++] = l;
+          sumL += l;
+          sumSat += sat;
+          if (l < 0.03) blackCnt += 1;
+          if (l > 0.94) whiteCnt += 1;
+        }
+      } else {
+        validLumaBuf[validCnt++] = l;
+        sumL += l;
+        sumSat += sat;
+        if (l < 0.03) blackCnt += 1;
+        if (l > 0.94) whiteCnt += 1;
+      }
+    }
   }
-  const lumaMean = sumL / n;
+
+  const useValid = !dm || validCnt > 0;
+  const effCnt = useValid ? validCnt : n;
+  const lumaMean = (useValid ? sumL : allSumL) / effCnt;
+  const satMean = (useValid ? sumSat : allSumSat) / effCnt;
+  const blackFrac = (useValid ? blackCnt : allBlackCnt) / effCnt;
+  const whiteFrac = (useValid ? whiteCnt : allWhiteCnt) / effCnt;
+
   let varL = 0;
   for (let i = 0; i < n; i++) {
+    if (dm && useValid && validMask[i] === 0) continue;
     const d = lumas[i] - lumaMean;
     varL += d * d;
   }
-  const lumaStd = Math.sqrt(varL / n);
+  const lumaStd = Math.sqrt(varL / effCnt);
+
+  const sortedL = (useValid ? validLumaBuf.subarray(0, validCnt) : lumas).slice().sort();
+  const bgPct = lumaMean < 0.5 ? 0.15 : 0.85;
+  const bgL = sortedL.length > 0
+    ? sortedL[Math.min(sortedL.length - 1, Math.max(0, Math.floor((sortedL.length - 1) * bgPct)))]
+    : lumaMean;
+
+  const topBandEnd = height / 3;
+  const botBandStart = (2 * height) / 3;
+  let fgCnt = 0;
+  let coreL = 0;
+  let coreS = 0;
+  let coreFg = 0;
+  let coreCnt = 0;
+  let rimL = 0;
+  let rimS = 0;
+  let rimFg = 0;
+  let rimCnt = 0;
+  let topBandCnt = 0;
+  let topBlackCnt = 0;
+  let botBandCnt = 0;
+  let botBlackCnt = 0;
+
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width;
+    const v = (y + 0.5) / height;
+    const inTop = y < topBandEnd;
+    const inBot = y >= botBandStart;
+    for (let x = 0; x < width; x++) {
+      const idx = rowOff + x;
+      const isValid = !dm || !useValid || validMask[idx] === 1;
+      const l = lumas[idx];
+      const sat = sats[idx];
+      const isFg = Math.abs(l - bgL) > 0.08 || sat > 0.08;
+      if (isValid) {
+        if (isFg) fgCnt += 1;
+        if (inTop) {
+          topBandCnt += 1;
+          if (l < 0.03) topBlackCnt += 1;
+        }
+        if (inBot) {
+          botBandCnt += 1;
+          if (l < 0.03) botBlackCnt += 1;
+        }
+      }
+      const u = (x + 0.5) / width;
+      const q = dm
+        ? Math.hypot((u - 0.5) / dm[0], (v - 0.5) / dm[1])
+        : Math.hypot((u - 0.5) * 2, (v - 0.5) * 2);
+      if (q < 0.65) {
+        coreL += l;
+        coreS += sat;
+        if (isFg) coreFg += 1;
+        coreCnt += 1;
+      } else if (q >= 0.70 && q <= (dm ? 0.98 : 0.96)) {
+        rimL += l;
+        rimS += sat;
+        if (isFg) rimFg += 1;
+        rimCnt += 1;
+      }
+    }
+  }
+
+  const fgCov = fgCnt / effCnt;
+  const lumaContrast = Math.abs(lumaMean - bgL);
+  const coreLuma = coreCnt > 0 ? coreL / coreCnt : lumaMean;
+  const coreSat = coreCnt > 0 ? coreS / coreCnt : satMean;
+  const coreCov = coreCnt > 0 ? coreFg / coreCnt : fgCov;
+  const coreContrast = Math.abs(coreLuma - bgL);
+  const rimLuma = rimCnt > 0 ? rimL / rimCnt : lumaMean;
+  const rimSat = rimCnt > 0 ? rimS / rimCnt : satMean;
+  const rimCov = rimCnt > 0 ? rimFg / rimCnt : fgCov;
+  const rimContrast = Math.abs(rimLuma - bgL);
+  const topBlackFrac = topBandCnt > 0 ? topBlackCnt / topBandCnt : 0;
+  const botBlackFrac = botBandCnt > 0 ? botBlackCnt / botBandCnt : 0;
 
   const cxMin = width * 0.25;
   const cxMax = width * 0.75;
   const cyMin = height * 0.25;
   const cyMax = height * 0.75;
 
-  let fineSum = 0;
-  let edgeSum = 0;
-  let lapSum = 0;
-  let flatCnt = 0;
-  let innerN = 0;
-  let centerFineSum = 0;
-  let centerCnt = 0;
-  let edgeFineSum = 0;
-  let edgeCnt = 0;
-
   const s = Math.max(1, Math.min(2, Math.floor(Math.min(width, height) / 16)));
-  for (let y = s; y < height - s; y++) {
-    const rowOff = y * width;
-    for (let x = s; x < width - s; x++) {
-      const idx = rowOff + x;
-      const gx1 = lumas[idx + 1] - lumas[idx - 1];
-      const gy1 = lumas[idx + width] - lumas[idx - width];
-      const g1 = Math.min(1, Math.hypot(gx1, gy1) * 0.8);
-      const gx2 = lumas[idx + s] - lumas[idx - s];
-      const gy2 = lumas[idx + s * width] - lumas[idx - s * width];
-      const g2 = Math.min(1, Math.hypot(gx2, gy2) * 0.65);
-      const lx = Math.abs(lumas[idx + 1] - 2 * lumas[idx] + lumas[idx - 1]);
-      const ly = Math.abs(lumas[idx + width] - 2 * lumas[idx] + lumas[idx - width]);
-      const lap = Math.min(1, Math.hypot(lx, ly));
+  const runInnerLoop = (maskCheck) => {
+    let fineSum = 0;
+    let edgeSum = 0;
+    let lapSum = 0;
+    let flatCnt = 0;
+    let innerN = 0;
+    let centerFineSum = 0;
+    let centerCnt = 0;
+    let edgeFineSum = 0;
+    let edgeCnt = 0;
+    let sumAbsGx = 0;
+    let sumAbsGy = 0;
+    let sumAbsGd1 = 0;
+    let sumAbsGd2 = 0;
+    let topFineSum = 0;
+    let topFineCnt = 0;
+    let botFineSum = 0;
+    let botFineCnt = 0;
 
-      fineSum += g1;
-      edgeSum += g2;
-      lapSum += lap;
-      innerN += 1;
-      if (g1 < 0.012) flatCnt += 1;
+    for (let y = s; y < height - s; y++) {
+      const rowOff = y * width;
+      const inTop = y < topBandEnd;
+      const inBot = y >= botBandStart;
+      for (let x = s; x < width - s; x++) {
+        const idx = rowOff + x;
+        if (maskCheck && validMask[idx] === 0) continue;
+        const gx1 = lumas[idx + 1] - lumas[idx - 1];
+        const gy1 = lumas[idx + width] - lumas[idx - width];
+        const gd1 = lumas[idx + width + 1] - lumas[idx - width - 1];
+        const gd2 = lumas[idx + width - 1] - lumas[idx - width + 1];
+        const g1 = Math.min(1, Math.hypot(gx1, gy1) * 0.8);
+        const gx2 = lumas[idx + s] - lumas[idx - s];
+        const gy2 = lumas[idx + s * width] - lumas[idx - s * width];
+        const g2 = Math.min(1, Math.hypot(gx2, gy2) * 0.65);
+        const lx = Math.abs(lumas[idx + 1] - 2 * lumas[idx] + lumas[idx - 1]);
+        const ly = Math.abs(lumas[idx + width] - 2 * lumas[idx] + lumas[idx - width]);
+        const lap = Math.min(1, Math.hypot(lx, ly));
 
-      if (x >= cxMin && x < cxMax && y >= cyMin && y < cyMax) {
-        centerFineSum += g1;
-        centerCnt += 1;
-      } else {
-        edgeFineSum += g1;
-        edgeCnt += 1;
+        fineSum += g1;
+        edgeSum += g2;
+        lapSum += lap;
+        innerN += 1;
+        sumAbsGx += Math.abs(gx1);
+        sumAbsGy += Math.abs(gy1);
+        sumAbsGd1 += Math.abs(gd1);
+        sumAbsGd2 += Math.abs(gd2);
+        if (g1 < 0.012) flatCnt += 1;
+
+        if (x >= cxMin && x < cxMax && y >= cyMin && y < cyMax) {
+          centerFineSum += g1;
+          centerCnt += 1;
+        } else {
+          edgeFineSum += g1;
+          edgeCnt += 1;
+        }
+        if (inTop) {
+          topFineSum += g1;
+          topFineCnt += 1;
+        }
+        if (inBot) {
+          botFineSum += g1;
+          botFineCnt += 1;
+        }
       }
     }
-  }
+    return {
+      fineSum, edgeSum, lapSum, flatCnt, innerN,
+      centerFineSum, centerCnt, edgeFineSum, edgeCnt,
+      sumAbsGx, sumAbsGy, sumAbsGd1, sumAbsGd2,
+      topFineSum, topFineCnt, botFineSum, botFineCnt,
+    };
+  };
 
-  const meanFine = innerN > 0 ? fineSum / innerN : 0;
-  const meanEdge = innerN > 0 ? edgeSum / innerN : 0;
-  const meanLap = innerN > 0 ? lapSum / innerN : 0;
-  const flatFrac = innerN > 0 ? flatCnt / innerN : 1;
-  const centerSharpness = centerCnt > 0 ? centerFineSum / centerCnt : meanFine;
-  const edgeSharpness = edgeCnt > 0 ? edgeFineSum / edgeCnt : meanFine;
+  let inner = runInnerLoop(Boolean(dm && useValid));
+  if (inner.innerN === 0) inner = runInnerLoop(false);
+
+  const meanFine = inner.innerN > 0 ? inner.fineSum / inner.innerN : 0;
+  const meanEdge = inner.innerN > 0 ? inner.edgeSum / inner.innerN : 0;
+  const meanLap = inner.innerN > 0 ? inner.lapSum / inner.innerN : 0;
+  const flatFrac = inner.innerN > 0 ? inner.flatCnt / inner.innerN : 1;
+  const centerSharpness = inner.centerCnt > 0 ? inner.centerFineSum / inner.centerCnt : meanFine;
+  const edgeSharpness = inner.edgeCnt > 0 ? inner.edgeFineSum / inner.edgeCnt : meanFine;
   const imgSharpness = meanFine / Math.max(0.015, meanEdge);
   const lapSharpness = meanLap / Math.max(0.015, meanEdge);
   const centerBlurRatio = centerSharpness / Math.max(0.015, edgeSharpness);
+  const hvAniso = Math.abs(inner.sumAbsGx - inner.sumAbsGy) / Math.max(1e-6, inner.sumAbsGx + inner.sumAbsGy);
+  const diagAniso = Math.abs(inner.sumAbsGd1 - inner.sumAbsGd2) / Math.max(1e-6, inner.sumAbsGd1 + inner.sumAbsGd2);
+  const topSharpness = inner.topFineCnt > 0 ? inner.topFineSum / inner.topFineCnt : meanFine;
+  const botSharpness = inner.botFineCnt > 0 ? inner.botFineSum / inner.botFineCnt : meanFine;
+  const topBlurRatio = topSharpness / Math.max(0.015, botSharpness);
 
   // Measure center vertical & horizontal bright/contrast seam lines.
   const midX0 = Math.max(2, Math.floor(width / 2) - 1);
@@ -311,13 +488,16 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
   let vValid = 0;
   for (let y = 1; y < height - 1; y++) {
     const r = y * width;
-    const mid = Math.max(lumas[r + midX0], lumas[r + midX1]);
+    const l0 = lumas[r + midX0];
+    const l1 = lumas[r + midX1];
+    const mid = Math.max(l0, l1);
+    const midSat = l0 >= l1 ? sats[r + midX0] : sats[r + midX1];
     const flank = 0.5 * (lumas[r + midX0 - 2] + lumas[r + midX1 + 2]);
     if (flank <= 0.02) continue;
     vValid += 1;
     const ex = Math.max(0, mid - flank);
     vExcess += ex;
-    if (ex > 0.14) vHit += 1;
+    if (ex > 0.14 && (midSat < 0.18 || ex > 0.28)) vHit += 1;
   }
   const vHitFrac = vValid > 0 ? vHit / vValid : 0;
   const vSeam = vHitFrac >= 0.5 ? (vExcess / vValid) * vHitFrac : 0;
@@ -328,13 +508,16 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
   let hHit = 0;
   let hValid = 0;
   for (let x = 1; x < width - 1; x++) {
-    const mid = Math.max(lumas[midY0 * width + x], lumas[midY1 * width + x]);
+    const l0 = lumas[midY0 * width + x];
+    const l1 = lumas[midY1 * width + x];
+    const mid = Math.max(l0, l1);
+    const midSat = l0 >= l1 ? sats[midY0 * width + x] : sats[midY1 * width + x];
     const flank = 0.5 * (lumas[(midY0 - 2) * width + x] + lumas[(midY1 + 2) * width + x]);
     if (flank <= 0.02) continue;
     hValid += 1;
     const ex = Math.max(0, mid - flank);
     hExcess += ex;
-    if (ex > 0.14) hHit += 1;
+    if (ex > 0.14 && (midSat < 0.18 || ex > 0.28)) hHit += 1;
   }
   const hHitFrac = hValid > 0 ? hHit / hValid : 0;
   const hSeam = hHitFrac >= 0.5 ? (hExcess / hValid) * hHitFrac : 0;
@@ -343,8 +526,8 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
   return {
     lumaMean,
     lumaStd,
-    blackFrac: blackCnt / n,
-    whiteFrac: whiteCnt / n,
+    blackFrac,
+    whiteFrac,
     flatFrac,
     meanEdge,
     meanFine,
@@ -354,6 +537,25 @@ export function analyzePixelGrid(rgbaBytes, w, h) {
     edgeSharpness,
     centerBlurRatio,
     seamScore,
+    bgLuma: bgL,
+    satMean,
+    fgCov,
+    lumaContrast,
+    coreLuma,
+    coreSat,
+    coreCov,
+    coreContrast,
+    rimLuma,
+    rimSat,
+    rimCov,
+    rimContrast,
+    hvAniso,
+    diagAniso,
+    topSharpness,
+    botSharpness,
+    topBlurRatio,
+    topBlackFrac,
+    botBlackFrac,
   };
 }
 

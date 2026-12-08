@@ -72,6 +72,33 @@ export function createPageMeter(deps) {
   let viewSwitchPending = false;
   let probe2dCanvas = null;
   let probe2dCtx = null;
+  let probe2dMidCanvas = null;
+  let probe2dMidCtx = null;
+  let pending2dProbeCtx = null;
+  let pending2dProbeTimer = 0;
+  let pendingGlProbeTimer = 0;
+  let postSuppressProbeTimer = 0;
+
+  function clearPending2dProbeTimer() {
+    if (pending2dProbeTimer) {
+      clearTimeout(pending2dProbeTimer);
+      pending2dProbeTimer = 0;
+    }
+  }
+
+  function clearPendingGlProbeTimer() {
+    if (pendingGlProbeTimer) {
+      clearTimeout(pendingGlProbeTimer);
+      pendingGlProbeTimer = 0;
+    }
+  }
+
+  function clearPostSuppressProbeTimer() {
+    if (postSuppressProbeTimer) {
+      clearTimeout(postSuppressProbeTimer);
+      postSuppressProbeTimer = 0;
+    }
+  }
 
   let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
   let pendingLatencyForce = false;
@@ -83,6 +110,22 @@ export function createPageMeter(deps) {
       viewSwitchPending = true;
     }
     wantNonFluidProbe = true;
+    clearPostSuppressProbeTimer();
+    if (typeof setTimeout === 'function') {
+      postSuppressProbeTimer = setTimeout(() => {
+        postSuppressProbeTimer = 0;
+        wantNonFluidProbe = true;
+        if (!loop.isActive() && !deps.fluidy() && deps.isShown2()) {
+          const disc = deps.getDisc();
+          if (!(disc && disc.isGlActive && disc.isGlActive())) {
+            maybeScheduleNonFluidProbe({ rest0: true });
+          }
+        }
+      }, 465);
+      if (postSuppressProbeTimer && typeof postSuppressProbeTimer.unref === 'function') {
+        postSuppressProbeTimer.unref();
+      }
+    }
   }
 
   function checkViewSwitch() {
@@ -98,11 +141,18 @@ export function createPageMeter(deps) {
   }
 
   function sampleCanvasAndSyncMeter(rgbaBytes, w, h, opts) {
-    const gradeBefore = fidelity.get().grade;
+    const before = fidelity.get();
+    const popsBefore = before.pops;
+    const gradeBefore = before.grade;
     fidelity.sampleCanvasPixels(rgbaBytes, w, h, opts);
-    if (fidelity.get().grade !== gradeBefore) {
+    const after = fidelity.get();
+    if (after.pops !== popsBefore || after.grade !== gradeBefore) {
       metaDirty = true;
       schedulePaintLatency(true);
+    }
+    if (after.pops > popsBefore) {
+      const skipLog = deps.getSkipLog();
+      if (skipLog) skipLog.onPopsChanged();
     }
   }
 
@@ -116,18 +166,25 @@ export function createPageMeter(deps) {
     const print = deps.getPrint();
     const isHypDisc = Boolean(m && m.kind === 'H' && deps.activeChart() === 'disc');
     const glActive = !!(disc.isGlActive && disc.isGlActive());
-    if (glActive) {
+    const glPending = !!(disc.hasGlProbePending && disc.hasGlProbePending());
+    if (glPending || glActive) {
       const glProbe = disc.pollGlProbe ? disc.pollGlProbe() : null;
       if (glProbe && glProbe.buf) {
+        clearPendingGlProbeTimer();
         lastNonFluidProbeAt = now;
         sampleCanvasAndSyncMeter(glProbe.buf, glProbe.w, glProbe.h, {
           source: print ? print.kind : '',
           isHyperbolicDisc: isHypDisc,
+          flipY: true,
+          ...(glProbe.meta || {}),
         });
         return true;
       }
-      return false;
+      if (glActive || !pending2dProbeCtx) return false;
     }
+    const ctx2d = pending2dProbeCtx;
+    pending2dProbeCtx = null;
+    clearPending2dProbeTimer();
     const c2El = deps.getC2El();
     if (c2El && c2El.width >= 32 && c2El.height >= 32 && typeof document !== 'undefined') {
       if (!probe2dCanvas) {
@@ -135,16 +192,42 @@ export function createPageMeter(deps) {
         probe2dCanvas.width = 32;
         probe2dCanvas.height = 32;
         probe2dCtx = probe2dCanvas.getContext('2d', { willReadFrequently: true });
+        if (probe2dCtx) {
+          probe2dCtx.imageSmoothingEnabled = true;
+          probe2dCtx.imageSmoothingQuality = 'high';
+        }
       }
       if (probe2dCtx) {
         try {
           probe2dCtx.clearRect(0, 0, 32, 32);
-          probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
+          if (c2El.width > 256 || c2El.height > 256) {
+            if (!probe2dMidCanvas) {
+              probe2dMidCanvas = document.createElement('canvas');
+              probe2dMidCanvas.width = 128;
+              probe2dMidCanvas.height = 128;
+              probe2dMidCtx = probe2dMidCanvas.getContext('2d');
+              if (probe2dMidCtx) {
+                probe2dMidCtx.imageSmoothingEnabled = true;
+                probe2dMidCtx.imageSmoothingQuality = 'high';
+              }
+            }
+            if (probe2dMidCtx) {
+              probe2dMidCtx.clearRect(0, 0, 128, 128);
+              probe2dMidCtx.drawImage(c2El, 0, 0, 128, 128);
+              probe2dCtx.drawImage(probe2dMidCanvas, 0, 0, 32, 32);
+            } else {
+              probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
+            }
+          } else {
+            probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
+          }
           const img = probe2dCtx.getImageData(0, 0, 32, 32);
           lastNonFluidProbeAt = now;
           sampleCanvasAndSyncMeter(img.data, 32, 32, {
             source: print ? print.kind : '',
             isHyperbolicDisc: isHypDisc,
+            flipY: false,
+            ...(ctx2d || {}),
           });
           return true;
         } catch { /* ignore tainted/empty canvas */ }
@@ -158,16 +241,70 @@ export function createPageMeter(deps) {
   const isMobileDevice = () => (typeof deps.getIsMobile === 'function' ? !!deps.getIsMobile() : SYNC_ANDROID);
   const isSteadyIdle = () => (typeof deps.isFidelitySteadyIdle === 'function' ? !!deps.isFidelitySteadyIdle() : false);
 
-  function maybeScheduleNonFluidProbe() {
+  function maybeScheduleNonFluidProbe(ctx = {}) {
     const disc = deps.getDisc();
     const nowMs = performance.now();
-    const probeMinMs = (isMobileDevice() && isSteadyIdle()) ? FIDELITY_IDLE_NONFLUID_PROBE_MS : 480;
-    if (wantNonFluidProbe || nowMs - lastNonFluidProbeAt >= probeMinMs) {
-      wantNonFluidProbe = false;
+    const probeMinMs = ctx.moving
+      ? 90
+      : ((isMobileDevice() && isSteadyIdle()) ? FIDELITY_IDLE_NONFLUID_PROBE_MS : 480);
+    const triggerNow = Boolean(
+      wantNonFluidProbe
+      || ctx.renderPathChanged
+      || ctx.motionOnset
+      || ctx.restSnap
+      || ctx.blurChanged
+      || ctx.drsChanged
+    );
+    if (triggerNow || nowMs - lastNonFluidProbeAt >= probeMinMs) {
+      const probeMeta = {
+        source: ctx.source || '',
+        renderPath: ctx.renderPath || '',
+        renderPathChanged: !!ctx.renderPathChanged,
+        motionOnset: !!ctx.motionOnset,
+        moving: !!ctx.moving,
+        restSnap: !!ctx.restSnap,
+        blurChanged: !!ctx.blurChanged,
+        drsChanged: !!ctx.drsChanged,
+        blurActive: !!ctx.blurActive,
+        drsScale: Number.isFinite(ctx.drsScale) ? ctx.drsScale : 1.0,
+        discMask: ctx.discMask || null,
+        isHyperbolicDisc: !!ctx.isHyperbolicDisc,
+        isUhPlane: !!ctx.isUhPlane,
+        stepPx: Number.isFinite(ctx.stepPx) ? ctx.stepPx : 0,
+        zooming: !!ctx.zooming,
+        sliding: !!ctx.sliding,
+        t: Number.isFinite(ctx.t) ? ctx.t : nowMs,
+      };
       if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {
-        disc.kickGlProbe();
+        wantNonFluidProbe = false;
+        disc.kickGlProbe(probeMeta);
+        if (typeof disc.clearGlFrameDrawn === 'function') disc.clearGlFrameDrawn();
+        later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
+        if (!loop.isActive() && disc.hasGlProbePending && disc.hasGlProbePending() && typeof setTimeout === 'function') {
+          clearPendingGlProbeTimer();
+          pendingGlProbeTimer = setTimeout(() => {
+            pendingGlProbeTimer = 0;
+            if (disc.hasGlProbePending && disc.hasGlProbePending()) runNonFluidProbe();
+          }, 32);
+          if (pendingGlProbeTimer && typeof pendingGlProbeTimer.unref === 'function') {
+            pendingGlProbeTimer.unref();
+          }
+        }
+      } else {
+        wantNonFluidProbe = false;
+        pending2dProbeCtx = probeMeta;
+        later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
+        if (!loop.isActive() && typeof setTimeout === 'function') {
+          clearPending2dProbeTimer();
+          pending2dProbeTimer = setTimeout(() => {
+            pending2dProbeTimer = 0;
+            if (pending2dProbeCtx) runNonFluidProbe();
+          }, 32);
+          if (pending2dProbeTimer && typeof pending2dProbeTimer.unref === 'function') {
+            pending2dProbeTimer.unref();
+          }
+        }
       }
-      later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
     } else if (disc.hasGlProbePending && disc.hasGlProbePending()) {
       later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
     }
@@ -672,6 +809,10 @@ export function createPageMeter(deps) {
   }
 
   function resetReproMetrics() {
+    clearPending2dProbeTimer();
+    clearPendingGlProbeTimer();
+    clearPostSuppressProbeTimer();
+    pending2dProbeCtx = null;
     latencyMeter.reset();
     syncMon.reset();
     screenLink.reset();
@@ -793,6 +934,7 @@ export function createPageMeter(deps) {
     getQualityNow: () => qualityNow,
     setQualityNow: (q) => { qualityNow = q; },
     markMetaDirty: () => { metaDirty = true; },
+    requestNonFluidProbe: () => { wantNonFluidProbe = true; },
     getMeterFit: () => ({ px: meterFit.px, showGrade: meterFit.showGrade, slots: meterFit.slots }),
     isToplineOff: () => toplineOff,
   };

@@ -137,18 +137,45 @@ export function createChainGL(overlayCanvas) {
   let srgbFboCap = null;
   let lastArgs = null;
 
-  // Lightweight async 32x32 default-FBO pixel probe for non-fluid anomaly/sharpness telemetry.
+  // Lightweight async 32x32 default-FBO pixel probe via 4-stage box-filter pyramid (anti-aliased).
+  const PROBE_MIP_SIZES = [256, 128, 64];
   const PROBE_SIZE = 32;
   const PROBE_BYTES = PROBE_SIZE * PROBE_SIZE * 4;
+  const probeMipTex = [null, null, null];
+  const probeMipFbo = [null, null, null];
   let probeFbo = null;
   let probeTex = null;
   const probePbos = [null, null];
   const probeSyncs = [null, null];
   const probePending = [false, false];
+  const probeMeta = [null, null];
   let probeWriteSlot = 0;
   let probeFailed = false;
   let drewDefaultFboThisFrame = false;
   const probeBuf = new Uint8Array(PROBE_BYTES);
+
+  function disposePixelProbe() {
+    if (gl) {
+      for (let i = 0; i < PROBE_MIP_SIZES.length; i++) {
+        if (probeMipFbo[i]) { try { gl.deleteFramebuffer(probeMipFbo[i]); } catch {} }
+        if (probeMipTex[i]) { try { gl.deleteTexture(probeMipTex[i]); } catch {} }
+      }
+      if (probeFbo) { try { gl.deleteFramebuffer(probeFbo); } catch {} }
+      if (probeTex) { try { gl.deleteTexture(probeTex); } catch {} }
+      for (let i = 0; i < 2; i++) {
+        if (probeSyncs[i]) { try { gl.deleteSync(probeSyncs[i]); } catch {} }
+        if (probePbos[i]) { try { gl.deleteBuffer(probePbos[i]); } catch {} }
+      }
+    }
+    for (let i = 0; i < PROBE_MIP_SIZES.length; i++) {
+      probeMipTex[i] = null;
+      probeMipFbo[i] = null;
+    }
+    probeFbo = null;
+    probeTex = null;
+    probePbos[0] = null;
+    probePbos[1] = null;
+  }
 
   function resetPixelProbe() {
     drewDefaultFboThisFrame = false;
@@ -158,6 +185,11 @@ export function createChainGL(overlayCanvas) {
       }
       probeSyncs[i] = null;
       probePending[i] = false;
+      probeMeta[i] = null;
+    }
+    for (let i = 0; i < PROBE_MIP_SIZES.length; i++) {
+      probeMipTex[i] = null;
+      probeMipFbo[i] = null;
     }
     probeFbo = null;
     probeTex = null;
@@ -165,6 +197,31 @@ export function createChainGL(overlayCanvas) {
     probePbos[1] = null;
     probeWriteSlot = 0;
     probeFailed = false;
+  }
+
+  function makeProbeTarget(size) {
+    const tex = gl.createTexture();
+    const fbo = gl.createFramebuffer();
+    if (!tex || !fbo) {
+      if (tex) try { gl.deleteTexture(tex); } catch {}
+      if (fbo) try { gl.deleteFramebuffer(fbo); } catch {}
+      return null;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      try { gl.deleteFramebuffer(fbo); } catch {}
+      try { gl.deleteTexture(tex); } catch {}
+      return null;
+    }
+    return { tex, fbo };
   }
 
   function ensurePixelProbe() {
@@ -184,24 +241,24 @@ export function createChainGL(overlayCanvas) {
       return false;
     }
     try {
-      const tex = gl.createTexture();
-      const fbo = gl.createFramebuffer();
+      for (let i = 0; i < PROBE_MIP_SIZES.length; i++) {
+        const mip = makeProbeTarget(PROBE_MIP_SIZES[i]);
+        if (!mip) {
+          disposePixelProbe();
+          probeFailed = true;
+          return false;
+        }
+        probeMipTex[i] = mip.tex;
+        probeMipFbo[i] = mip.fbo;
+      }
+      const fin = makeProbeTarget(PROBE_SIZE);
       const p0 = gl.createBuffer();
       const p1 = gl.createBuffer();
-      if (!tex || !fbo || !p0 || !p1) {
-        probeFailed = true;
-        return false;
-      }
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, PROBE_SIZE, PROBE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!fin || !p0 || !p1) {
+        if (fin) { try { gl.deleteFramebuffer(fin.fbo); } catch {} try { gl.deleteTexture(fin.tex); } catch {} }
+        if (p0) try { gl.deleteBuffer(p0); } catch {}
+        if (p1) try { gl.deleteBuffer(p1); } catch {}
+        disposePixelProbe();
         probeFailed = true;
         return false;
       }
@@ -212,18 +269,19 @@ export function createChainGL(overlayCanvas) {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, null);
-      probeTex = tex;
-      probeFbo = fbo;
+      probeTex = fin.tex;
+      probeFbo = fin.fbo;
       probePbos[0] = p0;
       probePbos[1] = p1;
       return true;
     } catch {
+      disposePixelProbe();
       probeFailed = true;
       return false;
     }
   }
 
-  function kickPixelProbe() {
+  function kickPixelProbe(meta = null) {
     if (!ready || lost || !active || probeFailed || !drewDefaultFboThisFrame) return false;
     const w = glCanvas.width;
     const h = glCanvas.height;
@@ -232,10 +290,25 @@ export function createChainGL(overlayCanvas) {
     const slot = probeWriteSlot;
     if (probePending[slot]) return false;
     try {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      let readFbo = null;
+      let rw = w;
+      let rh = h;
+      for (let i = 0; i < PROBE_MIP_SIZES.length; i++) {
+        const sz = PROBE_MIP_SIZES[i];
+        if (rw > sz || rh > sz) {
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFbo);
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, probeMipFbo[i]);
+          gl.blitFramebuffer(0, 0, rw, rh, 0, 0, sz, sz, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+          if (readFbo === null) drewDefaultFboThisFrame = false;
+          readFbo = probeMipFbo[i];
+          rw = sz;
+          rh = sz;
+        }
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, probeFbo);
-      gl.blitFramebuffer(0, 0, w, h, 0, 0, PROBE_SIZE, PROBE_SIZE, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-      drewDefaultFboThisFrame = false;
+      gl.blitFramebuffer(0, 0, rw, rh, 0, 0, PROBE_SIZE, PROBE_SIZE, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      if (readFbo === null) drewDefaultFboThisFrame = false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, probeFbo);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, probePbos[slot]);
       gl.readPixels(0, 0, PROBE_SIZE, PROBE_SIZE, gl.RGBA, gl.UNSIGNED_BYTE, 0);
@@ -243,6 +316,7 @@ export function createChainGL(overlayCanvas) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       probeSyncs[slot] = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (typeof gl.flush === 'function') gl.flush();
+      probeMeta[slot] = meta;
       probePending[slot] = true;
       probeWriteSlot = 1 - slot;
       return true;
@@ -256,9 +330,10 @@ export function createChainGL(overlayCanvas) {
 
   function pollPixelProbe() {
     if (!ready || lost || !gl || probeFailed) {
-      return { buf: null, w: PROBE_SIZE, h: PROBE_SIZE, pending: false };
+      return { buf: null, w: PROBE_SIZE, h: PROBE_SIZE, pending: false, meta: null };
     }
     let gotBuf = null;
+    let gotMeta = null;
     const order = [(probeWriteSlot + 1) & 1, probeWriteSlot];
     for (const slot of order) {
       if (!probePending[slot] || !probeSyncs[slot]) continue;
@@ -267,12 +342,15 @@ export function createChainGL(overlayCanvas) {
       gl.deleteSync(probeSyncs[slot]);
       probeSyncs[slot] = null;
       probePending[slot] = false;
+      const slotMeta = probeMeta[slot];
+      probeMeta[slot] = null;
       if (st === gl.ALREADY_SIGNALED || st === gl.CONDITION_SATISFIED) {
         try {
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, probePbos[slot]);
           gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, probeBuf);
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
           gotBuf = probeBuf;
+          gotMeta = slotMeta;
         } catch {
           try { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } catch {}
         }
@@ -283,6 +361,7 @@ export function createChainGL(overlayCanvas) {
       w: PROBE_SIZE,
       h: PROBE_SIZE,
       pending: Boolean(probePending[0] || probePending[1]),
+      meta: gotMeta,
     };
   }
 
@@ -2383,6 +2462,8 @@ export function createChainGL(overlayCanvas) {
     kickPixelProbe,
     pollPixelProbe,
     hasPixelProbePending: () => Boolean(probePending[0] || probePending[1]),
+    markDefaultFboDrawn: () => { drewDefaultFboThisFrame = true; },
+    clearDefaultFboDrawn: () => { drewDefaultFboThisFrame = false; },
     redraw() {
       if (!active) return;
       if (lastSphereArgs && spherePass) {

@@ -259,6 +259,16 @@ export function createSkipLogger(deps = {}) {
   let episodeTierMax = null;
   let episodeWorstGrade = 'sharp';
   let episodeWorstPpt = null;
+  let epGhostMax = 0;
+  let epGhostFrames = 0;
+  let epGhostStepPx = 0;
+  let epGhostCopies = 1;
+  let epMprtBlurPx = 0;
+  let epScrollVelPx = 0;
+  let epShutterCoveredPct = 100;
+  let epGhostSamples = 0;
+  let epGhostLastSerial = -1;
+  let epGhostBaseFrames = 0;
   let episodeViewSwitchMs = 0;
   let episodeLongTasks = 0;
   let episodeMaxLongTaskMs = 0;
@@ -1101,6 +1111,51 @@ export function createSkipLogger(deps = {}) {
     }
   }
 
+  function sampleGhostExtremes(fid = snapshotFidelity()) {
+    if (typeof deps.getGhostWindowMax === 'function') {
+      try {
+        let gw = deps.getGhostWindowMax(epGhostLastSerial);
+        if (gw && Number.isFinite(gw.serial) && gw.serial < epGhostLastSerial) {
+          epGhostLastSerial = -1;
+          gw = deps.getGhostWindowMax(-1);
+        }
+        if (gw && gw.samples > 0) {
+          epGhostSamples += Number(gw.samples) || 0;
+          const gMax = Number(gw.maxScore) || 0;
+          const gFrames = Math.max(0, Math.round(Number(gw.ghostFrames) || 0));
+          const gStep = Number(gw.stepPx) || 0;
+          const gCopies = Number(gw.copies) || 1;
+          const gMprt = Number(gw.mprtBlurPx) || 0;
+          const gVel = Number(gw.scrollVelPx) || 0;
+          if (gMax > epGhostMax) epGhostMax = gMax;
+          epGhostFrames += gFrames;
+          if (gStep > epGhostStepPx) epGhostStepPx = gStep;
+          if (gCopies > epGhostCopies) epGhostCopies = gCopies;
+          if (gMprt > epMprtBlurPx) epMprtBlurPx = gMprt;
+          if (gVel > epScrollVelPx) epScrollVelPx = gVel;
+          if (Number.isFinite(gw.shutterCoveredPct)) {
+            epShutterCoveredPct = Math.min(epShutterCoveredPct, Math.round(gw.shutterCoveredPct));
+          }
+        }
+        if (gw && Number.isFinite(gw.serial)) {
+          epGhostLastSerial = gw.serial;
+        }
+      } catch { /* ignore */ }
+    }
+    if (fid && fid.ghost) {
+      const fFrames = Math.max(0, Math.round(Number(fid.ghost.ghostFrames) || 0));
+      if (fFrames < epGhostBaseFrames) epGhostBaseFrames = 0;
+      const deltaFramesGhost = Math.max(0, fFrames - epGhostBaseFrames);
+      if (deltaFramesGhost > epGhostFrames) epGhostFrames = deltaFramesGhost;
+      const fScore = Number(fid.ghost.score) || 0;
+      const fMax = Number(fid.ghost.maxScore) || Number(fid.ghostMax) || 0;
+      if (fScore > epGhostMax) epGhostMax = fScore;
+      if ((fMax > lastReportedGhostMax || epGhostFrames > 0) && fMax > epGhostMax) {
+        epGhostMax = fMax;
+      }
+    }
+  }
+
   function updateEpisodeFidelityExtremes(fid) {
     if (!fid) return;
     const g = fid.grade || 'sharp';
@@ -1111,6 +1166,7 @@ export function createSkipLogger(deps = {}) {
     if (Number.isFinite(wp) && wp > 0 && (episodeWorstPpt === null || wp > episodeWorstPpt)) {
       episodeWorstPpt = round2(wp);
     }
+    sampleGhostExtremes(fid);
   }
 
   function sliceNewPops(events) {
@@ -1215,6 +1271,8 @@ export function createSkipLogger(deps = {}) {
         if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
       } catch { /* ignore */ }
     }
+    epGhostLastSerial = lastReportedGhostSerial;
+    epGhostBaseFrames = Math.max(0, Math.round(Number(fid && fid.ghost && fid.ghost.ghostFrames) || 0));
     if (typeof deps.getSyncWindowMax === 'function') {
       try {
         const wm = deps.getSyncWindowMax(lastReportedSyncSerial);
@@ -1237,6 +1295,17 @@ export function createSkipLogger(deps = {}) {
     episodeTierMax = Number.isFinite(vNow.tier) ? vNow.tier : null;
     episodeWorstGrade = 'sharp';
     episodeWorstPpt = null;
+    epGhostMax = 0;
+    epGhostFrames = 0;
+    epGhostStepPx = 0;
+    epGhostCopies = 1;
+    epMprtBlurPx = 0;
+    epScrollVelPx = 0;
+    epShutterCoveredPct = 100;
+    epGhostSamples = 0;
+    epGhostLastSerial = lastReportedGhostSerial;
+    const fidReset = snapshotFidelity();
+    epGhostBaseFrames = Math.max(0, Math.round(Number(fidReset && fidReset.ghost && fidReset.ghost.ghostFrames) || 0));
     episodeViewSwitchMs = 0;
     episodeLongTasks = 0;
     episodeMaxLongTaskMs = 0;
@@ -1280,8 +1349,9 @@ export function createSkipLogger(deps = {}) {
       const deltaSkips = skips < lastReportedSkips ? skips : skips - lastReportedSkips;
       const deltaPops = popsNow < lastReportedPops ? popsNow : popsNow - lastReportedPops;
       const hasNewAnom = !!(fid && Array.isArray(fid.anomalies) && fid.anomalies.length > lastReportedAnomIdx);
-      let hasGhosting = false;
-      if (typeof deps.getGhostWindowMax === 'function') {
+      sampleGhostExtremes(fid);
+      let hasGhosting = epGhostMax >= 0.40;
+      if (!hasGhosting && typeof deps.getGhostWindowMax === 'function') {
         try {
           const gwPeek = deps.getGhostWindowMax(lastReportedGhostSerial);
           if (gwPeek && (Number(gwPeek.maxScore) || 0) >= 0.40) hasGhosting = true;
@@ -1358,7 +1428,8 @@ export function createSkipLogger(deps = {}) {
     const curGhostMax = Number(fid && fid.ghost && fid.ghost.maxScore) || Number(fid && fid.ghostMax) || 0;
     if (curGhostMax < lastReportedGhostMax) lastReportedGhostMax = 0;
     const hasGhosting = !!(
-      (gw && (Number(gw.maxScore) || 0) >= 0.40)
+      epGhostMax >= 0.40
+      || (gw && (Number(gw.maxScore) || 0) >= 0.40)
       || (curGhostMax >= 0.40 && curGhostMax > lastReportedGhostMax)
     );
 
@@ -1510,6 +1581,22 @@ export function createSkipLogger(deps = {}) {
     if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
     lastReportedGhostMax = Math.max(lastReportedGhostMax, curGhostMax);
 
+    const gwEffective = (epGhostMax > 0 || epGhostFrames > 0)
+      ? {
+          serial: gw && Number.isFinite(gw.serial) ? gw.serial : epGhostLastSerial,
+          samples: Math.max(Number(gw && gw.samples) || 0, epGhostSamples, epGhostFrames > 0 ? 1 : 0),
+          maxScore: Math.max(Number(gw && gw.maxScore) || 0, epGhostMax),
+          ghostFrames: Math.max(Number(gw && gw.ghostFrames) || 0, epGhostFrames),
+          stepPx: Math.max(Number(gw && gw.stepPx) || 0, epGhostStepPx),
+          copies: Math.max(Number(gw && gw.copies) || 1, epGhostCopies),
+          mprtBlurPx: Math.max(Number(gw && gw.mprtBlurPx) || 0, epMprtBlurPx),
+          scrollVelPx: Math.max(Number(gw && gw.scrollVelPx) || 0, epScrollVelPx),
+          shutterCoveredPct: gw && gw.samples > 0 && Number.isFinite(gw.shutterCoveredPct)
+            ? Math.min(Math.round(gw.shutterCoveredPct), epShutterCoveredPct)
+            : epShutterCoveredPct,
+        }
+      : gw;
+
     const uiState = snapshotUiState();
     const playSummary = snapshotPlaySummary(view, actions);
     const lastPaint = snapshotPaintState(actions.includes('paint'));
@@ -1565,7 +1652,7 @@ export function createSkipLogger(deps = {}) {
     } = formatFidelityAndDiagnostics({
       fid,
       st,
-      gw,
+      gw: gwEffective,
       gov,
       pacer,
       episodeWorstGrade,
@@ -1830,25 +1917,9 @@ export function createSkipLogger(deps = {}) {
     armPeriodic();
   }
 
-  function recordGhosting() {
-    currentView = snapshotView();
-    noteActivity();
-    sampleGpuMetrics();
-    updateEpisodeFidelityExtremes(snapshotFidelity());
-    if (flushDelayMs > 0) {
-      if (sameViewGhostOnlyBursts === 0) {
-        scheduleFlush(flushDelayMs);
-      } else if (sameViewGhostOnlyBursts === 1) {
-        scheduleFlush(Math.max(flushDelayMs, 30000));
-      } else if (sameViewGhostOnlyBursts === 2) {
-        scheduleFlush(Math.max(flushDelayMs, 60000));
-      }
-    }
-    armPeriodic();
-  }
-
   function tick() {
     sampleGpuMetrics();
+    updateEpisodeFidelityExtremes(snapshotFidelity());
   }
 
   function onPopsChanged() {
@@ -1857,23 +1928,6 @@ export function createSkipLogger(deps = {}) {
     sampleGpuMetrics();
     updateEpisodeFidelityExtremes(snapshotFidelity());
     scheduleFlush();
-    armPeriodic();
-  }
-
-  function recordGhosting() {
-    currentView = snapshotView();
-    noteActivity();
-    sampleGpuMetrics();
-    updateEpisodeFidelityExtremes(snapshotFidelity());
-    if (flushDelayMs > 0) {
-      if (sameViewGhostOnlyBursts === 0) {
-        scheduleFlush(flushDelayMs);
-      } else if (sameViewGhostOnlyBursts === 1) {
-        scheduleFlush(Math.max(flushDelayMs, 30000));
-      } else if (sameViewGhostOnlyBursts === 2) {
-        scheduleFlush(Math.max(flushDelayMs, 60000));
-      }
-    }
     armPeriodic();
   }
 
@@ -1892,23 +1946,6 @@ export function createSkipLogger(deps = {}) {
         scheduleFlush(Math.max(flushDelayMs, 60000));
       }
       // >= 3: let subsequent identical anomalies accumulate into periodic/view-change flush
-    }
-    armPeriodic();
-  }
-
-  function recordGhosting() {
-    currentView = snapshotView();
-    noteActivity();
-    sampleGpuMetrics();
-    updateEpisodeFidelityExtremes(snapshotFidelity());
-    if (flushDelayMs > 0) {
-      if (sameViewGhostOnlyBursts === 0) {
-        scheduleFlush(flushDelayMs);
-      } else if (sameViewGhostOnlyBursts === 1) {
-        scheduleFlush(Math.max(flushDelayMs, 30000));
-      } else if (sameViewGhostOnlyBursts === 2) {
-        scheduleFlush(Math.max(flushDelayMs, 60000));
-      }
     }
     armPeriodic();
   }
@@ -1947,23 +1984,6 @@ export function createSkipLogger(deps = {}) {
     armPeriodic();
   }
 
-  function recordGhosting() {
-    currentView = snapshotView();
-    noteActivity();
-    sampleGpuMetrics();
-    updateEpisodeFidelityExtremes(snapshotFidelity());
-    if (flushDelayMs > 0) {
-      if (sameViewGhostOnlyBursts === 0) {
-        scheduleFlush(flushDelayMs);
-      } else if (sameViewGhostOnlyBursts === 1) {
-        scheduleFlush(Math.max(flushDelayMs, 30000));
-      } else if (sameViewGhostOnlyBursts === 2) {
-        scheduleFlush(Math.max(flushDelayMs, 60000));
-      }
-    }
-    armPeriodic();
-  }
-
   function recordMarker(note = 'user-mark') {
     const tNow = now();
     noteActivity(tNow);
@@ -1994,6 +2014,7 @@ export function createSkipLogger(deps = {}) {
     const prevZ = episodeZoomEnd !== null ? episodeZoomEnd : readCurrentZoom(z);
     noteZoomSample(z);
     noteActivity(tNow);
+    // Avoid duplicating wheel-driven zoom, which already captures from/to zoom on the wheel step.
     if (wheelBatch && tNow - wheelBatch.lastAt < 120) return;
     if (!zoomBatch || tNow - zoomBatch.lastAt > 280) {
       if (zoomBatch) flushZoomBatch();
@@ -2068,11 +2089,12 @@ export function createSkipLogger(deps = {}) {
       const elapsed = Math.max(0, tNow - episodeStartMs);
       const st = typeof deps.getSync === 'function' ? deps.getSync() : null;
       const fid = snapshotFidelity();
+      sampleGhostExtremes(fid);
       const totalSkips = st ? (Number(st.skips) || 0) : 0;
       const totalFrames = st ? (Number(st.frames) || 0) : 0;
       const totalPops = fid ? (Number(fid.pops) || 0) : 0;
       const curGhostMax = Number(fid && fid.ghost && fid.ghost.maxScore) || Number(fid && fid.ghostMax) || 0;
-      const hasDeltaGhost = curGhostMax >= 0.40 && curGhostMax > lastReportedGhostMax;
+      const hasDeltaGhost = epGhostMax >= 0.40 || (curGhostMax >= 0.40 && curGhostMax > lastReportedGhostMax);
       const deltaSkips = Math.max(0, totalSkips - lastReportedSkips);
       const deltaFrames = Math.max(0, totalFrames - lastReportedFrames);
       const deltaPops = Math.max(0, totalPops - lastReportedPops);

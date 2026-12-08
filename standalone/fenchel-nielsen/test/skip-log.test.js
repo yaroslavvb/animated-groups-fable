@@ -1366,7 +1366,242 @@ test('skip-log: always reports ghosting episodes, backs off recordGhosting, trac
   logger.close();
 });
 
+test('skip-log: preserves ghostMax/ghostFrames across view-switch flush (#5652) and long-episode ring wraps', async () => {
+  const { createFidelityTracker } = await import('../src/fidelity.js');
+  const storage = makeMemoryStorage();
+  const sent = [];
+  let clock = 700_000;
+  const fid = createFidelityTracker({ nowFn: () => clock });
+  const syncState = { frames: 5, skips: 0, fps: 60, clockHz: 60, events: [], slowFrames: [], handoverMs: { usual: 0.7, worst: 1.1 } };
+  let view = { sig: '**', kind: 'E', print: 'chain', chart: 'plane', zoom: 1, tier: 0, playing: false, url: '#k=**' };
+
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock - 500_000,
+    search: '?skiplog=https://collector.test/ingest',
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    batchDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getFidelity: () => fid.get(),
+    getGhostWindowMax: (sinceSerial) => fid.ghostWindowMax(sinceSerial),
+    getView: () => view,
+    send: (_ep, body) => sent.push(JSON.parse(body)),
+  });
+
+  logger.onViewChange('init');
+
+  // Record severe ghosting on view A, then switch views with onViewChange BEFORE resetMetrics
+  clock += 40;
+  fid.sampleGhosting({ stepPx: 24, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+  clock += 20;
+  fid.sampleGhosting({ stepPx: 24, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+  logger.recordGhosting();
+
+  view = { ...view, sig: '3333', url: '#k=3333' };
+  logger.onViewChange('orbifold');
+  fid.resetMetrics();
+
+  assert.equal(sent.length, 1, 'view change must flush previous view episode');
+  assert.ok(sent[0].ghostMax >= 0.70, `view-switch episode must preserve ghostMax (got ${sent[0].ghostMax})`);
+  assert.ok(sent[0].ghostFrames >= 2, `view-switch episode must preserve ghostFrames (got ${sent[0].ghostFrames})`);
+  assert.equal(sent[0].ghostGrade, 'severe');
+
+  // Verify page.js calls skipLog.onViewChange before fidelity.resetMetrics in setChart, load, and setPrint
+  const pageSrc = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
+  for (const [fnName, reason] of [['setChart', 'chart'], ['load', 'orbifold'], ['setPrint', 'print']]) {
+    const fnStart = pageSrc.indexOf(`function ${fnName}(`);
+    assert.ok(fnStart >= 0, `page.js must define ${fnName}`);
+    const fnEnd = pageSrc.indexOf('\n  markViewSwitch();', fnStart);
+    assert.ok(fnEnd > fnStart, `${fnName} must call markViewSwitch()`);
+    const nextBlock = pageSrc.slice(fnStart, fnEnd + 32);
+    const viewIdx = nextBlock.indexOf(`skipLog.onViewChange('${reason}')`);
+    const resetIdx = nextBlock.indexOf('fidelity.resetMetrics()');
+    assert.ok(viewIdx > 0, `${fnName} must call skipLog.onViewChange('${reason}')`);
+    assert.ok(resetIdx > viewIdx, `${fnName} must call fidelity.resetMetrics() AFTER skipLog.onViewChange('${reason}')`);
+  }
+
+  // Long episode: ghosting followed by > 256 clean frames wrapping fidelity's ghost ring
+  clock += 500;
+  fid.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+  logger.recordGhosting();
+  for (let i = 0; i < 300; i++) {
+    clock += 16;
+    syncState.frames += 1;
+    fid.sampleGhosting({ stepPx: 0, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+    logger.tick();
+  }
+  const epWrapped = logger.flush('periodic');
+  assert.ok(epWrapped, 'long episode after ring wrap must flush');
+  assert.ok(epWrapped.ghostMax >= 0.70, `high-water epGhostMax must survive ring wrap (got ${epWrapped.ghostMax})`);
+  assert.ok(epWrapped.ghostFrames >= 1, `high-water epGhostFrames must survive ring wrap (got ${epWrapped.ghostFrames})`);
+
+  // Subsequent clean episode on the same view must NOT inherit epGhostMax from the previous episode
+  for (let i = 0; i < 20; i++) {
+    clock += 16;
+    syncState.frames += 1;
+    fid.sampleGhosting({ stepPx: 0, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+    logger.tick();
+  }
+  const epCleanNext = logger.flush('manual');
+  assert.ok(epCleanNext);
+  assert.equal(epCleanNext.ghostMax, 0, 'next clean episode must not leak prior epGhostMax');
+  assert.equal(epCleanNext.ghostFrames, 0, 'next clean episode must not leak prior epGhostFrames');
+
+  logger.close();
+});
+
+test('skip-log-format & skip-log: forwards pop diagnostic fields and tracks non-fluid popReadbacks', async () => {
+  const { formatPopAndNearMissBatch } = await import('../src/skip-log-format.js');
+  const epStartMs = 800_000;
+  const epStartPerfMs = 100_000;
+  const batch = formatPopAndNearMissBatch(
+    [
+      {
+        t: epStartPerfMs + 120,
+        kind: 'render-path-switch',
+        score: 0.62,
+        thresh: 0.25,
+        dL: 0.1234,
+        dHF: 0.2345,
+        dFine: 0.0987,
+        speedPx: 14.2,
+        ppt: 1.5,
+        tier: 0,
+        abrupt: false,
+        dFg: 0.1116,
+        dSat: 0.2226,
+        dRimL: 0.3336,
+        dRimSat: 0.4446,
+        dRimC: 0.5556,
+        direction: 'blur',
+        flicker: true,
+        renderPathFrom: 'chain-gl',
+        renderPathTo: '2d',
+        cv: 0.8764,
+        zeroFrac: 0.3124,
+      },
+      {
+        t: epStartPerfMs + 200,
+        kind: 'visual-jump',
+        score: 0.4,
+        thresh: 0.25,
+        dL: 0.1,
+        dHF: 0.1,
+        dFine: 0,
+        speedPx: 0,
+      },
+    ],
+    [
+      {
+        t: epStartPerfMs + 150,
+        kind: 'drs-snap',
+        score: 0.19,
+        thresh: 0.22,
+        dL: 0.05,
+        dHF: 0.04,
+        dFine: 0.03,
+        speedPx: 5.5,
+        suppressed: false,
+        reason: 'below-threshold',
+        dFg: 0.041,
+        direction: 'sharpen',
+        flicker: false,
+        renderPathFrom: 'domain-gl',
+        renderPathTo: 'domain-gl',
+        cv: 0.4,
+        zeroFrac: 0.1,
+      },
+    ],
+    0,
+    null,
+    12,
+    epStartMs,
+    epStartPerfMs,
+  );
+
+  assert.equal(batch.popEvents.length, 2);
+  const p0 = batch.popEvents[0];
+  assert.equal(p0.dFg, 0.112);
+  assert.equal(p0.dSat, 0.223);
+  assert.equal(p0.dRimL, 0.334);
+  assert.equal(p0.dRimSat, 0.445);
+  assert.equal(p0.dRimC, 0.556);
+  assert.equal(p0.direction, 'blur');
+  assert.equal(p0.flicker, true);
+  assert.equal(p0.renderPathFrom, 'chain-gl');
+  assert.equal(p0.renderPathTo, '2d');
+  assert.equal(p0.cv, 0.876);
+  assert.equal(p0.zeroFrac, 0.312);
+
+  const p1 = batch.popEvents[1];
+  assert.equal('dFg' in p1, false, 'undefined diagnostic fields must be omitted');
+  assert.equal('flicker' in p1, false);
+  assert.equal('renderPathFrom' in p1, false);
+
+  const nm0 = batch.nearMissPops[0];
+  assert.equal(nm0.dFg, 0.041);
+  assert.equal(nm0.direction, 'sharpen');
+  assert.equal(nm0.flicker, false);
+  assert.equal(nm0.renderPathFrom, 'domain-gl');
+  assert.equal(nm0.renderPathTo, 'domain-gl');
+  assert.equal(nm0.cv, 0.4);
+  assert.equal(nm0.zeroFrac, 0.1);
+
+  // Non-fluid popReadbacks delta across episodes
+  const storage = makeMemoryStorage();
+  let clock = 900_000;
+  const fidMock = {
+    pops: 0,
+    readbacks: 0,
+    grade: 'sharp',
+    source: 'chain',
+    events: [],
+    nearMisses: [],
+    anomalies: [],
+    ghost: { maxScore: 0, ghostFrames: 0, grade: 'none' },
+  };
+  const syncState = { frames: 0, skips: 0, fps: 60, clockHz: 60, events: [], slowFrames: [] };
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock - 800_000,
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    batchDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getFidelity: () => ({ ...fidMock, events: fidMock.events.slice(), nearMisses: fidMock.nearMisses.slice() }),
+    getView: () => ({ sig: '237', kind: 'H', print: 'chain', chart: 'disc', zoom: 1, tier: 0, playing: false, url: '#k=237' }),
+  });
+
+  logger.onViewChange('init');
+  syncState.frames += 15;
+  fidMock.readbacks += 3;
+  fidMock.pops += 1;
+  fidMock.events.push({ seq: 1, t: clock - 800_000, kind: 'render-path-switch', score: 0.55, renderPathFrom: 'domain-gl', renderPathTo: '2d' });
+  const ep1 = logger.flush('manual');
+  assert.ok(ep1);
+  assert.equal(ep1.popReadbacks, 3);
+  assert.equal(ep1.fidelity.readbacks, 3);
+  assert.equal(ep1.popEvents[0].renderPathFrom, 'domain-gl');
+  assert.equal(ep1.popEvents[0].renderPathTo, '2d');
+
+  clock += 100;
+  syncState.frames += 15;
+  fidMock.readbacks += 2;
+  const ep2 = logger.flush('manual');
+  assert.ok(ep2);
+  assert.equal(ep2.popReadbacks, 2);
+  assert.equal(ep2.fidelity.readbacks, 2);
+
+  logger.close();
+});
+
 test('skip-log: voice-note context (ui, prevView, zoomRange, play, lastPaint, wheel routing, catalog/UI trace, gpu cause, static visit)', async () => {
+  // 1. normalizeCause collapses GPU timing strings into single "gpu" bucket
   assert.equal(normalizeCause({ cause: 'GPU 27.8 ms' }), 'gpu');
   assert.equal(normalizeCause({ cause: 'GPU 35.9 ms', kinds: ['gpu'] }), 'gpu');
 
@@ -1425,6 +1660,7 @@ test('skip-log: voice-note context (ui, prevView, zoomRange, play, lastPaint, wh
   logger.attachGestureCapture({ patternEl, isPainting: () => curView.mode === 'paint' });
   logger.onViewChange('init');
 
+  // 2. Settled static 0-frame view logs a "visit" breadcrumb automatically after dwell
   await new Promise((r) => setTimeout(r, 45));
   assert.equal(sent.length, 1, '0-frame static view should emit 1 visit breadcrumb');
   assert.equal(sent[0].reason, 'visit');
@@ -1434,11 +1670,13 @@ test('skip-log: voice-note context (ui, prevView, zoomRange, play, lastPaint, wh
   assert.equal(sent[0].diagnostics.ui.marksOn, true);
   assert.equal(sent[0].diagnostics.ui.mainTab, 'pattern');
 
+  // 3. Switch to a new view (O on disc, Jets, paint) -> prevView captures leaving view!
   clock += 3000;
   curView = { sig: 'O', kind: 'E', print: 'jets', chart: 'plane', mode: 'paint', zoom: 1, tier: 0, playing: true, url: '#k=O&p=jets' };
   curUi = { ...curUi, mainTab: 'surface', theme: 'dark', framed: false, fluidMode: 'paint', catalogOpen: true, catalogCat: 'wallpapers', visc: 0.72 };
   logger.onViewChange('sig');
 
+  // Record UI events: catalog swipe, marks toggle, zoom-pinch, viscosity, wheel routed as zoom, and paint stroke
   clock += 50;
   logger.recordEvent('catalog', { kind: 'swipe', from: 'friezes', to: 'wallpapers', bag: 'wallpapers', dir: 1, v: 640, ms: 210 });
   clock += 40;
@@ -1449,9 +1687,11 @@ test('skip-log: voice-note context (ui, prevView, zoomRange, play, lastPaint, wh
   clock += 40;
   logger.recordViscosity(0.5, 0.72);
   clock += 40;
+  // Wheel event where zoom actually changes from 2.4 -> 3.1
   patternEl.dispatch('wheel', { clientX: 200, clientY: 200, deltaX: 0, deltaY: -120, deltaMode: 1, ctrlKey: false, metaKey: false });
   curZoom = 3.1;
   clock += 50;
+  // Paint stroke
   curPaint = { ...curPaint, strokes: 1, radius: 22.5, ink: [1, 0, 0.5], seen: [0, 0.5, 1] };
   patternEl.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 });
   clock += 30;

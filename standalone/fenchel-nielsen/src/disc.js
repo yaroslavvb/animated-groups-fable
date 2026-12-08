@@ -62,6 +62,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let lastPatScale = 1.0;
   let c2RimKey = '';
   let lastUsedRimOnly = false;
+  let lastRenderPath = '2d';
   const chainGL = createChainGL(canvas);
   let domainGLPass = null;
   let customDomainGL = false;
@@ -398,11 +399,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
       lastDomainOpts = null; lastDomainInfo = null;
       if (chainGL) chainGL.setVisible(false);
+      lastRenderPath = '2d';
       c2RimKey = '';
       lastPatScale = 1.0;
       baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       baseCtx.clearRect(0, 0, W, H);
       ctx = baseCtx;
+      lastRenderPath = '2d';
       spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });
       return;
     }
@@ -438,6 +441,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           isPhone: isPhoneS,
         });
         if (drewSphereGL) {
+          lastRenderPath = 'sphere-gl';
           lastPatScale = 1.0;
           const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;
           const useViewOnRef = refSc === o.sphereCanonScene;
@@ -472,6 +476,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
 
       if (chainGL) chainGL.setVisible(false);
+      lastRenderPath = '2d';
       c2RimKey = '';
       lastPatScale = 1.0;
       baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -494,6 +499,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
     if (isFluid) {
       if (chainGL) chainGL.setVisible(false);
+      lastRenderPath = '2d';
       if (o.fluidOverlaySkip) return;
     }
     // o.over: the print is drawn by the pane under this canvas; here only what is said about it (what is chosen, the
@@ -562,6 +568,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             const domRes = domainGLPass.render(domProbe);
             if (domRes && domRes.rendered) {
               drewProjGL = true;
+              lastRenderPath = 'domain-gl';
               lastDomainOpts = domProbe;
               lastDomainInfo = domRes;
               if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
@@ -610,6 +617,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         lastDomainOpts = null;
         lastDomainInfo = null;
         if (chainGL) chainGL.setVisible(false);
+        lastRenderPath = '2d';
         c2RimKey = '';
         lastPatScale = 1.0;
         baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -654,6 +662,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const domRes = domainGLPass.render(domOpts);
         if (domRes && domRes.rendered) {
           usedGL = true;
+          lastRenderPath = 'domain-gl';
           lastDomainOpts = domOpts;
           lastDomainInfo = domRes;
           if (chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
@@ -688,6 +697,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             woven: glKagome,
             commas: glCommas ? o.commas : null,
           });
+          if (usedGL) lastRenderPath = 'chain-gl';
         }
       }
     } else {
@@ -839,9 +849,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
         : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 0.35
     );
-    if (!usedGL && !wants2DBlur && chainGL) {
-      chainGL.setVisible(false);
-      if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
+    if (!usedGL && !wants2DBlur) {
+      lastRenderPath = '2d';
+      if (chainGL) {
+        chainGL.setVisible(false);
+        if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
+      }
     }
     let patScale = 1.0;
     if (wants2DBlur) {
@@ -874,7 +887,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.restore();
       const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion, patScale });
       ctx = baseCtx;
-      if (!blurred2D) {
+      if (blurred2D) {
+        lastRenderPath = '2d-blur';
+      } else {
+        lastRenderPath = '2d';
         chainGL.setVisible(false);
         ctx.drawImage(pat2d, 0, 0, W, H);
       }
@@ -956,7 +972,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.redrawGL = () => {
     if (domainGLPass && lastDomainOpts && domainGLPass.render) {
       const res = domainGLPass.render({ ...lastDomainOpts, motion: null, lod: 0, drsTier: 0 });
-      if (res && res.rendered) { lastDomainInfo = res; return; }
+      if (res && res.rendered) { lastDomainInfo = res; lastRenderPath = 'domain-gl'; return; }
     }
     if (chainGL) chainGL.redraw();
   };
@@ -977,6 +993,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     const ok = chainGL.reproject({ W, H, dpr, cx, cy, Rpx, chart, uhpAngle, zoom: D.zoom, motion, reprojPsu });
     if (!ok) return false;
+    lastRenderPath = 'reproj';
     const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);
     if (c2RimKey !== rimKey) {
       baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -989,9 +1006,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     lastPatScale = 1.0;
     return true;
   };
-  D.blurInfo = () => lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
+  D.blurInfo = () => lastDomainInfo || (chainGL && chainGL.isActive && chainGL.isActive() && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
-  D.kickGlProbe = () => (chainGL && typeof chainGL.kickPixelProbe === 'function' ? chainGL.kickPixelProbe() : false);
+  D.renderPath = () => lastRenderPath;
+  D.kickGlProbe = (meta = null) => (chainGL && typeof chainGL.kickPixelProbe === 'function' ? chainGL.kickPixelProbe(meta) : false);
+  D.clearGlFrameDrawn = () => { if (chainGL && typeof chainGL.clearDefaultFboDrawn === 'function') chainGL.clearDefaultFboDrawn(); };
   D.pollGlProbe = () => (chainGL && typeof chainGL.pollPixelProbe === 'function' ? chainGL.pollPixelProbe() : null);
   D.hasGlProbePending = () => !!(chainGL && typeof chainGL.hasPixelProbePending === 'function' && chainGL.hasPixelProbePending());
   D.isGlActive = () => !!(chainGL && typeof chainGL.isReady === 'function' && chainGL.isReady() && typeof chainGL.isActive === 'function' && chainGL.isActive());
