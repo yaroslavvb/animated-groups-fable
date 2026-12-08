@@ -806,21 +806,12 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
   const agentTtlMs = ttlMs > 0 ? Math.min(ttlMs, 15000) : 0;
   const staleGraceMs = 300000; // serve last good snapshot up to 5 min if D1 transiently throttles
   const ttlSec = Math.max(1, Math.floor(ttlMs / 1000));
-  const inflightByDb = new WeakMap();
-  const memCacheByDb = new WeakMap();
+  // Plain-data in-isolate cache (strings + header tuples ONLY — never store I/O objects
+  // or Promises across requests, which Cloudflare Workers forbids).
+  const memCache = new Map();
 
-  const getDbMap = (wm, db) => {
-    let map = wm.get(db);
-    if (!map) {
-      map = new Map();
-      wm.set(db, map);
-    }
-    return map;
-  };
-
-  const clearDbCache = (db) => {
-    const m = memCacheByDb.get(db);
-    if (m) m.clear();
+  const clearDbCache = () => {
+    memCache.clear();
   };
 
   const serveCachedGet = async (
@@ -834,81 +825,76 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
   ) => {
     const bypass = url.searchParams.has('_fresh') || effectiveTtlMs <= 0;
     const nowTs = typeof nowFn === 'function' ? nowFn() : Date.now();
-    const memMap = getDbMap(memCacheByDb, db);
-    const prevHit = memMap.get(key);
+    const prevHit = memCache.get(key);
+    const cacheKey = (allowEdgeCache && typeof caches !== 'undefined' && caches?.default)
+      ? new Request(url.toString(), { method: 'GET' })
+      : null;
 
     if (!bypass) {
       if (prevHit && prevHit.expiresAt > nowTs) {
         return new Response(prevHit.body, { status: prevHit.status, headers: prevHit.headers });
       }
-      if (allowEdgeCache && typeof caches !== 'undefined' && caches?.default) {
+      if (cacheKey) {
         try {
-          const edgeHit = await caches.default.match(request);
+          const edgeHit = await caches.default.match(cacheKey);
           if (edgeHit) return edgeHit;
         } catch { /* ignore edge cache read error */ }
       }
     }
 
-    const inflight = getDbMap(inflightByDb, db);
-    let pending = inflight.get(key);
-    if (!pending) {
-      pending = (async () => {
-        let lastErr = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await fn();
-            const body = await res.text();
-            const headers = [...res.headers.entries()];
-            if (res.status === 200 && allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
-              const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
-              if (!hasCc) {
-                headers.push(['Cache-Control', `public, max-age=${ttlSec}, stale-while-revalidate=${ttlSec * 2}`]);
-              }
-            }
-            return { body, status: res.status, headers };
-          } catch (err) {
-            lastErr = err;
-            const msg = err instanceof Error ? err.message : String(err || '');
-            const isOverloaded = /overloaded|too many resources|busy|locked/i.test(msg);
-            if (isOverloaded && prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
-              return {
-                body: prevHit.body,
-                status: prevHit.status,
-                headers: [...prevHit.headers, ['X-Telemetry-Stale', '1']],
-                staleFallback: true,
-              };
-            }
-            if (attempt === 0 && isOverloaded) {
-              await new Promise((r) => setTimeout(r, 350));
-              continue;
-            }
-            throw err;
+    let entry = null;
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fn();
+        const body = await res.text();
+        const headers = [...res.headers.entries()];
+        if (res.status === 200 && allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
+          const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
+          if (!hasCc) {
+            headers.push(['Cache-Control', `public, max-age=${ttlSec}, stale-while-revalidate=${ttlSec * 2}`]);
           }
         }
-        throw lastErr;
-      })().finally(() => {
-        if (inflight.get(key) === pending) inflight.delete(key);
-      });
-      inflight.set(key, pending);
-    }
-
-    const entry = await pending;
-    if (entry.status === 200 && effectiveTtlMs > 0 && !entry.staleFallback) {
-      if (memMap.size >= 64) {
-        const oldestKey = memMap.keys().next().value;
-        if (oldestKey !== undefined) memMap.delete(oldestKey);
+        entry = { body, status: res.status, headers, staleFallback: false };
+        break;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err || '');
+        const isOverloaded = /overloaded|too many resources|busy|locked/i.test(msg);
+        if (isOverloaded && prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
+          entry = {
+            body: prevHit.body,
+            status: prevHit.status,
+            headers: [...prevHit.headers, ['X-Telemetry-Stale', '1']],
+            staleFallback: true,
+          };
+          break;
+        }
+        if (attempt === 0 && isOverloaded) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        throw err;
       }
-      memMap.set(key, {
+    }
+    if (!entry) throw lastErr || new Error('failed to build response');
+
+    if (entry.status === 200 && effectiveTtlMs > 0 && !entry.staleFallback) {
+      if (memCache.size >= 64) {
+        const oldestKey = memCache.keys().next().value;
+        if (oldestKey !== undefined) memCache.delete(oldestKey);
+      }
+      memCache.set(key, {
         body: entry.body,
         status: entry.status,
         headers: entry.headers,
         storedAt: nowTs,
         expiresAt: nowTs + effectiveTtlMs,
       });
-      if (allowEdgeCache && !bypass && typeof caches !== 'undefined' && caches?.default) {
+      if (cacheKey && !bypass) {
         try {
           const putPromise = caches.default.put(
-            request,
+            cacheKey,
             new Response(entry.body, { status: entry.status, headers: entry.headers })
           );
           if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
