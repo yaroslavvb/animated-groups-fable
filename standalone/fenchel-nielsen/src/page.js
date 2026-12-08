@@ -460,6 +460,7 @@ const meter = createPageMeter({
   onGlReady: (gl) => syncLateGlDevice(gl),
   getIsMobile: () => isMobileFidelityDevice(),
   isFidelitySteadyIdle: () => isFidelitySteadyIdleNow(),
+  isMoving: () => !!(disc.moving() || disc.holding() || glide || playCtrl.getPlay() || pendingSlide),
 });
 const {
   latencyMeter,
@@ -470,6 +471,7 @@ const {
   checkViewSwitch,
   maybeScheduleNonFluidProbe,
   scheduleGlErrorCheck,
+  noteGpuMetrics,
   ensureFidelityGlAttached,
   scheduleFidelityReadback,
   schedulePaintLatency,
@@ -3086,6 +3088,7 @@ loop.configure({
 
     if (isFluidNow) {
       ensureFidelityGlAttached(fluid);
+      if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
       const fm = fluid.getFidelityMetrics();
       if (fm) fidelity.sampleMetrics(fm);
       let hadQualityTransition = false;

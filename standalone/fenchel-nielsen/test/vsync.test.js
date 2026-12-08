@@ -1008,3 +1008,60 @@ test('120 Hz 1 ms coarse-quantized timers allow 3.0 ms handovers without false s
     assert.equal(mon.stats().skips, 1);
   }
 });
+
+test('noteGpuOverrun records desktop GPU spikes/sustained overruns and stays silent on trusted SurfaceFlinger', () => {
+  const mon = createSyncMonitor();
+  let t = 1000;
+  // Warm past GRACE_FRAMES (3 frames)
+  for (let i = 0; i < 6; i++, t += T) {
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 0.5, 0.5);
+  }
+  // Single modest overrun (1.2x budget) on frame 5 does not immediately skip
+  assert.equal(mon.noteGpuOverrun(t - T, 20.0, T), false);
+  assert.equal(mon.stats().skips, 0);
+
+  // Back-to-back modest overrun on frame 6 (at t) skips on second frame with witness kind 'gpu'
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 0.5, 0.5);
+  assert.equal(mon.noteGpuOverrun(t, 19.5, T), true);
+  let st = mon.stats();
+  assert.equal(st.skips, 1);
+  assert.equal(st.screenSkips, 0);
+  assert.equal(syncMark(st, t).screens, '');
+  assert.ok(st.events[0].kinds.includes('gpu'));
+  assert.ok(Math.abs(st.events[0].gpuMs - 19.5) < 0.01);
+
+  // Immediate next frame is cooled down; outside MERGE_FRAMES=4 a severe spike (>1.35x) skips in 1 frame
+  t += T;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 0.5, 0.5);
+  assert.equal(mon.noteGpuOverrun(t, 25.0, T), false, 'cooldown ignores immediate adjacent frame');
+  for (let i = 0; i < 4; i++) {
+    t += T;
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 0.5, 0.5);
+    mon.noteGpuOverrun(t, 12.0, T);
+  }
+  t += T;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 0.5, 0.5);
+  assert.equal(mon.noteGpuOverrun(t, 24.5, T), true, 'severe > 1.35x GPU overrun skips on single sample');
+  assert.equal(mon.stats().skips, 2);
+
+  // Android trusted SurfaceFlinger stream ignores noteGpuOverrun
+  const andMon = createSyncMonitor({ trust: true });
+  let ta = 2000;
+  for (let i = 0; i < 6; i++, ta += T) {
+    andMon.frame('pattern', ta, 60, 1);
+    andMon.presented(ta, ta + 5);
+  }
+  andMon.frame('pattern', ta, 60, 1);
+  andMon.presented(ta, ta + 5);
+  assert.equal(andMon.noteGpuOverrun(ta, 28.0, T), false);
+  ta += T;
+  andMon.frame('pattern', ta, 60, 1);
+  andMon.presented(ta, ta + 5);
+  assert.equal(andMon.noteGpuOverrun(ta, 28.0, T), false);
+  assert.equal(andMon.stats().skips, 0);
+});

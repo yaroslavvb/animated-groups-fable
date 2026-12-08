@@ -724,6 +724,7 @@ export function formatSkipEventsBatch(
 
     const kindsArr = Array.isArray(ev.kinds) ? ev.kinds : null;
     const isScreen = causeKey === 'screen' || !!(kindsArr && kindsArr.includes('screen'));
+    const isGpu = causeKey === 'gpu' || !!(kindsArr && kindsArr.includes('gpu'));
     const isCompileJump = !evCtx && compiled !== true && compilesInEpisode > 0 && i === 0;
     const isFboJump = !evCtx && fboAlloc !== true && fboAllocsInEpisode > 0 && i === 0;
     const slowMatch = matchesSlowFrame(ev, newSlowFrames, episodeStartMs, episodeStartPerfMs);
@@ -736,6 +737,8 @@ export function formatSkipEventsBatch(
       skipBreakdown.shaderCompile += weight;
     } else if (resChanged === true || fboAlloc === true || isFboJump) {
       skipBreakdown.fboAlloc += weight;
+    } else if (isGpu) {
+      skipBreakdown.gpuBackpressure += weight;
     } else if ((Number.isFinite(jsMs) && jsMs >= 8) || slowMatch) {
       skipBreakdown.cpuJs += weight;
     } else if (Number.isFinite(jsMs) && jsMs < 4 && isHeldOrLate) {

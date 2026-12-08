@@ -244,13 +244,13 @@ test('createFluidHypZoomGL activates on 23i zoom & 22-wall oof at 1x, ramps blen
   }), true);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS'), 4, 'camera motion triggers vel+dye shiftInit');
 
-  // Step runs full conformal PDE (16 pressure iters + MacCormack)
+  // Step runs conformal PDE (10 pressure iters + MacCormack)
   env.events.drawsByTag.clear();
   assert.equal(hz.step({ dt: 1 / 60, simTime: 2 / 60, parentVelTex, parentDyeTex, parentDyeRes: 512 }), true);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_CURL_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_VORTICITY_CASCADE_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_DIV_FS'), 1);
-  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_PRESSURE_FS'), 16);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_PRESSURE_FS'), 10);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_GRAD_SUB_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_VEL_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_DYE_FS'), 1);
@@ -317,7 +317,7 @@ test('createFluidHypZoomGL supports phone resolutions and lazy KHR_parallel_shad
   });
   assert.equal(hz.simRes, 128);
   assert.equal(hz.dyeRes, 512);
-  assert.equal(hz.pressureIters, 12);
+  assert.equal(hz.pressureIters, 8);
   assert.equal(hz.pollReady(), false);
   assert.equal(hz.isReady(), false);
 

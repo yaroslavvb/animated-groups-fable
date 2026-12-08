@@ -1378,3 +1378,55 @@ test('ingestSpatialStatsBytes weights discMask [rx, ry, exp] smoothly across zoo
   st = t.get();
   assert.ok(st.events.some((e) => e.kind === 'zoom-sharpen-pop'), 'real sharpness jump at z=2.8 must still trigger zoom-sharpen-pop');
 });
+
+test('effectiveGrade downgrades on sustained empirical blur and cold-start blank-screen waits for 6 blank frames', () => {
+  const w = 32, h = 32;
+  const blank = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) blank[i * 4 + 3] = 255;
+
+  let now = 10000;
+  const tc = createFidelityTracker({ nowFn: () => now });
+  for (let i = 0; i < 5; i++) {
+    now += 200;
+    tc.sampleCanvasPixels(blank, w, h, { t: now, source: 'fluid-h' });
+  }
+  assert.equal(tc.get().anomalies.some((a) => a.kind === 'blank-screen'), false, 'first 5 blank frames before first valid frame must not trigger blank-screen');
+  now += 200;
+  tc.sampleCanvasPixels(blank, w, h, { t: now, source: 'fluid-h' });
+  assert.equal(tc.get().anomalies.some((a) => a.kind === 'blank-screen'), true, '6th sustained blank frame triggers blank-screen');
+
+  // Empirical blur downgrades sharp geometric grade after 3 samples and recovers on sharp frames
+  const blurryGrad = new Uint8Array(w * h * 4);
+  const sharpChecker = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const phase = Math.abs(((x + y) % 16) - 8) / 8;
+      const vb = Math.round(30 + 180 * phase);
+      blurryGrad[o] = vb; blurryGrad[o + 1] = vb; blurryGrad[o + 2] = vb; blurryGrad[o + 3] = 255;
+      const vs = ((x + y) & 1) ? 235 : 25;
+      sharpChecker[o] = vs; sharpChecker[o + 1] = vs; sharpChecker[o + 2] = vs; sharpChecker[o + 3] = 255;
+    }
+  }
+  now = 20000;
+  const tb = createFidelityTracker({ nowFn: () => now });
+  tb.sampleMetrics({ ppt: 1.0, simPpt: 3.6, source: 'fluid-s' });
+  assert.equal(tb.get().grade, 'sharp');
+  for (let i = 0; i < 3; i++) {
+    now += 300;
+    tb.sampleCanvasPixels(blurryGrad, w, h, { t: now, source: 'fluid-s', isHyperbolicDisc: false });
+  }
+  assert.ok(tb.get().grade === 'soft' || tb.get().grade === 'blurry', `expected empirical blur downgrade, got ${tb.get().grade}`);
+  now += 300;
+  tb.sampleCanvasPixels(sharpChecker, w, h, { t: now, source: 'fluid-s', isHyperbolicDisc: false });
+  assert.equal(tb.get().grade, 'sharp', 'recovers back to sharp when scene is crisp');
+
+  // Unzoomed smooth fluid (ppt=1.0, simPpt=1.0, childActive=false) must NOT falsely downgrade grade to blurry/soft
+  tb.reset();
+  tb.sampleMetrics({ ppt: 1.0, simPpt: 1.0, childActive: false, source: 'fluid-s' });
+  for (let i = 0; i < 4; i++) {
+    now += 300;
+    tb.sampleCanvasPixels(blurryGrad, w, h, { t: now, source: 'fluid-s', isHyperbolicDisc: false });
+  }
+  assert.equal(tb.get().grade, 'sharp', 'unzoomed smooth fluid stays sharp without simMismatch/physMismatch/childActive');
+});

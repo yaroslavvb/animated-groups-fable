@@ -911,7 +911,7 @@ export function createFluidHypZoomGL(
 ) {
   const SIM_RES = isPhone ? 128 : 256;
   const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
-  const PRESSURE_ITERS = isPhone ? 12 : 16;
+  const PRESSURE_ITERS = isPhone ? 8 : 10;
   const MAX_FOLD_STEPS = isPhone ? 28 : 40;
 
   const ownsVao = !emptyVao;

@@ -67,6 +67,7 @@ export function createPageMeter(deps) {
   let lastNonFluidProbeAt = 0;
   let wantNonFluidProbe = false;
   let lastGlErrCheckAt = 0;
+  let lastGpuSeq = 0;
   let viewSwitchStartAt = typeof performance !== 'undefined' ? performance.now() : 0;
   let viewSwitchPending = false;
   let probe2dCanvas = null;
@@ -178,9 +179,20 @@ export function createPageMeter(deps) {
   };
 
   function scheduleGlErrorCheck(now) {
-    if (now - lastGlErrCheckAt < 2000) return;
+    if (loop.isActive() || (typeof deps.isMoving === 'function' && deps.isMoving())) return;
+    if (now - lastGlErrCheckAt < 10000) return;
     lastGlErrCheckAt = now;
     later('fidelity.glErr', glErrorCheckTask, 0.5);
+  }
+
+  function noteGpuMetrics(gm, now = performance.now()) {
+    if (!gm || !Number.isFinite(gm.gpuSampleSeq) || gm.gpuSampleSeq <= lastGpuSeq) return false;
+    lastGpuSeq = gm.gpuSampleSeq;
+    const scr = screenHz();
+    const budgetMs = 1000 / Math.max(20, scr.paceHz || 60);
+    const added = syncMon.noteGpuOverrun(now, gm.gpuMs, budgetMs);
+    if (added) syncChanged();
+    return added;
   }
 
   function clearFidelityReadbackTimer() {
@@ -644,6 +656,7 @@ export function createPageMeter(deps) {
     fidelity.reset();
     syncSkipsSeen = 0;
     perfSkipsSeen = 0;
+    lastGpuSeq = 0;
     metaDirty = false;
     paintLatency(true);
     syncLatencyMeta();
@@ -727,6 +740,7 @@ export function createPageMeter(deps) {
     runNonFluidProbe,
     maybeScheduleNonFluidProbe,
     scheduleGlErrorCheck,
+    noteGpuMetrics,
     clearFidelityReadbackTimer,
     ensureFidelityGlAttached,
     runFidelityReadback,

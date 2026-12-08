@@ -295,7 +295,7 @@ export function buildCuspPacing(
     return pacingScratch;
   }
   if (!useLazy && !highMotion && !holdCusps) return null;
-  const visKnown = !!(state.visValid && hasLastViewH);
+  const visKnown = !!state.visValid;
   for (let ci = 0; ci < nC; ci++) {
     const pc = pacingScratch[ci];
     const maxS = visKnown ? visMaxS[ci] : 1.0;

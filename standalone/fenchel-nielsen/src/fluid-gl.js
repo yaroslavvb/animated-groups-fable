@@ -244,10 +244,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let lastGpuMs = 0;
   let lastGpuMsP95 = 0;
   let lastGpuMsMax = 0;
+  let gpuSampleSeq = 0;
   const gpuMetricsScratch = {
     gpuMs: 0,
     gpuMsP95: 0,
     gpuMsMax: 0,
+    gpuSampleSeq: 0,
     fboPasses: 0,
     drawCalls: 0,
     renderW: 0,
@@ -318,6 +320,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     lastGpuMs = 0;
     lastGpuMsP95 = 0;
     lastGpuMsMax = 0;
+    gpuSampleSeq = 0;
     for (let i = 0; i < GPU_QUERY_RING_SIZE; i++) {
       gpuQueries[i] = null;
       gpuQueryInFlight[i] = false;
@@ -365,6 +368,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const ms = ns * 1e-6;
         if (ms <= 5000) {
           lastGpuMs = ms;
+          gpuSampleSeq += 1;
           gpuMsRing[gpuMsRingHead] = ms;
           gpuMsRingHead = (gpuMsRingHead + 1) % GPU_MS_HISTORY_SIZE;
           if (gpuMsRingCount < GPU_MS_HISTORY_SIZE) gpuMsRingCount++;
@@ -430,6 +434,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gpuMetricsScratch.gpuMs = +lastGpuMs.toFixed(3);
     gpuMetricsScratch.gpuMsP95 = +lastGpuMsP95.toFixed(3);
     gpuMetricsScratch.gpuMsMax = +lastGpuMsMax.toFixed(3);
+    gpuMetricsScratch.gpuSampleSeq = gpuSampleSeq;
     gpuMetricsScratch.fboPasses = frameFboPasses;
     gpuMetricsScratch.drawCalls = frameDrawCalls;
     gpuMetricsScratch.renderW = lastCanvasW;
@@ -898,6 +903,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     ) {
       return Math.max(1024, base);
     }
+    if (
+      domain && domain.kind === 'H' && chart === 'disc'
+      && !isPhone && isTouch && tier <= 1
+      && Math.min(lastCanvasW, lastCanvasH) >= 950
+      && Math.max(domHx, domHy) >= 0.55
+      && displayFilter !== 'bilinear' && stepRate !== 2
+    ) {
+      return Math.max(1024, base);
+    }
     return base;
   };
 
@@ -1222,7 +1236,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   function ensureSphereZoomGL({ staggered = false } = {}) {
     if (sphereZoomGL || !gl || !ready || lost) return sphereZoomGL;
     try {
-      const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? 2048 : undefined;
+      const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? 1536 : undefined;
       sphereZoomGL = createFluidSphereZoomGL(gl, {
         isPhone,
         dyeRes: childDyeRes,
@@ -3274,7 +3288,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
         const tierBilinearShut = tierR >= 2 || (tierR === 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35));
         const shutFilter = (useBilinear || (shut && useFastShutter && (tierBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
-        const bloomLevels = (isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu') ? 2 : (gpuClassNow === 'desktop_high' ? 4 : 3);
+        const bloomLevels = (tierR >= 2 && gpuClassNow === 'mobile_low')
+          ? 0
+          : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu') ? 2 : (gpuClassNow === 'desktop_high' ? 4 : 3));
         const cuspCadenceR = readCuspCadence(args);
         lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;

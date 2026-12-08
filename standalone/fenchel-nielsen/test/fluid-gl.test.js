@@ -2817,3 +2817,42 @@ test('phone staggered hypZoomGL warms splat shaders to ready even during zooming
     env.restore();
   }
 });
+
+test('tablet (M1 iPad 1366x950@2x) upgrades wide H disc (o33/3333) main dyeRes to 1024 without activating hypZoomGL at z=1', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWindow = globalThis.window;
+  const prevScreen = globalThis.screen;
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.hypZoom': true, 'perf.governor': false });
+    globalThis.screen = { width: 1366, height: 950 };
+    globalThis.window = {
+      innerWidth: 1366,
+      innerHeight: 950,
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+    };
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    assert.equal(f.stats().isPhone, false);
+    assert.equal(f.stats().isMobile, true);
+    for (const sig of ['o33', '3333']) {
+      const m = makeModel(parseSignature(sig));
+      const d = buildFluidDomain(m);
+      f.setDomain(d, { preserve: false, burst: false });
+      const p2d = picToDomMatrix(m, d);
+      for (let i = 0; i < 6; i++) {
+        f.step(1 / 60, { playing: true, tier: 0 });
+        f.render({ W: 1366, H: 950, dpr: 2, chart: 'disc', zoom: 1, picToDom: p2d, playing: true, tier: 0 });
+      }
+      assert.equal(f.stats().dyeRes, 1024, `${sig} tablet disc z=1 upgrades main dyeRes to 1024`);
+      assert.equal(f.stats().hypZoomActive, false, `${sig} tablet disc z=1 avoids hypZoomGL double-sim overhead`);
+    }
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});

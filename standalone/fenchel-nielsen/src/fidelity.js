@@ -197,6 +197,7 @@ export function createFidelityTracker({
   const lastAnomalyAt = new Map();
 
   let grade = 'sharp';
+  let empiricalBlurGrade = null;
   let ppt = null;
   let pptEma = null;
   let worstPpt = null;
@@ -227,6 +228,7 @@ export function createFidelityTracker({
   let lumaMean = 0;
   let lumaStd = 0;
   let prevValidLumaStd = 0;
+  let hadValidFrame = false;
   let prevLumaMean = 0;
   let prevMeanEdge = 0;
   let blackFrac = 0;
@@ -380,6 +382,14 @@ export function createFidelityTracker({
     return entry;
   }
 
+  const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
+  function effectiveGrade() {
+    if (!empiricalBlurGrade) return grade;
+    return (GRADE_RANK[empiricalBlurGrade] || 0) > (GRADE_RANK[grade] || 0)
+      ? empiricalBlurGrade
+      : grade;
+  }
+
   function evaluateVisualAnomalies(st, nowT, opts = {}, meta = null) {
     const skipBlank = Boolean(opts.skipBlank);
     const isBlank = st.lumaStd < 0.015 && (st.blackFrac >= 0.92 || st.flatFrac >= 0.97);
@@ -395,7 +405,7 @@ export function createFidelityTracker({
           blackFrac: +st.blackFrac.toFixed(3),
           source: opts.source || source,
         });
-      } else if (blankStreak >= 2 && nowT >= suppressUntil) {
+      } else if ((hadValidFrame ? blankStreak >= 2 : blankStreak >= 6) && nowT >= suppressUntil) {
         recordAnomaly('blank-screen', {
           t: nowT,
           lumaMean: +st.lumaMean.toFixed(3),
@@ -407,7 +417,10 @@ export function createFidelityTracker({
       }
     } else {
       blankStreak = 0;
-      if (st.lumaStd >= 0.03) prevValidLumaStd = st.lumaStd;
+      if (st.lumaStd >= 0.03) {
+        prevValidLumaStd = st.lumaStd;
+        hadValidFrame = true;
+      }
     }
 
     const srcName = String(opts.source || source || '');
@@ -455,6 +468,12 @@ export function createFidelityTracker({
     ) {
       centerBlurStreak += 1;
       if (centerBlurStreak >= 3) {
+        if (simMismatch || physMismatch || childActive) {
+          const severeBlur = (centerPixelated && st.centerBlurRatio < 0.35)
+            || (Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.18)
+            || (st.imgSharpness > 0 && st.imgSharpness < 0.32);
+          empiricalBlurGrade = severeBlur ? 'blurry' : 'soft';
+        }
         recordAnomaly('center-pixelated', {
           t: nowT,
           centerBlurRatio: +st.centerBlurRatio.toFixed(3),
@@ -470,6 +489,9 @@ export function createFidelityTracker({
       }
     } else {
       centerBlurStreak = 0;
+      if (!centerPixelated && !globalBlurry && st.lumaStd >= 0.04) {
+        empiricalBlurGrade = null;
+      }
     }
 
     if (!isLightSparseGround && st.seamScore >= 0.15) {
@@ -1647,6 +1669,8 @@ export function createFidelityTracker({
     fineHist[0] = 0; fineHist[1] = 0; fineHist[2] = 0;
     fineHistCount = 0;
     prevValidLumaStd = 0;
+    hadValidFrame = false;
+    empiricalBlurGrade = null;
     blankStreak = 0;
     whiteSwathStreak = 0;
     centerBlurStreak = 0;
@@ -1683,6 +1707,8 @@ export function createFidelityTracker({
     blankStreak = 0;
     whiteSwathStreak = 0;
     centerBlurStreak = 0;
+    empiricalBlurGrade = null;
+    hadValidFrame = false;
     seamStreak = 0;
     prevGhostStep = 0;
     ghostScore = 0;
@@ -1718,9 +1744,11 @@ export function createFidelityTracker({
     curWorstPpt = null;
     simPpt = null;
     grade = 'sharp';
+    empiricalBlurGrade = null;
     hadValidPpt = false;
     spatialValid = false;
     prevValidLumaStd = 0;
+    hadValidFrame = false;
     fineHist[0] = 0; fineHist[1] = 0; fineHist[2] = 0;
     fineHistCount = 0;
   }
@@ -1729,7 +1757,7 @@ export function createFidelityTracker({
     return {
       pops,
       recentPops,
-      grade,
+      grade: effectiveGrade(),
       ppt,
       pptEma,
       worstPpt,

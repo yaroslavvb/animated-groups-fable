@@ -387,6 +387,8 @@ async function runPlayCheck(page, frame, box, opts) {
     durationMs = 1500,
     screenshotPath = null,
     requireSphereZoom = false,
+    requireSharpGrade = false,
+    requireNotBlurry = false,
     allowTier = false,
     checkPptDpr = null,
   } = opts;
@@ -493,6 +495,8 @@ async function runPlayCheck(page, frame, box, opts) {
   if (badTr.length > 0) failures.push(`transitions=[${badTr.join(',')}]`);
   if (jerks > 0) failures.push(`drag-cadence-jerk=${jerks}`);
   if (requireSphereZoom && !snap.fl?.sphereZoomActive) failures.push('sphereZoomGL inactive');
+  if (requireSharpGrade && snap.fid?.grade !== 'sharp') failures.push(`grade=${snap.fid?.grade} (expected sharp)`);
+  if (requireNotBlurry && snap.fid?.grade === 'blurry') failures.push('grade=blurry');
   if (checkPptDpr !== null) {
     const effExpectedDpr = Math.min(2, before.frameDpr || checkPptDpr);
     const cssW = before.canvasRect?.w || box.width;
@@ -575,6 +579,45 @@ async function performPointerStroke(page, cdp, isMobile, box, { x0, y0, x1, y1, 
     if (pauseEndMs > 0) await page.waitForTimeout(pauseEndMs);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ex, y: ey, button: 'left', clickCount: 1 });
   }
+}
+
+async function runPlayDirectionResyncCheck(page, frame, sig, zoomTo = 3.0) {
+  await setupView(frame, { sig, print: 'jets', chart: 'disc', zoom: 1.0, fluidMode: 'pan' });
+  await frame.evaluate(() => window.fn.goOn(true));
+  await waitFrames(frame, 8);
+  const t0 = await frame.evaluate(() => {
+    const p = window.fn.play();
+    return p && p.F ? [p.F[0], p.F[3], p.F[6]] : null;
+  });
+  await frame.evaluate((z) => window.fn.setZoom(z), zoomTo);
+  await waitFrames(frame, 8);
+  await frame.evaluate(() => window.fn.setZoom(1.0));
+  await waitFrames(frame, 10);
+  const after = await frame.evaluate(() => {
+    const p = window.fn.play();
+    return p && p.F ? [p.F[0], p.F[3], p.F[6]] : null;
+  });
+  await frame.evaluate(() => window.fn.goOn(false));
+
+  const failures = [];
+  let dot = 0;
+  if (!t0 || !after) {
+    failures.push('play frame missing during zoom resync');
+  } else {
+    dot = t0[0] * after[0] + t0[1] * after[1] - t0[2] * after[2];
+    if (!(dot > 0.5)) failures.push(`${sig} Play reversed on zoom resync (dot=${dot.toFixed(3)})`);
+  }
+  return {
+    name: `${sig} zoom 1->${zoomTo}->1 Play direction`,
+    pass: failures.length === 0,
+    pops: 0,
+    stepDelta: 0,
+    pxDiffPct: 0,
+    ppt: 0,
+    worstPpt: 0,
+    extra: `dot=${dot.toFixed(3)}`,
+    failures,
+  };
 }
 
 async function run632PaintTest(page, frame, cdp, isMobile, box, screenshotPath = null) {
@@ -951,6 +994,18 @@ async function runSuiteForProfile(browser, targetUrl, profile, screenshotsDir) {
     rows.push(await runPlayCheck(page, frame, box, { sig: 'o', zoom: 1.0, durationMs: 1200 }));
 
     // 3. Spherical Jets Play + Zoom + Pan
+    rows.push(await runPlayCheck(page, frame, box, {
+      sig: '2*2',
+      chart: 'globe',
+      zoom: 3.21,
+      durationMs: 1800,
+      requireSphereZoom: true,
+      requireSharpGrade: !isMobile,
+      requireNotBlurry: true,
+      screenshotPath: !isMobile ? shot('2star2-globe-z321.png') : null,
+    }));
+    rows.push(await runPlayDirectionResyncCheck(page, frame, '*237', 3.0));
+    rows.push(await runPlayDirectionResyncCheck(page, frame, '3333', 2.5));
     rows.push(await runPlayCheck(page, frame, box, { sig: '*532', chart: 'peirce', zoom: 1.0, durationMs: 1200, checkPptDpr: dpr }));
     rows.push(await runPlayCheck(page, frame, box, {
       sig: '*532',

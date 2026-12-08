@@ -50,19 +50,22 @@ function setMeshUniforms(gl, u, cx, cy, W, H, meshMode, meshR, meshYMax) {
   if (u.uMeshYMax !== undefined && u.uMeshYMax !== null) gl.uniform1f(u.uMeshYMax, meshYMax);
 }
 
-function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0) {
+function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, activePlay = false) {
   if (!u) return;
   const gl = ctx.gl;
   const hypZoomGL = ctx.hypZoomGL;
   const mat3Scratch = ctx.mat3Scratch;
   if (hypOn && hypZoomGL && hypZoomGL.isActive()) {
     const hr = hypZoomGL.halfR();
-    const tapOver = nTaps >= 6 ? Math.max(0, (nTaps - 5) / 3) : 0;
-    const mOver = mAlphaR > 0.45 ? Math.max(0, (mAlphaR - 0.45) / 0.40) : 0;
+    const tapOver = (!activePlay && nTaps >= 6) ? Math.max(0, (nTaps - 5) / 3) : 0;
+    const mThresh = activePlay ? 0.78 : 0.45;
+    const mDenom = activePlay ? 0.22 : 0.40;
+    const mOver = mAlphaR > mThresh ? Math.max(0, (mAlphaR - mThresh) / mDenom) : 0;
     const targetShutFade = Math.max(0, 1 - Math.min(1, Math.max(tapOver, mOver)));
     if (!Number.isFinite(ctx.hypShutFade)) ctx.hypShutFade = targetShutFade;
     else ctx.hypShutFade += (targetShutFade - ctx.hypShutFade) * 0.25;
     const bw = hypZoomGL.blendWeight() * ctx.hypShutFade;
+    ctx.lastHypEffBlend = bw;
     if (u.uHypChildDye !== undefined && u.uHypChildDye !== null) {
       gl.uniform1i(u.uHypChildDye, hypZoomGL.dyeTex().attach(6));
     }
@@ -77,6 +80,7 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0) {
       gl.uniformMatrix3fv(u.uHypChildInvC, false, toColMajor3(invC, mat3Scratch));
     }
   } else {
+    ctx.lastHypEffBlend = 0;
     if (u.uHypChildDye !== undefined && u.uHypChildDye !== null) gl.uniform1i(u.uHypChildDye, 0);
     if (u.uHypChildParams !== undefined && u.uHypChildParams !== null) gl.uniform2f(u.uHypChildParams, 0, 0);
     if (u.uHypChildDyeRes !== undefined && u.uHypChildDyeRes !== null) gl.uniform1f(u.uHypChildDyeRes, 0);
@@ -360,7 +364,7 @@ export function renderSphericalBranch(ctx, frame) {
       ctx.lastViewS = null;
     }
     if (!lowTierS && sphereFlagOn && renderCount >= 6 && !zooming && !shut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
-      const szg = ctx.sphereZoomGL || ctx.ensureSphereZoomGL({ staggered: true });
+      const szg = ctx.sphereZoomGL || ctx.ensureSphereZoomGL({ staggered: isPhone || isTouch });
       if (szg && (!szg.isReady() || (typeof szg.isSplatReady === 'function' && !szg.isSplatReady()))) szg.warmStep(1);
     }
   }
@@ -368,7 +372,7 @@ export function renderSphericalBranch(ctx, frame) {
     sg.warmStep(1);
   }
 
-  const bp = flag('fluid.bloom') ? ctx.ensureBloomPass() : null;
+  const bp = (bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
   const bloomActive = !!(bp && bp.beginScene(wPx, hPx));
   const targetFbo = bloomActive ? bp.sceneFbo() : null;
   const ok = sg.render({
@@ -393,8 +397,9 @@ export function renderSphericalBranch(ctx, frame) {
     tier: tierR,
   });
   const sphereZoomGL = ctx.sphereZoomGL;
+  let sphereComposited = false;
   if (ok && sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && sphereZoomGL.blendWeight() > 0.002) {
-    sphereZoomGL.composite({
+    sphereComposited = !!sphereZoomGL.composite({
       targetFbo: targetFbo ? targetFbo.fbo : null,
       wPx,
       hPx,
@@ -413,6 +418,7 @@ export function renderSphericalBranch(ctx, frame) {
       open: shutOpen,
       motionAlpha: mAlphaR,
       nTaps,
+      activePlay: !!frame.playing,
     });
     ctx.setVp(0, 0);
   }
@@ -420,10 +426,10 @@ export function renderSphericalBranch(ctx, frame) {
     bp.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR });
     ctx.lastSceneTex = bp.sceneTex();
   }
-  const sChildBlendRaw = (sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && typeof sphereZoomGL.blendWeight === 'function')
-    ? sphereZoomGL.blendWeight()
+  const sChildBlendRaw = (ok && sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive())
+    ? (typeof sphereZoomGL.effectiveBlendWeight === 'function' ? sphereZoomGL.effectiveBlendWeight() : sphereZoomGL.blendWeight())
     : 0;
-  const sChildActive = !!(sphereChildOn && sphereZoomGL && sphereZoomGL.isActive()
+  const sChildActive = !!(sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive()
     && (prevRenderInfo.childActive ? sChildBlendRaw > 0.02 : sChildBlendRaw > 0.15));
   const lastViewS = ctx.lastViewS;
   const fidelityGridS = computeViewportPptGrid(currentDomain, chart, {
@@ -440,15 +446,13 @@ export function renderSphericalBranch(ctx, frame) {
           B: lastViewS ? lastViewS.B : spPlan.B,
           halfR: sphereZoomGL.halfR(),
           dyeRes: sphereZoomGL.dyeRes,
-          blendWeight: sphereZoomGL.blendWeight(),
+          blendWeight: sChildBlendRaw,
         }
       : null,
   });
   const sFilterName = useBilinear ? 'bilinear' : 'catmull';
   const sEffBloom = bloomActive ? bloomLevels : 0;
-  const sChildBlend = (sChildActive && sphereZoomGL && typeof sphereZoomGL.blendWeight === 'function')
-    ? sphereZoomGL.blendWeight()
-    : 0;
+  const sChildBlend = sChildActive ? sChildBlendRaw : 0;
   const sDyeRes = 2 * ctx.SPHERE_DYE_FACE_RES;
   const sSimRes = sg.simFaceRes || ctx.SPHERE_SIM_FACE_RES;
   recordRenderTransitionsAndMetrics(
@@ -484,7 +488,7 @@ export function renderLegacyDisplayBranch(ctx, frame) {
   ctx.lastSceneTex = null;
   ctx.ensureDisplayP();
   const displayP = ctx.displayP;
-  const bp = flag('fluid.bloom') ? ctx.ensureBloomPass() : null;
+  const bp = (frame.bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
   const bloomActive = !!(bp && bp.beginScene(wPx, hPx));
   if (!bloomActive) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -702,7 +706,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
     }
   }
 
-  out.bloomPassRef = flag('fluid.bloom') ? ctx.ensureBloomPass() : null;
+  out.bloomPassRef = (frame.bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
   out.bloomActive = !!(out.bloomPassRef && out.bloomPassRef.beginScene(wPx, hPx));
   if (!out.bloomActive) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -938,8 +942,11 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const hypFlagOn = !!flag('fluid.hypZoom');
   const existingHypZoom = ctx.hypZoomGL;
   const hypWasActive = !!(existingHypZoom && existingHypZoom.isActive());
-  const wantHypEnter = !lowTierH && hypFlagOn && (zoom > 1.25 || maxDH >= 0.90 || parentGridH.worstPpt > CHILD_PPT_THRESHOLD);
-  const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.08 || maxDH >= 0.78 || parentGridH.worstPpt > 1.22);
+  const isUhpH = chart === 'uhp';
+  const enterPptH = isPhone ? 2.50 : (isTouch ? 2.05 : 1.85);
+  const stayPptH = enterPptH - 0.30;
+  const wantHypEnter = !lowTierH && hypFlagOn && (zoom > 1.38 || (isUhpH && parentGridH.worstPpt > CHILD_PPT_THRESHOLD) || parentGridH.worstPpt > enterPptH);
+  const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.18 || (isUhpH && parentGridH.worstPpt > 1.22) || parentGridH.worstPpt > stayPptH);
   let hypChildOn = false;
   if (wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay)) {
     const hzgReady = !!(existingHypZoom && (existingHypZoom.isReady() || (ctx.hasParallelCompile && existingHypZoom.pollReady())));
@@ -959,7 +966,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
         Cinv: hypPlan.Cinv,
         wantHalfR,
         zoom,
-        parentPhysPpt: Math.max(parentPhysPptH, maxDH >= 0.90 ? 2.0 : 0),
+        parentPhysPpt: parentPhysPptH,
       };
       const hzg = ctx.hypZoomGL || ctx.ensureHypZoomGL({ staggered: isPhone || isTouch });
       if (hzg) {
@@ -1034,7 +1041,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
       ctx.lastViewH = null;
     }
     if (!lowTierH && hypFlagOn && renderCount >= 6 && !zooming && (!shut || activePlayOrPaintH) && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
-      const hzg = ctx.hypZoomGL || ctx.ensureHypZoomGL({ staggered: true });
+      const hzg = ctx.hypZoomGL || ctx.ensureHypZoomGL({ staggered: isPhone || isTouch });
       if (hzg && (!hzg.isReady() || (typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()))) hzg.warmStep(1);
     }
   }
@@ -1311,7 +1318,7 @@ export function renderHyperbolicShutterComposite(
     }
     if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
-    bindHypChildDisplay(ctx, dispH.u, hypChildOn, nTaps, mAlphaR);
+    bindHypChildDisplay(ctx, dispH.u, hypChildOn, nTaps, mAlphaR, !!frame.playing);
     gl.bindVertexArray(ctx.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
   }
@@ -1352,7 +1359,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
     hasCusps
   );
 
-  out.bloomPassRef = flag('fluid.bloom') ? ctx.ensureBloomPass() : null;
+  out.bloomPassRef = (frame.bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
   out.bloomActive = !!(out.bloomPassRef && out.bloomPassRef.beginScene(wPx, hPx));
   const mainOutFbo = out.bloomActive ? out.bloomPassRef.sceneFbo().fbo : null;
   if (!out.bloomActive) {
@@ -1408,7 +1415,9 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   }
 
   const hypZoomGL = ctx.hypZoomGL;
-  const hChildBlendRaw = (hypChildOn && hypZoomGL && hypZoomGL.isActive()) ? hypZoomGL.blendWeight() : 0;
+  const hChildBlendRaw = (hypChildOn && hypZoomGL && hypZoomGL.isActive())
+    ? (Number.isFinite(ctx.lastHypEffBlend) ? ctx.lastHypEffBlend : hypZoomGL.blendWeight())
+    : 0;
   const hChildActive = !!(hypChildOn && hypZoomGL && hypZoomGL.isActive()
     && (ctx.prevRenderInfo.childActive ? hChildBlendRaw > 0.02 : hChildBlendRaw > 0.15));
   const fidelityGridH = hChildActive
@@ -1425,7 +1434,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
           active: true,
           halfR: hypZoomGL.halfR(),
           dyeRes: hypZoomGL.dyeRes,
-          blendWeight: hypZoomGL.blendWeight(),
+          blendWeight: hChildBlendRaw,
           invC: typeof hypZoomGL.childInvC === 'function' ? hypZoomGL.childInvC() : hypPlan.Cinv,
         },
       })
@@ -1460,7 +1469,7 @@ export function finishTwoDRender(ctx, frame, out) {
   const zoomGL = ctx.zoomGL;
   const curChildBlend = out.fidelityChildActive
     ? (kindNow === 'H' && hypZoomGL && typeof hypZoomGL.blendWeight === 'function'
-      ? hypZoomGL.blendWeight()
+      ? (Number.isFinite(ctx.lastHypEffBlend) ? ctx.lastHypEffBlend : hypZoomGL.blendWeight())
       : (kindNow === 'E' && zoomGL && typeof zoomGL.blendWeight === 'function' ? zoomGL.blendWeight() : 0))
     : 0;
   recordRenderTransitionsAndMetrics(

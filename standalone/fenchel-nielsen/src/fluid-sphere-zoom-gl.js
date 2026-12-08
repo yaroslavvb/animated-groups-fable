@@ -826,7 +826,7 @@ export function createFluidSphereZoomGL(
 ) {
   const SIM_RES = isPhone ? 128 : 192;
   const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
-  const PRESSURE_ITERS = isPhone ? 10 : 14;
+  const PRESSURE_ITERS = isPhone ? 8 : 10;
 
   const ownsVao = !emptyVao;
   const vao = emptyVao || gl.createVertexArray();
@@ -1154,6 +1154,7 @@ export function createFluidSphereZoomGL(
   let valid = false;
   let active = false;
   let blendAlpha = 0;
+  let lastEffBlend = 0;
   let targetBlend = 0;
   let detailTimer = 0;
   let stateAge = MIN_DWELL_S;
@@ -1301,6 +1302,7 @@ export function createFluidSphereZoomGL(
     isActive: () => ready && active && valid && (blendAlpha >= 0.005 || targetBlend > 0.001),
     needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
+    effectiveBlendWeight: () => (ready && active && valid ? lastEffBlend : 0),
     detailWeight: () => (ready && active && valid ? detailWeightNow() : 0),
     halfR: () => curHalfR,
     basis: () => curB,
@@ -1322,6 +1324,7 @@ export function createFluidSphereZoomGL(
       valid = false;
       active = false;
       blendAlpha = 0;
+      lastEffBlend = 0;
       targetBlend = 0;
       detailTimer = 0;
       stateAge = MIN_DWELL_S;
@@ -1434,6 +1437,7 @@ export function createFluidSphereZoomGL(
         active = false;
         valid = false;
         blendAlpha = 0;
+      lastEffBlend = 0;
         targetBlend = 0;
         detailTimer = 0;
         stateAge = MIN_DWELL_S;
@@ -1442,6 +1446,7 @@ export function createFluidSphereZoomGL(
       if (!pollReady()) {
         active = false;
         blendAlpha = 0;
+      lastEffBlend = 0;
         targetBlend = 0;
         detailTimer = 0;
         return false;
@@ -1475,6 +1480,7 @@ export function createFluidSphereZoomGL(
           detailTimer = Math.max(0, detailTimer - safeDt);
           if (blendAlpha <= 0.005) {
             blendAlpha = 0;
+      lastEffBlend = 0;
             targetBlend = 0;
             detailTimer = 0;
             active = false;
@@ -1485,6 +1491,7 @@ export function createFluidSphereZoomGL(
           return true;
         }
         blendAlpha = 0;
+      lastEffBlend = 0;
         targetBlend = 0;
         detailTimer = 0;
         active = false;
@@ -1503,6 +1510,7 @@ export function createFluidSphereZoomGL(
 
       if (coldInit) {
         blendAlpha = 0;
+      lastEffBlend = 0;
         detailTimer = 0;
         stateAge = 0;
       } else {
@@ -1570,6 +1578,7 @@ export function createFluidSphereZoomGL(
         stateAge = Math.min(10, stateAge + safeDt);
         if (targetBlend <= 0.001 && blendAlpha <= 0.005) {
           blendAlpha = 0;
+      lastEffBlend = 0;
           active = false;
           valid = false;
           stateAge = 0;
@@ -1727,11 +1736,16 @@ export function createFluidSphereZoomGL(
       open = 0,
       motionAlpha = -1,
       nTaps = -1,
+      activePlay = false,
     } = {}) {
-      if (!ready || !active || !valid || !(curHalfR > 0) || !(blendAlpha > 0.002)) return false;
+      if (!ready || !active || !valid || !(curHalfR > 0) || !(blendAlpha > 0.002)) { lastEffBlend = 0; return false; }
       let motionFade = 1;
       if (motionAlpha >= 0 || nTaps >= 0) {
-        if (nTaps >= 6 || motionAlpha > 0.45) {
+        if (activePlay) {
+          if (motionAlpha > 0.78) {
+            motionFade = Math.max(0, 1 - Math.min(1, (motionAlpha - 0.78) / 0.22));
+          }
+        } else if (nTaps >= 6 || motionAlpha > 0.45) {
           const tapOver = nTaps >= 6 ? Math.max(0, (nTaps - 5) / 3) : 0;
           const mOver = Math.max(tapOver, Math.max(0, motionAlpha - 0.45) / 0.40);
           motionFade = Math.max(0, 1 - Math.min(1, mOver));
@@ -1740,7 +1754,7 @@ export function createFluidSphereZoomGL(
         motionFade = Math.max(0, 1 - Math.min(1, (open - 1.35) / 0.45));
       }
       const effWeight = blendAlpha * motionFade;
-      if (effWeight <= 0.002) return false;
+      if (effWeight <= 0.002) { lastEffBlend = 0; return false; }
 
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const V = (picToDom && picToDom.view) || I3;
@@ -1777,6 +1791,7 @@ export function createFluidSphereZoomGL(
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disable(gl.BLEND);
       gl.bindTexture(gl.TEXTURE_2D, null);
+      lastEffBlend = effWeight;
       return true;
     },
 
@@ -1813,6 +1828,7 @@ export function createFluidSphereZoomGL(
       valid = false;
       active = false;
       blendAlpha = 0;
+      lastEffBlend = 0;
       targetBlend = 0;
       detailTimer = 0;
       stateAge = MIN_DWELL_S;

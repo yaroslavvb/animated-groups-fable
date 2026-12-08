@@ -280,6 +280,21 @@ test('createFluidSphereZoomGL enforces 1.48/1.24 hysteresis, 0.35s dwell guard, 
   assert.ok(fadeSteps > 30, `smooth fadeout spans ${fadeSteps} frames rather than snapping off`);
   assert.equal(sawAbrupt, false, 'smooth crossfade never marks transition abrupt');
 
+  // Verify activePlay composite preserves child opacity under nTaps=8, whereas idle gesture fades it down
+  const szPlay = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  for (let i = 0; i < 40; i++) {
+    szPlay.syncWindow(d222, { wantHalfR: 0.4, zoom: 3.21, parentPpt: 3.5, parentDyeTex: cubeTex, dt: 1 / 60 });
+    szPlay.step({ dt: 1 / 60, parentDyeTex: cubeTex });
+  }
+  assert.ok(szPlay.blendWeight() > 0.9);
+  szPlay.composite({ W: 900, H: 900, zoom: 3.21, nTaps: 8, motionAlpha: 0.4, activePlay: true });
+  const wPlay = szPlay.effectiveBlendWeight();
+  assert.ok(wPlay > 0.9, `activePlay nTaps=8 preserves effectiveBlendWeight (${wPlay})`);
+  szPlay.composite({ W: 900, H: 900, zoom: 3.21, nTaps: 8, motionAlpha: 0.4, activePlay: false });
+  const wIdle = szPlay.effectiveBlendWeight();
+  assert.ok(wIdle < 0.1, `non-Play nTaps=8 fades child weight (${wIdle})`);
+  szPlay.dispose();
+
   sz.dispose();
   resetFlags();
 });
