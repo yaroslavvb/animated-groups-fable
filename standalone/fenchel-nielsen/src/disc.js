@@ -17,6 +17,7 @@ import { apply, mdot } from './hyp.js';
 import { chartGeom, scaleAt as chartScaleAt, unproject, viewRadius, sightOf } from './chart.js';
 import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
 import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, clampLpPanY, euclidChartGeom, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
+import { flatFit } from './euclidean.js';
 import { createEuclidDrawer } from './euclid-draw.js';
 import { createChainGL } from './chain-gl.js';
 import { createDomainGLPass } from './domain-gl.js';
@@ -117,7 +118,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     canonicalRenderOpts: o.canonicalRenderOpts || null,
   });
   const uhpCollarInfoCache = new WeakMap();
-  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], euclidChart: 'plane', euclidSubtype: 'wallpaper', riemannView: defaultRiemannView('wallpaper'), lpPanY: 0, uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, cellScale: 1 };
+  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], euclidChart: 'plane', euclidSubtype: 'wallpaper', riemannView: defaultRiemannView('wallpaper'), lpPanY: 0, uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, whole: 0, cellScale: 1 };
   const spherePainter = createSpherePainter();
   const painter2D = createDiscPaint2D();
   const drawEuclidProjected = createEuclidDrawer();
@@ -127,19 +128,25 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * A flat pattern's pixels to the plane's unit: 2.35 units in the disc's radius (so 2.5 to the nearer edge of the
    * picture), as on the pane of Two features, two handles, scaled by D.cellScale (<= 1) for high-order wallpapers
    * whose translation torus is wider than 2222's (area 4) so starting feature size & fluid sharpness match 2222.
-   * A rosette is fitted the other way (D.cover > 0, set by the page): the picture's corners stand D.cover units from
-   * its middle, whatever its shape, so that all of it lies in the plane the page holds for the rosette.
+   * A rosette is fitted the other way, by what the page sets (euclidean.js, flatFit). The plain plane by its corners
+   * (D.cover > 0): they stand D.cover units from the picture's middle, whatever its shape, so that all of the
+   * picture lies in the plane the page holds for it. A rosette kept by its point by its nearer side (D.whole > 0),
+   * which stands D.whole units from the middle: all of the rosette is in the picture (his note of Mon 7 Dec 2026,
+   * 21:30).
    */
-  const scaleEOf = () => (D.cover > 0 ? (0.5 * Math.hypot(W, H)) / D.cover : (RpxBase / 2.35) * D.cellScale) * D.zoom;
-  /** Fit the plane by the picture's corners (r units from the middle to a corner at zoom 1), or as every flat pattern is (0). */
-  D.setCover = (r) => {
+  const scaleEOf = () => flatFit(W, H, { whole: D.whole, cover: D.cover, cellScale: D.cellScale, disc: RpxBase }) * D.zoom;
+  const setFit = (key) => (r) => {
     const v = Number.isFinite(r) && r > 0 ? r : 0;
-    if (v === D.cover) return;
-    D.cover = v;
+    if (v === D[key]) return;
+    D[key] = v;
     if (W > 2 && H > 2) D.scaleE = scaleEOf();
     drawG = null;
     c2RimKey = '';
   };
+  /** Fit the plane by the picture's corners (r units from the middle to a corner at zoom 1), or as every flat pattern is (0). */
+  D.setCover = setFit('cover');
+  /** Fit the plane by the picture's nearer side (r units from the middle to it at zoom 1): it goes before the corners' fit. 0: not so. */
+  D.setWhole = setFit('whole');
   /** Normalize Euclidean wallpaper display scale relative to 2222 (1 = unscaled, < 1 = zoomed out for wider tori like *632). */
   D.setCellScale = (s) => {
     const v = Number.isFinite(s) && s > 0 ? Math.min(1, Math.max(0.25, s)) : 1;

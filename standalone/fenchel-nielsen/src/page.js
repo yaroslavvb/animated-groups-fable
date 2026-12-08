@@ -35,7 +35,7 @@ import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-featu
 import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
 import { psuI, psuMul, psuInv } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
-import { modelOfEuclid, rosetteStreams, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_ZOOM_MIN, rosetteLocked, rosetteTurn, rosetteShare } from './euclidean.js';
+import { modelOfEuclid, rosetteStreams, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_WHOLE, ROSETTE_ZOOM_MIN, rosetteLocked, rosetteWhole, rosetteTurn, rosetteShare } from './euclidean.js';
 import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
@@ -250,8 +250,8 @@ const isFrieze = (model) => !!model && model.kind === 'E' && !!model.st && !!mod
  */
 const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.rosette;
 /**
- * How far out a picture may be zoomed. A rosette's: to half size, where all of its pool is in the picture (euclidean.js,
- * ROSETTE_ZOOM_MIN). Until his note of Sun 6 Dec 2026, 12:46 ("still I can't zoom out"), not at all.
+ * How far out a picture may be zoomed. A rosette's: to half size (euclidean.js, ROSETTE_ZOOM_MIN). Until his note of
+ * Sun 6 Dec 2026, 12:46 ("still I can't zoom out"), not at all.
  */
 const patZoomMin = () => (isRosette(m) ? Math.max(PAT_ZOOM_MIN, ROSETTE_ZOOM_MIN) : PAT_ZOOM_MIN);
 /**
@@ -3875,8 +3875,13 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   uhpAngle = m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
   disc.kind = m.kind;
   syncLockY();
-  // (a rosette's picture is fitted by its corners, so that all of it lies in the plane the page holds: a plane, no disc)
-  disc.setCover(isRosette(m) ? ROSETTE_VIEW : 0);
+  // (a rosette kept by its point, with a fluid, opens whole: the picture's nearer side stands the half side of its
+  //  square from the point, and all of its pool is in the picture: his note of Mon 7 Dec 2026, 21:30, "It should
+  //  really show the whole rosette by default". The plain plane, and a rosette that has its commas only, are fitted
+  //  by the picture's corners, so that all of the picture lies in the plane the page holds: a plane, no disc)
+  const opensWhole = isRosette(m) && rosetteWhole(m.st.rosette);
+  disc.setWhole(opensWhole ? ROSETTE_WHOLE : 0);
+  disc.setCover(isRosette(m) && !opensWhole ? ROSETTE_VIEW : 0);
   // Normalize high-order wallpapers (whose translation torus area exceeds 2222's area 4, e.g. *632 with area 24)
   // so their starting feature scale & fluid texel sharpness match 2222.
   let cellScale = 1;

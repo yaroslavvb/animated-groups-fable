@@ -3662,3 +3662,24 @@ where nothing has told. The page's record of his spin at 21:28 (4 px, then 40 px
 and a trackpad may go the other's way); where nothing has told, a mouse.
 
 → **Not tried by hand:** no mouse was in reach.
+
+## Mon 7 Dec 2026, 21:30, his note with the page open: the whole rosette by default
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree. README, "A rosette with a point opens
+whole".)
+
+> for the star six dot, the default view is too zoomed in. It should really show the whole rosette by default.
+
+Said of `∗6•` in the Jets, which he had just zoomed out to 0.65 (the page's record of that minute).
+
+→ **Built** (Mon 7 Dec 2026, night). A rosette kept by its point that has a fluid opens with the picture's nearer
+side 3.2 from the point: all of its pool is in the picture, on every shape of picture. The plain plane `•` and a
+rosette beyond the fluid (its commas only) open as before, a plane to the picture's corners.
+
+→ **This takes back, for those rosettes, what his note of Sat 5 Dec asked** ("maybe the other rosettes also don't
+need to be circles"): as it opens, the rosette is a round flower on the page's ground again. Zoomed in by 1.6 it is
+the plane it was.
+
+→ **His to judge:** the measure (the fluid's square: the pool ends 0.96 of the way to the nearer side); one fit
+whatever the print (its commas are 0.62 as large); an address kept with a zoom in it opens smaller than it did; the
+least zoom is still half size.

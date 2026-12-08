@@ -6911,6 +6911,9 @@ it is this build's text to its last line.
 
 ## A rosette's picture is a plane, not a circle (Sat 5 Dec 2026)
 
+(Since his note of Mon 7 Dec 2026, 21:30, this is so of the plain plane `•` and of a rosette that has its commas
+only. A rosette with a point and a fluid opens whole again: "A rosette with a point opens whole".)
+
 His note of 17:03 that day, spoken with the page open (REQUESTS, the entry of 17:03):
 
 > For the rosette view, the dot should just be an infinite Euclidean plane, not a circle. Actually, maybe the other
@@ -9387,6 +9390,9 @@ each run prints its count: the hand that slows or stands (10), his note on the i
 Spacesheep version `48c8ca4151f7`, put on top of `d5b331c9a5c6`: read back, it is this build's text.
 
 ## A rosette slides under the hand at every zoom, and is zoomed out to half size (Sun 6 Dec 2026)
+
+(Since his note of Mon 7 Dec 2026, 21:30, a rosette with a point opens with all of its pool in the picture, and
+half size is half of that: "A rosette with a point opens whole".)
 
 > I'm looking at rosette visualizations, and [...] still I can't zoom out and I can't drag it around. [...] I think
 > I can zoom in. [...] Wait. I just dragged it. Yeah, on my laptop, something's wrong with functionality. So the
@@ -12080,8 +12086,68 @@ The whole suite, on the mini, on top of main `024def98`: `node --test`, 1101 of 
 **Not tried:** a mouse or a trackpad in hand; Safari and Firefox; an iPad; a phone in hand; the Spacesheep page
 in hand on a device set to light.
 
+**Live,** as commit `4438c9d9` (Mon 7 Dec 2026, pushed at 23:06): GitHub Pages served it byte for byte at 23:08, and the Spacesheep copy the same. Against the Pages address its three sections passed: the wheel's 13 of 13, the frame's 8 of 8, the views' note's 52 of 52 (each with the line that no error was logged). In Spacesheep's own viewer, in a Chrome set to light, the viewer's ground is white and the page in its frame is dark.
+
+## A rosette with a point opens whole (Mon 7 Dec 2026)
+
+His note of 21:30 that day, spoken with `∗6•` open in the Jets:
+
+> for the star six dot, the default view is too zoomed in. It should really show the whole rosette by default.
+
+**What it was.** A rosette's fluid is a round pool about its point, 3.07 in radius. Since his note of Sat 5 Dec
+("A rosette's picture is a plane, not a circle") every rosette opened as a plane: the picture's corners stood 2.88
+from the point, so that the pool's end was out of sight on every side. On his screen that evening the picture is
+798 by 752 px, and it showed 2.10 by 1.98 to its sides: the middle of the flower and no more. The page's record of
+that minute has him zoom `∗6•` out to 0.64 and 0.65, which is where the pool's rim comes into the picture's height.
+
+**What is built.** A rosette that is kept by its point and has a fluid opens with all of it in the picture: at
+zoom 1 the picture's nearer side stands 3.2 from the point, the half side of the square the fluid lives on, and the
+pool is whole in it with a little room, whatever the picture's shape (`ROSETTE_WHOLE`, `rosetteWhole` and `flatFit`
+in `src/euclidean.js`; `setWhole` in `src/disc.js`). On his screen that is 0.62 of the size it opened at: he had
+chosen 0.65. A phone's picture and the whole of a tall or a wide screen hold the flower across their shorter side.
+
+Nothing else of it is changed. It is zoomed about its point and turned by the hand as before; it zooms out to half
+size, where the flower is half as large; zoom 1 is its home (the address says no zoom there), and the page's reset
+brings it back whole. Its other two views, the log-polar strip and the Riemann sphere, are not fitted by the
+plane's measure and are as they were.
+
+**Two open as before**, a plane to the picture's corners: the plain plane `•`, which has no point to be whole
+about (it slides on its leash), and a rosette beyond the fluid (`∗7•` and on, `13•` and on), which has its commas
+only and no pool.
+
+**What this takes back.** The note of Sat 5 Dec asked that the rosettes be planes and not circles ("maybe the other
+rosettes also don't need to be circles"). As it opens, a rosette with a point is a round flower on the page's
+ground again, with nothing painted beyond the pool. Zoomed in by 1.6 it is the plane to its corners that it was.
+
+**Choices of mine he has not judged.**
+
+- *The measure is the fluid's square.* The pool ends 0.96 of the way to the picture's nearer side.
+- *One fit for the surface, whatever its print.* The commas of such a rosette are drawn 0.62 as large as they were
+  (on his screen): the scale does not change when the print does.
+- *An address kept from before with a zoom in it opens smaller than it did.* His `z=0.65` of that evening is now
+  0.65 of the whole: the flower takes 0.62 of the picture's shorter side.
+- *The least zoom is still half size.* The flower is then half as large as it opens. (Before, at the least zoom,
+  the pool took 0.75 of a square picture's side; now 0.48.)
+
+**Checks.** `test/rosettes.test.js`: one test more (which rosettes open whole; the three fits of `flatFit` on five
+shapes of picture; the pool inside the picture; his screen's 0.62 against his 0.65), and 12 wrong versions of the
+two rules, each refused. `tools/check.mjs`: a new section of 11 checks (`∗6•` on his screen; the ink of its
+flower, which ends where the pool does with nothing lit beyond the square; six rosettes typed in turn; `•` and
+`∗7•` as they were; a wallpaper and a frieze typed after it, and it again; the zoom out, in and home; the picture
+changing shape; a phone and the whole of a tall and of a wide screen; the other two views). The section of Sat 5
+Dec now says of the plain plane what it said of every rosette, and its check that every corner of `∗5•`'s picture
+is lit is gone: the new section asks the opposite. In "the rosettes" a picture counts as drawn from 1.5 in a
+hundred coloured, where it was 3: the commas of `∗5•` are 3.0 of a picture that opens whole. Wrong versions of the page: 12 (9 against the new section, 3 against the section of Sat 5 Dec), each run on the mini; all 12 are refused.
+
+The whole suite, on the mini, on top of main `4438c9d9`: `node --test`, 1102 of 1102; `tools/check.mjs`, 1949 of 1955, and 16 more that the mini did not judge (the checks of frame timing: its frame clock runs late). Of the six that failed, five fail on main without this change: the sparks' shapes and their strength, the half-plane's lead after a zoom, `oo∗∗`'s blurred frame on the iPad's screen, and `4∗2` zoomed from 1 to 6, which settles soft. The sixth is a tap on a cone point of the 3D figure, which had moved by the time the tap came, under the ten browsers of the whole run; its section alone passes, 40 of 40. The sections about rosettes alone: 104 of 104.
+
+**Not tried:** in hand, on his screen, an iPad or a phone.
+
 ## Choices of mine he has not judged
 
+- A rosette with a point opens whole (Mon 7 Dec 2026): the measure is the fluid's square; one fit whatever the
+  print, so its commas are smaller; an address kept with a zoom in it opens smaller than it did; the least zoom is
+  still half size. The list is in that section.
 - His notes of Mon 7 Dec 2026, 21:16 to 21:28: a wheel event that could be a mouse's or a trackpad's goes by what
   told last, and is a mouse's where nothing has told; which one thing each view's two lines keep; the page is dark
   in another site's frame and still follows the device by itself. The list is in that section.

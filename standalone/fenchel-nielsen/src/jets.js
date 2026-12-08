@@ -249,9 +249,10 @@ export const cellAt = (domain, z) => {
 };
 
 /**
- * A rosette's nozzle: its radius, and the ring its dot's jets stand on. A square picture shows 2.04 to each side of the
- * point and 2.88 to its corners (euclidean.js, ROSETTE_VIEW), and the ring is 0.79 of the way to its side, where it
- * stood in the picture that showed the whole pool (1.95 of 2.5).
+ * A rosette's nozzle: its radius, and the ring its dot's jets stand on. A square picture of the plain plane shows 2.04
+ * to each side of the point and 2.88 to its corners (euclidean.js, ROSETTE_VIEW), and the ring is 0.79 of the way to
+ * its side, where it stood in the picture that showed the whole pool (1.95 of 2.5). (A rosette kept by its point
+ * opens whole since Mon 7 Dec 2026, 3.2 to the nearer side: the ring is half-way out.)
  */
 export const ROSETTE_NOZZLE = 0.13, ROSETTE_RING = 1.6;
 

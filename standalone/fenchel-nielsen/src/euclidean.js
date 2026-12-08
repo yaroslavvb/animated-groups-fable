@@ -37,15 +37,41 @@ export const ROSETTE_CELL = 6.4;
 /**
  * How much of a rosette's plane the page holds: what lies within this of the kept point (the plane's own measure).
  * It is where the ink of a rosette's fluid begins to thin (fluid-domain.js, ROSETTE_FADE): the fluid is a round pool,
- * as it must be for the group to turn it about its middle. As a rosette opens, nothing of the pool's end is to be
- * seen: the picture's corners stand this far from its middle at zoom 1, whatever the picture's shape (disc.js,
- * setCover), and the point is in its middle.
+ * as it must be for the group to turn it about its middle. As the plain plane (•) opens, nothing of the pool's end is
+ * to be seen: the picture's corners stand this far from its middle at zoom 1, whatever the picture's shape (disc.js,
+ * setCover). (So did every rosette open from Sat 5 Dec to Mon 7 Dec 2026; one kept by its point opens whole since:
+ * ROSETTE_WHOLE, below.)
  * His note of Sat 5 Dec 2026, 17:03: "For the rosette view, the dot should just be an infinite Euclidean plane, not a
  * circle. Actually, maybe the other rosettes also don't need to be circles. They could be extended to be infinite
  * planes". Until then a square picture showed 2.5 to each side and 3.54 to its corners, and the pool, 3 in radius
  * and thinning from 1.76, lay in it as a disc; the point could be moved to 0.8 of the picture's half-width.
  */
 export const ROSETTE_VIEW = 2.88;
+/**
+ * A rosette kept by its point that has a fluid (rosetteWhole, below) opens with all of it in the picture.
+ * His note of Mon 7 Dec 2026, 21:30: "for the star six dot, the default view is too zoomed in. It should really show
+ * the whole rosette by default" (he had zoomed ∗6• out to 0.65, where its pool just fitted the picture's height). The
+ * pool is round about the point and ends ROSETTE_RIM of the way to the side of its square (fluid-domain.js), so at
+ * zoom 1 the picture's NEARER side stands the square's half side from the point: all of the pool is in the picture
+ * with a little room, whatever the picture's shape (disc.js, setWhole; flatFit, below). Beyond the pool nothing is
+ * painted: the rosette is a round flower on the page's ground again, which the note of Sat 5 Dec had taken away for a
+ * plane to the picture's corners. A zoom in (1.57 on a square picture) gives that plane back. The plain plane (•) has
+ * no point to be whole about, and a rosette beyond the fluid (its commas only) no pool: they open as before.
+ */
+export const ROSETTE_WHOLE = 0.5 * ROSETTE_CELL;
+/**
+ * A flat pattern's pixels to a unit of its plane at zoom 1, in a picture of W by H px (disc.js):
+ *   whole > 0   the picture's nearer side stands `whole` units from its middle (a rosette kept by its point);
+ *   cover > 0   the picture's corners stand `cover` units from its middle (the plain plane: a plane to its corners);
+ *   neither     2.35 units in the disc's radius, which is 0.94 of the nearer half side (so 2.5 to the nearer side),
+ *               times cellScale (<= 1, for a wallpaper whose torus is wider than 2222's): every other flat pattern.
+ * `disc`: the disc's radius in px, where the caller holds it already.
+ */
+export function flatFit(W, H, { whole = 0, cover = 0, cellScale = 1, disc = Math.max(10, (0.94 * Math.min(W, H)) / 2) } = {}) {
+  if (whole > 0) return (0.5 * Math.min(W, H)) / whole;
+  if (cover > 0) return (0.5 * Math.hypot(W, H)) / cover;
+  return (disc / 2.35) * cellScale;
+}
 /**
  * The leash of the plain plane (•): how far the middle of its picture may stand from the point its picture is laid
  * about, at every zoom. It is short of where the ink thins, so the middle of the picture is never off the pool.
@@ -110,7 +136,11 @@ export function rosetteShare(hx, hy, r = 0) {
   if (!(r > 0) || !Number.isFinite(hx + hy)) return 1;
   return (r * r) / (hx * hx + hy * hy + r * r);
 }
-/** How far out a rosette's picture may be zoomed: at half size all of the pool is in a square picture, with room round it. */
+/**
+ * How far out a rosette's picture may be zoomed: to half size. The plain plane's pool is then all in a square picture,
+ * with room round it; a rosette kept by its point has all of its pool in the picture at zoom 1 already (ROSETTE_WHOLE),
+ * and at half size it is half as large.
+ */
 export const ROSETTE_ZOOM_MIN = 0.5;
 /**
  * Where a rosette's point may stand in its picture (the plane's measure; the picture's middle is 0): the place
@@ -157,6 +187,8 @@ export function rosetteOfKey(key) {
 const rosetteKey = (n, mirror) => (mirror ? '*' : '') + (n > 1 ? String(n) : '') + '.';
 /** Can the fluid run on the rosette of this key (the Fluid print and the Jets)? */
 export const rosetteStreams = (key) => { const ro = rosetteOfKey(key); return !!ro && (ro.mirror ? 2 : 1) * ro.n <= ROSETTE_FLUID_MAX; };
+/** Does this rosette open whole (ROSETTE_WHOLE)? One kept by its point that has a fluid: there is a pool, and a middle to it. */
+export const rosetteWhole = (key) => rosetteLocked(key) && rosetteStreams(key);
 
 // Exact metadata per wallpaper/frieze key: default length, slider range, moduli dimension.
 const META = {

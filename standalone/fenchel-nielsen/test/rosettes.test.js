@@ -17,7 +17,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSignature, classifySignature, rosetteOf, rosetteSig, sigTextOf, sigTokenOf, MAX_ORDER } from '../src/signature.js';
 import {
-  ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_REACH, ROSETTE_ZOOM_MIN, rosetteHold, rosetteLocked, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
+  ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_WHOLE, flatFit, rosetteWhole, ROSETTE_REACH, ROSETTE_ZOOM_MIN, rosetteHold, rosetteLocked, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
   fenceEuclid, recentreEuclid, cutsEuclid, rangeEuclid, piecesEuclid, EUCLID_FRIEZES, EUCLID_WALLPAPERS,
 } from '../src/euclidean.js';
 import { makeModel, featuresOf, cutsOf, piecesOf, rangeOf, sigText, sigToken, encode, decode, fence } from '../src/model.js';
@@ -303,6 +303,41 @@ test('the picture: the point at its middle, its mirrors through it; a rosette is
   // (zoomed out as far as it goes, a square picture has all of the pool in it, and room round it)
   assert.ok(ROSETTE_ZOOM_MIN < 1 && ROSETTE_ZOOM_MIN >= 0.35, `the least zoom: ${ROSETTE_ZOOM_MIN}`);
   assert.ok(ROSETTE_VIEW / Math.SQRT2 / ROSETTE_ZOOM_MIN > 1.2 * ROSETTE_RIM * 0.5 * ROSETTE_CELL, 'at the least zoom the pool is whole in a square picture');
+});
+
+test('his note of Mon 7 Dec 2026, 21:30: a rosette kept by its point opens whole ("It should really show the whole rosette by default")', () => {
+  // (which open whole: one kept by its point that has a fluid; the plain plane has no point, and one beyond the
+  // fluid has no pool)
+  for (const [key, whole] of [['*6.', true], ['6.', true], ['*.', true], ['2.', true], ['12.', true], ['*5.', true], ['.', false], ['*7.', false], ['13.', false], ['*12.', false]]) {
+    assert.equal(rosetteWhole(key), whole, `${key} opens ${whole ? 'whole' : 'as a plane to its corners'}`);
+    assert.equal(rosetteWhole(key), rosetteLocked(key) && rosetteStreams(key), `${key}: kept by its point, and a fluid`);
+  }
+  assert.equal(rosetteWhole('2222'), false);
+  const pool = ROSETTE_RIM * 0.5 * ROSETTE_CELL;
+  assert.equal(ROSETTE_WHOLE, 0.5 * ROSETTE_CELL, 'the nearer side stands the half side of the fluid\'s square from the point');
+  assert.ok(ROSETTE_WHOLE > pool && ROSETTE_WHOLE < 1.1 * pool, `the pool (${pool}) lies inside ${ROSETTE_WHOLE} with a little room, and no more`);
+  // (his screen's picture that evening, a phone's, a square, the whole of a wide screen and of a tall one)
+  for (const [W, H] of [[798, 752], [390, 520], [600, 600], [1728, 929], [390, 844]]) {
+    const whole = flatFit(W, H, { whole: ROSETTE_WHOLE }), hw = W / (2 * whole), hh = H / (2 * whole);
+    assert.ok(near(Math.min(hw, hh), ROSETTE_WHOLE, 1e-12), `${W} by ${H}: the nearer side is ${ROSETTE_WHOLE} from the point (${hw}, ${hh})`);
+    assert.ok(hw > pool && hh > pool, `${W} by ${H}: all of the pool is in the picture`);
+    // (as it opened until then, by its corners, the pool was cut on every side of every picture: what he saw)
+    const was = flatFit(W, H, { cover: ROSETTE_VIEW }), wasW = W / (2 * was), wasH = H / (2 * was);
+    assert.ok(near(Math.hypot(wasW, wasH), ROSETTE_VIEW, 1e-12), `${W} by ${H}: by its corners, they stand ${ROSETTE_VIEW} out`);
+    assert.ok(wasW < pool && wasH < pool, `${W} by ${H}: by its corners the pool's end was out of the picture on every side`);
+    assert.ok(whole < was, `${W} by ${H}: it opens further out than it did`);
+    // (the fit by the nearer side goes before the fit by the corners; with neither, every other flat pattern's)
+    assert.equal(flatFit(W, H, { whole: ROSETTE_WHOLE, cover: ROSETTE_VIEW }), whole);
+    const flat = flatFit(W, H), cell = flatFit(W, H, { cellScale: 0.5 });
+    assert.ok(near(Math.min(W, H) / (2 * flat), 2.5, 1e-12), `${W} by ${H}: another flat pattern has 2.5 to its nearer side`);
+    assert.ok(near(cell, 0.5 * flat, 1e-12), 'and a wide torus is drawn smaller by its cellScale');
+    assert.equal(flatFit(W, H, { disc: 100 }), 100 / 2.35, 'by the disc\'s radius the caller holds');
+  }
+  // (the picture he had: 798 by 752 px. He had zoomed it out to 0.65 of the fit by its corners; it opens at 0.62 of it)
+  const ratio = flatFit(798, 752, { whole: ROSETTE_WHOLE }) / flatFit(798, 752, { cover: ROSETTE_VIEW });
+  assert.ok(ratio > 0.58 && ratio < 0.66, `on his screen it opens at ${ratio.toFixed(3)} of what it did: he had chosen 0.65`);
+  // (zoomed out as far as it goes it is half as large, and whole a fortiori)
+  assert.ok(ROSETTE_WHOLE / ROSETTE_ZOOM_MIN > 2 * pool);
 });
 
 test('the commas: one figure about the point, and for the plain plane one comma alone', () => {
