@@ -620,7 +620,15 @@ disc = createDisc($('c2'), {
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
   // (false: the picture is as large or as small as it gets, and has not changed: a zoom's run ends there)
-  onZoom: (factor, x, y) => { if (skipLog) skipLog.recordAction('zoom'); glide = null; unslide(); return zoomPattern(factor, x, y); },
+  onZoom: (factor, x, y) => {
+    glide = null; unslide();
+    const res = zoomPattern(factor, x, y);
+    if (skipLog) {
+      if (typeof skipLog.recordZoom === 'function') skipLog.recordZoom(patZoom, x, y);
+      else skipLog.recordAction('zoom');
+    }
+    return res;
+  },
   isWheelZoomKey: () => zKeyHeld,
   isPainting: () => fluid.isPainting(),
   onPaintStart: (at, pointerId, localXY, t) => { if (skipLog) skipLog.recordAction('paint'); fluid.onPaintStart(at, pointerId, localXY, t); },
@@ -830,6 +838,7 @@ const viewsUI = createViewsUI({
   setChart: (kind) => setChart(kind),
   closePrintMenu: (restoreFocus) => closePrintMenu(restoreFocus),
   hostFoot: () => hostFoot(),
+  onViewsNoteChange: (open) => { if (skipLog) skipLog.recordEvent('views-note', { to: open ? 'open' : 'close' }); },
 });
 const { openViewsNote, closeViewsNote, syncChartUI, syncMarksUI } = viewsUI;
 /** The marks of the group, on or off: the pattern is drawn anew where it stands. */
@@ -845,7 +854,10 @@ function setMarks(on, quiet = false) {
   fluid.markDirty();
   scStale = true;
   dirty2 = true; request();
-  if (!quiet) address();
+  if (!quiet) {
+    if (skipLog) skipLog.recordEvent('marks', { to: on ? 'on' : 'off' });
+    address();
+  }
 }
 if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
 const funnelAim = createFunnelAim({
@@ -1000,6 +1012,7 @@ function setMain(tab, quiet = false) {
   tabForBad = false;
   if (tab !== 'surface') closeGuests();
   if (tab === 'surface') { closePrintMenu(false); if (!both()) closeViewsNote(false); }
+  const prevTab = mainTab;
   const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
   const changed = tab !== mainTab || big.parentElement !== slotMain;
   mainTab = tab;
@@ -1010,7 +1023,10 @@ function setMain(tab, quiet = false) {
   for (const b of document.querySelectorAll('.tab')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
-  if (skipLog && !quiet) skipLog.recordAction('tab');
+  if (skipLog && !quiet) {
+    skipLog.onViewChange('tab');
+    skipLog.recordEvent('tab', { from: prevTab, to: tab });
+  }
   endStreak();
   fidelity.suppress(450);
   governor.suppressMotionAdaptation(1200);
@@ -1039,7 +1055,7 @@ function setDecompose(on, quiet = false) {
   if (on && workEl) closeGuests();                                        // (Unfold or Zip it up, open in the Surface's box, gives the box back)
   setToy(toyDue(), { quiet: true });                                      // (a phone that cuts: the page on one screen)
   fidelity.suppress(450);
-  if (skipLog && !quiet) skipLog.recordAction('decompose');
+  if (skipLog && !quiet) skipLog.recordEvent('decompose', { to: on ? 'on' : 'off' });
   if (!shown3()) stage.stop();
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
   tagsSeeded = false;
@@ -1147,7 +1163,7 @@ function setFull(on, { screen = true } = {}) {
   if (on === full) return;
   fidelity.suppress(450);
   governor.suppressMotionAdaptation(1200);
-  if (skipLog) skipLog.recordAction('fullscreen');
+  if (skipLog) skipLog.recordEvent('fullscreen', { to: on ? 'on' : 'off' });
   full = on;
   if (on) { closePrintMenu(false); closeViewsNote(false); hostFoot(); }
   // (the picture leaves the page's flow: what held it keeps its height meanwhile, so that the page under the picture is
@@ -1245,7 +1261,7 @@ function zipUp(at = 0, quiet = false) {
   if (!zipView) zipView = createZipView({ root, host: stage3El, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
   zipView.open(patch, { name: describe(sigOf(m)).name, at, link: linkOf(patch), from: zipOpenBtn });
-  if (skipLog) skipLog.recordAction('zip');
+  if (skipLog) skipLog.recordEvent('zip', { to: 'open' });
 }
 if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => { if (zipView && zipView.isOpen()) zipView.close(); else zipUp(0); });
 // Unfold (his note, Sat 5 Dec 2026, 23:29: "in the upper right corner there should be an unfold button with an
@@ -1293,7 +1309,7 @@ function unfoldUp(at = null, quiet = false) {
     guestEye = () => unfView.eye();
   }
   const opened = unfView.open(key, { at, from: unfOpenBtn });
-  if (opened && skipLog) skipLog.recordAction('unfold');
+  if (opened && skipLog) skipLog.recordEvent('unfold', { to: 'open', label: key });
   return opened;
 }
 if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => { if (unfView && unfView.isOpen()) unfView.close(); else unfoldUp(null); });
@@ -1855,7 +1871,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics(); governor.suppressMotionAdaptation(1500); fidelityLastZoom = 1; fidFrameAccH = psuI(); fidFrameAccE = eI(); fidPrevSphereView = null; fidPrevPeircePan = null; fidPrevRiemannView = null; fidPrevLpPanY = 0; fidSlideDelta = 0; slideSettleFrames = 0; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { if (skipLog) skipLog.recordEvent('centre', { from: patZoom, to: 1 }); fidelity.suppress(450); if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics(); governor.suppressMotionAdaptation(1500); fidelityLastZoom = 1; fidFrameAccH = psuI(); fidFrameAccE = eI(); fidPrevSphereView = null; fidPrevPeircePan = null; fidPrevRiemannView = null; fidPrevLpPanY = 0; fidSlideDelta = 0; slideSettleFrames = 0; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -4115,6 +4131,19 @@ const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
   current: () => (m ? sigText(m) : ''),
   onOpen: () => { closePrintMenu(false); closeViewsNote(false); hostFoot(); },
+  onEvent: (ev) => {
+    if (!skipLog || !ev) return;
+    skipLog.recordEvent('catalog', {
+      kind: ev.kind,
+      bag: ev.cat || '',
+      from: ev.from || '',
+      to: ev.cat || '',
+      label: ev.label || '',
+      dir: ev.dir,
+      v: ev.v,
+      ms: ev.ms,
+    });
+  },
   from: $('famous-key'),
   onChoose: (e) => {
     const r = parseSignature(e.ascii);
@@ -4143,6 +4172,7 @@ function bookStep(dir) {
 let bookSlide = null, bookSlides = 0, bookSwept = 0;
 function bookGo(dir) {
   if (!famous) return false;
+  if (skipLog) skipLog.recordEvent('book-step', { dir: dir < 0 ? -1 : 1 });
   const slot = $('slot-main'), win = $('win');
   if (bookSlide) { const s = bookSlide; bookSlide = null; s.cancel(); return bookStep(dir); }
   const w = famous.isWarm() ? famous.where() : null, width = slot ? slot.clientWidth : 0;
@@ -4323,7 +4353,11 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
   },
   onTry: (text) => { const r = parseSignature(text); if (r && r.orders) load(makeModel(r)); },
   onOpen: () => { closePrintMenu(false); closeViewsNote(false); hostFoot(); },
-  onChange: () => { if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen())); if (m) address(); },
+  onChange: () => {
+    if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen()));
+    if (skipLog) skipLog.recordEvent('info', { to: about.isOpen() ? 'open' : 'close', label: about.token() || '' });
+    if (m) address();
+  },
   from: infoBtn,
 }) : null;
 // A pen's tap is a tap, on every key of the page and on the ground round a sheet (his note of Sat 5 Dec 2026, 23:25:
@@ -4678,6 +4712,7 @@ function openPrintMenu(focusItem = false) {
   printMenuOpen = true;
   printMenuEl.hidden = false;
   printPickBtn.setAttribute('aria-expanded', 'true');
+  if (skipLog) skipLog.recordEvent('print-menu', { to: 'open' });
   if (focusItem) {
     const opts = printOpts();
     const cur = opts.find((b) => b.getAttribute('aria-checked') === 'true') || opts[0];
@@ -4690,6 +4725,7 @@ function closePrintMenu(restoreFocus = false) {
   printMenuOpen = false;
   if (printMenuEl) printMenuEl.hidden = true;
   if (printPickBtn) printPickBtn.setAttribute('aria-expanded', 'false');
+  if (skipLog) skipLog.recordEvent('print-menu', { to: 'close' });
   if (restoreFocus && printPickBtn) { try { printPickBtn.focus({ preventScroll: true }); } catch { /* older browser */ } }
 }
 /**
@@ -4760,8 +4796,18 @@ if (printPickBtn && printMenuEl) {
   });
   if (viscRangeEl) {
     viscRangeEl.addEventListener('pointerdown', () => setPrintTuning(true));
-    viscRangeEl.addEventListener('input', () => { setPrintTuning(true); setViscosity(Number(viscRangeEl.value), { syncAddr: true }); });
-    viscRangeEl.addEventListener('change', () => { setViscosity(Number(viscRangeEl.value), { syncAddr: false }); address(); });
+    viscRangeEl.addEventListener('input', () => {
+      const prevV = getViscosity();
+      setPrintTuning(true);
+      const nextV = setViscosity(Number(viscRangeEl.value), { syncAddr: true });
+      if (skipLog) skipLog.recordViscosity(prevV, nextV);
+    });
+    viscRangeEl.addEventListener('change', () => {
+      const prevV = getViscosity();
+      const nextV = setViscosity(Number(viscRangeEl.value), { syncAddr: false });
+      if (skipLog) skipLog.recordViscosity(prevV, nextV);
+      address();
+    });
   }
 }
 // A pencil that hovers (his note, Sat 5 Dec 2026: "I have a pencil with hover, so if possible, it should detect the
@@ -5245,6 +5291,34 @@ skipLog = createSkipLogger({
   getMarkFace: () => meterFace().text,
   getPacer: () => (typeof motionPacer !== 'undefined' && motionPacer ? motionPacer.snapshot() : null),
   getFluidStats: () => (fluid && fluid.stats ? fluid.stats() : null),
+  getZoom: () => patZoom,
+  getWheelKind: () => (disc && typeof disc.wheelKind === 'function' ? disc.wheelKind() : ''),
+  getPlaySummary: () => (playCtrl && typeof playCtrl.playSummary === 'function' ? playCtrl.playSummary() : null),
+  getPaintState: () => (fluid && typeof fluid.painted === 'function' ? fluid.painted() : null),
+  getUiState: () => {
+    const r2 = disc && typeof disc.rect === 'function' ? disc.rect() : null;
+    const catSnap = famous && famous.isOpen() && typeof famous.summary === 'function' ? famous.summary() : null;
+    return {
+      mainTab,
+      theme: isDark() ? 'dark' : 'light',
+      framed: !!FRAMED_ELSEWHERE,
+      marksOn: marksOn(),
+      full: !!full,
+      visc: getViscosity(),
+      fluidMode: fluidy() ? (fluid.getMode() || '') : '',
+      toplineOn: !meter.isToplineOff(),
+      quality: meter.qualityName() || '',
+      cssPx: r2 && r2.width > 0 ? `${Math.round(r2.width)}x${Math.round(r2.height)}` : '',
+      catalogOpen: !!catSnap,
+      catalogCat: catSnap ? (catSnap.cat || '') : '',
+      printMenuOpen: !!printMenuOpen,
+      printTuning: !!printTuning,
+      viewsNoteOpen: !!($('views-note') && !$('views-note').hidden),
+      infoOpen: infoUp(),
+      zipOpen: !!(zipView && zipView.isOpen()),
+      unfoldOpen: !!(unfView && unfView.isOpen()),
+    };
+  },
   getBuildId: () => (typeof window !== 'undefined' && window.__FN_BUILD__ ? String(window.__FN_BUILD__) : ''),
   getAddressHash: () => (addrLast ? '#' + addrLast : (typeof location !== 'undefined' ? (location.hash || '') : '')),
   getView: () => ({

@@ -1045,7 +1045,11 @@ export function createPlayController(deps) {
   function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
     if (!on) {
       playPausedForBad = false;
-      if (play && play.kind === 'go') stopPlay();
+      if (play && play.kind === 'go') {
+        stopPlay();
+        const slOff = deps.getSkipLog();
+        if (slOff && typeof slOff.recordEvent === 'function') slOff.recordEvent('play', { to: 'off' });
+      }
       return false;
     }
     const m = deps.getModel();
@@ -1110,7 +1114,8 @@ export function createPlayController(deps) {
       if (!play.lead) lapFrom(play);
     }
     const sl = deps.getSkipLog();
-    if (sl) sl.recordAction('play');
+    if (sl && typeof sl.recordEvent === 'function') sl.recordEvent('play', { to: 'on', v: Number(play.v.toFixed(3)) });
+    else if (sl) sl.recordAction('play');
     syncGo();
     deps.address();
     deps.request();

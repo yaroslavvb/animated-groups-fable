@@ -415,6 +415,9 @@ async function handleIngest(
       && ep.anomaly_count === 0
       && ep.ghost_max < 0.40
       && swipes.length === 0
+      && ep.actions_json === '[]'
+      && ep.trace_json === '[]'
+      && ep.duration_ms < 1200
     ) {
       droppedEmpty++;
       continue;
@@ -1188,7 +1191,7 @@ function unchangedSnapshotMaxAgeMs(url, fallbackMs) {
 
 function isPersistableSnapshotKey(url, allowD1Snapshot) {
   if (!allowD1Snapshot) return false;
-  if (url.searchParams.has('bucketFrom') || url.searchParams.has('bucketTo')) return false;
+  if (url.searchParams.has('bucketFrom') || url.searchParams.has('bucketTo') || url.searchParams.has('around')) return false;
   const off = Number(url.searchParams.get('offset') || 0);
   if (Number.isFinite(off) && off > 0) return false;
   return true;

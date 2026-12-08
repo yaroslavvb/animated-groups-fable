@@ -18,6 +18,7 @@ import {
 } from '../src/skip-log.js';
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
 import { createPerf } from '../src/perf.js';
+import { normalizeCause } from '../src/skip-log-format.js';
 
 function makeMemoryStorage() {
   const m = new Map();
@@ -1361,6 +1362,146 @@ test('skip-log: always reports ghosting episodes, backs off recordGhosting, trac
   syncState.frames += 1;
   const afterReset = logger.flush('manual');
   assert.equal(afterReset, null, '1-frame flush after reset with no issues should be skipped');
+
+  logger.close();
+});
+
+test('skip-log: voice-note context (ui, prevView, zoomRange, play, lastPaint, wheel routing, catalog/UI trace, gpu cause, static visit)', async () => {
+  assert.equal(normalizeCause({ cause: 'GPU 27.8 ms' }), 'gpu');
+  assert.equal(normalizeCause({ cause: 'GPU 35.9 ms', kinds: ['gpu'] }), 'gpu');
+
+  let clock = 1_000_000;
+  let syncState = { frames: 0, skips: 0, fps: 60, clockHz: 60, events: [], slowFrames: [] };
+  let curView = { sig: 'ff', kind: 'H', print: 'domain', chart: 'uhp', mode: 'pattern', zoom: 1, tier: 0, playing: false, url: '#k=ff&v=uhp' };
+  let curUi = {
+    mainTab: 'pattern',
+    theme: 'light',
+    framed: true,
+    marksOn: true,
+    full: false,
+    visc: 0.5,
+    fluidMode: '',
+    toplineOn: true,
+    quality: 'High',
+    cssPx: '390x600',
+    catalogOpen: false,
+    catalogCat: '',
+    printMenuOpen: false,
+    printTuning: false,
+    viewsNoteOpen: false,
+    infoOpen: false,
+    zipOpen: false,
+    unfoldOpen: false,
+  };
+  let curZoom = 1;
+  let curWheelKind = 'mouse';
+  let curPlay = { kind: 'go', v: 0.14, spin: 0, pan: 0, kept: 3, anew: 1, slipped: 0, avoiding: true, blocked: 0, laps: 2, led: { turn: 0.42 } };
+  let curPaint = { strokes: 0, radius: 18, force: 0.6, speed: 240, seen: [0.1, 0.5, 0.9], ink: [0.95, 0.2, 0.3] };
+  const sent = [];
+
+  const patternEl = makeFakeElement({ left: 0, top: 0, width: 400, height: 400 });
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(),
+    now: () => clock,
+    perfNow: () => clock - 900_000,
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    visitDwellMs: 25,
+    batchDelayMs: 0,
+    attachLifecycle: false,
+    defaultEndpoint: 'https://fn-telemetry.mathornament.workers.dev/ingest',
+    hostname: 'yaroslavvb.github.io',
+    protocol: 'https:',
+    webdriver: false,
+    send: (_ep, body) => sent.push(JSON.parse(body)),
+    getSync: () => syncState,
+    getView: () => ({ ...curView, zoom: curZoom }),
+    getUiState: () => ({ ...curUi }),
+    getZoom: () => curZoom,
+    getWheelKind: () => curWheelKind,
+    getPlaySummary: () => ({ ...curPlay }),
+    getPaintState: () => ({ ...curPaint }),
+  });
+  logger.attachGestureCapture({ patternEl, isPainting: () => curView.mode === 'paint' });
+  logger.onViewChange('init');
+
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(sent.length, 1, '0-frame static view should emit 1 visit breadcrumb');
+  assert.equal(sent[0].reason, 'visit');
+  assert.equal(sent[0].sig, 'ff');
+  assert.equal(sent[0].diagnostics.ui.theme, 'light');
+  assert.equal(sent[0].diagnostics.ui.framed, true);
+  assert.equal(sent[0].diagnostics.ui.marksOn, true);
+  assert.equal(sent[0].diagnostics.ui.mainTab, 'pattern');
+
+  clock += 3000;
+  curView = { sig: 'O', kind: 'E', print: 'jets', chart: 'plane', mode: 'paint', zoom: 1, tier: 0, playing: true, url: '#k=O&p=jets' };
+  curUi = { ...curUi, mainTab: 'surface', theme: 'dark', framed: false, fluidMode: 'paint', catalogOpen: true, catalogCat: 'wallpapers', visc: 0.72 };
+  logger.onViewChange('sig');
+
+  clock += 50;
+  logger.recordEvent('catalog', { kind: 'swipe', from: 'friezes', to: 'wallpapers', bag: 'wallpapers', dir: 1, v: 640, ms: 210 });
+  clock += 40;
+  logger.recordEvent('marks', { to: 'off' });
+  clock += 40;
+  curZoom = 2.4;
+  logger.recordZoom(2.4, 0.5, 0.5);
+  clock += 40;
+  logger.recordViscosity(0.5, 0.72);
+  clock += 40;
+  patternEl.dispatch('wheel', { clientX: 200, clientY: 200, deltaX: 0, deltaY: -120, deltaMode: 1, ctrlKey: false, metaKey: false });
+  curZoom = 3.1;
+  clock += 50;
+  curPaint = { ...curPaint, strokes: 1, radius: 22.5, ink: [1, 0, 0.5], seen: [0, 0.5, 1] };
+  patternEl.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 });
+  clock += 30;
+  patternEl.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 180, clientY: 140 });
+  clock += 30;
+  patternEl.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 220, clientY: 160 });
+
+  syncState.frames += 30;
+  const ep = logger.flush('manual');
+  assert.ok(ep);
+  assert.equal(ep.diagnostics.prevView.sig, 'ff');
+  assert.equal(ep.diagnostics.prevView.chart, 'uhp');
+  assert.equal(ep.diagnostics.prevView.mainTab, 'pattern');
+  assert.equal(ep.diagnostics.ui.mainTab, 'surface');
+  assert.equal(ep.diagnostics.ui.catalogOpen, true);
+  assert.equal(ep.diagnostics.ui.catalogCat, 'wallpapers');
+  assert.equal(ep.diagnostics.ui.visc, 0.72);
+  assert.deepEqual(ep.diagnostics.zoomRange, { start: 1, min: 1, max: 3.1, end: 3.1 });
+  assert.equal(ep.diagnostics.play.kind, 'go');
+  assert.equal(ep.diagnostics.play.avoiding, true);
+  assert.equal(ep.diagnostics.play.ledTurn, 0.42);
+  assert.equal(ep.diagnostics.lastPaint.strokes, 1);
+  assert.equal(ep.diagnostics.lastPaint.radius, 22.5);
+  assert.equal(ep.diagnostics.lastPaint.ink, '#ff0080');
+  assert.equal(ep.diagnostics.lastPaint.seen, '#0080ff');
+
+  const catStep = ep.trace.find((s) => s.op === 'catalog');
+  assert.ok(catStep);
+  assert.equal(catStep.kind, 'swipe');
+  assert.equal(catStep.bag, 'wallpapers');
+  assert.equal(catStep.v, 640);
+  const wheelStep = ep.trace.find((s) => s.op === 'wheel');
+  assert.ok(wheelStep);
+  assert.equal(wheelStep.kind, 'mouse');
+  assert.equal(wheelStep.routed, 'zoom');
+  assert.equal(wheelStep.deltaMode, 1);
+  assert.equal(wheelStep.from, 2.4);
+  assert.equal(wheelStep.to, 3.1);
+  const paintStep = ep.trace.find((s) => s.op === 'paint');
+  assert.ok(paintStep);
+  assert.equal(paintStep.brushPx, 22.5);
+  assert.equal(paintStep.ink, '#ff0080');
+  const zoomStep = ep.trace.find((s) => s.op === 'zoom-pinch');
+  assert.ok(zoomStep);
+  assert.equal(zoomStep.from, 1);
+  assert.equal(zoomStep.to, 2.4);
+  const viscStep = ep.trace.find((s) => s.op === 'visc');
+  assert.ok(viscStep);
+  assert.equal(viscStep.from, 0.5);
+  assert.equal(viscStep.to, 0.72);
 
   logger.close();
 });

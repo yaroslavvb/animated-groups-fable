@@ -157,16 +157,47 @@ function makeMockStore() {
       ],
       diagnostics: {
         longTaskCount: 1,
-        longTaskMaxMs: 18.4,
-        errorCount: 0,
-        pacer: { paceHz: 60, div: 2 },
-        governor: { mode: 'auto', gpuClass: 'mid' },
+        maxLongTaskMs: 18.4,
+        jsErrors: 1,
+        jsErrorMsgs: ['TypeError: cannot read x @page.js:123'],
+        pacerDiv: 2,
+        drawHz: 60,
+        govMode: 'auto',
+        govGpuClass: 'mid',
+        ui: {
+          mainTab: 'pattern',
+          theme: 'light',
+          framed: true,
+          marksOn: true,
+          visc: 0.65,
+          fluidMode: 'paint',
+          quality: 'High',
+          cssPx: '412x780',
+          catalogOpen: true,
+          catalogCat: 'wallpapers',
+        },
+        prevView: { sig: 'ff', print: 'domain', chart: 'uhp', mainTab: 'pattern', zoom: 1.5, reason: 'sig' },
+        zoomRange: { start: 1.0, min: 1.0, max: 2.4, end: 2.1 },
+        play: { kind: 'go', v: 0.14, kept: 3, anew: 1, avoiding: true, laps: 2, ledTurn: 0.42 },
+        lastPaint: { strokes: 2, radius: 22.5, seen: '#0080ff', ink: '#ff0080' },
         skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
         gpuMetrics: {
           gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, fboPassesMax: 44, drawCallsMax: 68,
           simRes: 256, dyeRes: 512, childActive: true, childRes: 256, cuspCount: 2, bloomLevels: 3,
           shutTaps: 6, compilesInEpisode: 0, fboAllocsInEpisode: 1, renderW: 824, renderH: 1830,
         },
+      },
+      ui: {
+        mainTab: 'pattern',
+        theme: 'light',
+        framed: true,
+        marksOn: true,
+        visc: 0.65,
+        fluidMode: 'paint',
+        quality: 'High',
+        cssPx: '412x780',
+        catalogOpen: true,
+        catalogCat: 'wallpapers',
       },
       skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
       gpuMetrics: {
@@ -205,8 +236,10 @@ function makeMockStore() {
         { tRelMs: 3180, kinds: ['shown-lost'], handedMs: 14.6, shownMs: 22.8, clockMs: 33.4, refreshes: 2, cause: 'shown-lost', phase: 'drag', jsMs: 11.4, stage: 'fluid.step', gpuMs: 9.8, fboPasses: 38, compiled: false, resChanged: true, tier: 2 },
       ],
       trace: [
+        { op: 'catalog', t: 300, dt: 0, kind: 'swipe', from: 'friezes', to: 'wallpapers', bag: 'wallpapers', dir: 1, v: 640, ms: 210 },
         { op: 'drag', t: 900, dt: 480, x0: 0.42, y0: 0.51, x1: 0.68, y1: 0.34, flick: true },
-        { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5 },
+        { op: 'paint', t: 1500, dt: 180, x0: 0.2, y0: 0.3, x1: 0.6, y1: 0.5, ptr: 'touch', brushPx: 22.5, ink: '#ff0080' },
+        { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1 },
       ],
       reproSteps: [
         'Open #k=*432&print=jets&chart=globe on spacesheep',
@@ -449,11 +482,19 @@ function makeMockStore() {
     const onlyIssues = qs.get('onlyIssues') === '1';
     const bucketFrom = qs.get('bucketFrom') ? Number(qs.get('bucketFrom')) : null;
     const bucketTo = qs.get('bucketTo') ? Number(qs.get('bucketTo')) : null;
+    const aroundRaw = qs.get('around');
+    const aroundTs = aroundRaw ? (/^\d{10,14}$/.test(aroundRaw) ? Number(aroundRaw) : Date.parse(aroundRaw)) : null;
+    const aroundPadMs = (Number(qs.get('padSec')) || 120) * 1000;
     const session = qs.get('session') || '';
     const sortParam = (qs.get('sort') || 'ts').toLowerCase();
 
     const filtered = episodes.filter((ep) => {
-      if (minTs && ep.ts < minTs) return false;
+      if (aroundTs !== null && Number.isFinite(aroundTs)) {
+        const epStart = ep.episodeStartTs || Math.max(0, ep.ts - (ep.durationMs || 0));
+        if (ep.ts < aroundTs - aroundPadMs || epStart > aroundTs + aroundPadMs) return false;
+      } else if (minTs && ep.ts < minTs) {
+        return false;
+      }
       if (dev && ep.deviceId !== dev) return false;
       if (host !== 'all' && ep.host !== host) return false;
       if (sig && !ep.sig.toLowerCase().includes(sig)) return false;
@@ -1061,6 +1102,16 @@ async function run() {
     assert.ok((await page.textContent('#inspector-subtitle')).includes('Portland, OR, US'), 'Inspector subtitle must display approx location');
     assert.ok((await page.textContent('#inspector-subtitle')).includes('23.93.89.85'), 'Inspector subtitle must display client IP');
     assert.ok((await page.textContent('#inspector-body')).includes('IP: 23.93.89.85 (Portland, OR, US)'), 'Inspector device metadata must display client IP & location');
+    const vcText = await page.textContent('#inspector-voice-context');
+    assert.ok(vcText.includes('tab=pattern'), 'Voice-note context must display mainTab');
+    assert.ok(vcText.includes('light'), 'Voice-note context must display theme');
+    assert.ok(vcText.includes('Catalog (wallpapers)'), 'Voice-note context must display open catalog bag');
+    assert.ok(vcText.includes('ff · domain · uhp'), 'Voice-note context must display prevView');
+    assert.ok(vcText.includes('1.00 → [1.00..2.40] → 2.10'), 'Voice-note context must display zoomRange');
+    assert.ok(vcText.includes('#ff0080'), 'Voice-note context must display lastPaint ink');
+    assert.ok(vcText.includes('TypeError: cannot read x @page.js:123'), 'Voice-note context must display JS error message');
+    assert.ok((await page.textContent('#inspector-body')).includes('friezes → wallpapers'), 'Timeline must display catalog swipe');
+    assert.ok((await page.textContent('#inspector-body')).includes('routed=zoom'), 'Timeline must display wheel routing');
 
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
     await page.screenshot({ path: inspectorShot, fullPage: false });
@@ -1089,6 +1140,15 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
     await page.waitForSelector('[data-clear-chip="buildId"]');
     await page.click('[data-clear-chip="buildId"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+
+    // 5c. Verify "At time" (#filter-around) voice-note timestamp overlap lookup + clear chip
+    const ep101Ts = await page.evaluate(() => Date.now() - 4 * 60_000);
+    await page.fill('#filter-around', String(ep101Ts));
+    await page.press('#filter-around', 'Enter');
+    await page.waitForSelector('[data-clear-chip="around"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.click('[data-clear-chip="around"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
     // Verify new sort options in Operations tab

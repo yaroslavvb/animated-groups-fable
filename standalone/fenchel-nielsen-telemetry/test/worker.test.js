@@ -2548,3 +2548,125 @@ test('Schema v6: approximate IP geolocation caches by /24 and /48 subnet prefix 
   const geoCols = legacyDb.prepare('PRAGMA table_info(ip_geo)').all().map((r) => r.name);
   assert.ok(geoCols.includes('ip_prefix') && geoCols.includes('location'));
 });
+
+test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs, enriched trace, static visit) and ?around= overlap lookup', async () => {
+  const now = 1796600000000;
+  const { worker, env } = makeTestEnv(now);
+  const oldEpisodeStart = now - 12 * 86400_000;
+  const oldEpisodeEnd = oldEpisodeStart + 180_000;
+  const voiceNoteTs = oldEpisodeStart + 90_000;
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: now - 60_000,
+          episodeStartTs: now - 62_000,
+          durationMs: 2000,
+          sessionId: 'ses_vn',
+          deviceId: 'dev_vn',
+          host: 'spacesheep',
+          app: 'cut',
+          reason: 'visit',
+          sig: 'O',
+          kind: 'E',
+          print: 'domain',
+          chart: 'plane',
+          mode: 'pattern',
+          frames: 0,
+          skips: 0,
+          diagnostics: {
+            ui: { mainTab: 'surface', theme: 'light', framed: true, marksOn: false, visc: 0.72, catalogOpen: true, catalogCat: 'friezes' },
+            prevView: { sig: 'ff', print: 'domain', chart: 'uhp', mainTab: 'pattern', zoom: 1.5, reason: 'sig' },
+          },
+        },
+        {
+          ts: oldEpisodeEnd,
+          episodeStartTs: oldEpisodeStart,
+          durationMs: 180_000,
+          sessionId: 'ses_old',
+          deviceId: 'dev_vn',
+          host: 'github-pages',
+          app: 'cut',
+          reason: 'view',
+          sig: '2*2',
+          kind: 'S',
+          print: 'jets',
+          chart: 'globe',
+          mode: 'paint',
+          frames: 120,
+          skips: 2,
+          causes: { 'GPU 27.8 ms': 1, 'GPU 35.9 ms': 2 },
+          actions: ['catalog', 'wheel', 'paint'],
+          trace: [
+            { op: 'catalog', t: 100, dt: 0, kind: 'swipe', from: 'friezes', to: 'wallpapers', bag: 'wallpapers', dir: 1, v: 640, ms: 210 },
+            { op: 'tab', t: 200, dt: 0, from: 'pattern', to: 'surface' },
+            { op: 'wheel', t: 300, dt: 80, dx: 0, dy: -120, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', deltaMode: 1, from: 1.0, to: 2.2 },
+            { op: 'paint', t: 500, dt: 150, x0: 0.2, y0: 0.2, x1: 0.7, y1: 0.6, ptr: 'touch', brushPx: 22.5, ink: '#ff0080' },
+          ],
+          diagnostics: {
+            jsErrors: 1,
+            jsErrorMsgs: ['TypeError: cannot read x @page.js:123'],
+            ui: { mainTab: 'pattern', theme: 'dark', marksOn: true, visc: 0.35, fluidMode: 'paint', quality: 'High', cssPx: '390x600' },
+            prevView: { sig: '*432', print: 'jets', chart: 'globe', mainTab: 'pattern', zoom: 1, reason: 'sig' },
+            zoomRange: { start: 1, min: 1, max: 2.2, end: 2.2 },
+            play: { kind: 'go', v: 0.14, kept: 4, anew: 1, avoiding: true, laps: 2, ledTurn: 0.42 },
+            lastPaint: { strokes: 3, radius: 22.5, force: 0.6, speed: 240, seen: '#0080ff', ink: '#ff0080' },
+          },
+        },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+  const ingJson = await ingest.json();
+  assert.equal(ingJson.inserted, 2);
+
+  const compactRes = await (await callApi(worker, env, '/api/episodes?window=all&compact=1')).json();
+  assert.equal(compactRes.total, 2);
+  const visitEp = compactRes.episodes.find((e) => e.reason === 'visit');
+  assert.ok(visitEp);
+  assert.equal(visitEp.ui.mainTab, 'surface');
+  assert.equal(visitEp.ui.theme, 'light');
+  assert.equal(visitEp.ui.framed, true);
+  assert.equal(visitEp.ui.catalogCat, 'friezes');
+
+  const richId = ingJson.ids[1];
+  const detail = await (await callApi(worker, env, `/api/episodes/${richId}`)).json();
+  assert.deepEqual(detail.causes, { gpu: 3 });
+  assert.equal(detail.diagnostics.ui.fluidMode, 'paint');
+  assert.equal(detail.diagnostics.prevView.sig, '*432');
+  assert.deepEqual(detail.diagnostics.zoomRange, { start: 1, min: 1, max: 2.2, end: 2.2 });
+  assert.equal(detail.diagnostics.play.avoiding, true);
+  assert.equal(detail.diagnostics.play.ledTurn, 0.42);
+  assert.equal(detail.diagnostics.lastPaint.ink, '#ff0080');
+  assert.deepEqual(detail.diagnostics.jsErrorMsgs, ['TypeError: cannot read x @page.js:123']);
+  assert.equal(detail.trace[0].kind, 'swipe');
+  assert.equal(detail.trace[0].from, 'friezes');
+  assert.equal(detail.trace[0].to, 'wallpapers');
+  assert.equal(detail.trace[1].from, 'pattern');
+  assert.equal(detail.trace[1].to, 'surface');
+  assert.equal(detail.trace[2].kind, 'mouse');
+  assert.equal(detail.trace[2].routed, 'zoom');
+  assert.equal(detail.trace[2].from, 1);
+  assert.equal(detail.trace[2].to, 2.2);
+  assert.equal(detail.trace[3].brushPx, 22.5);
+  assert.equal(detail.trace[3].ink, '#ff0080');
+
+  const md = await (await callApi(worker, env, `/api/episodes/${richId}?format=md`)).text();
+  assert.match(md, /UI Context:/);
+  assert.match(md, /Came From:/);
+  assert.match(md, /Zoom Range:/);
+  assert.match(md, /Last Paint:/);
+  assert.match(md, /JS Errors:/);
+
+  const aroundIso = new Date(voiceNoteTs).toISOString();
+  const aroundRes = await (await callApi(worker, env, `/api/episodes?around=${encodeURIComponent(aroundIso)}&padSec=30`)).json();
+  assert.equal(aroundRes.total, 1);
+  assert.equal(aroundRes.episodes[0].id, richId);
+
+  const aroundSum = await (await callApi(worker, env, `/api/summary?around=${voiceNoteTs}&padSec=30`)).json();
+  assert.equal(aroundSum.kpis.totalEpisodes, 1);
+  assert.equal(aroundSum.kpis.totalSkips, 2);
+});

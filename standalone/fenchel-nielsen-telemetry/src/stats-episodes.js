@@ -59,6 +59,8 @@ export const COMPACT_EPISODE_SELECT = `
   actions_json, causes_json, anomalies_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
+  CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"ui"%' AND json_valid(diagnostics_json)
+       THEN json_extract(diagnostics_json, '$.ui') ELSE NULL END AS ui_json,
   ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
   img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
   view_switch_ms, anomaly_count,
@@ -95,6 +97,9 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   const gpuMetrics = compact
     ? (row.gpu_metrics_json ? safeJsonParse(row.gpu_metrics_json, null) : null)
     : (parsedDiag.gpuMetrics || null);
+  const uiState = compact
+    ? (row.ui_json ? safeJsonParse(row.ui_json, null) : null)
+    : (parsedDiag.ui || null);
   const tierEvents = compact ? [] : safeJsonParse(row.tier_events_json, []);
   const popEvents = compact ? [] : safeJsonParse(row.pop_events_json, []);
   const nearMissPops = compact ? [] : safeJsonParse(row.near_miss_pops_json, []);
@@ -194,6 +199,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     anomalyCount: Number(row.anomaly_count ?? parsedFidelity.anomalyCount ?? 0),
     anomalies: safeJsonParse(row.anomalies_json, []),
     gpuMetrics,
+    ...(uiState ? { ui: uiState } : {}),
     by: row.by_method || '',
     fps: Number(row.fps || 0),
     hz: Number(row.hz || 60),
@@ -279,19 +285,38 @@ export function buildReproSteps(ep) {
           : s.op === 'surface-drag'
             ? 'Rotate 3D surface'
             : 'Drag pattern';
+        const extra = s.op === 'paint' && (s.brushPx || s.ink)
+          ? ` [${[s.brushPx ? `brush=${s.brushPx}px` : '', s.ink ? `ink=${s.ink}` : ''].filter(Boolean).join(', ')}]`
+          : '';
         steps.push(
-          `${tLabel}: ${label} from (${s.x0 ?? 0.5}, ${s.y0 ?? 0.5}) to (${s.x1 ?? 0.5}, ${s.y1 ?? 0.5}) over ${s.dt || 0}ms${s.flick ? ' (flick)' : ''}`
+          `${tLabel}: ${label} from (${s.x0 ?? 0.5}, ${s.y0 ?? 0.5}) to (${s.x1 ?? 0.5}, ${s.y1 ?? 0.5}) over ${s.dt || 0}ms${s.flick ? ' (flick)' : ''}${extra}`
         );
       } else if (s.op === 'wheel' || s.op === 'zoom') {
+        const wMeta = [
+          s.kind ? s.kind : '',
+          s.routed ? `routed=${s.routed}` : '',
+          s.from !== undefined && s.to !== undefined ? `zoom ${s.from}->${s.to}` : '',
+        ].filter(Boolean).join(', ');
         steps.push(
-          `${tLabel}: ${s.op === 'zoom' ? 'Zoom' : 'Wheel scroll'} (dx=${s.dx ?? 0}, dy=${s.dy ?? 0}) at (${s.x ?? 0.5}, ${s.y ?? 0.5}) over ${s.dt || 0}ms`
+          `${tLabel}: ${s.op === 'zoom' ? 'Zoom' : 'Wheel scroll'}${wMeta ? ` [${wMeta}]` : ''} (dx=${s.dx ?? 0}, dy=${s.dy ?? 0}) at (${s.x ?? 0.5}, ${s.y ?? 0.5}) over ${s.dt || 0}ms`
         );
       } else if (s.op === 'slide') {
         steps.push(
           `${tLabel}: Scrub slider ${s.param || 'param'}${s.cutId ? ` (cut ${s.cutId})` : ''} from ${s.from ?? '?'} to ${s.to ?? '?'} over ${s.dt || 0}ms`
         );
+      } else if (s.op === 'catalog') {
+        const cParts = [s.kind, s.from && s.to && s.from !== s.to ? `${s.from} -> ${s.to}` : (s.bag || s.to || s.from), s.label, s.v ? `v=${s.v}` : '', s.ms ? `${s.ms}ms` : ''].filter(Boolean);
+        steps.push(`${tLabel}: Catalog ${cParts.join(' · ')}`);
       } else {
-        steps.push(`${tLabel}: ${s.op}${s.dt ? ` (${s.dt}ms)` : ''}${s.note ? ` — ${s.note}` : ''}`);
+        const meta = [
+          s.kind || '',
+          s.from !== undefined && s.to !== undefined ? `${s.from} -> ${s.to}` : (s.to !== undefined ? `-> ${s.to}` : ''),
+          s.label || '',
+          s.dir !== undefined ? `dir=${s.dir}` : '',
+          s.v !== undefined ? `v=${s.v}` : '',
+          s.note || '',
+        ].filter(Boolean).join(' ');
+        steps.push(`${tLabel}: ${s.op}${meta ? ` ${meta}` : ''}${s.dt ? ` (${s.dt}ms)` : ''}`);
       }
     }
   } else {
@@ -327,6 +352,12 @@ export function formatEpisodeMarkdown(ep) {
     `- **Host / App:** ${ep.host} / \`${ep.app}\` (session \`${ep.sessionId || '-'}\`)`,
     `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
     ...(ep.markFace ? [`- **Top Bar:** \`${ep.markFace}\``] : []),
+    ...(ep.diagnostics?.ui ? [`- **UI Context:** ${Object.entries(ep.diagnostics.ui).map(([k, v]) => `${k}=\`${v}\``).join(', ')}`] : []),
+    ...(ep.diagnostics?.prevView ? [`- **Came From:** ${Object.entries(ep.diagnostics.prevView).map(([k, v]) => `${k}=\`${v}\``).join(', ')}`] : []),
+    ...(ep.diagnostics?.zoomRange ? [`- **Zoom Range:** start=${ep.diagnostics.zoomRange.start}, min=${ep.diagnostics.zoomRange.min}, max=${ep.diagnostics.zoomRange.max}, end=${ep.diagnostics.zoomRange.end}`] : []),
+    ...(ep.diagnostics?.play ? [`- **Play Trajectory:** ${Object.entries(ep.diagnostics.play).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
+    ...(ep.diagnostics?.lastPaint ? [`- **Last Paint:** ${Object.entries(ep.diagnostics.lastPaint).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
+    ...(ep.diagnostics?.jsErrorMsgs?.length ? [`- **JS Errors:** ${ep.diagnostics.jsErrorMsgs.map((m) => `\`${m}\``).join('; ')}`] : []),
     `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
     '',
     '## Fidelity, Pops & Quality',
@@ -428,6 +459,27 @@ export function parseQueryFilters(searchParams, options = {}) {
   const onlyIssuesRaw = searchParams.get('onlyIssues');
   const onlyIssues = onlyIssuesRaw === '1' || onlyIssuesRaw === 'true';
 
+  const aroundRaw = sanitizeStr(searchParams.get('around') || '', 64);
+  let aroundTs = null;
+  if (aroundRaw) {
+    if (/^\d{10,14}$/.test(aroundRaw)) {
+      const n = Number(aroundRaw);
+      aroundTs = aroundRaw.length <= 10 ? n * 1000 : n;
+    } else {
+      const parsedTs = Date.parse(aroundRaw);
+      if (Number.isFinite(parsedTs) && parsedTs > 0) aroundTs = Math.round(parsedTs);
+    }
+  }
+  const aroundPadSec = aroundTs !== null
+    ? clampInt(searchParams.get('padSec') ?? 120, 1, 3600, 120)
+    : null;
+  const aroundFrom = aroundTs !== null ? aroundTs - aroundPadSec * 1000 : null;
+  const aroundTo = aroundTs !== null ? aroundTs + aroundPadSec * 1000 : null;
+  if (aroundTs !== null && (!rawWinParam || rawWinParam.trim() === '') && (daysRaw === null || daysRaw === '')) {
+    windowKey = 'all';
+    windowStartTs = null;
+  }
+
   const bucketFromRaw = searchParams.get('bucketFrom');
   const bucketToRaw = searchParams.get('bucketTo');
   const bucketFrom = bucketFromRaw !== null && bucketFromRaw !== '' && Number.isFinite(Number(bucketFromRaw))
@@ -479,6 +531,9 @@ export function parseQueryFilters(searchParams, options = {}) {
   };
 
   if (windowStartTs !== null) pushAll('ts >= ?', windowStartTs);
+  if (aroundFrom !== null && aroundTo !== null) {
+    pushAll('ts >= ? AND COALESCE(NULLIF(episode_start_ts, 0), ts - duration_ms) <= ?', aroundFrom, aroundTo);
+  }
   if (bucketFrom !== null) pushAll('ts >= ?', bucketFrom);
   if (bucketTo !== null) pushAll('ts < ?', bucketTo);
   if (host && host !== 'all') pushAll('host = ?', host);
@@ -542,6 +597,10 @@ export function parseQueryFilters(searchParams, options = {}) {
     onlyIssues,
     bucketFrom,
     bucketTo,
+    aroundTs,
+    aroundPadSec,
+    aroundFrom,
+    aroundTo,
     sort: sortParam,
     sortSql,
     limit,

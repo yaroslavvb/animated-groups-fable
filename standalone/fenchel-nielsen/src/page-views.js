@@ -139,6 +139,7 @@ export function createViewsUI(deps) {
   function closeViewsNote(restoreFocus = false) {
     if (!viewsOpen) return;
     viewsOpen = false;
+    if (typeof deps.onViewsNoteChange === 'function') deps.onViewsNoteChange(false);
     if (viewsKey) viewsKey.setAttribute('aria-expanded', 'false');
     if (viewsNote) {
       if (viewsFlip() === 'flow' && !viewsNote.hidden) slideViews(false, viewsNote.getBoundingClientRect().height);
@@ -189,6 +190,7 @@ export function createViewsUI(deps) {
     deps.hostFoot();
     const from = viewsSlide && !viewsNote.hidden ? viewsNote.getBoundingClientRect().height : 0;   // (shutting still: from there)
     viewsOpen = true;
+    if (typeof deps.onViewsNoteChange === 'function') deps.onViewsNoteChange(true);
     viewsNote.hidden = false;
     viewsKey.setAttribute('aria-expanded', 'true');
     syncViewsNote();

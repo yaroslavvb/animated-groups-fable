@@ -896,6 +896,31 @@
     #filter-device {
       max-width: 240px;
     }
+    #filter-around {
+      width: 158px;
+      max-width: 100%;
+    }
+    .color-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      border: 1px solid rgba(128, 128, 128, 0.45);
+      vertical-align: -1px;
+      margin-right: 3px;
+    }
+    .ctx-err-list {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.08);
+      color: var(--crit);
+      font-size: 11.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
     .tabs-nav {
       display: flex;
       flex-wrap: wrap;
@@ -1458,6 +1483,10 @@
             <option value="">All builds</option>
           </select>
         </div>
+        <div class="filter-group">
+          <label class="filter-label" for="filter-around">At time</label>
+          <input id="filter-around" class="ctrl-input mono" placeholder="HH:MM or ISO" title="Find episodes overlapping a voice-note timestamp (±2 min)" autocomplete="off">
+        </div>
         <button id="reset-filters-btn" class="btn btn-sm" type="button">Reset Filters</button>
       </div>
 
@@ -1672,6 +1701,9 @@
       onlySkips: 0,
       bucketFrom: null,
       bucketTo: null,
+      aroundTs: null,
+      aroundRaw: '',
+      aroundPadSec: 120,
       session: '',
       sort: 'ts',
       limit: 50,
@@ -1938,9 +1970,37 @@
       showToast(successMsg || 'Copied to clipboard ✓');
     }
 
+    function parseAroundInput(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return null;
+      if (/^\d{10,14}$/.test(s)) {
+        const n = Number(s);
+        return s.length <= 10 ? n * 1000 : n;
+      }
+      const hm = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (hm) {
+        const hh = Number(hm[1]), mm = Number(hm[2]), ss = hm[3] ? Number(hm[3]) : 0;
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59) {
+          const d = new Date();
+          d.setHours(hh, mm, ss, 0);
+          if (d.getTime() > Date.now() + 15 * 60 * 1000) d.setDate(d.getDate() - 1);
+          return d.getTime();
+        }
+        return null;
+      }
+      const norm = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(s) ? s.replace(/\s+/, 'T') : s;
+      const t = Date.parse(norm);
+      return Number.isFinite(t) && t > 0 ? Math.round(t) : null;
+    }
+
     function buildFilterParams(includeOpsParams = false) {
       const p = new URLSearchParams();
-      if (state.window) p.set('window', state.window);
+      if (state.aroundTs !== null) {
+        p.set('around', String(state.aroundTs));
+        p.set('padSec', String(state.aroundPadSec || 120));
+      } else if (state.window) {
+        p.set('window', state.window);
+      }
       if (state.device) p.set('device', state.device);
       if (state.host && state.host !== 'all') p.set('host', state.host);
       if (state.sig) p.set('sig', state.sig);
@@ -2208,6 +2268,15 @@
           <span class="chip">
             Device: ${esc(selDev ? deviceLabelOf(selDev) : state.device)}
             <button type="button" data-clear-chip="device" aria-label="Clear device">✕</button>
+          </span>
+        `);
+      }
+      if (state.aroundTs !== null) {
+        const padMin = Math.max(1, Math.round((state.aroundPadSec || 120) / 60));
+        chips.push(`
+          <span class="chip">
+            At: ${esc(fmtShortTime(state.aroundTs))} (±${padMin}m)
+            <button type="button" data-clear-chip="around" aria-label="Clear timestamp lookup">✕</button>
           </span>
         `);
       }
@@ -2706,6 +2775,14 @@
           ? `${epLoc ? `<div style="font-size:12px; font-weight:500;">${esc(epLoc)}</div>` : ''}${epIp ? `<div class="mono" style="font-size:11px; color:${epLoc ? 'var(--muted)' : 'var(--ink-2)'};">${esc(epIp)}</div>` : ''}`
           : '<span style="color:var(--muted);">—</span>';
 
+        const epUi = ep.ui || ep.diagnostics?.ui || null;
+        const ctxTags = [];
+        if (epUi && epUi.mainTab === 'surface') ctxTags.push('<span class="badge">Surface</span>');
+        if (epUi && epUi.theme === 'light') ctxTags.push('<span class="badge">light</span>');
+        if (epUi && epUi.framed) ctxTags.push('<span class="badge">embed</span>');
+        if (epUi && epUi.catalogOpen) ctxTags.push(`<span class="badge">catalog${epUi.catalogCat ? ':' + esc(epUi.catalogCat) : ''}</span>`);
+        if (ep.reason === 'visit') ctxTags.push('<span class="badge">visit</span>');
+
         return `
           <tr class="clickable" data-inspect-id="${esc(id)}">
             <td>
@@ -2720,7 +2797,10 @@
             <td><span class="badge ${hMeta.cls}">${esc(hMeta.code)}</span></td>
             <td>
               <div><span class="code-tag">${esc(ep.sig || '?')}</span> <span class="mono">${esc(ep.print || '?')}</span></div>
-              <div style="font-size:11px; color:var(--muted); margin-top:2px;">${esc(ep.chart || '?')}${ep.mode ? ' · ' + esc(ep.mode) : ''}</div>
+              <div style="font-size:11px; color:var(--muted); margin-top:2px; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                <span>${esc(ep.chart || '?')}${ep.mode ? ' · ' + esc(ep.mode) : ''}</span>
+                ${ctxTags.join('')}
+              </div>
             </td>
             <td style="max-width:160px;">${esc(actions)}</td>
             <td class="num">${fmtNum(ep.frames)}</td>
@@ -3313,15 +3393,42 @@
         }
         const tr = entry.item;
         const op = tr.op || tr.action || 'event';
-        let desc = '';
+        let descHtml = '';
         if (tr.x0 !== undefined && tr.x1 !== undefined) {
-          desc = `(${num(tr.x0).toFixed(2)}, ${num(tr.y0).toFixed(2)}) → (${num(tr.x1).toFixed(2)}, ${num(tr.y1).toFixed(2)})${tr.flick ? ' flick' : ''}`;
+          const base = `(${num(tr.x0).toFixed(2)}, ${num(tr.y0).toFixed(2)}) → (${num(tr.x1).toFixed(2)}, ${num(tr.y1).toFixed(2)})${tr.flick ? ' flick' : ''}`;
+          const paintMeta = [
+            tr.brushPx !== undefined ? `brush=${num(tr.brushPx).toFixed(1)}px` : '',
+            tr.ink ? `<span class="color-swatch" style="background:${esc(tr.ink)}"></span>${esc(tr.ink)}` : '',
+          ].filter(Boolean).join(' · ');
+          descHtml = esc(base) + (paintMeta ? ` · ${paintMeta}` : '');
         } else if (tr.param) {
-          desc = `${tr.cutId ? tr.cutId + ' ' : ''}${tr.param}: ${tr.from} → ${tr.to}`;
+          descHtml = esc(`${tr.cutId ? tr.cutId + ' ' : ''}${tr.param}: ${tr.from} → ${tr.to}`);
         } else if (tr.dx !== undefined || tr.dy !== undefined) {
-          desc = `dx=${num(tr.dx).toFixed(1)}, dy=${num(tr.dy).toFixed(1)}${num(tr.ghostMax) >= 0.40 ? `, ghost=${num(tr.ghostMax).toFixed(2)}` : ''}`;
-        } else if (tr.label || tr.note) {
-          desc = String(tr.label || tr.note);
+          const wParts = [
+            `dx=${num(tr.dx).toFixed(1)}, dy=${num(tr.dy).toFixed(1)}`,
+            tr.kind ? tr.kind : '',
+            tr.routed ? `routed=${tr.routed}` : '',
+            tr.deltaMode ? `dm=${tr.deltaMode}` : '',
+            tr.from !== undefined && tr.to !== undefined ? `zoom ${tr.from}→${tr.to}` : '',
+            num(tr.ghostMax) >= 0.40 ? `ghost=${num(tr.ghostMax).toFixed(2)}` : '',
+          ].filter(Boolean);
+          descHtml = esc(wParts.join(' · '));
+        } else {
+          const parts = [];
+          if (tr.kind) parts.push(tr.kind);
+          if (tr.from !== undefined && tr.to !== undefined && String(tr.from) !== String(tr.to)) {
+            parts.push(`${tr.from} → ${tr.to}`);
+          } else if (tr.to !== undefined) {
+            parts.push(`→ ${tr.to}`);
+          } else if (tr.bag) {
+            parts.push(tr.bag);
+          }
+          if (tr.label) parts.push(tr.label);
+          if (tr.dir !== undefined) parts.push(`dir=${tr.dir}`);
+          if (tr.v !== undefined && num(tr.v) !== 0) parts.push(`v=${tr.v}`);
+          if (tr.ms !== undefined && num(tr.ms) > 0) parts.push(`${tr.ms}ms`);
+          if (tr.note) parts.push(tr.note);
+          descHtml = esc(parts.join(' · '));
         }
         return `
           <div class="trace-item">
@@ -3329,7 +3436,7 @@
             <div>
               <span class="code-tag">${esc(op)}</span>
               ${tr.dt ? `<span class="mono" style="font-size:11px; color:var(--muted);"> dt=${Math.round(num(tr.dt))}ms</span>` : ''}
-              ${desc ? `<span class="mono" style="font-size:12px; margin-left:6px;">${esc(desc)}</span>` : ''}
+              ${descHtml ? `<span class="mono" style="font-size:12px; margin-left:6px;">${descHtml}</span>` : ''}
             </div>
           </div>
         `;
@@ -3403,12 +3510,65 @@
         ? Object.entries(epSb).filter(([, v]) => num(v) > 0).map(([k, v]) => `${k}:${v}`).join(', ') || 'none'
         : '—';
       const longTaskCnt = num(diag.longTaskCount ?? diag.longTasks);
-      const longTaskMax = num(diag.longTaskMaxMs);
-      const errCnt = num(diag.errorCount);
-      const pacerPace = diag.pacer?.paceHz ?? ep.hz;
-      const pacerDiv = diag.pacer?.div ?? 1;
-      const govMode = diag.governor?.mode || '';
-      const gpuCls = diag.governor?.gpuClass || '';
+      const longTaskMax = num(diag.maxLongTaskMs ?? diag.longTaskMaxMs);
+      const errCnt = num(diag.jsErrors ?? diag.errorCount);
+      const pacerPace = diag.drawHz ?? diag.pacer?.paceHz ?? ep.hz;
+      const pacerDiv = diag.pacerDiv ?? diag.pacer?.div ?? 1;
+      const govMode = diag.govMode || diag.governor?.mode || '';
+      const gpuCls = diag.govGpuClass || diag.governor?.gpuClass || '';
+
+      const uiCtx = diag.ui || ep.ui || null;
+      const prevView = diag.prevView || null;
+      const zoomRange = diag.zoomRange || null;
+      const playCtx = diag.play || null;
+      const paintCtx = diag.lastPaint || null;
+      const jsErrMsgs = Array.isArray(diag.jsErrorMsgs) ? diag.jsErrorMsgs : [];
+      const openSheets = [];
+      if (uiCtx?.catalogOpen) openSheets.push(`Catalog${uiCtx.catalogCat ? ` (${uiCtx.catalogCat})` : ''}`);
+      if (uiCtx?.printMenuOpen) openSheets.push(uiCtx.printTuning ? 'Print menu (tuning)' : 'Print menu');
+      if (uiCtx?.viewsNoteOpen) openSheets.push('Views note');
+      if (uiCtx?.infoOpen) openSheets.push('Info card');
+      if (uiCtx?.zipOpen) openSheets.push('Zip');
+      if (uiCtx?.unfoldOpen) openSheets.push('Unfold');
+      if (uiCtx?.full) openSheets.push('Fullscreen');
+      if (ep.decomposing) openSheets.push('Decompose');
+      if (ep.toy) openSheets.push('Toy');
+
+      const uiTabTheme = [
+        uiCtx?.mainTab ? `tab=${uiCtx.mainTab}` : (ep.mode ? `mode=${ep.mode}` : ''),
+        uiCtx?.theme ? uiCtx.theme : '',
+        uiCtx?.framed ? 'iframe' : '',
+        uiCtx?.marksOn !== undefined ? `marks=${uiCtx.marksOn ? 'on' : 'off'}` : '',
+        uiCtx?.toplineOn === false ? 'topline=off' : '',
+      ].filter(Boolean).join(' · ') || '—';
+      const uiRenderMeta = [
+        uiCtx?.fluidMode ? `fluid=${uiCtx.fluidMode}` : '',
+        uiCtx?.visc !== undefined ? `visc=${num(uiCtx.visc).toFixed(2)}` : '',
+        uiCtx?.quality ? uiCtx.quality : '',
+        uiCtx?.cssPx ? uiCtx.cssPx : '',
+        ep.reason ? `reason=${ep.reason}` : '',
+      ].filter(Boolean).join(' · ') || '—';
+      const prevViewStr = prevView
+        ? [prevView.sig, prevView.print, prevView.chart, prevView.mainTab, prevView.zoom !== undefined && prevView.zoom !== 1 ? `z=${prevView.zoom}` : '', prevView.reason ? `via ${prevView.reason}` : ''].filter(Boolean).join(' · ')
+        : '—';
+      const zoomRangeStr = zoomRange
+        ? `${num(zoomRange.start).toFixed(2)} → [${num(zoomRange.min).toFixed(2)}..${num(zoomRange.max).toFixed(2)}] → ${num(zoomRange.end).toFixed(2)}`
+        : `${num(ep.zoom, 1).toFixed(2)}× (steady)`;
+      const playCtxStr = playCtx
+        ? [
+            playCtx.kind || 'go',
+            playCtx.v !== undefined ? `v=${num(playCtx.v).toFixed(3)}` : '',
+            playCtx.kept !== undefined || playCtx.anew !== undefined ? `kept=${num(playCtx.kept)} anew=${num(playCtx.anew)}` : '',
+            playCtx.slipped ? `slipped=${playCtx.slipped}` : '',
+            playCtx.avoiding ? 'avoiding-cusp' : '',
+            playCtx.blocked ? 'blocked' : '',
+            playCtx.laps ? `laps=${playCtx.laps}` : '',
+            playCtx.ledTurn !== undefined ? `ledTurn=${num(playCtx.ledTurn).toFixed(2)}` : '',
+          ].filter(Boolean).join(' · ')
+        : (ep.playing ? 'playing (summary unavailable)' : '—');
+      const paintCtxHtml = paintCtx
+        ? `${fmtNum(paintCtx.strokes)} stroke${num(paintCtx.strokes) === 1 ? '' : 's'}${paintCtx.radius ? ` · r=${num(paintCtx.radius).toFixed(1)}px` : ''}${paintCtx.seen ? ` · seen <span class="color-swatch" style="background:${esc(paintCtx.seen)}"></span>${esc(paintCtx.seen)}` : ''}${paintCtx.ink ? ` → ink <span class="color-swatch" style="background:${esc(paintCtx.ink)}"></span>${esc(paintCtx.ink)}` : ''}`
+        : '—';
 
       $('inspector-body').innerHTML = `
         <div class="drawer-section">
@@ -3422,6 +3582,20 @@
           <div class="mono" style="font-size:11.5px; color:var(--muted); word-break:break-all;">
             ${esc(cliCmd)}
           </div>
+        </div>
+
+        <div id="inspector-voice-context" class="drawer-section">
+          <h4>Exact Screen Context (Voice-Note Triage)</h4>
+          <div class="metric-grid">
+            <div class="metric-mini"><div class="m-k">UI &amp; Theme</div><div class="m-v mono" style="font-size:12px;">${esc(uiTabTheme)}</div></div>
+            <div class="metric-mini"><div class="m-k">Render / Visc / Reason</div><div class="m-v mono" style="font-size:12px;">${esc(uiRenderMeta)}</div></div>
+            <div class="metric-mini"><div class="m-k">Open Sheets / Modes</div><div class="m-v mono" style="font-size:12px;">${esc(openSheets.length ? openSheets.join(', ') : 'none')}</div></div>
+            <div class="metric-mini"><div class="m-k">Came From (prevView)</div><div class="m-v mono" style="font-size:12px;">${esc(prevViewStr)}</div></div>
+            <div class="metric-mini"><div class="m-k">Zoom Range</div><div class="m-v mono" style="font-size:12px;">${esc(zoomRangeStr)}</div></div>
+            <div class="metric-mini"><div class="m-k">Play Trajectory</div><div class="m-v mono" style="font-size:12px;">${esc(playCtxStr)}</div></div>
+            ${paintCtx ? `<div class="metric-mini"><div class="m-k">Last Paint</div><div class="m-v mono" style="font-size:12px;">${paintCtxHtml}</div></div>` : ''}
+          </div>
+          ${jsErrMsgs.length ? `<div class="ctx-err-list mono"><strong>JS Errors (${errCnt || jsErrMsgs.length}):</strong>${jsErrMsgs.map((m) => `<div>• ${esc(m)}</div>`).join('')}</div>` : ''}
         </div>
 
         <div class="drawer-section">
@@ -3636,6 +3810,9 @@
         state.window = btn.dataset.window;
         state.bucketFrom = null;
         state.bucketTo = null;
+        state.aroundTs = null;
+        state.aroundRaw = '';
+        if ($('filter-around')) $('filter-around').value = '';
         state.offset = 0;
         refreshAll();
       });
@@ -3698,6 +3875,55 @@
         });
       }
 
+      const aroundFilterEl = $('filter-around');
+      if (aroundFilterEl) {
+        const applyAround = (raw, quietInvalid = false) => {
+          const trimmed = String(raw || '').trim();
+          state.aroundRaw = trimmed;
+          if (!trimmed) {
+            if (state.aroundTs !== null) {
+              state.aroundTs = null;
+              state.offset = 0;
+              refreshAll();
+            }
+            return;
+          }
+          const parsed = parseAroundInput(trimmed);
+          if (parsed === null) {
+            if (!quietInvalid) showToast('Use HH:MM, YYYY-MM-DD HH:MM, or ISO timestamp');
+            return;
+          }
+          state.aroundTs = parsed;
+          state.bucketFrom = null;
+          state.bucketTo = null;
+          state.offset = 0;
+          refreshAll();
+        };
+        let aroundTimer = null;
+        aroundFilterEl.addEventListener('change', (e) => {
+          clearTimeout(aroundTimer);
+          applyAround(e.target.value, false);
+        });
+        aroundFilterEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            clearTimeout(aroundTimer);
+            applyAround(e.target.value, false);
+          }
+        });
+        aroundFilterEl.addEventListener('input', (e) => {
+          clearTimeout(aroundTimer);
+          const v = e.target.value.trim();
+          if (!v) {
+            applyAround('', true);
+            return;
+          }
+          aroundTimer = setTimeout(() => {
+            if (parseAroundInput(v) !== null) applyAround(v, true);
+          }, 450);
+        });
+      }
+
       $('reset-filters-btn').addEventListener('click', () => {
         state.window = '7d';
         state.device = '';
@@ -3710,9 +3936,12 @@
         state.onlySkips = 0;
         state.bucketFrom = null;
         state.bucketTo = null;
+        state.aroundTs = null;
+        state.aroundRaw = '';
         state.session = '';
         state.offset = 0;
         $('filter-sig').value = '';
+        if ($('filter-around')) $('filter-around').value = '';
         refreshAll();
       });
 
@@ -3722,6 +3951,10 @@
         const what = btn.dataset.clearChip;
         if (what === 'device') {
           state.device = '';
+        } else if (what === 'around') {
+          state.aroundTs = null;
+          state.aroundRaw = '';
+          if ($('filter-around')) $('filter-around').value = '';
         } else if (what === 'slice') {
           state.bucketFrom = null;
           state.bucketTo = null;
@@ -3883,6 +4116,18 @@
 
     // Boot
     try {
+      const qsBoot = new URLSearchParams(location.search);
+      const qAround = qsBoot.get('around');
+      if (qAround) {
+        const tsParsed = parseAroundInput(qAround);
+        if (tsParsed !== null) {
+          state.aroundTs = tsParsed;
+          state.aroundRaw = qAround;
+          if ($('filter-around')) $('filter-around').value = qAround;
+          const qPad = Number(qsBoot.get('padSec'));
+          if (Number.isFinite(qPad) && qPad >= 1 && qPad <= 3600) state.aroundPadSec = Math.round(qPad);
+        }
+      }
       const savedTheme = localStorage.getItem(THEME_KEY);
       if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
     } catch {}

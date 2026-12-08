@@ -217,6 +217,7 @@ export function normalizeCause(ev, by = '') {
     if (kinds.includes('lost')) return 'shown-lost';
     if (kinds.includes('held')) return 'shown-held';
     if (kinds.includes('screen')) return 'screen';
+    if (kinds.includes('gpu')) return 'gpu';
     if (kinds.includes('late')) {
       if ((Number(ev.handedMs) > 0) || /handed over/i.test(rawCause)) return 'handover';
       if ((Number(ev.clockMs) > 0) || /clock/i.test(rawCause)) return 'clock';
@@ -224,6 +225,7 @@ export function normalizeCause(ev, by = '') {
     }
   }
   const low = rawCause.toLowerCase();
+  if (low === 'gpu' || /^gpu\b/.test(low)) return 'gpu';
   if (low === 'shown-held' || low === 'held' || low.includes('picture came') || low.includes('shown late')) return 'shown-held';
   if (low === 'shown-lost' || low === 'lost' || low.includes('never reached') || low.includes('never shown')) return 'shown-lost';
   if (low === 'screen' || low.includes('old picture stayed') || low.includes('left out on its way')) return 'screen';
@@ -410,7 +412,7 @@ export function normalizeViewSnapshot(rawView) {
     toy: !!v.toy,
     decomposing: !!v.decomposing,
     playing: !!v.playing,
-    url: typeof v.url === 'string' ? v.url.slice(0, 240) : '',
+    url: typeof v.url === 'string' ? v.url.slice(0, 480) : '',
   };
 }
 
@@ -425,8 +427,42 @@ export function formatWheelStep(b, episodeStartMs) {
     y: round3(b.y),
   };
   if (b.target && b.target !== 'pattern') step.target = b.target;
+  if (b.wheelKind) step.kind = String(b.wheelKind).slice(0, 16);
+  if (b.routed) step.routed = String(b.routed).slice(0, 16);
+  if (Number.isFinite(b.deltaMode) && b.deltaMode > 0) step.deltaMode = Math.round(b.deltaMode);
+  if (Number.isFinite(b.maxDeltaPx) && b.maxDeltaPx > 0) step.maxDeltaPx = round1(b.maxDeltaPx);
+  if (Number.isFinite(b.startZoom) && Number.isFinite(b.endZoom) && Math.abs(b.endZoom - b.startZoom) > 1e-3) {
+    step.from = round2(b.startZoom);
+    step.to = round2(b.endZoom);
+  }
   if (Number.isFinite(b.ghostMax) && b.ghostMax > 0) step.ghostMax = round3(b.ghostMax);
   if (Number.isFinite(b.ghostFrames) && b.ghostFrames > 0) step.ghostFrames = Math.round(b.ghostFrames);
+  return step;
+}
+
+export function formatUiEventStep(op, detail, tNow, episodeStartMs) {
+  const step = {
+    op: String(op || 'event').slice(0, 32),
+    t: Math.max(0, Math.round(tNow - episodeStartMs)),
+    dt: Number.isFinite(detail?.dt) ? Math.max(0, Math.round(detail.dt)) : 0,
+  };
+  if (detail && typeof detail === 'object') {
+    for (const k of ['label', 'note', 'kind', 'routed', 'bag', 'param', 'cutId', 'ink']) {
+      if (detail[k] !== undefined && detail[k] !== null && detail[k] !== '') {
+        step[k] = String(detail[k]).slice(0, 64);
+      }
+    }
+    for (const k of ['from', 'to']) {
+      if (detail[k] !== undefined && detail[k] !== null && detail[k] !== '') {
+        step[k] = typeof detail[k] === 'number' ? round3(detail[k]) : String(detail[k]).slice(0, 48);
+      }
+    }
+    for (const k of ['dir', 'v', 'ms', 'brushPx', 'x', 'y']) {
+      if (detail[k] !== undefined && Number.isFinite(Number(detail[k]))) {
+        step[k] = round3(Number(detail[k]));
+      }
+    }
+  }
   return step;
 }
 
@@ -924,6 +960,12 @@ export function formatFidelityAndDiagnostics({
   episodeLongTasks,
   episodeMaxLongTaskMs,
   episodeJsErrors,
+  jsErrorMsgs,
+  uiState,
+  prevView,
+  zoomRange,
+  playSummary,
+  lastPaint,
   addSlowNote,
   skipBreakdown: rawSkipBreakdown,
   gpuMetrics: rawGpuMetrics,
@@ -1058,8 +1100,14 @@ export function formatFidelityAndDiagnostics({
     longTasks: episodeLongTasks,
     maxLongTaskMs: round1(episodeMaxLongTaskMs),
     jsErrors: episodeJsErrors,
+    ...(Array.isArray(jsErrorMsgs) && jsErrorMsgs.length ? { jsErrorMsgs: jsErrorMsgs.slice(0, 3) } : {}),
     skipBreakdown,
     ...(rawGpuMetrics ? { gpuMetrics: rawGpuMetrics } : {}),
+    ...(uiState ? { ui: uiState } : {}),
+    ...(prevView ? { prevView } : {}),
+    ...(zoomRange ? { zoomRange } : {}),
+    ...(playSummary ? { play: playSummary } : {}),
+    ...(lastPaint ? { lastPaint } : {}),
   };
 
   return {

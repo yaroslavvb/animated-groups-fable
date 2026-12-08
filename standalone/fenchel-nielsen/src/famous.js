@@ -555,7 +555,12 @@ function signSvg(name) {
 export const SWIPE = { far: 56, slope: 0.6, ms: 700 };
 /** Two-finger trackpad wheel swipe across an open bag: slop before engaging, gesture-end debounce, inertial cooldown, and mid-flick commit fraction. */
 export const WHEEL = { slop: 8, endMs: 100, cooldown: 380, tailMs: 120, commit: 0.35 };
-export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, from = null } = {}) {
+export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, onEvent = null, from = null } = {}) {
+  const emitEvent = (ev) => {
+    if (typeof onEvent === 'function') {
+      try { onEvent(ev); } catch { /* ignore */ }
+    }
+  };
   let tree = null, open = false, at = null, focusOn = null, laid = null, keepOn = null;
   let lastRoom = null;
   let bagCache = null;            // { cols, rows, minis: [{ el, entry, hue }], bags: [{ el, cat }] }
@@ -982,6 +987,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function step(dir, by = null, x0 = 0, v0 = 0) {
     const c = open ? beside(dir) : null;
     if (!c) return false;
+    const prevAt = at || '';
     let ghost = null;
     if (pair && pair.dir === dir && pair.cat === c && !noMotion()) {
       // (the two stand under the finger as a push has them: that kind is open from here, and the push goes on)
@@ -999,6 +1005,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     board.removeAttribute('data-from');
     board.dataset.from = dir > 0 ? 'right' : 'left';
     push(dir, ghost, x0, v0);
+    emitEvent({ kind: 'swipe', from: prevAt, cat: c.id, dir, v: Math.round(v0 || 0), ms: Math.round(glideMs || 0) });
     if (by && by.disabled) { const other = by === els.prev ? els.next : els.prev; if (other && !other.disabled) { try { other.focus({ preventScroll: true }); } catch { /* no matter */ } } }
     return true;
   }
@@ -1027,6 +1034,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!open || !at) return;
     cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0;
     endSlide();
+    const prevAt = at;
     const from = typeof y0 === 'number' && y0 > 0 ? y0 : 0;
     const ghost = noMotion() ? null : ghostOf();
     focusOn = at; at = null;
@@ -1034,15 +1042,18 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     render();
     if (ghost) board.dataset.from = 'above';                                 // (a board that comes by a push does not pop)
     rise(ghost, from, typeof v0 === 'number' && v0 > 0 ? v0 : 0);
+    emitEvent({ kind: 'up', from: prevAt, cat: '', v: Math.round(typeof v0 === 'number' && v0 > 0 ? v0 : 0), ms: Math.round(glideMs || 0) });
   }
-  function close() {
+  function close(silent = false) {
     if (!open) return;
+    const prevAt = at || '';
     open = false;
     cancelWheel(false); cancelMouseDrag(false);
     wheelLocked = false; clearTimeout(wheelLockTimer); wheelLockTimer = 0; suppressClickUntil = 0;
     endSlide(); dragOn = false; dragX = 0;                                   // (nothing is left half-way on a sheet that is put away)
     if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
     if (from && typeof from.focus === 'function') { try { from.focus({ preventScroll: true }); } catch { /* no matter */ } }
+    if (!silent) emitEvent({ kind: 'close', cat: prevAt });
   }
   /** A bag that opens: one the list has, with more groups than the bag shows. */
   const opens = (cat) => { const c = cat && tree ? tree.cats.find((x) => x.id === cat) : null; return !!c && c.n > 0; };
@@ -1056,6 +1067,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
     board.removeAttribute('data-from');                                      // (a board that is opened pops; one that came by a push does not)
     render();
+    emitEvent({ kind: 'open', cat: at || '' });
   }
   // The list walked without the sheet (his note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to
   // next or previous symmetries from the famous symmetries list"): the kinds one after another, each kind's keys as
@@ -1073,7 +1085,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const e = walkTo(dir < 0 ? -1 : 1);
     if (!e) return null;
     walked = e;
-    if (open) close();
+    if (open) close(true);
+    emitEvent({ kind: 'walk', cat: e.cat || '', label: e.sig || e.id || '', dir: dir < 0 ? -1 : 1 });
     if (onChoose) onChoose(e);
     return e;
   }
@@ -1082,16 +1095,32 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!tree) tree = famousTree(read);
     cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0;
     endSlide();
+    const prevAt = at || '';
     at = cat && opens(cat) ? cat : null;
-    if (open) { board.removeAttribute('data-from'); render(); }
+    if (open) {
+      board.removeAttribute('data-from');
+      render();
+      emitEvent({ kind: 'cat', from: prevAt, cat: at || '' });
+    }
   }
   function press(b) {
-    if (b.dataset.open) { if (!b.disabled && opens(b.dataset.open)) { endSlide(); at = b.dataset.open; board.removeAttribute('data-from'); render(); } return; }
+    if (b.dataset.open) {
+      if (!b.disabled && opens(b.dataset.open)) {
+        const prevAt = at || '';
+        endSlide();
+        at = b.dataset.open;
+        board.removeAttribute('data-from');
+        render();
+        emitEvent({ kind: 'cat', from: prevAt, cat: at });
+      }
+      return;
+    }
     if (!b.dataset.id) return;
     const e = tree.entries.find((x) => x.id === b.dataset.id);
     if (!e || !e.live) return;                                               // (one the page does not draw is a link: the tap follows it)
     walked = e;                                                              // (the walk goes on from this key)
-    close();
+    emitEvent({ kind: 'pick', cat: at || e.cat || '', label: e.sig || e.id || '' });
+    close(true);
     if (onChoose) onChoose(e);
   }
   // Apple Pencil on iPadOS emits high-rate sub-millimeter touchmove jitter while pressing a key, and
@@ -1556,6 +1585,15 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       while (!warmStep()) {}
     },
     isOpen: () => open,
+    summary: () => ({
+      open,
+      level: at ? 1 : 0,
+      cat: at || '',
+      slideN,
+      upN,
+      glideV: Math.round(glideV || 0),
+      glideMs: Math.round(glideMs || 0),
+    }),
     walk,
     /** Where the page's surface stands in the list that is walked: its place (-1: not the list's), how many the list
      *  has, and the ids of the key before and the key after (null at an end). */
