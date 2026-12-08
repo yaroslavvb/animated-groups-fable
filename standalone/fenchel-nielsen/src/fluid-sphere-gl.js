@@ -1385,8 +1385,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const G = Array.isArray(domain.group) ? domain.group.length : 1;
       const hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high';
       const wantSimRes = !lowTier && G >= 24
-        ? (isPhone ? 96 : (hiDesk ? 256 : 160))
-        : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 192 : 128)) : BASE_SIM_RES);
+        ? (isPhone ? 96 : (hiDesk ? 208 : 160))
+        : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 160 : 128)) : BASE_SIM_RES);
       if (wantSimRes !== SIM_RES) {
         setSimRes(wantSimRes);
         preserve = false;
@@ -1673,7 +1673,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
       const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
-      const wantDyeRes = (hiDesk && Gs.chartId !== 2 && G >= 8 && (wPx || 0) >= 900) ? 1024 : BASE_DYE_RES;
+      const wantDyeRes = (hiDesk && Gs.chartId !== 2 && G >= 8 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
       if (wantDyeRes !== DYE_RES) {
         setDyeRes(wantDyeRes, true);
       }

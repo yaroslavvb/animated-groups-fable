@@ -590,7 +590,7 @@ async function handleExport(url, db, now) {
   });
 }
 
-async function handleAgentReport(url, db, now, asMarkdown = false) {
+async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders = null) {
   const baseFilters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
   const deviceMatch = sanitizeStr(url.searchParams.get('deviceMatch') || '', 80);
   const rawTop = url.searchParams.get('top');
@@ -666,11 +666,9 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
   });
 
   if (wantMd) {
-    return textResponse(buildAgentMarkdown(report), 200, 'text/markdown; charset=utf-8', {
-      'Cache-Control': 'no-store',
-    });
+    return textResponse(buildAgentMarkdown(report), 200, 'text/markdown; charset=utf-8', extraHeaders || {});
   }
-  return jsonResponse(report, 200, { 'Cache-Control': 'no-store' });
+  return jsonResponse(report, 200, extraHeaders || {});
 }
 
 async function handlePatchDevice(deviceIdRaw, request, db) {
@@ -802,9 +800,9 @@ async function handleDeleteEpisodes(url, db) {
 export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
   // Short-TTL in-isolate + Cloudflare Edge cache for read-heavy dashboard endpoints
   // (disabled by default when a fixed nowFn is injected in unit tests).
-  const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 25000);
-  const agentTtlMs = ttlMs > 0 ? Math.min(ttlMs, 15000) : 0;
-  const staleGraceMs = 300000; // serve last good snapshot up to 5 min if D1 transiently throttles
+  const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 120000);
+  const agentTtlMs = ttlMs > 0 ? Math.min(ttlMs, 60000) : 0;
+  const staleGraceMs = 900000; // serve last good snapshot up to 15 min if D1 transiently throttles or hits quota
   const ttlSec = Math.max(1, Math.floor(ttlMs / 1000));
   // Plain-data in-isolate cache (strings + header tuples ONLY — never store I/O objects
   // or Promises across requests, which Cloudflare Workers forbids).
@@ -852,7 +850,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
         if (res.status === 200 && allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
           const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
           if (!hasCc) {
-            headers.push(['Cache-Control', `public, max-age=${ttlSec}, stale-while-revalidate=${ttlSec * 2}`]);
+            const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
+            headers.push(['Cache-Control', `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`]);
           }
         }
         entry = { body, status: res.status, headers, staleFallback: false };
@@ -860,7 +859,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
       } catch (err) {
         lastErr = err;
         const msg = err instanceof Error ? err.message : String(err || '');
-        const isOverloaded = /overloaded|too many resources|busy|locked/i.test(msg);
+        const isOverloaded = /overloaded|too many resources|busy|locked|exceeded.*limit|daily.*limit/i.test(msg);
         if (isOverloaded && prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
           entry = {
             body: prevHit.body,
@@ -941,7 +940,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
         const finalize = (res) => (request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res);
 
         if (isGetOrHead && path === '/api/health') {
-          return finalize(await handleHealth(db, now));
+          return finalize(await serveCachedGet(request, url, db, ctx, `health:${url.host}`, () => handleHealth(db, now)));
         }
 
         if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
@@ -981,26 +980,28 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
         }
 
         if (isGetOrHead && (path === '/agent.json' || path === '/api/agent')) {
+          const agentHdrs = agentTtlMs > 0 ? undefined : { 'Cache-Control': 'no-store' };
           return finalize(await serveCachedGet(
             request,
             url,
             db,
             ctx,
             `agentj:${url.host}${url.search}`,
-            () => handleAgentReport(url, db, now, false),
-            { allowEdgeCache: false, effectiveTtlMs: agentTtlMs }
+            () => handleAgentReport(url, db, now, false, agentHdrs),
+            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
           ));
         }
 
         if (isGetOrHead && (path === '/agent.md' || path === '/llms.txt')) {
+          const agentHdrs = agentTtlMs > 0 ? undefined : { 'Cache-Control': 'no-store' };
           return finalize(await serveCachedGet(
             request,
             url,
             db,
             ctx,
             `agentm:${url.host}${url.search}`,
-            () => handleAgentReport(url, db, now, true),
-            { allowEdgeCache: false, effectiveTtlMs: agentTtlMs }
+            () => handleAgentReport(url, db, now, true, agentHdrs),
+            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
           ));
         }
 

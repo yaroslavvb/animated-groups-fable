@@ -419,35 +419,40 @@ void main() {
   vec2 parentVel = pullBackVel(Mfold * uMNow, detFold * uMNowDet, z, zIn, vParDom);
 
   // 3. Shear + dye-gradient-triggered H-Dirichlet-folded symmetric curl-noise cascade
-  vec2 vL = texture(uVelocity, uv - vec2(uTexelSize.x, 0.0)).xy;
-  vec2 vR = texture(uVelocity, uv + vec2(uTexelSize.x, 0.0)).xy;
-  vec2 vB = texture(uVelocity, uv - vec2(0.0, uTexelSize.y)).xy;
-  vec2 vT = texture(uVelocity, uv + vec2(0.0, uTexelSize.y)).xy;
-  float shear = 0.5 * (length(vR - vL) + length(vT - vB));
-
-  vec4 dC = texture(uDye, uv);
-  vec4 dL = texture(uDye, uv - vec2(uDyeTexelSize.x * 2.0, 0.0));
-  vec4 dR = texture(uDye, uv + vec2(uDyeTexelSize.x * 2.0, 0.0));
-  vec4 dB = texture(uDye, uv - vec2(0.0, uDyeTexelSize.y * 2.0));
-  vec4 dT = texture(uDye, uv + vec2(0.0, uDyeTexelSize.y * 2.0));
-  float dyeGrad = 0.5 * (length(dR.rgb - dL.rgb) + length(dT.rgb - dB.rgb) + abs(dR.a - dL.a) + abs(dT.a - dB.a));
-
-  float flowRef = max(length(vel), length(parentVel));
-  float inkMask = smoothstep(0.03, 0.16, dC.a);
-  float activity = max(
-    smoothstep(0.012, 0.22, shear * 1.4 + dyeGrad * 1.3),
-    0.45 * inkMask * smoothstep(0.08, 0.85, flowRef)
-  );
+  vec2 vL = vec2(0.0), vR = vec2(0.0), vB = vec2(0.0), vT = vec2(0.0);
+  bool needCascade = uCascadeAmp > 0.0;
+  if (needCascade || uVelSmooth > 1e-4) {
+    vL = texture(uVelocity, uv - vec2(uTexelSize.x, 0.0)).xy;
+    vR = texture(uVelocity, uv + vec2(uTexelSize.x, 0.0)).xy;
+    vB = texture(uVelocity, uv - vec2(0.0, uTexelSize.y)).xy;
+    vT = texture(uVelocity, uv + vec2(0.0, uTexelSize.y)).xy;
+  }
   vec2 cascadeDelta = vec2(0.0);
-  if (activity > 0.005 && uCascadeAmp > 0.0 && flowRef > 0.04) {
-    float freq = clamp(14.0 / max(0.02, uHalfR), 16.0, 240.0);
-    float epsZ = 0.004 * uHalfR;
-    float seamW = 0.04;
-    vec2 cn = hSymCurlNoise(z, freq, uTime, epsZ, seamW, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh);
-    float amp = uCascadeAmp * clamp(flowRef, 0.35, 3.2);
-    cascadeDelta = cn * (activity * amp * uDt);
-    float cl = length(cascadeDelta);
-    if (cl > maxStep) cascadeDelta *= maxStep / cl;
+  if (needCascade) {
+    float shear = 0.5 * (length(vR - vL) + length(vT - vB));
+    vec4 dC = texture(uDye, uv);
+    vec4 dL = texture(uDye, uv - vec2(uDyeTexelSize.x * 2.0, 0.0));
+    vec4 dR = texture(uDye, uv + vec2(uDyeTexelSize.x * 2.0, 0.0));
+    vec4 dB = texture(uDye, uv - vec2(0.0, uDyeTexelSize.y * 2.0));
+    vec4 dT = texture(uDye, uv + vec2(0.0, uDyeTexelSize.y * 2.0));
+    float dyeGrad = 0.5 * (length(dR.rgb - dL.rgb) + length(dT.rgb - dB.rgb) + abs(dR.a - dL.a) + abs(dT.a - dB.a));
+
+    float flowRef = max(length(vel), length(parentVel));
+    float inkMask = smoothstep(0.03, 0.16, dC.a);
+    float activity = max(
+      smoothstep(0.012, 0.22, shear * 1.4 + dyeGrad * 1.3),
+      0.45 * inkMask * smoothstep(0.08, 0.85, flowRef)
+    );
+    if (activity > 0.005 && flowRef > 0.04) {
+      float freq = clamp(14.0 / max(0.02, uHalfR), 16.0, 240.0);
+      float epsZ = 0.004 * uHalfR;
+      float seamW = 0.04;
+      vec2 cn = hSymCurlNoise(z, freq, uTime, epsZ, seamW, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh);
+      float amp = uCascadeAmp * clamp(flowRef, 0.35, 3.2);
+      cascadeDelta = cn * (activity * amp * uDt);
+      float cl = length(cascadeDelta);
+      if (cl > maxStep) cascadeDelta *= maxStep / cl;
+    }
   }
 
   vel += confDelta + cascadeDelta;
@@ -586,22 +591,14 @@ precision highp int;
 uniform sampler2D uVelocity;
 uniform sampler2D uDye;
 uniform sampler2D uParentDye;
-uniform sampler2D uWallTex;
 uniform vec2 uTexelSize;
 uniform float uDt;
 uniform float uHalfR;
 uniform float uDissip;
-uniform mat3 uMNow;
-uniform vec2 uDomCenter;
-uniform vec2 uDomHalf;
-uniform int uWallCount;
-uniform int uMaxFoldSteps;
-uniform float uInradiusCosh;
-uniform float uParentRes;
 uniform int uAnchorParent;
 uniform float uDyeLock;
 out vec4 o;
-` + HYP_COMMON_GLSL + SAMPLE_CRISP_GLSL + WALL_FOLD_GLSL + `
+` + HYP_COMMON_GLSL + `
 void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize;
   vec2 uvLo = 0.5 * uTexelSize;
@@ -615,15 +612,8 @@ void main() {
   vec2 uvPrev = clamp(uv - (uDt * inv2R / lMid) * vMid, uvLo, uvHi);
   vec4 cur = clamp(uDissip * texture(uDye, uvPrev), vec4(0.0), vec4(1.0));
   if (uAnchorParent != 0) {
-    vec2 z = uvToZ(uv, uHalfR);
-    vec3 pDom = uMNow * fromDisc(z);
-    vec3 q;
-    mat3 dummyM;
-    float dummyDet;
-    float dummyD;
-    foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, false, false, q, dummyM, dummyDet, dummyD);
-    vec2 pUv = zToDomUv(toDisc(q), uDomCenter, uDomHalf);
-    vec4 parentCol = sampleDyeCrisp(uParentDye, pUv, uParentRes);
+    // Low-frequency parent dye is pre-reprojected at SIM_RES in parentDyeAnchorFbo.
+    vec4 parentCol = texture(uParentDye, uv);
     vec2 r = 10.0 * uTexelSize;
     vec4 dyeSmooth = 0.2 * (
       cur +
@@ -647,22 +637,14 @@ uniform sampler2D uVelocity;
 uniform sampler2D uDye;
 uniform sampler2D uDyeHat;
 uniform sampler2D uParentDye;
-uniform sampler2D uWallTex;
 uniform vec2 uTexelSize;
 uniform int uRes;
 uniform float uDt;
 uniform float uHalfR;
 uniform float uDissip;
-uniform mat3 uMNow;
-uniform vec2 uDomCenter;
-uniform vec2 uDomHalf;
-uniform int uWallCount;
-uniform int uMaxFoldSteps;
-uniform float uInradiusCosh;
-uniform float uParentRes;
 uniform float uDyeLock;
 out vec4 o;
-` + HYP_COMMON_GLSL + SAMPLE_CRISP_GLSL + WALL_FOLD_GLSL + `
+` + HYP_COMMON_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = (vec2(ij) + 0.5) * uTexelSize;
@@ -699,16 +681,8 @@ void main() {
   vec4 cMax = max(max(s00, s10), max(s01, s11));
   vec4 cur = clamp(uDissip * clamp(phiCorr, cMin, cMax), vec4(0.0), vec4(1.0));
 
-  // Low-frequency H-Dirichlet-folded parent dye anchoring
-  vec2 z = uvToZ(uv, uHalfR);
-  vec3 pDom = uMNow * fromDisc(z);
-  vec3 q;
-  mat3 dummyM;
-  float dummyDet;
-  float dummyD;
-  foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, false, false, q, dummyM, dummyDet, dummyD);
-  vec2 pUv = zToDomUv(toDisc(q), uDomCenter, uDomHalf);
-  vec4 parentCol = sampleDyeCrisp(uParentDye, pUv, uParentRes);
+  // Low-frequency H-Dirichlet-folded parent dye anchoring pre-sampled at SIM_RES
+  vec4 parentCol = texture(uParentDye, uv);
 
   vec2 r = 10.0 * uTexelSize;
   vec4 dyeSmooth = 0.2 * (
@@ -1091,8 +1065,9 @@ export function createFluidHypZoomGL(
   let pendingSplatBatch = null;
   let splatFailed = false;
   let allPrograms = [];
-  let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null;
+  let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null, parentDyeAnchorFbo = null;
   let wallTex = null;
+  const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
 
   function createWallTex() {
@@ -1139,6 +1114,7 @@ export function createFluidHypZoomGL(
       curlFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
       divFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
       dyeTmpFbo = createFbo(DYE_RES, dyeFmt);
+      parentDyeAnchorFbo = createFbo(SIM_RES, dyeFmt);
       wallTex = createWallTex();
       fboWarmStep = 4;
       return true;
@@ -1928,19 +1904,37 @@ export function createFluidHypZoomGL(
       blit(vel.write.fbo, SIM_RES);
       vel.swap();
 
-      // 5. High-res conformal dye advection (MacCormack + H-Dirichlet-folded parent anchoring)
+      // 5. High-res conformal dye advection (MacCormack + SIM_RES H-Dirichlet-folded parent anchoring)
+      if (parentDyeTex && parentDyeAnchorFbo) {
+        gl.useProgram(shiftInitP.prog);
+        gl.uniform1i(shiftInitP.u.uSelf, dye.read.attach(0));
+        gl.uniform1i(shiftInitP.u.uParent, bindTex(parentDyeTex, 1));
+        bindDomainUniforms(shiftInitP.u, 2);
+        gl.uniform1i(shiftInitP.u.uRes, SIM_RES);
+        gl.uniform1i(shiftInitP.u.uForceInit, 1);
+        gl.uniform1i(shiftInitP.u.uIsVel, 0);
+        gl.uniform1f(shiftInitP.u.uParentRes, parentDyeRes);
+        gl.uniform1f(shiftInitP.u.uHalfR, curHalfR);
+        gl.uniform1f(shiftInitP.u.uPrevHalfR, curHalfR);
+        gl.uniformMatrix3fv(shiftInitP.u.uShiftM, false, IDENTITY_COL3);
+        gl.uniform1f(shiftInitP.u.uShiftDet, 1.0);
+        gl.uniformMatrix3fv(shiftInitP.u.uMNow, false, mNowCol);
+        gl.uniform1f(shiftInitP.u.uMNowDet, curMDet);
+        if (shiftInitP.u.uCurlScale !== undefined && shiftInitP.u.uCurlScale !== null) gl.uniform1f(shiftInitP.u.uCurlScale, 0.0);
+        if (shiftInitP.u.uCascadeAmp !== undefined && shiftInitP.u.uCascadeAmp !== null) gl.uniform1f(shiftInitP.u.uCascadeAmp, 0.0);
+        gl.uniform1f(shiftInitP.u.uTime, simTime);
+        blit(parentDyeAnchorFbo.fbo, SIM_RES);
+      }
+      const bindAnchorDye = (unit) => (parentDyeAnchorFbo ? parentDyeAnchorFbo.attach(unit) : bindTex(parentDyeTex, unit));
       if (dyeAdvect === 'semilag') {
         gl.useProgram(advectDyeP.prog);
         gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
         gl.uniform1i(advectDyeP.u.uDye, dye.read.attach(1));
-        gl.uniform1i(advectDyeP.u.uParentDye, bindTex(parentDyeTex, 2));
-        bindDomainUniforms(advectDyeP.u, 3);
+        gl.uniform1i(advectDyeP.u.uParentDye, bindAnchorDye(2));
         gl.uniform2f(advectDyeP.u.uTexelSize, invDye, invDye);
         gl.uniform1f(advectDyeP.u.uDt, dt);
         gl.uniform1f(advectDyeP.u.uHalfR, curHalfR);
         gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
-        gl.uniformMatrix3fv(advectDyeP.u.uMNow, false, mNowCol);
-        gl.uniform1f(advectDyeP.u.uParentRes, parentDyeRes);
         gl.uniform1i(advectDyeP.u.uAnchorParent, 1);
         if (advectDyeP.u.uDyeLock !== undefined && advectDyeP.u.uDyeLock !== null) gl.uniform1f(advectDyeP.u.uDyeLock, dyeLock);
         blit(dye.write.fbo, DYE_RES);
@@ -1949,14 +1943,11 @@ export function createFluidHypZoomGL(
         gl.useProgram(advectDyeP.prog);
         gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
         gl.uniform1i(advectDyeP.u.uDye, dye.read.attach(1));
-        gl.uniform1i(advectDyeP.u.uParentDye, bindTex(parentDyeTex, 2));
-        bindDomainUniforms(advectDyeP.u, 3);
+        gl.uniform1i(advectDyeP.u.uParentDye, bindAnchorDye(2));
         gl.uniform2f(advectDyeP.u.uTexelSize, invDye, invDye);
         gl.uniform1f(advectDyeP.u.uDt, dt);
         gl.uniform1f(advectDyeP.u.uHalfR, curHalfR);
         gl.uniform1f(advectDyeP.u.uDissip, 1.0);
-        gl.uniformMatrix3fv(advectDyeP.u.uMNow, false, mNowCol);
-        gl.uniform1f(advectDyeP.u.uParentRes, parentDyeRes);
         gl.uniform1i(advectDyeP.u.uAnchorParent, 0);
         blit(dyeTmpFbo.fbo, DYE_RES);
 
@@ -1964,15 +1955,12 @@ export function createFluidHypZoomGL(
         gl.uniform1i(macCormackDyeP.u.uVelocity, vel.read.attach(0));
         gl.uniform1i(macCormackDyeP.u.uDye, dye.read.attach(1));
         gl.uniform1i(macCormackDyeP.u.uDyeHat, dyeTmpFbo.attach(2));
-        gl.uniform1i(macCormackDyeP.u.uParentDye, bindTex(parentDyeTex, 3));
-        bindDomainUniforms(macCormackDyeP.u, 4);
+        gl.uniform1i(macCormackDyeP.u.uParentDye, bindAnchorDye(3));
         gl.uniform2f(macCormackDyeP.u.uTexelSize, invDye, invDye);
         gl.uniform1i(macCormackDyeP.u.uRes, DYE_RES);
         gl.uniform1f(macCormackDyeP.u.uDt, dt);
         gl.uniform1f(macCormackDyeP.u.uHalfR, curHalfR);
         gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
-        gl.uniformMatrix3fv(macCormackDyeP.u.uMNow, false, mNowCol);
-        gl.uniform1f(macCormackDyeP.u.uParentRes, parentDyeRes);
         if (macCormackDyeP.u.uDyeLock !== undefined && macCormackDyeP.u.uDyeLock !== null) gl.uniform1f(macCormackDyeP.u.uDyeLock, dyeLock);
         blit(dye.write.fbo, DYE_RES);
         dye.swap();
@@ -1998,7 +1986,7 @@ export function createFluidHypZoomGL(
         vel && vel.read, vel && vel.write,
         dye && dye.read, dye && dye.write,
         pressure && pressure.read, pressure && pressure.write,
-        curlFbo, divFbo, dyeTmpFbo,
+        curlFbo, divFbo, dyeTmpFbo, parentDyeAnchorFbo,
       ];
       for (const f of fbos) {
         if (!f) continue;
@@ -2009,7 +1997,7 @@ export function createFluidHypZoomGL(
         gl.deleteTexture(wallTex);
         wallTex = null;
       }
-      vel = dye = pressure = curlFbo = divFbo = dyeTmpFbo = null;
+      vel = dye = pressure = curlFbo = divFbo = dyeTmpFbo = parentDyeAnchorFbo = null;
       if (ownsVao && vao && typeof gl.deleteVertexArray === 'function') gl.deleteVertexArray(vao);
       ready = false;
       valid = false;

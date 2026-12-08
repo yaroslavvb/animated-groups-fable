@@ -2004,3 +2004,51 @@ test('Chunked IN (...) queries handle >= 150 IDs with <= 90 bind parameters per 
   assert.ok(bindCalls > 0);
   assert.ok(maxBindParams <= 90, `maxBindParams=${maxBindParams} must stay <= 90`);
 });
+
+test('serveCachedGet caches /api/health & /api/agent and serves stale snapshot on D1 daily limit errors', async () => {
+  let fakeNow = 1_700_000_000_000;
+  let healthCalls = 0;
+  let failDailyLimit = false;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async run() { return { meta: { changes: 0 } }; },
+        async first() {
+          if (failDailyLimit) throw new Error('D1_ERROR: exceeded daily row read limit');
+          if (sql.includes('COUNT(*)')) {
+            healthCalls += 1;
+            return { n: 7 };
+          }
+          return null;
+        },
+        async all() {
+          if (failDailyLimit) throw new Error('D1_ERROR: exceeded daily row read limit');
+          return { results: [] };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const worker = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 120000 });
+  const env = { DB: db };
+
+  const h1 = await callApi(worker, env, '/api/health');
+  assert.equal(h1.status, 200);
+  assert.match(h1.headers.get('cache-control') || '', /max-age=120/);
+  const callsAfterFirst = healthCalls;
+  assert.ok(callsAfterFirst >= 1);
+  const h2 = await callApi(worker, env, '/api/health');
+  assert.equal(h2.status, 200);
+  assert.equal(healthCalls, callsAfterFirst, 'second /api/health within TTL hits memCache');
+
+  const a1 = await callApi(worker, env, '/agent.json');
+  assert.equal(a1.status, 200);
+  assert.match(a1.headers.get('cache-control') || '', /max-age=60/);
+
+  fakeNow += 125000;
+  failDailyLimit = true;
+  const hStale = await callApi(worker, env, '/api/health');
+  assert.equal(hStale.status, 200);
+  assert.equal(hStale.headers.get('x-telemetry-stale'), '1');
+});

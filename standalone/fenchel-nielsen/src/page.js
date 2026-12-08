@@ -2827,7 +2827,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     commas: commasArg,
     colors: feats.map((x) => x.color).concat(extraCorners.map((_, k) => (crownOf(k) || { color: '#555' }).color)),
     orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)).concat(extraCorners.map((p) => (Number.isFinite(p) ? p : 0))),
-    markUnit: needMarkUnits ? markUnitsCached : null, sel: { cones, cuts }, mark,
+    markUnit: needMarkUnits && markUnitsFor === encKey ? markUnitsCached : null, sel: { cones, cuts }, mark,
     preview: sel.length === 2 ? pv : null,
     names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
     rest, dark: isDark(), over: paneBridge.on, cutInk: cutInkCached, motion,
@@ -3917,6 +3917,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0;
   collarFast = false; paneBridge.buildAt = 0;
   bareFluidRimKey = ''; scStale = true; scOnlyLines = false; tagsSeeded = false;
+  markUnitsFor = ''; markUnitsCached = null;
   fluid.resetOnLoad();
   sceneCtrl.resetKagome();
   closePrintMenu(false);

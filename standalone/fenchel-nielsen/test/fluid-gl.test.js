@@ -612,7 +612,7 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
       if (dom.kind === 'S') {
         assert.equal(stNow.sphereSolver, 'cubemap');
         assert.equal(stNow.dyeRes, 1024);
-        assert.equal(stNow.sphereSimFaceRes, dom.group.length >= 24 ? 256 : dom.group.length >= 4 ? 192 : 96);
+        assert.equal(stNow.sphereSimFaceRes, dom.group.length >= 24 ? 208 : dom.group.length >= 4 ? 160 : 96);
         assert.equal(stNow.sphereDyeFaceRes, 512);
       }
 

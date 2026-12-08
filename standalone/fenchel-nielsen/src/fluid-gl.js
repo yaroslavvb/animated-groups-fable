@@ -3280,7 +3280,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             (currentDomain.kind === 'H' && hypZoomGL && hypZoomGL.isActive() && hypZoomGL.blendWeight() > 0.15)
             || (currentDomain.kind === 'E' && zoomGL && zoomGL.isActive() && zoomGL.blendWeight() > 0.15)
           );
-          if (childActiveNow && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
+          if (childActiveNow && zoom < 2.2 && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
             wantDyeRes = DYE_RES;
           }
           let resized = false;

@@ -917,7 +917,7 @@ test('sphere fluid warmStep compiles TENT_PASS1_FS + TENT_PASS2_FS non-blockingl
   assert.equal(stats.deletedPrograms, stats.programsCompiled);
 });
 
-test('desktop_high sphere uses 256/192 sim face res, Catmull-Rom DISPLAY_FS, and preserves hwMrtWidth=6 for touch/M1', () => {
+test('desktop_high sphere uses 208/160 sim face res, Catmull-Rom DISPLAY_FS, and preserves hwMrtWidth=6 for touch/M1', () => {
   // Shader check: Catmull-Rom cubemap sampling replaces bilinear + un-alpha-coupled wave white washout
   const dispFs = SPHERE_FLUID_SHADERS.DISPLAY_FS;
   assert.ok(dispFs.includes('cubeFaceDir') && dispFs.includes('dominantCubeFaceUv') && dispFs.includes('sampleCubeCrisp'));
@@ -928,22 +928,22 @@ test('desktop_high sphere uses 256/192 sim face res, Catmull-Rom DISPLAY_FS, and
   const m222 = makeModel(parseSignature('222'));
   const d222 = buildFluidDomain(m222);
 
-  // Desktop high gets 256 (*432) and 192 (222), upgrades Globe DYE_RES to 1024 for sharpness, and keeps Peirce at 512
+  // Desktop high gets 208 (*432) and 160 (222), upgrades Globe DYE_RES to 768 for sharpness, and keeps Peirce at 512
   {
     const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
     const sDesk = createSphereFluidGL(gl, { isPhone: false, isTouch: false, gpuClass: 'desktop_high' });
     sDesk.setDomain(d432, { preserve: false });
-    assert.equal(sDesk.simFaceRes, 256);
+    assert.equal(sDesk.simFaceRes, 208);
     assert.equal(sDesk.dyeFaceRes, 512);
     assert.ok(sDesk.velTex());
     assert.equal(sDesk.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'globe' }), true);
-    assert.equal(sDesk.dyeFaceRes, 1024);
-    assert.equal(sDesk.dyeRes, 2048);
+    assert.equal(sDesk.dyeFaceRes, 768);
+    assert.equal(sDesk.dyeRes, 1536);
     assert.equal(sDesk.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'peirce' }), true);
     assert.equal(sDesk.dyeFaceRes, 512);
     assert.equal(sDesk.dyeRes, 1024);
     sDesk.setDomain(d222, { preserve: false });
-    assert.equal(sDesk.simFaceRes, 192);
+    assert.equal(sDesk.simFaceRes, 160);
     assert.equal(sDesk.hwMrtWidth, 6);
     sDesk.destroy();
     assert.equal(stats.deletedPrograms, stats.programsCompiled);

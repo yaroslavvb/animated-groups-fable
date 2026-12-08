@@ -46,6 +46,8 @@ test('HYP_ZOOM_SHADERS are valid GLSL ES 3.00, balanced, and keep fragment unifo
     checkBalanced(src, name);
   }
   assert.ok(HYP_ZOOM_SHADERS.HYP_ZOOM_VORTICITY_CASCADE_FS.includes('2.0 / max(0.08, 1.0 - dot(z, z))'));
+  assert.ok(!HYP_ZOOM_SHADERS.HYP_ZOOM_ADVECT_DYE_FS.includes('foldHypDomain'), 'dye advection uses SIM_RES parentDyeAnchorFbo');
+  assert.ok(!HYP_ZOOM_SHADERS.HYP_ZOOM_MACCORMACK_DYE_FS.includes('foldHypDomain'), 'MacCormack dye uses SIM_RES parentDyeAnchorFbo');
 });
 
 test('poincareToHyp and hypToPoincare round-trip accurately on H^2 and clamp safely near rim', () => {
@@ -253,9 +255,10 @@ test('createFluidHypZoomGL activates on 23i zoom & 22-wall oof at 1x, ramps blen
   }), true);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS'), 4, 'camera motion triggers vel+dye shiftInit');
 
-  // Step runs conformal PDE (10 pressure iters + MacCormack)
+  // Step runs conformal PDE (1 SIM_RES parent-dye anchor + 10 pressure iters + MacCormack)
   env.events.drawsByTag.clear();
   assert.equal(hz.step({ dt: 1 / 60, simTime: 2 / 60, parentVelTex, parentDyeTex, parentDyeRes: 512 }), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_CURL_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_VORTICITY_CASCADE_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_DIV_FS'), 1);
@@ -307,11 +310,11 @@ test('createFluidHypZoomGL activates on 23i zoom & 22-wall oof at 1x, ramps blen
   assert.equal(hz.syncWindow(doof, { zoom: 3.0, parentPpt: 3.0, parentVelTex, parentDyeTex }), false);
   assert.equal(hz.isActive(), false);
 
-  // Dispose releases 9 programs, 9 FBOs, 10 textures (9 FBOs + wallTex), and preserves caller emptyVao
+  // Dispose releases 9 programs, 10 FBOs (+parentDyeAnchorFbo), 11 textures (10 FBOs + wallTex), and preserves caller emptyVao
   hz.dispose();
   assert.equal(env.events.deletedPrograms, 9);
-  assert.equal(env.events.deletedFbos, 9);
-  assert.equal(env.events.deletedTextures, 10);
+  assert.equal(env.events.deletedFbos, 10);
+  assert.equal(env.events.deletedTextures, 11);
   assert.equal(env.events.deletedVaos, 0);
   resetFlags();
 });

@@ -1166,8 +1166,8 @@
       </div>
 
       <div class="header-actions">
-        <button id="auto-refresh-btn" class="btn" type="button" data-active="true" title="Toggle 30s auto-refresh">
-          ⟳ Auto 30s
+        <button id="auto-refresh-btn" class="btn" type="button" data-active="false" title="Toggle 2m auto-refresh">
+          ⏸ Paused
         </button>
         <button id="refresh-now-btn" class="btn" type="button" title="Refresh now">↻ Refresh</button>
         <button id="theme-btn" class="btn" type="button" title="Toggle dark/light theme">◐ Light</button>
@@ -1458,7 +1458,7 @@
       limit: 50,
       offset: 0,
       tab: 'hotspots',
-      autoRefresh: true,
+      autoRefresh: false,
       editingDeviceId: null,
       summary: null,
       episodesRes: null,
@@ -3243,7 +3243,7 @@
       $('auto-refresh-btn').addEventListener('click', () => {
         state.autoRefresh = !state.autoRefresh;
         $('auto-refresh-btn').dataset.active = String(state.autoRefresh);
-        $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 30s' : '⏸ Paused';
+        $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 2m' : '⏸ Paused';
       });
 
       $('refresh-now-btn').addEventListener('click', () => refreshAll({ fresh: true }));
@@ -3542,7 +3542,7 @@
     refreshAll();
     setInterval(() => {
       if (state.autoRefresh && !document.hidden && !refreshInFlight) refreshAll();
-    }, 30000);
+    }, 120000);
   })();
   </script>
 </body>
