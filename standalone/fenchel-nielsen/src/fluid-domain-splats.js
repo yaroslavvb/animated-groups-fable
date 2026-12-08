@@ -1065,6 +1065,25 @@ export function brushTargetPx(W, H) {
 }
 
 /**
+ * Of a tile's inradius, the most the brush's radius is on a flat pattern: the number the small hyperbolic tiles have
+ * below (his note of Mon 7 Dec 2026, 16:04, painting 632 with a finger on a phone: "it's way too thick").
+ */
+export const FLAT_PEN = 0.125;
+
+/**
+ * The inradius of a flat pattern's tile, about: every tile is a triangle, a rectangle or the like of one area (the
+ * lattice's cell over the number of its symmetries), and such a shape's inradius is near 0.4 of the square root of
+ * its area (the 30-60-90 triangle 0.39, the half square 0.41, the equilateral triangle 0.44, a 1 by 2 rectangle
+ * 0.35). 0 where it cannot be told (a rosette's fluid is one square, with a scale of its own).
+ */
+export function flatTileInradius(domain) {
+  if (!domain || domain.kind !== 'E' || domain.rosette || !Array.isArray(domain.e1) || !Array.isArray(domain.e2)) return 0;
+  const cell = Math.abs(domain.e1[0] * domain.e2[1] - domain.e1[1] * domain.e2[0]);
+  const copies = Math.max(1, Array.isArray(domain.syms) ? domain.syms.length : 1);
+  return cell > 0 ? 0.4 * Math.sqrt(cell / copies) : 0;
+}
+
+/**
  * Intrinsic splat radius at hyperboloid/plane point `p` matching `opts.targetPx` on screen,
  * falling back to `domain.splatRadius * radiusScale` when `opts.targetPx` is absent.
  */
@@ -1124,6 +1143,14 @@ export function viewSplatRadius(domain, p, opts = null) {
       const domCap = Math.max(0.024, 0.13 * fundInrad * effCellScale) * Math.max(1, radiusScale);
       if (domCap < rMax) rMax = domCap;
     }
+  }
+  // A flat pattern (a wallpaper, a frieze): at the scale it opens with, the brush the screen asks for is a quarter of
+  // a tile wide, and every tile carries a copy of the stroke, so one stroke flooded the pattern. As on the small
+  // hyperbolic tiles above, the brush is at most an eighth of the tile's inradius: a ribbon inside each tile. Zoomed
+  // in, where the tile is large on the screen, the screen's own measure is the smaller one and rules again.
+  if (domain.kind === 'E') {
+    const capE = FLAT_PEN * flatTileInradius(domain) * Math.max(1, radiusScale);
+    if (capE > 0 && capE < rMax) rMax = capE;
   }
   // (a brush asked narrower than the print's own, the pencil in the Jets: the most it may be is narrower by as much,
   //  so that it is narrower by that much wherever a bound is what sets it)

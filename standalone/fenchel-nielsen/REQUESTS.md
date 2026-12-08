@@ -3438,3 +3438,34 @@ the head, not across the picture.
 → **His to judge:** it opens by a long hold; a direction is offered on wallpapers only, along closed lines.
 
 → **Not built:** a trajectory of several legs; a dial on the disc or the sphere.
+
+## Mon 7 Dec 2026, 14:15, his note: a fast swipe should count for more than a slow one
+
+> When I do fast swipes on, um, uh, in the chats view, it should, um, use-- incorporate the speed of my swipe,
+> not just the amount. Right now, swiping slowly and swiping quickly gets the same reaction, so I need something
+> if, if I do a, a s-- a fast swipe, it actually respects the force with which I swipe things.
+
+→ **Built** (Mon 7 Dec 2026). README, "The pencil: a stroke pushes by the hand's speed, and is a ribbon inside
+each tile". He was on `∗×` in the Jets with the pencil on; "the chats view" is read as the Jets' view, the swipe
+as a stroke of the pencil. The other session read it as a swipe that slides the picture and raised the top
+speed of its coast (main, `3cc3f3b0`).
+
+→ **His to judge:** the push runs from 0.4 to 4 times what it was, 1 at a width of the picture a second; the ink
+does not change with the speed.
+
+→ **Not tried:** his phone in hand.
+
+## Mon 7 Dec 2026, 16:04, his note: painting 632 with a finger is way too thick
+
+> I am, uh, modifying 632 by painting with a finger, and it's, it's way too thick. Something happened. Yeah,
+> something changed, uh, where on my pixel it's now painting too thickly
+
+→ **Built**, by two sessions (Mon 7 Dec 2026). `632` and the other wallpapers of high order have the other
+session's bound (main, `9fc55716`); every other flat pattern, where one stroke flooded the tiles as well, has an
+eighth of the tile's inradius. The same README section.
+
+→ **Not found:** what changed. The builds of Sunday morning, this morning and this afternoon lay the same width
+on `632`.
+
+→ **His to judge:** how thin (1.5 px of radius on a phone as `632` opens, 3 to 4 px on `442`, `2222`, `∗×`);
+two rules where one would do.

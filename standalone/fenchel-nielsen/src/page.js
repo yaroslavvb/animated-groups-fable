@@ -587,8 +587,8 @@ disc = createDisc($('c2'), {
   onZoom: (factor, x, y) => { if (skipLog) skipLog.recordAction('zoom'); glide = null; unslide(); return zoomPattern(factor, x, y); },
   isWheelZoomKey: () => zKeyHeld,
   isPainting: () => fluid.isPainting(),
-  onPaintStart: (at, pointerId, localXY) => { if (skipLog) skipLog.recordAction('paint'); fluid.onPaintStart(at, pointerId, localXY); },
-  onPaintMove: (fromPt, toPt, pointerId, localXY) => fluid.onPaintMove(fromPt, toPt, pointerId, localXY),
+  onPaintStart: (at, pointerId, localXY, t) => { if (skipLog) skipLog.recordAction('paint'); fluid.onPaintStart(at, pointerId, localXY, t); },
+  onPaintMove: (fromPt, toPt, pointerId, localXY, t) => fluid.onPaintMove(fromPt, toPt, pointerId, localXY, t),
   onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => fluid.onPaintEnd(pointerId, wasTap, pt, unit, screenXY),
 });
 const chainGl = stage2 ? stage2.querySelector('canvas.chain-gl')?.getContext('webgl2') : null;

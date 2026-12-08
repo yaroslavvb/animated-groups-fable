@@ -598,7 +598,9 @@ test('strokeSplats adapts per-step radii along UHP drag and works on Disc, Klein
   // Flat 2222 with scaleE
   const mE = makeModel(parseSignature('2222'));
   const domE = buildFluidDomain(mE);
-  const scaleE = 240;
+  // (400 px to the unit: the tile is large enough on the screen that the screen's measure of the brush rules, not the
+  // tile's bound of 7 Dec 2026; at 240 the bound, an eighth of the tile's inradius, is the smaller)
+  const scaleE = 400;
   const pktsE = strokeSplats(
     mE,
     domE,

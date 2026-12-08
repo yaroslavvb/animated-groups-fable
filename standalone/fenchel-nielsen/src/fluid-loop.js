@@ -14,6 +14,7 @@ import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
 import { request as defaultRequest, later as defaultLater, cancelLater as defaultCancelLater } from './loop.js';
+import { speedAfter, swipeGain } from './swipe-force.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -241,6 +242,8 @@ export function createFluidLoop(deps) {
   let paintStrokeCount = 0;
   let paintSplatCount = 0;
   let paintRadius = 0;            // (the radius of the splats the pencil laid last, for the checks)
+  let paintForce = 1;             // (how hard the pencil pushed last, of a stroke at the reference speed: swipe-force.js)
+  let paintSpeed = null;          // (and the hand's speed it was taken from, pixels a second)
 
   function fluidStrokeRgb(entry, advance = false) {
     if (entry && entry.dark) return DARK_FLUID_INK;
@@ -1149,7 +1152,19 @@ export function createFluidLoop(deps) {
     }
   }
 
-  function applyPaintSegment(fromPt, toPt, pointerId) {
+  /**
+   * How hard a moving finger's stroke pushes the fluid, by its speed (his note of Mon 7 Dec 2026, 14:15:
+   * swipe-force.js). A finger whose speed is not known pushes as a stroke always did.
+   */
+  function pushOf(pointerId) {
+    const h = heldPaint.get(pointerId);
+    if (!h) return 1;
+    const pv = deps.getDisc().paintView();
+    paintSpeed = h.v;
+    return swipeGain(h.v, Math.min(pv.W, pv.H));
+  }
+
+  function applyPaintSegment(fromPt, toPt, pointerId, push = 1) {
     const m = deps.getModel();
     if (!isFluidPrint() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
     ensureFluidDomain(true);
@@ -1157,8 +1172,9 @@ export function createFluidLoop(deps) {
     let entry = paintHue.get(pointerId);
     if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
     const rgb = fluidStrokeRgb(entry, true);
-    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, { ...deps.getDisc().paintView(), radiusScale: penScale() });
-    if (splats.length) paintRadius = splats[splats.length - 1].radius;
+    const brush = { ...deps.getDisc().paintView(), radiusScale: penScale(), forceScale: push };
+    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, brush);
+    if (splats.length) { paintRadius = splats[splats.length - 1].radius; paintForce = brush.forceScale; }
     attachBrushSparks(splats, rgb, entry, pointerId, false);
     for (const s of splats) fluidGL.queueSplat(s);
     paintSplatCount += splats.length;
@@ -1170,11 +1186,11 @@ export function createFluidLoop(deps) {
       const seg = pendingPaintMoves.get(onlyPointerId);
       if (!seg) return;
       pendingPaintMoves.delete(onlyPointerId);
-      applyPaintSegment(seg.fromPt, seg.toPt, onlyPointerId);
+      applyPaintSegment(seg.fromPt, seg.toPt, onlyPointerId, pushOf(onlyPointerId));
       return;
     }
     for (const [pid, seg] of pendingPaintMoves) {
-      applyPaintSegment(seg.fromPt, seg.toPt, pid);
+      applyPaintSegment(seg.fromPt, seg.toPt, pid, pushOf(pid));
     }
     pendingPaintMoves.clear();
   }
@@ -1225,7 +1241,7 @@ export function createFluidLoop(deps) {
     }
   }
 
-  function onPaintStart(at, pointerId, localXY) {
+  function onPaintStart(at, pointerId, localXY, t) {
     if (deps.hush) deps.hush();
     pendingPaintMoves.delete(pointerId);
     paintStrokeCount++;
@@ -1247,17 +1263,23 @@ export function createFluidLoop(deps) {
         domKey: fluidDomainKey,
         chart: deps.getChartKind(),
         trailed: false,
+        // (when the finger was last heard of, and its speed since: none is known until it moves)
+        t: Number.isFinite(t) ? t : readRealNow(),
+        v: null,
       });
     } else {
       heldPaint.delete(pointerId);
     }
   }
 
-  function onPaintMove(fromPt, toPt, pointerId, localXY) {
+  function onPaintMove(fromPt, toPt, pointerId, localXY, t) {
     const m = deps.getModel();
     if (!isFluidPrint() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
     const h = heldPaint.get(pointerId);
     if (h && Array.isArray(localXY) && Number.isFinite(localXY[0]) && Number.isFinite(localXY[1])) {
+      const tNow = Number.isFinite(t) ? t : readRealNow();
+      h.v = speedAfter(h.v, Math.hypot(localXY[0] - h.lx, localXY[1] - h.ly), tNow - h.t);
+      h.t = tNow;
       h.lx = localXY[0];
       h.ly = localXY[1];
     }
@@ -1268,7 +1290,7 @@ export function createFluidLoop(deps) {
       reqFrame('fluid-paint');
       return;
     }
-    applyPaintSegment(fromPt, toPt, pointerId);
+    applyPaintSegment(fromPt, toPt, pointerId, pushOf(pointerId));
     if (h) {
       h.picPt = toPt;
       h.pic = fluidDomain ? picToDomMatrix(m, fluidDomain) : null;
@@ -1444,7 +1466,7 @@ export function createFluidLoop(deps) {
     jetsTune,
     jetsStep,
     fluidShutter: () => ({ ...fluidShutLog }),
-    painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius }),
+    painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius, force: paintForce, speed: paintSpeed }),
     apiSlice: () => ({
       setFluidMode,
       fluid: () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs }),
@@ -1454,7 +1476,7 @@ export function createFluidLoop(deps) {
       jetsStep,
       specks: specksState,
       fluidShutter: () => ({ ...fluidShutLog }),
-      painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius }),
+      painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius, force: paintForce, speed: paintSpeed }),
     }),
   };
 }

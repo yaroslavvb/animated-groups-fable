@@ -13,7 +13,7 @@ import {
 } from '../src/euclid-chart.js';
 import { FLUID_SHADERS, createFluidGL } from '../src/fluid-gl.js';
 import { DOMAIN_E_FS, canRenderDomainGL, createDomainGLPass } from '../src/domain-gl.js';
-import { buildFluidDomain, picToDomMatrix, viewSplatRadius, strokeSplats } from '../src/fluid-domain.js';
+import { buildFluidDomain, picToDomMatrix, viewSplatRadius, strokeSplats, FLAT_PEN, flatTileInradius } from '../src/fluid-domain.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
 
 function createTrackingGL() {
@@ -431,9 +431,15 @@ test('viewSplatRadius and strokeSplats handle curved Euclidean charts, ring 6-o-
   const mWp = makeModel(parseSignature('2222'));
   const domWp = buildFluidDomain(mWp);
   const GeProj = euclidChartGeom('proj', 800, 800, { subtype: 'wallpaper' });
-  const rCenter = viewSplatRadius(domWp, [0, 0, 1], { targetPx: 14, euclidGeom: GeProj });
-  const rRim = viewSplatRadius(domWp, [6, 0, 1], { targetPx: 14, euclidGeom: GeProj });
+  // (a brush of 2 px: small enough that the screen's measure rules at the middle, not the tile's bound of 7 Dec 2026)
+  const rCenter = viewSplatRadius(domWp, [0, 0, 1], { targetPx: 2, euclidGeom: GeProj });
+  const rRim = viewSplatRadius(domWp, [6, 0, 1], { targetPx: 2, euclidGeom: GeProj });
   assert.ok(rRim > rCenter, `proj radius near rim (${rRim}) > center (${rCenter})`);
+  // (a brush of 14 px there would be wider than an eighth of the tile's inradius: the tile's bound rules, at the middle and at the rim)
+  const capWp = FLAT_PEN * flatTileInradius(domWp);
+  assert.ok(capWp > 0.05 && capWp < 0.1, `the bound of 2222's tile: ${capWp}`);
+  assert.ok(Math.abs(viewSplatRadius(domWp, [0, 0, 1], { targetPx: 14, euclidGeom: GeProj }) - capWp) < 1e-12);
+  assert.ok(Math.abs(viewSplatRadius(domWp, [6, 0, 1], { targetPx: 14, euclidGeom: GeProj }) - capWp) < 1e-12);
   assert.ok(Math.abs(euclidScaleAt(GeProj, [0, 0, 1]) - GeProj.originScale) < 1e-9);
 
   // 2. ring seam wrap across x = ±8 (period = 16)
@@ -449,7 +455,9 @@ test('viewSplatRadius and strokeSplats handle curved Euclidean charts, ring 6-o-
     [0.2, 0.8, 0.9],
     { chart: 'ring', euclidGeom: GeRing, targetPx: 14 },
   );
-  assert.ok(splatsSeam.length >= 1 && splatsSeam.length <= 3, `seam wrap should take 1..3 steps, got ${splatsSeam.length}`);
+  // (0.2 across the seam: a few steps of the brush, which since 7 Dec 2026 is no wider than an eighth of the tile's
+  // inradius; the long way round, 15.8, would take all 8 a stroke may have)
+  assert.ok(splatsSeam.length >= 1 && splatsSeam.length <= 5, `seam wrap should take 1..5 steps, got ${splatsSeam.length}`);
   assert.ok(splatsSeam[0].v[0] > 0, `wrapped velocity across +8 -> -8 should be positive, got ${splatsSeam[0].v[0]}`);
 
   // 3. logpolar stays rosette-centered even when model.st.view is panned

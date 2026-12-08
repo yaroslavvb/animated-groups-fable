@@ -2621,7 +2621,9 @@ test('632 high-order Euclidean brush cap draws crisp ribbons and computeBrushNor
   const r632 = viewSplatRadius(d632, [0, 0, 1], { targetPx: 16, scaleE: 80 });
   const rStar632 = viewSplatRadius(dStar632, [0, 0, 1], { targetPx: 16, scaleE: 80 });
   const r2222 = viewSplatRadius(d2222, [0, 0, 1], { targetPx: 16, scaleE: 80 });
-  assert.ok(r632 < 0.08 && r632 < r2222 * 0.5, `632 brush capped crisply (${r632} vs 2222=${r2222})`);
+  // (2222 has a bound too since that evening, an eighth of its tile's inradius, so 632 is no longer under half of
+  //  it: test/pen-width.test.js. What holds is that the high order's own bound is the narrower one.)
+  assert.ok(r632 < 0.08 && r632 < r2222 * 0.75, `632 brush capped crisply (${r632} vs 2222=${r2222})`);
   assert.ok(rStar632 < 0.06, `*632 brush capped crisply (${rStar632})`);
 
   const screenWidths = [];

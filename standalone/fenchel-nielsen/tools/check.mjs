@@ -16218,6 +16218,171 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
   }
 }, 8);
 
+// -- his note of Mon 7 Dec 2026, 14:15: "When I do fast swipes ... in the Jets view, it should ... incorporate the
+// speed of my swipe, not just the amount. Right now, swiping slowly and swiping quickly gets the same reaction, so I
+// need something if I do a fast swipe, it actually respects the force with which I swipe things." (He was on ∗× in
+// the Jets, the pencil on, on a phone.) The pencil's push on the fluid is in proportion to the hand's speed, counted
+// in widths of the picture a second, between two bounds (swipe-force.js).
+section('his note of Mon 7 Dec 2026, 14:15: a fast stroke of the pencil pushes the fluid harder than a slow one of the same length', async () => {
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { ctx, page } = await openBare(phone, 'k=*x&print=jets');
+  await page.waitForFunction(() => window.fn.state().print === 'jets' && window.fn.fluid().ready && window.fn.fluid().active, null, { timeout: 20000 });
+  await page.evaluate(() => window.fn.setFluidMode('draw'));
+  await rest(page);
+  const b = await page.locator('#c2').boundingBox(), mid = [b.x + b.width / 2, b.y + b.height / 2], size = Math.min(b.width, b.height);
+  const cdp = await ctx.newCDPSession(page);
+  // (every event says when it happened, so that the hand's speed is the one meant here whatever the machine is doing)
+  let clock = Date.now() / 1000 + 1;
+  const touch = (type, touchPoints, dt) => { clock += dt / 1000; return cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: clock }); };
+  const painted = () => page.evaluate(() => window.fn.painted());
+  const fx = (v, n = 0) => (Number.isFinite(v) ? v.toFixed(n) : String(v));      // (a number that is missing is said, not thrown on)
+  /** One stroke 240 px long across the middle, at `y` px under it, in `n` moves `ms` apart; what the pencil reports when it is over. */
+  const stroke = async (y, n, ms) => {
+    const was = await painted();
+    const at = (i) => [{ x: mid[0] - 120 + (240 * i) / n, y: mid[1] + y, id: 1 }];
+    await touch('touchStart', at(0), 400); await waitFrames(page, 2);
+    for (let i = 1; i <= n; i++) { await touch('touchMove', at(i), ms); if (i % 4 === 0) await waitFrames(page, 1); }
+    await waitFrames(page, 3);
+    const mid1 = await painted();
+    await touch('touchEnd', [], 8); await waitFrames(page, 3);
+    const now = await painted();
+    return { force: mid1.force, speed: mid1.speed, splats: now.splats - was.splats, strokes: now.strokes - was.strokes, radius: now.radius };
+  };
+  const slow = await stroke(-60, 24, 80);      // 240 px in 1.92 s: 125 px a second
+  const even = await stroke(0, 24, 10000 / size);   // (a width of the picture a second: each move 10 px, the time a width takes over the moves in it)
+  const fast = await stroke(60, 12, 5);        // 240 px in 60 ms: 4000 px a second
+  const st = await state(page);
+  ok(/^[*∗]×$/.test(st.sig) && st.print === 'jets' && slow.strokes === 1 && fast.strokes === 1 && slow.splats > 4 && fast.splats > 4,
+    '∗× in the Jets with the pencil on, on a phone: a finger draws a stroke 240 px long slowly, and again in a flick',
+    `(${slow.splats} splats in 1.9 s, ${fast.splats} in 60 ms; the picture is ${size.toFixed(0)} px across)`);
+  ok(slow.force === 0.4 && fast.force === 4,
+    'the slow stroke pushes the fluid 0.4 times as hard as a stroke did, the flick 4 times: ten times apart (they pushed alike)',
+    `(the hand at ${fx(slow.speed)} px a second pushes ${slow.force}; at ${fx(fast.speed)}, ${fast.force})`);
+  ok(Math.abs(even.force - 1) < 0.03 && Math.abs(even.speed - size) < 0.03 * size,
+    '... and a stroke that crosses the picture\'s width in a second pushes as a stroke did',
+    `(${fx(even.speed)} px a second on ${size.toFixed(0)} px: ${fx(even.force, 3)})`);
+  ok(slow.radius > 0 && Math.abs(slow.radius - fast.radius) < 1e-9, '... the ink is laid as wide at either speed', `(a radius of ${fx(slow.radius, 4)} and of ${fx(fast.radius, 4)})`);
+  // the speed is the hand's of the last moment: a stroke that begins slowly and ends in a flick pushes at its end as
+  // the flick does, and one that begins as a flick and ends slowly, as the slow one
+  /** A stroke of two parts, each of `n` moves of `dx` px `ms` apart, at `y` px under the middle: the push as it ends. */
+  const twoPart = async (y, a, b2) => {
+    let x = mid[0] - 150;
+    const at = () => [{ x, y: mid[1] + y, id: 1 }];
+    await touch('touchStart', at(), 400); await waitFrames(page, 2);
+    for (const part of [a, b2]) for (let i = 0; i < part.n; i++) { x += part.dx; await touch('touchMove', at(), part.ms); }
+    await waitFrames(page, 3);
+    const p = await painted();
+    await touch('touchEnd', [], 8); await waitFrames(page, 3);
+    return p;
+  };
+  const SLOW = { n: 6, dx: 10, ms: 80 }, FLICK = { n: 12, dx: 20, ms: 5 };     // (125 px a second; 4000 px a second for 60 ms)
+  const rising = await twoPart(-150, SLOW, FLICK), falling = await twoPart(150, FLICK, SLOW);
+  ok(rising.force === 4 && falling.force === 0.4,
+    '... the speed is the hand\'s of the last moment: a stroke that begins slowly and ends in a flick pushes at its end as the flick, and one that begins as a flick and ends slowly as the slow one',
+    `(slow, then a flick of 60 ms: ${fx(rising.speed)} px a second, pushed ${rising.force}; a flick, then slow for half a second: ${fx(falling.speed)} px a second, pushed ${falling.force})`);
+  // a flick that ends in the instant of its last move (a pointer's events made in the page, each saying when it
+  // happened): the whole of it is laid when the finger lifts, and with the flick's push
+  const snap = await page.evaluate(() => {
+    const c = document.getElementById('c2'), b = c.getBoundingClientRect(), was = window.fn.painted();
+    let t = performance.now() + 5000;
+    const ev = (type, x, y, dt) => {
+      t += dt;
+      const e = new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, buttons: type === 'pointerup' ? 0 : 1 });
+      Object.defineProperty(e, 'timeStamp', { value: t });
+      c.dispatchEvent(e);
+    };
+    const x0 = b.left + b.width / 2 - 120, y = b.top + b.height / 2 + 110;
+    ev('pointerdown', x0, y, 0);
+    for (let i = 1; i <= 8; i++) ev('pointermove', x0 + 30 * i, y, 6);
+    const mid1 = window.fn.painted();
+    ev('pointerup', x0 + 240, y, 2);
+    const now = window.fn.painted();
+    return { before: mid1.splats - was.splats, splats: now.splats - was.splats, force: now.force, speed: now.speed };
+  });
+  await rest(page);
+  ok(snap.before === 0 && snap.splats > 4 && snap.force === 4 && Math.abs(snap.speed - 5000) < 5,
+    '... a flick that ends in the instant of its last move is laid as the pointer lifts, with the flick\'s push',
+    `(${snap.splats} splats when it lifted, none before; ${fx(snap.speed)} px a second, pushed ${snap.force})`);
+  // a finger that flicks and then stands still while Play moves the picture under it draws a trail: the trail is
+  // the picture's motion, not the hand's, and it is laid with the push a stroke always had (not the flick's)
+  const still = (i) => [{ x: mid[0] - 60 + 30 * Math.min(i, 4), y: mid[1] - 100, id: 1 }];
+  await touch('touchStart', still(0), 400);
+  for (let i = 1; i <= 4; i++) await touch('touchMove', still(i), 6);
+  await waitFrames(page, 3);
+  const pf = await painted();
+  await page.evaluate(() => window.fn.goOn(true));
+  await page.waitForTimeout(700);
+  const p1 = await painted();
+  await touch('touchEnd', [], 8); await waitFrames(page, 2);
+  await page.evaluate(() => window.fn.goOn(false)); await rest(page);
+  ok(pf.force === 4 && p1.splats > pf.splats && p1.force === 1,
+    '... a finger that flicks and then stands still while Play moves the picture under it: the flick pushes as a flick, the trail drawn after it with the push a stroke always had',
+    `(the flick pushed ${pf.force}; ${p1.splats - pf.splats} splats of the trail, pushed ${p1.force})`);
+  await ctx.close();
+}, 2);
+
+// -- his note of Mon 7 Dec 2026, 16:04: "I am ... modifying 632 by painting with a finger, and it's, it's way too
+// thick. Something happened. Yeah, something changed ... where on my pixel it's now painting too thickly". Since
+// 4 Dec the brush has been a fixed size on the screen (some 12 px of radius on a phone, 0.7 of it in the Jets). A
+// wallpaper opens with tiles 50 to 120 px across, every one with a copy of the stroke, so one stroke flooded the
+// pattern. Two bounds since that evening (fluid-domain-splats.js, viewSplatRadius): the wallpapers of high order
+// (632, 3∗3, ∗333, 4∗2, ∗442, ∗632) have the other session's (main, 9fc55716), and every flat pattern has an eighth
+// of the tile's inradius at most, as the small hyperbolic tiles do (FLAT_PEN); zoomed in, the screen's measure
+// rules again.
+section('his note of Mon 7 Dec 2026, 16:04: on a wallpaper the pencil draws a ribbon inside each tile, where one stroke flooded the pattern', async () => {
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const BOUND = 0.125 * 0.4 * Math.SQRT2, JETS = 0.7;      // (a tile of area 2: an eighth of its inradius; the pencil of the Jets)
+  /** Open `hash` with the pencil on, draw one stroke across the middle, and say how wide the pencil was: in the surface's units, and in px. */
+  const drawn = async (hash, zoom) => {
+    const { ctx, page } = await openBare(phone, hash);
+    await page.waitForFunction(() => window.fn.fluid().ready && window.fn.fluid().active, null, { timeout: 20000 });
+    await page.evaluate(() => window.fn.setFluidMode('draw'));
+    if (zoom) await page.evaluate((z) => window.fn.setZoom(z), zoom);
+    await rest(page);
+    const b = await page.locator('#c2').boundingBox(), mid = [b.x + b.width / 2, b.y + b.height / 2];
+    const cdp = await ctx.newCDPSession(page);
+    let clock = Date.now() / 1000 + 1;
+    const touch = (type, touchPoints, dt) => { clock += dt / 1000; return cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: clock }); };
+    const at = (i) => [{ x: mid[0] - 100 + 10 * i, y: mid[1] + 31, id: 1 }];
+    await touch('touchStart', at(0), 400); await waitFrames(page, 2);
+    for (let i = 1; i <= 20; i++) { await touch('touchMove', at(i), 24); if (i % 4 === 0) await waitFrames(page, 1); }
+    await waitFrames(page, 3);
+    await touch('touchEnd', [], 8); await waitFrames(page, 3);
+    const out = await page.evaluate(() => { const p = window.fn.painted(), v = window.fn.disc.paintView(), s = window.fn.state(); return { radius: p.radius, splats: p.splats, scale: v.scaleE, target: v.targetPx, zoom: s.zoom, print: s.print, kind: v.kind, w: Math.min(v.W, v.H) }; });
+    await ctx.close();
+    return { ...out, px: out.radius * out.scale, tile: Math.SQRT2 * out.scale };
+  };
+  const said = (o) => `${o.sig}: ${o.px.toFixed(2)} px on tiles of ${o.tile.toFixed(0)}`;
+  const a = await drawn('k=632&print=jets');
+  ok(a.kind === 'E' && a.splats > 4 && a.px > 0.9 && a.px < 3 && JETS * a.target > 2.5 * a.px,
+    '632 in the Jets as it opens on a phone, the pencil on: a finger\'s stroke is laid with a brush of 1 to 3 px of radius; the screen\'s own measure would be over twice as wide',
+    `(a radius of ${a.radius.toFixed(4)}, ${a.px.toFixed(2)} px, on tiles ${a.tile.toFixed(0)} px across; the screen asks for ${(JETS * a.target).toFixed(1)} px)`);
+  ok((3.4 * a.px) / a.tile < 0.15 && (3.4 * JETS * a.target) / a.tile > 0.35,
+    '... the ink of a stroke, some three and a half radii wide, is under a seventh of a tile\'s breadth (it was over a third of it, and every tile has its copy)',
+    `(${(3.4 * a.px).toFixed(1)} px of ${a.tile.toFixed(0)}; it was ${(3.4 * JETS * a.target).toFixed(1)} px)`);
+  const z = await drawn('k=632&print=jets', 6);
+  ok(z.zoom > 5.9 && Math.abs(z.px - JETS * z.target) < 0.05,
+    '... zoomed in six times the tiles are large on the screen, and the pencil is the screen\'s own again: 0.7 of the brush the screen asks for',
+    `(${z.px.toFixed(2)} px on tiles ${z.tile.toFixed(0)} px across, at a zoom of ${z.zoom.toFixed(2)})`);
+  const f = await drawn('k=632&print=fluid');
+  ok(f.print === 'fluid' && Math.abs(f.radius * JETS - a.radius) < 1e-9, '... the Jets\' pencil is 0.7 of the Fluid print\'s brush there', `(the Fluid print: a radius of ${f.radius.toFixed(4)}, ${f.px.toFixed(2)} px)`);
+  // the wallpapers the high orders' bound leaves alone flooded as well (442: the ink 28 px on tiles of 85): theirs
+  // is the eighth of the tile's inradius, 0.7 of it for the Jets' pencil, and every wallpaper's tile has the one area
+  const low = [];
+  for (const sig of ['442', '333', '2222', '*x']) low.push({ sig, ...(await drawn(`k=${sig}&print=jets`)) });
+  ok(low.every((o) => o.kind === 'E' && o.splats > 4 && Math.abs(o.radius - JETS * BOUND) < 1e-9 && (3.4 * o.px) / o.tile < 0.13 && (3.4 * JETS * o.target) / o.tile > 0.19),
+    '... 442, 333, 2222 and ∗×, which flooded as well: the pencil is 0.7 of an eighth of the tile\'s inradius, its ink an eighth of the tile\'s breadth (it was a fifth to a third)',
+    `(${low.map(said).join('; ')}; the screen asks for ${(JETS * low[0].target).toFixed(1)} px)`);
+  const fz = await drawn('k=442&print=fluid');
+  ok(fz.print === 'fluid' && Math.abs(fz.radius - BOUND) < 1e-9, '... and the Fluid print\'s brush on 442 is the eighth of the inradius itself', `(a radius of ${fz.radius.toFixed(4)}, ${fz.px.toFixed(2)} px)`);
+  const high = [];
+  for (const sig of ['*632', '4*2']) high.push({ sig, ...(await drawn(`k=${sig}&print=jets`)) });
+  ok(high.every((o) => o.kind === 'E' && o.splats > 4 && o.px > 0.5 && o.radius < JETS * BOUND),
+    '... ∗632 and 4∗2, of high order: narrower than that, and still a line', `(${high.map(said).join('; ')})`);
+  const h = await drawn('k=3333&print=jets');
+  ok(h.kind === 'H' && h.radius > 0.1, '... on 3333, whose tile fills the disc, the pencil is as wide as it was', `(a radius of ${h.radius.toFixed(4)})`);
+}, 3);
+
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

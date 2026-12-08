@@ -20,6 +20,8 @@ export {
   nearbySplatCopies,
   nearbySplatCopies2,
   brushTargetPx,
+  FLAT_PEN,
+  flatTileInradius,
   viewSplatRadius,
   strokeSplats,
   starterSplats,

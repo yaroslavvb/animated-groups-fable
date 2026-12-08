@@ -11406,8 +11406,102 @@ frieze; a phone with a finger held), with 22 wrong versions of the page, each re
 
 The whole suite, on the mini, on top of main `b379f1c5`: `node --test`, 1027 of 1027 (and the test added after it passes with its file); `tools/check.mjs`, 1798 of 1805, and 17 more that the mini cannot judge (frame timing). Of the seven that failed, four fail on main without this change (the group's marks twice, the blurred frame's tiers on oo∗∗, a check of Play), two are timing checks that passed alone, and one was the page's slide, cured as said above; after the cure the touched sections ran again alone, 114 of 114. The 120 Hz run was skipped, at his word of 3 Dec.
 
+**Live,** as commit `a532b3fa` (Mon 7 Dec 2026, pushed at 16:19): GitHub Pages served it byte for byte at 16:21, and against that address the two sections of Play's path passed 31 of 31 and 22 of 22; the Spacesheep copy the same. Its subject line says 1836 checks: the count was 1822.
+
+## The pencil: a stroke pushes by the hand's speed, and is a ribbon inside each tile (Mon 7 Dec 2026)
+
+> When I do fast swipes on, um, uh, in the chats view, it should, um, use-- incorporate the speed of my swipe,
+> not just the amount. Right now, swiping slowly and swiping quickly gets the same reaction, so I need something
+> if, if I do a, a s-- a fast swipe, it actually respects the force with which I swipe things.
+
+(His note of Mon 7 Dec 2026, 14:15, spoken. The page's own record of that minute has him on `∗×` in the Jets,
+the pencil on, on his phone: "the chats view" is read as the Jets' view, and the swipes as strokes of the pencil.
+The other session read the same note as a swipe that slides the picture, and let a fast one coast up to four
+times as fast as before: main, `3cc3f3b0`. Both are in.)
+
+> I am, uh, modifying 632 by painting with a finger, and it's, it's way too thick. Something happened. Yeah,
+> something changed, uh, where on my pixel it's now painting too thickly
+
+(His note of Mon 7 Dec 2026, 16:04, spoken. `632` in the Jets as it opens, the pencil on.)
+
+**What is built.**
+
+- **A stroke pushes the fluid in proportion to the hand's speed** (`src/swipe-force.js`). The speed is counted in
+  widths of the picture a second, so a phone and a wide screen feel alike. A stroke that crosses the picture's
+  width in a second pushes as every stroke did; a slower one less, down to 0.4 of that; a faster one more, up to
+  4 times. A slow stroke and a flick are ten times apart, where they pushed alike.
+- **Why they pushed alike.** A stroke is laid as splats 0.45 of the brush's radius apart, and each splat pushes
+  the fluid by its own step. A point of the path is pushed by the few splats within reach of it, whose steps add
+  up to about the brush's radius whatever the hand did. The amount of the swipe set how long the pushed path was,
+  and nothing set how hard.
+- **The speed** is an average over about 30 ms of the moves a pointer reports, each with the time it happened, so
+  one late event does not swing it, and it is the hand's speed of the last moment: a stroke that begins slowly
+  and ends in a flick pushes at its end as the flick. A finger, a pen and a mouse are measured the same.
+- **The ink is as it was** at any speed: where it is laid, how wide, how much. A tap's splash is as it was. A
+  finger that stands still while Play moves the picture under it draws its trail with the push a stroke always
+  had: that trail is the picture's motion, not the hand's.
+- **The width: two bounds, and the narrower rules.** While this was built the other session gave the wallpapers
+  of high order (`632`, `3∗3`, `∗333`, `4∗2`, `∗442`, `∗632`) a bound of their own (main, `9fc55716`): as `632`
+  opens on a phone the Jets' pencil was 8.3 px of radius on tiles 70 px across, whose ink is some 28 px wide in
+  every tile's copy of the stroke, and is 1.5 px now, the ink 5 px. That bound rules where a cell holds six
+  copies of the tile or more; it leaves the other flat patterns alone (`442` and `333` among them, which its
+  comment names), and they flooded as well: on `442` the ink was 28 px on tiles of 85. So **every flat pattern has a
+  bound: an eighth of the tile's inradius** (`FLAT_PEN`, `flatTileInradius` in `src/fluid-domain-splats.js`),
+  the rule the small hyperbolic tiles had already; the Jets' pencil is 0.7 of it, as it is of the brush
+  everywhere. On a phone that is 3.0 px on `442`, 3.4 px on `333` and 4.2 px on `2222` and `∗×`, each an
+  eighth of its tile's breadth in ink.
+- **Zoomed in the screen's measure rules again:** once the tiles are large on the screen the pencil is the 8 px
+  it was (on `632` at six times the opening scale; on `442` from about three times). A frieze has the
+  bound too. A rosette, whose fluid is one square with a scale of its own, has none; the disc, the half-plane and
+  the spheres are as they were.
+
+**What "something changed" was: not found.** The same stroke was drawn on the builds his phone ran on Sunday
+morning (`cddf2c72`), this morning (`87a3c7e9`) and this afternoon (`7b03515c`): on `632` each lays a brush of
+the same radius, 0.170 of the surface's units, and on each one stroke floods the pattern. So the width did not
+change today; what was true on all of them is what is mended.
+
+`fn.painted()` also says `force` (the push of the stroke laid last, of a stroke at the reference speed) and
+`speed` (the hand's, px a second).
+
+### Choices of mine he has not judged
+
+- **The numbers of the push:** a width of the picture a second pushes as before; 0.4 at the least, 4 at the
+  most; in proportion between. A flick could be let push harder still.
+- **Speed changes the push only,** not the ink. In the fluid simulator he named on Sat 5 Dec a fast stroke also
+  lays its ink as separate blobs; here the ink stays one line.
+- **Two bounds on the width.** The high orders' is the other session's and is narrower against the tile (on
+  `632` the pencil is a fiftieth of the tile's breadth, on `∗632` 0.7 px of radius); the eighth of the inradius
+  on the rest is mine (a thirtieth of the tile's breadth). One rule for all would be simpler; I left theirs as
+  it stands.
+- **`∗×` and `2222` are narrower too** (4.2 px for 8.3), where he drew at 14:15 and did not call it thick.
+- **The push of a stroke is as narrow as its ink** (one radius serves both), so on a wallpaper a slow stroke now
+  stirs a narrower path than it did. A flick makes up for it.
+
+### Also in this commit
+
+Three unit tests assumed a width that the bound of an eighth now rules: two older ones of the fluid's splats
+(`test/euclid-gl.test.js`, `test/fluid-domain.test.js`), whose scales are changed so that they test what they
+tested, and one line of the other session's new test of its own bound (`test/fluid-gl.test.js`: `632` under
+half of `2222`'s brush, where `2222` had none; now under three quarters of it).
+
+### Checks
+
+`test/swipe-force.test.js`: 6 tests, with 19 wrong versions, each refused. `test/pen-width.test.js`: 5 tests,
+with 10 wrong versions, each refused. `tools/check.mjs`: two new sections on a phone's screen with real touches
+that say when they happened, 7 checks (a slow stroke, a width a second, a flick; a stroke that changes its
+speed; a flick that ends in the instant of its last move; a flick and then a still finger under Play) and 8
+checks (the pencil's width on `632` as it opens and zoomed in six times, the Fluid print, `442`, `333`, `2222`,
+`∗×`, `∗632`, `4∗2`, and `3333` as it was), with 17 wrong versions of the page, each refused.
+
+The whole suite, on the mini, on top of main `890cb4f3`: `node --test`, 1057 of 1057; `tools/check.mjs`, 1815 of 1820, and 17 more that the mini did not judge in that run (the checks of frame timing: its frame clock ran late). Of the five that failed, four fail on main without this change (the sparks' shapes and their strength, the half-plane's lead after a zoom, and `oo∗∗`'s blurred frame on the iPad's screen), and one is a check of timing under the ten browsers of a whole run, the run after two fingers let go on a page hard at work (8.5 % off, where 5 % is allowed): its section passes alone, 3 times of 3, as it does on main. The 17 wrong versions of the page were built and run again after the merge, each refused. Main then moved by three more commits of the other session (how the zoomed pictures are drawn; to `2d53b9e7`): on the tree merged with them `node --test` passed 1058 of 1058, and the sections that paint 57 of 57. `npm run test:120hz` was not run, at his word of 3 Dec. The browser ran on the mini; the Intel ran node only.
+
+**Not tried:** his phone in hand; a mouse and a pen (the same code, by the pointer's own events).
+
 ## Choices of mine he has not judged
 
+- The pencil (Mon 7 Dec 2026): a stroke's push runs from 0.4 to 4 times what it was by the hand's speed, and
+  on a flat pattern the brush is at most an eighth of the tile's inradius, beside the other session's narrower
+  bound for the wallpapers of high order. The list is in that section.
 - Play's path (Mon 7 Dec 2026): it opens by a long hold on the Play key; a direction is offered on wallpapers
   only, along closed lines; inside a frame the link is the Pages address. The list is in that section.
 - The page's sliding arrows (Mon 7 Dec 2026): a sweep to the left goes to the next, where his words say
