@@ -745,6 +745,57 @@
       border-color: rgba(251, 146, 60, 0.45);
       color: #fb923c;
     }
+    .badge-flicker {
+      background: rgba(250, 204, 21, 0.16);
+      border-color: rgba(250, 204, 21, 0.45);
+      color: #facc15;
+    }
+    .badge-hitch {
+      background: rgba(249, 115, 22, 0.16);
+      border-color: rgba(249, 115, 22, 0.46);
+      color: #fb923c;
+    }
+    .badge-reload {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.44);
+      color: #38bdf8;
+    }
+    .badge-render-bug {
+      background: rgba(232, 121, 249, 0.16);
+      border-color: rgba(232, 121, 249, 0.48);
+      color: #e879f9;
+    }
+    .badge-nav {
+      background: rgba(129, 140, 248, 0.16);
+      border-color: rgba(129, 140, 248, 0.46);
+      color: #a5b4fc;
+    }
+    html[data-theme="light"] .badge-cadence,
+    html[data-theme="light"] .badge-hitch {
+      background: rgba(234, 88, 12, 0.11);
+      border-color: rgba(234, 88, 12, 0.34);
+      color: #c2410c;
+    }
+    html[data-theme="light"] .badge-flicker {
+      background: rgba(202, 138, 4, 0.12);
+      border-color: rgba(202, 138, 4, 0.36);
+      color: #a16207;
+    }
+    html[data-theme="light"] .badge-reload {
+      background: rgba(2, 132, 199, 0.11);
+      border-color: rgba(2, 132, 199, 0.34);
+      color: #0369a1;
+    }
+    html[data-theme="light"] .badge-render-bug {
+      background: rgba(192, 38, 211, 0.11);
+      border-color: rgba(192, 38, 211, 0.34);
+      color: #a21caf;
+    }
+    html[data-theme="light"] .badge-nav {
+      background: rgba(79, 70, 229, 0.11);
+      border-color: rgba(79, 70, 229, 0.34);
+      color: #4338ca;
+    }
     .root-cause-grid {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1484,6 +1535,15 @@
           </select>
         </div>
         <div class="filter-group">
+          <label class="filter-label" for="filter-hz">Hz</label>
+          <select id="filter-hz" class="ctrl-select mono">
+            <option value="">All Hz</option>
+            <option value="60">60 Hz</option>
+            <option value="120">120 Hz</option>
+            <option value="other">Other Hz</option>
+          </select>
+        </div>
+        <div class="filter-group">
           <label class="filter-label" for="filter-around">At time</label>
           <input id="filter-around" class="ctrl-input mono" placeholder="HH:MM or ISO" title="Find episodes overlapping a voice-note timestamp (±2 min)" autocomplete="off">
         </div>
@@ -1589,7 +1649,7 @@
             Sessions <span id="tab-count-sessions" class="pill-badge">0</span>
           </button>
           <button class="tab-btn" type="button" role="tab" data-tab="breakdowns" aria-selected="false">
-            Breakdowns <span id="tab-count-breakdowns" class="pill-badge">4</span>
+            Breakdowns <span id="tab-count-breakdowns" class="pill-badge">7</span>
           </button>
         </div>
 
@@ -1697,6 +1757,7 @@
       print: '',
       action: '',
       buildId: '',
+      hz: '',
       scope: 'all',
       onlySkips: 0,
       bucketFrom: null,
@@ -1885,6 +1946,27 @@
       return 'badge-ok';
     }
 
+    const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
+
+    function anomalyBadgeClass(kind) {
+      const k = String(kind || '');
+      if (CADENCE_JERK_KINDS.has(k)) return 'badge-cadence';
+      if (k === 'drs-flicker' || k === 'drs-thrash') return 'badge-flicker';
+      if (k === 'cold-start-hitch' || k === 'view-switch-stall') return 'badge-hitch';
+      if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
+      if (k === 'comma-screen-fill' || k === 'border-stray-ink') return 'badge-render-bug';
+      if (k === 'play-dir-flip') return 'badge-nav';
+      if (k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
+      return 'badge-anom';
+    }
+
+    function fmtHzFilterLabel(hz) {
+      if (hz === '60') return '60 Hz';
+      if (hz === '120') return '120 Hz';
+      if (hz === 'other') return 'Other Hz';
+      return hz ? `${hz} Hz` : '';
+    }
+
     function hostMeta(host) {
       const h = String(host || '').toLowerCase();
       if (h === 'github-pages' || h.includes('github.io')) {
@@ -2007,6 +2089,7 @@
       if (state.print) p.set('print', state.print);
       if (state.action) p.set('action', state.action);
       if (state.buildId) p.set('buildId', state.buildId);
+      if (state.hz) p.set('hz', state.hz);
       if (state.scope === 'skips' || state.onlySkips) p.set('onlySkips', '1');
       else if (state.scope === 'pops') p.set('onlyPops', '1');
       else if (state.scope === 'tiers') p.set('onlyTierChanges', '1');
@@ -2257,6 +2340,23 @@
             return `<option value="${esc(val)}"${val === curBuild ? ' selected' : ''}>${esc(val)} (${num(b.skips)} sk · ${num(b.episodes)} ops)</option>`;
           }).join('');
       }
+
+      const hzSel = $('filter-hz');
+      if (hzSel) {
+        const curHz = state.hz || '';
+        const baseOpts = [
+          ['', 'All Hz'],
+          ['60', '60 Hz'],
+          ['120', '120 Hz'],
+          ['other', 'Other Hz'],
+        ];
+        if (curHz && !baseOpts.some(([v]) => v === curHz)) {
+          baseOpts.push([curHz, `${curHz} Hz`]);
+        }
+        hzSel.innerHTML = baseOpts
+          .map(([v, lbl]) => `<option value="${esc(v)}"${v === curHz ? ' selected' : ''}>${esc(lbl)}</option>`)
+          .join('');
+      }
     }
 
     function renderActiveChips() {
@@ -2309,6 +2409,14 @@
           <span class="chip">
             Build: <span class="mono">${esc(state.buildId)}</span>
             <button type="button" data-clear-chip="buildId" aria-label="Clear build">✕</button>
+          </span>
+        `);
+      }
+      if (state.hz) {
+        chips.push(`
+          <span class="chip">
+            Hz: <span class="mono">${esc(fmtHzFilterLabel(state.hz))}</span>
+            <button type="button" data-clear-chip="hz" aria-label="Clear Hz">✕</button>
           </span>
         `);
       }
@@ -2371,9 +2479,18 @@
       $('kpi-delay').className = `kpi-val num ${sevClass(delaySev)}`;
       $('kpi-delay-sub').innerHTML = `HO <b class="num">${wHO.toFixed(1)}</b> · Work <b class="num">${wWork.toFixed(1)}</b> · Int <b class="num">${wInt.toFixed(1)}</b> · Shown <b class="num">${wShown.toFixed(1)}</b>`;
 
+      const hz60Eps = num(k.hz60Episodes);
+      const hz120Eps = num(k.hz120Episodes);
+      const hzOtherEps = num(k.hzOtherEpisodes);
+      const hzSplitParts = [];
+      if (hz60Eps > 0 || hz120Eps > 0 || hzOtherEps > 0) {
+        hzSplitParts.push(`${fmtNum(hz60Eps)}@60Hz`);
+        hzSplitParts.push(`${fmtNum(hz120Eps)}@120Hz`);
+        if (hzOtherEps > 0) hzSplitParts.push(`<span class="sev-warn">${fmtNum(hzOtherEps)}@other</span>`);
+      }
       $('kpi-ops').textContent = fmtNum(totalEps);
       $('kpi-ops').className = 'kpi-val num';
-      $('kpi-ops-sub').innerHTML = `<span class="sev-ok">${fmtNum(smoothEps)} smooth</span> · <span class="${skippedEps > 0 ? 'sev-warn' : ''}">${fmtNum(skippedEps)} skipped</span>${poppedEps > 0 ? ` · <span class="sev-pop">${fmtNum(poppedEps)} pop</span>` : ''}`;
+      $('kpi-ops-sub').innerHTML = `<span class="sev-ok">${fmtNum(smoothEps)} smooth</span> · <span class="${skippedEps > 0 ? 'sev-warn' : ''}">${fmtNum(skippedEps)} skipped</span>${poppedEps > 0 ? ` · <span class="sev-pop">${fmtNum(poppedEps)} pop</span>` : ''}${hzSplitParts.length ? ` · <span class="mono">${hzSplitParts.join(' / ')}</span>` : ''}`;
 
       const devs = num(k.activeDevices);
       const sess = num(k.activeSessions);
@@ -2636,6 +2753,10 @@
         const eps = num(g.episodes ?? g.ops);
         const rate = num(g.skipRatePer1kFrames);
         const avgFps = num(g.avgFps ?? g.fps);
+        const avgHz = num(g.avgHz ?? g.hz);
+        const avgDrawHz = num(g.avgDrawHz ?? g.drawHz);
+        const maxDiv = num(g.maxPacerDiv ?? g.pacerDiv);
+        const hzHotMismatch = avgDrawHz > 65 || (avgHz > 0 && avgDrawHz > 0 && maxDiv > 0 && Math.abs(avgHz - avgDrawHz * maxDiv) > 6);
         const wHO = num(g.maxHandoverMs ?? g.handoverMaxMs);
         const wWork = num(g.maxWorkMs ?? g.frameWorkMaxMs);
         const wInt = num(g.maxIntervalMs ?? g.intervalWorstMs);
@@ -2653,7 +2774,11 @@
         const qualParts = [];
         if (tierChanges > 0) qualParts.push(`<span class="badge badge-tier">${fmtNum(tierChanges)}t</span>`);
         if (worstPpt) qualParts.push(`<span class="mono" style="font-size:11.5px;">${worstPpt.toFixed(2)}ppt</span>`);
-        const cadenceJerks = num(g.anomalyKinds?.['drag-cadence-jerk']) || num(g.skipBreakdown?.inputCadence);
+        const cadenceFromAnoms =
+          num(g.anomalyKinds?.['drag-cadence-jerk']) +
+          num(g.anomalyKinds?.['wheel-cadence-jerk']) +
+          num(g.anomalyKinds?.['motion-cadence-jerk']);
+        const cadenceJerks = cadenceFromAnoms || num(g.skipBreakdown?.inputCadence);
         if (cadenceJerks > 0) qualParts.push(`<span class="badge badge-cadence">${fmtNum(cadenceJerks)} cadence-jerk</span>`);
         if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
         if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
@@ -2677,7 +2802,10 @@
             <td class="num">${qualParts.length ? qualParts.join(' ') : '<span style="color:var(--muted);">—</span>'}</td>
             <td class="num">${rate.toFixed(2)}/1k</td>
             <td class="num">${fmtNum(eps)}</td>
-            <td class="num">${avgFps > 0 ? avgFps.toFixed(1) : '—'}</td>
+            <td class="num">
+              <div>${avgFps > 0 ? avgFps.toFixed(1) : '—'}${avgHz > 0 ? ` / ${Math.round(avgHz)} Hz` : ''}</div>
+              ${avgDrawHz > 0 ? `<div class="mono" style="font-size:10.5px; color:${hzHotMismatch ? 'var(--warn)' : 'var(--muted)'};">draw ${Math.round(avgDrawHz)}${maxDiv > 0 ? ` · d${Math.round(maxDiv)}` : ''}</div>` : ''}
+            </td>
             <td class="num">
               <div class="${sevClass(sevFromSkipsAndDelay(0, wHO))}">HO ${wHO > 0 ? wHO.toFixed(1) : '—'}</div>
               <div style="font-size:11px; color:var(--muted);">W ${wWork > 0 ? wWork.toFixed(1) : '—'} · I ${wInt > 0 ? wInt.toFixed(1) : '—'}${wShown > 0 ? ' · S ' + wShown.toFixed(1) : ''}</div>
@@ -2708,7 +2836,7 @@
                 <th class="num">Quality</th>
                 <th class="num">Skip Rate</th>
                 <th class="num">Ops</th>
-                <th class="num">Avg FPS</th>
+                <th class="num">FPS / Hz</th>
                 <th class="num">Max Delays (ms)</th>
                 <th class="num">GPU (p95/FBO)</th>
                 <th>Top Stages &amp; Culprits</th>
@@ -2758,8 +2886,13 @@
           ? `T${ep.tierMin}→${ep.tierMax}`
           : `T${num(ep.tier)}`;
         const cadenceCnt = Array.isArray(ep.anomalies)
-          ? ep.anomalies.filter((a) => a && a.kind === 'drag-cadence-jerk').length
+          ? ep.anomalies.filter((a) => a && CADENCE_JERK_KINDS.has(a.kind)).length
           : 0;
+        const epHz = num(ep.hz, 60);
+        const epDrawHz = num(ep.drawHz ?? ep.diagnostics?.drawHz, 60);
+        const epDiv = num(ep.pacerDiv ?? ep.diagnostics?.pacerDiv, 1);
+        const hzMismatch = epDrawHz > 65 || Math.abs(epHz - epDrawHz * epDiv) > 6;
+        const drawSubLabel = `draw ${Math.round(epDrawHz)} · d${Math.round(epDiv)}`;
         const gm = ep.gpuMetrics || ep.diagnostics?.gpuMetrics || null;
         const gmP95 = gm ? num(gm.gpuMsP95) : 0;
         const gmFbo = gm ? num(gm.fboPassesMax) : 0;
@@ -2820,7 +2953,10 @@
               </div>
               <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}${ep.buildId ? ' · ' + esc(ep.buildId) : ''}</div>
             </td>
-            <td class="num">${num(ep.fps).toFixed(1)}/${num(ep.hz, 60)}</td>
+            <td class="num">
+              <div>${num(ep.fps).toFixed(1)} / ${epHz} Hz</div>
+              <div class="mono" style="font-size:10.5px; margin-top:2px;${hzMismatch ? '' : ' color:var(--muted);'}">${hzMismatch ? `<span class="badge badge-warn" style="font-size:10px; padding:1px 5px;" title="Non-60 draw pace or Hz/pacer mismatch (${epHz} Hz vs ${epDrawHz}×${epDiv})">${esc(drawSubLabel)}</span>` : esc(drawSubLabel)}</div>
+            </td>
             <td class="num">${gmCell}</td>
             <td class="num ${sevClass(sevFromSkipsAndDelay(0, hoM))}">${hoU.toFixed(1)} / ${hoM.toFixed(1)}</td>
             <td class="num ${sevClass(sevFromSkipsAndDelay(0, wkM))}">${wkU.toFixed(1)} / ${wkM.toFixed(1)}</td>
@@ -3043,6 +3179,7 @@
       const byAction = Array.isArray(s.byAction) ? s.byAction : [];
       const byPrint = Array.isArray(s.byPrint) ? s.byPrint : [];
       const byOrbifold = Array.isArray(s.byOrbifold) ? s.byOrbifold : [];
+      const byHz = Array.isArray(s.byHz) ? s.byHz : [];
       const byBuildId = Array.isArray(s.byBuildId) ? s.byBuildId : [];
       const gpuHotspots = Array.isArray(s.gpuHotspots) ? s.gpuHotspots : [];
       const devices = Array.isArray(s.devices) ? s.devices : [];
@@ -3138,8 +3275,36 @@
         </tr>
       `).join('') : `<tr><td colspan="5" class="empty-state">No GPU hotspot metrics yet</td></tr>`;
 
+      const hzRows = byHz.length ? byHz.map((h) => {
+        const skips = num(h.skips);
+        const eps = num(h.episodes);
+        const maxD = Math.max(num(h.maxHandoverMs), num(h.maxWorkMs), num(h.maxShownLateMs), num(h.maxDelayMs));
+        const sev = sevFromSkipsAndDelay(skips, maxD);
+        const drawVal = num(h.avgDrawHz);
+        const isOddDraw = drawVal > 65 || h.hzBucket === 'Other Hz';
+        return `
+          <tr>
+            <td><strong class="mono">${esc(h.hzBucket || '?')}</strong></td>
+            <td class="num">${fmtNum(eps)}</td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
+            <td class="num">${num(h.skipRatePer1kFrames).toFixed(2)}/1k</td>
+            <td class="num mono">${num(h.avgFps) > 0 ? num(h.avgFps).toFixed(1) : '—'}</td>
+            <td class="num mono ${isOddDraw ? 'sev-warn' : ''}">${drawVal > 0 ? drawVal.toFixed(1) + ' Hz' : '—'}</td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="6" class="empty-state">No display Hz stats</td></tr>`;
+
       container.innerHTML = `
         <div class="breakdowns-grid">
+          <div class="breakdown-box">
+            <h3>By Display Hz &amp; Pacer</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Display / Pacer</th><th class="num">Ops</th><th class="num">Skips</th><th class="num">Rate</th><th class="num">Avg FPS</th><th class="num">Avg Draw</th></tr></thead>
+                <tbody>${hzRows}</tbody>
+              </table>
+            </div>
+          </div>
           ${renderSummaryTable('By Action / Animation', byAction, (r) => r.action || r.primaryAction || '?', 'No action stats')}
           ${renderSummaryTable('By Print', byPrint, (r) => r.print || '?', 'No print stats')}
           ${renderSummaryTable('By Orbifold', byOrbifold, (r) => r.sig || '?', 'No orbifold stats')}
@@ -3381,11 +3546,12 @@
             if (av === null || av === undefined || av === '') continue;
             parts.push(`${ak}=${typeof av === 'number' ? Number(av.toFixed(3)) : av}`);
           }
+          const aCls = anomalyBadgeClass(an.kind);
           return `
             <div class="trace-item is-anomaly">
               ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-anom')}
               <div>
-                <strong>ANOMALY (${esc(an.kind || 'anomaly')}${an.severity ? ` · ${esc(an.severity)}` : ''})</strong>
+                <strong>ANOMALY (<span class="badge ${aCls}" style="font-size:10.5px; padding:1px 6px;">${esc(an.kind || 'anomaly')}</span>${an.severity ? ` · ${esc(an.severity)}` : ''})</strong>
                 ${parts.length ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(parts.join(' · '))}</div>` : ''}
               </div>
             </div>
@@ -3410,6 +3576,9 @@
             tr.routed ? `routed=${tr.routed}` : '',
             tr.deltaMode ? `dm=${tr.deltaMode}` : '',
             tr.from !== undefined && tr.to !== undefined ? `zoom ${tr.from}→${tr.to}` : '',
+            tr.firstFrameMs !== undefined ? `1stFr=${num(tr.firstFrameMs).toFixed(1)}ms` : '',
+            tr.events !== undefined ? `${Math.round(num(tr.events))} ev` : '',
+            tr.maxGapMs !== undefined ? `maxGap=${num(tr.maxGapMs).toFixed(1)}ms` : '',
             num(tr.ghostMax) >= 0.40 ? `ghost=${num(tr.ghostMax).toFixed(2)}` : '',
           ].filter(Boolean);
           descHtml = esc(wParts.join(' · '));
@@ -3425,10 +3594,27 @@
           }
           if (tr.label) parts.push(tr.label);
           if (tr.dir !== undefined) parts.push(`dir=${tr.dir}`);
+          if (tr.dirDeg !== undefined) parts.push(`dir=${num(tr.dirDeg).toFixed(1)}°`);
           if (tr.v !== undefined && num(tr.v) !== 0) parts.push(`v=${tr.v}`);
           if (tr.ms !== undefined && num(tr.ms) > 0) parts.push(`${tr.ms}ms`);
+          if (tr.frames !== undefined) parts.push(`${Math.round(num(tr.frames))} fr`);
+          if (tr.actualMs !== undefined) parts.push(`actual=${num(tr.actualMs).toFixed(1)}ms`);
+          if (tr.half1MaxDtMs !== undefined || tr.half2MaxDtMs !== undefined) {
+            const h1 = tr.half1MaxDtMs !== undefined ? num(tr.half1MaxDtMs).toFixed(1) : '—';
+            const h2 = tr.half2MaxDtMs !== undefined ? num(tr.half2MaxDtMs).toFixed(1) : '—';
+            parts.push(`h1/h2 maxDt=${h1}/${h2}ms`);
+          }
+          if (tr.half2Frames !== undefined) parts.push(`h2=${Math.round(num(tr.half2Frames))}fr`);
+          if (tr.blurChanges !== undefined && num(tr.blurChanges) > 0) parts.push(`blurΔ=${Math.round(num(tr.blurChanges))}`);
+          if (tr.firstFrameMs !== undefined) parts.push(`1stFr=${num(tr.firstFrameMs).toFixed(1)}ms`);
+          if (tr.events !== undefined) parts.push(`${Math.round(num(tr.events))} ev`);
+          if (tr.maxGapMs !== undefined) parts.push(`maxGap=${num(tr.maxGapMs).toFixed(1)}ms`);
           if (tr.note) parts.push(tr.note);
-          descHtml = esc(parts.join(' · '));
+          const flagHtml = [
+            tr.dearTripped ? '<span class="badge badge-warn" style="font-size:10px; padding:1px 5px;">dearTripped</span>' : '',
+            tr.timedOut ? '<span class="badge badge-crit" style="font-size:10px; padding:1px 5px;">timedOut</span>' : '',
+          ].filter(Boolean).join(' ');
+          descHtml = esc(parts.join(' · ')) + (flagHtml ? (parts.length ? ' ' : '') + flagHtml : '');
         }
         return `
           <div class="trace-item">
@@ -3499,8 +3685,8 @@
       const vSwitchMs = num(ep.viewSwitchMs ?? ep.fidelity?.viewSwitchMs);
       const anomChipsHtml = epAnomalies.length
         ? epAnomalies.map((an) => {
-          const isCadence = an.kind === 'drag-cadence-jerk';
-          return `<span class="badge ${isCadence ? 'badge-cadence' : 'badge-anom'}" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`;
+          const cls = anomalyBadgeClass(an.kind);
+          return `<span class="badge ${cls}" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`;
         }).join(' ')
         : '<span style="color:var(--muted); font-size:12px;">No visual anomalies detected</span>';
       const diag = ep.diagnostics || {};
@@ -3512,8 +3698,10 @@
       const longTaskCnt = num(diag.longTaskCount ?? diag.longTasks);
       const longTaskMax = num(diag.maxLongTaskMs ?? diag.longTaskMaxMs);
       const errCnt = num(diag.jsErrors ?? diag.errorCount);
-      const pacerPace = diag.drawHz ?? diag.pacer?.paceHz ?? ep.hz;
-      const pacerDiv = diag.pacerDiv ?? diag.pacer?.div ?? 1;
+      const epHz = num(ep.hz, 60);
+      const pacerPace = num(ep.drawHz ?? diag.drawHz ?? diag.pacer?.paceHz, 60);
+      const pacerDiv = num(ep.pacerDiv ?? diag.pacerDiv ?? diag.pacer?.div, 1);
+      const epHzMismatch = pacerPace > 65 || Math.abs(epHz - pacerPace * pacerDiv) > 6;
       const govMode = diag.govMode || diag.governor?.mode || '';
       const gpuCls = diag.govGpuClass || diag.governor?.gpuClass || '';
 
@@ -3522,6 +3710,11 @@
       const zoomRange = diag.zoomRange || null;
       const playCtx = diag.play || null;
       const paintCtx = diag.lastPaint || null;
+      const surfCtx = diag.surface && typeof diag.surface === 'object' ? diag.surface : null;
+      const firstIntMs = diag.firstInteractionMs !== undefined && diag.firstInteractionMs !== null && Number.isFinite(Number(diag.firstInteractionMs))
+        ? Number(diag.firstInteractionMs) : null;
+      const tabRetMs = diag.tabReturnMs !== undefined && diag.tabReturnMs !== null && Number.isFinite(Number(diag.tabReturnMs))
+        ? Number(diag.tabReturnMs) : null;
       const jsErrMsgs = Array.isArray(diag.jsErrorMsgs) ? diag.jsErrorMsgs : [];
       const openSheets = [];
       if (uiCtx?.catalogOpen) openSheets.push(`Catalog${uiCtx.catalogCat ? ` (${uiCtx.catalogCat})` : ''}`);
@@ -3558,6 +3751,7 @@
         ? [
             playCtx.kind || 'go',
             playCtx.v !== undefined ? `v=${num(playCtx.v).toFixed(3)}` : '',
+            playCtx.dirDeg !== undefined ? `dir=${num(playCtx.dirDeg).toFixed(1)}°` : '',
             playCtx.kept !== undefined || playCtx.anew !== undefined ? `kept=${num(playCtx.kept)} anew=${num(playCtx.anew)}` : '',
             playCtx.slipped ? `slipped=${playCtx.slipped}` : '',
             playCtx.avoiding ? 'avoiding-cusp' : '',
@@ -3569,6 +3763,20 @@
       const paintCtxHtml = paintCtx
         ? `${fmtNum(paintCtx.strokes)} stroke${num(paintCtx.strokes) === 1 ? '' : 's'}${paintCtx.radius ? ` · r=${num(paintCtx.radius).toFixed(1)}px` : ''}${paintCtx.seen ? ` · seen <span class="color-swatch" style="background:${esc(paintCtx.seen)}"></span>${esc(paintCtx.seen)}` : ''}${paintCtx.ink ? ` → ink <span class="color-swatch" style="background:${esc(paintCtx.ink)}"></span>${esc(paintCtx.ink)}` : ''}`
         : '—';
+      const surfHasIssue = surfCtx && (
+        num(surfCtx.nonFiniteVerts) > 0 ||
+        num(surfCtx.zeroAreaTris) > 0 ||
+        num(surfCtx.maxCuffGap) > 0.05 ||
+        (surfCtx.glErr !== undefined && surfCtx.glErr !== 0 && surfCtx.glErr !== '0' && surfCtx.glErr !== 'NONE' && surfCtx.glErr !== '')
+      );
+      const surfCtxStr = surfCtx
+        ? [
+            surfCtx.nonFiniteVerts !== undefined ? `nonFinite=${fmtNum(surfCtx.nonFiniteVerts)}` : '',
+            surfCtx.zeroAreaTris !== undefined ? `zeroTris=${fmtNum(surfCtx.zeroAreaTris)}` : '',
+            surfCtx.maxCuffGap !== undefined ? `cuffGap=${num(surfCtx.maxCuffGap).toFixed(3)}` : '',
+            surfCtx.glErr !== undefined ? `glErr=${surfCtx.glErr}` : '',
+          ].filter(Boolean).join(' · ')
+        : '';
 
       $('inspector-body').innerHTML = `
         <div class="drawer-section">
@@ -3594,6 +3802,9 @@
             <div class="metric-mini"><div class="m-k">Zoom Range</div><div class="m-v mono" style="font-size:12px;">${esc(zoomRangeStr)}</div></div>
             <div class="metric-mini"><div class="m-k">Play Trajectory</div><div class="m-v mono" style="font-size:12px;">${esc(playCtxStr)}</div></div>
             ${paintCtx ? `<div class="metric-mini"><div class="m-k">Last Paint</div><div class="m-v mono" style="font-size:12px;">${paintCtxHtml}</div></div>` : ''}
+            ${firstIntMs !== null ? `<div class="metric-mini"><div class="m-k">First Interaction</div><div class="m-v mono ${firstIntMs >= 45 ? 'sev-warn' : ''}" style="font-size:12px;">${firstIntMs.toFixed(1)} ms</div></div>` : ''}
+            ${tabRetMs !== null ? `<div class="metric-mini"><div class="m-k">Tab Return</div><div class="m-v mono ${tabRetMs >= 150 ? 'sev-warn' : ''}" style="font-size:12px;">${tabRetMs.toFixed(1)} ms</div></div>` : ''}
+            ${surfCtxStr ? `<div class="metric-mini"><div class="m-k">Surface 3D Mesh</div><div class="m-v mono ${surfHasIssue ? 'sev-crit' : ''}" style="font-size:12px;">${esc(surfCtxStr)}</div></div>` : ''}
           </div>
           ${jsErrMsgs.length ? `<div class="ctx-err-list mono"><strong>JS Errors (${errCnt || jsErrMsgs.length}):</strong>${jsErrMsgs.map((m) => `<div>• ${esc(m)}</div>`).join('')}</div>` : ''}
         </div>
@@ -3642,7 +3853,7 @@
           <h4>Rendering Delay Breakdown</h4>
           <div class="metric-grid">
             <div class="metric-mini"><div class="m-k">Frames / Skips</div><div class="m-v num">${fmtNum(ep.frames)} / <span class="${sevClass(sev)}">${fmtNum(skips)}</span></div></div>
-            <div class="metric-mini"><div class="m-k">FPS / Screen Hz</div><div class="m-v num">${num(ep.fps).toFixed(1)} / ${num(ep.hz, 60)} Hz</div></div>
+            <div class="metric-mini"><div class="m-k">FPS / Draw / Screen Hz</div><div class="m-v num ${epHzMismatch ? 'sev-warn' : ''}" style="font-size:13.5px;">${num(ep.fps).toFixed(1)} / ${Math.round(pacerPace)} @ ${epHz} Hz · div${Math.round(pacerDiv)}</div></div>
             <div class="metric-mini"><div class="m-k">Handover usual / max</div><div class="m-v num">${num(ep.handoverUsualMs).toFixed(1)} / ${num(ep.handoverMaxMs ?? ep.maxHandoverMs).toFixed(1)} ms</div></div>
             <div class="metric-mini"><div class="m-k">Work usual / max</div><div class="m-v num">${num(ep.frameWorkUsualMs).toFixed(1)} / ${num(ep.frameWorkMaxMs ?? ep.maxWorkMs).toFixed(1)} ms</div></div>
             <div class="metric-mini"><div class="m-k">Interval p50 / p95 / p99</div><div class="m-v num">${num(ep.intervalP50Ms).toFixed(1)} / ${num(ep.intervalP95Ms).toFixed(1)} / ${num(ep.intervalP99Ms).toFixed(1)}</div></div>
@@ -3875,6 +4086,15 @@
         });
       }
 
+      const hzFilterEl = $('filter-hz');
+      if (hzFilterEl) {
+        hzFilterEl.addEventListener('change', (e) => {
+          state.hz = e.target.value;
+          state.offset = 0;
+          refreshAll();
+        });
+      }
+
       const aroundFilterEl = $('filter-around');
       if (aroundFilterEl) {
         const applyAround = (raw, quietInvalid = false) => {
@@ -3932,6 +4152,7 @@
         state.print = '';
         state.action = '';
         state.buildId = '';
+        state.hz = '';
         state.scope = 'all';
         state.onlySkips = 0;
         state.bucketFrom = null;
@@ -3941,6 +4162,7 @@
         state.session = '';
         state.offset = 0;
         $('filter-sig').value = '';
+        if ($('filter-hz')) $('filter-hz').value = '';
         if ($('filter-around')) $('filter-around').value = '';
         refreshAll();
       });
@@ -3965,6 +4187,9 @@
           $('filter-sig').value = '';
         } else if (what === 'buildId') {
           state.buildId = '';
+        } else if (what === 'hz') {
+          state.hz = '';
+          if ($('filter-hz')) $('filter-hz').value = '';
         } else if (what === 'scope') {
           state.scope = 'all';
           state.onlySkips = 0;
@@ -4117,6 +4342,10 @@
     // Boot
     try {
       const qsBoot = new URLSearchParams(location.search);
+      const qHz = (qsBoot.get('hz') || '').trim().toLowerCase();
+      if (qHz && (qHz === '60' || qHz === '120' || qHz === 'other' || /^\d{1,4}$/.test(qHz))) {
+        state.hz = qHz;
+      }
       const qAround = qsBoot.get('around');
       if (qAround) {
         const tsParsed = parseAroundInput(qAround);
