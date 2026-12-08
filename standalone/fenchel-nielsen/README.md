@@ -12598,6 +12598,12 @@ only, in two sections that read a running fluid on a rosette (the symmetry of `5
 where five checks hang on the first): each section run alone, twice on either tree, passes whole (57 of 57), with
 the same numbers on both (`5•` after a turn of its own: 10.1 of 765). Six others failed on main's tree only.
 
+**Live,** Tue 8 Dec 2026, 15:35 to 15:40, on GitHub Pages and on Spacesheep: `ae356323`, then `2738a09a`, the same
+page built again so that its stamp names that commit. Against the Pages address the new section and the Viscosity
+section pass 25 of 25, with 38 passes a frame at one scale against 51. On Spacesheep (version `4dbab440b436`) the
+page's script is the build's byte for byte; in the viewer's frame an address with `multi=0` opens at one scale with
+the box unticked, and one without it multiscale with the box ticked.
+
 ## Choices of mine he has not judged
 
 - One scale, the Multiscale box (Tue 8 Dec 2026): ticked as the page opens, at his word, though the unticked
