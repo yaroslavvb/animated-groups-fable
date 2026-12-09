@@ -116,7 +116,7 @@ function ensureLayoutFresh() {
   now3 = L;
 }
 
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), marksBtn = $('marks-btn');
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut');
 let twisting = null, twistOff = 0;
 let active = null, glide = null, goCaught = false, probe = null, probedSlideId = null, slid = null;
 let home = ORIGIN.slice(), gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -291,7 +291,6 @@ fluid = createFluidLoop({
   choose: (item) => choose(item),
   promote: (item) => promote(item),
   onSetPrint: (kind) => setPrint(kind),
-  onSyncMarksUI: () => syncMarksUI(),
   onPaneOff: () => paneOff(),
   request,
   perf,
@@ -458,27 +457,30 @@ const syncLockY = () => { disc.lockY = isFrieze(m) && activeEuclidChart() === 'p
 
 const barEl = $('ctrl-bar');
 const viewsUI = createViewsUI({
-  stage2, barEl, chartBtn: $('chart-btn'), marksBtn,
+  stage2, barEl, chartBtn: $('chart-btn'),
   viewsKey: $('views-key'), viewsNote: $('views-note'), viewsHeadEl: $('views-head'), viewsRowsEl: $('views-rows'), viewsNowName: $('views-now-name'), viewsNowSays: $('views-now-says'),
   still, getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => sphereChart, activeEuclidChart, marksOn,
   getWorkEl: () => $('work'), getC2El: () => $('c2'), getTabPatternEl: () => $('tab-pattern'),
   setChart: (kind) => setChart(kind), closePrintMenu: (r) => closePrintMenu(r), hostFoot: () => chromeUI.hostFoot(),
   onViewsNoteChange: (open) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent('views-note', { to: open ? 'open' : 'close' }); },
 });
-const { closeViewsNote, syncChartUI, syncMarksUI } = viewsUI;
+const { closeViewsNote, syncChartUI } = viewsUI;
 
+// The marks of the group, shown or hidden. They had a key in the bar from Fri 4 Dec 2026; since his note of Tue 8 Dec
+// 2026, 14:36, a letter does it: "get rid of the generator icon and instead ... I can press G to ... turn it on and G
+// to turn it off again, but I don't need a button for it" (page-ui-input.js has the key). An address still says
+// marks=0 or marks=1 where they are not as the print has them, and fn.setMarks is the checks' way.
 function setMarks(on, quiet = false) {
   on = !!on;
-  if (on === marksOn()) { marksHis = on; syncMarksUI(); return; }
+  if (m && m.kind === 'B') return;                                  // (a bad orbifold's picture is a diagram: it has no marks)
+  if (on === marksOn()) { marksHis = on; return; }
   marksHis = on;
-  syncMarksUI();
   endStreak();
   if (!fluidy()) paneBuild(false, false);
   fluid.markDirty();
   scStale = true; dirty2 = true; request();
   if (!quiet) { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent('marks', { to: on ? 'on' : 'off' }); address(); }
 }
-if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
 
 const funnelAim = createFunnelAim({
   getModel: () => m, getChartKind: () => chartKind, getUhpAngle: () => uhpAngle,
@@ -663,6 +665,7 @@ function setToy(on, { quiet = false } = {}) {
     fluid.markDirty();
     dirty2 = dirty3 = true; request();
     fitMain();
+    viewsUI.placeViewsNote();                                // (a views' note that is up: a drawer no more, or one again)
   }
   if (!quiet) { try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* ignore */ } }
   if (!quiet && m) address();
@@ -1596,7 +1599,6 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look) marksHis = typeof look.marks === 'boolean' ? look.marks : marksDefault();
   else if (marksHis === null) marksHis = marksDefault();
   else if (marksHis && !jetsWere && !marksDefault()) marksHis = false;
-  syncMarksUI();
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
   if (!look) { const base0 = encode(m), tok0 = endTokens(m); fresh = { key: base0, v: viewToken(m), g: layoutToken(L, tok0.of) }; }
   if (look) stage.view = { ...look.eye };
@@ -1626,7 +1628,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
 
 const printMenuUI = createPrintMenuUI({
   $, PRINTS, entryOf, noPrintOn, defaultPrintOf, isWoven, figured, fluidy, enginePrint, marksDefault, marksOn,
-  setMarksHis: (v) => { marksHis = v; }, syncMarksUI, getModel: () => m, getPrint: () => print,
+  setMarksHis: (v) => { marksHis = v; }, getModel: () => m, getPrint: () => print,
   setPrintWant: (v) => { printWant = v; }, getFluid: () => fluid, getGovernor: () => governor,
   getFidelity: () => fidelity, getPageFidelity: () => pageFidelity, getSkipLog: () => pageFidelity.getSkipLog(),
   getPlayCtrl: () => playCtrl, closeViewsNote, sizeFigures, evalKagomeStatus, wovenKind, paneBuild, say, address, touch,
@@ -1707,7 +1709,7 @@ const inputUI = installPageInputListeners({
   getPaneBridge: () => paneBridge, getPlayCtrl: () => playCtrl, getGovernor: () => governor,
   getZipView: () => zipView, getUnfView: () => unfView, getAbout: () => about, getFamous: () => catalogUI.famous,
   isDecomposing: () => decomposing, isBoth: both, isShown2: shown2, isShown3: shown3, getMainTab: () => mainTab,
-  isToy: () => toy, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, load, centre,
+  isToy: () => toy, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, setMarks, marksOn, load, centre,
   movePattern, settleAll, panePush, refreshPreview, address, handOnPlay, unslide, clearGlide: () => { glide = null; },
   setGoCaught: (v) => { goCaught = v; }, setMain, setDecompose, setInfo, setPageHelp, zipUp, unfoldUp,
   bookWalks: () => bookWalks(), bookGo: catalogUI.bookGo, infoUp, fullAddress, flatChartOf, activeChart, setChart,

@@ -30,7 +30,6 @@ export function createViewsUI(deps) {
     stage2,
     barEl,
     chartBtn,
-    marksBtn,
     viewsKey,
     viewsNote,
     viewsHeadEl,
@@ -67,23 +66,26 @@ export function createViewsUI(deps) {
   /** On which side of the bar the note opens, and how tall it may be: all the room that side has, and no more. The
    *  list opens over the bar. A strip that is a popover opens under it, where the picture stays whole, unless the
    *  screen ends there (less than 100 px under the bar): then over it. A touch screen on its side places the note by
-   *  its styles. A phone's drawer has no side to choose and no cap: its words get the room of the longest of them, so
-   *  that it is one height for all the views and nothing under it moves when the view changes. */
+   *  its styles. A phone's drawer has no side to choose and no cap. Where it is the strip, its words get the room of
+   *  the longest of them; where it is the list (chooseViewsForm), every row has its own words. Either way it is one
+   *  height for all the views, and nothing under it moves when the view changes. */
   function placeViewsNote() {
     if (!viewsOpen || !viewsNote) return;
-    const flip = viewsFlip();
+    let flip = viewsFlip();
+    // (the list is a phone's drawer's alone: a note that is a drawer no more, the phone turned or the scissors on, is no list)
+    if (flip !== 'flow' && viewsNote.hasAttribute('data-form')) { viewsNote.removeAttribute('data-form'); flip = viewsFlip(); }
     viewsNote.removeAttribute('data-drop');
+    viewsNowSays.style.minHeight = '';
     if (flip === 'flow') {
       if (!viewsSlide) viewsNote.style.maxHeight = '';
+      if (viewsNote.dataset.form === 'list') return;
       const keep = viewsNowSays.textContent;
       let h = 0;
-      viewsNowSays.style.minHeight = '';
       for (const b of viewsRowsEl.children) { viewsNowSays.textContent = b.querySelector('.views-says').textContent; h = Math.max(h, viewsNowSays.getBoundingClientRect().height); }
       viewsNowSays.textContent = keep;
       viewsNowSays.style.minHeight = Math.ceil(h) + 'px';
       return;
     }
-    viewsNowSays.style.minHeight = '';
     viewsNote.style.marginBottom = '';
     viewsNote.style.maxHeight = '';
     if (flip !== 'up' && flip !== 'down') return;
@@ -93,6 +95,24 @@ export function createViewsUI(deps) {
     const up = flip === 'up' || (below < 100 && above > below);
     if (flip === 'down' && up) viewsNote.dataset.drop = 'up';
     viewsNote.style.maxHeight = Math.max(96, Math.round(up ? above : below)) + 'px';
+  }
+
+  /** A phone's drawer is the list, the views one under another with their words, where the screen can hold the
+   *  picture, the bar and the list at once; where it cannot, the strip, which leaves the picture whole. His note of
+   *  Tue 8 Dec 2026, 14:53, on a phone of 443 by 864: "they can all fit vertically ... there's enough space to do a
+   *  vertical selection. Right now, they're arranged horizontally". The list is laid out and measured, and the
+   *  answer is said to page.css by data-form="list". Chosen as the drawer opens and kept while it is open: a screen
+   *  that grows when the browser's own bar goes away does not change the drawer under a finger. */
+  function chooseViewsForm() {
+    if (!viewsNote) return;
+    viewsNote.removeAttribute('data-form');
+    if (viewsFlip() !== 'flow') return;
+    viewsNote.dataset.form = 'list';
+    viewsNote.style.transition = 'none'; viewsNote.style.maxHeight = ''; viewsNote.style.marginBottom = '';
+    const pic = document.getElementById('slot-main'), n = viewsNote.getBoundingClientRect();
+    const top = (pic || viewsNote.parentElement).getBoundingClientRect().top;
+    const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
+    if (n.bottom - top + 6 > window.innerHeight - band) viewsNote.removeAttribute('data-form');
   }
 
   /** Where the screen ends before the drawer does, the page is slid up by what is missing: the title's row makes way.
@@ -177,7 +197,7 @@ export function createViewsUI(deps) {
     viewsHeadEl.textContent = '';
     viewsHeadEl.append(mk('b', '', viewsHead(rows.length)), '. Tap one to put it in front.');
     for (const b of viewsRowsEl.children) { const on = b.dataset.view === v.now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
-    // (a phone's strip: the name of the view in front and what it shows, beside and under the row of keys)
+    // (the strip: the name of the view in front and what it shows, beside and under the row of keys)
     const cur = rows.find((r) => r.now);
     if (viewsNowName) viewsNowName.textContent = cur ? cur.name : '';
     if (viewsNowSays) viewsNowSays.textContent = cur ? cur.says : '';
@@ -189,11 +209,14 @@ export function createViewsUI(deps) {
     deps.closePrintMenu(false);
     deps.hostFoot();
     const from = viewsSlide && !viewsNote.hidden ? viewsNote.getBoundingClientRect().height : 0;   // (shutting still: from there)
+    const fresh = viewsNote.hidden;
     viewsOpen = true;
     if (typeof deps.onViewsNoteChange === 'function') deps.onViewsNoteChange(true);
     viewsNote.hidden = false;
     viewsKey.setAttribute('aria-expanded', 'true');
     syncViewsNote();
+    // (a drawer that was still sliding shut comes back as it was: the form is chosen for one that was away)
+    if (fresh) { chooseViewsForm(); placeViewsNote(); }
     if (viewsFlip() === 'flow') slideViews(true, from);
     else { clearTimeout(viewsSlide); viewsSlide = 0; viewsNote.style.transition = ''; }
     const on = viewsRowsEl.querySelector('[aria-checked="true"]') || viewsRowsEl.firstElementChild;
@@ -306,9 +329,9 @@ export function createViewsUI(deps) {
         const sub = euclidSubtype(m) || 'wallpaper';
         const curE = deps.activeEuclidChart();
         const chartPhrase = euclidChartNext(curE, sub);
-        c2El.setAttribute('aria-label', `The pattern, in the ${chartPhrase}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.`);
+        c2El.setAttribute('aria-label', `The pattern, in the ${chartPhrase}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn; G shows and hides the marks. With the scissors on, tap a collar or a belt to choose that feature.`);
       } else {
-        c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.');
+        c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn; G shows and hides the marks. With the scissors on, tap a collar or a belt to choose that feature.');
       }
     }
     syncViewsKey();
@@ -322,17 +345,6 @@ export function createViewsUI(deps) {
           : m.kind === 'B' ? 'Holonomy obstruction diagram'
             : `The pattern, in the ${euclidChartNext(deps.activeEuclidChart(), euclidSubtype(m) || 'wallpaper')}`;
     }
-  }
-
-  /** The marks' key says what it would do. It is no use on a bad orbifold, whose picture is a diagram and has no marks. */
-  function syncMarksUI() {
-    if (!marksBtn) return;
-    const m = deps.getModel();
-    const on = deps.marksOn(), isBad = !!m && m.kind === 'B';
-    marksBtn.setAttribute('aria-pressed', String(on));
-    marksBtn.disabled = isBad;
-    marksBtn.title = isBad ? 'Bad orbifold: no marks to show' : on ? 'The points\u2019 marks and the mirrors\u2019 lines are shown: tap to hide them' : 'The points\u2019 marks and the mirrors\u2019 lines are hidden: tap to show them';
-    marksBtn.setAttribute('aria-label', on ? 'Marks of the group: shown. Press to hide the points\u2019 marks and the mirrors\u2019 lines.' : 'Marks of the group: hidden. Press to show the points\u2019 marks and the mirrors\u2019 lines.');
   }
 
   function viewsApiState() {
@@ -351,6 +363,7 @@ export function createViewsUI(deps) {
       })) : [],
       drop: viewsNote ? (viewsNote.dataset.drop || '') : '',
       flip: viewsFlip(),
+      form: viewsNote && viewsNote.dataset.form === 'list' ? 'list' : '',
       sliding: viewsSlide !== 0,
       nowName: viewsNowName ? viewsNowName.textContent : '',
       nowSays: viewsNowSays ? viewsNowSays.textContent : '',
@@ -368,7 +381,6 @@ export function createViewsUI(deps) {
     openViewsNote,
     closeViewsNote,
     syncChartUI,
-    syncMarksUI,
     viewsApiState,
   };
 }

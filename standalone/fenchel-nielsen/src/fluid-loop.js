@@ -154,7 +154,7 @@ function paintPtDist(kind, a, b) {
  *                     or `rays`, the Geodesics print (geodesics.js); or `waves`, the Ripples print (waves.js), which
  *                     has the Jets' place on the page and a renderer of its own (waves-gl.js): the engine rests
  *   getDisc(), hush(), hitAt(p, unit), choose(item), promote(item)
- *   onSetPrint(kind), onSyncMarksUI(), onPaneOff(), request(reason?), perf?
+ *   onSetPrint(kind), onPaneOff(), request(reason?), perf?
  */
 export function createFluidLoop(deps) {
   const perf = deps.perf || defaultPerf;
@@ -433,7 +433,6 @@ export function createFluidLoop(deps) {
           : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.',
       );
     }
-    if (deps.onSyncMarksUI) deps.onSyncMarksUI();
   }
 
   /**

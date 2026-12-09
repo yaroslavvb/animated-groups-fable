@@ -3975,3 +3975,55 @@ move at a stroke under a slider (the fluid's ground is loose out there: `ffff`, 
 
 → **Not tried:** his screen, his iPad, his phone, Safari: every picture is the mini's headless Chrome. The run
 at 120 Hertz was left out, at his word of 3 Dec.
+
+## Tue 8 Dec 2026, 14:29, his note with the page open: the zipper's key can hide while Unfold is open
+
+(Session `cca6d512`, on the Intel. A spoken note; taken up at his ask of Wed 9 Dec 2026, typed: "Address the UI
+issues brought up in the recent voice notes." README, "The letter G, the zipper's key, the views as a list".)
+
+> Feedback for Finchel Nielsen, uh, for UI. When I click the unfold button and it opens the scroll, maybe this, uh,
+> the zip it up, uh, button can hide
+
+→ **Built** (Wed 9 Dec 2026). While Unfold is open the zipper's key is not on the figure, and Unfold's strip starts
+at the box's left edge, where the key stood (its rail is 44 px longer). Shut, the key is back.
+
+→ **His to judge:** the other way round is as it was: with the zipper open, Unfold's key stays.
+
+→ **Not tried:** by hand on any device.
+
+## Tue 8 Dec 2026, 14:36, his note with the page open: no key for the generators, the letter G instead
+
+(Session `cca6d512`, on the Intel. A spoken note, taken up at the same ask. Same README section.)
+
+> Feedback for Finchel Nielsen. Uh, get rid of the generator icon and instead, um, have it work on the computer. I
+> can press G to, uh, turn it on and G to turn it off again, but I don't need a button for it
+
+→ **Built** (Wed 9 Dec 2026). The marks' key is gone from the bar on every screen. On a keyboard G shows and hides
+the marks, while the pattern is in sight and no field has the keyboard; a key held down says it once. The Jets
+still open without marks, and the marks stay as he left them. The page's question mark says the letter.
+
+→ **His to judge:** a touch screen has no way to change the marks now but an address (`marks=0`, `marks=1`); G does
+nothing under the Surface's tab of a phone, where the pattern is out of sight.
+
+→ **Not tried:** a keyboard in hand; an iPad with a keyboard.
+
+## Tue 8 Dec 2026, 14:53, his note with the page open: the views can stand one under another on a phone
+
+(Session `cca6d512`, on the Intel. A spoken note from his phone, 443 by 864, taken up at the same ask. Same README
+section.)
+
+> Feedback for Fenchel Nielsen when selecting the view type. Um, I think they can all fit vertically. Uh, yeah,
+> there's enough space to do a vertical selection. Right now, they're arranged horizontally
+
+→ **Built** (Wed 9 Dec 2026). A phone held upright has the list under the bar, as a desk has: a row a view, with
+its drawing, its name and what it shows, the one in front tinted. It is 259 px high for three views where the
+strip was 111, so it is had where the screen can hold the picture, the bar and the list at once (his phone, 390
+by 844, 390 by 700, 360 by 740, and so on); a shorter screen keeps the strip, under the whole picture as before
+(390 by 664, 375 by 553). The table is in the README.
+
+→ **His to judge:** the strip kept on short screens, rather than a list that pushes the top of the picture out;
+the tick and the first line left out of the list; the form chosen as the drawer opens and kept while it is open.
+
+→ **Not built:** a phone on its side and the page on one screen (the scissors on) keep the strip.
+
+→ **Not tried:** his phone in hand (it was not driven); Safari on an iPhone.

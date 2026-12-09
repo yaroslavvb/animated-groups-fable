@@ -670,7 +670,6 @@ export function createPrintMenuUI(deps) {
     marksDefault,
     marksOn,
     setMarksHis,
-    syncMarksUI,
     getModel,
     getPrint,
     setPrintWant,
@@ -866,7 +865,7 @@ export function createPrintMenuUI(deps) {
     syncPrintUI();
     setCollarFor('');
     const isNowFluid = fluid.applyOnPrintChange(enginePrint(kind), wasFluid);
-    if (!jetsWere && !marksDefault() && marksOn()) { setMarksHis(false); syncMarksUI(); setScStale(true); }
+    if (!jetsWere && !marksDefault() && marksOn()) { setMarksHis(false); setScStale(true); }
     getPlayCtrl().refreshSpeed();
     say();
     if (!isNowFluid) paneBuild(false, true);
@@ -1042,6 +1041,8 @@ export function installPageInputListeners(deps) {
     playable,
     choose,
     cutNow,
+    setMarks,
+    marksOn,
     load,
     centre,
     movePattern,
@@ -1256,6 +1257,11 @@ export function installPageInputListeners(deps) {
     if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && bookWalks() && !arrowsOwn(document.activeElement)) { bookGo(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
     if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); return; }
+    // (G: the marks of the group, shown or hidden. His note of Tue 8 Dec 2026, 14:36: "I can press G to ... turn it on
+    // and G to turn it off again, but I don't need a button for it". Not while a field has the keyboard (above); a key
+    // held down says it once; and only while the pattern is in sight: under the Surface's tab a press would change a
+    // picture that is not there to be seen.)
+    if (ev.key === 'g' || ev.key === 'G') { if (!ev.repeat && isShown2()) setMarks(!marksOn()); ev.preventDefault(); return; }
     const surfActive = isShown3() && (document.activeElement === $('c3') || (!isBoth() && getMainTab() === 'surface'));
     if (ev.key === '+' || ev.key === '=') {
       if (surfActive) { if (stage.zoomBy) stage.zoomBy(1.2); }

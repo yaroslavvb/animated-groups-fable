@@ -4789,6 +4789,9 @@ error.
 
 ## A key for the marks of the group (Fri 4 Dec 2026)
 
+(The key itself went on Wed 9 Dec 2026, at his word: the letter G does its work. "The letter G, the zipper's key,
+the views as a list", below. The rest of this section stands.)
+
 His note of 14:45 that afternoon, made with the page open while
 [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) (`b22b271c`) was
 on the commit before this one:
@@ -12476,6 +12479,9 @@ The whole suite, on the mini: `node --test`, 1148 of 1148; `tools/check.mjs`, 20
 one probe of four strokes: each took its colour, no error was logged); a 120 Hz screen (his word of 3 Dec);
 Firefox.
 
+**Live,** as commit `9dcfa23f` (Tue 8 Dec 2026, pushed at 04:45): GitHub Pages served it byte for byte at 04:47,
+and the Spacesheep copy the same. Against the Pages address the two sections run there passed, 19 of 19 and 8 of 8.
+
 ## One scale: the Multiscale box (Tue 8 Dec 2026)
 
 His note of Tue 8 Dec 2026, about 12:55, typed in the session (and a minute later: "this is for
@@ -13090,7 +13096,7 @@ far up is the other session's question and his.
 
 **Live** with the Geodesics, 01:24 to 01:27 (above).
 
-## Unfold did not open (Wed 9 Dec 2026, 02:16 to 10:25)
+## Unfold did not open (Wed 9 Dec 2026, 02:16 to 10:33)
 
 Not asked for: found by a whole run of main's own tree, made before his notes of Tue 8 and Wed 9 Dec were begun.
 From main's `888abda5` (02:16, another session's: `page.js` taken apart into `page-*.js` modules) the Unfold key
@@ -13121,6 +13127,11 @@ the picture they began as; six are the Jets' (a well a point, no bare ground, a 
 two the marks' second press; two the shapes of the marks; and one each a pencil that rests, the Rings of `237`,
 the blur's tiers on the iPad's screen, the gray of `∗642` in the half-plane by night, the scissors pressed on the
 Surface tab, and a phone on its side. None of them was looked into here beyond a still of the Commas.
+
+**Live,** as commit `df5e44a5` and its bundles `d00a7ab9` (Wed 9 Dec 2026, pushed at 10:11): the Spacesheep copy
+was the commit's at 10:23. GitHub's deploy of the first push failed on GitHub's side ("syncing_files ... Timeout
+reached"), and the second one took 21 minutes: GitHub Pages served `d00a7ab9` byte for byte from 10:33. On the
+built page the Jets and the Geodesics were seen lit in real time before the push.
 
 ## Ripples: pebbles dropped in still water (Wed 9 Dec 2026)
 
@@ -13324,8 +13335,127 @@ To see it: [3333](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nie
 and `3333` with every feature in its own colour:
 [inks=own](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=waves&inks=own).
 
+## The letter G, the zipper's key, the views as a list (Wed 9 Dec 2026)
+
+Three of his notes of Tue 8 Dec 2026, spoken with the page open, each about a key. (His ask of Wed 9 Dec, typed in
+session `cca6d512`: "Address the UI issues brought up in the recent voice notes.")
+
+### The marks of the group: the letter G, and no key (his note of 14:36)
+
+> Feedback for Finchel Nielsen. Uh, get rid of the generator icon and instead, um, have it work on the computer. I
+> can press G to, uh, turn it on and G to turn it off again, but I don't need a button for it
+
+The key that showed and hid the marks (in the bar since Fri 4 Dec, right after the prints' key) is gone, on every
+screen: the pattern's bar is the print, the views' key and the ⓘ. On a keyboard **G** shows and hides the marks
+(`page-ui-input.js`, the window's keys; `setMarks` in `page.js` is as it was, less the key's own words). The
+letter is the page's while the pattern is in sight and no field has the keyboard: not under the ⓘ's card or the
+catalog, not with Command, Control or Alt, and a key held down says it once. Under the Surface's tab of a phone,
+where the pattern is out of sight, it does nothing. Everything else about the marks is as it was: the Jets open
+without them, picking the Jets turns them off, they stay as he left them through prints and surfaces, a bad
+orbifold has none, and an address says `marks=0` or `marks=1` where they are not as the print has them. The
+question mark in the title's row says the letter, and so does the picture's name for a screen reader.
+
+**A touch screen has no way to change the marks now but an address.** That is his note as I read it ("I don't
+need a button for it"), and his to say otherwise. On a phone the Jets have no marks and the other prints have
+them.
+
+### Zip it up makes way for Unfold (his note of 14:29)
+
+> Feedback for Finchel Nielsen, uh, for UI. When I click the unfold button and it opens the scroll, maybe this, uh,
+> the zip it up, uh, button can hide
+
+While Unfold is open the zipper's key is not on the figure, and Unfold's strip (the key on, the question mark, the
+rail) starts at the box's left edge, where the key stood: the rail is 44 px longer. Two rules in `page.css`, on
+the mark that `unfoldview.js` already puts on the Surface's box while it is open (`data-guest="unf"`). Shut, the
+key is back. The other way round is as it was: with the zipper open, Unfold's key stays at the lower right. He did
+not ask for that one to hide, and it is how he gets from the zipper to the scroll in one press. (The page's own
+call, and an address that names the zipper, still open the zipper over an open scroll: one view at a time.)
+
+### The views, one under another (his note of 14:53)
+
+> Feedback for Fenchel Nielsen when selecting the view type. Um, I think they can all fit vertically. Uh, yeah,
+> there's enough space to do a vertical selection. Right now, they're arranged horizontally
+
+(His phone, 443 by 864, with `3∗3` on it.) Since Sun 6 Dec a phone's views were one strip under the bar: three keys
+in a row, and the name and the sentence of the view in front. Now a phone held upright has the **list** there, as
+a desk has: the views one under another, a row a view, with its drawing, its name and what it shows, and the row
+of the view in front tinted. It is still a drawer of the bar in the page's flow, so nothing is covered, and it is
+one height whichever view is in front.
+
+The list is 259 px high for three views (177 for a frieze's two); the strip is 111. So the list is had **where the
+screen can hold the picture, the bar and the list at once**, and a shorter screen keeps the strip, under the whole
+picture as before. The page lays the list out and measures it as the drawer opens (`chooseViewsForm` in
+`page-views.js`, which says the answer to `page.css` with `data-form="list"`). Measured in Chrome on the mini, a
+wallpaper group's three views:
+
+| screen | the drawer | the page is slid up by |
+| --- | --- | --- |
+| 443 by 864 (his phone) | list | nothing |
+| 390 by 844, 412 by 915 | list | nothing |
+| 412 by 760 | list | 63 px |
+| 390 by 745 | list | 56 px |
+| 430 by 739 | list | 102 px |
+| 390 by 700 | list | 101 px |
+| 360 by 740 | list | 31 px |
+| 443 by 740 | strip | nothing |
+| 390 by 664 (an iPhone in Safari with its bars up) | strip (a frieze's two views: list, 55 px) | nothing |
+| 375 by 667, 360 by 640 | strip | nothing |
+| 390 by 600 | strip | 53 px |
+| 375 by 553 | strip | 85 px |
+
+On every one of them the picture is whole over the drawer. The form is chosen as the drawer opens and kept while
+it is open: a screen that grows when the browser's own bar goes away does not change the drawer under a finger.
+Turned on its side, or with the scissors on (the page keeps to one screen then), the note is the strip as before;
+`setToy` in `page.js` has the note placed again for that. In the list the tick's column is left out, so that the
+words have its room, and the first line ("Three views of the pattern. Tap one to put it in front.") is left to a
+screen reader.
+
+`page.css`: the strip's rules are written for a low window and, with `:not([data-form="list"])`, for a phone; the
+drawer's rules follow them. `page-views.js`: `chooseViewsForm`, `placeViewsNote` (the strip's words get the room
+of the longest of them, the list needs nothing), `fn.views().form` for the checks.
+
+**Checked** in Chrome on the mini, the page built from this tree after it was brought onto the Ripples
+(`f86de083`). The six sections that hold the change's checks, each alone: 162 checks of 166; two of the four are
+main's own (below), and two passed when their section ran by itself, 34 of 34. The whole suite, ten at a time:
+**2024 of 2074** checks (16 do not apply on the mini), and 1262 unit tests of 1262. The fifty that fail:
+
+- 42 are in main's own list from before this change (main at `41771e15`: 1955 of 2007).
+- 1 is main's too, under this change's words ("G again brings them back"): after the marks are hidden and shown
+  again `fn.marks()` counts no shapes, though the picture is the first one to the pixel. The count is the other
+  session's, made lazily in `disc.js`.
+- 1 fails on main's own tree as well, run for this (`f86de083`): `2∗22` leaves its folded surface by a motion of
+  its own, the other session's answer to his note about that transition, and an older check says a fade.
+- 1 passed alone, on main's tree and on this one: the Fluid print's mirror symmetry on `o∗∞`, a measure near its
+  bound when ten browsers run at once.
+- 5 were this change's, and are mended: the bar of a phone on its side held five keys and holds four, and the
+  checks of Mon 7 Dec counted five. They now say four keys at their own size (the tabs 94 px, a key 38), and the
+  rule by which five gave way together, which no screen needs now, is tried on a column made narrower by hand.
+  That section alone: 26 of 26. The page was not changed for it: built again, it differs from the page the suite
+  ran on by the build's time and nothing else.
+
+The built page was opened in real time as well, since the tree had been brought onto another session's commit: the
+Jets light 27 %, 52 % and 36 % of the picture on `3333`, `442` and `532`, and Geodesics draws. No name is used that
+nothing declares (`tsc`, one pass).
+
+**Wrong versions**, each built and run against its section: twelve, eleven refused. The letter G does nothing; a G
+held down turns the marks at every repeat; G works under the Surface's tab of a phone; a capital G does nothing;
+the zipper's key stays while Unfold is open; Unfold's strip leaves the key's room empty; the list on every phone,
+however short; never the list; the form chosen again whenever the note is placed; a list that stays a list when
+the page turns to one screen; the list keeping its first line. **Not refused:** the strip's words no longer given
+the room of the longest of them. On the phones the checks open, the three sentences wrap to the same number of
+lines, so nothing shows; the check was as weak before this change, and the code is as it was.
+
+**Not tried:** by hand on any device; on his phone (he is using it, and I do not drive it); in Safari or WebKit
+(Chrome on the mini alone); a real keyboard beside a touch screen; `npm run test:120hz`, skipped at his word of
+3 Dec.
+
 ## Choices of mine he has not judged
 
+- The letter G, the zipper's key, the views as a list (Wed 9 Dec 2026): a touch screen has no way to show or hide
+  the marks but an address; G only while the pattern is in sight; the zipper's key hides under Unfold, and Unfold's
+  does not hide under the zipper; the list only where the screen holds it with the whole picture, so an iPhone in
+  Safari with its bars up (390 by 664) keeps the strip; the tick and the first line left out of the list; the
+  drawer's form kept while it is open. The list is in that section.
 - Ripples (Wed 9 Dec 2026): rings worked out, not water simulated; the address word `waves`, and "Still ripples"
   for the older print; pebbles on the features alone, two in a row on a line, a cusp's in its mouth; the page's
   order and a beat of a second and a half; the colour by kind, with `3333` in one colour and `inks=own` in an

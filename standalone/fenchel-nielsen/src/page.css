@@ -328,13 +328,9 @@ html.no-topline .fps-row { display: none; }
    the scissors on, both pictures are up: it stays.) */
 .work[data-main="surface"] #print-pick { display: none; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick { display: inline-grid; } }
-/* The marks' key stands beside the prints' key, and only where that one stands (his note of Fri 4 Dec 2026, 14:45: "an
-   icon next to the patterns icon that allow me to turn generators and mirrors on and off"). It has no word: a mirror's
-   line with a lens and a triangle beside it, the marks of points of order 2 and 3. While the marks are shown it is
-   as the other icons are; while they are hidden its drawing is faint and struck through. */
-.work[data-main="surface"] #marks-btn { display: none; }
-@media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #marks-btn { display: inline-grid; } }
-#marks-btn .marks-strike { display: none; }
+/* (The marks of the group had a key here from Fri 4 Dec 2026, beside the prints' key. Since his note of Tue 8 Dec 2026,
+   14:36, the letter G shows and hides them and the bar has no key for it: "get rid of the generator icon ... I don't
+   need a button for it".) */
 /* The views' question mark stands beside the ⓘ, and only where the print's key stands: while the pattern is on the
    screen (his note of Sun 6 Dec 2026, 22:54, on his iPad: "put the question mark in the UI somewhere so that I can
    learn what the views are. 'Cause right now for wallpaper groups, there is now three different views, and I'm not
@@ -389,12 +385,13 @@ html.no-topline .fps-row { display: none; }
 .views-note :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (pointer: coarse) { .views-name { font-size: 16px; } .views-says { font-size: 14.5px; } }
 .views-now-name, .views-now-says { display: none; margin: 0; }
-/* A phone, upright or on its side, and a low window: there the list would cover the picture it is about (390 px of
-   screen, a note of 455). The note is one strip there: the views as keys in a row, each the key's own drawing, and
-   beside and under them the name of the view in front and what it shows. The rows keep their words for a screen
-   reader. As a popover (a low window on a desk, the page on one screen) it opens under the bar, and over it where
+/* Where the list would cover the picture it is about (390 px of screen, a note of 455), the note is one strip: the
+   views as keys in a row, each the key's own drawing, and beside and under them the name of the view in front and
+   what it shows. The rows keep their words for a screen reader. A low window has it, and a phone on its side; and
+   so does a phone held upright, unless its drawer is the list (below). The same rules are written for both.
+   As a popover (a low window on a desk, the page on one screen) the strip opens under the bar, and over it where
    the screen ends under the bar (page.js). */
-@media (max-width: 599px), (max-height: 560px) {
+@media (min-width: 600px) and (max-height: 560px) {
   .views-note { --views-flip: down; left: 0; right: 0; top: calc(100% + 6px); bottom: auto; width: auto; padding: 8px 10px 10px; }
   .views-note[data-drop="up"] { top: auto; bottom: calc(100% + 6px); }
   .views-in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 7px; }
@@ -407,13 +404,33 @@ html.no-topline .fps-row { display: none; }
   .views-now-name { display: block; min-width: 0; font-size: 16px; font-weight: 650; line-height: 1.25; }
   .views-now-says { display: block; grid-column: 1 / -1; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
 }
-/* A phone held upright. The page scrolls there, and under the bar it is empty: the strip is a drawer of the bar,
-   in the page's flow. Nothing is covered and nothing is cut: all its words are there to read (on a phone of 390 by
-   664, an iPhone in its browser, a popover under the bar had room for three of the four lines of the longest
-   sentence). page.js slides the drawer open and shut by its height, so that the page follows it instead of
-   jumping, gives its words the room of the longest of them, so that it is one height for all the views, and slides
-   the page up by what the screen is short of: slideViews, viewsIntoSight. (The page on one screen does not scroll:
-   toy=1, and a phone with the scissors on. There the strip stays a popover, over the bench.) */
+@media (max-width: 599px) {
+  .views-note:not([data-form="list"]) { --views-flip: down; left: 0; right: 0; top: calc(100% + 6px); bottom: auto; width: auto; padding: 8px 10px 10px; }
+  .views-note:not([data-form="list"])[data-drop="up"] { top: auto; bottom: calc(100% + 6px); }
+  .views-note:not([data-form="list"]) .views-in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 7px; }
+  .views-note:not([data-form="list"]) .views-head, .views-note:not([data-form="list"]) .views-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .views-note:not([data-form="list"]) .views-rows { flex-direction: row; gap: 6px; }
+  .views-note:not([data-form="list"]) .views-row { position: relative; width: 44px; height: 44px; min-height: 44px; padding: 0; align-items: center; justify-content: center; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .views-note:not([data-form="list"]) .views-row[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .views-note:not([data-form="list"]) .views-ic, .views-note:not([data-form="list"]) .views-row[aria-checked="true"] .views-ic { width: 28px; height: 28px; background: transparent; box-shadow: none; }
+  .views-note:not([data-form="list"]) .views-chk { display: none; }
+  .views-note:not([data-form="list"]) .views-now-name { display: block; min-width: 0; font-size: 16px; font-weight: 650; line-height: 1.25; }
+  .views-note:not([data-form="list"]) .views-now-says { display: block; grid-column: 1 / -1; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+}
+/* A phone held upright. The page scrolls there, and under the bar it is empty: the note is a drawer of the bar, in
+   the page's flow. Nothing is covered and nothing is cut. page.js slides the drawer open and shut by its height, so
+   that the page follows it instead of jumping, and slides the page up by what the screen is short of: slideViews,
+   viewsIntoSight. (The page on one screen does not scroll: toy=1, and a phone with the scissors on. There the
+   strip stays a popover, over the bench.)
+   The drawer is the list where the screen can hold the picture, the bar and the list at once: the views one under
+   another, a row a view, with its drawing, its name and what it shows; the row of the view in front is tinted. His
+   note of Tue 8 Dec 2026, 14:53, on his phone (443 by 864): "when selecting the view type ... I think they can all
+   fit vertically ... there's enough space to do a vertical selection. Right now, they're arranged horizontally".
+   (From Sun 6 Dec it was the strip on every phone.) page.js chooses as the drawer opens, chooseViewsForm, and says
+   it with data-form="list". A shorter screen keeps the strip, under the whole picture, and the strip's words get
+   the room of the longest of them: either form is one height whichever view is in front. In the list the tick's
+   column is left out, so that the words have its room, and so is the first line, how many views there are, which
+   a screen reader is still told. */
 @media (max-width: 599px) {
   html:not(.toy) .views-note {
     --views-flip: flow;
@@ -421,10 +438,11 @@ html.no-topline .fps-row { display: none; }
     overflow: hidden; overscroll-behavior: auto;
   }
   html:not(.toy) .views-in { padding: 8px 10px 10px; border-top: 1px solid var(--hairline); }
+  html:not(.toy) .views-note[data-form="list"] .views-in { padding: 6px 4px 8px; }
+  .views-note[data-form="list"] .views-head { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .views-note[data-form="list"] .views-chk { display: none; }
 }
-#marks-btn[aria-pressed="false"] .marks-art { opacity: 0.38; }
-#marks-btn[aria-pressed="false"] .marks-strike { display: inline; }
-/* (a key of the bar that is of no use, as the prints' and the marks' are on a bad orbifold, looks it) */
+/* (a key of the bar that is of no use, as the prints' is on a bad orbifold, looks it) */
 .win-bar .btn-icon:disabled { opacity: 0.4; cursor: default; }
 /* And the scissors are the surface's: they are in the bar only while the Surface tab is the one chosen (his ask,
    Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the "Surface" tab is active"). So the bar
@@ -539,9 +557,11 @@ html.no-topline .fps-row { display: none; }
   @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main { height: calc(100dvh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); } }
   html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main > .stage > canvas { border-radius: 7px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar { border-top: 0; }
-  /* (the bar is as wide as the column, 300 px on a phone on its side. With the scissors on it holds five keys after
+  /* (the bar is as wide as the column, 300 px on a phone on its side. With the scissors on it held five keys after
      the two tabs, 34 px more than it has, and the ⓘ was cut off at the screen's edge. The tabs and the keys give way
-     together, the tabs twice as fast, down to 34 px a tab and 30 a key; with room for them they are as they were) */
+     together, the tabs twice as fast, down to 34 px a tab and 30 a key; with room for them they are as they were.
+     Since Wed 9 Dec 2026 the marks' key is gone (the letter G), the four that are left have room in 300 px, and the
+     rule stays for a bar that has less room than its keys ask) */
   html:not([data-simple="1"]):not(.toy) .app .win-bar .tabs { display: flex; flex: 0 2 94px; min-width: 74px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar .tab { flex: 1 1 44px; min-width: 34px; padding: 0 4px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar .btn-icon { flex: 0 1 38px; min-width: 30px; }
@@ -570,7 +590,7 @@ html.no-topline .fps-row { display: none; }
        tap on its tab away, and what is the pattern's alone leaves the rows with the pattern. The second picture
        would take 230 px of a column that has 400 at the most. page.js: both()) */
     html:not([data-simple="1"]):not(.toy) .work[data-dec="1"] .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; border: 0; margin: 0; }
-    html:not([data-simple="1"]):not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #marks-btn, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #views-key { display: none; }
+    html:not([data-simple="1"]):not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #views-key { display: none; }
   }
   /* (over the whole screen the line of the rate is at the top left, as it is everywhere else) */
   html:not([data-simple="1"]):not(.toy).full .app > .fps-row { position: fixed; left: max(var(--pad), env(safe-area-inset-left, 0px)); top: env(safe-area-inset-top, 0px); width: min(300px, 60vw); }
@@ -862,6 +882,12 @@ html.no-topline .fps-row { display: none; }
 .btn-unf::after { content: ""; position: absolute; inset: -6px; }
 @media (hover: hover) { .btn-unf:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
 .work[data-dec="1"] .btn-unf, .btn-unf[hidden] { display: none; }
+/* (While Unfold plays in the box the zipper's key stands aside, and Unfold's strip has the room it leaves: his note of
+   Tue 8 Dec 2026, 14:29, "When I click the unfold button and it opens the scroll, maybe this ... zip it up ... button
+   can hide". The box says which view it holds (data-guest: unfoldview.js). The key is back the moment Unfold is shut,
+   by its own key, which stays where it is.) */
+#stage3[data-guest="unf"] > .btn-zip { display: none; }
+#stage3[data-guest="unf"] .jbar { left: 8px; }
 /* (the key of the view that is open: the page's look for a key whose thing is up, as the bar's keys have it) */
 .btn-zip[aria-pressed="true"], .btn-unf[aria-pressed="true"] { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--ground); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
