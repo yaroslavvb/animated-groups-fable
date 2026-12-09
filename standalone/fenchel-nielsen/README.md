@@ -12487,6 +12487,23 @@ His note of Tue 8 Dec 2026, about 12:55, typed in the session (and a minute late
 > I zoom in, instead of adding more turbulence, I just get nice flowing lines. Try some approaches and find the
 > setting which looks nice by default on the default groups.
 
+And his note of the same day, 22:39, with both modes seen:
+
+> make "not multiscale" the default
+
+**The default is one scale** since that note (`src/fluid-quality.js`, `MULTISCALE_DEFAULT`; shipped that night).
+The box opens not ticked, and an address says `multi=1` while it is ticked and nothing while it is not. An
+address of that afternoon that says `multi=0` is still read as one scale; one of before that day, which says
+nothing, now opens at one scale. The fluid itself, told nothing, is multiscale as it was made (its tests and the
+windows' are as they were): the page tells it with every tuning. What follows is as it was written that
+afternoon, with the default put right where it is named.
+
+Checked with the new default, on the mini, on top of main's `0b2baac4`: `node --test`, 1223 of 1223; the
+Multiscale box's section (rewritten: the box not ticked, `multi=1`), the Viscosity line's and the cusp's, 29 of 29;
+`tools/check.mjs` whole, ten browsers at once, 2027 of 2039, the twelve being six that fail on main without this
+(a pencil that rests, the sparks' two, `237`'s thin ribbons, `oo∗∗`'s blurred frame, `2∗22`'s first leg) and the
+six of the pencil's colour on `∗5•`, which pass alone twice (19 of 19), as on the afternoon.
+
 **What "multiscale" is in this page.** The Jets run one fluid for the surface: the parent, a flow 160 to 256 cells
 across and ink 512 or 1024. Zoomed past about 1.3 times (or wherever its ink would be coarser than 1.45 px a cell)
 a window follows the view: `src/fluid-zoom-gl.js` on a flat surface, `src/fluid-hyp-zoom-gl.js` on a hyperbolic
@@ -12499,8 +12516,8 @@ zoom added. That is unchanged, and is what the box ticked means.
 
 - *The box* (`src/page.template.html`, `#print-multi` / `#multi-check`; `src/page.js`, `setMultiscale`). A row
   named Multiscale in the list of prints while the print is the Jets, between the prints and the Viscosity line,
-  ticked as the page opens. A press on the box or on its word changes it and the list stays open. An address says
-  `multi=0` while it is unticked and nothing otherwise, so an address made before today opens as it did. Like the
+  not ticked as the page opens (ticked, until his note of 22:39). A press on the box or on its word changes it and
+  the list stays open. An address says `multi=1` while it is ticked and nothing otherwise. Like the
   viscosity it is the page's, not one surface's: it stays while surfaces and prints change. `fn.fluid.multiscale()`
   reads it and `fn.fluid.multiscale(false)` sets it; `fn.state().jetsMultiscale` and `fn.fluid().multiscale` (the
   engine's own word) report it. The keyboard's round of the list is the prints, the box, the slider; the Space bar
@@ -12553,9 +12570,9 @@ rosette `∗6•` (flat) and `∗532`, `∗432` (sphere), at 3 to 32 times, a ph
 
 **Choices of mine he has not judged.**
 
-- *Ticked as the page opens*, at his word. On every surface photographed the unticked picture is the cleaner one
-  when zoomed, most of all on a phone. Making one scale the default is one line (`jetsMultiscale` in
-  `src/fluid-loop.js` and `src/page.js`, and the address would then say `multi=1`).
+- ~~*Ticked as the page opens*, at his word.~~ Judged, 22:39 the same day: "make "not multiscale" the default".
+  It opens not ticked. (On every surface photographed the unticked picture was the cleaner one when zoomed, most
+  of all on a phone.)
 - *The box stands above the Viscosity line*, not under it: the line stays the list's last, which is what is left
   of the list while the slider is held. While the slider is held the box is out of sight with the prints.
 - *The word* "Multiscale".
@@ -12857,10 +12874,9 @@ To see it: [2223 from its figure](https://yaroslavvb.github.io/animated-groups-f
 - Up a cusp the zoom window stands aside (Tue 8 Dec 2026): both modes are changed, though his still was of one
   scale; up a cusp a zoom shows the cusp's own grid, soft at 3 times beside the window's sharp ink; in the display's
   blend the window shows by what is left of the disc's grid's share. The list is in that section.
-- One scale, the Multiscale box (Tue 8 Dec 2026): ticked as the page opens, at his word, though the unticked
-  picture is the cleaner one zoomed in; the box above the Viscosity line; the word; a window is still made at one
-  scale; nothing changes at 1 times; a jet's dark ink between flashes stays a clean thread; the list of prints is
-  46 px taller. The list is in that section.
+- One scale, the Multiscale box (Tue 8 Dec 2026): the box above the Viscosity line; the word; a window is still
+  made at one scale; nothing changes at 1 times; a jet's dark ink between flashes stays a clean thread; the list of
+  prints is 46 px taller. (The default he has judged: one scale, 22:39 that day.) The list is in that section.
 - A stroke takes its colour from the picture (Tue 8 Dec 2026): in the Jets only; under a glare the ink, not the
   glare; a stroke's first ink a frame or a few late; a dim stroke's sparks are flecks of its own ink; black is
   laid as ink. The list is in that section.

@@ -17878,7 +17878,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
 // uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice
 // flowing lines." The box stands above the Viscosity line of the list of prints, ticked. Unticked, the windows that
 // follow a zoom run no flow of their own (fluid-quality.js, ONE_SCALE): the fluid says so, and draws fewer passes.
-section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice flowing lines")', async () => {
+section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice flowing lines"), and of 22:39 that day ("make "not multiscale" the default"): it opens unticked', async () => {
   const err0 = errors.length;
   const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
   const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
@@ -17892,7 +17892,8 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
       word: (document.querySelector('.print-multi-lab') || {}).textContent || '', line: box(document.getElementById('print-visc')), rows,
       window: !!(f.zoomActive || f.hypZoomActive || f.sphereZoomActive), zoom: s.zoom, focus: ae ? (ae.id || (ae.dataset && ae.dataset.print) || ae.tagName) : null };
   });
-  const says = (L) => /(^|&)multi=0(&|$)/.test(L.address), silent = (L) => !/(^|&)multi=/.test(L.address);
+  // (the page opens at one scale since his word of 22:39: an address says multi=1 while the box is ticked, and nothing while it is not)
+  const says = (L) => /(^|&)multi=1(&|$)/.test(L.address), silent = (L) => !/(^|&)multi=/.test(L.address);
   const R = (v) => Math.round(v);
   // (how many passes the fluid draws a frame, by the page's own count: the middle one of the last twelve frames, read
   // more than a second after the mode was set, so that every one of them is of that mode on a busy machine too)
@@ -17903,26 +17904,27 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
   await settled(D);
   await D.click('#print-pick'); await waitFrames(D, 3);
   const a = await look(D);
-  ok(a.open && a.rows.length === 6 && a.row.seen && a.chk.seen && a.checked && a.word === 'Multiscale' && a.multi === true && a.api === true && a.engine === true && silent(a)
+  ok(a.open && a.rows.length === 6 && a.row.seen && a.chk.seen && !a.checked && a.word === 'Multiscale' && a.multi === false && a.api === false && a.engine === false && silent(a)
       && a.row.y >= a.rows[5].b - 0.5 && a.row.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
-    'on a desk (1280 by 800) the list of prints of the Jets has, under its six prints and above the Viscosity line, a box named Multiscale, ticked; the Jets are multiscale, the fluid says so, and the address says nothing of it; the list does not scroll',
+    'on a desk (1280 by 800) the list of prints of the Jets has, under its six prints and above the Viscosity line, a box named Multiscale, not ticked; the Jets are at one scale, the fluid says so, and the address says nothing of it; the list does not scroll',
     `("${a.word}" ${a.checked ? 'ticked' : 'not ticked'}; the box's row from ${R(a.row.y)} to ${R(a.row.b)} px, the last print to ${R(a.rows[5].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
 
   await D.click('#multi-check'); await waitFrames(D, 3);
   const b = await look(D);
-  ok(b.open && !b.checked && b.multi === false && b.api === false && b.engine === false && says(b) && b.print === 'jets' && !b.tuning,
-    'a press on the box unticks it: the Jets are at one scale, the fluid says so, the address says multi=0 at once, and the list stays as it is',
+  ok(b.open && b.checked && b.multi === true && b.api === true && b.engine === true && says(b) && b.print === 'jets' && !b.tuning,
+    'a press on the box ticks it: a zoom into the Jets has eddies of its own, the fluid says so, the address says multi=1 at once, and the list stays as it is',
     `(ticked ${b.checked}; the page ${b.multi}, the fluid ${b.engine}; list open ${b.open}; ${b.address})`);
   await D.click('.print-multi-lab'); await waitFrames(D, 3);
   const c = await look(D);
   await D.click('.print-multi-lab'); await waitFrames(D, 3);
   const c2 = await look(D);
-  ok(c.checked && c.multi === true && c.engine === true && silent(c) && !c2.checked && c2.multi === false && says(c2),
-    'a press on its word ticks it again (the address says nothing of it then), and one more unticks it',
+  ok(!c.checked && c.multi === false && c.engine === false && silent(c) && c2.checked && c2.multi === true && says(c2),
+    'a press on its word unticks it again (the address says nothing of it then), and one more ticks it',
     `(after the word: ticked ${c.checked}, ${c.address}; once more: ticked ${c2.checked}, ${c2.address})`);
   await D.keyboard.press('Escape'); await waitFrames(D, 2);
 
   // -- zoomed in four times, a window follows the zoom in both modes; at one scale it draws fewer passes
+  await D.evaluate(() => window.fn.fluid.multiscale(false)); await waitFrames(D, 2);
   await D.evaluate(async () => { for (let i = 1; i <= 6; i++) { window.fn.setZoom(Math.exp((Math.log(4) * i) / 6)); await new Promise((r) => setTimeout(r, 140)); } });
   await D.waitForFunction(() => window.fn.fluid().zoomActive, null, { timeout: 8000 }).catch(() => null);
   await D.evaluate(() => window.fn.jetsStep(60));
@@ -17939,17 +17941,21 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
   ok(shot1 > 0.5, 'and the picture at one scale is a picture: more than half of it is lit', `(${Math.round(100 * shot1)} in a hundred of it lit)`);
 
   // -- the address: what the page writes, a page opened on it reads
+  await D.evaluate(() => window.fn.fluid.multiscale(true)); await waitFrames(D, 3);
   const addr = (await look(D)).address;
   await D.goto(D.url().split('#')[0] + '#' + addr); await D.reload(); await settled(D);
   const e = await look(D);
   await D.goto(D.url().split('#')[0] + '#k=442&print=jets'); await D.reload(); await settled(D);
   const e2 = await look(D);
-  ok(says({ address: addr }) && e.multi === false && e.engine === false && !e.checked && says(e) && e2.multi === true && e2.engine === true && e2.checked && silent(e2),
-    'a page opened on that address is at one scale, its box unticked; a page opened on an address that says nothing of it is multiscale, its box ticked',
-    `(${addr}: the page ${e.multi}, ticked ${e.checked}; a bare address: the page ${e2.multi}, ticked ${e2.checked})`);
+  // (an address of that afternoon, when the page opened multiscale and said multi=0 for one scale)
+  await D.goto(D.url().split('#')[0] + '#k=442&print=jets&multi=0'); await D.reload(); await settled(D);
+  const e3 = await look(D);
+  ok(says({ address: addr }) && e.multi === true && e.engine === true && e.checked && says(e) && e2.multi === false && e2.engine === false && !e2.checked && silent(e2) && e3.multi === false && e3.engine === false && !e3.checked && silent(e3),
+    'a page opened on that address is multiscale, its box ticked; a page opened on an address that says nothing of it is at one scale, its box unticked; and so is one opened on an address of that afternoon that says multi=0',
+    `(${addr}: the page ${e.multi}, ticked ${e.checked}; a bare address: the page ${e2.multi}, ticked ${e2.checked}; multi=0: the page ${e3.multi}, ticked ${e3.checked}, ${e3.address})`);
 
   // -- it is the page's, like the viscosity: another surface keeps it; another print has no box and says nothing; the Jets again have it as it was
-  await D.evaluate(() => window.fn.fluid.multiscale(false)); await waitFrames(D, 2);
+  await D.evaluate(() => window.fn.fluid.multiscale(true)); await waitFrames(D, 2);
   await D.fill('#custom-in', '3333'); await D.keyboard.press('Enter'); await settled(D);
   const g = await look(D);
   await D.evaluate(() => window.fn.setPrint('chain')); await waitFrames(D, 3);
@@ -17959,14 +17965,14 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
   await D.evaluate(() => window.fn.setPrint('jets')); await waitFrames(D, 3);
   await D.click('#print-pick'); await waitFrames(D, 3);
   const i2 = await look(D);
-  ok(g.multi === false && says(g) && h.print === 'chain' && h.open && !h.row.seen && !h.line.seen && silent(h) && i2.print === 'jets' && i2.row.seen && !i2.checked && i2.multi === false && says(i2),
-    'another surface (3333) is at one scale too; in the Voronoi print the list has no box and the address says nothing of it; the Jets again have the box, unticked as it was left',
+  ok(g.multi === true && says(g) && h.print === 'chain' && h.open && !h.row.seen && !h.line.seen && silent(h) && i2.print === 'jets' && i2.row.seen && i2.checked && i2.multi === true && says(i2),
+    'with the box ticked, another surface (3333) is multiscale too; in the Voronoi print the list has no box and the address says nothing of it; the Jets again have the box, ticked as it was left',
     `(3333: ${g.multi}, ${g.address}; Voronoi: the box in sight ${h.row.seen}, ${h.address}; the Jets again: ticked ${i2.checked}, ${i2.address})`);
 
-  // -- the keyboard: the Space bar ticks it, and the list stays
+  // -- the keyboard: the Space bar unticks it, and the list stays
   await D.focus('#multi-check'); await D.keyboard.press('Space'); await waitFrames(D, 3);
   const k = await look(D);
-  ok(k.open && k.checked && k.multi === true && silent(k) && k.focus === 'multi-check', 'with the keyboard on the box the Space bar ticks it, and the list stays open', `(ticked ${k.checked}; open ${k.open}; the keyboard on ${k.focus}; ${k.address})`);
+  ok(k.open && !k.checked && k.multi === false && silent(k) && k.focus === 'multi-check', 'with the keyboard on the box the Space bar unticks it, and the list stays open', `(ticked ${k.checked}; open ${k.open}; the keyboard on ${k.focus}; ${k.address})`);
   await ctx.close();
 
   // -- a phone: the row is as high as a finger needs, the list still does not scroll, and a finger unticks it
@@ -17978,8 +17984,8 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
     await P.tap('#multi-check'); await waitFrames(P, 3);
     const p1 = await look(P);
     ok(p0.open && p0.row.seen && p0.row.h >= 43.5 && p0.chk.w >= 19.5 && !p0.scrolls && p0.row.y >= p0.rows[5].b - 0.5 && p0.row.b <= p0.line.y + 0.5 && p0.line.b <= p0.menu.b + 0.5 && p0.line.h >= 43.5
-        && p1.open && !p1.checked && p1.multi === false && says(p1),
-      'on a phone (390 by 844) the box\'s row is as high as a finger needs (44 px) and stands between the prints and the Viscosity line, the list whole in its room; a finger on the box unticks it',
+        && !p0.checked && p0.multi === false && p1.open && p1.checked && p1.multi === true && says(p1),
+      'on a phone (390 by 844) the box\'s row is as high as a finger needs (44 px) and stands between the prints and the Viscosity line, not ticked, the list whole in its room; a finger on the box ticks it',
       `(the row ${R(p0.row.w)} by ${R(p0.row.h)} px, the box ${R(p0.chk.w)} px; the list ${R(p0.menu.h)} px high, scrolling: ${p0.scrolls}; after the finger: ticked ${p1.checked}, ${p1.address})`);
     await c3.close();
   }
@@ -18022,7 +18028,7 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
   const FLAT = 0.5;
 
   // -- at one scale, as his still was
-  const { ctx, page: A } = await open(desk, UP + '&multi=0', true, true);
+  const { ctx, page: A } = await open(desk, UP, true, true);
   await settled(A);
   const a = await run(A);
   ok(a.sig === '24∞' && a.print === 'jets' && a.multi === false && a.zoom === 1 && a.window && a.flat < FLAT && a.lum > 12,
@@ -18042,7 +18048,7 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
 
   // -- multiscale: the same picture of the cusp (there the window left the cusp dark and bare, 81 in a hundred of the middle flat)
   {
-    const { ctx: c2, page: B } = await open(desk, UP, true, true);
+    const { ctx: c2, page: B } = await open(desk, UP + '&multi=1', true, true);
     await settled(B);
     const b = await run(B);
     ok(b.multi === true && b.window && b.flat < FLAT && b.lum > 12 && Math.abs(b.flat - a.flat) < 0.12,

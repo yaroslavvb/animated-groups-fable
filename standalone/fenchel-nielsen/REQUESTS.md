@@ -3880,3 +3880,18 @@ lie evenly about no line (`2∗234`); a cell that reaches more than 2.6 from its
 from 21); the new surfaces on The Folding: hyperbolic's own page; a grown print for each.
 
 → **Not tried:** his screen, his iPad, his phone: every picture is the mini's headless Chrome.
+
+## Tue 8 Dec 2026, 22:39, his note typed in the session: one scale is the default
+
+(Session `11c0ea7a`, on the Intel. Typed, after the Multiscale box, the cusp and the hyperbolic Unfold had gone
+out. README, "One scale: the Multiscale box".)
+
+> make "not multiscale" the default
+
+→ **Built** (the same night). The Multiscale box opens not ticked: a zoom into the Jets shows the same flow
+larger, with no eddies of the zoom's own. An address says `multi=1` while the box is ticked and nothing while it
+is not. An address of that afternoon that says `multi=0` is still read as one scale; an older one, which says
+nothing, now opens at one scale.
+
+→ This settles the first of the choices left to him in the afternoon's entry ("ticked by default, though the
+unticked picture is the cleaner one zoomed in").

@@ -482,7 +482,9 @@ export function createSkipLogger(deps = {}) {
       if (raw.marksOn !== undefined) out.marksOn = !!raw.marksOn;
       if (raw.full) out.full = true;
       if (Number.isFinite(Number(raw.visc))) out.visc = round3(Number(raw.visc));
-      if (raw.multiscale === false) out.multiscale = false;               // (the Jets at one scale: said only while it is so)
+      // (the Jets' Multiscale box, said whichever way it stands: until Tue 8 Dec 2026, 22:39, the page opened with it
+      // ticked and a record said `multiscale: false` only while it was not; it opens unticked since)
+      if (typeof raw.multiscale === 'boolean') out.multiscale = raw.multiscale;
       if (raw.fluidMode) out.fluidMode = String(raw.fluidMode).slice(0, 16);
       if (raw.toplineOn !== undefined) out.toplineOn = !!raw.toplineOn;
       if (raw.quality) out.quality = String(raw.quality).slice(0, 20);

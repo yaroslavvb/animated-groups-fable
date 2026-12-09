@@ -8,6 +8,7 @@
 import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, starterSplats } from './fluid-domain.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
+import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
@@ -189,8 +190,9 @@ export function createFluidLoop(deps) {
   // next [to the] viscosity setting that's enabled by default ... when I uncheck the checkbox it uses a single scale,
   // and when I zoom in, instead of adding more turbulence, I just get nice flowing lines"). Like the viscosity it is
   // the page's, not one surface's: it stays while surfaces and prints change. What one scale is: fluid-quality.js,
-  // ONE_SCALE.
-  let jetsMultiscale = true;
+  // ONE_SCALE. How the page opens, since his word of that evening ("make "not multiscale" the default"): at one
+  // scale (MULTISCALE_DEFAULT).
+  let jetsMultiscale = MULTISCALE_DEFAULT;
   let fluidDomain = null;
   let fluidDomainKey = '';
   let fluidDomainTopo = '';
@@ -386,7 +388,7 @@ export function createFluidLoop(deps) {
    * or the picture has one scale. The ink that is in the picture stays, and goes on under the new rule.
    */
   function setMultiscale(on) {
-    jetsMultiscale = on !== false;
+    jetsMultiscale = typeof on === 'boolean' ? on : MULTISCALE_DEFAULT;
     if (isFluidPrint()) {
       fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : fluidTuning());
       fluidNeedsRender = true;

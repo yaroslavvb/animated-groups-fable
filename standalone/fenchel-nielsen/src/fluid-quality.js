@@ -595,6 +595,16 @@ export function computeBrushNormalization(zoom, domain, chart, opts = {}) {
  * Chosen by eye from stills of eleven surfaces at 3 to 32 times, in both modes and four ways of doing this one:
  * README, "One scale".
  */
+/**
+ * How the page opens: whether a zoom into the Jets adds eddies of its own (the Multiscale box of the list of prints).
+ * His note of Tue 8 Dec 2026, about 12:55, asked for the box "enabled by default"; his note of the same day, 22:39,
+ * with both modes seen: "make "not multiscale" the default". So: one scale. An address says `multi=1` while the box
+ * is ticked and nothing while it is not; `multi=0`, which addresses made that afternoon say, is still read.
+ * (The fluid itself, told nothing, runs as it always did, with its windows' own eddies: fluid-gl.js, TUNING. The
+ * page tells it at every tuning.)
+ */
+export const MULTISCALE_DEFAULT = false;
+
 export const ONE_SCALE = Object.freeze({ anchorRate: 0.3, parentCrisp: 0, velBox: 1 });
 
 /**

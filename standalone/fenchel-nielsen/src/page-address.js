@@ -6,6 +6,7 @@ import { chartOf } from './chart.js';
 import { sphereChartOf } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { pathTokens, pathOf } from './play-path.js';
+import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 
 /**
  * Is Decompose pressed on a page opened at an address that does not say? Where there is something of it to show: a
@@ -83,7 +84,8 @@ export function fullAddress(state) {
   if (marksOn !== marksDefault) parts.push('marks=' + (marksOn ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && jetsLook === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
   if (print.kind === 'jets' && Number.isFinite(jetsViscosity) && Math.abs(jetsViscosity - 0.5) > 5e-4) parts.push('visc=' + r3(jetsViscosity));
-  if (print.kind === 'jets' && jetsMultiscale === false) parts.push('multi=0');   // (the Jets at one scale: said only while a zoom adds no eddies of its own)
+  // (the Jets' Multiscale box: said only while it is not as the page opens. The page opens at one scale, so multi=1)
+  if (print.kind === 'jets' && typeof jetsMultiscale === 'boolean' && jetsMultiscale !== MULTISCALE_DEFAULT) parts.push('multi=' + (jetsMultiscale ? 1 : 0));
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v, m.kind)) parts.push('v=' + v);

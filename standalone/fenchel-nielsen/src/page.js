@@ -46,6 +46,7 @@ import { createZipView, stepCountOf } from './zipview.js';
 import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
 import { hypUnfoldKey } from './unfold-hyp.js';
+import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { markUnits, marked, isRingOrder } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SWIPE } from './famous.js';
@@ -180,13 +181,15 @@ function setViscosity(v, { syncAddr = true } = {}) {
  * to redo how turbulence is simulated to make it more visually pleasing. Currently it's multiscale, I want to move,
  * get a checkbox next "viscosity setting" that's enabled by default. But also figure out a nice setting for a single
  * scale, which is visually pleasing. Basically, when I uncheck the checkbox it uses a single scale, and when I zoom
- * in, instead of adding more turbulence, I just get nice flowing lines." The box stands under the Viscosity line of
- * the list of prints, ticked as the page opens; an address says multi=0 while it is not. What one scale is:
- * fluid-quality.js, ONE_SCALE.
+ * in, instead of adding more turbulence, I just get nice flowing lines." The box stands above the Viscosity line of
+ * the list of prints. What one scale is: fluid-quality.js, ONE_SCALE.
+ * His note of the same day, 22:39, with both modes seen: "make "not multiscale" the default". So the box is not
+ * ticked as the page opens (MULTISCALE_DEFAULT), and an address says multi=1 while it is ticked and nothing while
+ * it is not. An address of that afternoon that says multi=0 is still read.
  */
-let jetsMultiscale = true;
+let jetsMultiscale = MULTISCALE_DEFAULT;
 function getMultiscale() {
-  return fluid && typeof fluid.getMultiscale === 'function' ? fluid.getMultiscale() !== false : jetsMultiscale;
+  return fluid && typeof fluid.getMultiscale === 'function' ? fluid.getMultiscale() === true : jetsMultiscale;
 }
 function syncMultiscaleUI() {
   const on = getMultiscale();
@@ -194,7 +197,8 @@ function syncMultiscaleUI() {
   if (multiCheckEl && multiCheckEl.checked !== on) multiCheckEl.checked = on;
 }
 function setMultiscale(on, { syncAddr = true } = {}) {
-  const next = !(on === false || on === 0 || on === '0');
+  // (told nothing, it is as the page opens; told 0 or false, one scale; anything else, the window's own eddies)
+  const next = on === undefined || on === null ? MULTISCALE_DEFAULT : !(on === false || on === 0 || on === '0');
   const was = getMultiscale();
   jetsMultiscale = next;
   if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(next);
@@ -4264,7 +4268,8 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : 0.5, { syncAddr: false });
   else if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(jetsViscosity);
   // (and whether a zoom adds eddies of its own: it does unless the address says multi=0. Otherwise as it was.)
-  if (look) setMultiscale(look.multi !== false, { syncAddr: false });
+  // (an address that says nothing of it opens as the page does: at one scale)
+  if (look) setMultiscale(typeof look.multi === 'boolean' ? look.multi : MULTISCALE_DEFAULT, { syncAddr: false });
   else if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(jetsMultiscale);
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   fluid.applyOnLoad();

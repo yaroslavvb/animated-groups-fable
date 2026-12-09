@@ -196,7 +196,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // (what the Fluid print runs on; the Jets print sets its own with setTuning)
   const TUNING = { velFade: 0.985, dyeFade: 0.9975, curl: 28.0, viscosity: 0.5, seep: 0, seepCap: 0.7, seepReach: 2, multiscale: true };
   let velFade = TUNING.velFade, dyeFade = TUNING.dyeFade, curlStrength = TUNING.curl, viscosity = TUNING.viscosity;
-  // (whether a window that follows a zoom makes eddies of its own, finer than the parent's: fluid-quality.js, ONE_SCALE)
+  // (whether a window that follows a zoom makes eddies of its own, finer than the parent's: fluid-quality.js, ONE_SCALE.
+  // A fluid told nothing is multiscale, as it was made; the page says which it wants with every tuning, and opens at
+  // one scale: fluid-quality.js, MULTISCALE_DEFAULT)
   let multiscale = TUNING.multiscale;
   let seepRate = TUNING.seep, seepCap = TUNING.seepCap, seepReach = TUNING.seepReach;
   let stepCount = 0;

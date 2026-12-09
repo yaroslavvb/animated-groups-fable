@@ -616,7 +616,7 @@ test('one scale: the fluid hands the choice to its window, and a tuning that doe
     assert.equal(env.events.drawsByTag.get('ZOOM_VORTICITY_CASCADE_FS'), 1, 'multiscale: its own flow again');
     assert.equal(env.events.drawsByTag.get('ZOOM_PRESSURE_FS'), 8);
 
-    // put back to what the Fluid print runs on: multiscale
+    // put back to how a fluid is made: multiscale (the page tells it otherwise, and opens at one scale)
     f.setTuning({ multiscale: false });
     assert.equal(f.setTuning().multiscale, true, 'called with nothing, the fluid is as it was made');
   } finally {
