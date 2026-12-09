@@ -12825,6 +12825,30 @@ all. `tools/check.mjs`: a new section of 11 checks (eight surfaces from the figu
 the key pressed on `2223`; a flat surface's note as it was), and the list of surfaces with no key in the flat
 Unfold's section has `o33`, `23∞` and `23f` where it had `237` and `2223`.
 
+The whole suite, on the mini, on top of main's `b3a4f107`. `node --test`: 1223 of 1223. The Folding: hyperbolic:
+104 of 104, and its own 36 browser checks. `tools/check.mjs` with ten browsers at once: 2033 of 2040, and 17 more
+that the mini did not judge. Of the seven: three are main's old ones (the sparks' shapes, "quiet: at half
+strength", `oo∗∗`'s blurred frame); three fail the same way on main's own build of `b3a4f107` (a pencil that rests
+before it lets go; `237`'s thin ribbons; and in the flat Unfold's section `2∗22`, whose first leg has been a motion
+of its own, `cone-plate`, since the other session's `909702a4`, where the check still expects a fade); and the 3D
+figure of `22∞` under a mouse fails only among ten browsers. The nine sections that bear on this (Unfold, Zip it
+up, the cusp, the Multiscale box) with four browsers: 139 of 140, the one being `2∗22`.
+
+**Live,** Tue 8 Dec 2026, 17:50 to 18:05, on GitHub Pages and on Spacesheep: `91c30f41`, then `9061410c`, the same
+page built again so that its stamp names that commit. On Spacesheep (version `39162f006634`) the page's script is
+the build's byte for byte. Opened by address in the viewer's frame and on Pages, both of that build: `2223` at its
+pattern with 585 of 585 copies, `∗237` at its tile, `3∗4` part-way through its fold, each with no bad point and no
+error. The Folding: hyperbolic's page, rebuilt on the same modules, is on its own space (`fd3a9a83b25f`).
+
+To see it: [2223 from its figure](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=2223&tab=surface)
+(press the key at the lower right of the Surface), [its flat tile](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=2223&tab=surface&unf=0.5),
+[its pattern](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=2223&tab=surface&unf=1);
+[237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=237&tab=surface&unf=0.5),
+[3333](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&tab=surface&unf=0.5),
+[22222](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=22222&tab=surface&unf=0.5),
+[∗237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*237&tab=surface&unf=0.75),
+[3∗4](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3*4&tab=surface&unf=0.3).
+
 ## Choices of mine he has not judged
 
 - Unfold on a hyperbolic surface (Tue 8 Dec 2026): the roundest shape, not the cards'; one tile, the envelope; one
