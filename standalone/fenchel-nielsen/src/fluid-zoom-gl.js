@@ -1015,7 +1015,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
   }
 
   function warmSplatStep(budget = 1) {
-    if ((splatVelP && splatDyeP) || splatFailed || !ready || failed) return !!(splatVelP && splatDyeP);
+    if ((splatVelP && splatDyeP) || splatFailed || (!ready && !hasParallelCompile) || failed) return !!(splatVelP && splatDyeP);
     try {
       if (!pendingSplatBatch) {
         pendingSplatBatch = startBatch([ZOOM_SPLAT_VEL_FS, ZOOM_SPLAT_DYE_FS]);
@@ -1063,7 +1063,13 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         pendingBatch.push(startBatch([CORE_FS_LIST[i]])[0]);
       }
       compiledQueued = end;
+      if (hasParallelCompile && compiledQueued >= CORE_FS_LIST.length && !pendingSplatBatch && !(splatVelP && splatDyeP)) {
+        pendingSplatBatch = startBatch([ZOOM_SPLAT_VEL_FS, ZOOM_SPLAT_DYE_FS]);
+      }
       return false;
+    }
+    if (hasParallelCompile && !pendingSplatBatch && !(splatVelP && splatDyeP) && !splatFailed) {
+      pendingSplatBatch = startBatch([ZOOM_SPLAT_VEL_FS, ZOOM_SPLAT_DYE_FS]);
     }
     if (b >= 2 && hasParallelCompile && linkedCoreCount < CORE_FS_LIST.length) {
       for (let i = linkedCoreCount; i < pendingBatch.length; i++) {
@@ -1072,15 +1078,23 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         }
       }
     }
-    return finalizeBatch(true, b === 1 ? 1 : Infinity);
+    const coreDone = finalizeBatch(true, b === 1 ? 1 : Infinity);
+    if (coreDone && hasParallelCompile) warmSplatStep(b);
+    return coreDone;
   }
 
   function pollReady() {
-    if (ready) return true;
+    if (ready) {
+      if (hasParallelCompile) warmSplatStep(2);
+      return true;
+    }
     if (failed) return false;
     while (compiledQueued < CORE_FS_LIST.length) {
       pendingBatch.push(startBatch([CORE_FS_LIST[compiledQueued]])[0]);
       compiledQueued++;
+    }
+    if (hasParallelCompile && !pendingSplatBatch && !(splatVelP && splatDyeP) && !splatFailed) {
+      pendingSplatBatch = startBatch([ZOOM_SPLAT_VEL_FS, ZOOM_SPLAT_DYE_FS]);
     }
     if (!pendingBatch && linkedCoreCount < CORE_FS_LIST.length) return false;
     if (hasParallelCompile && linkedCoreCount < CORE_FS_LIST.length) {
@@ -1090,7 +1104,9 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         }
       }
     }
-    return finalizeBatch(false, Infinity);
+    const ok = finalizeBatch(false, Infinity);
+    if (ok && hasParallelCompile) warmSplatStep(2);
+    return ok;
   }
 
   // Without KHR_parallel_shader_compile and non-staggered (e.g. unit tests), finalize immediately.
@@ -1119,6 +1135,9 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
   function ensureSplatProgs() {
     if (splatVelP && splatDyeP) return true;
     if (!ready || failed || splatFailed) return false;
+    if (hasParallelCompile) {
+      return warmSplatStep(2);
+    }
     const batch = pendingSplatBatch || startBatch([ZOOM_SPLAT_VEL_FS, ZOOM_SPLAT_DYE_FS]);
     pendingSplatBatch = null;
     try {

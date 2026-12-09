@@ -775,21 +775,65 @@ export function createFluidLoop(deps) {
     reqFrame('fluid-burst');
   }
 
+  function isIdentityMat3(m) {
+    return !!m && m.length === 9
+      && Math.abs(m[0] - 1) <= 1e-12 && Math.abs(m[4] - 1) <= 1e-12 && Math.abs(m[8] - 1) <= 1e-12
+      && Math.abs(m[1]) <= 1e-12 && Math.abs(m[2]) <= 1e-12 && Math.abs(m[3]) <= 1e-12
+      && Math.abs(m[5]) <= 1e-12 && Math.abs(m[6]) <= 1e-12 && Math.abs(m[7]) <= 1e-12;
+  }
+
+  function isIdentityH(s) {
+    if (!s) return true;
+    if (s.length === 4) {
+      return Math.abs(Math.abs(s[0]) - 1) <= 1e-12
+        && Math.abs(s[1]) <= 1e-12 && Math.abs(s[2]) <= 1e-12 && Math.abs(s[3]) <= 1e-12;
+    }
+    if (s.length === 9) return isIdentityMat3(s);
+    return false;
+  }
+
+  function isIdentityE(s) {
+    if (!s) return true;
+    if (s.length === 4) {
+      return Math.abs(s[0] - 1) <= 1e-12
+        && Math.abs(s[1]) <= 1e-12 && Math.abs(s[2]) <= 1e-12 && Math.abs(s[3]) <= 1e-12;
+    }
+    if (s.length === 9) return isIdentityMat3(s);
+    return false;
+  }
+
+  function isIdentityS(s) {
+    if (!s) return true;
+    if (s.length === 4) {
+      return Math.abs(Math.abs(s[0]) - 1) <= 1e-12
+        && Math.abs(s[1]) <= 1e-12 && Math.abs(s[2]) <= 1e-12 && Math.abs(s[3]) <= 1e-12;
+    }
+    if (s.length === 9) return isIdentityMat3(s);
+    return false;
+  }
+
   function exactStepForPic(pic, frameMotion) {
     if (!frameMotion || !pic) return null;
     if (pic.kind === 'H') {
-      return frameMotion.deltaH || frameMotion.S || frameMotion.frameAccH || null;
+      if (!isIdentityH(frameMotion.deltaH)) return frameMotion.deltaH;
+      if (!isIdentityH(frameMotion.S)) return frameMotion.S;
+      if (!isIdentityH(frameMotion.frameAccH)) return frameMotion.frameAccH;
+      return null;
     }
     if (pic.kind === 'E') {
-      return frameMotion.deltaE || frameMotion.frameAccE || null;
+      if (!isIdentityE(frameMotion.deltaE)) return frameMotion.deltaE;
+      if (!isIdentityE(frameMotion.frameAccE)) return frameMotion.frameAccE;
+      return null;
     }
     if (pic.kind === 'S') {
-      const hasView = frameMotion.prevView != null || frameMotion.deltaS != null || frameMotion.R != null;
+      const deltaS = !isIdentityS(frameMotion.deltaS) ? frameMotion.deltaS
+        : (!isIdentityS(frameMotion.R) ? frameMotion.R : null);
+      const hasView = frameMotion.prevView != null || deltaS != null;
       const hasPan = frameMotion.prevPeircePan != null;
       if (!hasView && !hasPan) return null;
       return {
         prevView: frameMotion.prevView || null,
-        deltaS: frameMotion.deltaS || frameMotion.R || null,
+        deltaS,
         prevPeircePan: frameMotion.prevPeircePan || null,
       };
     }
@@ -835,7 +879,7 @@ export function createFluidLoop(deps) {
     const gapMs = was ? (at - was.at) : 0;
     // Allow single late frames up to 200 ms with clamped exposure instead of flashing an unblurred mid-scroll frame.
     // When exactStep is provided, before comes from this frame's exact step delta so startup/shader-warmup gaps stay blurred.
-    if (was && exactStep === null && gapMs > 200) return null;
+    if (was && exactStep === null && gapMs > 400) return null;
     let before = exactStep !== null
       ? picToDomBeforeExact(pic, was ? was.pic : null, exactStep, fluidDomain)
       : picToDomBefore(pic, was.pic, fluidDomain);
@@ -865,7 +909,8 @@ export function createFluidLoop(deps) {
     const gapLimitMs = Math.max(70, 3000 * p.stepSec);
     const gapScale = (exactStep === null && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;
     const open = Math.min(2.5, (p.openSec / p.stepSec) * gapScale);
-    const px = (before.travel * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
+    const chartScale = (pic.kind === 'H' && chartKind === 'klein') ? 2.0 : 1.0;
+    const px = (before.travel * chartScale * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
     lastFramePx = open > 0 ? px / open : 0;
     const fastShut = !!flag('fluid.fastShutter');
     const holding = !!(frameMotion && frameMotion.holding);
@@ -881,7 +926,7 @@ export function createFluidLoop(deps) {
         && lastShutHold.H === H
         && lastShutHold.picKind === pic.kind
         && lastShutHold.px >= 4.0
-        && (at - lastShutHold.at) <= 48
+        && (at - lastShutHold.at) <= 65
         && lastShutHold.beats < 2
       ) {
         lastShutHold.beats++;

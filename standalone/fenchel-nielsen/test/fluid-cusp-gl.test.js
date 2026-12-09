@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, parseSignature, setLen, setTw, refresh } from '../src/model.js';
-import { buildFluidDomain, foldPoint, picToDomMatrix, MAX_FLUID_CUSPS } from '../src/fluid-domain.js';
+import { buildFluidDomain, foldPoint, picToDomMatrix, starterSplats, MAX_FLUID_CUSPS } from '../src/fluid-domain.js';
 import { apply, mdot, mul, rot, tx } from '../src/hyp.js';
 import { setFlags } from '../src/flags.js';
 import { knob, knobDefs, setKnob, clearForcedKnobs } from '../src/knobs.js';
@@ -540,6 +540,72 @@ test('fluid.cuspCadence knob supports auto, half (round-robin <=1 cusp/frame), z
     assert.equal(env.events.drawsByTag.get('CUSP_ADVECT_DYE_FS') || 0, 0);
   } finally {
     setKnob('fluid.cuspCadence', 'auto');
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('∞∞f (desktop) and 24∞ (iPad touch) stagger cusp solves round-robin for <=55 and <=46 FBO passes', () => {
+  const env = createMockWebGL2();
+  const gl = globalThis.document.createElement('canvas').getContext('webgl2');
+  const prevWin = globalThis.window;
+  const origParam = gl.getParameter ? gl.getParameter.bind(gl) : () => 0;
+  const origBindFb = gl.bindFramebuffer.bind(gl);
+  const origDraw = gl.drawArrays.bind(gl);
+  let curFbo = null;
+  let fboDraws = 0;
+  gl.bindFramebuffer = (t, fb) => { curFbo = fb; return origBindFb(t, fb); };
+  gl.drawArrays = (...a) => { if (curFbo) fboDraws++; return origDraw(...a); };
+
+  try {
+    clearForcedKnobs();
+    // 1. Desktop ∞∞f (2 cusps): round-robin steps at most 1 cusp velocity/pressure solve per frame while keeping <= 55 FBO passes
+    globalThis.window = { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) };
+    gl.getParameter = (p) => (p === 0x0D33 ? 8192 : origParam(p));
+    const fDesk = createFluidGL(env.overlayCanvas);
+    fDesk.setVisible(true);
+    const mOOf = makeModel(parseSignature('∞∞f'));
+    const dOOf = buildFluidDomain(mOOf);
+    fDesk.setDomain(dOOf, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(mOOf, dOOf);
+    for (let i = 0; i < 6; i++) {
+      fDesk.render({ W: 1440, H: 900, dpr: 2, chart: 'disc', picToDom: M0, dark: true });
+      fDesk.step(1 / 60, { gpuClass: 'desktop_high', tier: 0 });
+    }
+    const deskFbos = [];
+    for (let i = 0; i < 6; i++) {
+      fboDraws = 0;
+      for (const pkt of starterSplats(dOOf, 2, { scale: 200 })) fDesk.queueSplat(pkt);
+      fDesk.step(1 / 60, { gpuClass: 'desktop_high', tier: 0 });
+      fDesk.render({ W: 1440, H: 900, dpr: 2, chart: 'disc', picToDom: M0, dark: true });
+      deskFbos.push(fboDraws);
+    }
+    assert.ok(Math.max(...deskFbos) <= 55, `∞∞f desktop FBO passes must stay <= 55 (got ${deskFbos.join(',')})`);
+
+    // 2. iPad touch 24∞ (1 cusp, tablet_high): staggered velocity/pressure keeps FBO passes <= 46
+    globalThis.window = { innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
+    const fIpad = createFluidGL(env.overlayCanvas);
+    fIpad.setVisible(true);
+    const m24i = makeModel(parseSignature('24∞'));
+    const d24i = buildFluidDomain(m24i);
+    fIpad.setDomain(d24i, { preserve: false, burst: false });
+    const M24 = picToDomMatrix(m24i, d24i);
+    for (let i = 0; i < 6; i++) {
+      fIpad.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', zoom: 1.5, picToDom: M24, dark: true });
+      fIpad.step(1 / 60, { gpuClass: 'tablet_high', tier: 0 });
+    }
+    const ipadFbos = [];
+    for (let i = 0; i < 6; i++) {
+      fboDraws = 0;
+      for (const pkt of starterSplats(d24i, 2, { scale: 200 })) fIpad.queueSplat(pkt);
+      fIpad.step(1 / 60, { gpuClass: 'tablet_high', tier: 0 });
+      fIpad.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', zoom: 1.5, picToDom: M24, dark: true });
+      ipadFbos.push(fboDraws);
+    }
+    assert.ok(Math.max(...ipadFbos) <= 46, `24∞ iPad FBO passes must stay <= 46 (got ${ipadFbos.join(',')})`);
+    assert.ok(Math.min(...ipadFbos) < Math.max(...ipadFbos), `24∞ iPad staggers cusp solve (${ipadFbos.join(',')})`);
+  } finally {
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     clearForcedKnobs();
     env.restore();
   }

@@ -569,3 +569,48 @@ test('the hyperbolic window leaves out a well\'s ink far up a cusp, as the disc\
   assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 3);
   hz.dispose();
 });
+
+test('createFluidHypZoomGL batches up to 48 copies / 12 packets per chunk (222f klein 4->2 chunks) and supports async splat compile', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const tex = { attach: (u) => u, w: 224, h: 224 };
+  const d222f = buildFluidDomain(makeModel(parseSignature('222f')));
+  hz.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.1 });
+  hz.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.2 });
+
+  // 8 packets x 10 copies = 80 copies -> 2 chunks at 48-copy cap (vs 4 chunks previously)
+  const pkts = Array.from({ length: 8 }, (_, p) => ({
+    kind: 'H',
+    radius: 0.05,
+    color: [0.3, 0.7, 0.9],
+    copies: Array.from({ length: 10 }, (__, c) => ({ q: [0.05 * c, 0.02 * p, Math.hypot(0.05 * c, 0.02 * p, 1)], v: [1, 0] })),
+  }));
+  env.events.drawsByTag.clear();
+  assert.equal(hz.applySplatBatch(pkts), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_VEL_FS'), 2, '80 copies pack into 2 velocity chunks');
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_DYE_FS'), 2, '80 copies pack into 2 dye chunks');
+  hz.dispose();
+
+  // Async KHR_parallel_shader_compile stages splat shaders with zero LINK_STATUS stalls while incomplete
+  let compileDone = false;
+  let linkCalls = 0;
+  const origExt = env.gl.getExtension.bind(env.gl);
+  const origParam = env.gl.getProgramParameter.bind(env.gl);
+  env.gl.getExtension = (n) => (n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : origExt(n));
+  env.gl.getProgramParameter = (p, pn) => {
+    if (pn === 0x91B1) return compileDone;
+    if (pn === env.gl.LINK_STATUS) linkCalls++;
+    return origParam(p, pn);
+  };
+  const hzAsync = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, staggered: true });
+  hzAsync.warmStep(2);
+  assert.equal(linkCalls, 0, 'never queries LINK_STATUS before COMPLETION_STATUS_KHR');
+  compileDone = true;
+  for (let i = 0; i < 20 && !hzAsync.warmStep(2); i++) { /* finish staged batches */ }
+  hzAsync.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.1 });
+  hzAsync.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.2 });
+  assert.equal(hzAsync.applySplatBatch([pkts[0]]), true);
+  hzAsync.dispose();
+});

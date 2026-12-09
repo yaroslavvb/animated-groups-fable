@@ -215,3 +215,38 @@ test('createFluidBloomPass manages sceneFbo, 4-level mip pyramid, dark/light int
   assert.equal(env.events.deletedVaos, 0);
   resetFlags();
 });
+
+test('createFluidBloomPass uses KHR_parallel_shader_compile non-blockingly and caps high-motion levels to 2', () => {
+  resetFlags();
+  const env = createMockBloomGL();
+  let compileDone = false;
+  let linkStatusCalls = 0;
+  const origExt = env.gl.getExtension ? env.gl.getExtension.bind(env.gl) : () => null;
+  const origParam = env.gl.getProgramParameter.bind(env.gl);
+  env.gl.getExtension = (n) => (n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : origExt(n));
+  env.gl.getProgramParameter = (p, pn) => {
+    if (pn === 0x91B1) return compileDone;
+    if (pn === env.gl.LINK_STATUS) linkStatusCalls++;
+    return origParam(p, pn);
+  };
+  const vao = env.gl.createVertexArray();
+  const bloom = createFluidBloomPass(env.gl, vao, { isPhone: false });
+  assert.equal(linkStatusCalls, 0, 'does not block on LINK_STATUS at creation when KHR_parallel_shader_compile is present');
+  assert.equal(bloom.isReady(), false);
+  assert.equal(bloom.beginScene(1024, 768), false, 'skips bloom FBO bind until async shaders complete');
+  assert.equal(linkStatusCalls, 0, 'never queries LINK_STATUS while COMPLETION_STATUS_KHR is false');
+
+  compileDone = true;
+  assert.equal(bloom.beginScene(1024, 768), true, 'becomes ready immediately once async shaders complete');
+  assert.equal(linkStatusCalls, 4);
+
+  // Explicit levels: 4 is still clamped to 2 when motionAlpha > 0.35
+  env.events.drawsByTag.clear();
+  assert.equal(bloom.endAndComposite({ dark: true, wPx: 1024, hPx: 768, levels: 4, motionAlpha: 0.8 }), true);
+  assert.equal(env.events.drawsByTag.get('BLOOM_DOWNSAMPLE_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('BLOOM_UPSAMPLE_FS'), 1);
+
+  bloom.dispose();
+  assert.equal(env.events.deletedPrograms, 4);
+  resetFlags();
+});

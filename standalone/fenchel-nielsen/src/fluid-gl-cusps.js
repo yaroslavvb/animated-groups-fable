@@ -241,7 +241,8 @@ export function buildCuspPacing(
   highMotion = false,
   holdCusps = false,
   hasLastViewH = false,
-  sliderActive = false
+  sliderActive = false,
+  preferStagger = false
 ) {
   const nC = cuspCount || 0;
   if (nC <= 0) return null;
@@ -345,11 +346,13 @@ export function buildCuspPacing(
     }
     return pacingScratch;
   }
-  if (lazyEnabled && nC >= 3) {
-    // Multi-cusp orbifolds (e.g. iiii, *iii): cap unzoomed velocity+pressure to <= 1 cusp/frame
-    // round-robin while keeping 60 Hz semilag dye on visible cusps to prevent 116-FBO GPU overruns.
+  if (lazyEnabled && nC >= 2) {
+    // Multi-cusp orbifolds (e.g. ∞∞f, iif, iii, iiii, *iii): cap unzoomed velocity+pressure to <= 1 cusp/frame
+    // round-robin (or every 2nd cycle when hypZoomGL owns the center) while keeping 60 Hz semilag dye on
+    // visible cusps so there are zero 104-FBO GPU overruns or 30 Hz strobing.
     const visKnownMulti = !!state.visValid;
-    const activeSlot = cuspTick % nC;
+    const rrStride = hasLastViewH ? nC * 2 : nC;
+    const activeSlot = cuspTick % rrStride;
     for (let ci = 0; ci < nC; ci++) {
       const pc = pacingScratch[ci];
       const maxS = visKnownMulti ? visMaxS[ci] : 1.0;
@@ -372,12 +375,12 @@ export function buildCuspPacing(
         const doVel = activeSlot === ci;
         pc.stepVel = doVel;
         pc.stepDye = true;
-        pc.dtVel = Math.min(1 / 20, dt * nC);
+        pc.dtVel = Math.min(1 / 20, dt * rrStride);
         pc.dtDye = dt;
-        pc.velScale = nC;
+        pc.velScale = rrStride;
         pc.dyeAdvect = 'semilag';
       } else {
-        const doWarm = activeSlot === ci && ((Math.floor(cuspTick / nC) & 1) === 0);
+        const doWarm = (cuspTick % nC) === ci && ((Math.floor(cuspTick / nC) & 1) === 0);
         pc.stepVel = doWarm;
         pc.stepDye = doWarm;
         pc.dtVel = Math.min(1 / 20, dt * nC * 2);
@@ -385,6 +388,48 @@ export function buildCuspPacing(
         pc.velScale = 1;
         pc.dyeAdvect = 'semilag';
       }
+    }
+    return pacingScratch;
+  }
+  if (lazyEnabled && nC === 1 && (preferStagger || hasLastViewH)) {
+    // Single-cusp orbifolds on touch/tablet (e.g. 24∞ on iPad) or while hypZoomGL is active:
+    // stagger unzoomed cusp velocity/pressure every 2nd frame (4th when touch+hypZoom) while keeping
+    // 60 Hz semilag dye on visible cusps so FBO passes stay <= 46 without 30 Hz strobing.
+    const visKnownSingle = !!state.visValid;
+    const pc = pacingScratch[0];
+    const maxS = visKnownSingle ? visMaxS[0] : 1.0;
+    const cov60 = visKnownSingle ? visCov60[0] : 1.0;
+    if (isCuspZoomed(state, 0)) {
+      pc.stepVel = true;
+      pc.stepDye = true;
+      pc.dtVel = dt;
+      pc.dtDye = dt;
+      pc.velScale = 1;
+      pc.dyeAdvect = highMotion ? 'semilag' : null;
+    } else if (holdCusps || (highMotion && visKnownSingle && (maxS <= 0.55 || cov60 < 0.025))) {
+      pc.stepVel = false;
+      pc.stepDye = holdCusps && (!visKnownSingle || (maxS > 0.45 && cov60 >= 0.025));
+      pc.dtVel = dt;
+      pc.dtDye = dt;
+      pc.velScale = 1;
+      pc.dyeAdvect = 'semilag';
+    } else if (!visKnownSingle || maxS > 0.45) {
+      const stride = (hasLastViewH && preferStagger) ? 4 : 2;
+      const doVel = (cuspTick % stride) === 0;
+      pc.stepVel = doVel;
+      pc.stepDye = true;
+      pc.dtVel = Math.min(1 / 20, dt * stride);
+      pc.dtDye = dt;
+      pc.velScale = stride;
+      pc.dyeAdvect = 'semilag';
+    } else {
+      const doWarm = (cuspTick & 3) === 0;
+      pc.stepVel = doWarm;
+      pc.stepDye = doWarm;
+      pc.dtVel = Math.min(1 / 20, dt * 4);
+      pc.dtDye = Math.min(1 / 20, dt * 4);
+      pc.velScale = 1;
+      pc.dyeAdvect = 'semilag';
     }
     return pacingScratch;
   }

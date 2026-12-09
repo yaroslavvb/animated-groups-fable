@@ -2219,12 +2219,12 @@ test('P0-A3/A4/A5: one-time sRGB FBO probe, parallel idle lazy shader warmup, an
     f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
     assert.equal(linkStatusCalls, linksBeforeIdle, 'never blocks on LINK_STATUS before COMPLETION_STATUS_KHR');
 
-    // Once compileDone = true, idle frames finalize 1 program per frame
+    // Once compileDone = true, ready bloom (4) + 1 core/lazy program per idle frame finalize cleanly
     compileDone = true;
     f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
-    assert.equal(linkStatusCalls, linksBeforeIdle + 1, 'links 1 ready lazy program per idle frame');
-    for (let i = 0; i < 8; i++) f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
-    assert.equal(linkStatusCalls, linksBeforeIdle + 8, 'finishes all 8 lazy programs cleanly');
+    assert.equal(linkStatusCalls, linksBeforeIdle + 5, 'links 4 deferred bloom + 1 core/lazy program when ready');
+    for (let i = 0; i < 9; i++) f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
+    assert.equal(linkStatusCalls, linksBeforeIdle + 14, 'finishes all 4 bloom + 2 deferred core + 8 lazy programs cleanly');
 
     // Turning off fastDisplay/fusePasses afterwards compiles 0 additional programs
     const progsAfterWarm = env.events.programsCompiled;
@@ -2935,4 +2935,91 @@ test('Phase 2 B3: ff fluid domain bounds, conformal mip LOD in hyperbolic displa
     assert.ok(src.includes('uniform float uUseMip'), `${name} declares uUseMip`);
   }
   assert.equal(Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string').length, 28, 'export count of *_VS/*_FS shaders stays 28');
+});
+
+test('phone Klein upgrades dyeRes to 512 (*642 ppt<=1.1), E touch keeps shutScale=1.0, and fluidShutter recovers identity frameAccH / 233ms stalls / Klein 2x travel', () => {
+  resetFlags();
+  clearForcedKnobs();
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const prevPerf = globalThis.performance;
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const origParam = env.gl.getParameter ? env.gl.getParameter.bind(env.gl) : null;
+  try {
+    // 1. Mobile Klein *642 upgrades dyeRes to 512 so worstPpt drops below 1.2 (vs 2.07 at 256)
+    globalThis.window = { innerWidth: 390, innerHeight: 844, matchMedia: () => ({ matches: true }) };
+    globalThis.screen = { width: 390, height: 844 };
+    if (origParam) env.gl.getParameter = (p) => (p === 0x0D33 ? 4096 : origParam(p));
+    setFlags({ 'fluid.bloom': false });
+    const fPhone = createFluidGL(env.overlayCanvas);
+    fPhone.setVisible(true);
+    const m642 = makeModel(parseSignature('*642'));
+    const d642 = buildFluidDomain(m642);
+    fPhone.setDomain(d642, { preserve: false, burst: false });
+    const M642 = picToDomMatrix(m642, d642);
+    fPhone.render({ W: 390, H: 844, dpr: 3, chart: 'klein', zoom: 1.0, picToDom: M642, tier: 0 });
+    assert.equal(fPhone.stats().dyeRes, 512, 'phone Klein *642 upgrades dyeRes to 512');
+    assert.ok(fPhone.getFidelityMetrics().worstPpt < 1.25, `phone Klein worstPpt=${fPhone.getFidelityMetrics().worstPpt} improved below 1.25`);
+
+    // Euclidean touch stays at shutScale=1.0 even under motionAlpha so E flow shutter stays enabled
+    const m42 = makeModel(parseSignature('4*2'));
+    const d42 = buildFluidDomain(m42);
+    fPhone.setDomain(d42, { preserve: false, burst: false });
+    fPhone.render({ W: 390, H: 844, dpr: 2.625, chart: 'plane', zoom: 1.0, picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, movingTouch: true, motionAlpha: 0.7 });
+    assert.equal(fPhone.stats().shutScale, 1.0, 'Euclidean domain never shrinks shutScale below 1.0 on touch');
+
+    // 2. fluidShutter handles identity frameAccH + 233ms stall (#6851) and Klein 2x travel (#6746)
+    let fakeNow = 1000;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => fakeNow } });
+    globalThis.window = { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) };
+    let model = makeModel(parseSignature('3333'));
+    let chartKind = 'disc';
+    const disc = {
+      zoom: 1, Rpx: () => 423, scaleE: 200,
+      rect: () => ({ width: 1440, height: 900 }), stop: () => {},
+      paintView: () => ({ W: 1440, H: 900, targetPx: 20, originScale: 200 }),
+    };
+    const loop = createFluidLoop({
+      canvas: env.overlayCanvas, getModel: () => model, getPrintKind: () => 'jets',
+      getChartKind: () => chartKind, getUhpAngle: () => 0, isDark: () => true,
+      isShown2: () => true, isDecomposing: () => true, getDisc: () => disc,
+      getMotionShutter: () => 1.0, request: () => {},
+    });
+    loop.applyOnLoad();
+    const mul3 = (A, B) => {
+      const C = new Array(9);
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) C[r * 3 + c] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c];
+      return C;
+    };
+    const pace = { openSec: 1 / 60, stepSec: 1 / 60 };
+    loop.stepAndRender(1 / 60, pace);
+    fakeNow += 233;
+    const sh = Math.sinh(0.35), ch = Math.cosh(0.35);
+    model.st.view = mul3([ch, 0, sh, 0, 1, 0, sh, 0, ch], model.st.view);
+    refresh(model);
+    loop.stepAndRender(1 / 60, pace, { frameAccH: [1, 0, 0, 0] });
+    assert.equal(loop.wasShut(), true, '3333|disc triggers shutter despite identity frameAccH and 233ms stall');
+    assert.ok(loop.state().flowTaps && loop.state().flowTaps.total >= 2, 'reports non-zero flowTaps');
+
+    chartKind = 'klein';
+    model = makeModel(parseSignature('*642'));
+    loop.ensureDomain(false);
+    fakeNow += 16.67;
+    loop.stepAndRender(1 / 60, pace);
+    fakeNow += 16.67;
+    const sk = Math.sinh(0.0022), ck = Math.cosh(0.0022);
+    model.st.view = mul3([ck, 0, sk, 0, 1, 0, sk, 0, ck], model.st.view);
+    refresh(model);
+    loop.stepAndRender(1 / 60, pace, { frameAccH: [1, 0, 0, 0] });
+    assert.equal(loop.wasShut(), true, '*642|klein subtle drag triggers shutter via 2x Klein scaling');
+    assert.ok(loop.state().flowTaps && loop.state().flowTaps.total >= 2);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    if (prevPerf === undefined) delete globalThis.performance;
+    else Object.defineProperty(globalThis, 'performance', { configurable: true, value: prevPerf });
+    env.restore();
+  }
 });

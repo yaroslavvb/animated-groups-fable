@@ -155,8 +155,11 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
   const vao = emptyVao || gl.createVertexArray();
   let perfHooks = perf || null;
   let failed = false;
+  let ready = false;
+  const parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
+  const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
 
-  function compileProgram(fsSrc) {
+  function stageProgram(fsSrc) {
     const vs = gl.createShader(gl.VERTEX_SHADER);
     const fs = gl.createShader(gl.FRAGMENT_SHADER);
     gl.shaderSource(vs, QUAD_VS);
@@ -167,6 +170,11 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
+    return { prog, vs, fs };
+  }
+
+  function finalizeProgram(st) {
+    const { prog, vs, fs } = st;
     const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
     if (!linked) {
       const vsLog = !gl.getShaderParameter(vs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(vs) : '';
@@ -179,6 +187,8 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
     }
     gl.deleteShader(vs);
     gl.deleteShader(fs);
+    st.vs = null;
+    st.fs = null;
     const u = Object.create(null);
     const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) {
@@ -189,25 +199,66 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
     return { prog, u };
   }
 
+  function cleanupPending(list) {
+    if (!list) return;
+    for (const st of list) {
+      if (!st) continue;
+      if (st.vs) { try { gl.deleteShader(st.vs); } catch { /* ignore */ } }
+      if (st.fs) { try { gl.deleteShader(st.fs); } catch { /* ignore */ } }
+      if (st.prog) { try { gl.deleteProgram(st.prog); } catch { /* ignore */ } }
+    }
+  }
+
   let prefilterP = null;
   let downsampleP = null;
   let upsampleP = null;
   let compositeP = null;
   let allPrograms = [];
+  let pendingPrograms = null;
 
   try {
-    prefilterP = compileProgram(BLOOM_PREFILTER_FS);
-    downsampleP = compileProgram(BLOOM_DOWNSAMPLE_FS);
-    upsampleP = compileProgram(BLOOM_UPSAMPLE_FS);
-    compositeP = compileProgram(BLOOM_COMPOSITE_FS);
-    allPrograms = [prefilterP, downsampleP, upsampleP, compositeP];
+    pendingPrograms = [
+      stageProgram(BLOOM_PREFILTER_FS),
+      stageProgram(BLOOM_DOWNSAMPLE_FS),
+      stageProgram(BLOOM_UPSAMPLE_FS),
+      stageProgram(BLOOM_COMPOSITE_FS),
+    ];
   } catch {
     failed = true;
-    for (const p of allPrograms) {
-      try { gl.deleteProgram(p.prog); } catch { /* ignore */ }
-    }
-    allPrograms = [];
+    cleanupPending(pendingPrograms);
+    pendingPrograms = null;
   }
+
+  function pollReady() {
+    if (ready) return true;
+    if (failed || !pendingPrograms) return false;
+    if (hasParallelCompile) {
+      for (let i = 0; i < pendingPrograms.length; i++) {
+        if (!gl.getProgramParameter(pendingPrograms[i].prog, parallelExt.COMPLETION_STATUS_KHR)) {
+          return false;
+        }
+      }
+    }
+    try {
+      const finalized = pendingPrograms.map(finalizeProgram);
+      pendingPrograms = null;
+      [prefilterP, downsampleP, upsampleP, compositeP] = finalized;
+      allPrograms = finalized;
+      ready = true;
+      return true;
+    } catch {
+      failed = true;
+      cleanupPending(pendingPrograms);
+      pendingPrograms = null;
+      for (const p of allPrograms) {
+        try { gl.deleteProgram(p.prog); } catch { /* ignore */ }
+      }
+      allPrograms = [];
+      return false;
+    }
+  }
+
+  if (!hasParallelCompile && !failed) pollReady();
 
   function createRgba8Fbo(w, h) {
     const tex = gl.createTexture();
@@ -262,9 +313,12 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
 
   return {
     setPerf(p) { perfHooks = p || null; },
+    isReady: () => ready,
+    pollReady,
 
     beginScene(wPx, hPx) {
       if (failed || !flag('fluid.bloom') || !gl || !(wPx > 0) || !(hPx > 0)) return false;
+      if (!pollReady()) return false;
       const wi = Math.max(1, Math.round(wPx));
       const hi = Math.max(1, Math.round(hPx));
       ensureFbos(wi, hi);
@@ -289,9 +343,10 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
       const isDark = dark ? 1.0 : 0.0;
       const scale = Number.isFinite(intensityScale) ? Math.max(0, intensityScale) : 1.0;
       const mAlpha = Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
-      const activeLevels = Number.isFinite(levels)
+      const baseLevels = Number.isFinite(levels)
         ? Math.max(2, Math.min(4, Math.round(levels)))
-        : (mAlpha > 0.35 ? 2 : 4);
+        : 4;
+      const activeLevels = mAlpha > 0.35 ? 2 : baseLevels;
       const startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0;
       const endIdx = Math.min(4, startIdx + activeLevels);
 
@@ -353,6 +408,9 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
     },
 
     dispose() {
+      cleanupPending(pendingPrograms);
+      pendingPrograms = null;
+      ready = false;
       for (const p of allPrograms) {
         try { gl.deleteProgram(p.prog); } catch { /* ignore */ }
       }

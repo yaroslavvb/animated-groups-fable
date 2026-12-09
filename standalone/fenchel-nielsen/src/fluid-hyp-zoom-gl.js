@@ -761,8 +761,8 @@ uniform int uWallCount;
 uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
 uniform int uSplatCount;
-uniform vec3 uSplatQ[24];
-uniform vec3 uSplatVR[24]; // (vx, vy, radius)
+uniform vec3 uSplatQ[48];
+uniform vec3 uSplatVR[48]; // (vx, vy, radius)
 out vec4 o;
 ` + HYP_COMMON_GLSL + WALL_FOLD_GLSL + `
 void main() {
@@ -783,7 +783,7 @@ void main() {
   vec2 zIn = toDisc(q);
   float minR = 1.15 * (2.0 * uHalfR / float(uRes)) * lamHZ(z);
   vec2 vDomAdd = vec2(0.0);
-  for (int i = 0; i < 24; i++) {
+  for (int i = 0; i < 48; i++) {
     if (i >= uSplatCount) break;
     vec3 qk = uSplatQ[i];
     vec3 vr = uSplatVR[i];
@@ -817,9 +817,9 @@ uniform float uInradiusCosh;
 uniform int uCopyCount;
 uniform int uPktCount;
 uniform int uAddOnly;
-uniform vec4 uSplatQR[24];    // (qx, qy, qz, dyeRadius)
-uniform vec4 uPktColor[8];    // (r, g, b, hardOrGain)
-uniform vec2 uPktRange[8];    // (start, end)
+uniform vec4 uSplatQR[48];    // (qx, qy, qz, dyeRadius)
+uniform vec4 uPktColor[12];   // (r, g, b, hardOrGain)
+uniform vec2 uPktRange[12];   // (start, end)
 out vec4 o;
 ` + HYP_COMMON_GLSL + WALL_FOLD_GLSL + `
 void main() {
@@ -838,7 +838,7 @@ void main() {
   float dummyD;
   foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, false, false, q, dummyM, dummyDet, dummyD);
   float minR = 0.85 * (2.0 * uHalfR / float(uRes)) * lamHZ(z);
-  for (int p = 0; p < 8; p++) {
+  for (int p = 0; p < 12; p++) {
     if (p >= uPktCount) break;
     vec2 rng = uPktRange[p];
     int i0 = int(rng.x + 0.5);
@@ -847,7 +847,7 @@ void main() {
     float isHard = colH.w >= 0.5 ? 1.0 : 0.0;
     float alphaGain = colH.w >= 0.5 ? 1.0 : max(0.5, 1.0 + colH.w);
     float wSum = 0.0;
-    for (int i = 0; i < 24; i++) {
+    for (int i = 0; i < 48; i++) {
       if (i < i0 || i >= i1 || i >= uCopyCount) continue;
       vec4 qr = uSplatQR[i];
       float rEff = max(qr.w, minR);
@@ -1152,6 +1152,7 @@ export function createFluidHypZoomGL(
       divFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
       dyeTmpFbo = createFbo(DYE_RES, dyeFmt);
       parentDyeAnchorFbo = createFbo(SIM_RES, dyeFmt);
+      if (DYE_RES > 1024 && !splatTmpFbo) splatTmpFbo = createFbo(512, dyeFmt, gl.LINEAR);
       wallTex = createWallTex();
       fboWarmStep = 4;
       return true;
@@ -1223,11 +1224,34 @@ export function createFluidHypZoomGL(
     }
   }
 
+  function splatSpecsList() {
+    return DYE_RES > 1024
+      ? [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS, SPLAT_BLIT_FS]
+      : [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS];
+  }
+
+  function assignSplatSlot(slotIdx, compiled) {
+    if (slotIdx === 0) splatVelP = compiled;
+    else if (slotIdx === 1) splatDyeP = compiled;
+    else splatBlitP = compiled;
+  }
+
+  function queueSplatBatchIfNeeded() {
+    if (splatFailed || pendingSplatBatch) return;
+    if (splatVelP && splatDyeP && (DYE_RES <= 1024 || splatBlitP)) return;
+    const specs = splatSpecsList();
+    const raw = startBatch(specs);
+    pendingSplatBatch = raw.map((item, idx) => ({ ...item, slotIdx: idx }));
+  }
+
   function warmSplatStep(budget = 1) {
-    if ((splatVelP && splatDyeP) || splatFailed || !ready || failed) return !!(splatVelP && splatDyeP);
+    const needBlit = DYE_RES > 1024;
+    if ((splatVelP && splatDyeP && (!needBlit || splatBlitP)) || splatFailed || (!ready && !hasParallelCompile) || failed) {
+      return !!(splatVelP && splatDyeP && (!needBlit || splatBlitP));
+    }
     try {
       if (!pendingSplatBatch) {
-        pendingSplatBatch = startBatch([HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]);
+        queueSplatBatchIfNeeded();
         return false;
       }
       const limit = Math.max(1, budget | 0);
@@ -1238,13 +1262,11 @@ export function createFluidHypZoomGL(
           return false;
         }
         pendingSplatBatch.shift();
-        const compiled = linkCompiledItem(item);
-        if (!splatVelP) splatVelP = compiled;
-        else splatDyeP = compiled;
+        assignSplatSlot(item.slotIdx, linkCompiledItem(item));
         linked++;
       }
       if (pendingSplatBatch.length === 0) pendingSplatBatch = null;
-      return !!(splatVelP && splatDyeP);
+      return !!(splatVelP && splatDyeP && (!needBlit || splatBlitP));
     } catch {
       splatFailed = true;
       if (pendingSplatBatch) {
@@ -1272,8 +1294,10 @@ export function createFluidHypZoomGL(
         pendingBatch.push(startBatch([CORE_FS_LIST[i]])[0]);
       }
       compiledQueued = end;
+      if (hasParallelCompile && compiledQueued >= CORE_FS_LIST.length) queueSplatBatchIfNeeded();
       return false;
     }
+    if (hasParallelCompile) queueSplatBatchIfNeeded();
     if (b >= 2 && hasParallelCompile && linkedCoreCount < CORE_FS_LIST.length) {
       for (let i = linkedCoreCount; i < pendingBatch.length; i++) {
         if (!gl.getProgramParameter(pendingBatch[i].prog, parallelExt.COMPLETION_STATUS_KHR)) {
@@ -1281,16 +1305,22 @@ export function createFluidHypZoomGL(
         }
       }
     }
-    return finalizeBatch(true, b === 1 ? 1 : Infinity);
+    const coreDone = finalizeBatch(true, b === 1 ? 1 : Infinity);
+    if (coreDone && hasParallelCompile) warmSplatStep(b);
+    return coreDone;
   }
 
   function pollReady() {
-    if (ready) return true;
+    if (ready) {
+      if (hasParallelCompile) warmSplatStep(3);
+      return true;
+    }
     if (failed) return false;
     while (compiledQueued < CORE_FS_LIST.length) {
       pendingBatch.push(startBatch([CORE_FS_LIST[compiledQueued]])[0]);
       compiledQueued++;
     }
+    if (hasParallelCompile) queueSplatBatchIfNeeded();
     if (!pendingBatch && linkedCoreCount < CORE_FS_LIST.length) return false;
     if (hasParallelCompile && linkedCoreCount < CORE_FS_LIST.length) {
       for (let i = linkedCoreCount; i < pendingBatch.length; i++) {
@@ -1299,7 +1329,9 @@ export function createFluidHypZoomGL(
         }
       }
     }
-    return finalizeBatch(false, Infinity);
+    const ok = finalizeBatch(false, Infinity);
+    if (ok && hasParallelCompile) warmSplatStep(3);
+    return ok;
   }
 
   if (!hasParallelCompile && !staggered) finalizeBatch(false);
@@ -1325,22 +1357,24 @@ export function createFluidHypZoomGL(
   let pendingTransition = null;
   let needsStepAfterShift = false;
   const mat3Scratch = new Float32Array(9);
-  const splatQBuf = new Float32Array(24 * 3);
-  const splatVRBuf = new Float32Array(24 * 3);
-  const splatQRBuf = new Float32Array(24 * 4);
-  const splatColBuf = new Float32Array(8 * 4);
-  const splatRngBuf = new Float32Array(8 * 2);
+  const splatQBuf = new Float32Array(48 * 3);
+  const splatVRBuf = new Float32Array(48 * 3);
+  const splatQRBuf = new Float32Array(48 * 4);
+  const splatColBuf = new Float32Array(12 * 4);
+  const splatRngBuf = new Float32Array(12 * 2);
 
   function ensureSplatProgs() {
     if (splatVelP && splatDyeP) return true;
     if (!ready || failed || splatFailed) return false;
-    const batch = pendingSplatBatch || startBatch([HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]);
+    if (hasParallelCompile) {
+      return warmSplatStep(3) && !!(splatVelP && splatDyeP);
+    }
+    const batch = pendingSplatBatch || startBatch(splatSpecsList()).map((item, idx) => ({ ...item, slotIdx: idx }));
     pendingSplatBatch = null;
     try {
       for (const item of batch) {
-        const compiled = linkCompiledItem(item);
-        if (!splatVelP) splatVelP = compiled;
-        else splatDyeP = compiled;
+        const slotIdx = item.slotIdx !== undefined ? item.slotIdx : (!splatVelP ? 0 : (!splatDyeP ? 1 : 2));
+        assignSplatSlot(slotIdx, linkCompiledItem(item));
       }
       return !!(splatVelP && splatDyeP);
     } catch {
@@ -1366,6 +1400,10 @@ void main() {
 
   function ensureHiResSplatHelper() {
     if (splatBlitP && splatTmpFbo) return true;
+    if (hasParallelCompile && !splatBlitP) {
+      warmSplatStep(3);
+      if (!splatBlitP) return false;
+    }
     try {
       if (!splatBlitP) splatBlitP = linkCompiledItem(startBatch([SPLAT_BLIT_FS])[0]);
       if (!splatTmpFbo) splatTmpFbo = createFbo(512, dyeFmt, gl.LINEAR);
@@ -1672,7 +1710,7 @@ void main() {
         const r = pkt.radius || 0.14;
         const dr = pkt.dyeRadius || r;
         if (cusps && isPureCuspWell(pkt, cusps, cnt, dr)) continue;
-        if (pktCount >= 8 || copyCount + cnt > 24) flushChunk();
+        if (pktCount >= 12 || copyCount + cnt > 48) flushChunk();
         const push = !pkt.inkOnly;
         if (push) hasPush = true;
         const col = pkt.color || [0.3, 0.85, 0.8];

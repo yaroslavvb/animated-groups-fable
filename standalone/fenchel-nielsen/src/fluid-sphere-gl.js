@@ -925,22 +925,26 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   function ensureTentResources(tmpSide) {
     if (!tentPass1P || !tentPass2P) {
       if (tentFailed) return false;
-      const batch = tentPending || stageProgramBatch([
-        [QUAD_VS, TENT_PASS1_FS],
-        [SPHERE_DISPLAY_VS, TENT_PASS2_FS],
-      ]);
-      tentPending = null;
-      try {
-        for (const item of batch) {
-          const compiled = linkStagedItem(item);
-          if (!tentPass1P) tentPass1P = compiled;
-          else tentPass2P = compiled;
+      if (hasParallelCompile) {
+        if (!warmTentStep(2)) return false;
+      } else {
+        const batch = tentPending || stageProgramBatch([
+          [QUAD_VS, TENT_PASS1_FS],
+          [SPHERE_DISPLAY_VS, TENT_PASS2_FS],
+        ]);
+        tentPending = null;
+        try {
+          for (const item of batch) {
+            const compiled = linkStagedItem(item);
+            if (!tentPass1P) tentPass1P = compiled;
+            else tentPass2P = compiled;
+          }
+        } catch {
+          tentFailed = true;
+          cleanupStagedBatch(batch);
+          tentPass1P = tentPass2P = null;
+          return false;
         }
-      } catch {
-        tentFailed = true;
-        cleanupStagedBatch(batch);
-        tentPass1P = tentPass2P = null;
-        return false;
       }
     }
     ensureTentFbo(tmpSide);

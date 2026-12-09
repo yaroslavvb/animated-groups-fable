@@ -666,6 +666,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let hasParallelCompile = false;
   let lazyPending = [];
   let lazyWarmQueued = false;
+  let corePending = [];
+  let lazyFlowPlanePending = null;
   const cuspState = createCuspState();
   let sphereFoldSimTex = null;
   let sphereFoldDyeTex = null;
@@ -711,6 +713,51 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return p;
   }
 
+  function finalizeCoreKey(key) {
+    const idx = corePending.findIndex((it) => it.key === key);
+    if (idx < 0) return null;
+    const item = corePending.splice(idx, 1)[0];
+    try {
+      const p = finalizeStagedProgram(item.st);
+      item.assign(p);
+      return p;
+    } catch (err) {
+      cleanupStagedPrograms([item.st]);
+      throw err;
+    }
+  }
+
+  function warmCorePendingStep() {
+    if (!gl || !ready || lost || !hasParallelCompile) return false;
+    let linked = false;
+    for (let i = corePending.length - 1; i >= 0; i--) {
+      const item = corePending[i];
+      if (!gl.getProgramParameter(item.st.prog, parallelExt.COMPLETION_STATUS_KHR)) continue;
+      corePending.splice(i, 1);
+      try {
+        item.assign(finalizeStagedProgram(item.st));
+      } catch {
+        cleanupStagedPrograms([item.st]);
+      }
+      linked = true;
+      break;
+    }
+    if (!linked && lazyFlowPlanePending && gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+      const st = lazyFlowPlanePending;
+      lazyFlowPlanePending = null;
+      try {
+        flowPlaneFastP = finalizeStagedProgram(st);
+      } catch {
+        cleanupStagedPrograms([st]);
+      }
+      linked = true;
+    }
+    if (bloomPass && typeof bloomPass.pollReady === 'function') {
+      bloomPass.pollReady();
+    }
+    return linked;
+  }
+
   function warmLazyProgramsStep() {
     if (!gl || !ready || lost) return;
     if (hasParallelCompile) {
@@ -718,7 +765,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         lazyWarmQueued = true;
         for (let i = 0; i < LAZY_WARM_LIST.length; i++) {
           const entry = LAZY_WARM_LIST[i];
-          if (entry.get() || lazyPending.some((it) => it.entry === entry)) continue;
+          if (entry.get() || lazyPending.some((it) => it.entry === entry) || corePending.some((it) => it.key === entry.key)) continue;
           lazyPending.push({ entry, st: stageProgramSpec(entry.spec) });
         }
         return;
@@ -749,7 +796,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   // Lazy getters for legacy / non-fused / rare fallback shader programs (warmed asynchronously at idle)
-  const ensureRemapP = () => (remapP || ensureLazyProgram(9));
+  const ensureRemapP = () => (remapP || finalizeCoreKey('remapP') || ensureLazyProgram(9));
   const ensureSplatVelP = () => ensureLazyProgram(0);
   const ensureSplatDyeP = () => ensureLazyProgram(1);
   const ensureSyncDyeP = () => ensureLazyProgram(2);
@@ -760,20 +807,47 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   function ensureFlowFluidHP() {
     if (!flowFluidHP) {
       try {
-        flowFluidHP = ensureLazyProgram(8);
+        flowFluidHP = finalizeCoreKey('flowFluidHP') || ensureLazyProgram(8);
       } catch {
         flowFluidHP = null;
       }
     }
     return flowFluidHP;
   }
-  function ensureFlowPlaneFastP() {
-    if (!flowPlaneFastP && gl && !lost) {
+  function stageFlowPlaneFastP() {
+    if (!flowPlaneFastP && !lazyFlowPlanePending && gl && !lost && hasParallelCompile) {
       try {
-        flowPlaneFastP = compileProgram(DISPLAY_VS, FLOW_PLANE_FAST_FS, false);
+        lazyFlowPlanePending = stageProgramSpec([DISPLAY_VS, FLOW_PLANE_FAST_FS, false]);
       } catch {
+        lazyFlowPlanePending = null;
+      }
+    }
+  }
+  function ensureFlowPlaneFastP() {
+    if (flowPlaneFastP) return flowPlaneFastP;
+    if (!gl || lost) return null;
+    if (lazyFlowPlanePending) {
+      if (hasParallelCompile && !gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+        return null;
+      }
+      const st = lazyFlowPlanePending;
+      lazyFlowPlanePending = null;
+      try {
+        flowPlaneFastP = finalizeStagedProgram(st);
+      } catch {
+        cleanupStagedPrograms([st]);
         flowPlaneFastP = null;
       }
+      return flowPlaneFastP;
+    }
+    if (hasParallelCompile) {
+      stageFlowPlaneFastP();
+      return null;
+    }
+    try {
+      flowPlaneFastP = compileProgram(DISPLAY_VS, FLOW_PLANE_FAST_FS, false);
+    } catch {
+      flowPlaneFastP = null;
     }
     return flowPlaneFastP;
   }
@@ -958,6 +1032,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     ) {
       return Math.max(1024, base);
     }
+    if (
+      domain && domain.kind === 'H' && chart === 'klein'
+      && isPhone && tier <= 1
+      && displayFilter !== 'bilinear' && stepRate !== 2
+    ) {
+      return Math.max(512, base);
+    }
     return base;
   };
 
@@ -1028,6 +1109,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       cleanupStagedPrograms(lazyPending.map((it) => it.st));
       lazyPending.length = 0;
     }
+    if (corePending.length) {
+      cleanupStagedPrograms(corePending.map((it) => it.st));
+      corePending.length = 0;
+    }
+    if (lazyFlowPlanePending) {
+      cleanupStagedPrograms([lazyFlowPlanePending]);
+      lazyFlowPlanePending = null;
+    }
     lazyWarmQueued = false;
 
     const dyeFmt = rgba16f
@@ -1088,6 +1177,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     bloomPass = null;
     lastViewE = null;
     lastViewH = null;
+    if (lazyPending.length) {
+      cleanupStagedPrograms(lazyPending.map((it) => it.st));
+      lazyPending.length = 0;
+    }
+    if (corePending.length) {
+      cleanupStagedPrograms(corePending.map((it) => it.st));
+      corePending.length = 0;
+    }
+    if (lazyFlowPlanePending) {
+      cleanupStagedPrograms([lazyFlowPlanePending]);
+      lazyFlowPlanePending = null;
+    }
+    lazyWarmQueued = false;
     lastSceneTex = null;
     uvCache.fbo = null;
     uvCache.streak = 0;
@@ -1112,7 +1214,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   // Lazily compile active 2D (H/E) shaders in ONE parallel batch and allocate 2D FBOs only when entering H or E.
   // Opening a spherical orbifold in Fluid/Jets skips all 29 H/E shaders & 13 2D FBOs completely!
-  function ensure2DResources() {
+  function ensure2DResources(kindHint = currentDomain ? currentDomain.kind : 'H') {
     if (resources2DReady) return true;
     if (!gl || !ready || lost) return false;
     const velFmt = velFmtNow, scalarFmt = scalarFmtNow, dyeFmt = dyeFmtNow, lutFmt = lutFmtNow;
@@ -1136,12 +1238,55 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       [DISPLAY_VS, DISPLAY_CACHED_H_FS],
       [DISPLAY_VS, DISPLAY_E_FS],
     ];
-    [
-      bakeFoldP, remapP, batchSplatVelP, batchSplatDyeP, syncVelP,
-      curlP, vorticityP, divP, pressureP, gradSubP,
-      advectVelP, advectDyeP, macCormackDyeP,
-      displayHFastP, flowFluidHP, bakeDisplayUvP, displayCachedHP, displayEP,
-    ] = compileProgramBatch(coreSpecs);
+    const coreAssign = [
+      (p) => { bakeFoldP = p; },
+      (p) => { remapP = p; },
+      (p) => { batchSplatVelP = p; },
+      (p) => { batchSplatDyeP = p; },
+      (p) => { syncVelP = p; },
+      (p) => { curlP = p; },
+      (p) => { vorticityP = p; },
+      (p) => { divP = p; },
+      (p) => { pressureP = p; },
+      (p) => { gradSubP = p; },
+      (p) => { advectVelP = p; },
+      (p) => { advectDyeP = p; },
+      (p) => { macCormackDyeP = p; },
+      (p) => { displayHFastP = p; },
+      (p) => { flowFluidHP = p; },
+      (p) => { bakeDisplayUvP = p; },
+      (p) => { displayCachedHP = p; },
+      (p) => { displayEP = p; },
+    ];
+    const coreKeys = [
+      'bakeFoldP', 'remapP', 'batchSplatVelP', 'batchSplatDyeP', 'syncVelP',
+      'curlP', 'vorticityP', 'divP', 'pressureP', 'gradSubP',
+      'advectVelP', 'advectDyeP', 'macCormackDyeP',
+      'displayHFastP', 'flowFluidHP', 'bakeDisplayUvP', 'displayCachedHP', 'displayEP',
+    ];
+    if (hasParallelCompile) {
+      const staged = coreSpecs.map((spec) => stageProgramSpec(spec));
+      const isE = kindHint === 'E';
+      try {
+        for (let i = 0; i < staged.length; i++) {
+          const defer = i === 1 || (isE ? (i >= 13 && i <= 16) : i === 17);
+          if (defer) {
+            corePending.push({ key: coreKeys[i], st: staged[i], assign: coreAssign[i] });
+          } else {
+            coreAssign[i](finalizeStagedProgram(staged[i]));
+          }
+        }
+      } catch (err) {
+        cleanupStagedPrograms(staged);
+        corePending.length = 0;
+        throw err;
+      }
+      if (isE) stageFlowPlaneFastP();
+      if (flag('fluid.bloom')) ensureBloomPass();
+    } else {
+      const compiled = compileProgramBatch(coreSpecs);
+      for (let i = 0; i < compiled.length; i++) coreAssign[i](compiled[i]);
+    }
 
     sparks.initPrograms(rgba32fNearestCap, compileProgramBatch);
 
@@ -1157,21 +1302,23 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     // Warm up Apple Metal / ANGLE PSOs for FLOW_FLUID_H_FS, DISPLAY_H_FAST_FS (RGBA8), and REMAP_FS (RGBA16F)
     // with 2x2 dummy draws so Safari never blocks 60+ ms compiling a Metal PSO on the first scroll or zoom.
     try {
-      if (flowFluidHP && displayHFastP && remapP && ensureShutFbos(2, 2)) {
+      if (kindHint !== 'E' && flowFluidHP && displayHFastP && ensureShutFbos(2, 2)) {
         gl.disable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);
         gl.bindVertexArray(emptyVao);
-        // 1. Warm REMAP_FS on dyeFmtNow (2x2 viewport into dyeTmpFbo)
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dyeTmpFbo.fbo);
-        gl.viewport(0, 0, 2, 2);
-        gl.useProgram(remapP.prog);
-        if (remapP.u.uMode !== undefined && remapP.u.uMode !== null) gl.uniform1i(remapP.u.uMode, 1);
-        if (remapP.u.uEuclidU !== undefined && remapP.u.uEuclidU !== null) gl.uniform4f(remapP.u.uEuclidU, 1, 0, 0, 1);
-        gl.uniform1i(remapP.u.uIsVel, 0);
-        gl.uniform1i(remapP.u.uRes, 2);
-        gl.uniform1i(remapP.u.uSrc, dyeFbo.read.attach(0));
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (remapP) {
+          // 1. Warm REMAP_FS on dyeFmtNow (2x2 viewport into dyeTmpFbo)
+          gl.bindFramebuffer(gl.FRAMEBUFFER, dyeTmpFbo.fbo);
+          gl.viewport(0, 0, 2, 2);
+          gl.useProgram(remapP.prog);
+          if (remapP.u.uMode !== undefined && remapP.u.uMode !== null) gl.uniform1i(remapP.u.uMode, 1);
+          if (remapP.u.uEuclidU !== undefined && remapP.u.uEuclidU !== null) gl.uniform4f(remapP.u.uEuclidU, 1, 0, 0, 1);
+          gl.uniform1i(remapP.u.uIsVel, 0);
+          gl.uniform1i(remapP.u.uRes, 2);
+          gl.uniform1i(remapP.u.uSrc, dyeFbo.read.attach(0));
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
         // 2. Warm FLOW_FLUID_H_FS on both shutTmpFbo (SRGB8_ALPHA8/RGBA8) and shutSharpFbo (RGBA8)
         gl.useProgram(flowFluidHP.prog);
         gl.uniform1i(flowFluidHP.u.uChart, 0);
@@ -1400,6 +1547,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     lastViewE = null;
     lastViewH = null;
     lastViewS = null;
+    if (lazyPending.length) {
+      cleanupStagedPrograms(lazyPending.map((it) => it.st));
+      lazyPending.length = 0;
+    }
+    if (corePending.length) {
+      cleanupStagedPrograms(corePending.map((it) => it.st));
+      corePending.length = 0;
+    }
+    if (lazyFlowPlanePending) {
+      cleanupStagedPrograms([lazyFlowPlanePending]);
+      lazyFlowPlanePending = null;
+    }
+    lazyWarmQueued = false;
     lastSceneTex = null;
     remapP = splatVelP = splatDyeP = syncDyeP = clearP = seepDyeP = displayP = displayHP = displaySP = flowFluidHP = null;
     sphereFoldSimTex = null;
@@ -2340,12 +2500,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get hypZoomGL() { return hypZoomGL; },
     get sphereZoomGL() { return sphereZoomGL; },
     get displayP() { return displayP; },
-    get displayHFastP() { return displayHFastP; },
-    get bakeDisplayUvP() { return bakeDisplayUvP; },
-    get displayCachedHP() { return displayCachedHP; },
-    get displayEP() { return displayEP; },
+    get displayHFastP() { return displayHFastP || finalizeCoreKey('displayHFastP'); },
+    get bakeDisplayUvP() { return bakeDisplayUvP || finalizeCoreKey('bakeDisplayUvP'); },
+    get displayCachedHP() { return displayCachedHP || finalizeCoreKey('displayCachedHP'); },
+    get displayEP() { return displayEP || finalizeCoreKey('displayEP'); },
     get displaySP() { return displaySP; },
-    get flowFluidHP() { return flowFluidHP; },
+    get flowFluidHP() { return flowFluidHP || finalizeCoreKey('flowFluidHP'); },
     get flowPlaneFastP() { return flowPlaneFastP; },
     get lastSceneTex() { return lastSceneTex; },
     set lastSceneTex(v) { lastSceneTex = v; },
@@ -2386,6 +2546,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     ensureFlowFluidHP,
     ensureFlowPlaneFastP,
     ensureShutFbos,
+    warmCorePendingStep,
     warmLazyProgramsStep,
   };
 
@@ -2433,7 +2594,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const canPreserveE = !!(preserve && oldDomain && oldDomain.kind === 'E' && domain.kind === 'E');
       const canPreserveS = !!(preserve && oldDomain && oldDomain.kind === 'S' && domain.kind === 'S' && oldDomain.key === domain.key);
       if (domain.kind !== 'S') {
-        if (!ensure2DResources()) return;
+        if (!ensure2DResources(domain.kind)) return;
+        if (domain.kind === 'E') stageFlowPlaneFastP();
         const wantSimRes = wantAdaptiveSimRes(domain, lastRenderChart);
         setSimGrid(wantSimRes, canPreserveH || canPreserveE);
         const wantDyeRes = wantAdaptiveDyeRes(domain, lastRenderChart, lastRenderZoom);
@@ -2875,9 +3037,23 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
         pressureIters = Math.min(pressureIters, tierNow >= 2 ? 4 : 6);
       }
+      const kdIters2D = knobDefs()['fluid.pressureIters'];
+      const kdAdv2D = knobDefs()['fluid.dyeAdvect'];
+      const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
+      const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
+      const cuspCount = cuspGL ? cuspGL.count() : 0;
       const activeZoomChild = (hypZoomGL && hypZoomGL.isActive()) || (zoomGL && zoomGL.isActive());
-      if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+      if (unforcedIters2D && gpuClassNow === 'tablet_high' && (cuspCount >= 1 || DYE_RES >= 1024 || SIM_RES >= 224)) {
+        pressureIters = Math.min(pressureIters, 10);
+      }
+      if (unforcedIters2D && gpuClassNow === 'desktop_high' && cuspCount >= 2 && (SIM_RES >= 224 || DYE_RES >= 1024)) {
+        pressureIters = Math.min(pressureIters, 10);
+      }
+      if (unforcedIters2D && isPhone && DYE_RES >= 384 && !!lastShut) {
         pressureIters = Math.min(pressureIters, 8);
+      }
+      if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+        pressureIters = Math.min(pressureIters, (isTouch && cuspCount >= 1) ? 4 : ((isTouch || cuspCount >= 1 || SIM_RES >= 224) ? 6 : 8));
       }
       const childIters2D = Math.min(
         Number.isFinite(kIters) ? kIters : 10,
@@ -2887,30 +3063,32 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         && !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && readKnob('fluid.stepRate') !== 2 && !highMotion) {
         pressureIters = Math.max(pressureIters, 16);
       }
-      const kdIters2D = knobDefs()['fluid.pressureIters'];
-      const kdAdv2D = knobDefs()['fluid.dyeAdvect'];
       const activeMotion1024 = DYE_RES >= 1024 && (!!lastShut || mAlpha > 0.05 || highMotion);
-      if (activeMotion1024 && !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced)) {
+      if (activeMotion1024 && unforcedIters2D) {
         pressureIters = Math.min(pressureIters, 10);
       }
-      const parentSemilagWithChild = !!(hypZoomGL && hypZoomGL.isActive() && DYE_RES >= 512 && !(stepOpts && stepOpts.dyeAdvect));
-      const parentSemilagActive1024 = activeMotion1024 && !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
+      const parentSemilagWithChild = !!(((hypZoomGL && hypZoomGL.isActive()) || (zoomGL && zoomGL.isActive())) && DYE_RES >= 512 && !(stepOpts && stepOpts.dyeAdvect));
+      const parentSemilagActive1024 = activeMotion1024 && unforcedAdv2D;
+      const parentSemilagPhoneShut = !!(isPhone && DYE_RES >= 384 && !!lastShut && unforcedAdv2D);
       const kAdv = stepOpts && stepOpts.dyeAdvect
         ? stepOpts.dyeAdvect
-        : ((highMotion || parentSemilagWithChild || parentSemilagActive1024) ? 'semilag' : readKnob('fluid.dyeAdvect'));
+        : ((highMotion || parentSemilagWithChild || parentSemilagActive1024 || parentSemilagPhoneShut) ? 'semilag' : readKnob('fluid.dyeAdvect'));
       const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
+      const childBaseAdvect = stepOpts && stepOpts.dyeAdvect
+        ? stepOpts.dyeAdvect
+        : (highMotion ? 'semilag' : readKnob('fluid.dyeAdvect'));
+      const childDyeAdvect = childBaseAdvect === 'semilag' ? 'semilag' : 'maccormack';
       const cuspCadence = readCuspCadence(stepOpts);
       lastCuspCadence = cuspCadence;
       const useBatchSplat = !!flag('fluid.batchSplat');
       const useFuse = !!flag('fluid.fusePasses');
       const mode = modeOfDomain(currentDomain);
-      const cuspCount = cuspGL ? cuspGL.count() : 0;
       const hasCuspsOnDomain = mode === 0 && cuspCount > 0;
       const cuspBypassed = !hasCuspsOnDomain || cuspCadence === 'off' || (cuspCadence === 'zoom' && !anyCuspZoomedState(cuspState, cuspCount));
       const hasActiveCusps = hasCuspsOnDomain && !cuspBypassed;
       const sliderActive = !!(stepOpts && stepOpts.sliderActive);
       const cuspPacing = hasActiveCusps
-        ? buildCuspPacingState(cuspState, dt, cuspCount, cuspCadence, highMotion, holdChildPde && isPhone, !!lastViewH, sliderActive)
+        ? buildCuspPacingState(cuspState, dt, cuspCount, cuspCadence, highMotion, holdChildPde && isPhone, !!lastViewH, sliderActive, isTouch)
         : null;
       if (hasActiveCusps) {
         cuspState.tick++;
@@ -3189,9 +3367,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (hasActiveCusps) {
           const anyCuspZoomed = anyCuspZoomedState(cuspState, cuspCount);
           const baseCuspIters = Number.isFinite(kIters) ? kIters : (isPhone ? 6 : 10);
-          const cuspIters = anyCuspZoomed ? baseCuspIters : Math.min(baseCuspIters, isTouch ? 6 : 8);
-          const multiCuspIters = (cuspCount >= 3 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
-            ? Math.min(cuspIters, 6)
+          const cuspIters = anyCuspZoomed ? baseCuspIters : Math.min(baseCuspIters, isTouch ? 4 : 8);
+          const multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
+            ? Math.min(cuspIters, isTouch ? 4 : 6)
             : cuspIters;
           const cuspAdvect = (anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag';
           cuspGL.step(effDt2D, velFbo.read, dyeFbo.read, DYE_RES, {
@@ -3236,8 +3414,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               parentVelTex: velFbo.read,
               parentDyeTex: dyeFbo.read,
               parentDyeRes: DYE_RES,
-              dyeAdvect: (highMotion || isTouch || tierNow >= 1 || hypZoomGL.dyeRes >= 1536) ? 'semilag' : dyeAdvect,
-              pressureIters: Math.min(childIters2D, 6),
+              dyeAdvect: (highMotion || isTouch || tierNow >= 1 || hypZoomGL.dyeRes >= 1536) ? 'semilag' : childDyeAdvect,
+              pressureIters: Math.min(childIters2D, (isTouch && cuspCount >= 1) ? 4 : 5),
             });
             curVpW = 0;
             curVpH = 0;
@@ -3274,7 +3452,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               parentVelTex: velFbo.read,
               parentDyeTex: dyeFbo.read,
               parentDyeRes: DYE_RES,
-              dyeAdvect: (highMotion || isTouch || tierNow >= 1) ? 'semilag' : dyeAdvect,
+              dyeAdvect: (highMotion || isTouch || tierNow >= 1) ? 'semilag' : childDyeAdvect,
               pressureIters: childIters2D,
             });
             curVpW = 0;
@@ -3362,7 +3540,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
         const zooming = !!args.zooming;
         let resized2D = false;
-        if (currentDomain.kind !== 'S' && !ensure2DResources()) return false;
+        if (currentDomain.kind !== 'S' && !ensure2DResources(currentDomain.kind)) return false;
         setPassState();
         if (currentDomain.kind !== 'S' && !zooming) {
           const prevSim = SIM_RES;
@@ -3429,16 +3607,18 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           && (wPx * hPx > 2.2e6
             || currentDomain.kind === 'S'
             || (cuspGL && cuspGL.count() > 0 && lastCuspCadence !== 'off')
+            || (hypZoomGL && hypZoomGL.isActive())
+            || (zoomGL && zoomGL.isActive())
             || tierR >= 1);
         let bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > 6.0e6)
           ? 0
-          : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || (gpuClassNow === 'desktop_high' && currentDomain.kind === 'S' && wPx * hPx > 2.2e6))
+          : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
             ? 2
-            : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 4 : 3));
+            : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2));
         const cuspCadenceR = readCuspCadence(args);
         lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;
-        if (activeMovingTouch) {
+        if (activeMovingTouch && currentDomain.kind === 'H') {
           if (!isPhone) {
             curShutScale = 0.75;
           } else {
@@ -3501,7 +3681,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           return renderSphericalBranch(renderCtx, renderFrame);
         }
 
-        lastSceneTex = null;
         if (!flag('fluid.fastDisplay')) {
           return renderLegacyDisplayBranch(renderCtx, renderFrame);
         }
