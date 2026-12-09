@@ -13917,6 +13917,18 @@ corners of a tile this large rose many times that: here a corner rises half a un
   counts the holes in a picture of the box: one, one, one, two, three and seven with the handles on, none with
   them cut and half drawn back, none with them in.
 - The Folding: hyperbolic: its 104 tests and its 36 checks in a browser, as before.
+- The whole of it on the mini, Wed 9 Dec 2026: unit tests 1299 of 1299; `tools/check.mjs` **2080 of 2131**, and
+  2073 of 2120 on main's own tree under it (`06e1f5eb`), 46 failures the same by name. Of the other five here, one
+  was this change's: a check of Mon 7 Dec took `o33` for a surface with no unfolding, and takes `o∗` now. Four are
+  timing checks (a drag's inertia, two fingers that let go, twice, and the passes of a zoom's window), run while
+  the mini stood at a load of 54: all four passed when their sections were run again two at a time, 156 of 157
+  with the day's sections, the one left being `2∗22`'s above.
+- Live, 14:35: GitHub Pages serves build `bd84b4d` byte for byte, and the Spacesheep space the same script
+  (version `fa3a3da423f4`). On each, in real time from the mini with nothing driven but the two keys: the Jets
+  lit, and `o2` and `oo` (Pages), `o33` and `ooo` (in the viewer's frame) unfold by themselves to their tile in
+  9.7 s and on to their pattern in 4 to 5 s, at 56 to 59 pictures a second, every copy shown, no error. The
+  Folding: hyperbolic's private space has the rebuilt page (version `4479b7f1138e`).
+- Not run: the 120 Hz run (his word of Thu 3 Dec). Not tried: his phone, his iPad, Safari.
 
 ## Choices of mine he has not judged
 
