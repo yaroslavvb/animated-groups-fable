@@ -1446,8 +1446,11 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         cacheHit: true,
         blurActive: !!bi.blurActive,
         blurPasses: bi.blurPasses || 0,
+        passes: bi.passes ?? bi.blurPasses ?? 0,
         blurTaps: bi.blurTaps || 0,
+        effectiveTaps: bi.effectiveTaps || bi.blurTaps || 0,
         blurJitter: !!bi.blurJitter,
+        jitter: !!(bi.jitter ?? bi.blurJitter),
         drewCones: true,
         drewLines: true,
         drewSegs: true,
@@ -1547,6 +1550,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     let blurActive = false;
     let blurPasses = 0;
     let blurTaps = 0;
+    let effectiveTaps = 0;
     let blurJitter = false;
     if (chainGL && typeof chainGL.beginGpuFrame === 'function') {
       chainGL.beginGpuFrame(Boolean(motion && motion.open > 0));
@@ -1639,6 +1643,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
       gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
       gl.uniform1f(u.uDstLinear, dstLinear);
+      if (u.uOpaqueRim !== undefined && u.uOpaqueRim !== null) {
+        gl.uniform1f(u.uOpaqueRim, (useBlur && G.chartId !== 1) ? 1.0 : 0.0);
+      }
       gl.uniform3f(u.uGroundLin, groundLin[0], groundLin[1], groundLin[2]);
       gl.uniform3f(u.uGroundSrgb, groundSrgb[0], groundSrgb[1], groundSrgb[2]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1683,6 +1690,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         blurActive = true;
         blurPasses = bRes.passes || 0;
         blurTaps = bRes.taps || 0;
+        effectiveTaps = bRes.effectiveTaps || bRes.effective || blurTaps;
         blurJitter = !!bRes.jitter;
       } else {
         // Fallback: blit sharpSlot to screen if blur unexpectedly skipped
@@ -1714,8 +1722,11 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       bakeSize: entry.size,
       blurActive,
       blurPasses,
+      passes: blurPasses,
       blurTaps,
+      effectiveTaps,
       blurJitter,
+      jitter: blurJitter,
       drewCones: true,
       drewLines: true,
       drewSegs: true,
@@ -1765,6 +1776,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
       gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
       gl.uniform1f(u.uDstLinear, 0.0);
+      if (u.uOpaqueRim !== undefined && u.uOpaqueRim !== null) gl.uniform1f(u.uOpaqueRim, 0.0);
       gl.uniform3f(u.uGroundLin, 0.05, 0.07, 0.07);
       gl.uniform3f(u.uGroundSrgb, 0.1, 0.14, 0.13);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

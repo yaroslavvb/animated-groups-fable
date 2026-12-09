@@ -45,6 +45,7 @@ function createMockGL() {
   const deletedBufs = [];
   const texParams = [];
   const drawCalls = [];
+  const uniform1fCalls = [];
   let mipmapCalls = 0;
   let contextLost = false;
 
@@ -106,7 +107,7 @@ function createMockGL() {
       p.uniformNames = [
         'uBakeTex', 'uChart', 'uUhp', 'uCenter', 'uRpx', 'uDpr', 'uSize', 'uInvPxScale',
         'uPicToDom', 'uWallCount', 'uMaxFoldSteps', 'uInradiusCosh', 'uBakeSize', 'uBakeZoom',
-        'uBakeLinear', 'uDstLinear', 'uGroundLin', 'uGroundSrgb',
+        'uBakeLinear', 'uDstLinear', 'uOpaqueRim', 'uGroundLin', 'uGroundSrgb',
         'uScaleE', 'uVi0', 'uVi1', 'uInvLat', 'uE1', 'uE2', 'uBakeScaleRatio',
       ];
     },
@@ -146,7 +147,7 @@ function createMockGL() {
     useProgram: () => {},
     bindVertexArray: () => {},
     uniform1i: () => {},
-    uniform1f: () => {},
+    uniform1f: (loc, v) => { if (loc) uniform1fCalls.push([loc.name, v]); },
     uniform2f: () => {},
     uniform3f: () => {},
     uniform4f: () => {},
@@ -154,7 +155,7 @@ function createMockGL() {
     drawArrays: (mode, first, count) => drawCalls.push({ mode, first, count }),
     blitFramebuffer: () => {},
     _stats: () => ({
-      deletedTextures, deletedFbos, deletedProgs, deletedBufs, texParams, drawCalls, mipmapCalls,
+      deletedTextures, deletedFbos, deletedProgs, deletedBufs, texParams, drawCalls, mipmapCalls, uniform1fCalls,
     }),
   };
   return gl;
@@ -404,10 +405,10 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
     applyBlurToFbo: (srcTex, dstFbo, w, h, opts) => {
       blurCalls++;
       lastBlurOpts = opts;
-      return { blurred: true, passes: 2, taps: 11, jitter: false };
+      return { blurred: true, passes: 2, taps: 29, effectiveTaps: 812, jitter: false };
     },
     renderSphere: () => { sphereCalls++; return true; },
-    blurInfo: () => ({ blurActive: true, blurPasses: 2, blurTaps: 11, blurJitter: false }),
+    blurInfo: () => ({ blurActive: true, blurPasses: 2, passes: 2, blurTaps: 29, effectiveTaps: 812, blurJitter: false, jitter: false }),
   };
 
   const pass = createDomainGLPass(gl, { id: 77 }, mockChain);
@@ -442,9 +443,25 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   assert.equal(blurCalls, 1);
   assert.equal(res2.blurActive, true);
   assert.equal(res2.blurPasses, 2);
+  assert.equal(res2.passes, 2);
+  assert.equal(res2.blurTaps, 29);
+  assert.equal(res2.effectiveTaps, 812);
+  assert.equal(res2.blurJitter, false);
+  assert.equal(res2.jitter, false);
   assert.equal(lastBlurOpts.srcLinear, 1);
   assert.equal(lastBlurOpts.drewCones, true);
   assert.equal(lastBlurOpts.drewOverlay, true);
+
+  // Verify uOpaqueRim: 0 for crisp Disc, 1 for blurred Disc/Klein, 0 for blurred UHP
+  const opaqueRimSeq = gl._stats().uniform1fCalls.filter(([name]) => name === 'uOpaqueRim').map(([, v]) => v);
+  assert.deepEqual(opaqueRimSeq, [0, 1], 'uOpaqueRim=0 crisp Disc, uOpaqueRim=1 blurred Klein');
+  const resDiscBlur = pass.render({
+    kind: 'H', model: m, W: 800, H: 800, dpr: 2, chart: 'disc', dark: true, colors: ['#e06040', '#40a0e0', '#60c060'],
+    motion: { X: { k: 0, br: 1.5, bi: 0 }, open: 1 / 30, tent: true, taps: 12 },
+  });
+  assert.equal(resDiscBlur.rendered, true);
+  const opaqueRimDisc = gl._stats().uniform1fCalls.filter(([name]) => name === 'uOpaqueRim').map(([, v]) => v);
+  assert.equal(opaqueRimDisc[opaqueRimDisc.length - 1], 1, 'uOpaqueRim=1 on blurred Disc');
 
   // UHP with marks uses analytical chainGL (preserves bright crowded foot lines), while UHP without marks uses domain-gl.
   const resUhpMarks = pass.render({
@@ -453,8 +470,11 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   assert.equal(resUhpMarks.rendered, false);
   const resUhpNoMarks = pass.render({
     kind: 'H', model: m, W: 800, H: 800, dpr: 2, chart: 'uhp', marks: false, uhpAngle: 0.25, dark: true, colors: ['#e06040', '#40a0e0', '#60c060'],
+    motion: { X: { k: 0, br: 1.5, bi: 0 }, open: 1 / 30, tent: true, taps: 12 },
   });
   assert.equal(resUhpNoMarks.rendered, true);
+  const opaqueRimUhp = gl._stats().uniform1fCalls.filter(([name]) => name === 'uOpaqueRim').map(([, v]) => v);
+  assert.equal(opaqueRimUhp[opaqueRimUhp.length - 1], 0, 'uOpaqueRim stays 0 on blurred UHP');
 
   // Euclidean wallpaper
   const mE = makeModel(parseSignature('*632'));
@@ -465,17 +485,21 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   assert.equal(resE.kind, 'E');
   assert.equal(bakeCalls, 3);
 
-  // Spherical delegation
+  // Spherical delegation forwards effectiveTaps, passes, and jitter alongside blurTaps
   const resS = pass.render({ kind: 'S', W: 800, H: 800, dpr: 2, sphereCanonScene: { cones: [] } });
   assert.equal(resS.rendered, true);
   assert.equal(resS.delegated, 'sphere-gl');
+  assert.equal(resS.effectiveTaps, 812);
+  assert.equal(resS.blurTaps, 29);
+  assert.equal(resS.passes, 2);
+  assert.equal(resS.jitter, false);
   assert.equal(sphereCalls, 1);
 
   // Verify LRU stats and clean teardown
   const st = pass.cacheStats();
   assert.equal(st.size, 3);
   assert.equal(st.maxSlots, DOMAIN_CACHE_SLOTS);
-  assert.equal(st.hits, 1);
+  assert.equal(st.hits, 2);
 
   pass.destroy();
   assert.equal(gl._stats().deletedTextures.length, 3);

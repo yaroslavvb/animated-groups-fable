@@ -51,10 +51,10 @@ export function resolveBlurPlan(motion, travelPx, {
       tentTravel = capTravel;
     }
     const allowDense = !!(adaptive && kTaps >= 12 && !(motion.taps > 0 && motion.taps < 8));
-    const maxN1 = allowDense ? Math.min(isTouch ? 16 : 28, FLOW_MAX_TAPS - 1) : baseCap;
+    const maxN1 = allowDense ? Math.min(isTouch ? 24 : (FLOW_MAX_TAPS - 1), FLOW_MAX_TAPS - 1) : baseCap;
     const maxN2 = allowDense ? Math.min(FLOW_MAX_TAPS, maxN1 + 1) : 16;
     let want1 = 5;
-    if (allowDense && tentTravel >= 10) want1 = Math.ceil(tentTravel / 1.35);
+    if (allowDense && tentTravel >= 10) want1 = Math.max(9, Math.ceil(tentTravel / 1.35));
     else if (tentTravel >= 18) want1 = 11;
     else if (tentTravel >= 9) want1 = 9;
     else if (tentTravel >= 4) want1 = 7;

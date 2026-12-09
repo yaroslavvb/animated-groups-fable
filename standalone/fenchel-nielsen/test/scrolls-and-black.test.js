@@ -11,7 +11,10 @@ import {
   tier0BlurCapOf,
   euclidBakeZoomOf,
   tierScaleOf,
+  createChainGL,
+  resolveBlurPlan,
 } from '../src/chain-gl.js';
+import { resetFlags } from '../src/flags.js';
 import { createDisc } from '../src/disc.js';
 import { createFidelityTracker } from '../src/fidelity.js';
 import { defaultState, geometry } from '../src/tree.js';
@@ -254,4 +257,190 @@ test('evaluateVisualAnomalies suppresses center-seam on sparse light ground whil
     true,
     'dark/filled pattern center seam must still trigger center-seam',
   );
+});
+
+test('resolveBlurPlan scales fast-flick tent taps cleanly up to budget for desktop and touch without non-monotonic dips', () => {
+  const frameT = 1 / 60;
+  const open = 2 * frameT;
+  const lat = null;
+
+  // Monotonic across tentTravel = 9..12 (no dip at tentTravel = 10)
+  let prev = 0;
+  for (const stepPx of [9, 9.5, 10, 11, 13, 24, 40, 80, 150, 250]) {
+    const pDesk = resolveBlurPlan({ kind: 'H', open, frameT, tent: true, taps: 12, lattice: lat }, 2 * stepPx, {
+      kTaps: 12, kPasses: 2, adaptive: true, allowTent: true, isTouch: false,
+    });
+    assert.equal(pDesk.passes, 2);
+    assert.equal(pDesk.tent, true);
+    assert.ok(pDesk.taps1 >= prev, `desktop step=${stepPx}: taps1 ${pDesk.taps1} must not dip below ${prev}`);
+    assert.equal(pDesk.taps2, pDesk.taps1 + 1);
+    prev = pDesk.taps1;
+  }
+
+  // Fast flicks (stepPx = 80..250): desktop reaches 43/44 (effective 1892), touch reaches 24/25 (effective 600)
+  for (const stepPx of [80, 140, 250]) {
+    const pDesk = resolveBlurPlan({ kind: 'H', open, frameT, tent: true, taps: 12 }, 2 * stepPx, {
+      kTaps: 12, kPasses: 2, adaptive: true, allowTent: true, isTouch: false,
+    });
+    assert.equal(pDesk.taps1, 43);
+    assert.equal(pDesk.taps2, 44);
+
+    const pTouch = resolveBlurPlan({ kind: 'H', open, frameT, tent: true, taps: 12 }, 2 * stepPx, {
+      kTaps: 12, kPasses: 2, adaptive: true, allowTent: true, isTouch: true,
+    });
+    assert.equal(pTouch.taps1, 24);
+    assert.equal(pTouch.taps2, 25);
+  }
+
+  // Low-tier kTaps=8 stays bounded
+  const pLow = resolveBlurPlan({ kind: 'H', open, frameT, tent: true, taps: 12 }, 300, {
+    kTaps: 8, kPasses: 2, adaptive: true, allowTent: true, isTouch: false,
+  });
+  assert.ok(pLow.taps1 <= 8 && pLow.taps2 <= 9);
+});
+
+test('createChainGL getBlurTarget ignores scroll velocity (no fastSwipe tier flip) and propagates effectiveTaps/passes/jitter', () => {
+  let nextId = 1;
+  const uniformNames = new Map();
+  const gl = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
+    ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0,
+    TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803,
+    LINEAR: 0x2601, CLAMP_TO_EDGE: 0x812f, FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0,
+    FRAMEBUFFER_COMPLETE: 0x8cd5, RGBA8: 0x8058, SRGB8_ALPHA8: 0x8c43, RGBA: 0x1908,
+    UNSIGNED_BYTE: 0x1401, ARRAY_BUFFER: 0x8892, DYNAMIC_DRAW: 0x88e8, FLOAT: 0x1406,
+    COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71,
+    CULL_FACE: 0x0b44, TRIANGLES: 0x0004, TRIANGLE_STRIP: 0x0005, INVALID_INDEX: 0xffffffff,
+    ONE: 1, ONE_MINUS_SRC_ALPHA: 0x0303,
+    getExtension: () => null,
+    createProgram: () => ({ id: nextId++, uniforms: [] }),
+    deleteProgram: () => {},
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => {
+      s.uniforms = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)].map((m) => m[1]);
+    },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => { if (s.uniforms) p.uniforms.push(...s.uniforms); },
+    linkProgram: (p) => { p.uniforms = [...new Set(p.uniforms)]; uniformNames.set(p, p.uniforms); },
+    getProgramParameter: (p, pname) => (pname === 0x8b82 ? true : pname === 0x8b86 ? (uniformNames.get(p) || []).length : 0),
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    createVertexArray: () => ({ id: nextId++ }),
+    bindVertexArray: () => {},
+    deleteVertexArray: () => {},
+    createBuffer: () => ({ id: nextId++ }),
+    deleteBuffer: () => {},
+    bindBuffer: () => {},
+    bufferData: () => {},
+    bufferSubData: () => {},
+    enableVertexAttribArray: () => {},
+    vertexAttribPointer: () => {},
+    vertexAttribDivisor: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => {},
+    activeTexture: () => {},
+    bindTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: () => {},
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => {},
+    bindFramebuffer: () => {},
+    framebufferTexture2D: () => {},
+    checkFramebufferStatus: () => 0x8cd5,
+    viewport: () => {},
+    scissor: () => {},
+    enable: () => {},
+    disable: () => {},
+    blendFunc: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    useProgram: () => {},
+    drawArrays: () => {},
+    drawArraysInstanced: () => {},
+    uniform1i: () => {}, uniform1f: () => {}, uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
+    uniform4fv: () => {},
+  };
+  const canvas = {
+    width: 1800, height: 1400, className: 'chain-gl', style: {},
+    parentElement: { insertBefore: () => {} },
+    getContext: (t) => (t === 'webgl2' ? gl : null),
+    addEventListener: () => {}, setAttribute: () => {}, remove: () => {},
+  };
+  const overlayCanvas = {
+    parentElement: canvas.parentElement,
+    getContext: () => null,
+    addEventListener: () => {}, setAttribute: () => {},
+  };
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  globalThis.document = { createElement: () => canvas };
+  globalThis.window = { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) };
+
+  try {
+    resetFlags();
+    const chain = createChainGL(overlayCanvas);
+    assert.ok(chain && chain.isReady());
+
+    // Tier 0 target stays identical across travelPx = 0..250 (no velocity-driven fastSwipe flip)
+    const t0 = chain.getBlurTarget(1800, 1400, 0, 2, 0);
+    assert.equal(t0.w, 1800);
+    assert.equal(t0.h, 1400);
+    for (const travelPx of [12, 18, 25, 32, 40, 80, 250]) {
+      const slot = chain.getBlurTarget(1800, 1400, 0, 2, travelPx);
+      assert.equal(slot, t0, `drsTier=0 must keep Tier 0 slot at travelPx=${travelPx}`);
+      assert.equal(slot.w, 1800);
+    }
+    const t1 = chain.getBlurTarget(1800, 1400, 1, 2, 0);
+    const t2 = chain.getBlurTarget(1800, 1400, 2, 2, 0);
+    assert.ok(t1 !== t0 && t1.w < t0.w, 'explicit drsTier=1 steps down');
+    assert.ok(t2 !== t1 && t2.w <= t1.w, 'explicit drsTier=2 steps down');
+
+    // applyBlurToFbo + blurInfo expose effectiveTaps, passes, jitter alongside blurTaps
+    const resTent = chain.applyBlurToFbo(t0.sharpTex, null, 1800, 1400, {
+      W: 900, H: 700, dpr: 2, kind: 'H', chart: 'disc',
+      motion: { X: { k: 0, br: 1.2, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true, taps: 12 },
+      travelPx: 160,
+    });
+    assert.equal(resTent.blurred, true);
+    assert.equal(resTent.passes, 2);
+    assert.equal(resTent.taps, 44);
+    assert.equal(resTent.blurTaps, 44);
+    assert.equal(resTent.effectiveTaps, 43 * 44);
+    assert.equal(resTent.jitter, false);
+
+    const biTent = chain.blurInfo();
+    assert.equal(biTent.blurActive, true);
+    assert.equal(biTent.blurTaps, 44);
+    assert.equal(biTent.effectiveTaps, 43 * 44);
+    assert.equal(biTent.blurPasses, 2);
+    assert.equal(biTent.passes, 2);
+    assert.equal(biTent.blurJitter, false);
+    assert.equal(biTent.jitter, false);
+
+    const res1p = chain.applyBlurToFbo(t0.sharpTex, null, 1800, 1400, {
+      W: 900, H: 700, dpr: 2, kind: 'H', chart: 'disc',
+      motion: { X: { k: 0, br: 1.2, bi: 0 }, open: 1 / 30, frameT: 1 / 60, passes: 1, taps: 8, jitter: true },
+      travelPx: 20,
+    });
+    assert.equal(res1p.passes, 1);
+    assert.equal(res1p.effectiveTaps, res1p.taps);
+    assert.equal(res1p.jitter, true);
+    assert.equal(chain.blurInfo().effectiveTaps, res1p.taps);
+    assert.equal(chain.blurInfo().passes, 1);
+    assert.equal(chain.blurInfo().jitter, true);
+
+    chain.setVisible(false);
+    assert.equal(chain.blurInfo().blurActive, false);
+    assert.equal(chain.blurInfo().effectiveTaps, 0);
+    assert.equal(chain.blurInfo().passes, 0);
+    assert.equal(chain.blurInfo().jitter, false);
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    resetFlags();
+  }
 });
