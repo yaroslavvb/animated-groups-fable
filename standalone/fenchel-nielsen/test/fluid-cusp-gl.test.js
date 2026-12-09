@@ -62,8 +62,10 @@ test('hyperbolic anti-strobe, bicubic REMAP_FS, and weighted-Jacobi shader invar
   assert.ok(FLUID_SHADERS.REMAP_FS.includes('sampleDyeCrispClamp('), 'REMAP_FS resamples dye with 5-tap Catmull-Rom');
   assert.ok(FLUID_SHADERS.SPLAT_DYE_FS.includes('uSplatHard > 0.5 ? 0.14 : 1.5'), 'SPLAT_DYE_FS uses gentle per-frame well rate');
   assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('mix(pC, p, 0.85)'), 'PRESSURE_FS uses weighted Jacobi for uMode == 0');
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform int uCuspCount;'), 'DISPLAY_FS declares cusp uniforms');
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('sampleCuspDye('), 'DISPLAY_FS blends high-res cusp patches');
+  for (const name of ['DISPLAY_H_FS', 'DISPLAY_H_FAST_FS']) {
+    assert.ok(FLUID_SHADERS[name].includes('uniform int uCuspCount;'), `${name} declares cusp uniforms`);
+    assert.ok(FLUID_SHADERS[name].includes('sampleCuspDye('), `${name} blends high-res cusp patches`);
+  }
 });
 
 test('fromCuspXY, toCuspXY, cuspBasis, and domainVelToCusp are exact hyperbolic isometries', () => {
