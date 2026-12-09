@@ -1017,7 +1017,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const isUhpH = chart === 'uhp';
   const cuspCount = ctx.cuspGL ? ctx.cuspGL.count() : 0;
   const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;
-  const enterPptH = highCuspTabletUhp ? 1.95 : (isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : (isTouch ? 2.05 : 1.85));
+  const enterPptH = highCuspTabletUhp ? 1.95 : (isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : (isTouch ? 2.05 : 2.15));
   const stayPptH = highCuspTabletUhp ? 1.65 : (enterPptH - 0.30);
   const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
   const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;

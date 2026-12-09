@@ -451,13 +451,36 @@ test('suppress ignores pops, resets prevValid, and drops pre-suppress PBO epochs
   t.sampleFrame(tex, 256, 256);
   assert.equal(t.get().pops, 0);
 
-  // Also since suppress reset prevValid, that first post-suppress frame did not kick a PBO compare
-  // until a fresh prev frame is established
+  // After suppress resets prevValid, the first post-suppress frame drains prior PBOs without
+  // triggering a new readPixels compare until a fresh prev frame is established
   const readsBefore = gl.stats.readPixelsCalls.length;
   now += 16;
   gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
   t.sampleFrame(tex, 256, 256);
   assert.equal(gl.stats.readPixelsCalls.length, readsBefore + 1);
+  assert.equal(t.get().pops, 0);
+});
+
+test('pollReadback drains signaled stale-epoch PBOs via getBufferSubData while discarding their pop score', () => {
+  let now = 3000;
+  const t = createFidelityTracker({ nowFn: () => now, spatialStats: true });
+  const gl = createMockWebGL2();
+  t.attachGL(gl, { id: 1 });
+  const tex = { id: 1 };
+
+  t.sampleFrame(tex, 256, 256);
+  gl.pushPboPayload(makeFakePboBytes({ l: 120, hf: 120 }));
+  gl.pushPboPayload(makeFakePboBytes({ l: 120, hf: 120 }));
+  now += 16;
+  t.sampleFrame(tex, 256, 256); // submits both reduction and spatial-stats PBOs in epoch 0
+  assert.equal(t.hasPendingPbo(), true);
+
+  t.suppress(350); // bumps epoch -> 1 while epoch-0 PBOs are still in flight
+  const drainsBefore = gl.stats.getBufferSubDataCalls;
+  now += 500;
+  t.pollReadback(now);
+  assert.equal(gl.stats.getBufferSubDataCalls, drainsBefore + 2);
+  assert.equal(t.hasPendingPbo(), false);
   assert.equal(t.get().pops, 0);
 });
 

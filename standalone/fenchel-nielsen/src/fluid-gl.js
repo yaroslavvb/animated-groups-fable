@@ -796,7 +796,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (
       domain
       && (
-        (domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && lastCanvasW >= 2500 && lastCanvasH >= 1900)))
+        (domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && ((dyeOnlyNow && Math.min(lastCanvasW, lastCanvasH) >= 1300) || (lastCanvasW >= 2500 && lastCanvasH >= 1900)))))
         || (domain.kind === 'E' && domain.frieze && chart === 'ring' && lastCanvasW >= 1200 && lastCanvasH >= 1000)
       )
       && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0

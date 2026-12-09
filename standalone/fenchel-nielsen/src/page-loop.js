@@ -428,6 +428,13 @@ export function createPageLoop(deps) {
     return false;
   }
 
+  function modelHasDrawableMarks(m, feats) {
+    if (!m || m.kind !== 'H') return true;
+    if (m.st && (m.st.mirrorDouble || (m.st.corners && m.st.corners.length > 0))) return true;
+    if (cutsOf(m).some((c) => c.mir !== undefined || c.cross !== undefined || c.arc !== undefined || c.crown !== undefined || c.halfFunnel !== undefined)) return true;
+    return feats.some((f) => f && f.kind !== 'port');
+  }
+
   function isFluidBare() {
     const m = getModel();
     return !!(
@@ -437,7 +444,7 @@ export function createPageLoop(deps) {
       fluid.isActive() &&
       m &&
       m.kind !== 'B' &&
-      !marksOn() &&
+      (!marksOn() || !modelHasDrawableMarks(m, getFeats())) &&
       !isDecomposing() &&
       getSel().length === 0 &&
       getActive() === null &&
@@ -465,7 +472,7 @@ export function createPageLoop(deps) {
       const cornerR = Math.hypot(box.width * 0.5, box.height * 0.5) + 2;
       if (rpx > cornerR) zoomKey = 'offscreen';
     }
-    return `${m.kind}|${chartNow}|${getUhpAngle()}|${zoomKey}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
+    return `${m.kind}|${chartNow}|${getUhpAngle()}|${zoomKey}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
   }
 
   function snapshotCamera() {
@@ -522,7 +529,7 @@ export function createPageLoop(deps) {
           kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: emptySc, sphereView: m.st.view, sphereCommas: null, sphereWeave: null,
           woven: false, collar: [], colors: feats.map((x) => x.color),
           orders: feats.map(() => 0), sel: EMPTY_SEL,
-          names: feats.map(() => null), dark: isDark(), fluid: true, marks: false, zoom: patZoom,
+          names: feats.map(() => null), dark: isDark(), fluid: true, marks: marksOn(), zoom: patZoom,
         });
       } else {
         disc.draw({
@@ -533,7 +540,7 @@ export function createPageLoop(deps) {
           colors: [], orders: [], markUnit: null, sel: EMPTY_SEL,
           mark: null, preview: null, names: [], rest: true, dark: isDark(), over: false,
           cutInk: getCutInkCached(), motion: null, lod: 0, drsTier: 0, fluid: true,
-          fluidOverlaySkip: false, marks: false, zoom: patZoom,
+          fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom,
         });
       }
     } finally {

@@ -452,8 +452,12 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
     for (const e of (got.preErrors || [])) pushCdpErr(e);
     if (scOutDir) {
       fs.mkdirSync(scOutDir, { recursive: true });
-      const shot = await page.send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(path.join(scOutDir, 'end.png'), Buffer.from(shot.data, 'base64'));
+      try {
+        const shot = await page.send('Page.captureScreenshot', { format: 'png' }, 10000);
+        if (shot && shot.data) fs.writeFileSync(path.join(scOutDir, 'end.png'), Buffer.from(shot.data, 'base64'));
+      } catch (err) {
+        say(`  warning: screenshot skipped (${err && err.message ? err.message : err})`);
+      }
       fs.writeFileSync(path.join(scOutDir, 'page.json'), JSON.stringify({ what: scWhat, hash: scHash, stall, seconds, got, nav: met.NavigationStart }));
       fs.writeFileSync(path.join(scOutDir, 'latency.txt'), layer + '\n#####\n' + dumps.join('\n=====\n'));
     }
@@ -524,6 +528,7 @@ async function main() {
     ];
     const runs = [];
     for (const sc of scenarios) {
+      sh('input keyevent KEYCODE_WAKEUP');
       const scOut = outDir ? path.join(outDir, sc.id) : '';
       const r = await runOneScenario({
         scenarioId: sc.id,

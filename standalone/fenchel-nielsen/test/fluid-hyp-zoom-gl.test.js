@@ -198,7 +198,7 @@ test('createFluidHypZoomGL activates on 23i zoom & 22-wall oof at 1x, ramps blen
   const perf = { addCount: (k, n) => perfCounts.set(k, (perfCounts.get(k) || 0) + n) };
   const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: false, emptyVao: sharedVao, perf });
 
-  assert.equal(hz.simRes, 256);
+  assert.equal(hz.simRes, 192);
   assert.equal(hz.dyeRes, 1024);
   assert.equal(hz.isReady(), true);
   assert.equal(env.events.programsCompiled, 9);

@@ -549,7 +549,7 @@ export function createFluidHypZoomGL(
   gl,
   { velFmt, dyeFmt, scalarFmt, isPhone = false, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
-  const SIM_RES = isPhone ? 128 : 256;
+  const SIM_RES = isPhone ? 128 : 192;
   const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
   const PRESSURE_ITERS = isPhone ? 8 : 10;
   const MAX_FOLD_STEPS = isPhone ? 28 : 40;
@@ -560,7 +560,7 @@ export function createFluidHypZoomGL(
   const EXIT_PPT = 1.22;
   const MIN_DWELL_S = 0.45;
 
-  const anchorRes = isPhone ? SIM_RES : Math.min(512, DYE_RES);
+  const anchorRes = isPhone ? SIM_RES : Math.min(256, DYE_RES);
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
   const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -971,6 +971,7 @@ export function createFluidHypZoomGL(
         },
         bindPressureSize: (u, sz) => { gl.uniform1i(u.uRes, sz); },
         onBeforeDyeAnchor: () => {
+          if (dyeOnly) return;
           if (parentDyeTex && parentDyeAnchorFbo) {
             const p = progs.shiftInitP;
             gl.useProgram(p.prog);

@@ -266,9 +266,9 @@ export function createChainGL(overlayCanvas) {
         return false;
       }
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, p0);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, PROBE_BYTES, gl.STREAM_READ);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, PROBE_BYTES, gl.STREAM_COPY || gl.STREAM_READ);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, p1);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, PROBE_BYTES, gl.STREAM_READ);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, PROBE_BYTES, gl.STREAM_COPY || gl.STREAM_READ);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, null);

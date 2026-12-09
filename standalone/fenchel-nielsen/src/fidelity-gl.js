@@ -290,7 +290,7 @@ export function createFidelityGL({
       }
       pbos[i] = buf;
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, PBO_BYTES, gl.STREAM_READ);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, PBO_BYTES, gl.STREAM_COPY || gl.STREAM_READ);
       pboPending[i] = false;
       pboMeta[i] = null;
       pboSeq[i] = 0;
@@ -304,7 +304,7 @@ export function createFidelityGL({
         }
         statsPbos[i] = sBuf;
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sBuf);
-        gl.bufferData(gl.PIXEL_PACK_BUFFER, PBO_BYTES, gl.STREAM_READ);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, PBO_BYTES, gl.STREAM_COPY || gl.STREAM_READ);
         statsPending[i] = false;
         statsMeta[i] = null;
         statsSyncs[i] = null;
@@ -384,11 +384,10 @@ export function createFidelityGL({
       const meta = pboMeta[slot];
       pboMeta[slot] = null;
       if (status !== g.ALREADY_SIGNALED && status !== g.CONDITION_SATISFIED) continue;
-      if (!meta || meta.epoch !== curEpoch) continue;
-
       g.bindBuffer(g.PIXEL_PACK_BUFFER, pbos[slot]);
       g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, readBuf);
       g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+      if (!meta || meta.epoch !== curEpoch) continue;
       onRedBytes(readBuf, meta, nowT, ringSlot);
     }
 
@@ -403,10 +402,10 @@ export function createFidelityGL({
         const meta = statsMeta[s];
         statsMeta[s] = null;
         if (st !== g.ALREADY_SIGNALED && st !== g.CONDITION_SATISFIED) continue;
-        if (!meta || meta.epoch !== curEpoch) continue;
         g.bindBuffer(g.PIXEL_PACK_BUFFER, statsPbos[s]);
         g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, statsReadBuf);
         g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+        if (!meta || meta.epoch !== curEpoch) continue;
         onStatsBytes(statsReadBuf, nowT, meta);
       }
     }
