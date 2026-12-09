@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en" data-page="quintic-icosahedron-elliptic-curves">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="A guided walk, with figures to move, through Bruce Bartlett's article on the quintic, the icosahedron and elliptic curves: why five roots in order, a point of an icosahedron and a torus with a basis of its 25 points are one thing, and how that solves the equation.">
+<title>The quintic, the icosahedron and elliptic curves</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔷</text></svg>">
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<main class="doc">
+
+<header class="top" data-ss-id="top">
+  <p class="eyebrow" data-ss-id="eyebrow"><a href="https://spacesheep.dev/@yaroslavvb/animated-groups-fable-hub">Animated Groups Fable Hub</a> · a walk through one article</p>
+  <h1 data-ss-id="title">The quintic, the icosahedron and elliptic curves</h1>
+  <p class="lede" data-ss-id="lede">An equation of degree five has no formula with radicals. There is still an exact recipe for its roots, and it passes through an icosahedron and a doughnut. This page follows Bruce Bartlett's telling of it, with every picture made to be moved.</p>
+  <p class="after" data-ss-id="after">After <a href="https://doi.org/10.1090/noti2923">B. Bartlett, <i>The Quintic, the Icosahedron, and Elliptic Curves</i></a>, Notices of the AMS 71 (4), April 2024. The mathematics and its order are his; the words and the figures here are new.</p>
+</header>
+
+<section class="three" data-ss-id="three" data-ss-thumb aria-label="Three sets of sixty">
+  <figure class="tile" data-ss-id="tile-roots"><!--FIG:roots--><span class="num">60</span><span class="what">orders of five roots</span><span class="how">the even ones, for one equation</span></figure>
+  <figure class="tile" data-ss-id="tile-ico"><!--FIG:ico--><span class="num">60</span><span class="what">points of an icosahedron</span><span class="how">one point, turned 60 ways</span></figure>
+  <figure class="tile" data-ss-id="tile-torus"><!--FIG:torus--><span class="num">60</span><span class="what">bases on a torus</span><span class="how">for its 25 points of order five</span></figure>
+</section>
+<p class="path" data-ss-id="path">The article's claim: these three sets of sixty are one set, and knowing it solves the equation. Ten steps, in the article's order. The first shows the problem; the last runs the solution.</p>
+
+<section data-ss-id="s-dance" data-ss-section>
+<h2 data-ss-id="h-dance"><span class="n">1</span>The roots dance</h2>
+<p data-ss-id="dance-1">Every equation of degree five can be brought, with nothing worse than square roots, to a form with a single number \(B\) in it. It is called Brioschi's form:</p>
+<div class="eq" data-ss-id="dance-eq">\[ P_B(x) \;=\; x^5 + 10B\,x^3 + 45B^2\,x + B^2 . \]</div>
+<p data-ss-id="dance-2">Move \(B\), and the five roots move. Take \(B\) round a loop and back home: the equation is the same as before, so the roots sit on the same five places. But not always each on its own.</p>
+
+<div class="widget" data-widget="dance" data-ss-id="w-dance">
+  <p class="w-title">Move B, watch the roots</p>
+  <div class="panes">
+    <div>
+      <p class="pane-cap">The number <i>B</i> <span>(drag it)</span></p>
+      <div class="pane"><canvas data-cv="b" role="img" aria-label="The plane of the number B. Two values are marked with crosses, 0 and minus 1 over 1728. Two loops start and end at home: sigma goes once round 0, gamma once round minus 1 over 1728."></canvas><button class="handle" data-handle type="button" aria-label="The number B. Drag it, or use the arrow keys."></button></div>
+    </div>
+    <div>
+      <p class="pane-cap">The five roots of <i>P<sub>B</sub></i></p>
+      <div class="pane is-x"><canvas data-cv="x" role="img" aria-label="The five roots as numbered discs in the complex plane. Dashed rings mark the five places they hold when B is home."></canvas></div>
+    </div>
+  </div>
+  <div class="row loops">
+    <button class="btn btn-key" type="button" data-loop="sigma">Loop σ<small>once round 0</small></button>
+    <button class="btn btn-key" type="button" data-loop="gamma">Loop γ<small>once round −1/1728</small></button>
+    <button class="btn btn-quiet" type="button" data-reset>Start again</button>
+  </div>
+  <div class="read">
+    <div class="places" data-places aria-hidden="true"></div>
+    <p class="say" data-say aria-live="polite">B is home, and every root is in its own place.</p>
+    <p class="read-cap">The row shows which root sits in which place. (1 4 3 5 2) reads: root 1 is now in place 4, root 4 in place 3, root 3 in place 5, and so on round.</p>
+  </div>
+</div>
+
+<p data-ss-id="dance-3">The loop σ turns all five roots in a ring, (1 4 3 5 2). The loop γ turns three of them, (1 5 3). Run one loop after another, in any order, and exactly 60 of the 120 shuffles of five things can be reached: the <b>even</b> ones, those made of an even number of swaps. Mathematicians call them the group \(A_5\).</p>
+<p data-ss-id="dance-4">That is already why there is no formula. A formula built from \(+,\,-,\,\times,\,\div\) and roots \(\sqrt[n]{\phantom{x}}\) can be carried round a loop too, and in 1963 Vladimir Arnold showed what its nested roots allow: each layer of roots is undone by loops of the kind “there, across, back, across back”. The 60 shuffles of \(A_5\) survive that undoing every time, so no depth of nested roots can follow these five roots. The <a href="https://spacesheep.dev/@yaroslavvb/the-quintic-and-the-icosahedron">earlier page</a> is that argument with pictures; this one is about what works instead.</p>
+
+<details class="more" data-ss-id="dance-more-pins">
+  <summary>Why the two crosses</summary>
+  <div class="in">
+    <p>At \(B = 0\) the equation is \(x^5 = 0\): all five roots on one point. At \(B = -1/1728\) three of the roots meet. Those are the only finite values where roots collide: the discriminant of \(P_B\) is \(5^5\,B^8\,(1 + 1728B)^2\). A loop that goes round neither cross brings every root back to its own place.</p>
+    <p>The picture counts \(B\) in units of \(1/1728\), so home is \(B = \tfrac12\cdot\tfrac1{1728}\). The numbering of the roots is the article's: as \(B\) shrinks to 0 through positive numbers the roots close in on a regular pentagon, with \(x_3, x_1, x_5, x_4, x_2\) at 36°, 108°, 180°, 252°, 324°.</p>
+  </div>
+</details>
+<details class="more" data-ss-id="dance-more-form">
+  <summary>From any quintic to Brioschi's form</summary>
+  <div class="in">
+    <p>A general quintic \(x^5 + a_1x^4 + \dots + a_5\) has five coefficients. Replacing \(x\) by a well-chosen polynomial in \(x\) removes all freedom but one number. For Brioschi's form this takes two changes of variable, each costing at most one square root: first to the “principal” form with no \(x^4\) and no \(x^3\), then to \(P_B\). It works for every quintic outside a set of measure zero. (The article cites S. Bessels' thesis for this; there the two changes are Theorems 6.4 and 6.6.)</p>
+    <p>Hermite's solution of 1858 started from another one-number form, named after Bring and Jerrard, which keeps only \(x^5\), \(x\) and a constant; reaching it means solving a cubic on the way, so cube roots as well as square roots. This page, like the article, starts from \(P_B\).</p>
+  </div>
+</details>
+</section>
+
+<section data-ss-id="s-octa" data-ss-section>
+<h2 data-ss-id="h-octa"><span class="n">2</span>Enter the icosahedron</h2>
+<p data-ss-id="octa-1">An icosahedron can be turned onto itself in 60 ways, and those 60 rotations are the same group \(A_5\). To see a group of shuffles in them, one needs five things for the rotations to move about. Here they are: the 30 edge middles of the icosahedron are the corners of five octahedra, six corners each.</p>
+
+<div class="widget" data-widget="octa" data-ss-id="w-octa">
+  <p class="w-title">Five octahedra in one icosahedron</p>
+  <div class="solid-wrap">
+    <canvas class="cv-solid" data-cv tabindex="0" role="img" aria-label="An icosahedron. Each of its thirty edge middles carries a numbered dot, 1 to 5: the dots with one number are the six corners of one octahedron, and one of the five octahedra is drawn solid inside."></canvas>
+    <div class="solid-side">
+      <p class="hint">Drag to look around. Tap a numbered dot to see its octahedron.</p>
+      <div class="row turns">
+        <button class="btn" type="button" data-turn="5">A fifth of a turn<small>about a corner</small></button>
+        <button class="btn" type="button" data-turn="3">A third<small>about a face</small></button>
+        <button class="btn" type="button" data-turn="2">A half<small>about an edge</small></button>
+        <button class="btn btn-quiet" type="button" data-reset>Start again</button>
+      </div>
+      <div class="read">
+        <div class="places" data-places aria-hidden="true"></div>
+        <p class="say" data-say aria-live="polite">Every octahedron is where it started.</p>
+        <p class="read-cap">The row shows which octahedron now lies where each one started.</p>
+      </div>
+      <p class="met-line">Shuffles met so far: <b data-met>1 of 60</b></p>
+    </div>
+  </div>
+</div>
+
+<p data-ss-id="octa-2">Every rotation shuffles the five octahedra, always evenly, and no two rotations shuffle them alike. So the icosahedron's 60 rotations <em>are</em> the 60 even shuffles of five things: the same group that moved the roots in step 1. The rest of the page turns that coincidence into a map.</p>
+</section>
+
+<section data-ss-id="s-forms" data-ss-section>
+<h2 data-ss-id="h-forms"><span class="n">3</span>Three polynomials on a sphere</h2>
+<p data-ss-id="forms-1">Blow the icosahedron up like a balloon until it is round. Its corners, edges and faces stay on the sphere as marks. A sphere is also the plane of complex numbers with one point added: look from the north pole through a point of the sphere, and where the line of sight meets the plane of the equator is a number \(z\). The pole itself is \(z = \infty\).</p>
+
+<div class="widget" data-widget="forms" data-ss-id="w-forms">
+  <p class="w-title">The round icosahedron, and the same picture flat</p>
+  <div class="panes">
+    <div>
+      <p class="pane-cap">On the sphere <span>(drag the point, or the ball)</span></p>
+      <div class="pane is-x is-ball"><canvas data-cv="s" tabindex="0" role="img" aria-label="A sphere with the icosahedron drawn on it: twelve corners, twenty face middles, thirty edge middles, and one point that can be dragged."></canvas><button class="handle" data-handle="s" type="button" aria-label="The point on the sphere. Drag it, or use the arrow keys."></button></div>
+    </div>
+    <div>
+      <p class="pane-cap">In the plane of <i>z</i> <span>(drag here too)</span></p>
+      <div class="pane is-x"><canvas data-cv="z" role="img" aria-label="The complex plane with the same marks: the icosahedron's corners, face middles and edge middles as numbers z."></canvas><button class="handle" data-handle="z" type="button" aria-label="The same point as a number z. Drag it, or use the arrow keys."></button></div>
+    </div>
+  </div>
+  <ul class="key" data-ss-id="forms-key">
+    <li><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="mk-corner" cx="8" cy="8" r="5"/></svg>12 corners, where <i>V</i> = 0</li>
+    <li><svg viewBox="0 0 16 16" aria-hidden="true"><path class="mk-face" d="M8 2 14.1 12.5H1.9Z"/></svg>20 face middles, where <i>F</i> = 0</li>
+    <li><svg viewBox="0 0 16 16" aria-hidden="true"><path class="mk-edge" d="M8 1.5 14.5 8 8 14.5 1.5 8Z"/></svg>30 edge middles, where <i>E</i> = 0</li>
+  </ul>
+  <p class="say is-plain" data-say aria-live="polite"></p>
+</div>
+
+<p data-ss-id="forms-2">In the flat picture the 12 corners are the zeros of one polynomial, the 20 face middles of a second, the 30 edge middles of a third. To keep \(\infty\) from being special, write \(z = u/v\) and let the polynomials depend on the pair \((u, v)\); then \(\infty\) is simply \(v = 0\).</p>
+<div class="eq eq-wide" data-ss-id="forms-eq">\[ \begin{aligned}
+V &= uv\,\bigl(u^{10} + 11u^5v^5 - v^{10}\bigr)\\
+F &= -\bigl(u^{20} + v^{20}\bigr) + 228\,\bigl(u^{15}v^5 - u^5v^{15}\bigr) - 494\,u^{10}v^{10}\\
+E &= \bigl(u^{30} + v^{30}\bigr) + 522\,\bigl(u^{25}v^5 - u^5v^{25}\bigr) - 10005\,\bigl(u^{20}v^{10} + u^{10}v^{20}\bigr)
+\end{aligned} \]</div>
+<div class="eq eq-narrow" data-ss-id="forms-eq-n">\[ \begin{aligned}
+V &= uv\,(u^{10} + 11u^5v^5 - v^{10})\\
+F &= -(u^{20} + v^{20}) + 228\,(u^{15}v^5 - u^5v^{15})\\
+  &\quad - 494\,u^{10}v^{10}\\
+E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
+  &\quad - 10005\,(u^{20}v^{10} + u^{10}v^{20})
+\end{aligned} \]</div>
+<p data-ss-id="forms-3">The letters are the article's: \(V\) for vertices, \(F\) for faces, \(E\) for edges. Their degrees are 12, 20 and 30: one factor for each corner, face or edge. Each of the three is left unchanged by all 60 rotations, and every polynomial with that property is built from these three.</p>
+<details class="more" data-ss-id="forms-more">
+  <summary>Where the corners are, as numbers</summary>
+  <div class="in">
+    <p>With one corner at each pole, the corners are \(z = 0\), \(z = \infty\), and two rings of five: \(z = \zeta^k/\varphi\) and \(z = -\varphi\,\zeta^k\) for \(k = 0,\dots,4\), where \(\zeta = e^{2\pi i/5}\) is a fifth root of 1 and \(\varphi = \tfrac{1+\sqrt5}{2}\) is the golden ratio. Put \(v = 1\) in \(V\): its zeros are \(z = 0\) and the ten roots of \(z^{10} + 11z^5 - 1\), which are those two rings.</p>
+    <p>A rotation of the sphere acts on \(z\) by a map \(z \mapsto \dfrac{az + b}{cz + d}\), and on the pair \((u, v)\) by the matrix \(\begin{pmatrix} a & b\\ c & d\end{pmatrix}\). The matrix is only fixed up to sign, which is why every form here has even degree.</p>
+  </div>
+</details>
+</section>
+
+<section data-ss-id="s-point" data-ss-section>
+<h2 data-ss-id="h-point"><span class="n">4</span>A point of the icosahedron is five roots in order</h2>
+<p data-ss-id="point-1">Treat one octahedron the same way: a polynomial \(O_1\) of degree 6, zero at its six corners; and \(O_2,\dots,O_5\) for the other four. A rotation permutes the five \(O_i\) exactly as it permutes the octahedra, so the coefficients of the product below cannot change under any rotation. They had to be built from \(V\), \(F\) and \(E\), and they are:</p>
+<div class="eq eq-wide" data-ss-id="point-eq1">\[ \prod_{i=1}^{5}\,(X - O_i) \;=\; X^5 - 10V\,X^3 + 45V^2\,X - E . \]</div>
+<div class="eq eq-narrow" data-ss-id="point-eq1-n">\[ \begin{aligned} &\prod_{i=1}^{5}\,(X - O_i)\\ &\quad = X^5 - 10V\,X^3 + 45V^2\,X - E . \end{aligned} \]</div>
+<p data-ss-id="point-2">Scale the degrees away, \(x_i = -\dfrac{V^2}{E}\,O_i\), and each \(x_i\) depends only on the point \(z\). The five numbers \(x_1(z),\dots,x_5(z)\) are then the roots of Brioschi's quintic \(P_B\) for the value</p>
+<div class="eq" data-ss-id="point-eq2">\[ B(z) \;=\; -\,\frac{V^5}{E^2} . \]</div>
+
+<div class="widget" data-widget="point" data-ss-id="w-point">
+  <p class="w-title">One point, five numbers</p>
+  <div class="panes">
+    <div>
+      <p class="pane-cap">The point <i>z</i> <span>(drag it, or the ball)</span></p>
+      <div class="pane is-x is-ball"><canvas data-cv="s" tabindex="0" role="img" aria-label="The round icosahedron, coloured by the number B: the hue is the direction of B and the brightness its size, dark at the corners where B is 0 and bright at the edge middles where B is infinite. One point can be dragged; sixty dots mark the points with the same B."></canvas><button class="handle" data-handle type="button" aria-label="The point z on the sphere. Drag it, or use the arrow keys."></button></div>
+    </div>
+    <div>
+      <p class="pane-cap">Its five numbers <i>x</i><sub>1</sub>, …, <i>x</i><sub>5</sub></p>
+      <div class="pane is-x"><canvas data-cv="x" role="img" aria-label="The five numbers of the point as numbered discs in the complex plane: the roots of the Brioschi quintic for this B. The picture rescales itself; faint rings mark the powers of ten."></canvas></div>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn" type="button" data-orbit aria-pressed="true">The 60 points with this <i>B</i></button>
+    <button class="btn btn-quiet" type="button" data-reset>Start again</button>
+  </div>
+  <p class="say is-plain" data-say aria-live="polite"></p>
+  <p class="fineprint">Colour of the ball: the number <i>B</i>(<i>z</i>). Hue is its direction, brightness its size: dark where <i>B</i> = 0 (the corners), bright where <i>B</i> = ∞ (the edge middles). Tap one of the 60 white dots to send the point there.</p>
+</div>
+
+<div class="theorem" data-ss-id="thm-1">
+  <p class="label">Theorem 1 of the article</p>
+  <p>Sending \(z\) to \(\bigl(x_1(z),\dots,x_5(z)\bigr)\) matches the points of the sphere, edge middles left out, one-to-one with the <em>evenly ordered</em> roots of Brioschi quintics. Turning the point by a rotation reorders the five roots by the shuffle that rotation makes of the octahedra.</p>
+</div>
+<p data-ss-id="point-3">“Evenly ordered” means: the numbering of step 1 at home, carried along as \(B\) moves, or any even reshuffle of it. The figure starts on the one point whose five numbers are step 1's picture exactly.</p>
+<p data-ss-id="point-4">So to solve \(P_B\) it is enough to find <em>one</em> point \(z\) with \(B(z) = B\). On its face that is worse than before: an equation of degree 60 in \(z\). The doughnut is what makes it easy.</p>
+<details class="more" data-ss-id="point-more">
+  <summary>The five octahedral forms</summary>
+  <div class="in">
+    <div class="eq eq-wide">\[ O_1 = \bigl(u^2 + v^2\bigr)\bigl(u^2 - 2n\,uv - v^2\bigr)\bigl(u^2 - 2m\,uv - v^2\bigr), \qquad m = \tfrac1\varphi,\quad n = -\varphi . \]</div>
+    <div class="eq eq-narrow">\[ \begin{aligned} O_1 = {}& (u^2 + v^2)\,(u^2 - 2n\,uv - v^2)\\ &\times (u^2 - 2m\,uv - v^2),\\ & m = \tfrac1\varphi,\quad n = -\varphi . \end{aligned} \]</div>
+    <p>Here \(\varphi = \tfrac{1+\sqrt5}{2}\) is the golden ratio. The six zeros of \(O_1\) are \(z = \pm i\) and the roots of the two other factors: six edge middles, in three opposite pairs at right angles. The other four come by turning about the vertical axis in fifths: \(O_{k+1}(u, v) = O_1\bigl(e^{\pi i k/5}u,\; e^{-\pi i k/5}v\bigr)\).</p>
+    <p>In the product, the coefficients of \(X^4\) and \(X^2\) would be unchanging polynomials of degree 6 and 18, and there are none; those of \(X^3\), \(X\) and 1 have degree 12, 24 and 30, so they can only be multiples of \(V\), \(V^2\) and \(E\).</p>
+  </div>
+</details>
+</section>
+
+<section data-ss-id="s-relation" data-ss-section>
+<h2 data-ss-id="h-relation"><span class="n">5</span>One relation, three special values</h2>
+<p data-ss-id="relation-1">Three polynomials in two variables cannot be independent. The first place a relation between \(V\), \(F\) and \(E\) can live is degree 60, and there it is:</p>
+<div class="eq" data-ss-id="relation-eq">\[ E^2 + F^3 \;=\; 1728\,V^5 . \]</div>
+<p data-ss-id="relation-2">It rewrites \(B\) as \(-\,V^5 / (1728V^5 - F^3)\), and from that the special values can be read off:</p>
+<div class="table-wrap" data-ss-id="relation-table"><table class="grid">
+  <thead><tr><th>On the icosahedron</th><th class="n">How many</th><th>Which form is 0</th><th>Value of <i>B</i></th></tr></thead>
+  <tbody>
+    <tr><th>corners</th><td class="n">12</td><td>\(V\)</td><td>\(0\)</td></tr>
+    <tr><th>face middles</th><td class="n">20</td><td>\(F\)</td><td>\(-1/1728\)</td></tr>
+    <tr><th>edge middles</th><td class="n">30</td><td>\(E\)</td><td>\(\infty\)</td></tr>
+  </tbody>
+</table></div>
+<p data-ss-id="relation-3">The two crosses of step 1 were the corners and the faces of the icosahedron all along. A loop of \(B\) round 0 is a walk of \(z\) a fifth of the way round a corner; a loop round \(-1/1728\) is a third of the way round a face. That is where the ring of five and the ring of three came from.</p>
+<p data-ss-id="relation-4">The same relation, with the same 1728, is famous in number theory, where three basic functions of a lattice, called \(E_4\), \(E_6\) and \(\Delta\), satisfy \(E_4^{\,3} - E_6^{\,2} = 1728\,\Delta\). It is the first hint of where the story goes next.</p>
+</section>
+
+<section data-ss-id="s-torus" data-ss-section>
+<h2 data-ss-id="h-torus"><span class="n">6</span>Enter the doughnut</h2>
+<p data-ss-id="torus-1">Solving by radicals means being allowed to divide the circle: the \(n\)-th roots of 1 are the \(n\) points of order \(n\) on it. The nineteenth century found a second kind of object whose points can be added and divided, the <b>elliptic curve</b>: the solutions of \(y^2 = 4x^3 - g_2x - g_3\). As a shape it is a torus: the plane rolled up along a lattice, \(\mathbb{C}/(\mathbb{Z}\tau + \mathbb{Z})\), for a complex number \(\tau\) in the upper half-plane, above the real line. It has not five but 25 points of order five, a 5-by-5 grid.</p>
+<p data-ss-id="torus-2">Hermite (1858) and Kiepert (1878) wrote the roots of the quintic through this division of a torus into fifths, and Klein, in 1877 and 1878, found the icosahedron in it. The article's version needs one notion. A <b>basis</b> is a pair \(p, q\) of the 25 points from which all the others can be reached. It is <b>primitive</b> when the parallelogram on \(p\) and \(q\) covers, counted with its sense of turning, one small cell of the grid, or 6, or 11 …: one more than a multiple of five.</p>
+
+<div class="widget" data-widget="torsion" data-ss-id="w-torsion">
+  <p class="w-title">A basis of the 25 points is a point of the icosahedron</p>
+  <div class="panes">
+    <div>
+      <p class="pane-cap">The torus cut open <span>(tap <i>p</i>, then <i>q</i>)</span></p>
+      <div class="pane is-x"><canvas data-cv="t" tabindex="0" role="img" aria-label="A parallelogram, one cell of the lattice, with its 25 points of order five in a grid. Two of them can be chosen as p and q."></canvas></div>
+    </div>
+    <div>
+      <p class="pane-cap">The 60 points over this torus</p>
+      <div class="pane is-x is-ball"><canvas data-cv="s" tabindex="0" role="img" aria-label="The round icosahedron with sixty dots, one orbit of its rotations. The dot that belongs to the chosen basis is lit."></canvas></div>
+    </div>
+  </div>
+  <p class="say is-plain" data-say aria-live="polite"></p>
+  <div class="row"><button class="btn btn-quiet" type="button" data-reset>Start again</button></div>
+</div>
+
+<p data-ss-id="torus-3">A torus has \(24 \times 20 = 480\) bases: any of the 24 points other than 0 for \(p\), then any of the 20 points that are not multiples of \(p\) for \(q\). For each \(p\) just five of those 20 make the basis primitive, so \(24 \times 5 = 120\) bases are primitive. And the torus has a symmetry \(x \mapsto -x\), which turns \((p, q)\) into \((-p, -q)\): two bases, one torus-with-basis. That leaves <b>60</b>. Step 7 says why they are the 60 points of the icosahedron, and step 8 gives the formula the figure uses.</p>
+</section>
+
+<section data-ss-id="s-cover" data-ss-section>
+<h2 data-ss-id="h-cover"><span class="n">7</span>The same sixty, again</h2>
+<p data-ss-id="cover-1">Two tori are the same curve when their lattices differ by a scaling, and the number \(j(\tau)\) tells them apart: one torus for each value of \(j\). So the set of all tori is itself a sphere, the sphere of \(j\). Over each \(j\) sit the 60 primitive bases of that torus. Except over three values, where the torus has extra symmetry and bases get identified:</p>
+<div class="table-wrap" data-ss-id="cover-table"><table class="grid">
+  <thead><tr><th>The torus</th><th>\(\tau\)</th><th>\(j\)</th><th class="n">Bases left</th><th>They are the</th></tr></thead>
+  <tbody>
+    <tr><th>square lattice</th><td>\(i\)</td><td>\(1728\)</td><td class="n">30</td><td>edge middles</td></tr>
+    <tr><th>lattice of triangles</th><td>\(e^{2\pi i/3}\)</td><td>\(0\)</td><td class="n">20</td><td>face middles</td></tr>
+    <tr><th>pinched to a thread</th><td>\(i\infty\)</td><td>\(\infty\)</td><td class="n">12</td><td>corners</td></tr>
+    <tr><th>any other</th><td></td><td></td><td class="n">60</td><td>60 turns of a general point</td></tr>
+  </tbody>
+</table></div>
+<p data-ss-id="cover-2">30, 20, 12: the icosahedron's count of edges, faces and corners. And the function on the icosahedron that takes exactly these values at exactly these places is already on the page: \(J = F^3/V^5 = 1728 + 1/B\).</p>
+<p data-ss-id="cover-3">The groups agree too. A change of basis is a whole-number matrix of determinant 1, read mod 5 and up to sign. There are 60 of those, and they form \(A_5\) once more. Two moves make them all: \(T\colon \tau \mapsto \tau + 1\) and \(S\colon \tau \mapsto -1/\tau\). They match two rotations: \(T\) is the fifth of a turn \(R_z\) about the vertical axis, and \(S\) the half-turn \(R_\alpha\) about one edge middle, \(\alpha\).</p>
+<div class="theorem" data-ss-id="thm-2">
+  <p class="label">Theorem 2 of the article</p>
+  <p>There is a map \(j_5\) from tori-with-a-primitive-basis onto the points of the icosahedron that turns \(T\) into \(R_z\), \(S\) into \(R_\alpha\), and \(j\) into \(J\). It is pinned down by three values, a corner, an edge middle and a face middle: \(j_5(i\infty) = 0\), \(\;j_5(i) = \alpha\), \(\;j_5(e^{2\pi i/3}) = \beta\), with</p>
+  <div class="eq eq-wide">\[ \alpha = \sqrt{\tfrac{5+\sqrt5}{2}} - \tfrac{\sqrt5+1}{2} \approx 0.2841, \qquad \beta = e^{-2\pi i/10}\,\tfrac{\sqrt{30+6\sqrt5}\,-\,3-\sqrt5}{4} . \]</div>
+  <div class="eq eq-narrow">\[ \begin{aligned} \alpha &= \sqrt{\tfrac{5+\sqrt5}{2}} - \tfrac{\sqrt5+1}{2} \approx 0.2841,\\ \beta &= e^{-2\pi i/10}\,\tfrac{\sqrt{30+6\sqrt5}\,-\,3-\sqrt5}{4} . \end{aligned} \]</div>
+</div>
+<p data-ss-id="cover-4">With the three sets of sixty matched, the plan to solve \(P_B\) is: find the torus with \(j = 1728 + 1/B\), and send it through \(j_5\). But a definition by three values is not a formula. For the formula, a letter from Madras.</p>
+<details class="more" data-ss-id="cover-more">
+  <summary>The names of these things</summary>
+  <div class="in">
+    <p>The surface of all tori is \(X(1)\): the upper half-plane \(\mathbb{H}\), with the rational points and \(i\infty\) added, folded by all whole-number matrices \(\begin{pmatrix} a & b\\ c & d\end{pmatrix}\) of determinant 1 acting as \(\tau \mapsto \dfrac{a\tau + b}{c\tau + d}\). The surface of tori with a primitive basis is \(X(5)\): the same half-plane folded only by the matrices that are the identity mod 5, the group \(\Gamma(5)\). Forgetting the basis is a map \(X(5) \to X(1)\) with 60 sheets, and the group of the cover is the matrices mod 5 up to sign, \(\mathrm{PSL}(2, \mathbb{Z}/5) \cong A_5\). The added points of \(X(5)\), its 12 cusps, become the 12 corners.</p>
+    <p>That \(\mathrm{PSL}(2,\mathbb{Z}/5)\) is \(A_5\) can be seen on the icosahedron itself. Its six corner-to-corner axes can be named \(0, 1, 2, 3, 4, \infty\), the points of the line over \(\mathbb{Z}/5\), on which the matrices act; each octahedron pairs up the six axes in its own way; and the matrices shuffle those five pairings evenly. The article credits this argument to David Speyer and Beren Gunsolus.</p>
+  </div>
+</details>
+</section>
+
+<section data-ss-id="s-rama" data-ss-section>
+<h2 data-ss-id="h-rama"><span class="n">8</span>Enter Ramanujan</h2>
+<p data-ss-id="rama-1">On 16 January 1913 Srinivasa Ramanujan, a clerk at the Port Trust in Madras, posted pages of formulas without proofs to G. H. Hardy in Cambridge. One of them is a fraction that never ends, in a variable \(q\) (a new letter here: not the point \(q\) of step 6),</p>
+<div class="eq eq-wide" data-ss-id="rama-eq1">\[ r(q) \;=\; \cfrac{q^{1/5}}{1 + \cfrac{q}{1 + \cfrac{q^2}{1 + \cfrac{q^3}{1 + \cdots}}}}\,, \qquad\text{with the value}\qquad r\bigl(e^{-2\pi}\bigr) = \sqrt{\tfrac{5+\sqrt5}{2}} - \tfrac{\sqrt5+1}{2} . \]</div>
+<div class="eq eq-narrow" data-ss-id="rama-eq1-n">\[ \begin{gathered} r(q) \;=\; \cfrac{q^{1/5}}{1 + \cfrac{q}{1 + \cfrac{q^2}{1 + \cfrac{q^3}{1 + \cdots}}}}\,,\\ \text{with the value}\\ r\bigl(e^{-2\pi}\bigr) = \sqrt{\tfrac{5+\sqrt5}{2}} - \tfrac{\sqrt5+1}{2} . \end{gathered} \]</div>
+<p data-ss-id="rama-2">Hardy later wrote of Ramanujan's formulas for this fraction that they “must be true because, if they were not true, no one would have had the imagination to invent them.” Look at the value again: it is \(\alpha\), the edge middle of step 7. And \(q = e^{-2\pi}\) is \(q = e^{2\pi i\tau}\) at \(\tau = i\), the square torus.</p>
+<div class="theorem" data-ss-id="thm-3">
+  <p class="label">Theorem 3 (W. Duke, 2005)</p>
+  <p>As a function of \(\tau\), with \(q = e^{2\pi i\tau}\), Ramanujan's fraction obeys</p>
+  <div class="eq eq-wide">\[ r(\tau + 1) = \zeta\,r(\tau), \qquad r\!\left(-\frac1\tau\right) = \frac{1 - \varphi\,r(\tau)}{\varphi + r(\tau)} . \]</div>
+  <div class="eq eq-narrow">\[ \begin{gathered} r(\tau + 1) = \zeta\,r(\tau),\\ r\!\left(-\frac1\tau\right) = \frac{1 - \varphi\,r(\tau)}{\varphi + r(\tau)} . \end{gathered} \]</div>
+  <p>Here \(\zeta = e^{2\pi i/5}\), a fifth of a turn, and \(\varphi = \tfrac{1+\sqrt5}{2}\) is the golden ratio. The first is the fifth of a turn \(R_z\), the second the half-turn \(R_\alpha\). So \(r\) is the map of Theorem 2: \(\;j_5(\tau) = r(q)\).</p>
+</div>
+
+<div class="widget" data-widget="fricke" data-ss-id="w-fricke">
+  <p class="w-title">Ramanujan's fraction wraps the half-plane round the icosahedron</p>
+  <div class="panes panes-wide">
+    <div>
+      <p class="pane-cap">The half-plane of <i>τ</i> <span>(drag the point)</span></p>
+      <div class="pane is-x pane-half"><canvas data-cv="h" role="img" aria-label="The upper half-plane, cut into the triangles that the moves T and S carry onto each other, shaded alternately. One point, tau, can be dragged; its triangle is lit."></canvas><button class="handle" data-handle type="button" aria-label="The number tau. Drag it, or use the arrow keys."></button></div>
+    </div>
+    <div>
+      <p class="pane-cap"><i>z</i> = <i>r</i>(<i>τ</i>) on the icosahedron</p>
+      <div class="pane is-x is-ball"><canvas data-cv="s" tabindex="0" role="img" aria-label="The round icosahedron cut into 120 triangles, shaded alternately. The point r of tau is marked, and its triangle is lit."></canvas></div>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn" type="button" data-move="T"><i>T</i>: τ → τ + 1</button>
+    <button class="btn" type="button" data-move="S"><i>S</i>: τ → −1/τ</button>
+    <button class="btn btn-quiet" type="button" data-at="i">Put τ at <i>i</i></button>
+    <button class="btn btn-quiet" type="button" data-at="rho">at <i>e</i><sup>2π<i>i</i>/3</sup></button>
+  </div>
+  <p class="say is-plain" data-say aria-live="polite"></p>
+  <p class="fineprint">Each triangle on the left lands on one triangle on the right, dark on dark and light on light: every torus appears once in each dark-and-light pair. The left picture repeats after 5 sideways; the right one has 120 triangles.</p>
+</div>
+
+<p data-ss-id="rama-3">The fraction was first written down by L. J. Rogers in 1894; Ramanujan found it again on his own. It converges fast: with \(q = e^{-2\pi} \approx 0.0019\), stopping at the \(q^2\) already gives \(\alpha\) to sixteen places, and stopping at the \(q^3\) to twenty-seven.</p>
+<details class="more" data-ss-id="rama-more">
+  <summary>Values that come for free</summary>
+  <div class="in">
+    <p>Because \(r\) turns \(T\) and \(S\) into rotations, its value is known wherever the half-plane has a special point: those go to the 12 + 20 + 30 = 62 special points of the icosahedron. Two examples from the article:</p>
+    <ul>
+      <li>\(r(0) = R_\alpha(0) = 1/\varphi\): the fraction at \(q = 1\) is \(\cfrac{1}{1 + \cfrac{1}{1 + \cdots}} = \dfrac{\sqrt5 - 1}{2}\), the oldest continued fraction there is.</li>
+      <li>\(r\!\left(\dfrac{7 + i}{5}\right) = i\), an edge middle on the equator of the sphere.</li>
+    </ul>
+    <p>The same fraction as a product: \(r = q^{1/5}\displaystyle\prod_{n \ge 1} \frac{(1 - q^{5n-1})(1 - q^{5n-4})}{(1 - q^{5n-2})(1 - q^{5n-3})}\). The page computes with this form.</p>
+  </div>
+</details>
+</section>
+
+<section data-ss-id="s-agm" data-ss-section>
+<h2 data-ss-id="h-agm"><span class="n">9</span>Gauss's mean</h2>
+<p data-ss-id="agm-1">One ingredient is missing. Step 7 asks for the torus with a given \(j\), which means: given the curve \(y^2 = 4x^3 - g_2x - g_3\), find its \(\tau\). The lattice of a curve is made of its <b>periods</b>, integrals of \(dx/y\) round the torus, and \(\tau\) is the ratio of two of them. On 30 May 1799 Gauss noted in his diary that one such integral agreed, to eleven places, with \(\pi\) divided by a number he could compute in a few lines.</p>
+<p data-ss-id="agm-2">The few lines: take two positive numbers, and replace them by their two means, \(\tfrac12(a + b)\) and \(\sqrt{ab}\). Repeat. Both run to one number, \(M(a, b)\), the <b>arithmetic–geometric mean</b>.</p>
+
+<div class="widget" data-widget="agm" data-ss-id="w-agm">
+  <p class="w-title">Two means, taken again and again</p>
+  <div class="row agm-in">
+    <label>a <input type="text" inputmode="decimal" autocomplete="off" value="1" data-a aria-label="The first number, a"></label>
+    <label>b <input type="text" inputmode="decimal" autocomplete="off" value="√2" data-b aria-label="The second number, b"></label>
+    <button class="btn" type="button" data-preset>1 and √2, as Gauss took</button>
+  </div>
+  <div class="table-wrap"><table class="grid agm" data-table aria-label="The two numbers after each step"></table></div>
+  <p class="say is-plain" data-say aria-live="polite"></p>
+</div>
+
+<p data-ss-id="agm-3">The digits that the two numbers share double at every step. For a curve with three real roots, \(y^2 = 4(x - e_1)(x - e_2)(x - e_3)\) with \(e_1 &lt; e_2 &lt; e_3\), two such means give the two periods, and \(\tau = \omega_2/\omega_1\):</p>
+<div class="eq eq-wide" data-ss-id="agm-eq">\[ \omega_1 = \frac{\pi}{M\bigl(\sqrt{e_3 - e_1},\,\sqrt{e_3 - e_2}\bigr)}, \qquad \omega_2 = \frac{\pi i}{M\bigl(\sqrt{e_3 - e_1},\,\sqrt{e_2 - e_1}\bigr)} . \]</div>
+<div class="eq eq-narrow" data-ss-id="agm-eq-n">\[ \begin{aligned} \omega_1 &= \frac{\pi}{M\bigl(\sqrt{e_3 - e_1},\,\sqrt{e_3 - e_2}\bigr)},\\ \omega_2 &= \frac{\pi i}{M\bigl(\sqrt{e_3 - e_1},\,\sqrt{e_2 - e_1}\bigr)} . \end{aligned} \]</div>
+<details class="more" data-ss-id="agm-more">
+  <summary>What the mean has to do with an integral</summary>
+  <div class="in">
+    <p>Gauss proved what his diary entry guessed. For positive \(a\) and \(b\),</p>
+    <div class="eq">\[ \int_0^{\pi/2}\! \frac{d\theta}{\sqrt{a^2\cos^2\theta + b^2\sin^2\theta}} = \frac{\pi}{2M(a, b)} . \]</div>
+    <p>The reason is short: replacing \(a, b\) by their two means leaves the integral unchanged, and when the two numbers are equal the integral is \(\pi/2\) divided by that number. The diary entry is the case \(a = 1\), \(b = \sqrt2\): there the integral is \(\int_0^1 dt/\sqrt{1 - t^4}\), a quarter of the length of the figure-of-eight curve called the lemniscate.</p>
+  </div>
+</details>
+<p data-ss-id="agm-4">A quintic with complex \(B\) gives a curve with complex roots. Then each square root has two values, and one must take the right one at every step: the one nearer to the other mean (D. Cox, 1984). With that rule the same formulas give the periods of any curve (Cremona and Thongjunthug, 2013).</p>
+</section>
+
+<section data-ss-id="s-solve" data-ss-section>
+<h2 data-ss-id="h-solve"><span class="n">10</span>The algorithm</h2>
+<p data-ss-id="solve-1">Everything is in place. Five steps take a quintic to its roots; the figure runs the last four of them for any \(B\) you choose.</p>
+
+<div class="widget" data-widget="solve" data-ss-id="w-solve">
+  <p class="w-title">From B to the five roots, live</p>
+  <div class="panes">
+    <div>
+      <p class="pane-cap">Choose <i>B</i> <span>(drag it)</span></p>
+      <div class="pane"><canvas data-cv="b" role="img" aria-label="The plane of the number B, with the two values 0 and minus 1 over 1728 marked. The point B can be dragged."></canvas><button class="handle" data-handle type="button" aria-label="The number B. Drag it, or use the arrow keys."></button></div>
+    </div>
+    <div>
+      <p class="pane-cap">The five roots it finds</p>
+      <div class="pane is-x"><canvas data-cv="x" role="img" aria-label="The five roots found by the algorithm as numbered discs. Rings mark the roots found by an ordinary numerical solver, for comparison."></canvas></div>
+    </div>
+  </div>
+  <ol class="steps" data-steps>
+    <li><div><div class="s-name">The equation, in Brioschi's form</div><div class="s-vals" data-v="1"></div></div></li>
+    <li><div><div class="s-name">Its elliptic curve</div><div class="s-vals" data-v="2"></div></div></li>
+    <li><div><div class="s-name">The shape of its torus, by Gauss's mean</div><div class="s-vals" data-v="3"></div></div></li>
+    <li><div><div class="s-name">Its point of the icosahedron, by Ramanujan's fraction</div><div class="s-vals" data-v="4"></div></div></li>
+    <li><div><div class="s-name">The five roots, in order</div><div class="s-vals" data-v="5"></div></div></li>
+  </ol>
+  <p class="fineprint">Discs: the roots from the algorithm. Rings: the roots from an ordinary numerical solver. Take <i>B</i> across the dashed line and the numbers on the discs trade places: the recipe has landed on another of the 60 points over <i>B</i>. The roots themselves do not jump.</p>
+</div>
+
+<p data-ss-id="solve-2">Nowhere is a fifth root taken, or any root beyond square roots. What replaces radicals is one infinite fraction and one mean, both of which converge in a handful of steps. And the roots arrive already in order: an even ordering, the same wherever \(B\) is.</p>
+<details class="more" data-ss-id="solve-more">
+  <summary>Why this curve, and which point</summary>
+  <div class="in">
+    <p>Theorem 2 says \(J(j_5(\tau)) = j(\tau)\), and step 7 gave \(J = 1728 + 1/B\). So a torus with \(j = 1728 + 1/B\) is sent by \(r\) to a point \(z\) with \(B(z) = B\): one of the 60. The curve with \(g_2 = \dfrac{3j}{j - 1728}\) and \(g_3 = \dfrac{-j}{j - 1728}\) has that \(j\), because \(j = \dfrac{1728\,g_2^3}{g_2^3 - 27g_3^2}\).</p>
+    <p>Which of the 60 points comes out depends on which basis of periods the mean happens to give. Any of them is a right answer: they are the same five roots in the 60 even orders. At home the recipe's order is step 1's shuffled by (1 5 3). The basis changes only when \(B\) crosses the dashed line, the negative real numbers: between the two crosses the order then changes by a ring of five, the move \(T\), and left of \(-1/1728\) by two swaps, the move \(S\). Before using the fraction the page moves \(\tau\) by \(T\) and \(S\) into the usual region \(|\mathrm{Re}\,\tau| \le \tfrac12\), \(|\tau| \ge 1\), where \(q\) is tiny and the fraction converges at once.</p>
+    <p>The three places where the recipe has nothing to say are the three special values of step 5: \(B = 0\), \(B = -1/1728\) and \(B = \infty\), where roots coincide.</p>
+  </div>
+</details>
+</section>
+
+<section data-ss-id="s-more" data-ss-section>
+<h2 data-ss-id="h-more">Threads that lead on</h2>
+<ul class="links" data-ss-id="more-list">
+  <li><b>Why no formula.</b> Arnold's argument of step 1, played through on the same solid: <a href="https://spacesheep.dev/@yaroslavvb/the-quintic-and-the-icosahedron">The quintic and the icosahedron</a>.</li>
+  <li><b>Tetrahedron, octahedron, icosahedron.</b> Replace five by three or four and the same construction gives the tetrahedron and the octahedron: tori with a basis for their points of order \(N\) form a sphere exactly for \(N \le 5\). At \(N = 7\) the surface is Klein's quartic, with three holes and 168 symmetries.</li>
+  <li><b>In orbifold words.</b> The half-plane folded by all the moves is the orbifold \(23\infty\): cone points of order 2 and 3 (the square torus and the torus of triangles) and a cusp. The icosahedron folded by its 60 rotations is \(235\). Asking for a basis of the points of order five makes five steps of \(T\) count as no move at all, and that closes the cusp into a cone point of order 5.</li>
+  <li><b>\(E_8\).</b> The relation of step 5, \(E^2 + F^3 = 1728V^5\), is the equation \(x^2 + y^3 = z^5\) of a surface with one singular point; resolving the point gives eight spheres arranged as the diagram \(E_8\).</li>
+  <li><b>Without elliptic curves.</b> Doyle and McMullen (1989) solve the quintic by iteration instead: a tower of rational maps applied again and again, the key one a map of the sphere of degree 11 with the icosahedron's symmetry.</li>
+  <li><b>The author's own worksheet.</b> Bartlett's Mathematica notebook, with the code for his pictures, is at <a href="https://math.sun.ac.za/bbartlett/quintic">math.sun.ac.za/bbartlett/quintic</a>.</li>
+</ul>
+</section>
+
+<section data-ss-id="s-history" data-ss-section>
+<h2 data-ss-id="h-history">Four centuries, in order</h2>
+<ol class="timeline" data-ss-id="timeline">
+  <li><span class="yr">1545</span>Cardano prints the formulas for degree three and, by his student Ferrari, degree four.</li>
+  <li><span class="yr">1596</span>Kepler nests the five regular solids to space the planets; the article shows his drawing beside the octahedra of step 2.</li>
+  <li><span class="yr">1799</span>Ruffini claims there is no formula for degree five. In the same year, on 30 May, Gauss writes the mean of step 9 into his diary: proving it “will surely open an entirely new field of analysis”.</li>
+  <li><span class="yr">1824</span>Abel proves there is no formula. Galois, dead at twenty in 1832, leaves the rule for which equations have one.</li>
+  <li class="is-key"><span class="yr">1858</span>Hermite solves the quintic with elliptic functions; Kronecker and Brioschi follow within months.</li>
+  <li class="is-key"><span class="yr">1877–84</span>Klein finds the icosahedron behind those solutions, and writes the book on it.</li>
+  <li><span class="yr">1894</span>Rogers writes down the continued fraction of step 8.</li>
+  <li class="is-key"><span class="yr">1913</span>Ramanujan's first letter to Hardy, with the fraction and its value at \(e^{-2\pi}\).</li>
+  <li><span class="yr">1963</span>Arnold's proof by loops, in lectures to Moscow schoolchildren.</li>
+  <li><span class="yr">2005</span>Duke: Ramanujan's fraction is the icosahedron's own function on the half-plane.</li>
+  <li><span class="yr">2013</span>Cremona and Thongjunthug: the periods of any elliptic curve from the mean of complex numbers.</li>
+  <li class="is-key"><span class="yr">2024</span>Bartlett puts the pieces in one line: the article this page follows.</li>
+</ol>
+</section>
+
+<section class="sources" data-ss-id="s-sources" data-ss-section>
+<h2 data-ss-id="h-sources">Sources</h2>
+<ul data-ss-id="sources-list">
+  <li>B. Bartlett, <a href="https://doi.org/10.1090/noti2923"><i>The Quintic, the Icosahedron, and Elliptic Curves</i></a>, Notices of the AMS 71 (2024), no. 4, 444–453. Everything on this page is from it unless said otherwise.</li>
+  <li>F. Klein, <i>Vorlesungen über das Ikosaeder und die Auflösung der Gleichungen vom fünften Grade</i>, 1884 (in English: <i>Lectures on the Icosahedron</i>).</li>
+  <li>W. Duke, <a href="https://doi.org/10.1090/S0273-0979-05-01047-5"><i>Continued fractions and modular functions</i></a>, Bull. AMS 42 (2005), 137–162.</li>
+  <li>D. A. Cox, <a href="https://doi.org/10.5169/seals-53831"><i>The arithmetic-geometric mean of Gauss</i></a>, L'Enseignement Mathématique 30 (1984), 275–330.</li>
+  <li>J. E. Cremona and T. Thongjunthug, <a href="https://doi.org/10.1016/j.jnt.2013.02.002"><i>The complex AGM, periods of elliptic curves over ℂ and complex elliptic logarithms</i></a>, J. Number Theory 133 (2013), 2813–2841.</li>
+  <li>O. Nash, <a href="https://arxiv.org/abs/1308.0955"><i>On Klein's icosahedral solution of the quintic</i></a>, Expositiones Mathematicae 32 (2014), 99–120.</li>
+  <li>P. Doyle and C. McMullen, <a href="https://doi.org/10.1007/BF02392735"><i>Solving the quintic by iteration</i></a>, Acta Mathematica 163 (1989), 151–180.</li>
+</ul>
+<details class="more" data-ss-id="errata">
+  <summary>Where this page differs from the printed article</summary>
+  <div class="in">
+    <p>Each formula on this page was checked by computation before it was drawn. In a few places the printed article has a slip of the pen; none touches its argument. For a reader comparing the two:</p>
+    <ul>
+      <li>Formula (10): the last bracket of \(E\) is \(-10005\,(u^{20}v^{10} + u^{10}v^{20})\). As printed, with \(1005\) and a minus sign inside, \(E^2 + F^3 = 1728V^5\) fails.</li>
+      <li>The octahedral form \(O_i\) has degree 6 and vanishes at 6 corners (printed: degree 5, 8 vertices).</li>
+      <li>The relation of modular forms is \(E_4^3 - E_6^2 = 1728\Delta\) (printed with the two terms swapped).</li>
+      <li>\(j(\tau) = \dfrac1q + 744 + 196884\,q + \cdots\) (printed: \(196884\,q^2\)); and in step 2 of the algorithm \(j = \dfrac{1728\,g_2^3}{g_2^3 - 27g_3^2}\) (printed without the 1728).</li>
+      <li>\(T\) matches the rotation by \(2\pi/5\) (once printed as \(\pi/5\)). The three values of \(j_5\) are at \(i\infty\), \(i\) and \(e^{2\pi i/3}\), with \(j_5(i\infty) = 0\), as the text says (formula (18) prints \(\infty\), and formula (20) prints \(e^{\pi i/3}\), whose value is the mirror image of \(\beta\)).</li>
+      <li>\(r(0) = 1/\varphi = \tfrac{\sqrt5 - 1}{2}\) (printed: \(\tfrac{1 + \sqrt5}{2}\)).</li>
+    </ul>
+  </div>
+</details>
+</section>
+
+</main>
+<footer class="foot" data-ss-id="foot">
+  <p><a href="https://spacesheep.dev/@yaroslavvb/the-quintic-and-the-icosahedron">The quintic and the icosahedron</a><a href="https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html">Famous orbifolds</a><a href="https://yaroslavvb.github.io/animated-groups-fable/wythoff-kaleidoscope.html">Wythoff kaleidoscope</a><a href="https://yaroslavvb.github.io/animated-groups-fable/">Spacetime Groups</a></p>
+</footer>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>
