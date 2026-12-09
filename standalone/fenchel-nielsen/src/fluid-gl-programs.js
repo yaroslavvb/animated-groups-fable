@@ -3,6 +3,25 @@
 
 import { toColMajor3, det3 } from './gl-math.js';
 export { toColMajor3, det3 };
+export {
+  QUAD_VS,
+  SRGB_GLSL,
+  HYP_EDGE_FADE_GLSL,
+  compileShader,
+  linkProgram,
+  createProgram,
+  compileProgramWithUniforms,
+  stageProgramSpec,
+  finalizeStagedProgram,
+  cleanupStagedPrograms,
+  compileProgramBatch,
+  compileProgram,
+  probeFormat,
+  createFbo,
+  createDoubleFbo,
+  deleteFbo,
+  deleteDoubleFbo,
+} from './gl-utils.js';
 
 export function detectDevice() {
   const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -214,143 +233,4 @@ export function uhpFlowTravelPx(G, W, H, X, open) {
     if (dist > best && Number.isFinite(dist)) best = dist;
   }
   return best;
-}
-
-export function stageProgramSpec(gl, [vsSrc, fsSrc, uboOpts = false]) {
-  const usesWallUbo = typeof uboOpts === 'boolean' ? uboOpts : !!(uboOpts && uboOpts.wall);
-  const usesSplatUbo = !!(uboOpts && typeof uboOpts === 'object' && uboOpts.splat);
-  const prog = gl.createProgram();
-  const vs = gl.createShader(gl.VERTEX_SHADER);
-  const fs = gl.createShader(gl.FRAGMENT_SHADER);
-  gl.shaderSource(vs, vsSrc);
-  gl.compileShader(vs);
-  gl.shaderSource(fs, fsSrc);
-  gl.compileShader(fs);
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  return { prog, vs, fs, usesWallUbo, usesSplatUbo };
-}
-
-export function finalizeStagedProgram(gl, st) {
-  const { prog, vs, fs, usesWallUbo, usesSplatUbo } = st;
-  const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
-  if (!linked) {
-    const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
-    const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
-    const msg = !vsOk ? (gl.getShaderInfoLog(vs) || 'vs compile error')
-      : !fsOk ? (gl.getShaderInfoLog(fs) || 'fs compile error')
-      : (gl.getProgramInfoLog(prog) || 'link error');
-    throw new Error(msg);
-  }
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  st.vs = null;
-  st.fs = null;
-  if (usesWallUbo) {
-    const idx = gl.getUniformBlockIndex(prog, 'WallBlock');
-    if (idx !== gl.INVALID_INDEX && idx !== undefined) gl.uniformBlockBinding(prog, idx, 0);
-  }
-  if (usesSplatUbo) {
-    const idx = gl.getUniformBlockIndex(prog, 'SplatBlock');
-    if (idx !== gl.INVALID_INDEX && idx !== undefined) gl.uniformBlockBinding(prog, idx, 1);
-  }
-  const u = {};
-  const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < count; i++) {
-    const info = gl.getActiveUniform(prog, i);
-    if (!info) continue;
-    const base = info.name.replace(/\[0\]$/, '');
-    u[base] = gl.getUniformLocation(prog, info.name);
-    if (info.name !== base) u[info.name] = u[base];
-  }
-  return { prog, u };
-}
-
-export function cleanupStagedPrograms(gl, staged) {
-  if (!staged) return;
-  for (const st of staged) {
-    if (!st) continue;
-    if (st.vs) { try { gl.deleteShader(st.vs); } catch { /* ignore */ } }
-    if (st.fs) { try { gl.deleteShader(st.fs); } catch { /* ignore */ } }
-    if (st.prog) { try { gl.deleteProgram(st.prog); } catch { /* ignore */ } }
-  }
-}
-
-export function compileProgramBatch(gl, specs) {
-  const staged = specs.map((spec) => stageProgramSpec(gl, spec));
-  const out = [];
-  try {
-    for (let s = 0; s < staged.length; s++) {
-      out.push(finalizeStagedProgram(gl, staged[s]));
-    }
-  } catch (err) {
-    cleanupStagedPrograms(gl, staged);
-    throw err;
-  }
-  return out;
-}
-
-export function compileProgram(gl, vsSrc, fsSrc, uboOpts = false) {
-  return compileProgramBatch(gl, [[vsSrc, fsSrc, uboOpts]])[0];
-}
-
-export function probeFormat(gl, internalFormat, format, type, filter) {
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, 4, 4, 0, format, type, null);
-  const fbo = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  gl.deleteFramebuffer(fbo);
-  gl.deleteTexture(tex);
-  return ok;
-}
-
-export function createFbo(gl, w, h, internalFormat, format, type, filter, wrap = gl.CLAMP_TO_EDGE) {
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, w, h, 0, format, type, null);
-  const fbo = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  gl.viewport(0, 0, w, h);
-  gl.clearColor(0, 0, 0, 0);
-  gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  return {
-    tex,
-    fbo,
-    w,
-    h,
-    attach(unit) {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      return unit;
-    },
-  };
-}
-
-export function createDoubleFbo(gl, w, h, internalFormat, format, type, filter, wrap = gl.CLAMP_TO_EDGE) {
-  let a = createFbo(gl, w, h, internalFormat, format, type, filter, wrap);
-  let b = createFbo(gl, w, h, internalFormat, format, type, filter, wrap);
-  return {
-    w,
-    h,
-    get read() { return a; },
-    get write() { return b; },
-    swap() { const t = a; a = b; b = t; },
-  };
 }
