@@ -18030,13 +18030,18 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
   // (before the change the middle read 96 in a hundred flat at one scale and 81 multiscale: the cusp's wells as the
   // window had them, discs of one tone with an edge; with the cusp's own ink it reads 13 or 14)
   const FLAT = 0.5;
+  // (Since main's 94e768eb, of Wed 9 Dec 2026, the Jets' ink fades out up a cusp ("Fix Jets infinity/funnel fade"):
+  // this far up it, the middle of the picture is the bare ground, with nothing drawn on it at all. That is no disc of
+  // one tone either, and is let by: every pixel alike, and as dark as the ground is, where a well's disc was bright.)
+  const bare = (x) => x.flat > 0.995 && x.lum < 20;
+  const noDiscs = (x) => x.flat < FLAT || bare(x);
 
   // -- at one scale, as his still was
   const { ctx, page: A } = await open(desk, UP, true, true);
   await settled(A);
   const a = await run(A);
-  ok(a.sig === '24∞' && a.print === 'jets' && a.multi === false && a.zoom === 1 && a.window && a.flat < FLAT && a.lum > 12,
-    '24 with a cusp in the Jets at one scale, the picture slid up the cusp and not zoomed: a zoom window is in use, and the middle of the picture, far up the cusp, is not flat discs of one tone: fewer than half of its pixels are without a step of brightness to the next (96 in a hundred were), and it is lit',
+  ok(a.sig === '24∞' && a.print === 'jets' && a.multi === false && a.zoom === 1 && a.window && noDiscs(a) && (bare(a) || a.lum > 12),
+    '24 with a cusp in the Jets at one scale, the picture slid up the cusp and not zoomed: a zoom window is in use, and the middle of the picture, far up the cusp, is not flat discs of one tone: fewer than half of its pixels are without a step of brightness to the next (96 in a hundred were), and it is lit; or, since the Jets\' ink fades out up a cusp, it is the bare ground, with nothing drawn on it',
     `(${a.sig}, zoom ${a.zoom}, multiscale ${a.multi}; a window in use: ${a.window}; flat ${pc(a.flat)} in a hundred of the middle; its mean brightness ${a.lum.toFixed(1)} of 255)`);
 
   // -- the same with the window switched off: the picture of the cusp is the same kind of picture, so the window adds nothing there
@@ -18044,7 +18049,7 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
   await A.waitForFunction(() => !window.fn.fluid().hypZoomActive, null, { timeout: 8000 }).catch(() => null);
   await A.evaluate(() => window.fn.jetsStep(30)); await waitFrames(A, 3);
   const off = await read(A);
-  ok(!off.window && off.flat < FLAT && Math.abs(off.flat - a.flat) < 0.12 && Math.abs(off.lum - a.lum) < 0.3 * Math.max(a.lum, off.lum),
+  ok(!off.window && noDiscs(off) && Math.abs(off.flat - a.flat) < 0.12 && Math.abs(off.lum - a.lum) < 0.3 * Math.max(a.lum, off.lum),
     'with the zoom window switched off the middle of the picture is as it was with it: as little of it flat, and as bright (up a cusp the window shows nothing of its own)',
     `(without a window: flat ${pc(off.flat)} in a hundred, brightness ${off.lum.toFixed(1)}; with it: ${pc(a.flat)} and ${a.lum.toFixed(1)})`);
   await A.evaluate(() => window.fn.flags.set({ 'fluid.hypZoom': true }));
@@ -18055,7 +18060,7 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
     const { ctx: c2, page: B } = await open(desk, UP + '&multi=1', true, true);
     await settled(B);
     const b = await run(B);
-    ok(b.multi === true && b.window && b.flat < FLAT && b.lum > 12 && Math.abs(b.flat - a.flat) < 0.12,
+    ok(b.multi === true && b.window && noDiscs(b) && (bare(b) || b.lum > 12) && Math.abs(b.flat - a.flat) < 0.12,
       'multiscale, the same view: a window in use, and the middle of the picture is the cusp\'s own ink too, as little of it flat as at one scale',
       `(multiscale ${b.multi}; a window in use: ${b.window}; flat ${pc(b.flat)} in a hundred of the middle (at one scale ${pc(a.flat)}); brightness ${b.lum.toFixed(1)})`);
     await c2.close();
