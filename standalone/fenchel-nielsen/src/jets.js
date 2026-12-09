@@ -936,6 +936,81 @@ function fixedBySymmetry(domain, p) {
 }
 
 /**
+ * The frame of every feature that carries a jet, as the picture has it (jetAnchors), and the motion that takes the
+ * picture to the fluid's own ground.
+ */
+function anchorsIn(model, domain, sc = null) {
+  const K = domain.kind;
+  let anchors = null;
+  if (sc) anchors = jetAnchors(model, sc);
+  else if (K !== 'H') anchors = jetAnchors(model, scene(model, 3.2, { cache: false }));
+  else if (model.st && model.st.elementary) {
+    let k = 0;
+    for (; k < SCENE_REACH.length; k++) { anchors = jetAnchors(model, scene(model, SCENE_REACH[k], { cache: false })); if (!anchors.missing) break; }
+  } else {
+    anchors = hyperbolicAnchors(model);
+  }
+  const P2D = K === 'H' ? picToDomMatrix(model, domain).M : K === 'E' ? invE(model.st.view) : transpose(model.st.view || I3);
+  return { anchors, P2D };
+}
+
+/**
+ * Every feature's own frame on the fluid's ground, for a print that sets out from the features themselves
+ * (geodesics.js): [{ kind, fi, order, sub, D, len, side, whole }].
+ *   D      the frame (its columns: heading, left, place). A point's stands on the point. A line's (a mirror, a
+ *          crosscap, a cuff, the waist of a handle, the edge of a frieze) stands on the line and heads along it,
+ *          with the surface to its left. A cusp's stands on its horocycle of length 1 and heads along it, the cusp
+ *          to its right.
+ *   whole  a line's length before it closes on itself: where a point beside it comes back to itself (0 where it
+ *          does not, or is not known)
+ */
+export function jetFrames(model, domain, sc = null) {
+  if (!model || !domain || model.kind === 'B') return [];
+  const K = domain.kind, step = STEP[K];
+  const { anchors, P2D } = anchorsIn(model, domain, sc);
+  const out = [];
+  const lined = (k) => k === 'mirror' || k === 'cross' || k === 'funnel' || k === 'halfFunnel' || k === 'port' || k === 'round' || k === 'end';
+  // (a point beside the line: `along` it from the frame's origin, then `off` to its left)
+  const beside = (F, along, off) => apply(mul(F, mul(step(along), mul(rot(Math.PI / 2), step(off)))), [0, 0, 1]);
+  for (const a of anchors || []) {
+    const D = mul(P2D, a.B);
+    if (!D.every(Number.isFinite)) continue;
+    let whole = 0;
+    if (lined(a.kind)) {
+      // (the line's own length where the surface says it; on a flat surface the shortest translation along it; on
+      // a sphere a great circle. A crosscap's glide brings a point back to its own side after twice its length,
+      // and a mirror that a half turn stands on after half.)
+      let base = a.len > 0 ? a.len : 0;
+      if (K === 'S') base = TAU;
+      else if (K === 'E' && !(base > 0)) {
+        const tx = D[0], ty = D[3], tl = Math.hypot(tx, ty) || 1;
+        let best = Infinity;
+        for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+          if (!i && !j) continue;
+          const vx = i * domain.e1[0] + j * domain.e2[0], vy = i * domain.e1[1] + j * domain.e2[1], l = Math.hypot(vx, vy);
+          if (Math.abs(vx * ty - vy * tx) / tl < 1e-6 * (1 + l) && l < best) best = l;
+        }
+        base = best < Infinity ? best : 0;
+      }
+      // (a hyperbolic surface says how long each of its lines is, and that is where a point beside it comes back:
+      // asked of the plane instead, far out where places are not known so well, the answer came out double at
+      // one Length of a slider and the line's comb leapt)
+      if (K === 'H' && base > 0) whole = base;
+      else if (base > 0) {
+        const off = K === 'S' ? 0.05 : Math.min(0.08, 0.05 * base), home = beside(D, 0, off);
+        // (a great circle that a turn of the sphere slides along itself closes after a part of its round)
+        const tries = K === 'S' ? Array.from({ length: 12 }, (_, i) => TAU / (12 - i)) : [0.5, 1, 2].map((k) => k * base);
+        // (where none of them is found to close it, far out in the plane where places are not known so well, the
+        // line's own length stands)
+        whole = tries.find((w) => sameOrbit(domain, home, beside(D, w, off))) || (K === 'S' ? TAU : base);
+      }
+    }
+    out.push({ kind: a.kind, fi: a.fi, order: a.order, sub: a.sub || 0, D, len: a.len || 0, side: a.side, whole });
+  }
+  return out;
+}
+
+/**
  * The nozzles of a surface, as frames in the plane the fluid's domain is drawn in (before folding): each
  * { kind, fi, J, sway, tilt, gain } with J the frame (origin where the ink enters, x axis the way it blows).
  */
@@ -947,16 +1022,7 @@ export function jetNozzles(model, domain, sc = null) {
   // distance to its nearest neighbour in the list, and a list that ends just beyond the feature has that
   // neighbour at some lengths of a slider and not at others. On 33∗23 a corner's room read 1.37 and 2.71 by turns
   // while a Length ran from 4.26 to 4.52, and its jet changed width by a third at a stroke, twice.)
-  let anchors = null;
-  if (sc) anchors = jetAnchors(model, sc);
-  else if (K !== 'H') anchors = jetAnchors(model, scene(model, 3.2, { cache: false }));
-  else if (model.st && model.st.elementary) {
-    let k = 0;
-    for (; k < SCENE_REACH.length; k++) { anchors = jetAnchors(model, scene(model, SCENE_REACH[k], { cache: false })); if (!anchors.missing) break; }
-  } else {
-    anchors = hyperbolicAnchors(model);
-  }
-  const P2D = K === 'H' ? picToDomMatrix(model, domain).M : K === 'E' ? invE(model.st.view) : transpose(model.st.view || I3);
+  const { anchors, P2D } = anchorsIn(model, domain, sc);
   // (how many jets there will be. A mirror or a crosscap that is all the surface has gets several along its
   // line, and two where there is one other feature; a featureless surface gets two or three; a cusp has two.)
   const isLine = (a) => a.kind === 'mirror' || a.kind === 'cross';
@@ -1030,7 +1096,8 @@ export function jetNozzles(model, domain, sc = null) {
       // The frame may be a mirror image, and so may the copy of the ground this wedge is: both are asked.)
       const turned = mirrored(domain, at(D, probe, lo + w / 2)) !== (det3(D) < 0);
       const { rj, rho } = fit(Math.sin((1 - lean) * w), slim(n));
-      push(polar(D, rho, lo + (turned ? 1 - lean : lean) * w, (turned ? -1 : 1) * (lean < 0.5 ? TUNE.slant : 0)), { radius: rj, sway: Math.min(0.55, 0.42 * w + 0.12), gain: 1, wells: well });
+      // (`wedge`: where the corner's wedge lies in the frame's own measure, from lo to lo + w: geodesics.js sends its rays across it)
+      push(polar(D, rho, lo + (turned ? 1 - lean : lean) * w, (turned ? -1 : 1) * (lean < 0.5 ? TUNE.slant : 0)), { radius: rj, sway: Math.min(0.55, 0.42 * w + 0.12), gain: 1, wells: well, wedge: [lo, w] });
     } else if (a.kind === 'cusp' && K === 'H') {
       // Two jets. One stands inside the horocycle of length 1, where no other feature can (the turns are e^-d
       // apart there), and blows up the cusp and a little round it; what goes up a dead end comes back down beside

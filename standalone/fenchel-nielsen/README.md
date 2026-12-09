@@ -12504,7 +12504,7 @@ Multiscale box's section (rewritten: the box not ticked, `multi=1`), the Viscosi
 (a pencil that rests, the sparks' two, `237`'s thin ribbons, `oo∗∗`'s blurred frame, `2∗22`'s first leg) and the
 six of the pencil's colour on `∗5•`, which pass alone twice (19 of 19), as on the afternoon.
 
-Live that night, 22:55 to 23:10, on GitHub Pages and on Spacesheep: `603dfcdc`, then `464f82af` (the bundles
+Live that night, about 22:53 to 23:01, on GitHub Pages and on Spacesheep: `603dfcdc`, then `464f82af` (the bundles
 stamped with it; Spacesheep `5c565ae94f33`, its script the build's byte for byte). In the viewer's frame and on
 Pages alike, `442` at 4 times: a bare address opens at one scale with the box not ticked, `multi=1` multiscale with
 the box ticked, `multi=0` at one scale. The comparison page says so too, and its picture of the list has the box
@@ -12872,8 +12872,231 @@ To see it: [2223 from its figure](https://yaroslavvb.github.io/animated-groups-f
 [∗237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*237&tab=surface&unf=0.75),
 [3∗4](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3*4&tab=surface&unf=0.3).
 
+## Geodesics: travellers that go straight (Wed 9 Dec 2026)
+
+His note of Tue 8 Dec 2026, 22:40, typed in the session:
+
+> After that, come up with an idea for another interesting parameterized pattern. Like Voronoi. Maybe it's
+> animated, like things traveling in a surface appropriate grid or something, add it to the list of patterns. The
+> idea is to have something that lets me understand how the surface behaves.
+
+**The idea.** How a surface behaves is how its straight lines behave. So the print is travellers that go straight:
+from every feature of the surface they set out together along geodesics, all at one speed, and at a steady beat
+more set out after them. Each lays a thread of ink in its feature's colour, which fades behind it in about a
+second. It is in the list of prints, at its foot, as **Geodesics** (`print=geodesics` in an address).
+
+The grid is the surface's own. The travellers of one start stand on a curve a constant distance from what they
+left, and there are three kinds of such curve:
+
+| the feature | where its travellers set out | where one start stands |
+| --- | --- | --- |
+| a cone point of order $n$ | from the point, evenly round it: $\lceil 6/n \rceil$ rays in its corner of $2\pi/n$, so six or more round every copy of it | on a circle about the point |
+| a corner of order $n$ | from the corner, evenly across its wedge; its two mirrors make them even round it | on a circle about the corner |
+| a line: a mirror with no corner, a crosscap, a funnel's cuff, a handle's waist, a frieze's edge | square to the line, five of them evenly along it (a cuff and a waist both ways), and along the line itself, once round each way | on the curve beside the line |
+| a cusp, a corner at infinity | down from its point at infinity, four of them evenly across it, square to its horocycles | on a horocycle |
+| the bare torus and sphere, a rosette's dot | from the Jets' own nozzles for it, a fan of three | |
+
+What that lets one see:
+
+- *The Voronoi walls.* The circles of one start about two neighbouring points meet on the line that is as far
+  from one as from the other. The beads on two neighbouring stars reach it together.
+- *Curvature.* Neighbours of a comb stay side by side on a flat surface (`**` is a plain grid), part faster and
+  faster on a hyperbolic one, and draw together on a sphere: on `3*` and `*` what leaves the great circle of
+  mirrors squarely all meets at its pole.
+- *A point's order and its share.* Round a point of order 7 there are seven rays, round one of order 2 or 3 six;
+  and a traveller lasts in proportion to its point's cell in the pattern (below), so the star of 7 on `237` is
+  the largest.
+- *Mirrors.* A thread that meets a mirror goes on as its own image: with the marks of the group shown, the
+  mirrors' lines are where the threads turn back.
+- *Cusps.* A cusp's threads are a pencil of geodesics through one point of the rim, side by side all the way down.
+- *A handle and its Twist.* The waist of a handle is drawn (travelled both ways), with a comb on either side, each
+  in the colour of that side's feature. A Length makes the waist longer; a Twist moves what lies beyond it.
+
+**How long a traveller lasts.** `RAY_TUNE.reach` (2) radii of the disc that has its feature's share of the
+*pattern*: of the surface an equal share each (as the Pebbles' step is counted, `prints.js`, `rippleStep`), and of
+a point of order $n$ the $n$ copies of that share that meet at it ($2n$ at a corner, 2 on a mirror). On `237`
+that is 0.36, 0.44 and 0.66 for the points of order 2, 3 and 7, which stand 0.28, 0.55 and 0.62 from one
+another: every star reaches its nearest neighbours and a little past them, and the threads make a web. A
+kaleidoscope's corner has the star of the cone point it is half of (`∗237` as `237`). On a sphere no way is longer
+than to the point opposite. The last 35 in a hundred of its way a traveller thins to nothing.
+
+**Their time.** All the rays of a surface keep one clock and one speed (0.4 of the surface's unit a second: the
+unit is the mean of those radii), and on a ray the travellers come half a unit apart. Where the engine cannot
+take so many, they come further apart and the rays keep their length. The clock is a phase that the set of rays
+carries (`stepRays`), and a new set under a slider goes on from the old one's (`fluid-loop.js`, `carrySet`): a
+time would make every traveller leap by the time run so far times any change of the gap.
+
+**How it is drawn** (`src/geodesics.js`; `src/fluid-loop.js`, `isRays`). By the Jets' fluid, standing still: to
+the fluid's own code the print *is* the Jets with another programme (the page says `jets` to it, and
+`getProgramme()` says `rays`). So it has the Jets' ground, the windows of a zoom, the shutter and the pencil,
+and none of their settings: the Viscosity line and the Multiscale box are out of the list while it is up, and it
+runs at one scale with `RAY_ENGINE`: no eddies, no seep, ink that keeps 0.9885 of itself a step. A traveller is
+a disc of ink laid where it is in every frame (ink alone, as a well of the Jets); the engine shows the surface's
+symmetry of whatever is laid, in every chart.
+
+- *The cusps' eddy.* The cusps' own solver stirred its ink with an eddy that was written into its shader (the
+  Jets' cusps had needed it), and under this print it bent the threads at every cusp's mouth. I had given the
+  tuning a number to still it; before this went out, main's `94e768eb` took the eddy out of the solver altogether
+  ("zero synthetic turbulence deep in the cusp"), and the number went with it. A cusp's threads are straight.
+- *What it costs.* On a hyperbolic surface and a sphere the travellers of one start and one feature go to the
+  engine as one packet whose copies are their places, each with the copies of its disc that touch the fluid's
+  ground (the engine hands back twelve for a small disc, of which one counts; most are found with no search at
+  all). That is 20 to 100 copies a frame, two or three passes of the ink's grid, where a packet a traveller would be as many as eight.
+  On a flat surface the engine lays a packet once for every symmetry it carries, so a packet is one traveller and
+  there are fewer of them (20 on `∗632`). In a browser on the mini the print holds 60 frames a second where the
+  Jets do (`3333`, `23∞`, `∗632`, `532`, `oo`: 16.7 ms a frame, none over 20), and the page's own work for it is
+  0.1 to 0.7 ms a frame.
+- *Which copy.* A feature's frame is one of its copies in the plane, and after a step of a slider it may be
+  another, turned about or mirrored, or one that stands far out (a mirror's frame came back flipped at every
+  other step). What is laid must not depend on that, and far from the middle the fluid has no ground: what goes
+  out there is not brought back. So:
+  - a point's rays are each taken in the copy that heads home, towards the middle of the fluid's ground;
+  - a line's comb stands evenly about the frame's own place, the line is travelled both ways, and a crosscap's
+    comb is even in number (its far side is its near side half the line on);
+  - a line that closes is the same place once round, and its rays, like a cusp's across its horocycle, stand in
+    the stretch of it that comes nearest the middle of the ground;
+  - a hyperbolic surface's line is as long as the surface says (asked of the plane, far out, the answer came out
+    double at one Length);
+  - every ray of a hyperbolic surface begins on the fluid's ground;
+  - where a corner's wedge lies about its frame's axis (the axis is one of its two mirrors, or, on `∗3∗`, the
+    line between them) is read off the plane by `jets.js`, and far out that reading is not sure: of 484 corners
+    read on the pre-coded surfaces along their sliders, 7 were read wrong, each more than 4 from the middle. The
+    reading made where the corner stood nearest is kept, from one set of rays to the next.
+
+**Nothing leaps under a slider.** `tools/geodesics-sweep.mjs`, made on the model of the Jets' sweep, takes every
+slider of every pre-coded surface end to end and follows the travellers a part of their way along, as a set and
+where the fluid can show them. On the mini, ten minutes: 83 surfaces, 297 sweeps, 103,972 steps. No ray is born or
+gone under any slider, and 78 of the 83 surfaces show no leap on any: every sphere with cone points, every
+kaleidoscope and crown, every surface with cusps, funnels or crosscaps, the flat ones, and `o33`, `oo`, `o2222`.
+Five do. On `o2`, where its waist is longer than 5.2, the travellers along the waist shift 5 to 7 threads' widths,
+three times. On `oof`, `ooo`, `oooo` and the surface of seven handles a waist's comb leaps at one to five places
+of a slider (45 leaps in 20 sweeps): there a handle stands beyond the fluid's ground, which the Jets answer with
+stand-in jets and this print does not answer yet. The first sweep, before the list under *Which copy* was
+worked through (and with every uneven step counted as a leap), had 398 on 17 surfaces.
+
+**In the page.** The list of prints has seven entries and is 46 px taller at most (its cap went from 388 to 434
+px; on a phone 390 by 844 the list of the Jets, with its box and its line, is 421 px and does not scroll). On a
+phone on its side, 390 px high, the seven prints, the box and the line are all in sight only with a print's row
+36 px high there, as it is under a mouse, where a finger had 42 (`page.css`, the list under 440 px of height). The
+print comes up with the marks of the group on it, as every print but the Jets does; the marks key stays as he
+left it, so picked after the Jets it is bare until he presses the key. The simplified page's list has the entry
+too. `fn.jets()` says `programme: 'rays'`, the rays (each with its place, its way and its length) and who is on
+the way; `fn.jetsTune({ rays: {…}, rayEngine: {…} })` sets `RAY_TUNE` and `RAY_ENGINE` for a trial.
+
+**Choices of mine he has not judged.**
+
+- *The idea itself*: straight lines from the features, and not, say, traffic along the edges between
+  neighbouring points, or travellers that never end (which mix on a hyperbolic surface and come back on a sphere).
+- *The name*, Geodesics, and its place at the foot of the list.
+- *A traveller's length by its feature's share of the pattern* (the stars of one surface differ in size), and 2
+  radii of it. Longer makes a denser web: `∗532` is the densest of those I looked at.
+- *Six rays round a point*, the first 0.31 of a gap off the line to a neighbour (so that a surface without
+  mirrors does not get a picture with them); five along a line, four across a cusp.
+- *A line is travelled along as well*, both ways. Without that a mirror or a waist is not seen, only its comb.
+- *A cusp's travellers begin 1.6 above its horocycle of length 1*, a third as wide: above that the horoball is
+  left dark.
+- *The marks*: on by default, as for every print but the Jets.
+- *Threads as wide as they are in the surface*: zoomed in they are ribbons, not hairlines.
+- *The speed* (a ray in about five seconds), *the fade* (half in a second), and the tones (the brighter of an
+  ink's two at the start, the deeper further on).
+- *The fluid's pencil works in it*: what is drawn fades with the threads.
+- *The bare torus, the bare sphere and a rosette's dot* have fans from the Jets' nozzles: the weakest pictures.
+- *On a phone on its side a print's row in the list is 36 px high*, so that the whole list is in sight.
+
+**Not built.**
+
+- A setting of its own in the list (a length, a speed, a count): `RAY_TUNE` is reached from `fn.jetsTune` only.
+- A handle's comb read from each side's own seam, which would show a Twist as one comb sliding along the other.
+  Both combs are laid from the frame of the waist's first side.
+- Rays for the bare torus and sphere and a rosette's dot from something of their own.
+- A frieze's mirror that runs across its band (`2∗∞`, `∗∞∞`) has the Jets' fan: the line does not close.
+- What goes out beyond the fluid's box on a surface of many features (`234567`, several handles) is not brought
+  back, as with the Jets; a ray is taken in the copy that heads in, and the far ends of some rays are missing.
+- On a surface of three handles or more, and on `oof`, a waist's comb still leaps at a few places of a slider
+  (the sweep, above): a handle that stands beyond the fluid's ground needs a stand-in, as the Jets have.
+- The print on the 3D figure, and in Unfold: the figure carries what it carries under the Jets.
+- Threads that stay hairlines under a zoom.
+
+**Checks.** `node --test`: `test/geodesics.test.js`, eleven tests (every ray's start and way, and that a
+traveller goes straight at one speed, on 33 surfaces; the count and evenness of a point's rays; a traveller's
+length against the area of its share; a line's comb, the two ways along it, a handle's two sides, the stretch
+nearest the middle, a crosscap's even comb, and the pole a great circle's rays meet at; a cusp's rays from one
+point at infinity; a corner's wedge read once and kept; the clock as a phase; what the fluid is handed, ink
+alone, on its own ground and no more than it takes, on 37 surfaces; the fluid's numbers; a
+line's frame and length; the page's wiring and the address). `test/all-patterns-wired.test.js` now lays the print
+on every famous orbifold and every supported surface. `tools/check.mjs`: a new section of nine checks (3333 opened
+by address, the list and the address, the travellers and the lit threads, their speed by the fluid's clock, the
+Jets and back, another surface, a handle under a Twist, six more surfaces of the other kinds), and the checks
+that count or name the list's entries have seven (a rosette that has the Jets has four).
+
+The whole suite, on the mini, on what went out (on top of main's `94e768eb`). `node --test`: 1248 of 1248.
+`tools/check.mjs` with ten browsers at once: 2007 of 2050. Every one of the 43 fails the same way on main's own
+tree of that commit with nothing added but the ink fix below (1994 of 2040; its other three are the cusp's, which
+are let by here: "The Jets had no ink", below). They are the seven old ones (a pencil that rests, the sparks' two,
+`237`'s thin ribbons, `oo∗∗`'s blurred frame, `2∗22`'s first leg in Unfold, the pencil's colour read from a kept
+frame), the ten that came with main's commits of the evening, `8c1965a1` to `3f0e27df` (slides along a closed
+geodesic and the turn a tap plays, the marks' second press and the point with a hidden mark, `23∞`'s tight box in
+the half-plane, some of them mended since), and those that came with `94e768eb` (the title's row, the commas'
+curves, the Weave's colours, ground left bare up a cusp and on a funnel's far side). An hour earlier, on top of
+main's `92fdb41c`, the same work had 1241 of 1241 and 2027 of 2049, the 22 being main's 17 of then and five that
+passed alone.
+
+The run at 120 Hertz was left out, at his word of 3 Dec.
+
+**Live,** Wed 9 Dec 2026, 01:24 to 01:27, on GitHub Pages and on Spacesheep: `fcba27d9` (the print), `4a5f7c0d`
+and `2dc3017b` (the ink and the cusp's checks, below), then `eb5bac3c`, the bundles stamped `2dc3017`. On
+Spacesheep (version `3a4e8b11dd1f`) the page's script is the build's byte for byte. Opened by address on Pages
+and in the viewer's frame, both of that build: `3333` in the Geodesics with 8 rays and 32 travellers on the way,
+7.7 and 8.0 in a hundred of the picture lit; `23∞` with 9 rays and 60 travellers; the list with seven entries;
+`442` in the Jets, lit again (59 and 58 in a hundred); no error.
+
+To see it: [3333](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=geodesics),
+[237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=237&print=geodesics),
+[∗237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*237&print=geodesics),
+[3∗4](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3*4&print=geodesics),
+[23∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=23i&print=geodesics),
+[∞∞∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=iii&print=geodesics),
+[o33](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=o33&print=geodesics),
+[oo](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=oo&print=geodesics),
+[442](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=442&print=geodesics),
+[∗632](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*632&print=geodesics),
+[∗∗](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=**&print=geodesics),
+[532](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=532&print=geodesics),
+[3∗](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3*&print=geodesics).
+
+## The Jets had no ink (Wed 9 Dec 2026, 01:06 to 01:26)
+
+Not asked for: found while the Geodesics were being put on top of main. From main's `94e768eb` (01:06, another
+session's: "Fix Jets infinity/funnel fade, address open/partly-built report issues, and optimize iPad UHP
+performance") the Jets and the Fluid print laid no ink on a hyperbolic or a flat surface. The page's home view,
+`3333` in the Jets, was a dark disc with sparks on it, on GitHub Pages and on Spacesheep both; a sphere kept its
+ink (it has a splat pass of its own).
+
+**Why.** That commit raised `MAX_BATCH_COPIES` from 64 to 80 (`src/fluid-shaders-sim.js`). `src/fluid-gl.js`
+fills the splat block by the constant: so many places, then as many pushes, then the colours and the ranges. The
+shader's block and its loops still spelled 64, so the shader looked for its colours and ranges 16 places early,
+found none, and every batch laid nothing. `test/fluid-gl.test.js` held both: the constant at 80, and `uBatchQ[64]`
+in the shader.
+
+**The fix** (`4a5f7c0d`). The block's lengths and the loops' bounds are written from the constants, and the test
+asserts that they agree. In Chrome on the mini, the page left alone for eight seconds: `3333` in the Jets, 0 in a
+hundred of the picture lit before and 27 after; `442`, 0.2 and 52.
+
+**The cusp's checks** (`2dc3017b`). The same commit of main makes the Jets' ink fade out up a cusp, so far up the
+cusp of `24∞` the picture is now the bare ground, where the section of his note of Tue 8 Dec ("something weird is
+happening with jets in this orbifold") asked for no flat discs of one tone, and ink. No disc is there either:
+its three checks let the bare ground by, and still fail on a flat disc of ink. Whether he wants a cusp dark that
+far up is the other session's question and his.
+
+**Live** with the Geodesics, 01:24 to 01:27 (above).
+
 ## Choices of mine he has not judged
 
+- Geodesics (Wed 9 Dec 2026): the idea (straight lines from the features); the name and its place at the foot of
+  the list; a traveller's length by its feature's share of the pattern; six round a point, five along a line,
+  four across a cusp; a line travelled along as well; where a cusp's travellers begin; the marks on by default;
+  ribbons under a zoom; the speed, the fade and the tones; fans on the bare torus and sphere. The list is in that
+  section.
 - Unfold on a hyperbolic surface (Tue 8 Dec 2026): the roundest shape, not the cards'; one tile, the envelope; one
   comma in the cell where The Folding: hyperbolic had grown no print; a pouch's first leg a fade; the eye fast at
   first; the pattern out to the rim; the note's words. The list is in that section.
@@ -13302,6 +13525,11 @@ To see it: [2223 from its figure](https://yaroslavvb.github.io/animated-groups-f
 
 ## Not built
 
+- Of the Geodesics (Wed 9 Dec 2026): a setting of its own in the list; a handle's two combs read from each side's
+  own seam; rays of their own for the bare torus and sphere and a rosette's dot; a frieze's mirror across its
+  band; what goes out beyond the fluid's box on a surface of many features, and the leaps of a waist's comb on a
+  surface of three handles or more; the print on the 3D figure and in Unfold; hairlines under a zoom. The list is
+  in that section.
 - Of Unfold on a hyperbolic surface (Tue 8 Dec 2026): a cusp, a handle, a cross-cap, a funnel, two mirrors, or a
   mirror whose corners lie evenly about no line; a cell reaching more than 2.6 from its middle; the surface at the
   cards' shape, other tiles and prints; the new surfaces on The Folding: hyperbolic's own page. The list is in

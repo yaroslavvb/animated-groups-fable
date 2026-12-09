@@ -466,7 +466,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 6, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of six: the Jets, then Voronoi, Scrolls, Commas, Weave and Pebbles; the Kagome weave is under "Weave", the prints of figures stand where the commas stood, since Sun 6 Dec 2026, and the Pinwheels left the menu that afternoon)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 7, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of seven: the Jets, then Voronoi, Scrolls, Commas, Weave, Pebbles and, since Wed 9 Dec 2026, the Geodesics; the Kagome weave is under "Weave", the prints of figures stand where the commas stood, since Sun 6 Dec 2026, and the Pinwheels left the menu that afternoon)');
   await ctx.close();
 }, 19);
 
@@ -1931,13 +1931,14 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const kinds = ls.prints || [];
   const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
   ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[values.indexOf('chain')] === 'Voronoi' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'jets,chain,scrolls,drops,weave,pebbles' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds six prints, the Jets at its head (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it; Scrolls, Pinwheels and the edged Commas took the place of the commas on 6 Dec, and the Pinwheels left it that afternoon: "Get rid of the pinwheels category. It\'s not that informative"), and says what it is to a screen reader', `(${values.join(', ')})`);
+  ok(values.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds seven prints, the Jets at its head and the Geodesics, which came on Wed 9 Dec 2026, at its foot (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it; Scrolls, Pinwheels and the edged Commas took the place of the commas on 6 Dec, and the Pinwheels left it that afternoon: "Get rid of the pinwheels category. It\'s not that informative"), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
     // (Jets opens on a clean ground and its jets come up from nothing: two seconds of them before the picture is taken)
-    if (k === 'jets') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
+    // (and so do the Geodesics, which the Jets' fluid draws: their travellers set out from nothing)
+    if (k === 'jets' || k === 'geodesics') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
     await snap(L, 'pr_' + k);
     const s = await state(L), good = s.print === k && new RegExp('&print=' + k + '(&|$)').test(s.address) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === entryOf(k);
     glUsed[k] = !!s.chainGL;
@@ -1948,7 +1949,8 @@ section('the print is chosen from a list: prints and cuts', async () => {
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
   ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
-  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets')) {
+  // (the prints that stand still: the Fluid, the Jets and the Geodesics are never the same picture twice)
+  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets' && x !== 'geodesics')) {
     await L.click('#startover'); await L.waitForFunction(() => window.fn.state().cuts.length === 0 && !window.fn.state().moving);
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
     await snap(L, 'k0');
@@ -2105,7 +2107,7 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
     // (his note of Sun 6 Dec 2026, 15:52: "Get rid of the pinwheels category. It's not that informative". The print
     // is still the page's: shown, its name stands at the foot of the list, as Rings, Ripples and the Fluid do)
     const lp = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].filter((x) => !x.hidden).map((x) => x.dataset.print).join());
-    ok(lp === 'jets,chain,scrolls,drops,weave,pebbles,pinwheels' && seen.pinwheels.ticked === 'pinwheels', 'the list of that page, which opened with six prints, then names the Pinwheels at its foot, ticked while they are up', `(${lp}; ticked ${seen.pinwheels.ticked})`);
+    ok(lp === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,pinwheels' && seen.pinwheels.ticked === 'pinwheels', 'the list of that page, which opened with seven prints, then names the Pinwheels at its foot, ticked while they are up', `(${lp}; ticked ${seen.pinwheels.ticked})`);
   }
 
   // -- by day: the same figures on the light ground, with the light theme's edge
@@ -2197,7 +2199,7 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
     await pickPrint(P, 'drops'); await P.waitForFunction(() => window.fn.state().print === 'drops'); await rest(P);
     const b = await state(P), bTick = await checkedPrint(P);
     const names = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].filter((x) => !x.hidden).map((x) => x.dataset.print + '=' + x.querySelector('.print-name').textContent).join(' '));
-    ok(a.print === 'commas' && a.pane && aTick === 'drops' && /&print=commas(&|$)/.test(a.address) && b.print === 'drops' && !b.pane && bTick === 'drops' && /&print=drops(&|$)/.test(b.address) && names === 'jets=Jets chain=Voronoi scrolls=Scrolls drops=Commas weave=Weave pebbles=Pebbles pinwheels=Pinwheels',
+    ok(a.print === 'commas' && a.pane && aTick === 'drops' && /&print=commas(&|$)/.test(a.address) && b.print === 'drops' && !b.pane && bTick === 'drops' && /&print=drops(&|$)/.test(b.address) && names === 'jets=Jets chain=Voronoi scrolls=Scrolls drops=Commas weave=Weave pebbles=Pebbles geodesics=Geodesics pinwheels=Pinwheels',
       'an address that names the old commas (print=commas) still shows them, in the pane, and ticks the list\'s Commas; Commas picked from the list is the comma with an edge, drawn by the page, and the address then says print=drops (the list of this page ends with the Pinwheels, which it showed above)',
       `(${a.address.slice(0, 60)}: pane ${a.pane}, ticked ${aTick}; then ${b.print}, pane ${b.pane}; ${names})`);
   }
@@ -2651,7 +2653,7 @@ section('the list\'s one entry "Weave": the Kagome weave where it can be drawn, 
       };
     });
   };
-  const one = (l) => l.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles' && l.ticked === 'weave' && l.gray === 0;
+  const one = (l) => l.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics' && l.ticked === 'weave' && l.gray === 0;
   const to = async (sig) => { await pick(M, sig); await M.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig); await rest(M); return state(M); };
   const chain = async () => { await pickPrint(M, 'chain'); await M.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); };
   const note = () => M.evaluate(() => { const i = document.querySelector('#status i'); return i ? i.textContent : ''; });
@@ -2742,7 +2744,7 @@ section('the list\'s one entry "Weave": the Kagome weave where it can be drawn, 
     await P.waitForFunction(() => window.fn.state().print === 'kagome' && !window.fn.state().moving, null, { timeout: 15000 }).catch(() => null);
     await rest(P);
     const ps = await state(P);
-    ok(g.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles' && g.least >= 40 && g.inside && ps.print === 'kagome' && (await checkedPrint(P)) === 'weave' && (await inked(P, 'c2')) > 6, 'on a phone the list has the same six entries, each tall enough to tap and all on the screen, and "Weave" on 2345 is the Kagome weave', `(${g.names}; the least ${Math.round(g.least)} px tall; ${ps.print})`);
+    ok(g.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics' && g.least >= 40 && g.inside && ps.print === 'kagome' && (await checkedPrint(P)) === 'weave' && (await inked(P, 'c2')) > 6, 'on a phone the list has the same seven entries, each tall enough to tap and all on the screen, and "Weave" on 2345 is the Kagome weave', `(${g.names}; the least ${Math.round(g.least)} px tall; ${ps.print})`);
     await pc.close();
   }
 }, 12);
@@ -3137,10 +3139,10 @@ section('the pattern as the main window', async () => {
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,scrolls,drops,weave,pebbles,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   await to('k=2345&print=pinwheels');
   const pw = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pw.print === 'pinwheels' && pw.value === 'pinwheels' && pw.listed === 'jets,chain,scrolls,drops,weave,pebbles,rings,pinwheels' && (await inked(W, 'c2')) > 12, 'and so with the Pinwheels, which left the list on Sun 6 Dec 2026 ("Get rid of the pinwheels category"): an address that names them still shows them, and the list then names them', `(${pw.listed})`);
+  ok(pw.print === 'pinwheels' && pw.value === 'pinwheels' && pw.listed === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,rings,pinwheels' && (await inked(W, 'c2')) > 12, 'and so with the Pinwheels, which left the list on Sun 6 Dec 2026 ("Get rid of the pinwheels category"): an address that names them still shows them, and the list then names them', `(${pw.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
     const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
     const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
@@ -3340,7 +3342,7 @@ section('the picture first: phone', async () => {
       r2: (() => { const fld = document.querySelector('.custom-field').getBoundingClientRect(); return { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), inRow: r2.bottom <= m.top + 0.5 && r2.left >= fld.right && r2.top < fld.bottom && r2.bottom > fld.top && Math.abs((r2.top + r2.bottom) / 2 - (fld.top + fld.bottom) / 2) <= 2 }; })() };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pickWeave(P); await waitFrames(P, 2);
   st = await state(P);
   ok(st.print === 'kagome' && /&print=kagome&marks=0$/.test(st.address) && (await checkedPrint(P)) === 'weave', 'and what is chosen there is drawn, and written in the address: "Weave" on 3333 is the Kagome weave, and the address names it (with marks=0: the page opened in the Jets, bare, and the key stays as it is)', `(${st.address})`);
@@ -10694,9 +10696,9 @@ section('the rosettes', async () => {
   {
     // [typed, the surface, its address, its print, its prints]
     const rows = [
-      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops'],
-      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops'],
-      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops'],
+      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops,geodesics'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops,geodesics'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops,geodesics'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops,geodesics'],
+      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops,geodesics'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops,geodesics'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops,geodesics'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops,geodesics'],
+      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops,geodesics'],
     ];
     const wrong = [], fields = [];
     for (const [text, sig, address, print, prints] of rows) {
@@ -10709,7 +10711,7 @@ section('the rosettes', async () => {
     ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens in Scrolls, the first of the two prints of figures its list holds, bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
   }
 
-  // -- its three prints, and no others
+  // -- its prints, and no others (the Jets, the Geodesics the Jets' fluid draws, and two prints of figures)
   {
     await type('5.', '5•');
     await jetsUp(R);
@@ -10722,8 +10724,9 @@ section('the rosettes', async () => {
     const f = await state(R);
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
-    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
-      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets and those two prints of figures and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+    // (and the Geodesics, which the Jets' fluid draws: where a rosette has the Jets it has them)
+    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no geodesics' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Geodesics, and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
   // -- the hand: the point is tied to the middle of the picture by a leash (2.304, the same at every zoom), and a
@@ -11144,7 +11147,8 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     await waitFrames(pg, 3);
     return state(pg);
   };
-  const LIST = 'jets chain scrolls drops weave pebbles', NAMES = 'Jets, Voronoi, Scrolls, Commas, Weave, Pebbles';
+  // (and, since Wed 9 Dec 2026, the Geodesics at its foot: his note of Tue 8 Dec, 22:40, "add it to the list of patterns")
+  const LIST = 'jets chain scrolls drops weave pebbles geodesics', NAMES = 'Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Geodesics';
 
   // -- the page with no address
   const { ctx, page: P } = await open(desk, '', true, true);
@@ -17733,16 +17737,16 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
   await settled(P);
   await P.tap('#print-pick'); await waitFrames(P, 3);
   const a = await look(P);
-  ok(a.open && !a.tuning && a.rows.length === 6 && seenRows(a) === 6 && a.line.seen && a.label === 'Viscosity' && a.out === '0.50' && a.visc === 0.5 && a.line.y >= a.rows[5].b - 0.5 && a.line.b <= a.menu.b + 0.5
+  ok(a.open && !a.tuning && a.rows.length === 7 && seenRows(a) === 7 && a.line.seen && a.label === 'Viscosity' && a.out === '0.50' && a.visc === 0.5 && a.line.y >= a.rows[6].b - 0.5 && a.line.b <= a.menu.b + 0.5
       && a.line.h >= 43.5 && a.range.h >= 43.5 && a.over > 0.4 && a.atRow === 'list',
-    'on a phone (390 by 844) the list of prints of the Jets has its six prints and under them the Viscosity line, at 0.50, the line and its slider as high as a finger needs (44 px); and the list lies over the most of the picture',
+    'on a phone (390 by 844) the list of prints of the Jets has its seven prints and under them the Viscosity line, at 0.50, the line and its slider as high as a finger needs (44 px); and the list lies over the most of the picture',
     `(${names(a)}; "${a.label}" ${a.out}; the line ${R(a.line.w)} by ${R(a.line.h)} px, its slider ${R(a.range.w)} by ${R(a.range.h)}; the list ${R(a.menu.w)} by ${R(a.menu.h)} px over ${pc(a.over)} in a hundred of the picture)`);
 
   const touch = await finger(P), fx = a.range.x + a.range.w / 2, fy = a.range.y + a.range.h / 2;
   await touch('touchStart', [{ x: fx, y: fy, id: 1 }]); await waitFrames(P, 3);
   const b = await look(P);
   ok(b.open && b.tuning && seenRows(b) === 0 && clear(b.ground) && b.line.seen && unmoved(a.line, b.line) && unmoved(a.range, b.range) && b.atRow === 'picture' && b.visc === 0.5 && b.print === 'jets',
-    'a finger down on the slider, not yet moved: the six prints are out of sight and the list\'s frame is clear, the line alone is left and stands exactly where it stood; where the second print was, a finger is on the picture now',
+    'a finger down on the slider, not yet moved: the seven prints are out of sight and the list\'s frame is clear, the line alone is left and stands exactly where it stood; where the second print was, a finger is on the picture now',
     `(prints in sight ${seenRows(b)}; the list's ground ${b.ground}; the line at ${R(b.line.x)}, ${R(b.line.y)}, as before: ${unmoved(a.line, b.line)}; at the second print's place: ${b.atRow}; viscosity ${b.visc})`);
   ok((a.atPen === 'list' || a.atPen === 'line') && (a.atPenFoot === 'list' || a.atPenFoot === 'line') && (a.atPenSide === 'list' || a.atPenSide === 'line') && b.atPen === 'line' && b.atPenFoot === 'line' && b.atPenSide === 'line',
     'the Jets\' pencil, which the list lay over, is still under what is left of it: out of reach at its middle, at its foot and at its far side',
@@ -17761,7 +17765,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
   const d = await look(P);
   await P.tap('#print-pick'); await waitFrames(P, 3);
   const e = await look(P);
-  ok(!d.open && !d.tuning && d.print === 'jets' && d.visc === c.visc && e.open && !e.tuning && seenRows(e) === 6 && !clear(e.ground) && e.out === c.out && unmoved(a.line, e.line),
+  ok(!d.open && !d.tuning && d.print === 'jets' && d.visc === c.visc && e.open && !e.tuning && seenRows(e) === 7 && !clear(e.ground) && e.out === c.out && unmoved(a.line, e.line),
     'a finger where the second print was closes the line and chooses no print; the list opened again is whole, its prints in sight in its own frame, the slider where it was left',
     `(after the press: open ${d.open}, print ${d.print}; opened again: ${seenRows(e)} prints in sight, ground ${e.ground}, "${e.out}")`);
   await touch('touchStart', [{ x: fx, y: fy, id: 1 }]); await waitFrames(P, 2); await touch('touchEnd', []); await waitFrames(P, 3);
@@ -17785,7 +17789,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const w = await look(D);
     await D.mouse.up(); await waitFrames(D, 2);
     const x = await look(D);
-    ok(u.open && !u.tuning && seenRows(u) === 6 && u.over > 0.02 && v.tuning && v.visc === 0.5 && seenRows(v) === 0 && unmoved(u.line, v.line)
+    ok(u.open && !u.tuning && seenRows(u) === 7 && u.over > 0.02 && v.tuning && v.visc === 0.5 && seenRows(v) === 0 && unmoved(u.line, v.line)
         && w.visc > 0.7 && w.visc < 0.95 && w.out === w.visc.toFixed(2) && unmoved(u.line, w.line) && x.tuning && x.visc === w.visc && said(x, x.visc) && x.atPen === 'line' && x.atPenFoot === 'line' && x.atPenSide === 'line',
       'on a desk (1280 by 800) the mouse pressed on the slider clears the list before the slider has moved; dragged three tenths of its length to the right it says what the Jets have, between 0.7 and 0.95; let go, the line is alone still, the pencil under it',
       `(the list over ${pc(u.over)} in a hundred of the picture; at the press: alone ${v.tuning}, viscosity ${v.visc}; dragged: ${w.visc}, "${w.out}"; let go: ${x.visc}, alone ${x.tuning}; the pencil's place: ${x.atPen}, ${x.atPenFoot}, ${x.atPenSide}; ${x.address})`);
@@ -17800,9 +17804,9 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     // (the Multiscale box stands between the last print and the slider since Tue 8 Dec 2026: one stop more each way)
     const k1 = await note('ArrowDown'), k2 = await note('End'), kb = await note('ArrowDown'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), kc = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
     const want = Math.round(100 * Math.min(1, x.visc + 0.05)) / 100;
-    ok(k1.open && k1.focus === 'jets' && k2.focus === 'pebbles' && kb.focus === 'multi-check' && !kb.tuning && seenRows(kb) === 6 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 6
+    ok(k1.open && k1.focus === 'jets' && k2.focus === 'geodesics' && kb.focus === 'multi-check' && !kb.tuning && seenRows(kb) === 7 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 7
         && k4.focus === 'visc-range' && k4.tuning && Math.abs(k4.visc - want) < 1e-9 && seenRows(k4) === 0
-        && k5.focus === 'multi-check' && !k5.tuning && seenRows(k5) === 6 && kc.focus === 'pebbles' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
+        && k5.focus === 'multi-check' && !k5.tuning && seenRows(k5) === 7 && kc.focus === 'geodesics' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
       'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, one arrow down from it is the Multiscale box and one more the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the box again, the list whole, and one more the last print; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
       `(${seen.join('; ')})`);
     await key(D, 'Escape');
@@ -17816,7 +17820,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     await D.mouse.move(h0.range.x + h0.range.w / 2, h0.range.y + h0.range.h / 2); await D.mouse.down(); await waitFrames(D, 2);
     await D.mouse.move(h0.range.x + 0.25 * h0.range.w, h0.range.y + h0.range.h / 2, { steps: 4 }); await D.mouse.up(); await waitFrames(D, 2);
     const h1 = await look(D), hs1 = await short(D);
-    ok(h0.open && hs.tall > hs.room + 1 && h0.focus === 'visc-range' && hs.inSight && !h1.tuning && seenRows(h1) === 6 && !clear(h1.ground) && hs1.top === hs.top && h1.visc < h0.visc && h1.out === h1.visc.toFixed(2),
+    ok(h0.open && hs.tall > hs.room + 1 && h0.focus === 'visc-range' && hs.inSight && !h1.tuning && seenRows(h1) === 7 && !clear(h1.ground) && hs1.top === hs.top && h1.visc < h0.visc && h1.out === h1.visc.toFixed(2),
       'in a window too short for the list (1280 by 330) the list scrolls, and the arrows bring the slider into sight; pressed and dragged there, the slider moves and the list stays as it is, where it was scrolled to: its rows could not be left where they are',
       `(the list ${hs.tall} px tall in ${hs.room}, scrolled ${R(hs.top)}; the slider in sight: ${hs.inSight}; after the drag: alone ${h1.tuning}, ${seenRows(h1)} prints not hidden, scrolled ${R(hs1.top)}; viscosity ${h0.visc} then ${h1.visc})`);
     await key(D, 'Escape');
@@ -17830,7 +17834,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const n1 = await look(D);
     await key(D, 'ArrowDown');
     const n2 = await look(D);
-    ok(pr === 'chain' && n1.open && !n1.line.seen && n1.focus === 'pebbles' && n2.focus === 'jets' && !n2.tuning,
+    ok(pr === 'chain' && n1.open && !n1.line.seen && n1.focus === 'geodesics' && n2.focus === 'jets' && !n2.tuning,
       'in the Voronoi print the list has no Viscosity line, and an arrow down from its last print is its first',
       `(print ${pr}; the line in sight: ${n1.line.seen}; End: ${n1.focus}; then the arrow down: ${n2.focus})`);
     await c2.close();
@@ -17864,7 +17868,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     for (let i = 1; i <= 6; i++) { await tt('touchMove', [{ x: tx - (0.2 * s0.range.w * i) / 6, y: ty, id: 1 }]); await waitFrames(T, 1); }
     await tt('touchEnd', []); await waitFrames(T, 3);
     const s2 = await look(T);
-    ok(s0.open && s0.over === 0 && s0.line.seen && s0.range.h >= 43.5 && !s1.tuning && seenRows(s1) === 6 && !clear(s1.ground) && s2.visc < 0.4 && s2.visc >= 0.1 && s2.out === s2.visc.toFixed(2) && !s2.tuning && seenRows(s2) === 6 && said(s2, s2.visc),
+    ok(s0.open && s0.over === 0 && s0.line.seen && s0.range.h >= 43.5 && !s1.tuning && seenRows(s1) === 7 && !clear(s1.ground) && s2.visc < 0.4 && s2.visc >= 0.1 && s2.out === s2.visc.toFixed(2) && !s2.tuning && seenRows(s2) === 7 && said(s2, s2.visc),
       'on a touch screen on its side (1194 by 834) the list stands in the column, over none of the picture: a finger on the slider leaves the list whole, and moved two tenths of the slider\'s length to the left it gives the Jets between 0.1 and 0.4',
       `(the list over ${pc(s0.over)} in a hundred of the picture; after the finger: alone ${s1.tuning}, ${seenRows(s1)} prints in sight; viscosity ${s2.visc}, "${s2.out}"; ${s2.address})`);
     await c4.close();
@@ -17904,10 +17908,10 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
   await settled(D);
   await D.click('#print-pick'); await waitFrames(D, 3);
   const a = await look(D);
-  ok(a.open && a.rows.length === 6 && a.row.seen && a.chk.seen && !a.checked && a.word === 'Multiscale' && a.multi === false && a.api === false && a.engine === false && silent(a)
-      && a.row.y >= a.rows[5].b - 0.5 && a.row.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
-    'on a desk (1280 by 800) the list of prints of the Jets has, under its six prints and above the Viscosity line, a box named Multiscale, not ticked; the Jets are at one scale, the fluid says so, and the address says nothing of it; the list does not scroll',
-    `("${a.word}" ${a.checked ? 'ticked' : 'not ticked'}; the box's row from ${R(a.row.y)} to ${R(a.row.b)} px, the last print to ${R(a.rows[5].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
+  ok(a.open && a.rows.length === 7 && a.row.seen && a.chk.seen && !a.checked && a.word === 'Multiscale' && a.multi === false && a.api === false && a.engine === false && silent(a)
+      && a.row.y >= a.rows[6].b - 0.5 && a.row.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
+    'on a desk (1280 by 800) the list of prints of the Jets has, under its seven prints and above the Viscosity line, a box named Multiscale, not ticked; the Jets are at one scale, the fluid says so, and the address says nothing of it; the list does not scroll',
+    `("${a.word}" ${a.checked ? 'ticked' : 'not ticked'}; the box's row from ${R(a.row.y)} to ${R(a.row.b)} px, the last print to ${R(a.rows[6].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
 
   await D.click('#multi-check'); await waitFrames(D, 3);
   const b = await look(D);
@@ -17983,7 +17987,7 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
     const p0 = await look(P);
     await P.tap('#multi-check'); await waitFrames(P, 3);
     const p1 = await look(P);
-    ok(p0.open && p0.row.seen && p0.row.h >= 43.5 && p0.chk.w >= 19.5 && !p0.scrolls && p0.row.y >= p0.rows[5].b - 0.5 && p0.row.b <= p0.line.y + 0.5 && p0.line.b <= p0.menu.b + 0.5 && p0.line.h >= 43.5
+    ok(p0.open && p0.row.seen && p0.row.h >= 43.5 && p0.chk.w >= 19.5 && !p0.scrolls && p0.row.y >= p0.rows[6].b - 0.5 && p0.row.b <= p0.line.y + 0.5 && p0.line.b <= p0.menu.b + 0.5 && p0.line.h >= 43.5
         && !p0.checked && p0.multi === false && p1.open && p1.checked && p1.multi === true && says(p1),
       'on a phone (390 by 844) the box\'s row is as high as a finger needs (44 px) and stands between the prints and the Viscosity line, not ticked, the list whole in its room; a finger on the box ticks it',
       `(the row ${R(p0.row.w)} by ${R(p0.row.h)} px, the box ${R(p0.chk.w)} px; the list ${R(p0.menu.h)} px high, scrolling: ${p0.scrolls}; after the finger: ticked ${p1.checked}, ${p1.address})`);
@@ -18026,13 +18030,18 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
   // (before the change the middle read 96 in a hundred flat at one scale and 81 multiscale: the cusp's wells as the
   // window had them, discs of one tone with an edge; with the cusp's own ink it reads 13 or 14)
   const FLAT = 0.5;
+  // (Since main's 94e768eb, of Wed 9 Dec 2026, the Jets' ink fades out up a cusp ("Fix Jets infinity/funnel fade"):
+  // this far up it, the middle of the picture is the bare ground, with nothing drawn on it at all. That is no disc of
+  // one tone either, and is let by: every pixel alike, and as dark as the ground is, where a well's disc was bright.)
+  const bare = (x) => x.flat > 0.995 && x.lum < 20;
+  const noDiscs = (x) => x.flat < FLAT || bare(x);
 
   // -- at one scale, as his still was
   const { ctx, page: A } = await open(desk, UP, true, true);
   await settled(A);
   const a = await run(A);
-  ok(a.sig === '24∞' && a.print === 'jets' && a.multi === false && a.zoom === 1 && a.window && a.flat < FLAT && a.lum > 12,
-    '24 with a cusp in the Jets at one scale, the picture slid up the cusp and not zoomed: a zoom window is in use, and the middle of the picture, far up the cusp, is not flat discs of one tone: fewer than half of its pixels are without a step of brightness to the next (96 in a hundred were), and it is lit',
+  ok(a.sig === '24∞' && a.print === 'jets' && a.multi === false && a.zoom === 1 && a.window && noDiscs(a) && (bare(a) || a.lum > 12),
+    '24 with a cusp in the Jets at one scale, the picture slid up the cusp and not zoomed: a zoom window is in use, and the middle of the picture, far up the cusp, is not flat discs of one tone: fewer than half of its pixels are without a step of brightness to the next (96 in a hundred were), and it is lit; or, since the Jets\' ink fades out up a cusp, it is the bare ground, with nothing drawn on it',
     `(${a.sig}, zoom ${a.zoom}, multiscale ${a.multi}; a window in use: ${a.window}; flat ${pc(a.flat)} in a hundred of the middle; its mean brightness ${a.lum.toFixed(1)} of 255)`);
 
   // -- the same with the window switched off: the picture of the cusp is the same kind of picture, so the window adds nothing there
@@ -18040,7 +18049,7 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
   await A.waitForFunction(() => !window.fn.fluid().hypZoomActive, null, { timeout: 8000 }).catch(() => null);
   await A.evaluate(() => window.fn.jetsStep(30)); await waitFrames(A, 3);
   const off = await read(A);
-  ok(!off.window && off.flat < FLAT && Math.abs(off.flat - a.flat) < 0.12 && Math.abs(off.lum - a.lum) < 0.3 * Math.max(a.lum, off.lum),
+  ok(!off.window && noDiscs(off) && Math.abs(off.flat - a.flat) < 0.12 && Math.abs(off.lum - a.lum) < 0.3 * Math.max(a.lum, off.lum),
     'with the zoom window switched off the middle of the picture is as it was with it: as little of it flat, and as bright (up a cusp the window shows nothing of its own)',
     `(without a window: flat ${pc(off.flat)} in a hundred, brightness ${off.lum.toFixed(1)}; with it: ${pc(a.flat)} and ${a.lum.toFixed(1)})`);
   await A.evaluate(() => window.fn.flags.set({ 'fluid.hypZoom': true }));
@@ -18051,7 +18060,7 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
     const { ctx: c2, page: B } = await open(desk, UP + '&multi=1', true, true);
     await settled(B);
     const b = await run(B);
-    ok(b.multi === true && b.window && b.flat < FLAT && b.lum > 12 && Math.abs(b.flat - a.flat) < 0.12,
+    ok(b.multi === true && b.window && noDiscs(b) && (bare(b) || b.lum > 12) && Math.abs(b.flat - a.flat) < 0.12,
       'multiscale, the same view: a window in use, and the middle of the picture is the cusp\'s own ink too, as little of it flat as at one scale',
       `(multiscale ${b.multi}; a window in use: ${b.window}; flat ${pc(b.flat)} in a hundred of the middle (at one scale ${pc(a.flat)}); brightness ${b.lum.toFixed(1)})`);
     await c2.close();
@@ -18734,6 +18743,124 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
       await ctx.close();
     }
   }
+});
+
+section('his note of Tue 8 Dec 2026, 22:40 ("come up with an idea for another interesting parameterized pattern. Like Voronoi. Maybe it\'s animated, like things traveling in a surface appropriate grid ... add it to the list of patterns"): the Geodesics, travellers that go straight from every feature', async () => {
+  const err0 = errors.length;
+  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
+  // (what the page and the fluid say of the print, and what the list shows)
+  const say = (pg) => pg.evaluate(() => {
+    const s = window.fn.state(), j = window.fn.jets(), f = window.fn.fluid(), menu = document.getElementById('print-menu');
+    const kinds = {};
+    for (const r of (j && j.rays) || []) kinds[r.from] = (kinds[r.from] || 0) + 1;
+    return {
+      sig: s.sig, print: s.print, marks: s.marks, hash: location.hash, stage: document.getElementById('stage2').dataset.print, shownGl: getComputedStyle(document.querySelector('.fluid-gl')).visibility,
+      programme: j ? j.programme : '', on: !!(j && j.on), rays: j ? j.rays.length : 0, jets: j ? j.jets.length : 0, wells: j ? j.wells.length : 0, kinds, unit: j ? j.unit : 0, phase: j ? j.phase : 0, clock: j ? j.clock : 0,
+      travellers: j ? j.travellers.map((t) => ({ ray: t.ray, s: t.s, u: t.u, k: t.k })) : [], reach: j ? j.rays.map((r) => r.reach) : [],
+      multi: f.multiscale, listed: [...menu.querySelectorAll('.print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print), ticked: (menu.querySelector('.print-opt[aria-checked="true"]') || { dataset: {} }).dataset.print || '',
+      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-multi').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
+    };
+  });
+  // (the picture: how much of it is lit, and in how many of the features' inks. A pixel is lit where it is well off
+  // the dark ground, and its ink is its hue, in six parts of the round)
+  const lit = (pg) => pg.evaluate(() => {
+    const s = window.fn.shot(), d = s.data, n = d.length / 4, hues = new Array(6).fill(0);
+    let on = 0;
+    for (let i = 0; i < n; i++) {
+      const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx < 70 || mx - mn < 40) continue;
+      on++;
+      let h = mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+      hues[Math.floor(h) % 6]++;
+    }
+    return { share: on / n, inks: hues.filter((x) => x > 0.04 * on).length, w: s.w };
+  });
+  const run = async (pg, steps) => { for (let done = 0; done < steps; done += 120) { await pg.evaluate((k) => window.fn.jetsStep(k), Math.min(120, steps - done)); await pg.waitForTimeout(40); } await waitFrames(pg, 3); };
+  const pc = (v) => (100 * v).toFixed(1);
+
+  // -- 3333: four cone points of order 3
+  const { ctx, page: A } = await open(desk, 'k=3333&print=geodesics', true, true);
+  await settled(A);
+  const a = await say(A);
+  ok(a.sig === '3333' && a.print === 'geodesics' && a.programme === 'rays' && a.on && a.jets === 0 && a.wells === 0 && a.rays === 8 && a.kinds.point === 8 && a.stage === 'jets' && a.shownGl === 'visible' && a.multi === false,
+    'an address that names the Geodesics opens them: the fluid runs its second programme, with rays and no jets or wells, at one scale; 3333 has two rays in each corner of each of its four points, six round every copy of a point',
+    `(${a.sig}, print ${a.print}; the fluid's programme: ${a.programme}, on ${a.on}; ${a.rays} rays (${JSON.stringify(a.kinds)}), ${a.jets} jets, ${a.wells} wells; multiscale ${a.multi})`);
+  ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics' && a.ticked === 'geodesics' && a.visc && a.box && /(^|&)print=geodesics(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets)=/.test(a.hash.slice(1)) && /geodesics/.test(a.aria),
+    'the list of prints names them at its foot, ticked; the Viscosity line and the Multiscale box, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
+    `(${a.listed.join(' ')}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Multiscale hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 48)}…")`);
+  await run(A, 600);
+  const p1 = await lit(A), b = await say(A);
+  // (the travellers: every ray has its youngest, the starts are a gap apart and the same on every ray, none past its way)
+  const byRay = new Map();
+  for (const t of b.travellers) { if (!byRay.has(t.ray)) byRay.set(t.ray, []); byRay.get(t.ray).push(t); }
+  const gaps = [...byRay.values()].filter((l) => l.length > 1).map((l) => l[1].s - l[0].s), gap = gaps[0] || 0;
+  const even = gaps.every((g) => Math.abs(g - gap) < 1e-9) && [...byRay.values()].every((l) => l.every((t, i) => Math.abs(t.s - (l[0].s + i * gap)) < 1e-9 && t.u <= 1 + 1e-9 && Math.abs(t.s - b.travellers[0].s - t.k * gap) < 1e-9));
+  ok(byRay.size === 8 && gap > 0 && even && b.travellers.length >= 16 && b.travellers.length <= 110 && p1.share > 0.02 && p1.share < 0.5 && p1.inks >= 3,
+    'after ten seconds of its own time every ray has travellers on it, a gap apart, those of one start as far along on every ray, none beyond its way; and the picture shows their threads: thin lines of ink in the features\' colours on the dark ground',
+    `(${b.travellers.length} travellers on ${byRay.size} rays, ${(gap / b.unit).toFixed(2)} of the surface's unit apart; ${pc(p1.share)} in a hundred of the picture lit, in ${p1.inks} inks)`);
+  // (they move, at the speed the print says: 0.4 of the surface's unit in a second of the fluid's own clock, which
+  // the page runs on between the two readings too)
+  const tune = await A.evaluate(() => window.fn.jetsTune({}));
+  await A.evaluate(() => window.fn.jetsStep(30)); await waitFrames(A, 3);
+  const c = await say(A), time = c.clock - b.clock, went = (((c.travellers[0].s - b.travellers[0].s) % gap) + gap) % gap, due = ((time * tune.rays.speed * b.unit) % gap + gap) % gap;
+  const near = Math.min(Math.abs(went - due), gap - Math.abs(went - due));
+  ok(tune.rays && tune.rayEngine && time >= 0.5 - 1e-9 && time < 2 && near < 1e-6 * b.unit + 1e-9 && tune.rayEngine.curl === 0 && tune.rayEngine.seep === 0 && tune.rayEngine.dyeFade < 1,
+    'half a second and more of the fluid\'s clock on, the youngest traveller of a ray has gone the print\'s speed times that further (or as much past a gap, a new one having set out); and the fluid under them is told to stand still: no eddies of its own, no seep, and ink that fades',
+    `(${time.toFixed(3)} s on it went ${(went / b.unit).toFixed(4)} of the unit, due ${(due / b.unit).toFixed(4)}; the fluid: curl ${tune.rayEngine.curl}, seep ${tune.rayEngine.seep}, the ink kept ${tune.rayEngine.dyeFade} of itself a step)`);
+
+  // -- the Jets from the list, and back
+  await A.click('#print-pick'); await waitFrames(A, 3);
+  await A.click('.print-opt[data-print="jets"]'); await settled(A); await A.waitForTimeout(400);
+  const j = await say(A);
+  await A.click('#print-pick'); await waitFrames(A, 3);
+  const jm = await say(A);
+  await A.click('.print-opt[data-print="geodesics"]'); await settled(A); await A.waitForTimeout(300);
+  const g = await say(A), p2 = await lit(A);
+  ok(j.print === 'jets' && j.programme === 'jets' && j.jets >= 4 && j.rays === 0 && !jm.visc && !jm.box && g.print === 'geodesics' && g.programme === 'rays' && g.rays === 8 && g.jets === 0 && p2.share < p1.share + 0.02,
+    'the Jets picked from the list are the Jets, with their Viscosity line and their Multiscale box in the list; the Geodesics picked again are the Geodesics, on a ground that the Jets\' ink has left',
+    `(picked: ${j.print}, programme ${j.programme}, ${j.jets} jets, Viscosity hidden ${jm.visc}; then ${g.print}, programme ${g.programme}, ${g.rays} rays; lit ${pc(p2.share)} in a hundred just after, ${pc(p1.share)} at rest)`);
+  // (another surface comes up in the print he chose)
+  await A.evaluate(() => { location.hash = '#k=237'; }); await settled(A); await A.waitForTimeout(600);
+  const o = await say(A);
+  ok(o.sig === '237' && o.print === 'geodesics' && o.programme === 'rays' && o.rays === 6 && o.reach.length === 6 && Math.max(...o.reach) / Math.min(...o.reach) > 1.5,
+    'another surface comes up in them too: 237 has three rays at its point of order 2, two at 3 and one at 7, six round each and seven round the last; and the star of 7 is the largest, as its cell in the pattern is',
+    `(${o.sig}: ${o.rays} rays, the ways ${o.reach.map((r) => r.toFixed(2)).join(' ')} long)`);
+  await ctx.close();
+
+  // -- a handle and its waist, under a Twist: the travellers go on from where they were
+  {
+    const { ctx: c2, page: H } = await open(desk, 'k=o33&print=geodesics', true, true);
+    await settled(H);
+    await run(H, 240);
+    const h0 = await say(H);
+    const seen = [];
+    for (const tw of [0.05, 0.12, 0.2, 0.31, 0.2, 0.1, 0]) { await setRange(H, 1, tw); await waitFrames(H, 2); await H.evaluate(() => window.fn.jetsStep(6)); const x = await say(H); seen.push({ rays: x.rays, phase: x.phase, on: x.on, n: x.travellers.length }); }
+    await run(H, 120);
+    const h1 = await say(H), ph = await lit(H);
+    ok(h0.kinds.along === 2 && h0.kinds.line === 10 && h0.kinds.point === 4 && seen.every((x) => x.on && x.rays === h0.rays && x.n > 0) && new Set(seen.map((x) => x.phase.toFixed(6))).size > 1 && h1.on && ph.share > 0.02 && ph.inks >= 3,
+      'a handle with two points of order 3: its waist is travelled both ways and sends five rays square to itself from either side, each side in its own colour, beside the points\' stars; while a Twist is moved the rays stay, the travellers\' clock goes on from where it was, and the picture is lit after',
+      `(o33: ${JSON.stringify(h0.kinds)}; under the Twist: rays ${seen.map((x) => x.rays).join(' ')}, phase ${seen.map((x) => x.phase.toFixed(3)).join(' ')}; lit ${pc(ph.share)} in a hundred, ${ph.inks} inks)`);
+    await c2.close();
+  }
+
+  // -- the other geometries, a cusp, a mirror, a rosette
+  {
+    const bad = [], told = [];
+    for (const [sig, want] of [['23i', { cusp: 4, point: 5 }], ['442', { point: 7 }], ['532', { point: 7 }], ['22*', { along: 2, line: 5, point: 6 }], ['*632', { point: 4 }], ['5.', { point: 2 }]]) {
+      const { ctx: c3, page: Q } = await open(desk, `k=${sig}&print=geodesics`, true, true);
+      await settled(Q);
+      await run(Q, 480);
+      const q = await say(Q), pq = await lit(Q);
+      const right = q.print === 'geodesics' && q.programme === 'rays' && q.on && Object.entries(want).every(([k, v]) => q.kinds[k] === v) && pq.share > 0.01 && pq.share < 0.6 && pq.inks >= 2;
+      if (!right) bad.push(`${sig}: ${q.print}/${q.programme}, ${JSON.stringify(q.kinds)}, lit ${pc(pq.share)}, ${pq.inks} inks`);
+      told.push(`${sig} ${JSON.stringify(q.kinds).replace(/"/g, '')} lit ${pc(pq.share)}`);
+      await c3.close();
+    }
+    ok(bad.length === 0,
+      'on a surface with a cusp (four rays down from its point at infinity), on a flat one, on a sphere, beside a mirror (the line travelled both ways, and its comb), in a kaleidoscope and on a rosette the print is up, has the rays its features have, and is lit in their inks',
+      bad.length ? `(${bad.join('; ')})` : `(${told.join('; ')})`);
+  }
+  ok(errors.length === err0, 'and no error', `(${errors.slice(err0).join(' | ')})`);
 });
 
 section('dark', async () => {

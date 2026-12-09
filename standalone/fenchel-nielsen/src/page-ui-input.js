@@ -666,6 +666,7 @@ export function createPrintMenuUI(deps) {
     isWoven,
     figured,
     fluidy,
+    enginePrint = (k) => k,
     marksDefault,
     marksOn,
     setMarksHis,
@@ -856,7 +857,7 @@ export function createPrintMenuUI(deps) {
     listed(kind);
     syncPrintUI();
     setCollarFor('');
-    const isNowFluid = fluid.applyOnPrintChange(kind, wasFluid);
+    const isNowFluid = fluid.applyOnPrintChange(enginePrint(kind), wasFluid);
     if (!jetsWere && !marksDefault() && marksOn()) { setMarksHis(false); syncMarksUI(); setScStale(true); }
     getPlayCtrl().refreshSpeed();
     say();

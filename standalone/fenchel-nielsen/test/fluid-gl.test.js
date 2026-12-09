@@ -92,11 +92,14 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
   for (const name of ['BATCH_SPLAT_VEL_FS', 'BATCH_SPLAT_DYE_FS']) {
     const src = FLUID_SHADERS[name];
     assert.ok(src.includes('layout(std140) uniform SplatBlock'), `${name}: missing SplatBlock std140 UBO`);
-    assert.ok(src.includes(`vec4 uBatchQ[${MAX_BATCH_COPIES}];`), `${name}: missing uBatchQ[${MAX_BATCH_COPIES}]`);
-    assert.ok(src.includes(`vec4 uBatchV[${MAX_BATCH_COPIES}];`), `${name}: missing uBatchV[${MAX_BATCH_COPIES}]`);
-    assert.ok(src.includes(`vec4 uJetColor[${MAX_BATCH_JETS}];`), `${name}: missing uJetColor[${MAX_BATCH_JETS}]`);
-    assert.ok(src.includes(`vec4 uJetRange[${MAX_BATCH_JETS}];`), `${name}: missing uJetRange[${MAX_BATCH_JETS}]`);
-    assert.ok(src.includes(`< ${MAX_BATCH_COPIES};`), `${name}: loop bound must match MAX_BATCH_COPIES (${MAX_BATCH_COPIES})`);
+    assert.ok(src.includes(`vec4 uBatchQ[${MAX_BATCH_COPIES}];`), `${name}: uBatchQ as long as MAX_BATCH_COPIES`);
+    assert.ok(src.includes(`vec4 uBatchV[${MAX_BATCH_COPIES}];`), `${name}: uBatchV as long as MAX_BATCH_COPIES`);
+    assert.ok(src.includes(`vec4 uJetColor[${MAX_BATCH_JETS}];`), `${name}: uJetColor as long as MAX_BATCH_JETS`);
+    assert.ok(src.includes(`vec4 uJetRange[${MAX_BATCH_JETS}];`), `${name}: uJetRange as long as MAX_BATCH_JETS`);
+    assert.doesNotMatch(src, /uBatch[QV]\[(?!80\])\d+\]/, `${name}: no other length written out`);
+    const loops = [...src.matchAll(/for \(int i = [^;]+; (?:i < iEnd && )?i < (\d+); i\+\+\)/g)].map((m) => Number(m[1]));
+    assert.ok(loops.length >= 2 && loops.every((n) => n === MAX_BATCH_COPIES), `${name}: every loop over the places goes to MAX_BATCH_COPIES (${loops.join(' ')})`);
+    assert.doesNotMatch(src, /\$\{/, `${name}: the lengths are filled in`);
   }
 
   for (const name of ['SPLAT_VEL_FS', 'SPLAT_DYE_FS']) {

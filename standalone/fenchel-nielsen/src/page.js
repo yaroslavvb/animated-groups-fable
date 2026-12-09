@@ -131,7 +131,11 @@ const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName ==
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics'];
+/** The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default. */
+const isRaysPrint = (kind) => kind === 'geodesics';
+const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind);
+const enginePrint = (kind) => (isRaysPrint(kind) ? 'jets' : kind);
 const figured = (kind) => kind === 'commas' || isMotif(kind);
 const styleOf = (kind = print.kind) => (isMotif(kind) ? kind : 'commas');
 const FIGURE_PRINT = MOTIFS[0];
@@ -149,12 +153,12 @@ function handFlat() {
 }
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
-const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || kind === 'jets') || !rosetteFlows(model)));
+const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || jetsLike(kind)) || !rosetteFlows(model)));
 const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
 let printWant = HOME_PRINT;
-const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && kind !== 'jets';
-const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && print.kind !== 'jets';
-const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
+const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind);
+const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind);
+const fluidy = () => print.kind === 'fluid' || jetsLike(print.kind);
 let marksHis = null;
 const marksDefault = () => !(print.kind === 'jets' && !!(fluid && fluid.hasDomain()));
 const marksOn = () => (marksHis === null ? marksDefault() : marksHis);
@@ -262,7 +266,8 @@ fluid = createFluidLoop({
   fluidBtns: [$('draw-btn')].filter(Boolean),
   onJetsLook: () => { if (m) address(); pageFidelity.markViewSwitch(); const sl = pageFidelity.getSkipLog(); if (sl) { sl.onViewChange('jets-look'); sl.recordAction('jets-look'); } },
   getModel: () => m,
-  getPrintKind: () => print.kind,
+  getPrintKind: () => enginePrint(print.kind),
+  getProgramme: () => (isRaysPrint(print.kind) ? 'rays' : 'jets'),
   getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
@@ -1283,7 +1288,7 @@ function say(text = null, tone = '') {
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
     const kagomeState = sceneCtrl.getKagomeState();
-    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
+    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isRaysPrint(print.kind) ? 'Geodesics' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean' ? ' <i>(The weave’s bands crowd one another here.)</i>' : kagomeState.reason === 'no-crossings' ? ' <i>(No two of this weave’s bands cross here.)</i>' : ' <i>(This weave has no band on this surface.)</i>')
       : '';
@@ -1612,7 +1617,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
 }
 
 const printMenuUI = createPrintMenuUI({
-  $, PRINTS, entryOf, noPrintOn, defaultPrintOf, isWoven, figured, fluidy, marksDefault, marksOn,
+  $, PRINTS, entryOf, noPrintOn, defaultPrintOf, isWoven, figured, fluidy, enginePrint, marksDefault, marksOn,
   setMarksHis: (v) => { marksHis = v; }, syncMarksUI, getModel: () => m, getPrint: () => print,
   setPrintWant: (v) => { printWant = v; }, getFluid: () => fluid, getGovernor: () => governor,
   getFidelity: () => fidelity, getPageFidelity: () => pageFidelity, getSkipLog: () => pageFidelity.getSkipLog(),
@@ -1724,7 +1729,7 @@ loop.bindVisibility(document, {
 pageFidelity.initScreenWatch();
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); toyAsked = asked === true; setToy(toyDue(), { quiet: true }); }
 { const on = () => setToy(toyDue(), { quiet: true }); if (phoneMq) { if (phoneMq.addEventListener) phoneMq.addEventListener('change', on); else if (phoneMq.addListener) phoneMq.addListener(on); } }
-if (printWant === 'jets' && !chainGl) printWant = 'chain';
+if (jetsLike(printWant) && !chainGl) printWant = 'chain';
 {
   let d = null;
   try { d = decode(location.hash); } catch { d = null; }
