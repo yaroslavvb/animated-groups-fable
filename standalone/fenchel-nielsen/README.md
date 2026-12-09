@@ -12771,7 +12771,8 @@ from, the tile laid out, the pattern.
   plane and of the Poincaré disc.
 - Of the hyperbolic surfaces in the book, 23 have the key: `237` `238` `245` `433` `2,3,13` `2,3,30` `2223` `3333`
   `22222` `222222`, `∗237` `∗238` `∗239` `∗245` `∗452` `∗552` `∗642` `∗3333` `∗22222`, `3∗4` `4∗3` `2∗32` `333∗`.
-  The other 38 have a cusp, a funnel, a handle, a cross-cap or more than one mirror.
+  The other 38 have a cusp, a funnel, a handle, a cross-cap or more than one mirror. (Six of those, the closed
+  surfaces with handles, have the key since Wed 9 Dec 2026: "Unfold on a surface with handles".)
 
 **Which surfaces, exactly** (`standalone/the-folding/hyperbolic/src/orbifolds.js`, `defFor`). No cusp, handle,
 cross-cap or funnel, and at most one mirror. A sphere needs three cone points or more; a kaleidoscope three
@@ -13762,6 +13763,161 @@ ends.)
 **Not tried:** a touch screen (the key is one element for a finger and for a mouse; the drag in the checks is a
 mouse's). `npm run test:120hz`, skipped at his word of 3 Dec.
 
+## Unfold on a surface with handles (Wed 9 Dec 2026)
+
+His note of Wed 9 Dec 2026, 12:13, typed in the session:
+
+> Inspired by the unfolding example of "The Twist of O," can you also add more unfolding visualizations to groups
+> with O symmetry? Groups with handles, uh, I want to have ability to click unfold and visualize the unfolding
+> for them.
+
+The Twist of o cuts a torus twice, each cut where the eye sees it: along a loop into a tube, along a line into the
+tile. The flat torus `o` had that journey on this page already (The Folding's). A torus with a cone point, or a
+surface with two handles, is hyperbolic, and until today had no Unfold key.
+
+**What is built.** The key stands on every closed surface with handles and cone points: `o2`, `o33`, `o2222`,
+`oo`, `ooo`, `oooo`, `ooooooo`, and what is typed (`o23`, `oo3`, up to eight handles). The journey is the page's
+own, surface — tile — pattern, and the cuts are The Twist of o's, the loops first and the line after:
+
+1. *The page's figure*, the ball with its handles and spikes, gives way to the surface that is cut: a ball of two
+   sheets, front and back, sewn along its rim, each handle a tube from one mouth in the rim to another, each cone
+   point a corner of the rim. It stands where the figure stands, turned so that its handles and spikes lie where
+   the figure's do. The cuts are drawn on it, each closed curve in a colour of its own.
+2. *Every handle is cut round its middle*, and its two halves are drawn back into the rim they grew from. A half
+   stays a round tube until half of it is left out, then opens into its mouth. The ball itself does not move.
+3. *The ball opens like a book*: the front turns over one stretch of the rim, the hinge, and both sheets go flat.
+   That is the tile, in the Poincaré disc, sand side up: the surface's inside.
+4. *The tile's copies* slide out of it, first those across the handles' cuffs, then those across the rim, then
+   layer by layer, until the disc is full.
+
+| the surface | the cell | the tile | copies in the pattern |
+| --- | --- | --- | --- |
+| `o2` | a pentagon, five right angles | 6 sides | 399 |
+| `o33` | a hexagon | 8 sides | 263 |
+| `o2222`, `oo` | an octagon, eight right angles | 12 sides | 245 |
+| `ooo` | 12 sides | 20 sides | 189 |
+| `oooo` | 16 sides | 28 sides | 181 |
+| `ooooooo` | 28 sides | 52 sides | 155 |
+
+Of the 61 hyperbolic surfaces in the book, 29 have the key now: the 23 of yesterday and `oo` `ooo` `oooo`
+`ooooooo` `o2` `o33`. The other 32 have a cusp, a funnel, a cross-cap or more than one mirror.
+
+**The cell and the tile** (`src/unfold-handle.js`). The cell $B$ is a polygon of the hyperbolic plane: the ball's
+front, and its back. Round its rim, in order: for a cone point of order $n$ a corner of the angle $\pi/n$; for a
+handle three sides with right angles between them and at both ends, a mouth, the stretch of rim under the handle,
+a mouth. So $g$ handles and $k$ cone points make $4g + k$ sides. Of all polygons with those angles it is the one
+whose sides touch one circle, as the cells of the pillows are (`kaleido.js`, `tangentialPolygon`): the roundest,
+and every mouth as wide as every other. Its area is half the surface's,
+$\pi\big(2g - 2 + \sum_j (1 - \tfrac{1}{n_j})\big)$.
+
+The surface is cut along $2g$ closed curves: each handle's cuff, the rim (one curve, which runs over the outside
+of every handle and through every cone point), and for each handle but the first the loop under it. The stretch
+under the first handle is not cut: it is the hinge. The tile is $B$ and its mirror image in the hinge, a polygon
+of $2(4g + k) - 4$ sides, since the two mouths beside the hinge and their images make two straight sides. Its
+corners are right angles, four round each of the $2g - 1$ places where two cuts cross, and two corners of
+$\pi/n$ at a cone point. Every side pairing is a slide: across a stretch $s$ of the rim it is $\rho_s\rho_h$,
+the mirror in the hinge and then the mirror in $s$; across a mouth $m$ it is $\rho_m\sigma$, with $\sigma$ the
+mirror in the handle's own axis. With no cone point the tile has $8g - 4$ sides, and for the torus that count is
+4: the rectangle of The Twist of o.
+
+**The motion.** Nothing on the way is an isometry but the book's half-turn: a closed surface with a handle has no
+place in space where it is one. The handles are shown, not measured.
+
+- *A handle* is made of the strip of the cell along its mouth, 0.27 of a mouth deep. On the closed surface that
+  strip is stretched some ten times along the tube and bent round: the tube leaves its mouth at 48° off the
+  handle's axis at most (the feet of `o2` face 72° off it, and a tube that left each squarely would be a loop
+  three times as wide as the ball), runs straight, and turns with one radius until the two halves meet across the
+  axis. The tube is 0.42 of its foot wide and stands toward the handle's own hole; the hole is 1.8 tube widths
+  high. Drawn back, the middle line uncurls and shortens by one number, and the section goes from the tube's
+  circle to the mouth's lens.
+- *The book* is a rigid half-turn of hyperbolic space about the hinge, as every flap of a pillow makes
+  (`h3.js`, `rotLine`), with The Folding's own timing, and the puff goes out as it opens.
+- *The eye of the ball model glides* with the book: the closed ball is seen from its own middle, so it is round,
+  and the flat tile from the middle of its hinge, so the tile's two halves are alike.
+- *Where the two legs meet* (the handles in, the book shut) the rail has a place of its own.
+
+**How it stands on the page's figure** (`unfold.js`, `placeOnFigure`). The figure fades into the ball, as a pouch's
+does. The ball is turned in its plane to bring its spikes to the figure's spikes and the far end of each of its
+handles to the far end of one of the figure's loops, all at once, by least squares. On `o2`, `o33`, `oo`, `ooo`,
+`o2222` and `oo3` no handle or spike ends more than 23° from the figure's. The marks of the cone points wear their
+features' colours.
+
+**The pattern's copies** (`growCopies`). The Folding: hyperbolic grows a pattern by products of the side
+pairings out to a rim of the disc. That is right for a pillow's tile. A tile with handles is large (its far
+corner is 2.7 from its middle on `oo`, 5.4 on seven handles), so two things are done here instead:
+
+- the copies are those whose tile reaches 98.6 % of the disc's radius, wherever their middles lie. On `oo` the
+  rim rule covered 97.6 % of the disc and left dark wedges at its edge; these cover all of it, each point once.
+- every product carries a bound on the digits it has lost, a copy that is not known to a thousandth is left out,
+  and two copies nearer than a tenth are one. (See "Found on the way".)
+
+A copy slides out a hair over the paper. The Folding lifts it by a share of its size at its middle, and the
+corners of a tile this large rose many times that: here a corner rises half a unit at most.
+
+### Found on the way
+
+- *The pattern never ended.* With a rim of 99.8 % the copies of `oooo` were still being found after sixty layers
+  (10,688 of them when a count stopped it; with no count, node ran out of memory). The side pairings of a large
+  tile are slides of
+  5 to 10, their matrices have entries in the thousands, and a product that comes back toward the middle loses
+  most of its digits: four layers out a copy is no longer told from the copy it is, and every such stranger
+  breeds more. The rule above ended it; the nearest two copies are now a side pairing apart on every surface
+  tried (1.06 to 1.75), and no point of the disc lies in two.
+- *Streaks on the tubes, and a crumple where a tube left the ball.* The first mesh was the cell's fan throughout.
+  A handle's strip is stretched ten times one way, and the fan's triangles ran aslant across the tube. And the
+  first middle line turned through a tight bend at the mouth, where the section is still as wide as the foot, so
+  the inner side folded over itself. Now each strip is a grid, sixteen rows along the tube and a column for each
+  step round it, and the tube leaves its mouth at a slant with no bend there.
+- *Every way of standing was tried.* Where a figure fades into its folded surface, the surface is turned to bring
+  its marked points to the figure's, and every way of giving the points to the marks was tried: 24 ways for four
+  cone points of one order, 3.6 million for ten, 479 million for twelve (`o` with twelve 2s is a surface these
+  keys now open). Past 60,000 ways only those that keep the order round the middle are tried, one for each step
+  round. That holds for a pillow of many cone points too.
+- *`2∗22` and the flat Unfold's section of the check.* It names the first leg of `2∗22` a fade; since another
+  session's change it is a motion of its own (`cone-plate`), and the section fails there on `main` as well.
+
+### Choices of mine he has not judged
+
+- **The surface that is cut is a ball with handles**, the page's own kind of figure, not a ring. The Twist of o
+  cuts a ring; with two handles or more there is no ring, and with one handle and a cone point the ball is what
+  the page draws.
+- **A handle is drawn back** into the rim, shortening tenfold, rather than straightened and unrolled at its own
+  length as the torus's tube is.
+- **The book**: the front turns over one stretch of the rim. The cut along the rim opens at the ball's edge, in
+  sight, but not facing the eye as the torus's top line does.
+- **The tile is the cell doubled over the hinge**, not a rounder tile about a middle point as a pillow's is; the
+  hinge is the stretch under the first handle.
+- **The order round the rim**: the cone points first, then the handles; which is what brings the ball's features
+  near the figure's.
+- **The roundest cell**, not the shape the Length and Twist cards have set (as everywhere in Unfold).
+- **The sizes**: the strip's depth, the tube's width, the hole's height, the slant; three seconds for the handles
+  and four and a half for the book.
+- **Two commas**, a large one on the front and a small one on the back, each inside its half of the tile.
+- **The colours**: one for each closed curve that is cut, from the page's seam colours; the pattern's first
+  copies in two steps, the cuffs' and the rim's.
+- **The question mark's words** for these surfaces.
+
+### Not built
+
+- A handle beside a cusp, a mirror, a funnel or a cross-cap (`o∞`, `o∗`, `o` with a funnel): no key. A mirror
+  would be a mouth that stays open; that is the nearest.
+- A motion from the page's figure to the ball. It is a fade.
+- The surface at the cards' lengths and twists.
+- More than eight handles, or a cell of more than 44 sides.
+- The same surfaces on The Folding: hyperbolic's own page. That page's `tiling.js` gained three ways in
+  (`opts.meshOf`, `limits.grow`, `limits.over`) and is otherwise as it was.
+
+### Checks
+
+- `test/unfold-handle.test.js`, 10 tests: the key; the tile as a tile of its group (area, pairings, the turn
+  round every corner); the scene's shape; flat at 0 and closed at 1 with every cut on its partner to two
+  millionths of the frame; the cuffs round and in one plane; no leap in 240 steps and none where the two legs
+  meet; the mesh; the copies (none on another, the disc covered once); the first leg.
+- `tools/check.mjs`, the section named by his note, 12 checks on `o2` `o33` `o2222` `oo` `ooo` `ooooooo`. One
+  counts the holes in a picture of the box: one, one, one, two, three and seven with the handles on, none with
+  them cut and half drawn back, none with them in.
+- The Folding: hyperbolic: its 104 tests and its 36 checks in a browser, as before.
+
 ## Choices of mine he has not judged
 
 - The pencil is the Jets' alone (Wed 9 Dec 2026): the plain Fluid print, which only an address opens, keeps its
@@ -13796,6 +13952,9 @@ mouse's). `npm run test:120hz`, skipped at his word of 3 Dec.
   four across a cusp; a line travelled along as well; where a cusp's travellers begin; the marks on by default;
   ribbons under a zoom; the speed, the fade and the tones; fans on the bare torus and sphere. The list is in that
   section.
+- Unfold on a surface with handles (Wed 9 Dec 2026): the ball with handles as the surface that is cut; a handle
+  drawn back into the rim; the book over one stretch of the rim; the tile as the cell doubled; the order round the
+  rim; the sizes and the times; two commas; the colours of the cuts; the note's words. The list is in that section.
 - Unfold on a hyperbolic surface (Tue 8 Dec 2026): the roundest shape, not the cards'; one tile, the envelope; one
   comma in the cell where The Folding: hyperbolic had grown no print; a pouch's first leg a fade; the eye fast at
   first; the pattern out to the rim; the note's words. The list is in that section.
@@ -14234,10 +14393,14 @@ mouse's). `npm run test:120hz`, skipped at his word of 3 Dec.
   band; what goes out beyond the fluid's box on a surface of many features, and the leaps of a waist's comb on a
   surface of three handles or more; the print on the 3D figure and in Unfold; hairlines under a zoom. The list is
   in that section.
-- Of Unfold on a hyperbolic surface (Tue 8 Dec 2026): a cusp, a handle, a cross-cap, a funnel, two mirrors, or a
+- Of Unfold on a surface with handles (Wed 9 Dec 2026): a handle beside a cusp, a mirror, a funnel or a
+  cross-cap; a motion from the page's figure to the ball; the cards' shape; more than eight handles; the same
+  surfaces on The Folding: hyperbolic's own page. The list is in that section.
+- Of Unfold on a hyperbolic surface (Tue 8 Dec 2026): a cusp, a cross-cap, a funnel, two mirrors, or a
   mirror whose corners lie evenly about no line; a cell reaching more than 2.6 from its middle; the surface at the
   cards' shape, other tiles and prints; the new surfaces on The Folding: hyperbolic's own page. The list is in
-  that section.
+  that section. (A closed surface with handles has an Unfold since Wed 9 Dec 2026: "Unfold on a surface with
+  handles".)
 - Of the cusp and the zoom window (Tue 8 Dec 2026): the window still runs while all it could show lies under a
   cusp, and a cusp in sight still brings it in at no zoom (a matter of speed, left at his word of 4 Dec); a window
   for the cusp's own solver. The list is in that section.

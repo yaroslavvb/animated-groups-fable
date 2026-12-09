@@ -86,8 +86,11 @@ export function buildPlan(O, D, limits = {}) {
     }
     return copies;
   };
-  let rim = lim.rim, copies = grow(rim);
-  for (let it = 0; it < 12 && copies.length > lim.copies + 1; it++) {
+  // (limits.grow: another way to the copies, for a tile so large that the products above lose their digits: a
+  // function that returns them in this shape, the tile first, each after its parent)
+  const own = typeof lim.grow === 'function';
+  let rim = lim.rim, copies = own ? lim.grow() : grow(rim);
+  for (let it = 0; !own && it < 12 && copies.length > lim.copies + 1; it++) {
     // a smaller disc: the radius within which `copies` of them lie
     const rs = copies.map((c) => c.r).sort((a, b) => a - b);
     rim = Math.min(rim - 1e-4, rs[Math.min(rs.length - 1, lim.copies)]);
@@ -123,7 +126,7 @@ export function buildPlan(O, D, limits = {}) {
   const total = Math.max(t, 0.5);
   // the bounding disc of every copy in the picture
   for (const c of copies) c.disc = discOf(c.centre, D.radius);
-  return { O, D, copies, layers, phases, T: total, rim, stops: phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' })) };
+  return { O, D, copies, layers, phases, T: total, rim, over: lim.over > 0 ? lim.over : 0, stops: phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' })) };
 }
 
 export function copyState(plan, c, tau) {
@@ -171,7 +174,8 @@ export function placement(plan, c, s, out = new Array(16)) {
   const D = plan.D, parent = plan.copies[c.parent];
   if (s >= 1) return embed(c.g, out);
   const bump = Math.sin(Math.PI * s), size = Math.sqrt(D.area);
-  const lift = OVER * size * (1 + OVER_STEP * (c.index % 5)) * Math.sqrt(bump > 0 ? bump : 0);
+  // (plan.over: another height for a tile so large that OVER tile sizes at its middle is far more at its corners)
+  const lift = (plan.over > 0 ? plan.over : OVER * size) * (1 + OVER_STEP * (c.index % 5)) * Math.sqrt(bump > 0 ? bump : 0);
   const m = motionAt(D, c.edge, s, lift);
   return mul4(embed(parent.g), m, out);
 }
@@ -257,6 +261,8 @@ export function strayOf(L, g) {
  * One mesh for all the copies of the plan (the tile first): positions for mapTiling to fill.
  *   opts.tileMesh    the mesh the tile itself is drawn with (mesh.js; default: the finest of the ladder)
  *   opts.tileDisc    [x, y, radius]: the frame the folded tile ends on (see below)
+ *   opts.meshOf      (density) -> a mesh of the tile in mesh.js's shape (n, X, uv, tri, density, boundary), where the
+ *                    tile's meshes are not mesh.js's own
  *   opts.densities, opts.tolerance, opts.vertices     the ladder, the tolerance and the most vertices (the constants)
  * -> T = { plan, levels: [the tile's own mesh, then the ladder], level: Uint8Array (a copy's mesh), off: Uint32Array
  *          (its first vertex), toff: Uint32Array (its first triangle),
@@ -265,7 +271,9 @@ export function strayOf(L, g) {
  */
 export function buildTiling(O, D, plan, opts = {}) {
   const copies = plan.copies, K = copies.length;
-  const ladder = (opts.densities || DENSITIES).map((density) => makeLevel(D, buildMesh(O, D, { density, edgeStep: 0.06 }), true));
+  // (opts.meshOf: another maker of the tile's meshes by their density, for a tile that is not a kaleidoscope's)
+  const meshOf = opts.meshOf || ((density) => buildMesh(O, D, { density, edgeStep: 0.06 }));
+  const ladder = (opts.densities || DENSITIES).map((density) => makeLevel(D, meshOf(density), true));
   const fine = ladder[ladder.length - 1];
   const own = makeLevel(D, opts.tileMesh || fine.mesh, false), all = [own, ...ladder];
   const level = new Uint8Array(K), budget = opts.vertices || MAX_VERTICES;

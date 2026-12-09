@@ -4170,3 +4170,28 @@ nothing can press it, and a drag slides the picture; the Ripples never had it.
 → **Not mine, from the same hour, left to the sessions that have the engine:** 12:05, "I'm playing around with O
 unfolding, and I'm seeing quite a few skips" (performance); 12:43, "I just spam the star three dot rapidly, and
 there's some bug which shows, uh, the background just becomes, uh, all, uh, all white" (drawing).
+
+## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
+
+(Session `11c0ea7a`, on the Intel. README: "Unfold on a surface with handles".)
+
+> Inspired by the unfolding example of "The Twist of O," can you also add more unfolding visualizations to groups
+> with O symmetry? Groups with handles, uh, I want to have ability to click unfold and visualize the unfolding
+> for them.
+
+→ **Built** (Wed 9 Dec 2026). The Unfold key stands on every closed surface with handles and cone points (`o2`,
+`o33`, `o2222`, `oo`, `ooo`, `oooo`, `ooooooo`, and what is typed, to eight handles). The page's figure gives way
+to a ball with its handles and spikes, the cuts drawn on it. Every handle is cut round its middle and its halves
+are drawn back into the rim; then the ball opens like a book into its tile in the Poincaré disc; then the tile's
+copies fill the disc. The flat torus `o` keeps the journey it had.
+
+→ **His to judge:** the surface that is cut is a ball with handles, the page's own kind of figure, not a ring; a
+cut handle is drawn back (it shortens tenfold) rather than unrolled at its length; the cut along the rim opens at
+the ball's edge, in sight but not facing the eye; the tile is the ball's two sheets side by side; the sizes, the
+times, the two commas, the colours of the cuts, the note's words. The list is in the README's section.
+
+→ **Not built:** a handle beside a cusp, a mirror, a funnel or a cross-cap (`o∞`, `o∗`, `o` with a funnel) has no
+key; the first leg is a fade, not a motion; the cards' lengths and twists do not shape it.
+
+→ **Not tried:** his phone, his iPad, Safari. Chrome on the mini, at a desktop's size and a phone's, by day and by
+night.

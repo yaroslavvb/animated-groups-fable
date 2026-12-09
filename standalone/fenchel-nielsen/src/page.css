@@ -1398,6 +1398,8 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .jpop-foot { padding-top: 2px; font-size: 13px; }
 .jsr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .unfview[data-fold="disc"] [data-when="fold"], .unfview:not([data-fold="disc"]) [data-when="disc"] { display: none; }
+/* (a surface with handles has its own two paragraphs: unfold-handle.js) */
+.unfview[data-fold="handle"] [data-when="fold"], .unfview:not([data-fold="handle"]) [data-when="handle"] { display: none; }
 /* (the note's words for a hyperbolic surface, and for a flat one: unfoldview.js says which is up) */
 .unfview[data-geo="h"] [data-geo="e"], .unfview:not([data-geo="h"]) [data-geo="h"] { display: none; }
 

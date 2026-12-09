@@ -46,8 +46,10 @@ test('the key: a hyperbolic surface that is a kaleidoscope\'s cell doubled has o
     assert.equal(keyOf(s), key, s);
     assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
   }
-  // no key: a handle, a cusp, a funnel, a cross-cap, two mirrors, a corner at infinity, corners that lie evenly about no line
-  for (const s of ['o33', 'o2', '23i', '22i', 'iii', '23f', 'ff', '23x', '*3*', '22*i', '*23i', '2*234', '2f*']) assert.equal(keyOf(s), null, s);
+  // no key: a cusp, a funnel, a cross-cap, two mirrors, a corner at infinity, corners that lie evenly about no line;
+  // a handle beside a cusp or a mirror (a closed surface with handles has its own: test/unfold-handle.test.js)
+  for (const s of ['oi', 'o*', '23i', '22i', 'iii', '23f', 'ff', '23x', '*3*', '22*i', '*23i', '2*234', '2f*']) assert.equal(keyOf(s), null, s);
+  assert.equal(keyOf('o33'), 'h:o3.3');
   // nor a flat surface or a sphere (the page asks only for a hyperbolic one; the answer is no all the same)
   for (const sig of [{ orders: [2, 2, 2, 2], handles: 0, mirrors: [] }, { orders: [2, 3, 6], handles: 0, mirrors: [] }, { orders: [2, 3, 5], handles: 0, mirrors: [] }, { orders: [], handles: 0, mirrors: [[2, 3, 6]] }, { orders: [], handles: 1, mirrors: [] }, { orders: [2, 3, 7], handles: 0, mirrors: [], bad: true }, null, undefined, {}]) assert.equal(hypUnfoldKey(sig), null, JSON.stringify(sig));
   // what is no key

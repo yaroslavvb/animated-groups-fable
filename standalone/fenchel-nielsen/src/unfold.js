@@ -671,6 +671,8 @@ export const STAND_IN = 0.8;
  * page's stands upright.
  */
 const STAND_TURN = Object.freeze({ cylinder: Math.PI / 2 });
+/** The most ways of matching a stand-in's marked points to the figure's that are tried for its turn. */
+const WAYS_MOST = 60000;
 /** How bad a fit of corners to corners may be (the share of the targets' spread it leaves) before the two are not matched. */
 const FIT_WORST = 0.4;
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -920,22 +922,28 @@ export function placeOnFigure(scene, fig) {
       });
       for (const ic of p.plate.interiorCones || []) if (Number.isInteger(ic.f) && ic.tip) marks.push({ f: ic.f, kind: 'cone', order: ic.order, xy: planar([p.c[0] + ic.tip[0], p.c[1] + ic.tip[1], p.c[2] + ic.tip[2]], cw) });
     }
+    // (the figure's handles: each where the middle of its tube's line is, the far end of its loop; and the
+    // surface's own, where it says they stand when it is closed: scene.anchors, unfold-handle.js. They take part in
+    // the turn, and in nothing else.)
+    for (const tb of pose.tubes || []) if (tb && tb.path && tb.path.length > 2) marks.push({ f: -1, kind: 'handle', order: 0, xy: planar(tb.path[tb.path.length >> 1], cw) });
     const src = corners.map((c) => ({ c, a: [(c.xy[0] - cf[0]) * sc, (c.xy[1] - cf[1]) * sc], want: c.onMirror ? 'corner' : 'cone' }));
+    for (const h of scene.anchors || []) if (h && h.kind === 'handle') src.push({ c: { cls: -1, order: 0 }, a: [(h.xy[0] - cf[0]) * sc, (h.xy[1] - cf[1]) * sc], want: 'handle' });
     let best = null;
     const pick = new Array(src.length).fill(-1), used = new Array(marks.length).fill(false);
-    const walk = (k) => {
-      if (k === src.length) {
-        let S = 0, C = 0, aa = 0, bb = 0, got = 0;
-        for (let i = 0; i < src.length; i++) {
-          if (pick[i] < 0) continue;
-          const a = src[i].a, b = marks[pick[i]].xy;
-          S += cross2(a, b); C += a[0] * b[0] + a[1] * b[1]; aa += a[0] * a[0] + a[1] * a[1]; bb += b[0] * b[0] + b[1] * b[1]; got++;
-        }
-        // (what a turn can do nothing about counts for no turn: two points one over the other, a point in the middle)
-        const lever = Math.hypot(S, C), turn = lever > 1e-6 * (aa + bb) + 1e-12 ? Math.atan2(S, C) : 0, err = aa + bb - 2 * lever;
-        if (!best || got > best.got || (got === best.got && (err < best.err - 1e-9 || (Math.abs(err - best.err) <= 1e-9 && Math.abs(turn) < Math.abs(best.turn) - 1e-9)))) best = { got, err, turn, pick: pick.slice() };
-        return;
+    /** One way of giving the points to the marks (pick), weighed: the turn it asks, and what the turn leaves. */
+    const judge = () => {
+      let S = 0, C = 0, aa = 0, bb = 0, got = 0;
+      for (let i = 0; i < src.length; i++) {
+        if (pick[i] < 0) continue;
+        const a = src[i].a, b = marks[pick[i]].xy;
+        S += cross2(a, b); C += a[0] * b[0] + a[1] * b[1]; aa += a[0] * a[0] + a[1] * a[1]; bb += b[0] * b[0] + b[1] * b[1]; got++;
       }
+      // (what a turn can do nothing about counts for no turn: two points one over the other, a point in the middle)
+      const lever = Math.hypot(S, C), turn = lever > 1e-6 * (aa + bb) + 1e-12 ? Math.atan2(S, C) : 0, err = aa + bb - 2 * lever;
+      if (!best || got > best.got || (got === best.got && (err < best.err - 1e-9 || (Math.abs(err - best.err) <= 1e-9 && Math.abs(turn) < Math.abs(best.turn) - 1e-9)))) best = { got, err, turn, pick: pick.slice() };
+    };
+    const walk = (k) => {
+      if (k === src.length) { judge(); return; }
       let any = false;
       for (let j = 0; j < marks.length; j++) {
         if (used[j] || marks[j].kind !== src[k].want || marks[j].order !== src[k].c.order) continue;
@@ -943,18 +951,38 @@ export function placeOnFigure(scene, fig) {
       }
       if (!any) walk(k + 1);
     };
-    walk(0);
+    // (every way of giving the points to the marks is tried: for a dozen points of one kind that is hundreds of
+    // millions of ways. Past WAYS_MOST only the ways that keep the order round the middle are tried, one for each
+    // step round: the points and the marks, each in the order they stand in, like onto like.)
+    let ways = 1;
+    const free = new Map();
+    for (const sr of src) {
+      const key = sr.want + ':' + sr.c.order, m = free.has(key) ? free.get(key) : marks.filter((x) => x.kind === sr.want && x.order === sr.c.order).length;
+      ways *= Math.max(1, m); free.set(key, m - 1);
+    }
+    if (ways <= WAYS_MOST) walk(0);
+    else if (src.length === marks.length) {
+      const n = src.length, round = (list, at) => list.map((x, i) => ({ i, a: Math.atan2(at(x)[1], at(x)[0]) })).sort((p, q) => p.a - q.a).map((o) => o.i);
+      const si = round(src, (x) => x.a), mi = round(marks, (x) => x.xy);
+      for (let step = 0; step < n; step++) {
+        let like = true;
+        for (let i = 0; i < n && like; i++) { const sr = src[si[i]], mk = marks[mi[(i + step) % n]]; like = mk.kind === sr.want && mk.order === sr.c.order; pick[si[i]] = mi[(i + step) % n]; }
+        if (like) judge();
+      }
+      pick.fill(-1);
+    }
     match.clear();
     // (a point whose place on the figure is not known still takes a feature of its kind and order, for its colour)
     const left = feats.map((x) => x);
-    if (best) src.forEach((sr, i) => { if (best.pick[i] >= 0) { const f = marks[best.pick[i]].f; match.set(sr.c.cls, f); const k = left.findIndex((x) => x && x.i === f); if (k >= 0) left[k] = null; } });
+    if (best) src.forEach((sr, i) => { if (sr.want !== 'handle' && best.pick[i] >= 0) { const f = marks[best.pick[i]].f; match.set(sr.c.cls, f); const k = left.findIndex((x) => x && x.i === f); if (k >= 0) left[k] = null; } });
     for (const sr of src) {
-      if (match.has(sr.c.cls)) continue;
+      if (sr.want === 'handle' || match.has(sr.c.cls)) continue;
       const k = left.findIndex((x) => x && x.kind === sr.want && x.order === sr.c.order);
       match.set(sr.c.cls, k >= 0 ? left[k].i : -1);
       if (k >= 0) left[k] = null;
     }
-    const turn = best && best.got ? best.turn : STAND_TURN[scene.group.fold] || 0;
+    // (scene.standTurn: a surface that says how it stands itself: unfold-handle.js, its first handle on top)
+    const turn = best && best.got ? best.turn : Number.isFinite(scene.standTurn) ? scene.standTurn : STAND_TURN[scene.group.fold] || 0;
     return similarity('fade', sc, turn, cf, cw);
   };
   const similarity = (kind2, sc, turn, cf, cw) => {

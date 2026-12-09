@@ -20,6 +20,8 @@
 //   a kaleidoscope                       ∗237, ∗2223, ∗3333 …         no side glued: the tile is the surface
 //   cone points inside one mirror        3∗4, 23∗, 2∗23, 33∗22 …      where the mirror's corners lie evenly about a line
 // with no cusp, no handle, no cross-cap, no funnel, and a cell that does not reach too far (RHO_MOST there).
+// (A closed surface with handles, since Wed 9 Dec 2026: unfold-handle.js makes its scene and maps it, with keys of
+// its own, 'h:o2', 'h:oo'; this file hands over to it and plays its pattern as it plays the others'.)
 // The shape is the roundest the angles allow (the cell's sides touch one circle), not the shape the Length and Twist
 // cards have set: as on a flat surface, Unfold shows the surface's kind.
 //
@@ -41,6 +43,7 @@ import { createFold } from '../../the-folding/hyperbolic/src/fold.js';
 import { buildPlan, buildTiling, mapTiling, planCaption, START_S } from '../../the-folding/hyperbolic/src/tiling.js';
 import { bakePrint } from '../../the-folding/hyperbolic/src/print.js';
 import { classColor, hexToRgb, CREASE_COLOR } from '../../the-folding/src/palette.js';
+import { handleUnfoldKey, canUnfoldHandle, buildUnfoldHandle } from './unfold-handle.js';
 
 const clamp01 = (v) => { const x = Number(v); return x > 0 ? (x < 1 ? x : 1) : 0; };
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -75,18 +78,20 @@ function defOf(key) {
 }
 /**
  * The key of the surface with the signature `sig` (model.js, sigOf: { orders, handles, mirrors, cross, funnels }),
- * or null: a handle, a cross-cap, a funnel, a cusp (an order that is not a number), two mirrors, or a surface that is
- * not a kaleidoscope's cell doubled.
+ * or null: a cross-cap, a funnel, a cusp (an order that is not a number), two mirrors, or a surface that is not a
+ * kaleidoscope's cell doubled. A surface with handles has the key unfold-handle.js gives it, or none.
  */
 export function hypUnfoldKey(sig) {
-  if (!sig || sig.bad || sig.handles || sig.cross || sig.funnels || sig.trivial) return null;
+  // (a surface with handles: unfold-handle.js, which has its own keys, 'h:o2', 'h:oo')
+  if (sig && sig.handles) return handleUnfoldKey(sig);
+  if (!sig || sig.bad || sig.cross || sig.funnels || sig.trivial) return null;
   const whole = (list) => Array.isArray(list) && list.every((x) => Number.isInteger(x) && x >= 2);
   const orders = sig.orders || [], mirrors = sig.mirrors || [];
   if (!whole(orders) || mirrors.length > 1 || (mirrors.length && !whole(mirrors[0]))) return null;
   const key = 'h:' + orders.join('.') + (mirrors.length ? '*' + mirrors[0].join('.') : '');
   return defOf(key) ? key : null;
 }
-export const canUnfoldHyp = (key) => typeof key === 'string' && key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && !!defOf(key);
+export const canUnfoldHyp = (key) => typeof key === 'string' && key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key));
 
 // ---- the scene -------------------------------------------------------------------------------------------------------
 function frameOf(pos, n, size) {
@@ -114,6 +119,7 @@ function frameOf(pos, n, size) {
  * null where the key is not one of these surfaces, or the tile cannot be made. It is not mapped: unfold.js maps it.
  */
 export function buildUnfoldHyp(key) {
+  if (canUnfoldHandle(key)) return buildUnfoldHandle(key);
   const def = canUnfoldHyp(key) ? defOf(key) : null;
   if (!def) return null;
   let O, D, mesh, fold;
@@ -173,6 +179,7 @@ export function buildUnfoldHyp(key) {
  * mark's `p` and scene.frame. The flat tile lies in the ball's middle disc, which is the Poincaré disc.
  */
 export function mapUnfoldHyp(scene, t) {
+  if (scene.hyp.map) return scene.hyp.map(scene, t);         // (a surface with handles: its own map)
   t = clamp01(t);
   const { fold } = scene.hyp, { pos, n } = scene, x = [0, 0, 0];
   fold.fill(t, pos);
@@ -199,8 +206,8 @@ export function mapUnfoldHyp(scene, t) {
 export function tilingOfHyp(scene) {
   if (scene.tiling) return scene.tiling;
   const { O, D, mesh, flat } = scene.hyp;
-  const plan = buildPlan(O, D);
-  const T = buildTiling(O, D, plan, { tileMesh: mesh, tileDisc: [flat.center[0], flat.center[1], flat.radius] });
+  const plan = buildPlan(O, D, scene.hyp.limits || {});
+  const T = buildTiling(O, D, plan, { tileMesh: mesh, tileDisc: [flat.center[0], flat.center[1], flat.radius], meshOf: scene.hyp.meshOf });
   T.radius = flat.radius;                                   // (unfold.js, tilingMarkers: how far the eye has backed off, in tiles)
   T.copies = plan.copies; T.layers = plan.layers;           // (by the names the plane's pattern has them under: unfoldview.js, state)
   scene.tiling = T;
