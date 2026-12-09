@@ -95,30 +95,27 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     return !!(cfg && cfg.rate === 'native');
   };
 
-  const isOverrideLive = () => {
-    if (!flag('pacer.fastStepUp')) {
-      if (overrideActive) {
-        overrideActive = false;
-        overrideHz = 60;
-        overrideDiv = 1;
-        fastStreak = 0;
-        slowStreak = 0;
-        fastDtCount = 0;
-        fastDtHead = 0;
-        slowTs.length = 0;
-      }
-      return false;
-    }
-    return overrideActive && !isNativeRate();
-  };
-
-  function clearStreaks() {
+  const clearStreaks = () => {
     fastStreak = 0;
     slowStreak = 0;
     fastDtCount = 0;
     fastDtHead = 0;
     slowTs.length = 0;
-  }
+  };
+
+  const clearOverride = () => {
+    overrideActive = false;
+    overrideHz = 60;
+    overrideDiv = 1;
+  };
+
+  const isOverrideLive = () => {
+    if (!flag('pacer.fastStepUp')) {
+      if (overrideActive) { clearOverride(); clearStreaks(); }
+      return false;
+    }
+    return overrideActive && !isNativeRate();
+  };
 
   function resetOverrideCadence() {
     prevT = 0;
@@ -131,9 +128,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
   }
 
   function resetAll() {
-    overrideActive = false;
-    overrideHz = 60;
-    overrideDiv = 1;
+    clearOverride();
     phase60Ts = 0;
     resetOverrideCadence();
   }
@@ -145,18 +140,22 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     return sum / fastDtCount;
   }
 
+  const clampSnap = (s) => {
+    if (!s || !(s.hz > capHz)) return s;
+    const div = isNativeRate() ? 1 : Math.max(1, Math.round(capHz / 60));
+    const nominalMs = 1000 / capHz;
+    return { ...s, hz: capHz, div, drawHz: capHz / div, nominalMs, ...(s.frameMs !== undefined ? { frameMs: div * nominalMs } : null), ...(s.frameT !== undefined ? { frameT: (div * nominalMs) / 1000 } : null) };
+  };
+
   function step(ts, opts = {}) {
+    const validTs = Number.isFinite(ts) && ts > 0;
     if (!flag('pacer.fastStepUp')) {
       if (overrideActive) resetAll();
       const res = baseStep(ts, opts);
-      if (res && res.draw && Number.isFinite(ts) && ts > 0) {
-        lastDrawTs = ts;
-        drawStarted = true;
-      }
+      if (res && res.draw && validTs) { lastDrawTs = ts; drawStarted = true; }
       return res;
     }
 
-    const validTs = Number.isFinite(ts) && ts > 0;
     const prevBeatT = prevT;
     let releasedToBase = false;
 
@@ -197,21 +196,16 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
             if (slowTs.length === 0 && prevBeatT > 0) slowTs.push(prevBeatT);
             if (slowStreak >= SLOW_RELEASE_STREAK) {
               if (overrideActive || baseDiv() > 1) {
-                overrideActive = false;
-                overrideHz = 60;
-                overrideDiv = 1;
+                clearOverride();
                 if (baseDiv() > 1 && baseResetDisplayRate && baseObserveTs) {
                   baseResetDisplayRate();
                   for (let i = 0; i < slowTs.length; i++) baseObserveTs(slowTs[i]);
                 }
                 releasedToBase = true;
               }
-              slowTs.push(ts);
-              if (slowTs.length > 8) slowTs.shift();
-            } else {
-              slowTs.push(ts);
-              if (slowTs.length > 8) slowTs.shift();
             }
+            slowTs.push(ts);
+            if (slowTs.length > 8) slowTs.shift();
           } else {
             // Single jitter/hiccup outside both bands: break streak, preserve active state (hysteresis).
             clearStreaks();
@@ -225,28 +219,8 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     if (!overrideActive || isNativeRate()) {
       prevStepTs = validTs ? ts : prevStepTs;
       const res = baseStep(ts, opts);
-      if (res && res.draw && validTs) {
-        lastDrawTs = ts;
-        drawStarted = true;
-      }
-      if (releasedToBase && res && validTs) {
-        lastDrawTs = ts;
-        drawStarted = true;
-      }
-      if (res && res.hz > capHz) {
-        const clampedHz = capHz;
-        const clampedDiv = isNativeRate() ? 1 : Math.max(1, Math.round(clampedHz / 60));
-        const clampedNom = 1000 / clampedHz;
-        return {
-          ...res,
-          hz: clampedHz,
-          div: clampedDiv,
-          drawHz: clampedHz / clampedDiv,
-          nominalMs: clampedNom,
-          frameT: (clampedDiv * clampedNom) / 1000,
-        };
-      }
-      return res;
+      if (res && validTs && (res.draw || releasedToBase)) { lastDrawTs = ts; drawStarted = true; }
+      return clampSnap(res);
     }
 
     // Active fast step-up override: feed underlying pacer's timestamp ring passively,
@@ -374,14 +348,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
       known: typeof pacer.known === 'function' ? pacer.known() : false,
       lateRefreshes: typeof pacer.lateRefreshes === 'function' ? pacer.lateRefreshes() : 0,
     };
-    if (!isOverrideLive()) {
-      if (s && s.hz > capHz) {
-        const ch = capHz;
-        const cd = isNativeRate() ? 1 : Math.max(1, Math.round(ch / 60));
-        return { ...s, hz: ch, div: cd, drawHz: ch / cd, nominalMs: 1000 / ch, frameMs: (cd * 1000) / ch };
-      }
-      return s;
-    }
+    if (!isOverrideLive()) return clampSnap(s);
     return {
       ...s,
       hz: overrideHz,
@@ -422,9 +389,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     pacer.setConfig = (next = {}) => {
       resetOverrideCadence();
       if (next && (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz' || next.rate === 'auto120' || next.rate === 'auto')) {
-        overrideActive = false;
-        overrideHz = 60;
-        overrideDiv = 1;
+        clearOverride();
       }
       baseSetConfig(next);
     };
@@ -791,13 +756,7 @@ export function createFrameLoop(initialOpts = {}) {
           perf.endFrame(_perfEnd);
         } else if (Number.isFinite(ctx.handoverMs)) {
           _perfEnd.handoverMs = ctx.handoverMs;
-          _perfEnd.skip = undefined;
-          _perfEnd.lateKind = undefined;
-          _perfEnd.cause = undefined;
-          _perfEnd.flags = undefined;
-          _perfEnd.knobs = undefined;
-          _perfEnd.gpuTotalMs = undefined;
-          _perfEnd.scriptTotalMs = undefined;
+          _perfEnd.skip = _perfEnd.lateKind = _perfEnd.cause = _perfEnd.flags = _perfEnd.knobs = _perfEnd.gpuTotalMs = _perfEnd.scriptTotalMs = undefined;
           perf.endFrame(_perfEnd);
         } else {
           perf.endFrame();
@@ -835,6 +794,7 @@ export function createFrameLoop(initialOpts = {}) {
     const want = !!on;
     if (want === paused) return paused;
     paused = want;
+    if (pacer && typeof pacer.resetCadence === 'function') pacer.resetCadence();
     if (paused) {
       if (raf) {
         canFrame(raf);
@@ -845,17 +805,9 @@ export function createFrameLoop(initialOpts = {}) {
         requested = false;
         pausedWithPending = true;
       }
-      if (pacer && typeof pacer.resetCadence === 'function') {
-        pacer.resetCadence();
-      }
-    } else {
-      if (pacer && typeof pacer.resetCadence === 'function') {
-        pacer.resetCadence();
-      }
-      if (pausedWithPending) {
-        pausedWithPending = false;
-        request('resume');
-      }
+    } else if (pausedWithPending) {
+      pausedWithPending = false;
+      request('resume');
     }
     return paused;
   }

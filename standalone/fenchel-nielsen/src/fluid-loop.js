@@ -816,35 +816,17 @@ export function createFluidLoop(deps) {
       && Math.abs(m[5]) <= 1e-12 && Math.abs(m[6]) <= 1e-12 && Math.abs(m[7]) <= 1e-12;
   }
 
-  function isIdentityH(s) {
+  function isIdentityStep(s, absFirst = true) {
     if (!s) return true;
     if (s.length === 4) {
-      return Math.abs(Math.abs(s[0]) - 1) <= 1e-12
+      return Math.abs((absFirst ? Math.abs(s[0]) : s[0]) - 1) <= 1e-12
         && Math.abs(s[1]) <= 1e-12 && Math.abs(s[2]) <= 1e-12 && Math.abs(s[3]) <= 1e-12;
     }
-    if (s.length === 9) return isIdentityMat3(s);
-    return false;
+    return s.length === 9 && isIdentityMat3(s);
   }
-
-  function isIdentityE(s) {
-    if (!s) return true;
-    if (s.length === 4) {
-      return Math.abs(s[0] - 1) <= 1e-12
-        && Math.abs(s[1]) <= 1e-12 && Math.abs(s[2]) <= 1e-12 && Math.abs(s[3]) <= 1e-12;
-    }
-    if (s.length === 9) return isIdentityMat3(s);
-    return false;
-  }
-
-  function isIdentityS(s) {
-    if (!s) return true;
-    if (s.length === 4) {
-      return Math.abs(Math.abs(s[0]) - 1) <= 1e-12
-        && Math.abs(s[1]) <= 1e-12 && Math.abs(s[2]) <= 1e-12 && Math.abs(s[3]) <= 1e-12;
-    }
-    if (s.length === 9) return isIdentityMat3(s);
-    return false;
-  }
+  const isIdentityH = (s) => isIdentityStep(s, true);
+  const isIdentityE = (s) => isIdentityStep(s, false);
+  const isIdentityS = (s) => isIdentityStep(s, true);
 
   function exactStepForPic(pic, frameMotion) {
     if (!frameMotion || !pic) return null;
@@ -998,6 +980,27 @@ export function createFluidLoop(deps) {
     return { before, open, taps };
   }
 
+  function buildRenderOpts(W, H, dpr, picToDom, zoomVal, m, disc, extra = null) {
+    return {
+      W,
+      H,
+      dpr,
+      chart: deps.getChartKind(),
+      uhpAngle: deps.getUhpAngle(),
+      zoom: zoomVal,
+      Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
+      scaleE: disc ? disc.scaleE : undefined,
+      picToDom,
+      dark: deps.isDark(),
+      kind: m.kind,
+      riemannView: deps.getRiemannView ? deps.getRiemannView() : null,
+      lpPanY: deps.getLpPanY ? deps.getLpPanY() : 0,
+      cellScale: deps.getCellScale ? deps.getCellScale() : 1,
+      subtype: euclidSubtype(m),
+      ...(extra || {}),
+    };
+  }
+
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
   function stepAndRender(stepSec, pace = null, frameMotion = null) {
     lastRenderedShut = false;
@@ -1093,30 +1096,15 @@ export function createFluidLoop(deps) {
     }
 
     syncPaintShine(readRealNow());
-    fluidGL.render({
-      W: r2.width,
-      H: r2.height,
-      dpr: dpr2,
-      chart: deps.getChartKind(),
-      uhpAngle: deps.getUhpAngle(),
-      zoom: curZoom,
+    fluidGL.render(buildRenderOpts(r2.width, r2.height, dpr2, pic, curZoom, m, disc, {
       zooming,
       movingTouch,
       playing,
       painting,
       motionAlpha,
       tier: tierNow,
-      Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
-      scaleE: disc ? disc.scaleE : undefined,
-      picToDom: pic,
-      dark: deps.isDark(),
-      kind: m.kind,
-      riemannView: deps.getRiemannView ? deps.getRiemannView() : null,
-      lpPanY: deps.getLpPanY ? deps.getLpPanY() : 0,
-      cellScale: deps.getCellScale ? deps.getCellScale() : 1,
-      subtype: euclidSubtype(m),
       ...(shut || {}),
-    });
+    }));
     pickStep(true, r2.width, r2.height);
     fluidNeedsRender = false;
     stepFrame++;
@@ -1134,29 +1122,13 @@ export function createFluidLoop(deps) {
       feedJets(1 / 60);
       fluidGL.step(1 / 60);
       syncPaintShine(readRealNow());
-    fluidGL.render({
-        W: box.width,
-        H: box.height,
-        dpr,
-        chart: deps.getChartKind(),
-        uhpAngle: deps.getUhpAngle(),
-        zoom: disc && Number.isFinite(disc.zoom) ? disc.zoom : 1,
-        Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
-        scaleE: disc ? disc.scaleE : undefined,
-        picToDom: picToDomMatrix(m, fluidDomain),
-        dark: deps.isDark(),
-        kind: m.kind,
-        riemannView: deps.getRiemannView ? deps.getRiemannView() : null,
-        lpPanY: deps.getLpPanY ? deps.getLpPanY() : 0,
-        cellScale: deps.getCellScale ? deps.getCellScale() : 1,
-        subtype: euclidSubtype(m),
-      });
+      fluidGL.render(buildRenderOpts(box.width, box.height, dpr, picToDomMatrix(m, fluidDomain), disc && Number.isFinite(disc.zoom) ? disc.zoom : 1, m, disc));
       fluidNeedsRender = false;
     }
     fluidGL.redraw();
   }
 
-  function resetOnLoad() {
+  function resetFluidState({ resetRebuildFrames = false, resetStepClock = false } = {}) {
     forgetPicks();
     paintHue.clear();
     pendingPaintMoves.clear();
@@ -1165,8 +1137,10 @@ export function createFluidLoop(deps) {
     fluidDomainKey = '';
     fluidDomainTopo = '';
     lastSeenDomainKey = '';
-    lastDomainRebuildFrame = -999;
-    lastDomainKeyChangeFrame = -999;
+    if (resetRebuildFrames) {
+      lastDomainRebuildFrame = -999;
+      lastDomainKeyChangeFrame = -999;
+    }
     clearDeferredDomain();
     fluidWas = null;
     lastShutHold = null;
@@ -1175,12 +1149,18 @@ export function createFluidLoop(deps) {
     zoomSettleTimer = 0;
     lastSeenZoom = null;
     lastZoomAt = -1e9;
+    jetSet = null;
+    if (resetStepClock) {
+      jetClock = 0;
+      stepTick = 0;
+      accumDt = 0;
+    }
+  }
+
+  function resetOnLoad() {
+    resetFluidState({ resetRebuildFrames: true, resetStepClock: true });
     fluidOverlayDirty = true;
     fluidNeedsRender = true;
-    jetSet = null;
-    jetClock = 0;
-    stepTick = 0;
-    accumDt = 0;
   }
 
   function applyOnLoad() {
@@ -1209,28 +1189,7 @@ export function createFluidLoop(deps) {
       if (kind === 'fluid' && disc) disc.stop();
       fluidMode = 'draw';
       jetsMode = 'pan';
-      forgetPicks();
-      paintHue.clear();
-      pendingPaintMoves.clear();
-      heldPaint.clear();
-      fluidDomain = null;
-      fluidDomainKey = '';
-      fluidDomainTopo = '';
-      lastSeenDomainKey = '';
-      lastDomainRebuildFrame = -999;
-      lastDomainKeyChangeFrame = -999;
-      clearDeferredDomain();
-      fluidWas = null;
-      lastShutHold = null;
-      lastRenderedShut = false;
-      clearTimeout(zoomSettleTimer);
-      zoomSettleTimer = 0;
-      lastSeenZoom = null;
-      lastZoomAt = -1e9;
-      jetSet = null;
-      jetClock = 0;
-      stepTick = 0;
-      accumDt = 0;
+      resetFluidState({ resetRebuildFrames: true, resetStepClock: true });
       const dom = ensureFluidDomain(false);
       if (dom) {
         fluidGL.setVisible(true);
@@ -1244,24 +1203,8 @@ export function createFluidLoop(deps) {
       return true;
     }
     if (wasFluid) {
-      forgetPicks();
-      paintHue.clear();
-      pendingPaintMoves.clear();
-      heldPaint.clear();
       fluidGL.setVisible(false);
-      fluidDomain = null;
-      fluidDomainKey = '';
-      fluidDomainTopo = '';
-      lastSeenDomainKey = '';
-      clearDeferredDomain();
-      fluidWas = null;
-      lastShutHold = null;
-      lastRenderedShut = false;
-      clearTimeout(zoomSettleTimer);
-      zoomSettleTimer = 0;
-      lastSeenZoom = null;
-      lastZoomAt = -1e9;
-      jetSet = null;
+      resetFluidState();
       fluidOverlayDirty = true;
     }
     syncFluidUI();

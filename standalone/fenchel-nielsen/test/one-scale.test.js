@@ -42,7 +42,7 @@ test('the three windows take all their one-scale numbers from fluid-quality.js',
 });
 
 test('the page has the Multiscale box above the Viscosity line, not ticked, and wires it to the fluid, the address and the keyboard', () => {
-  const html = read('src/page.template.html'), css = read('src/page.css'), js = read('src/page.js'), loop = read('src/fluid-loop.js');
+  const html = read('src/page.template.html'), css = read('src/page.css'), js = ['src/page.js', 'src/page-ui-input.js', 'src/page-api.js'].map(read).join('\n'), loop = read('src/fluid-loop.js');
   assert.equal(MULTISCALE_DEFAULT, false, 'the page opens at one scale');
   assert.match(html, /<label class="print-multi" id="print-multi"[^>]*hidden>\s*<input type="checkbox" id="multi-check">\s*<span class="print-multi-lab">Multiscale<\/span>/, 'the box as the page is written: not ticked');
   const at = (s) => html.indexOf(s);

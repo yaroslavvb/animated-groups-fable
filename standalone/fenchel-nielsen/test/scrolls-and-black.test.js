@@ -164,13 +164,13 @@ test('disc suppresses ff waist rungs on scrolls and marks=false while keeping th
 });
 
 test('page.js drs-snap abrupt guard uses valid fstate motion flags rather than nonexistent fstate.moving', () => {
-  const src = fs.readFileSync(path.join(SRC_DIR, 'page.js'), 'utf8');
+  const src = ['page.js', 'page-fidelity.js'].map((f) => fs.readFileSync(path.join(SRC_DIR, f), 'utf8')).join('\n');
   assert.equal(/\bfstate\.moving\b/.test(src), false, 'page.js must not reference nonexistent fstate.moving');
   assert.match(src, /fstate\.didMove \|\| fstate\.keepMoving \|\| fstate\.animating \|\| fstate\.restSnap \|\| lastFrameBlurred/);
 });
 
 test('page.js keeps desktop_high Tier 0 locked against velocity-only DRS drops and damps initial jsEma spikes', () => {
-  const src = fs.readFileSync(path.join(SRC_DIR, 'page.js'), 'utf8');
+  const src = ['page.js', 'page-loop.js'].map((f) => fs.readFileSync(path.join(SRC_DIR, f), 'utf8')).join('\n');
   assert.equal(src.includes('lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame'), false);
   assert.match(src, /lodGov\.jsEma = 0\.25 \* jsFrame \+ 0\.75 \* lodGov\.jsEma;/);
   assert.match(src, /const lockDesktopDrs = !!\(govSnap && govSnap\.tier === 0 && \(govSnap\.gpuClass === 'desktop_high' \|\| govSnap\.mode === 'manual'\)\);/);
