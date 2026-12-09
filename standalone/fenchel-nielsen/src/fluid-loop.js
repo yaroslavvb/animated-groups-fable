@@ -240,8 +240,8 @@ export function createFluidLoop(deps) {
     paintShines.set(pid, { lx, ly, rgb, radUv, strength: isTap ? 1.25 : 1.05, t: readRealNow() });
     shineListDirty = true;
   };
-  // The Geodesics print (geodesics.js; his note of Tue 8 Dec 2026, 22:40) is drawn by the Jets' engine and has all
-  // that goes with it: the ground, the windows of a zoom, the shutter, the pencil. To this file it IS the Jets
+  // The Geodesics print (geodesics.js; his note of Tue 8 Dec 2026, 22:40) is drawn by the Jets' engine and has what
+  // goes with it: the ground, the windows of a zoom, the shutter (not the pencil: pencilHere). To this file it IS the Jets
   // (deps.getPrintKind() says `jets` for it), with another programme: what is laid in the fluid in a frame, and
   // the fluid's own numbers. `jetSet` is then a set of rays (buildRays), which has no jets and no wells.
   const isRays = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'rays';
@@ -252,6 +252,14 @@ export function createFluidLoop(deps) {
   // Under this programme the fluid's engine is neither shown nor handed a ground, and `jetSet` is a set of pebbles
   // (buildWaves).
   const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';
+  // His note of Wed 9 Dec 2026, 12:34: "The new, uh, geodesics visualization still has the pen button. The pen button
+  // should only work for, um, should only activate with jets. Uh, otherwise, uh, remove it". The Geodesics came with
+  // the Jets' pencil, as with the rest of the engine. The pencil is the Jets' own now, as the Ripples never had one:
+  // under another programme its key is away (syncFluidUI) and nothing can press it (setFluidMode). A pick of a print
+  // and a load both put the pencil down (applyOnPrintChange, applyOnLoad), so the mode is `pan` on arrival and stays
+  // so. (The plain Fluid print, which an address still opens, is a picture to draw on: its programme reads as the
+  // Jets' and it keeps its pencil.)
+  const pencilHere = () => !isRays() && !isWaves();
   /** For the checks and for stills: the Ripples' clock stands at a moment that was asked for (fn.waves().seek). */
   let wavesHeld = false;
   const buildSet = (m, domain) => (isWaves()
@@ -404,7 +412,7 @@ export function createFluidLoop(deps) {
       // (which of the two canvases shows: page.css)
       stage2.dataset.programme = isJets && typeof deps.getProgramme === 'function' ? deps.getProgramme() : '';
     }
-    if (fluidBarEl) fluidBarEl.hidden = !isFluid || isWaves();              // (the Jets have the pencil too, not pressed until it is; water takes no ink)
+    if (fluidBarEl) fluidBarEl.hidden = !isFluid || !pencilHere();          // (the Jets have the pencil too, not pressed until it is; the Geodesics and the Ripples have none)
     for (const b of fluidBtns) {
       b.setAttribute('aria-pressed', String(b.dataset.fluidMode === curMode));
       if (b.dataset.fluidToggle === undefined) continue;
@@ -419,9 +427,7 @@ export function createFluidLoop(deps) {
         isJets && isWaves()
           ? 'The pattern, ripples: a pebble falls on each special place of the surface in turn, and its rings spread over the water at one speed, in the colour of that kind of place. Drag to slide it. With the scissors on, tap a feature to choose it.'
           : isJets && isRays()
-          ? (jetsMode === 'draw'
-            ? 'The pattern, geodesics: from every special point of the surface travellers set out along straight lines, each laying a thread of ink that fades. Drag to paint more ink. With the scissors on, tap a feature to choose it.'
-            : 'The pattern, geodesics: from every special point of the surface travellers set out along straight lines, each laying a thread of ink that fades. Drag to slide it. With the scissors on, tap a feature to choose it.')
+          ? 'The pattern, geodesics: from every special point of the surface travellers set out along straight lines, each laying a thread of ink that fades. Drag to slide it. With the scissors on, tap a feature to choose it.'
           : isJets
           ? (jetsMode === 'draw'
             ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to paint more of it. With the scissors on, tap a feature to choose it.'
@@ -514,7 +520,7 @@ export function createFluidLoop(deps) {
 
   function setFluidMode(mode) {
     if (mode !== 'draw' && mode !== 'pan') return;
-    if (isWaves() && mode === 'draw') return;                               // (water takes no ink)
+    if (!pencilHere() && mode === 'draw') return;                           // (water takes no ink, and the Geodesics have no pencil)
     if (mode === inkMode()) { syncFluidUI(); return; }
     if (deps.getPrintKind() === 'jets') jetsMode = mode; else fluidMode = mode;
     const disc = deps.getDisc ? deps.getDisc() : null;

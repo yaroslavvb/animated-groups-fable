@@ -4153,3 +4153,20 @@ wheel to slide or to turn the picture instead, that is the other reading. A pinc
 point under the pointer; a flat pattern still zooms about the pointer.
 
 → **Not tried:** a real mouse.
+
+## Wed 9 Dec 2026, 12:34, his note: the Geodesics still have the pen button
+
+(Session `cca6d512`, on the Intel. A spoken note. Taken up at his ask of that morning, "Address the UI issues
+brought up in the recent voice notes." README: "The pencil is the Jets' alone".)
+
+> Feedback to Finchel Nielsen. The new, uh, geodesics visualization still has the pen button. The pen button should
+> only work for, um, should only activate with jets. Uh, otherwise, uh, remove it
+
+→ **Built** (Wed 9 Dec 2026). The pencil's key is on the picture in the Jets alone. In the Geodesics it is away,
+nothing can press it, and a drag slides the picture; the Ripples never had it.
+
+→ **His to judge:** the plain Fluid print, which only an address opens (`print=fluid`), keeps its pencil.
+
+→ **Not mine, from the same hour, left to the sessions that have the engine:** 12:05, "I'm playing around with O
+unfolding, and I'm seeing quite a few skips" (performance); 12:43, "I just spam the star three dot rapidly, and
+there's some bug which shows, uh, the background just becomes, uh, all, uh, all white" (drawing).

@@ -19462,6 +19462,58 @@ section('his note of Wed 9 Dec 2026, 11:32: a mouse\'s wheel zooms the disc and 
   }
 }, 12);
 
+// His note of Wed 9 Dec 2026, 12:34: "The new, uh, geodesics visualization still has the pen button. The pen button
+// should only work for, um, should only activate with jets. Uh, otherwise, uh, remove it".
+section('his note of Wed 9 Dec 2026, 12:34: the pencil is the Jets\' alone: the Geodesics have none, nothing there can press it, and a drag slides the picture', async () => {
+  const DESK = { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 };
+  const { ctx, page: G } = await openBare(DESK, 'k=3333&print=jets');
+  await settled(G);
+  const look = () => G.evaluate(() => {
+    const b = document.getElementById('draw-btn'), st = document.getElementById('stage2'), c = document.getElementById('c2'), r = b.getBoundingClientRect();
+    return { print: window.fn.state().print, hidden: b.hidden, shown: !b.hidden && getComputedStyle(b).display !== 'none' && r.width > 0, pressed: b.getAttribute('aria-pressed'), mode: window.fn.state().fluidMode, stage: st.dataset.fluidMode, prog: st.dataset.programme || '', cursor: getComputedStyle(c).cursor, label: c.getAttribute('aria-label') || '' };
+  });
+  // (a drag across the middle of the picture: how far the pattern has gone under it; a stroke of the pencil moves nothing)
+  const drag = async () => {
+    const b = await G.evaluate(() => { const r = document.getElementById('stage2').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    const t0 = await G.evaluate(() => window.fn.trip());
+    await G.mouse.move(b.x - 60, b.y); await G.mouse.down();
+    for (let i = 1; i <= 8; i++) { await G.mouse.move(b.x - 60 + 15 * i, b.y + 4 * i); await waitFrames(G, 1); }
+    await G.mouse.up(); await settled(G);
+    return (await G.evaluate(() => window.fn.trip())) - t0;
+  };
+  const j0 = await look();
+  ok(j0.shown && j0.mode === 'pan' && j0.pressed === 'false', 'the Jets, for the measure: the pencil is on the picture, not pressed', `(shown ${j0.shown}, pressed ${j0.pressed}, mode ${j0.mode})`);
+  if (!j0.shown) { await ctx.close(); return; }                            // (nothing to press: the rest would wait for a key that is not there)
+  await inkTo(G, 'draw');
+  const j1 = await look(), painted = await drag();
+  ok(j1.pressed === 'true' && j1.mode === 'draw' && j1.cursor === 'crosshair' && painted < 1e-9, 'pressed there, a drag paints and the picture stays', `(mode ${j1.mode}, pointer ${j1.cursor}; the pattern went ${painted.toExponential(1)} under the drag)`);
+  await pickPrint(G, 'geodesics'); await settled(G); await waitFrames(G, 4);
+  const g1 = await look(), slid = await drag();
+  // (the page's own way to set the mode, which the key calls: refused where there is no pencil)
+  const forced = await G.evaluate(() => { window.fn.setFluidMode('draw'); return { mode: window.fn.state().fluidMode, stage: document.getElementById('stage2').dataset.fluidMode }; });
+  const slid2 = await drag();
+  ok(g1.print === 'geodesics' && g1.prog === 'rays' && g1.hidden && !g1.shown && g1.mode === 'pan' && g1.stage === 'pan' && g1.cursor !== 'crosshair' && /Drag to slide it/.test(g1.label) && !/paint/.test(g1.label) && slid > 0.05,
+    'the Geodesics picked while the Jets\' pencil is pressed: the pencil is away ("The pen button ... should only activate with jets"), the pointer is no pencil\'s, and a drag slides the picture',
+    `(${g1.print}, programme ${g1.prog}; the key hidden: ${g1.hidden}; mode ${g1.mode}, pointer ${g1.cursor}; the pattern went ${slid.toFixed(3)} under the drag)`);
+  ok(forced.mode === 'pan' && forced.stage === 'pan' && slid2 > 0.05, 'and nothing presses it there: the mode asked for outright stays as it was, and the next drag slides too', `(asked for draw: mode ${forced.mode}; the pattern went ${slid2.toFixed(3)} under the next drag)`);
+  await pickPrint(G, 'waves'); await settled(G); await waitFrames(G, 4);
+  const w1 = await look();
+  ok(w1.print === 'waves' && w1.hidden && w1.mode === 'pan' && w1.stage === 'pan' && w1.cursor !== 'crosshair', 'the Ripples have no pencil, as before', `(${w1.print}; the key hidden: ${w1.hidden}; mode ${w1.mode}, pointer ${w1.cursor})`);
+  await pickPrint(G, 'jets'); await settled(G); await waitFrames(G, 4);
+  const j2 = await look();
+  ok(j2.print === 'jets' && j2.shown && j2.pressed === 'false' && j2.mode === 'pan', 'back in the Jets the pencil is on the picture again, not pressed: a pick of a print puts it down, as it always has', `(${j2.print}; shown ${j2.shown}, pressed ${j2.pressed}; mode ${j2.mode})`);
+  if (!j2.shown) { await ctx.close(); return; }
+  await inkTo(G, 'draw');
+  const j3 = await look(), painted2 = await drag();
+  ok(j3.pressed === 'true' && j3.mode === 'draw' && j3.cursor === 'crosshair' && painted2 < 1e-9, 'and pressed there it draws as before', `(pressed ${j3.pressed}, mode ${j3.mode}, pointer ${j3.cursor}; the pattern went ${painted2.toExponential(1)} under the drag)`);
+  await ctx.close();
+  const { ctx: c2, page: A } = await openBare(DESK, 'k=3333&print=geodesics');
+  await settled(A);
+  const a = await A.evaluate(() => { const b = document.getElementById('draw-btn'); return { hidden: b.hidden, mode: window.fn.state().fluidMode, print: window.fn.state().print, stage: document.getElementById('stage2').dataset.fluidMode }; });
+  ok(a.print === 'geodesics' && a.hidden && a.mode === 'pan' && a.stage === 'pan', 'an address that opens the Geodesics opens them with no pencil', `(${a.print}; the key hidden: ${a.hidden}; mode ${a.mode})`);
+  await c2.close();
+}, 8);
+
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

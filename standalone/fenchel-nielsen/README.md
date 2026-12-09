@@ -12934,8 +12934,8 @@ time would make every traveller leap by the time run so far times any change of 
 
 **How it is drawn** (`src/geodesics.js`; `src/fluid-loop.js`, `isRays`). By the Jets' fluid, standing still: to
 the fluid's own code the print *is* the Jets with another programme (the page says `jets` to it, and
-`getProgramme()` says `rays`). So it has the Jets' ground, the windows of a zoom, the shutter and the pencil,
-and none of their settings: the Viscosity line and the Multiscale box are out of the list while it is up, and it
+`getProgramme()` says `rays`). So it has the Jets' ground, the windows of a zoom and the shutter (the pencil too
+until Wed 9 Dec 2026, 12:34: "The pencil is the Jets' alone"), and none of their settings: the Viscosity line and the Multiscale box are out of the list while it is up, and it
 runs at one scale with `RAY_ENGINE`: no eddies, no seep, ink that keeps 0.9885 of itself a step. A traveller is
 a disc of ink laid where it is in every frame (ink alone, as a well of the Jets); the engine shows the surface's
 symmetry of whatever is laid, in every chart.
@@ -13005,7 +13005,9 @@ the way; `fn.jetsTune({ rays: {…}, rayEngine: {…} })` sets `RAY_TUNE` and `R
 - *Threads as wide as they are in the surface*: zoomed in they are ribbons, not hairlines.
 - *The speed* (a ray in about five seconds), *the fade* (half in a second), and the tones (the brighter of an
   ink's two at the start, the deeper further on).
-- *The fluid's pencil works in it*: what is drawn fades with the threads.
+- *The fluid's pencil works in it*: what is drawn fades with the threads. **Judged** on Wed 9 Dec 2026, 12:34
+  ("The pen button ... should only activate with jets. Uh, otherwise, uh, remove it"): the Geodesics have no pencil
+  since; see "The pencil is the Jets' alone".
 - *The bare torus, the bare sphere and a rosette's dot* have fans from the Jets' nozzles: the weakest pictures.
 - *On a phone on its side a print's row in the list is 36 px high*, so that the whole list is in sight.
 
@@ -13705,8 +13707,66 @@ disc left out.
 **Not tried:** a real mouse. The notches are made up as Chrome on a Mac tells of them (4 px, 40 px when sped up,
 120 in the old count either way). Safari, Firefox. `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live** (Wed 9 Dec 2026): `d350b94b`, and the page built again with the commit's name in it, `9cf15c29`, pushed
+together at 13:17. Spacesheep has that page from 13:17, read back and the same to the character. GitHub Pages has
+it from 13:19, byte for byte: the first deploy to get through since 11:57, in two and a half minutes, so the
+thirty the step now has were not needed this time. Run against the live page on GitHub Pages, the sections of the day's three changes pass: the Safari change's two
+(15 of 15 and 43 of 43), the coast's and the rail's 21 of 21, the wheel's 8 of 8.
+
+## The pencil is the Jets' alone (Wed 9 Dec 2026)
+
+His note of 12:34:
+
+> Feedback to Finchel Nielsen. The new, uh, geodesics visualization still has the pen button. The pen button should
+> only work for, um, should only activate with jets. Uh, otherwise, uh, remove it
+
+**What was there.** The Geodesics are drawn by the Jets' fluid under another programme, and came with all that the
+Jets have on the picture, the pencil's key among it: pressed, a drag painted ink among the threads and no longer
+slid the picture. The Ripples, the third print on that engine, never had the key (water takes no ink).
+
+**Now** the pencil's key is on the picture in the Jets and nowhere else in the list. In the Geodesics it is away,
+nothing can press it (the page's own way to set the mode refuses there, as it did for the Ripples), a drag slides
+the picture, and what the picture says of itself to a screen reader no longer offers to paint. Nothing else of the
+Geodesics changed.
+
+| print | the pencil's key, before | now |
+|---|---|---|
+| Jets | there, not pressed until it is | the same |
+| Geodesics | there | away |
+| Ripples | away | away |
+| Fluid (an address only: `print=fluid`) | there, pressed | the same |
+
+A pick of a print puts the pencil down, as it always has: the Jets picked again after the Geodesics have their key
+not pressed.
+
+**Checked** in Chrome on the mini. The note's own section, alone: 8 of 8, and 31 of 31 with the Geodesics' and the Ripples' own sections beside it.
+In the Jets the key is there and draws when pressed; the Geodesics picked with the key pressed have it away, read
+`pan`, and a drag slides the picture (as does the next drag after the mode is asked for outright); the Ripples
+are as they were; the Jets picked again have the key, not pressed, and it draws; an address that opens the
+Geodesics opens them without it. The whole suite ran once, ten at a time, on the tree that ships: **2067 of
+2119**, unit tests 1282 of 1282 (16 checks do not apply on the mini). Of the 52, 47 are the 47 of the run before by
+name. Four of the other five passed when their sections were run again two at a time (a drag's inertia twice, two
+fingers that let go, the passes of a zoom's window: the mini was busy). The fifth is not this change's: the
+Fluid print's painting on `o∗∞` twisted ("paints cleanly with symmetric mirror reflection", one or two samples
+of its mirror test off) fails or passes from run to run on main's own trees as well: failed on `ea1d0d28` and twice
+on `9cf15c29`, passed on `2aff6463`, and had passed in the three whole runs before. The other session's
+telemetry commit of 13:33 (`7fe2f530`) came in after the run: on the build with it under this change the Jets and
+the Geodesics were seen lit in real time, and the day's sections passed, 58 of 58.
+
+**Wrong versions:** seven, each built and run in the browser, all refused: the Geodesics keep the pencil; the Ripples are given it;
+every programme has it; none has it, the Jets neither; the key stays on the picture under the Geodesics and does
+nothing; the key is away there and the mode can still be set; the Geodesics' picture still says a drag paints. (The
+fourth made the section wait for a key that was not there and stop without a word; the section now says so and
+ends.)
+
+**Not tried:** a touch screen (the key is one element for a finger and for a mouse; the drag in the checks is a
+mouse's). `npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The pencil is the Jets' alone (Wed 9 Dec 2026): the plain Fluid print, which only an address opens, keeps its
+  pencil (his words name the Jets, and that print is a picture to draw on); under the Geodesics a finger's or a
+  mouse's drag slides the picture, as under the Ripples.
 - A mouse's wheel that zoomed and turned at once (Wed 9 Dec 2026): his note is read as "the wheel should only
   zoom", though its last words are "should only do the turn"; on the discs and the sphere the wheel zooms about
   the middle, so a place is looked at closer by dragging it to the middle first; a pinch still keeps the pointer's
