@@ -790,6 +790,95 @@ export function placeOnFigure(scene, fig) {
       M = bestMatch(corners, dst);
       if (M) { kind = 'plate'; plate = one; }
     }
+  } else if (one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
+    const cps = (one.plate.cornerPts || []).filter((cp) => !cp.ideal);
+    const ics = one.plate.interiorCones || [];
+    const mirCorners = corners.filter((c) => c.onMirror);
+    const coneCorners = corners.filter((c) => !c.onMirror);
+    if (cps.length === 2 && ics.length === 1 && mirCorners.length === 2 && coneCorners.length === 1
+      && cps.every((cp) => cp.order === mirCorners[0].order) && ics[0].order === coneCorners[0].order
+      && one.plate.contour && one.plate.contour.length >= 3) {
+      const cf = scene.frame.center, cw = home.c.slice();
+      const sc = (STAND_IN * home.r) / scene.frame.radius;
+      const ax = PLANE_U.slice(), ay = PLANE_V.slice(), az = PLANE_N;
+      const toWorld = (p, out = [0, 0, 0]) => {
+        const x = (p[0] - cf[0]) * sc, y = (p[1] - cf[1]) * sc, z = (p[2] - cf[2]) * sc;
+        out[0] = cw[0] + x * ax[0] + y * ay[0] + z * az[0]; out[1] = cw[1] + x * ax[1] + y * ay[1] + z * az[1]; out[2] = cw[2] + x * ax[2] + y * ay[2] + z * az[2];
+        return out;
+      };
+      const toFold = (X, out = [0, 0, 0]) => {
+        const d = [X[0] - cw[0], X[1] - cw[1], X[2] - cw[2]];
+        out[0] = cf[0] + dot3(d, ax) / sc; out[1] = cf[1] + dot3(d, ay) / sc; out[2] = cf[2] + dot3(d, az) / sc;
+        return out;
+      };
+      const cornerFeats = feats.filter((x) => x.kind === 'corner');
+      const cpSorted = cps.slice().sort((a, b) => b.u - a.u);
+      const mirSorted = mirCorners.slice().sort((a, b) => b.z - a.z);
+      const matchCP = new Map();
+      mirSorted.forEach((c, k) => {
+        const cp = cpSorted[k];
+        const ft = cornerFeats[cp.idx] || cornerFeats[k];
+        matchCP.set(c.cls, ft ? ft.i : -1);
+      });
+      matchCP.set(coneCorners[0].cls, ics[0].f);
+
+      const cx0 = coneCorners[0].xy[0], cy0 = coneCorners[0].xy[1];
+      const mx0 = mirCorners[0].xy[0], my0 = mirCorners[0].xy[1];
+      const dx = mx0 - cx0, dy = my0 - cy0;
+      if (Math.abs(dx) > 1e-9 && Math.abs(dy) > 1e-9) {
+        const contour = one.plate.contour;
+        const rayR = (theta) => {
+          const ux = Math.cos(theta), uy = Math.sin(theta);
+          let bestT = 1;
+          for (let i = 0; i < contour.length; i++) {
+            const p0 = contour[i], p1 = contour[(i + 1) % contour.length];
+            const sx = p1.u - p0.u, sy = p1.v - p0.v, det = ux * (-sy) - uy * (-sx);
+            if (Math.abs(det) < 1e-9) continue;
+            const s = (ux * (-p0.v) - uy * (-p0.u)) / det;
+            if (s < -1e-6 || s > 1 + 1e-6) continue;
+            const t = ((-p0.u) * (-sy) - (-p0.v) * (-sx)) / det;
+            if (t > 1e-6 && t > bestT) bestT = t;
+          }
+          return bestT;
+        };
+        const ic = ics[0], dome = Number.isFinite(one.plate.dome) ? one.plate.dome : 0;
+        const hemi = !!one.plate.hemisphere, side = sidesOf(scene);
+        const sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1);
+        const tmp = [0, 0, 0], W = [0, 0, 0];
+        const startCP = (x, y, sd, out) => {
+          const s = Math.max(0, Math.min(1, (x - cx0) / dx));
+          const t = Math.max(0, Math.min(1, (y - cy0) / dy));
+          const r = Math.max(s, t);
+          const alpha = r > 1e-12 ? (Math.PI / 2) * ((s - t) / r) : 0;
+          const theta = sd >= 0 ? alpha : Math.PI - alpha;
+          const rb = rayR(theta);
+          const u = (1 - r) * ic.u + r * rb * Math.cos(theta);
+          const v = (1 - r) * ic.v + r * rb * Math.sin(theta);
+          const domeH = hemi ? dome * Math.sqrt(Math.max(0, 1 - r * r)) : dome * (1 - r * r);
+          const dc = Math.hypot(u - ic.u, v - ic.v);
+          const spikeH = dc < ic.r0 ? ic.h * Math.pow(1 - dc / ic.r0, 1.5) : 0;
+          const h = domeH + spikeH;
+          W[0] = one.c[0] + u * PLANE_U[0] + v * PLANE_V[0] + h * PLANE_N[0];
+          W[1] = one.c[1] + u * PLANE_U[1] + v * PLANE_V[1] + h * PLANE_N[1];
+          W[2] = one.c[2] + u * PLANE_U[2] + v * PLANE_V[2] + h * PLANE_N[2];
+          return toFold(W, out);
+        };
+        const pairCP = (arr, cellAt) => {
+          const to = Float32Array.from(arr), from = new Float32Array(arr.length);
+          for (let k = 0, i = 0; k < arr.length; k += 3, i++) {
+            startCP(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp);
+            from[k] = tmp[0]; from[k + 1] = tmp[1]; from[k + 2] = tmp[2];
+          }
+          return { arr, from, to };
+        };
+        const sets = [pairCP(scene.pos, (v) => scene.M.cell[v])];
+        for (const e of scene.edges) sets.push(pairCP(e.out, (i) => (e.cells ? e.cells[i] : -1)));
+        for (const c of scene.creases) sets.push(pairCP(c.out, () => c.cell));
+        for (const c of scene.cuts) sets.push(pairCP(c.out, (i) => (c.cells ? c.cells[i] : -1)));
+        for (const c of scene.cones) sets.push(pairCP(c.p, () => c.cell));
+        return { kind: 'cone-plate', sc, turn: 0, cf: [cf[0], cf[1], 0], cw, q: quatOfFrame(ax, ay, az), toWorld, toFold, home, match: matchCP, id: scene.id, err: 0, sets };
+      }
+    }
   }
   const match = new Map();
   // The folded surface stands where the figure does, somewhat smaller than its frame: what the view fades to where

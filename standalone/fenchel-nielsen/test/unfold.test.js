@@ -283,7 +283,7 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
   assert.equal(leadSecondsOf(null), 0);
   for (const id of UNFOLD_IDS) {
     const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), one = fig.pose.pieces[0];
-    const want = MORPH.includes(id) ? 'morph' : KALEIDO.includes(id) ? 'plate' : 'fade';
+    const want = MORPH.includes(id) ? 'morph' : KALEIDO.includes(id) ? 'plate' : id === '2*22' ? 'cone-plate' : 'fade';
     assert.equal(pl.kind, want, id);
     assert.equal(leadSecondsOf(pl), want === 'fade' ? FADE_SECONDS : LEAD_SECONDS, id);
     assert.equal(pl.id, id);
@@ -325,6 +325,15 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
       if (want === 'morph') {
         const e = one.ends.find((x) => x.kind === 'spike' && x.f === f);
         assert.ok(e && dist3(w, e.tip) < 1e-4 * one.R, `${id}: a corner starts on the tip of its spike`);
+      } else if (want === 'cone-plate') {
+        if (c.onMirror) {
+          const cornerFeats = fig.feats.filter((x) => x.kind === 'corner');
+          const cp = one.plate.cornerPts.find((x, i) => (cornerFeats[x.idx] || cornerFeats[i]).i === f);
+          assert.ok(cp && dist3(w, [one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]]) < 1e-4 * one.R, `${id}: mirror corner starts on its plate corner`);
+        } else {
+          const ic = one.plate.interiorCones.find((x) => x.f === f);
+          assert.ok(ic && dist3(w, [one.c[0] + ic.tip[0], one.c[1] + ic.tip[1], one.c[2] + ic.tip[2]]) < 1e-4 * one.R, `${id}: interior cone starts on its spike tip`);
+        }
       } else {
         const cornerFeats = fig.feats.filter((x) => x.kind === 'corner');
         const cp = one.plate.cornerPts.find((x, i) => (cornerFeats[x.idx] || cornerFeats[i]).i === f);
@@ -353,7 +362,7 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
   }
   // a stand-in is turned so that its points stand as near the figure's features as a turn brings them
   assert.equal(placeOf('**').turn, Math.PI / 2, 'the tube stands upright, as the page\'s does');
-  for (const id of ['22x', '22*', '2*22', '3*3', '4*2']) {
+  for (const id of ['22x', '22*', '3*3', '4*2']) {
     const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), where = new Map();
     for (const piece of fig.pose.pieces) {
       for (const e of piece.ends || []) if (e.kind === 'spike' && Number.isInteger(e.f)) where.set(e.f, e.tip);

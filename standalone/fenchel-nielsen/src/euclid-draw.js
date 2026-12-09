@@ -174,12 +174,14 @@ function clipS2Runs(w, closed, zCut = 0) {
 /**
  * Trace a closed S^2 polygon (in view space, CCW around interior) clipped against pz >= 0 with smooth limb arcs.
  */
-function traceS2Fill(path, wCCW, G, commaStats = null) {
+export function traceS2Fill(path, wCCW, G, commaStats = null) {
   const m = wCCW.length;
   if (m < 3) return false;
   let anyIn = false, allIn = true;
+  let startOut = -1;
   for (let i = 0; i < m; i++) {
-    if (wCCW[i][2] >= 0) anyIn = true; else allIn = false;
+    if (wCCW[i][2] >= 0) anyIn = true;
+    else { allIn = false; if (startOut < 0) startOut = i; }
   }
   if (!anyIn) return false;
   const { cx, cy, Rpx, W, H } = G;
@@ -203,64 +205,112 @@ function traceS2Fill(path, wCCW, G, commaStats = null) {
     path.closePath();
     return true;
   }
-  const clipped = [];
   const cutPt = (a, b) => {
     const t = a[2] / (a[2] - b[2]);
     const ix = a[0] + t * (b[0] - a[0]), iy = a[1] + t * (b[1] - a[1]);
     const l = Math.hypot(ix, iy) || 1;
     return [ix / l, iy / l, 0];
   };
-  let prevExit = null, firstEntry = null;
-  const pushBoundaryArc = (fromP, toP) => {
-    const a0 = Math.atan2(fromP[1], fromP[0]);
-    const a1 = Math.atan2(toP[1], toP[0]);
-    const da = ((a1 - a0) % TAU + TAU) % TAU;
-    if (da > 1e-4 && da < TAU - 1e-4) {
-      const steps = Math.max(1, Math.ceil(da / 0.16));
-      for (let s = 1; s < steps; s++) {
-        const a = a0 + (da * s) / steps;
-        clipped.push([Math.cos(a), Math.sin(a), 0]);
-      }
-    }
-  };
-  for (let i = 0; i < m; i++) {
-    const a = wCCW[i], b = wCCW[(i + 1) % m];
+  const runs = [];
+  let curRun = null;
+  for (let step = 0; step < m; step++) {
+    const a = wCCW[(startOut + step) % m], b = wCCW[(startOut + step + 1) % m];
     const inA = a[2] >= 0, inB = b[2] >= 0;
-    if (inA) clipped.push(a);
-    if (inA && !inB) {
-      const ex = cutPt(a, b);
-      clipped.push(ex);
-      prevExit = ex;
-    } else if (!inA && inB) {
+    if (!inA && inB) {
       const en = cutPt(a, b);
-      if (prevExit) {
-        pushBoundaryArc(prevExit, en);
-        prevExit = null;
-      } else {
-        firstEntry = en;
+      curRun = { pts: [en, b], enAng: Math.atan2(en[1], en[0]), exAng: 0 };
+    } else if (inA && inB) {
+      if (curRun) curRun.pts.push(b);
+    } else if (inA && !inB) {
+      if (curRun) {
+        const ex = cutPt(a, b);
+        curRun.pts.push(ex);
+        curRun.exAng = Math.atan2(ex[1], ex[0]);
+        runs.push(curRun);
+        curRun = null;
       }
-      clipped.push(en);
     }
   }
-  if (prevExit && firstEntry) pushBoundaryArc(prevExit, firstEntry);
-  if (clipped.length < 3) return false;
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (let i = 0; i < clipped.length; i++) {
-    const px = cx + Rpx * clipped[i][0], py = cy - Rpx * clipped[i][1];
-    if (commaStats && Number.isFinite(px) && Number.isFinite(py)) {
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (py < minY) minY = py;
-      if (py > maxY) maxY = py;
+  if (!runs.length) return false;
+
+  const normAng = (a) => ((a % TAU) + TAU) % TAU;
+  const events = [];
+  for (let r = 0; r < runs.length; r++) {
+    events.push({ kind: 'en', runIdx: r, ang: normAng(runs[r].enAng) });
+    events.push({ kind: 'ex', runIdx: r, ang: normAng(runs[r].exAng) });
+  }
+  events.sort((a, b) => (a.ang !== b.ang ? a.ang - b.ang : a.kind === b.kind ? a.runIdx - b.runIdx : a.kind === 'ex' ? -1 : 1));
+
+  const nEv = events.length;
+  const usedEntry = new Array(runs.length).fill(false);
+  const nextRun = new Array(runs.length).fill(-1);
+  for (let i = 0; i < nEv; i++) {
+    const ev = events[i];
+    if (ev.kind !== 'ex') continue;
+    const nxt = events[(i + 1) % nEv];
+    if (nxt.kind === 'en' && !usedEntry[nxt.runIdx]) {
+      nextRun[ev.runIdx] = nxt.runIdx;
+      usedEntry[nxt.runIdx] = true;
     }
-    if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
   }
-  if (commaStats && maxX >= minX && maxY >= minY) {
-    const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
-    if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
+  for (let i = 0; i < nEv; i++) {
+    const ev = events[i];
+    if (ev.kind !== 'ex' || nextRun[ev.runIdx] >= 0) continue;
+    for (let off = 1; off < nEv; off++) {
+      const cand = events[(i + off) % nEv];
+      if (cand.kind === 'en' && !usedEntry[cand.runIdx]) {
+        nextRun[ev.runIdx] = cand.runIdx;
+        usedEntry[cand.runIdx] = true;
+        break;
+      }
+    }
   }
-  path.closePath();
-  return true;
+
+  const visited = new Array(runs.length).fill(false);
+  let drew = false;
+  for (let start = 0; start < runs.length; start++) {
+    if (visited[start]) continue;
+    const sub = [];
+    let r = start;
+    while (r >= 0 && !visited[r]) {
+      visited[r] = true;
+      const run = runs[r];
+      for (let i = 0; i < run.pts.length; i++) sub.push(run.pts[i]);
+      const nr = nextRun[r];
+      if (nr >= 0) {
+        const a0 = run.exAng, a1 = runs[nr].enAng;
+        const da = ((a1 - a0) % TAU + TAU) % TAU;
+        if (da > 1e-4 && da < TAU - 1e-4) {
+          const steps = Math.max(1, Math.ceil(da / 0.16));
+          for (let s = 1; s < steps; s++) {
+            const a = a0 + (da * s) / steps;
+            sub.push([Math.cos(a), Math.sin(a), 0]);
+          }
+        }
+      }
+      r = nr;
+      if (r === start) break;
+    }
+    if (sub.length < 3) continue;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < sub.length; i++) {
+      const px = cx + Rpx * sub[i][0], py = cy - Rpx * sub[i][1];
+      if (commaStats && Number.isFinite(px) && Number.isFinite(py)) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+      if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+    }
+    if (commaStats && maxX >= minX && maxY >= minY) {
+      const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
+      if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
+    }
+    path.closePath();
+    drew = true;
+  }
+  return drew;
 }
 
 /**

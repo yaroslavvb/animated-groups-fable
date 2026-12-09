@@ -540,3 +540,21 @@ test('25i Play (Disc, Klein, UHP) and 2*i / 2*ii / 22*i Klein Play stay unstuck 
     }
   }
 });
+
+test('C2: hyperbolic Stop -> Play without drag preserves live heading across symmetrical reflections (e.g. 433)', () => {
+  const { ctrl } = makeControllerFor('433');
+  assert.equal(ctrl.goOn(true), true);
+  let t = 0;
+  for (let i = 0; i < 45; i++) {
+    t += 16.67;
+    assert.equal(ctrl.stepPlay(t, 16.67), true);
+  }
+  const beforeStop = ctrl.playSummary();
+  assert.ok(beforeStop && Number.isFinite(beforeStop.dirDeg));
+  ctrl.stopPlay();
+  assert.equal(ctrl.goOn(true), true);
+  const afterResume = ctrl.playSummary();
+  assert.ok(afterResume && Number.isFinite(afterResume.dirDeg));
+  const diff = Math.abs(((afterResume.dirDeg - beforeStop.dirDeg + 540) % 360) - 180);
+  assert.ok(diff < 5, `resumed Play heading ${afterResume.dirDeg} must match pre-stop heading ${beforeStop.dirDeg} (diff=${diff})`);
+});

@@ -1428,6 +1428,17 @@ export function poseFrameInput(L, view) {
         let lim = Math.PI;
         for (let j = 0; j < dirs.length; j++) if (j !== i && feet[j] !== null) lim = Math.min(lim, ang(dir, dirs[j]) - feet[j] - 1.5 * DEG);
         zb = Math.max(zb, R * Math.cos(Math.max(0.05, lim)));
+      } else if (dirs.length >= 4 && feet[i] !== null) {
+        let maxThB = Math.PI;
+        for (let j = 0; j < dirs.length; j++) {
+          if (j === i || feet[j] === null) continue;
+          const sep = ang(dir, dirs[j]);
+          if (feet[i] + feet[j] > sep - 1.5 * DEG) {
+            const share = feet[i] / Math.max(1e-6, feet[i] + feet[j]);
+            maxThB = Math.min(maxThB, Math.max(0.05, (sep - 1.5 * DEG) * share));
+          }
+        }
+        if (maxThB < Math.PI) zb = Math.max(zb, R * Math.cos(maxThB));
       }
       // the bead: on the near side at the front of what hangs there; on the far side where that front is when the twist is 0
       const bead = cc.b === id ? V.turn(F[1], F[2], -(cc.base || 0)) : span(F, e.fr);

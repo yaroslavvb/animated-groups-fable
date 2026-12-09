@@ -34,14 +34,15 @@ export const stampOf = (ev) => (ev && ev.timeStamp > 0 ? ev.timeStamp : (typeof 
  * → { keep, rest, step, slope }: keep is the share, 0 to 1. The others say how it came about: the ms the hand had
  *   stood, the step of its samples, and its speed at the end as a share of its mean (below 0: it had turned back).
  */
-export function releaseKeep(trail, from, up) {
+export function releaseKeep(trail, from, up, opts = null) {
   const n = trail ? trail.length : 0, whole = { keep: 1, rest: 0, step: 0, slope: 1 };
   if (n < 2 || !(from >= 0) || from > n - 2) return whole;
   const when = (q) => (Number.isFinite(q.s) ? q.s : q.t), end = trail[n - 1], first = trail[from], tEnd = when(end);
   const gaps = [];
   for (let i = from + 1; i < n; i++) gaps.push(when(trail[i]) - when(trail[i - 1]));
   gaps.sort((a, b) => a - b);
-  const step = Math.min(STEP_MAX, Math.max(STEP_MIN, gaps[gaps.length >> 1]));
+  const stepFloor = opts && Number.isFinite(opts.stepFloor) ? opts.stepFloor : STEP_MIN;
+  const step = Math.min(STEP_MAX, Math.max(stepFloor, gaps[gaps.length >> 1]));
   const rest = Number.isFinite(up) ? Math.max(0, up - tEnd) : 0;
   const byRest = Math.max(0, 1 - Math.max(0, rest - REST_SLACK * step) / REST_RAMP);
   let slope = 1;

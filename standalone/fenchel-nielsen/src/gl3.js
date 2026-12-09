@@ -423,16 +423,31 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * A handle: the tube along t.path from port to port, cut open at its waist (the middle), where each half ends in an
    * inked rim with a bead. The bead of the o+ half stands off the other's by the twist.
    */
-  function tube(t, deco, th, beads, coarseMesh = false) {
-    const P = t.path, n = P.length, rho = t.rho, GAPH = 0.085 * cuff, SECT = coarseMesh ? 16 : 28, HALF_K = coarseMesh ? 12 : 22;
+  function tube(t, deco, th, beads, coarseMesh = false, neckSect = 0) {
+    const P = t.path, n = P.length, rho = t.rho, GAPH = 0.085 * cuff, SECT = neckSect || (coarseMesh ? 24 : 48), HALF_K = coarseMesh ? 12 : 22, TUCK = 0.008;
     // arc length, tangents, and a frame carried along without turning
     const acc = [0];
     for (let i = 1; i < n; i++) acc.push(acc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]));
     const total = acc[n - 1], T = [], N = [];
-    for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; T.push(norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]])); }
+    for (let i = 0; i < n; i++) {
+      if (i === 0 && t.a && t.a.dir) T.push(norm(t.a.dir));
+      else if (i === n - 1 && t.b && t.b.dir) T.push(norm([-t.b.dir[0], -t.b.dir[1], -t.b.dir[2]]));
+      else { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; T.push(norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]])); }
+    }
     let nn = t.a.front;
     for (let i = 0; i < n; i++) { const d = dot(nn, T[i]); nn = norm([nn[0] - T[i][0] * d, nn[1] - T[i][1] * d, nn[2] - T[i][2] * d]); N.push(nn); }
+    const t0 = T[0], n0 = N[0], b0 = cross(t0, n0);
+    const e1 = Math.abs(t0[2]) < 0.9 ? norm([t0[1], -t0[0], 0]) : norm([0, t0[2], -t0[1]]);
+    const phi0 = Math.atan2(dot(e1, b0), dot(e1, n0));
     const at = (sArc) => {
+      if (sArc <= 0) {
+        const tg = T[0], nv = N[0], bv = cross(tg, nv);
+        return { c: [P[0][0] + tg[0] * sArc, P[0][1] + tg[1] * sArc, P[0][2] + tg[2] * sArc], tg, nv, bv };
+      }
+      if (sArc >= total) {
+        const ds = sArc - total, tg = T[n - 1], nv = N[n - 1], bv = cross(tg, nv);
+        return { c: [P[n - 1][0] + tg[0] * ds, P[n - 1][1] + tg[1] * ds, P[n - 1][2] + tg[2] * ds], tg, nv, bv };
+      }
       // the point, tangent and frame at the arc length sArc
       let i = 1;
       while (i < n - 1 && acc[i] < sArc) i++;
@@ -447,17 +462,19 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       // rings from the port (s = from) to the waist's rim (s = to); t = 0 at the rim, where the ink is
       const K = HALF_K, sel = deco.selected && deco.selected.has(key), col = sel ? th.hi : th.ink, line = [];
       const { cs: csTab, sn: snTab } = sectorTable(SECT);
+      const cp = Math.cos(phi0), sp = Math.sin(phi0);
       const c0 = col[0], c1 = col[1], c2 = col[2];
       room((K + 1) * SECT, K * SECT * 6);
       const base = pn;
       for (let k = 0; k <= K; k++) {
         const sArc = from + ((to - from) * k) / K, f = at(sArc), tt = Math.min(1, Math.abs(to - sArc) / 0.5);
-        line.push(f.c);
+        line.push(sArc < 0 ? at(0).c : sArc > total ? at(total).c : f.c);
         const cx = f.c[0], cy = f.c[1], cz = f.c[2];
         const nv0 = f.nv[0], nv1 = f.nv[1], nv2 = f.nv[2];
         const bv0 = f.bv[0], bv1 = f.bv[1], bv2 = f.bv[2];
         for (let j = 0; j < SECT; j++) {
-          const cs = csTab[j], sn = snTab[j];
+          const csRaw = csTab[j], snRaw = snTab[j];
+          const cs = csRaw * cp - snRaw * sp, sn = snRaw * cp + csRaw * sp;
           const ux = nv0 * cs + bv0 * sn, uy = nv1 * cs + bv1 * sn, uz = nv2 * cs + bv2 * sn;
           putRaw(cx + ux * rho, cy + uy * rho, cz + uz * rho, ux, uy, uz, c0, c1, c2, cuff, tt, 1);
         }
@@ -471,7 +488,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       S.tubeLines.push({ key, line, rho, piece });
       return sel;
     };
-    const mid = total / 2, selA = half(0, mid - GAPH, t.a.key, t.a.piece), selB = half(total, mid + GAPH, t.b.key, t.b.piece);
+    const mid = total / 2, selA = half(-TUCK, mid - GAPH, t.a.key, t.a.piece), selB = half(total + TUCK, mid + GAPH, t.b.key, t.b.piece);
     const ra = at(mid - GAPH), rb = at(mid + GAPH), ang = -2 * Math.PI * t.tw, ca = Math.cos(ang), sa = Math.sin(ang);
     // The handle's Twist: one thin line along the tube, from end to end, that goes round the tube by the twist on its
     // way, so it lies a little aslant, as the cut does on the torus of The twist of o; straight at Twist 0. It is there
@@ -1027,7 +1044,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       bd.lp = deco.loop && deco.loop.piece === p.id ? deco.loop : null;
       cachedBallDraws.push(bd);
     }
-    for (const t of S.pose.tubes || []) tube(t, deco, th, cachedBeads, coarseMesh);
+    for (const t of S.pose.tubes || []) tube(t, deco, th, cachedBeads, coarseMesh, neckSect);
     // (a number for the figure's own shape, whatever its colours: for as long as it stays, only the eye has moved)
     let sig = pn * 31 + pi + 7 * cachedBeads.length;
     for (const bd of cachedBallDraws) sig = sig * 1.37 + bd.c[0] + 2 * bd.c[1] + 3 * bd.c[2] + 5 * bd.R;
@@ -1576,17 +1593,17 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const pts = new Map();
   const TURN = 0.008, RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12, TWIST_SLACK = 0.12, TWIST_APART = 48, PINCH_SLACK = 0.045, PINCH_SLACK_TWIST = 0.08;
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let moved = 0, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false, pinchGone = 0, pinchOn = false;
+  let moved = 0, crossed = false, lastDeadPt = null, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false, pinchGone = 0, pinchOn = false;
   const kick = () => { if (!wheeling) { wheeling = true; wPrev = 0; } request(); };
   stopMotion = () => { run = null; wStop(); if (onIdle) onIdle(); };
   canvas.addEventListener('pointerdown', (ev) => {
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
-    const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
+    const soft = ev.pointerType === 'touch', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wLeadH) + Math.abs(wLeadV)) / TURN > CATCH_LEFT || Math.abs(wRemRo) + Math.abs(wLeadRo) > 0.05 || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
     if (busy) { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     // (a hand that comes down begins its stroke anew: turn.js)
-    if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t, s: stampOf(ev) }]; }
+    if (pts.size === 1) { moved = 0; crossed = false; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(), s = stampOf(ev); downAt = { x: ev.clientX, y: ev.clientY, t }; lastDeadPt = { x: ev.clientX, y: ev.clientY, t, s }; trail = [lastDeadPt]; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / zoom; pinchA = null; twistGone = 0; twistOn = false; pinchGone = 0; pinchOn = false; trail = []; }
   });
   canvas.addEventListener('pointermove', (ev) => {
@@ -1597,7 +1614,15 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pts.size === 1) {
       // (a pen's way is how far it is from where it came down: its tip trembles, and a tap of it is a tap. pattern-gestures.js)
       if (p.pen) moved = Math.max(moved, Math.abs(p.x - p.x0) + Math.abs(p.y - p.y0)); else moved += Math.abs(dx) + Math.abs(dy);
-      if (moved <= 5) return;
+      if (moved <= 5) {
+        lastDeadPt = { x: p.x, y: p.y, t: performance.now(), s: stampOf(ev) };
+        return;
+      }
+      if (!crossed) {
+        crossed = true;
+        const tCross = performance.now();
+        trail = lastDeadPt ? [lastDeadPt, { x: p.x, y: p.y, t: tCross, s: stampOf(ev) }] : [{ x: p.x, y: p.y, t: tCross, s: stampOf(ev) }];
+      }
       if (p.soft) {
         const t = performance.now();
         trail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
@@ -1645,16 +1670,26 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * A pointer lets go while it moves: the figure runs on. True if it does. `up`: the letting go's own time.
    * All the times here are the events' own (`s`), not the times the page came to hear of them.
    */
-  const fling = (direct = false, up = NaN) => {
+  const fling = (direct = false, up = NaN, isPen = false) => {
     if (calm || trail.length < 2) return false;
     const end = trail[trail.length - 1];
     let from = trail.length - 1;
     for (let i = trail.length - 2; i >= 0 && end.s - trail[i].s <= 90; i--) from = i;
     if (from === trail.length - 1) from = trail.length - 2;                 // (moves that come far apart, as where a frame takes long: the one before the last)
-    const first = trail[from], dt = end.s - first.s;
-    if (dt < 8) return false;
+    let first = trail[from], dt = end.s - first.s;
+    if (dt < 4) return false;
     // (the share of its mean speed the run sets out with: none where the hand had slowed to a stop, or had stood)
-    const keep = releaseKeep(trail, from, up).keep;
+    let keep = releaseKeep(trail, from, up, isPen ? { stepFloor: 12 } : null).keep;
+    if (isPen && keep < 0.25 && trail.length >= 2) {
+      let wFrom = trail.length - 1;
+      for (let i = trail.length - 2; i >= 0 && end.s - trail[i].s <= 35; i--) wFrom = i;
+      if (wFrom === trail.length - 1) wFrom = trail.length - 2;
+      const wf = trail[wFrom], wdt = end.s - wf.s;
+      const wdx = end.x - wf.x, wdy = end.y - wf.y;
+      if (wdt >= 4 && Math.hypot(wdx, wdy) / wdt >= RUN_MIN && (end.x - first.x) * wdx + (end.y - first.y) * wdy > 0) {
+        first = wf; dt = wdt; keep = 1;
+      }
+    }
     let vx = (keep * (end.x - first.x)) / dt, vy = (keep * (end.y - first.y)) / dt;
     const s = Math.hypot(vx, vy);
     if (s < RUN_MIN) return false;
@@ -1693,7 +1728,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pts.size === 1) { trail = []; return; }     // (of two fingers one is left: it turns on from where it is, and its speed is measured from here)
     if (pts.size !== 0) return;
     if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); } }
-    else if (ev.type === 'pointerup') fling(!p.soft, stampOf(ev));
+    else if (ev.type === 'pointerup') fling(!p.soft, stampOf(ev), !!p.pen);
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   const wheelOf = createWheelKind();

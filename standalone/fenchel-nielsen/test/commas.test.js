@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { makeModel, doCut, setTw, setLen, piecesOf, cutsOf } from '../src/model.js';
 import { scene } from '../src/pattern.js';
 import { commaPolys, sizesFor, framesOf, retie } from '../src/commas.js';
+import { traceS2Fill } from '../src/euclid-draw.js';
 import { apply, mul, dist } from '../src/hyp.js';
 import { rng } from './support.js';
 
@@ -56,4 +57,57 @@ test('a Cut does not move a comma; a Twist and a Length carry the commas with th
       for (const c of sc.cones.slice(0, 30)) { const p = apply(mul(c.T, C[c.f]), commaPolys(sig[c.f], size[c.f], m.kind)[0][0]); const d = far(m.kind, p, c.p), want = far(m.kind, commaPolys(sig[c.f], size[c.f], m.kind)[0][0], m.kind === 'H' ? [0, 0, 1] : [0, 0, 1]); assert.ok(Math.abs(d - want) < 1e-7); }
     }
   }
+});
+
+test('traceS2Fill decomposes multi-crossing limb polygons into disjoint subpaths without spanning full-disc chords and preserves single-crossing da > pi caps', () => {
+  const makeRecPath = () => {
+    const subs = [];
+    let cur = null;
+    return {
+      subs,
+      moveTo(x, y) { cur = [[x, y]]; subs.push(cur); },
+      lineTo(x, y) { if (cur) cur.push([x, y]); },
+      closePath() {},
+    };
+  };
+  const G = { cx: 200, cy: 200, Rpx: 100, W: 400, H: 400 };
+
+  // 1. Multi-crossing concave CCW crescent on S^2 poking two lobes into front hemisphere
+  // (Lobe 1 enters ~27 deg, exits ~16 deg; Lobe 2 enters ~55 deg, exits ~46 deg).
+  const ptAt = (aDeg, r, z) => {
+    const a = (aDeg * Math.PI) / 180;
+    return [r * Math.cos(a), r * Math.sin(a), z];
+  };
+  const twoRuns = [
+    ptAt(28, 1.05, -0.2),
+    ptAt(27, 0.96, 0.15),
+    ptAt(22, 0.78, 0.45),
+    ptAt(16, 0.96, 0.15),
+    ptAt(15, 1.05, -0.2),
+    ptAt(35, 1.15, -0.3),
+    ptAt(56, 1.15, -0.2),
+    ptAt(55, 0.96, 0.15),
+    ptAt(50, 0.78, 0.45),
+    ptAt(46, 0.96, 0.15),
+    ptAt(45, 1.05, -0.2),
+  ];
+  const p1 = makeRecPath();
+  const s1 = { maxSpanFrac: 0 };
+  assert.equal(traceS2Fill(p1, twoRuns, G, s1), true);
+  assert.equal(p1.subs.length, 2, 'multi-crossing polygon emits two separate disjoint subpaths');
+  for (const sub of p1.subs) {
+    const xs = sub.map(([x]) => x);
+    assert.ok(Math.max(...xs) - Math.min(...xs) < 60, `each subpath stays localized without full-disc chord (span=${Math.max(...xs) - Math.min(...xs)})`);
+  }
+
+  // 2. Single-crossing large cap where CCW boundary arc exceeds pi
+  const bigCap = [
+    [0.8, 0.5, 0.3], [-0.8, 0.5, 0.3], [0, 0.9, 0.4], [-0.95, -0.2, 0.1],
+    [0, -0.5, -0.8], [0.95, -0.2, 0.1],
+  ];
+  const p2 = makeRecPath();
+  const s2 = { maxSpanFrac: 0 };
+  assert.equal(traceS2Fill(p2, bigCap, G, s2), true);
+  assert.equal(p2.subs.length, 1);
+  assert.ok(p2.subs[0].length > 10, `single-crossing large cap preserves da > pi limb arc (pts=${p2.subs[0].length})`);
 });

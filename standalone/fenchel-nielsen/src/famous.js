@@ -898,7 +898,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
    */
   function glide(parts, { v0 = 0, up = false, done = () => {} } = {}) {
     const dist = Math.abs(parts[0].to - parts[0].from), anims = [];
-    let on = true, id = 0, timer = 0, was = 0, changed = 0, ticks = 0;
+    let on = true, id = 0, timer = 0, was = 0, changed = 0, ticks = 0, filterAttached = false, half2Decayed = false;
     let planMs = 0, startedAt = 0, lastTickAt = 0, half1MaxDtMs = 0, half2MaxDtMs = 0, half2Frames = 0, blurChanges = 0, dearTripped = false, timedOut = false, animated = false;
     const end = (fromTimeout = false) => {
       if (!on) return;
@@ -906,7 +906,10 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       if (fromTimeout === true) timedOut = true;
       if (id && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
       clearTimeout(timer);
-      for (const { node, to } of parts) putAt(node, to, 0, up);
+      for (const { node, to } of parts) {
+        if (node.classList) node.classList.remove('famous-gliding');
+        putAt(node, to, 0, up);
+      }
       for (const a of anims) { try { a.cancel(); } catch { /* no matter */ } }
       setBlur(0, up);
       if (animated) {
@@ -935,6 +938,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     animated = true;
     glideV = v0; glideMs = plan.ms;
     for (const { node, from, to } of parts) {
+      if (node.classList) node.classList.add('famous-gliding');
       putAt(node, to, 0, up);                                                // (where it stands once the glide is over, or is cut short)
       const a = node.animate(plan.left.map((r) => ({ transform: axis(to + (from - to) * r, up) })), { duration: plan.ms, easing: 'linear', fill: 'both' });
       a.id = 'fn-glide';
@@ -960,8 +964,22 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       changed = 0;
       // (the blur of the travel in the frame to come: the pace half a frame on. Not in the frame fingers let go in)
       const want = ++ticks === 1 && v0 > 0 ? 0 : glideBlur(slideBlur((Math.abs(glidePace(tAnim + GLIDE.grid, plan.nu)) * dist) / 60));
-      const sigma = thrifty() ? glideThrift(want, top) : want;
-      if (sigma !== was) { was = sigma; blurChanges++; setBlur(sigma, up); for (const { node } of parts) node.style.filter = blurOf(sigma, up); changed = now; }
+      let sigma = thrifty() ? glideThrift(want, top) : want;
+      if (!thrifty() && inHalf2 && was > 0 && sigma > 0 && sigma < was) {
+        if (half2Decayed) sigma = was;
+        else half2Decayed = true;
+      }
+      if (sigma !== was) {
+        was = sigma;
+        blurChanges++;
+        setBlur(sigma, up);
+        if (sigma > 0 && !filterAttached) {
+          filterAttached = true;
+          const fStr = blurOf(sigma, up);
+          for (const { node } of parts) node.style.filter = fStr;
+        }
+        changed = now;
+      }
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);

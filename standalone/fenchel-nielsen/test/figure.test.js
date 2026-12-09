@@ -315,3 +315,14 @@ test('multi-handle spheres (ooo, oooo, ooooo) place all handles symmetrically wi
     }
   }
 });
+
+test('C3: oooo keeps non-overlapping neck collars even when sliders are stretched to high length', async () => {
+  const { parseSignature, setLen } = await import('../src/model.js');
+  const m = makeModel(parseSignature('oooo'));
+  for (const c of cutsOf(m)) setLen(m, c.id, 6.0);
+  const view = viewOf(m), P = pose(build(view), view), p = P.pieces[0], k = p.ends.length;
+  for (let i = 0; i < k; i++) {
+    const a = p.ends[i], b = p.ends[(i + 1) % k], sep = deg(a.dir, b.dir);
+    assert.ok(sep - ((a.thB + b.thB) * 180) / Math.PI > 1.0, `high-len oooo pair ${i}: collar overlap sep=${sep.toFixed(2)}`);
+  }
+});

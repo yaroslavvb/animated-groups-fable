@@ -951,6 +951,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .win[data-sliding] .slot-main { will-change: transform; }
 .famous-ghost { position: absolute; margin: 0; pointer-events: none; }
 .famous-board, .famous-ghost { will-change: transform; }
+.famous-gliding { will-change: transform, filter; }
 /* (in a push nothing pops: the copy that leaves stands as it stood, and the board that comes is whole from the start.
    Until Mon 7 Dec 2026 both played the pop of a board that is opened, from nothing, while they slid: the keys of
    the board that left were gone at the push's first frame and came back one by one on its way out. His notes of

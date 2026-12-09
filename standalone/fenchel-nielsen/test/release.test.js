@@ -100,6 +100,17 @@ test('times that are a little off (a sixth of a step either way) cost a steady h
   }
 });
 
+test('C4: 240 Hz Apple Pencil stepFloor=12 preserves flick inertia across lift latency while default stays strict', () => {
+  const tr = hand(() => 0.8, { hz: 240, ms: 90 });
+  const restMs = 28;
+  const up = 5000 + restMs;
+  const f = from90(tr);
+  const def = releaseKeep(tr, f, up);
+  const pen = releaseKeep(tr, f, up, { stepFloor: 12 });
+  assert.ok(def.keep < 0.35, `default 240 Hz slack drops sharply after ${restMs} ms (got ${def.keep})`);
+  assert.ok(pen.keep > 0.5, `stepFloor:12 keeps strong flick inertia at ${restMs} ms lift (got ${pen.keep})`);
+});
+
 test('the hand of the browser checks (ten moves 10 ms apart, let go 10 ms after the last) keeps all', () => {
   for (const every of [10, 10.6, 12, 15]) {
     const tr = []; for (let i = 0; i <= 10; i++) tr.push({ x: 6 * i, y: -i, s: 5000 + every * (i - 10) });

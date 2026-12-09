@@ -320,6 +320,7 @@ export function createPlayController(deps) {
   let play = null;
   let playPausedForBad = false;
   let lastPlayHeading = null;
+  let lastStoppedLine = null;
   const playViewKey = (m) => {
     if (!m || m.kind === 'B') return '';
     const ck = typeof deps.getChartKind === 'function' ? deps.getChartKind() : '';
@@ -450,6 +451,7 @@ export function createPlayController(deps) {
     const next = normPath(p);
     if (next.rate === path.rate && next.dir === path.dir) return false;
     path = next;
+    lastStoppedLine = null;
     if (play && play.kind === 'go') {
       if (!play.customV) play.v = goSpeed();
       play.lap = null;
@@ -736,12 +738,28 @@ export function createPlayController(deps) {
     const m = deps.getModel();
     if (prevPlay.kind === 'go' && m) {
       const liveDir = computePlayDirDeg(prevPlay, m.kind);
+      const vk = playViewKey(m);
+      const ps = playPoseSig(m);
       lastPlayHeading = {
-        viewKey: playViewKey(m),
-        viewSigAtStop: playPoseSig(m),
+        viewKey: vk,
+        viewSigAtStop: ps,
         dirDeg: liveDir !== null ? liveDir : (prevPlay.dirDeg ?? null),
         hadDrag: !!prevPlay.hadDrag,
       };
+      if (m.kind === 'H' && prevPlay.F && !prevPlay.hadDrag) {
+        lastStoppedLine = {
+          viewKey: vk,
+          poseSig: ps,
+          at: encode(m),
+          F: prevPlay.F.slice(),
+          Fi: (prevPlay.Fi || inv(prevPlay.F)).slice(),
+          len: prevPlay.len || 0,
+        };
+      } else {
+        lastStoppedLine = null;
+      }
+    } else {
+      lastStoppedLine = null;
     }
     play = null;
     if (m && m.kind === 'E' && m.euclid) deps.fenceFlat();
@@ -757,6 +775,7 @@ export function createPlayController(deps) {
 
   function handOnPlay() {
     if (lastPlayHeading) lastPlayHeading.hadDrag = true;
+    lastStoppedLine = null;
     if (!play) return;
     play.hadDrag = true;
     if (play.kind !== 'go') { stopPlay(); return; }
@@ -1125,7 +1144,26 @@ export function createPlayController(deps) {
     const disc = deps.getDisc();
     if (disc) disc.stop();
     deps.finishMoves();
-    let line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
+    let line = null;
+    const stopVk = playViewKey(m);
+    const stopPs = playPoseSig(m);
+    if (
+      m.kind === 'H'
+      && lastStoppedLine
+      && lastStoppedLine.at === encode(m)
+      && lastStoppedLine.viewKey === stopVk
+      && lastStoppedLine.poseSig === stopPs
+      && !(lastPlayHeading && lastPlayHeading.hadDrag)
+      && isOwnPath(path)
+    ) {
+      line = {
+        F: lastStoppedLine.F.slice(),
+        Fi: lastStoppedLine.Fi.slice(),
+        len: lastStoppedLine.len,
+      };
+    }
+    lastStoppedLine = null;
+    if (!line) line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
     const chartKind = deps.getChartKind();
     const uhpAngle = deps.getUhpAngle();
     if (m.kind === 'H' && chartKind !== 'uhp' && cusped(m.st) && line.F) {
@@ -1426,7 +1464,7 @@ export function createPlayController(deps) {
 
   return {
     getPlay: () => play,
-    clearPlay: () => { play = null; },
+    clearPlay: () => { play = null; lastStoppedLine = null; },
     isPausedForBad: () => playPausedForBad,
     setPausedForBad: (v) => { playPausedForBad = !!v; },
     refreshSpeed: () => {
