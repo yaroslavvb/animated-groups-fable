@@ -12834,7 +12834,7 @@ of its own, `cone-plate`, since the other session's `909702a4`, where the check 
 figure of `22∞` under a mouse fails only among ten browsers. The nine sections that bear on this (Unfold, Zip it
 up, the cusp, the Multiscale box) with four browsers: 139 of 140, the one being `2∗22`.
 
-**Live,** Tue 8 Dec 2026, 17:50 to 18:05, on GitHub Pages and on Spacesheep: `91c30f41`, then `9061410c`, the same
+**Live,** Tue 8 Dec 2026, 17:30 to 17:43, on GitHub Pages and on Spacesheep: `91c30f41`, then `9061410c`, the same
 page built again so that its stamp names that commit. On Spacesheep (version `39162f006634`) the page's script is
 the build's byte for byte. Opened by address in the viewer's frame and on Pages, both of that build: `2223` at its
 pattern with 585 of 585 copies, `∗237` at its tile, `3∗4` part-way through its fold, each with no bad point and no
