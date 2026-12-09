@@ -13029,16 +13029,26 @@ by address, the list and the address, the travellers and the lit threads, their 
 Jets and back, another surface, a handle under a Twist, six more surfaces of the other kinds), and the checks
 that count or name the list's entries have seven (a rosette that has the Jets has four).
 
-The whole suite, on the mini, on top of main's `92fdb41c`. `node --test`: 1241 of 1241. `tools/check.mjs` with
-ten browsers at once: 2027 of 2049. Of the 22, seventeen fail the same way on main's own tree run the same night
-(2022 of 2039): the seven old ones (a pencil that rests, the sparks' two, `237`'s thin ribbons, `oo∗∗`'s blurred
-frame, `2∗22`'s first leg in Unfold, the pencil's colour read from a kept frame) and ten that came with main's
-commits of that evening, `8c1965a1` to `3f0e27df` (six slides along a closed geodesic and the turn a tap plays,
-the marks' second press and the point with a hidden mark, `23∞`'s tight box in the half-plane). The other five
-(three of the pencil's colour, a two-finger slide, the scissors' cuffs) fail only among ten browsers: their three
-sections and the new one, three browsers at a time, 56 of 57, the one being main's.
+The whole suite, on the mini, on what went out (on top of main's `94e768eb`). `node --test`: 1248 of 1248.
+`tools/check.mjs` with ten browsers at once: 2007 of 2050. Every one of the 43 fails the same way on main's own
+tree of that commit with nothing added but the ink fix below (1994 of 2040; its other three are the cusp's, which
+are let by here: "The Jets had no ink", below). They are the seven old ones (a pencil that rests, the sparks' two,
+`237`'s thin ribbons, `oo∗∗`'s blurred frame, `2∗22`'s first leg in Unfold, the pencil's colour read from a kept
+frame), the ten that came with main's commits of the evening, `8c1965a1` to `3f0e27df` (slides along a closed
+geodesic and the turn a tap plays, the marks' second press and the point with a hidden mark, `23∞`'s tight box in
+the half-plane, some of them mended since), and those that came with `94e768eb` (the title's row, the commas'
+curves, the Weave's colours, ground left bare up a cusp and on a funnel's far side). An hour earlier, on top of
+main's `92fdb41c`, the same work had 1241 of 1241 and 2027 of 2049, the 22 being main's 17 of then and five that
+passed alone.
 
 The run at 120 Hertz was left out, at his word of 3 Dec.
+
+**Live,** Wed 9 Dec 2026, 01:24 to 01:27, on GitHub Pages and on Spacesheep: `fcba27d9` (the print), `4a5f7c0d`
+and `2dc3017b` (the ink and the cusp's checks, below), then `eb5bac3c`, the bundles stamped `2dc3017`. On
+Spacesheep (version `3a4e8b11dd1f`) the page's script is the build's byte for byte. Opened by address on Pages
+and in the viewer's frame, both of that build: `3333` in the Geodesics with 8 rays and 32 travellers on the way,
+7.7 and 8.0 in a hundred of the picture lit; `23∞` with 9 rays and 60 travellers; the list with seven entries;
+`442` in the Jets, lit again (59 and 58 in a hundred); no error.
 
 To see it: [3333](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=geodesics),
 [237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=237&print=geodesics),
@@ -13053,6 +13063,32 @@ To see it: [3333](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nie
 [∗∗](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=**&print=geodesics),
 [532](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=532&print=geodesics),
 [3∗](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3*&print=geodesics).
+
+## The Jets had no ink (Wed 9 Dec 2026, 01:06 to 01:26)
+
+Not asked for: found while the Geodesics were being put on top of main. From main's `94e768eb` (01:06, another
+session's: "Fix Jets infinity/funnel fade, address open/partly-built report issues, and optimize iPad UHP
+performance") the Jets and the Fluid print laid no ink on a hyperbolic or a flat surface. The page's home view,
+`3333` in the Jets, was a dark disc with sparks on it, on GitHub Pages and on Spacesheep both; a sphere kept its
+ink (it has a splat pass of its own).
+
+**Why.** That commit raised `MAX_BATCH_COPIES` from 64 to 80 (`src/fluid-shaders-sim.js`). `src/fluid-gl.js`
+fills the splat block by the constant: so many places, then as many pushes, then the colours and the ranges. The
+shader's block and its loops still spelled 64, so the shader looked for its colours and ranges 16 places early,
+found none, and every batch laid nothing. `test/fluid-gl.test.js` held both: the constant at 80, and `uBatchQ[64]`
+in the shader.
+
+**The fix** (`4a5f7c0d`). The block's lengths and the loops' bounds are written from the constants, and the test
+asserts that they agree. In Chrome on the mini, the page left alone for eight seconds: `3333` in the Jets, 0 in a
+hundred of the picture lit before and 27 after; `442`, 0.2 and 52.
+
+**The cusp's checks** (`2dc3017b`). The same commit of main makes the Jets' ink fade out up a cusp, so far up the
+cusp of `24∞` the picture is now the bare ground, where the section of his note of Tue 8 Dec ("something weird is
+happening with jets in this orbifold") asked for no flat discs of one tone, and ink. No disc is there either:
+its three checks let the bare ground by, and still fail on a flat disc of ink. Whether he wants a cusp dark that
+far up is the other session's question and his.
+
+**Live** with the Geodesics, 01:24 to 01:27 (above).
 
 ## Choices of mine he has not judged
 
