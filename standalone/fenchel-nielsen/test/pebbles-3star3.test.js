@@ -255,7 +255,8 @@ test('domain-gl bake key reflects flipColor and source contracts across page.js,
   const kNoFlip = buildDomainBakeKey({ kind: 'E', collar: pebNoFlip, colors: [COLORS[0], COLORS[1]] }, { kind: 'E', key: 'E|3*3' }, 1024, 1);
   assert.notEqual(kWithFlip, kNoFlip, 'domain bake key distinguishes flipColor');
 
-  const pageSrc = fs.readFileSync(path.join(ROOT, 'src/page.js'), 'utf8');
+  const pageSrc = ['page.js', 'page-loop.js', 'page-fidelity.js', 'page-ui-input.js']
+    .map((f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
   const meterSrc = fs.readFileSync(path.join(ROOT, 'src/page-meter.js'), 'utf8');
   const chainGlSrc = fs.readFileSync(path.join(ROOT, 'src/chain-gl.js'), 'utf8');
   const domainGlSrc = fs.readFileSync(path.join(ROOT, 'src/domain-gl.js'), 'utf8');

@@ -1,0 +1,471 @@
+// page-api.js — `lodStill`, `reproRunner`, and `window.fn` API assembly for checks & perf harnesses.
+
+import { loop } from './loop.js';
+import { perf, playTrace, createDomTraceDrivers } from './perf.js';
+import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs } from './flags.js';
+import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs } from './knobs.js';
+import { registerApi, extendApi, attachApi } from './api.js';
+import { cutsOf, piecesOf, sigOf, sigText } from './model.js';
+import { bandOf } from './weave.js';
+import { partOf, crossOf } from './weaving.js';
+import { figureDiscs, discsMeeting } from './commas.js';
+import { ORIGIN, apply } from './hyp.js';
+import { keyOf } from './tree.js';
+import { describe } from './describe.js';
+import { isMotif } from './motifs.js';
+import { geoWorker } from './geo-worker-client.js';
+import { createReproRunner } from './repro.js';
+
+export function installPageApi(deps) {
+  const {
+    $,
+    INITIAL_SEARCH,
+    INITIAL_HASH,
+    PRINTS,
+    stage,
+    disc,
+    fluid,
+    paneBridge,
+    pane,
+    paneGap,
+    motionPacer,
+    playCtrl,
+    viewsUI,
+    sceneCtrl,
+    pageFidelity,
+    pageLoop,
+    printMenuUI,
+    catalogUI,
+    chromeUI,
+    pathUI,
+    getPenTaps,
+    getPenHover,
+    getAbout,
+    getZipView,
+    getUnfView,
+    getModel,
+    getFeats,
+    getPrint,
+    getSel,
+    getCollar,
+    getHome,
+    getGone,
+    getTrip,
+    getPhases,
+    getGlide,
+    getPatZoom,
+    getUhpAngle,
+    getMainTab,
+    getOpenCut,
+    getToy,
+    getDecomposing,
+    isDark,
+    isShown2,
+    isShown3,
+    activeChart,
+    figured,
+    styleOf,
+    figureTheta,
+    marksOn,
+    fullAddress,
+    ensureGeoFresh,
+    ensureLayoutFresh,
+    getLayout,
+    ensureScene,
+    evalKagomeStatus,
+    unfoldKey,
+    aim,
+    aims,
+    aimLook,
+    playable,
+    goOn,
+    goLine,
+    choose,
+    setChart,
+    setZoom,
+    setMain,
+    setDecompose,
+    setInfo,
+    setTheme,
+    setMarks,
+    stepView,
+    cutNow,
+    joinNow,
+    showCut,
+    zipUp,
+    unfoldUp,
+    setToyAsked,
+    toyDue,
+    setToy,
+    setDirty2,
+    request,
+    coiCtrl,
+    getTimes,
+  } = deps;
+
+  const {
+    meter,
+    governor,
+    holdTier,
+    latencyMeter,
+    perf: _unusedPerf,
+    syncStats,
+    setTopline,
+    getSkipLog,
+    getIdleSleepCtrl,
+  } = pageFidelity;
+  void _unusedPerf;
+  const skipLog = getSkipLog();
+  const idleSleepCtrl = getIdleSleepCtrl();
+  const { protoStats, lodGov, isFluidBare, draw2, shot, getFrameDrawCount, getBlurredDrawCount, getLastFrameBlurred, setInLodStill } = pageLoop;
+  const { wv } = sceneCtrl;
+  const { getViscosity, setViscosity, getMultiscale, setMultiscale, setPrint, isPrintTuning, getListed } = printMenuUI;
+  const { famous, bookStep, bookGo, slidingStats } = catalogUI;
+  const { isFull, setFull } = chromeUI;
+  const { pathPop, shareLink } = pathUI;
+
+  /**
+   * For the checks: the pattern as it stands, drawn once at the given level of the motion's detail (0 at rest to 1, and
+   * the tier of its resolution): what a moving frame is made of, held still to be looked at.
+   */
+  function lodStill(lod = 0, tier = 0, motion = null) {
+    if (!getModel() || !isShown2() || paneBridge.on) return false;
+    const was = [lodGov.lod, lodGov.drsTier, lodGov.hasDir, lodGov.jsEma];
+    lodGov.lod = Math.max(0, Math.min(1, Number(lod) || 0));
+    lodGov.drsTier = tier === 2 ? 2 : tier === 1 ? 1 : 0;
+    lodGov.hasDir = false;
+    setInLodStill(true);
+    try { draw2(null, motion && motion.X ? { ...motion } : null); }
+    finally {
+      setInLodStill(false);
+      lodGov.lod = was[0]; lodGov.drsTier = was[1]; lodGov.hasDir = was[2]; lodGov.jsEma = was[3];
+    }
+    setDirty2(true); request();
+    return true;
+  }
+
+  registerApi({
+    perf: {
+      summary: (n) => perf.summary(n),
+      ring: (n) => perf.ring(n),
+      reset: () => perf.reset(),
+      config: (patch) => (patch ? perf.setConfig(patch) : perf.getConfig()),
+      stages: () => perf.stageNames(),
+      gls: () => perf.glContexts(),
+      finishGl: (opts) => perf.finishGl(opts),
+      tier: (next) => (next === undefined ? governor.snapshot() : holdTier(next)),
+      playTrace,
+      createDomTraceDrivers,
+    },
+    flags: {
+      get: () => getFlags(),
+      set: (patch) => setFlags(patch),
+      reset: (opts) => resetFlags(opts),
+      defs: () => flagDefs(),
+      flag,
+      define: defineFlag,
+    },
+    knobs: {
+      get: () => getKnobs(),
+      set: (patch) => setKnobs(patch),
+      setOne: (name, val) => setKnob(name, val),
+      force: (patch) => forceKnobs(patch),
+      clearForced: (opts) => clearForcedKnobs(opts),
+      defs: () => knobDefs(),
+      knob,
+      define: defineKnob,
+    },
+    loop: {
+      stats: () => loop.stats(),
+      stages: () => loop.stageNames(),
+      request: (reason) => loop.request(reason),
+      later: (k, fn, budgetMs) => loop.later(k, fn, budgetMs),
+    },
+  });
+
+  registerApi(fluid.apiSlice());
+  extendApi('fluid', {
+    viscosity: (v) => (v === undefined ? getViscosity() : setViscosity(v)),
+    multiscale: (on) => (on === undefined ? getMultiscale() : setMultiscale(on)),
+  });
+
+  registerApi({
+    proto: protoStats,
+    domainGL: () => (disc.domainGLStats ? disc.domainGLStats() : null),
+    geoWorker: () => geoWorker.stats(),
+    lodStill,
+    kagome: () => {
+      const print = getPrint();
+      return print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null;
+    },
+    kagomePile: () => {
+      const print = getPrint();
+      return print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null;
+    },
+    kagomeStatus: () => ({ ...evalKagomeStatus(true) }),
+    weave: () => (wv.W ? {
+      kind: wv.W.kind,
+      lmin: wv.W.lmin,
+      loose: wv.loose,
+      stale: wv.W.stale,
+      classes: (wv.W.classes || []).map((c, k) => ({
+        key: c.key,
+        len: c.len,
+        cut: c.cut,
+        half: bandOf(wv.W, k).half,
+        color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null,
+        kind: wv.memo.get(c.key) || null,
+        through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0,
+        mirror: !!c.mirror,
+      })),
+      bands: (wv.W.bands || []).length,
+    } : null),
+    weaveParts: () => {
+      if (!wv.W || !wv.last) return null;
+      const { lines, pts, wit } = wv.last, seen = new Set(lines.map((l) => l.k)), out = [];
+      const colourOf = (c) => (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null;
+      wv.W.classes.forEach((c, k) => {
+        if (!c || c.lost || !seen.has(k)) return;
+        const part = wv.loose ? null : partOf(lines, k, pts, wv.nF, wit), side = [];
+        if (part && part.sep) for (let f = 0; f < wv.nF; f++) if (part.mask >> f & 1) side.push(f);
+        const cross = [];
+        wv.W.classes.forEach((d, j) => { if (d && j !== k && !d.lost && seen.has(j) && colourOf(d) === colourOf(c) && crossOf(wv.W, c, d) === true) cross.push(d.key); });
+        out.push({ key: c.key, len: c.len, color: colourOf(c), mirror: !!c.mirror, cut: c.cut, sep: part ? part.sep : null, side, cross });
+      });
+      return { nF: wv.nF, loose: wv.loose, colors: wv.colors.slice(), classes: out };
+    },
+  });
+
+  const about = getAbout();
+  registerApi({
+    about: about ? {
+      state: () => about.state(),
+      go: (t, o) => about.go(t, o),
+      back: () => about.back(),
+      open: (t) => setInfo(true, false, t),
+      close: () => setInfo(false),
+      token: () => about.token(),
+    } : null,
+    famous: famous ? {
+      open: () => famous.open(),
+      close: () => famous.close(),
+      back: () => famous.back(),
+      step: (d) => famous.step(d),
+      walk: (d) => bookStep(d),
+      slideStep: (d) => bookGo(d),
+      sliding: slidingStats,
+      where: () => famous.where(),
+      go: (c, s) => famous.go(c, s),
+      state: () => famous.state(),
+      thrift: (v = null) => famous.thrift(v),
+      tree: () => {
+        const t = famous.tree();
+        return {
+          n: t.n,
+          live: t.live,
+          cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })),
+          entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })),
+        };
+      },
+    } : null,
+    zip: {
+      open: (at = 0) => zipUp(at),
+      close: () => { const z = getZipView(); if (z) z.close(); },
+      go: (d) => { const z = getZipView(); if (z) z.go(d); },
+      to: (k) => { const z = getZipView(); if (z) z.to(k); },
+      settle: () => { const z = getZipView(); if (z) z.settle(); },
+      reset: () => { const z = getZipView(); if (z) z.resetView(); },
+      state: () => { const z = getZipView(); return z ? z.state() : { open: false }; },
+    },
+    unfold: {
+      open: (at = null) => unfoldUp(at),
+      close: () => { const u = getUnfView(); if (u) u.close(); },
+      to: (j) => { const u = getUnfView(); if (u) u.to(j); },
+      play: (dir) => { const u = getUnfView(); if (u) u.play(dir); },
+      pause: () => { const u = getUnfView(); if (u) u.pause(); },
+      probe: (p) => { const u = getUnfView(); return u ? u.probe(p) : null; },
+      state: () => { const u = getUnfView(); return u ? u.state() : { open: false }; },
+    },
+  });
+
+  registerApi({
+    penTaps: getPenTaps,
+    penHover: getPenHover,
+    state: () => {
+      const m = getModel();
+      const feats = getFeats();
+      const print = getPrint();
+      const ks = evalKagomeStatus(true);
+      const ab = getAbout();
+      return {
+        sig: sigText(m),
+        kind: m.kind,
+        chart: activeChart(),
+        uhpAngle: getUhpAngle(),
+        zoom: getPatZoom(),
+        feats: feats.map((x) => x.key),
+        cuts: cutsOf(m),
+        pieces: piecesOf(m),
+        sel: getSel().map(keyOf),
+        moving: getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || (isShown3() && stage.wheeling()),
+        address: fullAddress(),
+        gliding: getGlide() ? getGlide().id : null,
+        pane: paneBridge.on,
+        chainGL: disc.chainGL(),
+        print: print.kind,
+        zipSteps: deps.getZipSteps(),
+        unfold: unfoldKey(),
+        prints: PRINTS.slice(),
+        listed: getListed(),
+        kagomeOk: !!ks.ok,
+        kagomeReason: ks.reason || null,
+        fluidMode: fluid.getMode(),
+        jetsLook: fluid.getJetsLook(),
+        jetsViscosity: getViscosity(),
+        jetsMultiscale: getMultiscale(),
+        printTuning: isPrintTuning(),
+        quality: meter.qualityName(),
+        meterFit: meter.getMeterFit(),
+        fluidActive: fluid.isActive(),
+        main: getMainTab(),
+        dec: getDecomposing(),
+        marksOn: marksOn(),
+        info: !!(ab && ab.isOpen()),
+        infoAt: ab ? ab.token() : '',
+        toy: getToy(),
+        full: isFull(),
+        open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })() ?? getOpenCut(),
+        dark: isDark(),
+        settling: isShown2() && !isFluidBare() && disc.namesPending(),
+        theta: print.theta.slice(),
+        canCut: !$('cut').disabled,
+      };
+    },
+    motion: {
+      get: () => ({ ...motionPacer.snapshot(), draws: getFrameDrawCount(), blurredDraws: getBlurredDrawCount(), lastBlur: getLastFrameBlurred() }),
+      set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); setDirty2(true); request(); return motionPacer.snapshot(); },
+      blurInfo: () => (paneBridge.on && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()),
+      lod: () => ({
+        ...protoStats,
+        culledTrailing: protoStats.culledTrailing,
+        reuseRatio: protoStats.reuseRatio,
+        frames: protoStats.frames,
+        reusedTiles: protoStats.reusedTiles,
+        addedTiles: protoStats.addedTiles,
+        evictedTiles: protoStats.evictedTiles,
+        fullRebuilds: protoStats.fullRebuilds,
+      }),
+    },
+    latency: meter.latencyApi(),
+    sync: meter.syncApi(),
+  });
+
+  const reproRunner = createReproRunner({
+    skipLog,
+    search: INITIAL_SEARCH,
+    hash: INITIAL_HASH,
+    resetMetrics: () => meter.resetReproMetrics(),
+    getSync: () => syncStats(),
+    getLatency: () => latencyMeter.stats(),
+    getPerfSummary: (n) => perf.summary(n),
+    getView: () => {
+      const m = getModel();
+      return {
+        sig: m ? sigText(m) : '',
+        print: getPrint().kind,
+        chart: activeChart(),
+        playing: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
+        decomposing: !!getDecomposing(),
+      };
+    },
+    setDecompose: (on) => setDecompose(on),
+    setMain: (tab) => setMain(tab),
+    setPrint: (kind) => setPrint(kind, true),
+    setChart: (kind) => setChart(kind),
+    setJetsLook: (name) => fluid.setJetsLook(name),
+    setPlay: (on) => goOn(!!on),
+    getPatternEl: () => $('c2'),
+    getSurfaceEl: () => $('c3'),
+    getCardsEl: () => $('cards'),
+    getPlayBtn: () => $('go2'),
+  });
+  reproRunner.init();
+
+  registerApi({
+    fidelity: meter.fidelityApi(),
+    skipLog: skipLog.api(),
+    repro: reproRunner.api(),
+    idleSleep: {
+      get: () => (idleSleepCtrl ? idleSleepCtrl.stats() : null),
+      pause: () => (idleSleepCtrl ? idleSleepCtrl.pauseNow('api') : false),
+      wake: () => (idleSleepCtrl ? idleSleepCtrl.wake('api') : false),
+    },
+    topline: () => !meter.isToplineOff(),
+    setTopline: (on, keep = true) => setTopline(!!on, keep),
+    choose: (k) => choose(k),
+    setChart,
+    setZoom,
+    setPrint: (kind, listed = false) => setPrint(kind, !listed),
+    paintView: () => disc.paintView(),
+    setMain,
+    setDecompose,
+    setInfo,
+    setToy: (on) => { setToyAsked(!!on); setToy(toyDue()); },
+    setFull: (on, screen = false) => setFull(on, { screen }),
+    setJetsLook: (name) => fluid.setJetsLook(name),
+    describe: () => describe(sigOf(getModel())),
+    setTheme,
+    theme: (want) => { if (want === 'dark' || want === 'light') setTheme(want); return isDark() ? 'dark' : 'light'; },
+    setMarks: (on) => setMarks(on),
+    names: () => disc.names(),
+    marks: () => disc.marks(),
+    nextView: () => stepView(),
+    views: () => viewsUI.viewsApiState(),
+    marksShown: () => disc.marksShown(),
+    commaStats: () => disc.commaStats(),
+    figures: () => {
+      const m = getModel();
+      const print = getPrint();
+      const feats = getFeats();
+      if (!m || !figured(print.kind)) return null;
+      ensureGeoFresh();
+      const hyp = m.kind === 'H' && !m.st.elementary;
+      const meeting = hyp ? discsMeeting(figureDiscs(m, print.size, figureTheta(), 3.6, print.cornerSize)) : [];
+      return { print: print.kind, style: styleOf(), colors: feats.map((x) => x.color), kinds: feats.map((x) => x.kind), size: Array.from(print.size), shift: feats.map((_, i) => (isMotif(print.kind) && print.shift[i]) || 0), cornerSize: Array.from(print.cornerSize || []), meeting };
+    },
+    cut: cutNow,
+    join: joinNow,
+    show: showCut,
+    shot,
+    pane: () => (pane && paneBridge.on ? pane.state() : null),
+    usePane: (on) => { paneBridge.want = !!on; deps.paneBuild(false, true); setDirty2(true); request(); },
+    paneApi: () => pane,
+    layout: () => (ensureLayoutFresh(), getLayout()),
+    stage,
+    disc,
+    scene: () => ensureScene(),
+    aim: () => ({ aims: aims(), top: aim.top, bot: aim.bot, loose: aim.loose, turns: aim.turns, off: aims() ? aimLook() : null }),
+    model: () => getModel(),
+    collar: () => getCollar(),
+    home: () => getHome().slice(),
+    play: () => playCtrl.playSummary(),
+    playable: (x, y) => {
+      const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
+      return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null;
+    },
+    goOn: (on, until, speed) => goOn(on, until, speed),
+    path: { get: () => playCtrl.getPath(), set: (p) => playCtrl.setPath(p), can: () => playCtrl.pathCan(), ticks: () => playCtrl.pathTicks(), open: () => pathPop.open(), close: () => pathPop.close(), state: () => pathPop.state(), link: () => shareLink() },
+    goLine: () => {
+      const l = goLine();
+      return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null, spin: !!l.spin, pan: !!l.pan } : null;
+    },
+    gone: () => getGone().slice(),
+    trip: () => getTrip(),
+    place: () => apply(getGone(), ORIGIN),
+    paneGap,
+    times: getTimes(),
+    coi: () => coiCtrl.getState(),
+  });
+
+  attachApi(window, 'fn');
+}

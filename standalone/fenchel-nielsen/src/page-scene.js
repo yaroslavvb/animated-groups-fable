@@ -8,7 +8,6 @@ import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, rightRun, KAGOME 
 import { framesOf, commasEuclid } from './commas.js';
 import { chartGeom } from './chart.js';
 import { keyOf } from './tree.js';
-import { flag } from './flags.js';
 
 /**
  * The weave (his ask of Wed 2 Dec 2026: "I want the weave"): a band along every short simple closed geodesic of the
@@ -339,7 +338,6 @@ export function createSceneHelper(deps) {
     const fluidOn = deps.fluidy() && fluid.hasDomain();
     const slimFluid = !!(
       !inLodStill &&
-      flag('fluid.skipBareScene') &&
       fluidOn &&
       !deps.marksOn() &&
       !deps.getSel().length &&

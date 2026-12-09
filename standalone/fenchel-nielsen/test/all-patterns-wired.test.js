@@ -291,8 +291,9 @@ test('simple.template.html & page.template.html expose #print options compatible
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
   assert.equal((pageHtml.match(/class="print-opt"[^>]*aria-checked="true"/g) || []).length, 1, 'one print is ticked in the template');
   assert.match(pageHtml, /class="print-opt"[^>]*data-print="jets"[^>]*aria-checked="true"/, 'and it is the Jets, what the page opens in');
-  const pageJs = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
-  assert.match(pageJs, /function listed\(kind\) \{\n  if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
+  const pageJs = ['../src/page.js', '../src/page-ui-input.js']
+    .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  assert.match(pageJs, /function listed\(kind\) \{\s*\n\s*if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
   assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets'\];/, 'and still knows the Fluid, and the old commas');
   assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind === 'commas' \? 'drops' : kind\);/, 'the Kagome weave is listed under the Weave, the old commas under the Commas');
   assert.match(pageJs, /const FIGURE_PRINT = MOTIFS\[0\];/, 'a frieze, and a rosette without a fluid, open in the first print of figures');

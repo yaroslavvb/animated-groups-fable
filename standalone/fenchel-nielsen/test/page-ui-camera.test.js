@@ -16,7 +16,8 @@ const ROOT = path.resolve(__dirname, '..');
 test('page.js enforces dark mode in cross-origin viewer frames while preserving device scheme standalone', () => {
   const pageHtml = fs.readFileSync(path.join(ROOT, 'src/page.template.html'), 'utf8');
   const simpleHtml = fs.readFileSync(path.join(ROOT, 'src/simple.template.html'), 'utf8');
-  const pageJs = fs.readFileSync(path.join(ROOT, 'src/page.js'), 'utf8');
+  const pageJs = ['page.js', 'page-loop.js', 'page-fidelity.js', 'page-ui-input.js', 'page-api.js']
+    .map((f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
 
   assert.doesNotMatch(pageHtml, /<html[^>]*\bdata-theme="dark"/, 'page.template.html lets page.js follow device standalone');
   assert.doesNotMatch(simpleHtml, /<html[^>]*\bdata-theme="dark"/, 'simple.template.html lets page.js follow device standalone');
@@ -37,7 +38,8 @@ test('chart.test: zoomed-out UHP pins horizon at y0Base with zero bottom gap', (
 test('page.template.html, page.js, api.js, and page-address.js wire Jets viscosity UI and persistence', () => {
   const pageHtml = fs.readFileSync(path.join(ROOT, 'src/page.template.html'), 'utf8');
   const pageCss = fs.readFileSync(path.join(ROOT, 'src/page.css'), 'utf8');
-  const pageJs = fs.readFileSync(path.join(ROOT, 'src/page.js'), 'utf8');
+  const pageJs = ['page.js', 'page-loop.js', 'page-fidelity.js', 'page-ui-input.js', 'page-api.js']
+    .map((f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
 
   // Template slider markup
   assert.match(pageHtml, /id="print-visc"[^>]*hidden/);

@@ -29,12 +29,6 @@ import { releaseKeep, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
 
-defineFlag('gl3.fastLabels', true, {
-  desc: 'Zero-layout-thrash 3D label updates via translate3d, cached state, and occluded-node pooling during motion',
-});
-defineFlag('gl3.twistDeadzone', true, {
-  desc: 'Pinch-vs-twist dominance deadzone in Safari gesturechange and 2-finger touch so twisting does not drift zoom',
-});
 defineFlag('gl3.fastSliderMesh', true, {
   desc: 'Use coarse 3D surface tessellation while scrubbing sliders and snap back to full mesh at rest',
 });
@@ -742,7 +736,6 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function placeLabels(keepHidden = false) {
     if (!labelLayer || !S.pose) return;
     smearedMarks = 0; longestMark = 0;
-    const fast = !!flag('gl3.fastLabels');
     wantLabels.clear();
     const deco = S.deco || {};
     const ex = cam.eye[0], ey = cam.eye[1], ez = cam.eye[2];
@@ -797,14 +790,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         return;
       }
       if (c.mode === 2) { el.style.transition = ''; c.way = 0; c.opNum = NaN; }
-      if (fast) {
-        if (c.mode !== 1 || c.qx !== qx || c.qy !== qy) {
-          c.qx = qx; c.qy = qy; c.rawX = qx; c.rawY = qy; c.mode = 1;
-          el.style.transform = `translate3d(${qx}px, ${qy}px, 0) translate(-50%, -50%)`;
-        }
-      } else if (c.mode !== 0 || c.qx !== qx || c.qy !== qy) {
-        c.qx = qx; c.qy = qy; c.rawX = qx; c.rawY = qy; c.mode = 0;
-        el.style.transform = `translate(${qx}px, ${qy}px) translate(-50%, -50%)`;
+      if (c.mode !== 1 || c.qx !== qx || c.qy !== qy) {
+        c.qx = qx; c.qy = qy; c.rawX = qx; c.rawY = qy; c.mode = 1;
+        el.style.transform = `translate3d(${qx}px, ${qy}px, 0) translate(-50%, -50%)`;
       }
       const opNum = away ? 0.28 : 1;
       if (Number.isNaN(c.opNum) || Math.abs(c.opNum - opNum) >= 0.02) { c.opNum = opNum; el.style.opacity = opNum === 1 ? '1' : String(opNum); }
@@ -908,7 +896,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     for (const [k, el] of labels) {
       if (!wantLabels.has(k)) {
-        if (fast && keepHidden) {
+        if (keepHidden) {
           if (el._c.vis !== false) { el._c.vis = false; el.style.visibility = 'hidden'; }
         } else {
           el.remove();
@@ -974,7 +962,6 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   });
   onFlagsChange((changed) => {
     if ('gl3.fastSliderMesh' in changed) { meshDirty = true; request(); }
-    if ('gl3.fastLabels' in changed) request();
   });
 
   function rebuildMesh(coarseMesh = false) {
@@ -1308,6 +1295,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const isHeld = () => pts.size > 0 && moved > 5;
   const isAnim = () => wheeling || !!run || isEasing() || isHeld();
 
+  const idleSurface = (resetPacer = !extLoop) => {
+    lastPoseAt = 0; poseIdleTicks = 0;
+    if (resetPacer) pacer.resetCadence();
+    if (onIdle) onIdle();
+  };
+
   function draw(now, fromRaf = false, extPace = null) {
     raf = 0;
     wantTick = false;
@@ -1324,7 +1317,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       const p = extPace || pacer.step(now, { force: !anim && dirty && !smeared, policy: isAutonomous ? 'step' : 'catch' });
       if (!p.draw) {
         if (anim || dirty || smeared || poseGrace) alive();
-        else { lastPoseAt = 0; poseIdleTicks = 0; if (!extLoop) pacer.resetCadence(); if (onIdle) onIdle(); }
+        else idleSurface();
         return;
       }
       if (!dirty && !wheeling && !run && !easing && !smeared) {              // (a hand that holds still: its turn passes, and nothing is drawn)
@@ -1336,9 +1329,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           if (onStill) onStill(at);                                       // (the frame clock came, and nothing was drawn: the frame after it is not late for that)
           alive();
         } else {
-          lastPoseAt = 0; poseIdleTicks = 0;
-          if (onIdle) onIdle();
-          if (!extLoop) pacer.resetCadence();
+          idleSurface();
         }
         return;
       }
@@ -1365,8 +1356,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       try { paint(cam); } finally { if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish); }
       last = ref = null; smeared = coarse = false; probe = null;
       S.times.meshMs = 0; S.times.drawMs = 0; S.times.labelMs = 0;
-      lastPoseAt = 0; poseIdleTicks = 0;
-      if (onIdle) onIdle();
+      idleSurface(false);
       return;
     }
     if (cuff !== cuffTo) {
@@ -1378,8 +1368,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     const knobCoarse = knob('gl3.meshLod') === 'coarse';
     const allowFastSlider = stage3GpuClass !== 'desktop_high';
-    const allowFastTablet = allowFastSlider;
-    const wantCoarse = knobCoarse || (allowFastTablet && !!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
+    const wantCoarse = knobCoarse || (allowFastSlider && !!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
     const hadMesh = meshDirty || (meshBuiltCoarse !== wantCoarse && !meshDirty && (knobCoarse || (!fromRaf && !extPace)));
     const tMesh0 = hadMesh ? performance.now() : 0;
     if (hadMesh) {
@@ -1479,7 +1468,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (moving || smeared) request();
     else if (pts.size > 0 && moved > 5) alive();
     else if (poseGraceActive(at)) alive();
-    else { lastPoseAt = 0; poseIdleTicks = 0; if (!extLoop) pacer.resetCadence(); if (onIdle) onIdle(); }
+    else idleSurface();
   }
   const drawRaf = (now) => draw(now, true);
   /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
@@ -1512,10 +1501,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.render = (now, pace = null) => {
     wantTick = false;
     if (raf) { cancelFrame(raf); raf = 0; }
-    if (!pace) {
-      lastPoseAt = 0; poseIdleTicks = 0;
-      if (onIdle) onIdle();
-    }
+    if (!pace) idleSurface(false);
     draw(now, false, pace);
   };
   S.request = request;
@@ -1544,7 +1530,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * room left round the frame. dist = radius * fit * margin / sin(fov / 2) / zoom, fit = max(1, height / width).
    */
   S.camera = () => ({ q: turner.q.slice(), target: target.slice(), radius, zoom, fov: FOV, margin: 1.02 });
-  S.resetView = () => { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
+  S.resetView = () => { idleSurface(false); run = null; wStop(); S.view = EYE0; request(); };
   S.zoomBy = (factor) => {
     if (!Number.isFinite(factor) || !(factor > 0)) return;
     wRemZm += Math.log(factor);
@@ -1558,8 +1544,6 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (meshBuiltCoarse) meshDirty = true;
     wantTick = false;
     dirty = false;
-    lastPoseAt = 0;
-    poseIdleTicks = 0;
     run = null;
     wStop();
     pts.clear();
@@ -1572,8 +1556,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     before = null;
     last = ref = null;
     probe = null;
-    if (!extLoop) pacer.resetCadence();
-    if (onIdle) onIdle();
+    idleSurface();
   };
 
   // ---- picking: the end under a tap
@@ -1731,7 +1714,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         pinchA = ang;
         if (d > 1 && pinchD > 1) {
           const dZm = Math.log(d / pinchD);
-          if (!flag('gl3.twistDeadzone') || pinchOn) {
+          if (pinchOn) {
             wRemZm += dZm;
           } else {
             pinchGone += dZm;
@@ -1863,43 +1846,38 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (sc !== null) { const d = Math.log(sc / gScale); gScale = sc; if (Math.abs(d) < PINCH_LEAP) dZm = d; }
     if (ro !== null) { const d = ro - gRot; gRot = ro; if (Math.abs(d) < TWIST_LEAP) dRo = d; }
     let any = false;
-    if (!flag('gl3.twistDeadzone')) {
-      if (dZm) { wRemZm += dZm; any = true; }
-      if (dRo) { wRemRo -= dRo * DEG; any = true; }
-    } else {
-      const hasZm = dZm !== 0, hasRo = dRo !== 0;
-      const competingRo = gRoOn || hasRo || Math.abs(gPendRo) > 1e-4;
-      const competingZm = gZmOn || hasZm || Math.abs(gPendZm) > 1e-4;
-      if (hasZm) {
-        if (gZmOn) {
-          wRemZm += dZm;
+    const hasZm = dZm !== 0, hasRo = dRo !== 0;
+    const competingRo = gRoOn || hasRo || Math.abs(gPendRo) > 1e-4;
+    const competingZm = gZmOn || hasZm || Math.abs(gPendZm) > 1e-4;
+    if (hasZm) {
+      if (gZmOn) {
+        wRemZm += dZm;
+        any = true;
+      } else {
+        gPendZm += dZm;
+        const thr = gRoOn ? G_ZM_LOCKED : competingRo ? G_ZM_DEAD : G_ZM_INIT;
+        if (Math.abs(gPendZm) >= thr) {
+          gZmOn = true;
+          wRemZm += gPendZm;
+          gPendZm = 0;
           any = true;
-        } else {
-          gPendZm += dZm;
-          const thr = gRoOn ? G_ZM_LOCKED : competingRo ? G_ZM_DEAD : G_ZM_INIT;
-          if (Math.abs(gPendZm) >= thr) {
-            gZmOn = true;
-            wRemZm += gPendZm;
-            gPendZm = 0;
-            any = true;
-          }
         }
       }
-      if (hasRo) {
-        if (gRoOn || !competingZm) {
+    }
+    if (hasRo) {
+      if (gRoOn || !competingZm) {
+        gRoOn = true;
+        wRemRo -= (gPendRo + dRo) * DEG;
+        gPendRo = 0;
+        any = true;
+      } else {
+        gPendRo += dRo;
+        const thr = gZmOn ? G_RO_LOCKED : G_RO_DEAD;
+        if (Math.abs(gPendRo) >= thr) {
           gRoOn = true;
-          wRemRo -= (gPendRo + dRo) * DEG;
+          wRemRo -= gPendRo * DEG;
           gPendRo = 0;
           any = true;
-        } else {
-          gPendRo += dRo;
-          const thr = gZmOn ? G_RO_LOCKED : G_RO_DEAD;
-          if (Math.abs(gPendRo) >= thr) {
-            gRoOn = true;
-            wRemRo -= gPendRo * DEG;
-            gPendRo = 0;
-            any = true;
-          }
         }
       }
     }

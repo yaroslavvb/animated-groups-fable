@@ -2853,7 +2853,8 @@ test('R2 fixes: clean monotonic wheel flick onset, steady-Play chroma-pop, nativ
     assert.equal(redrawCount, 1, 'triggerImmediateProbe on Surface must request Surface redraw instead of reading cleared canvas');
 
     const fs = await import('node:fs');
-    const pageSrc = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
+    const pageSrc = ['../src/page.js', '../src/page-loop.js', '../src/page-fidelity.js']
+      .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
     assert.ok(pageSrc.indexOf('const cones = new Set(') >= 0 && pageSrc.indexOf('const cones = new Set(') < pageSrc.indexOf('const needMarkUnitsNow ='), 'cones must be initialized before needMarkUnitsNow in draw2()');
     assert.ok(pageSrc.includes('fstate.drewSurface3'), 'page.js tracks freshly drawn #c3 surface frames');
     assert.ok(pageSrc.includes('bInfo.effectiveTaps || bInfo.blurTaps || 0'), 'page.js passes effectiveTaps to sampleGhosting');
