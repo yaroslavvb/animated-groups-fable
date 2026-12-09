@@ -11,6 +11,8 @@ import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { buildRays, rayPackets, rayPlan, stepRays, travellersAt, RAY_TUNE, RAY_ENGINE } from './geodesics.js';
+import { buildWaves, carryWaves, stepWaves, dropsAt, waveAt, groundPoint, WAVE_TUNE } from './waves.js';
+import { createWavesGL } from './waves-gl.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag } from './flags.js';
@@ -149,7 +151,8 @@ function paintPtDist(kind, a, b) {
  *   canvas, stage2, fluidBarEl, fluidBtns
  *   getModel(), getPrintKind(), getChartKind(), getUhpAngle(), isDark(), isShown2(), isDecomposing()
  *   getProgramme()?   what the Jets' engine is fed while getPrintKind() says `jets`: `jets` (where there is none),
- *                     or `rays`, the Geodesics print (geodesics.js)
+ *                     or `rays`, the Geodesics print (geodesics.js); or `waves`, the Ripples print (waves.js), which
+ *                     has the Jets' place on the page and a renderer of its own (waves-gl.js): the engine rests
  *   getDisc(), hush(), hitAt(p, unit), choose(item), promote(item)
  *   onSetPrint(kind), onSyncMarksUI(), onPaneOff(), request(reason?), perf?
  */
@@ -242,9 +245,21 @@ export function createFluidLoop(deps) {
   // (deps.getPrintKind() says `jets` for it), with another programme: what is laid in the fluid in a frame, and
   // the fluid's own numbers. `jetSet` is then a set of rays (buildRays), which has no jets and no wells.
   const isRays = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'rays';
-  const buildSet = (m, domain) => (isRays() ? buildRays(m, domain, null, jetSet && jetSet.rays ? jetSet : null) : buildJets(m, domain));
-  /** A new set takes the old one's place: the jets keep their strength (jets.js), the travellers their time. */
+  // The Ripples print (waves.js; his note of Wed 9 Dec 2026, 09:14: "Add a new pattern called "Ripples" ... have a
+  // simulation of water ... pebbles are periodically dropped, and the lines spread") has the Jets' place on the page
+  // too: the fluid's ground (its walls, its lattice, its group), the picture's own motion, the marks over it. It is
+  // not drawn by the fluid: a ring is worked out, not simulated, and waves-gl.js draws it on a canvas of its own.
+  // Under this programme the fluid's engine is neither shown nor handed a ground, and `jetSet` is a set of pebbles
+  // (buildWaves).
+  const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';
+  /** For the checks and for stills: the Ripples' clock stands at a moment that was asked for (fn.waves().seek). */
+  let wavesHeld = false;
+  const buildSet = (m, domain) => (isWaves()
+    ? buildWaves(m, domain, null, jetSet && jetSet.waves ? jetSet : null)
+    : isRays() ? buildRays(m, domain, null, jetSet && jetSet.rays ? jetSet : null) : buildJets(m, domain));
+  /** A new set takes the old one's place: the jets keep their strength (jets.js), the travellers and the pebbles their time. */
   const carrySet = (prev, next) => {
+    if (next && next.waves) return carryWaves(prev, next);
     const out = carryJets(prev, next);
     if (out && out.rays && prev && prev.rays && prev.kind === out.kind) out.phase = prev.phase || 0;
     return out;
@@ -345,6 +360,15 @@ export function createFluidLoop(deps) {
     perf,
     getKnob: getKnobForGl,
   });
+  const wavesGL = createWavesGL(deps.canvas);
+  /** Whether what draws this print is up: the fluid's engine, or under the Ripples their own renderer. */
+  const engineLive = () => (isWaves() ? wavesGL.isActive() : fluidGL.isActive());
+  /** One of the two is shown, or neither. */
+  const showEngine = (on) => {
+    const waves = !!on && isWaves();
+    wavesGL.setVisible(waves);
+    fluidGL.setVisible(!!on && !waves);
+  };
 
   // Register policy-free Fluid quality knobs (defaulting to exact current device values)
   const glInitStats = fluidGL.stats();
@@ -366,7 +390,7 @@ export function createFluidLoop(deps) {
     return k === 'fluid' || k === 'jets';
   };
 
-  const isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && (jetSet.jets.length > 0 || (jetSet.wells && jetSet.wells.length > 0) || (!!jetSet.rays && jetSet.rays.length > 0));
+  const isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && (jetSet.jets.length > 0 || (jetSet.wells && jetSet.wells.length > 0) || (!!jetSet.rays && jetSet.rays.length > 0) || (!!jetSet.waves && jetSet.sites.length > 0));
 
   function syncFluidUI() {
     const printKind = deps.getPrintKind();
@@ -377,8 +401,10 @@ export function createFluidLoop(deps) {
     if (stage2) {
       stage2.dataset.print = printKind;
       stage2.dataset.fluidMode = curMode;
+      // (which of the two canvases shows: page.css)
+      stage2.dataset.programme = isJets && typeof deps.getProgramme === 'function' ? deps.getProgramme() : '';
     }
-    if (fluidBarEl) fluidBarEl.hidden = !isFluid;                           // (the Jets have the pencil too, not pressed until it is)
+    if (fluidBarEl) fluidBarEl.hidden = !isFluid || isWaves();              // (the Jets have the pencil too, not pressed until it is; water takes no ink)
     for (const b of fluidBtns) {
       b.setAttribute('aria-pressed', String(b.dataset.fluidMode === curMode));
       if (b.dataset.fluidToggle === undefined) continue;
@@ -390,7 +416,9 @@ export function createFluidLoop(deps) {
     if (c2) {
       c2.setAttribute(
         'aria-label',
-        isJets && isRays()
+        isJets && isWaves()
+          ? 'The pattern, ripples: a pebble falls on each special place of the surface in turn, and its rings spread over the water at one speed, in the colour of that kind of place. Drag to slide it. With the scissors on, tap a feature to choose it.'
+          : isJets && isRays()
           ? (jetsMode === 'draw'
             ? 'The pattern, geodesics: from every special point of the surface travellers set out along straight lines, each laying a thread of ink that fades. Drag to paint more ink. With the scissors on, tap a feature to choose it.'
             : 'The pattern, geodesics: from every special point of the surface travellers set out along straight lines, each laying a thread of ink that fades. Drag to slide it. With the scissors on, tap a feature to choose it.')
@@ -457,6 +485,22 @@ export function createFluidLoop(deps) {
     return jetsMultiscale;
   }
 
+  /**
+   * The Ripples' colours: `kind`, one for each kind of feature (how the page opens), or `own`, every feature its
+   * own (waves.js, WAVE_TUNE.inks). The page's, like the viscosity: it stays while surfaces and prints change. The
+   * rings that are in the water take the new colours at once.
+   */
+  function setWaveInks(mode, quiet = false) {
+    const next = mode === 'own' ? 'own' : 'kind';
+    if (next !== WAVE_TUNE.inks) {
+      WAVE_TUNE.inks = next;
+      const m = deps.getModel();
+      if (isWaves() && fluidDomain && m) { jetSet = carrySet(jetSet, buildSet(m, fluidDomain)); fluidNeedsRender = true; if (!quiet) reqFrame('wave-inks'); }
+    }
+    return WAVE_TUNE.inks;
+  }
+  const getWaveInks = () => (WAVE_TUNE.inks === 'own' ? 'own' : 'kind');
+
   /** Put a look of the Jets on (`glow` or `fill`). The ink that is in the picture stays, and goes on under the new rule. */
   function setJetsLook(name, quiet = false) {
     const next = name === 'fill' ? 'fill' : 'glow';
@@ -471,6 +515,7 @@ export function createFluidLoop(deps) {
 
   function setFluidMode(mode) {
     if (mode !== 'draw' && mode !== 'pan') return;
+    if (isWaves() && mode === 'draw') return;                               // (water takes no ink)
     if (mode === inkMode()) { syncFluidUI(); return; }
     if (deps.getPrintKind() === 'jets') jetsMode = mode; else fluidMode = mode;
     const disc = deps.getDisc ? deps.getDisc() : null;
@@ -503,7 +548,7 @@ export function createFluidLoop(deps) {
   function runSliderSlackSlice() {
     slackQueued = false;
     const m = deps.getModel();
-    if (!isFluidPrint() || !fluidGL.isActive() || !m || !fluidDomain || fluidDomain.kind !== m.kind) {
+    if (!isFluidPrint() || !engineLive() || !m || !fluidDomain || fluidDomain.kind !== m.kind) {
       clearDeferredDomain();
       return false;
     }
@@ -532,7 +577,7 @@ export function createFluidLoop(deps) {
           fluidDomainTopo = '';
           jetSet = null;
           clearDeferredDomain();
-          fluidGL.setVisible(false);
+          showEngine(false);
           syncFluidUI();
           return false;
         }
@@ -587,8 +632,10 @@ export function createFluidLoop(deps) {
       fluidDomainTopo = staged.topo;
       lastDomainRebuildFrame = stepFrame;
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(staged.domain) : fluidTuning());
-      fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
+      if (!isWaves()) {
+        fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(staged.domain) : fluidTuning());
+        fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
+      }
       jetSet = printKind === 'jets' ? carrySet(jetSet, staged.jets || buildSet(m, staged.domain)) : null;
       fluidNeedsRender = true;
       const nextUiKey = `${printKind}|${isFluidPrint() && !!fluidDomain ? 1 : 0}|${inkMode()}`;
@@ -678,7 +725,7 @@ export function createFluidLoop(deps) {
         fluidDomainKey = nextKey;
         fluidDomainTopo = '';
         jetSet = null;
-        fluidGL.setVisible(false);
+        showEngine(false);
         syncFluidUI();
         return null;
       }
@@ -691,10 +738,12 @@ export function createFluidLoop(deps) {
       fluidDomainKey = nextKey;
       fluidDomainTopo = nextTopo;
       lastDomainRebuildFrame = stepFrame;
-      if (!fluidGL.isActive()) fluidGL.setVisible(true);
+      if (!engineLive()) showEngine(true);
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning());
-      fluidGL.setDomain(next, { preserve, remapM, burst: printKind === 'fluid' });
+      if (!isWaves()) {
+        fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning());
+        fluidGL.setDomain(next, { preserve, remapM, burst: printKind === 'fluid' });
+      }
       jetSet = printKind === 'jets' ? carrySet(jetSet, buildSet(m, next)) : null;
       fluidNeedsRender = true;
       syncFluidUI();
@@ -792,6 +841,8 @@ export function createFluidLoop(deps) {
   }
 
   function feedJets(dt) {
+    // (the Ripples: the loop's clock goes on, and that is all. Nothing is laid in the fluid.)
+    if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }
     feedSpecks();
     if (!isJetsOn()) return;
     perf.startSpan(spanJetsFeed);
@@ -1029,10 +1080,16 @@ export function createFluidLoop(deps) {
     };
   }
 
+  /** What the Ripples' renderer is handed for one frame of the picture as it stands (W, H: the picture's size). */
+  function wavesFrame(W, H, dpr) {
+    const m = deps.getModel(), disc = deps.getDisc();
+    return { W, H, dpr, dark: deps.isDark(), set: jetSet, domain: fluidDomain, picToDom: picToDomMatrix(m, fluidDomain), view: disc.paintView(), tier: typeof deps.getTier === 'function' ? deps.getTier() : 0 };
+  }
+
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
   function stepAndRender(stepSec, pace = null, frameMotion = null) {
     lastRenderedShut = false;
-    if (!isFluidPrint() || !fluidDomain || !fluidGL.isActive()) return false;
+    if (!isFluidPrint() || !fluidDomain || !engineLive()) return false;
     if (!deps.isShown2()) return false;
     if (pendingSlackMs > 0 && typeof perf.addCount === 'function') {
       perf.addCount('fluidDomainSlackMs', pendingSlackMs);
@@ -1040,6 +1097,18 @@ export function createFluidLoop(deps) {
     }
     ensureFluidDomain(true);
     if (!fluidDomain) return false;
+    if (isWaves()) {
+      // (the Ripples: the clock goes on by the frame's own step, and the frame is worked out whole)
+      if (!jetSet || !jetSet.waves) return false;
+      const r = deps.getDisc().rect();
+      fluidWas = null;
+      lastShutHold = null;
+      feedJets(stepSec);
+      wavesGL.render(wavesFrame(r.width, r.height, Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)));
+      fluidNeedsRender = false;
+      stepFrame++;
+      return true;
+    }
     const m = deps.getModel();
     const disc = deps.getDisc();
     const pic = picToDomMatrix(m, fluidDomain);
@@ -1141,8 +1210,14 @@ export function createFluidLoop(deps) {
 
   /** Step & redraw for `shot()` snapshot capture. */
   function stepForShot(box, dpr) {
-    if (!isFluidPrint() || !fluidGL.isActive()) return;
+    if (!isFluidPrint() || !engineLive()) return;
     ensureFluidDomain(true, null, { force: true });
+    if (isWaves()) {
+      // (a snapshot reads the canvas in the turn it was drawn in: the moment as it stands, drawn again)
+      if (fluidDomain && jetSet && jetSet.waves) wavesGL.render(wavesFrame(box.width, box.height, dpr));
+      fluidNeedsRender = false;
+      return;
+    }
     flushPaintMoves();
     if (fluidNeedsRender && fluidDomain) {
       const m = deps.getModel();
@@ -1178,6 +1253,7 @@ export function createFluidLoop(deps) {
     lastSeenZoom = null;
     lastZoomAt = -1e9;
     jetSet = null;
+    wavesHeld = false;
     if (resetStepClock) {
       jetClock = 0;
       stepTick = 0;
@@ -1198,14 +1274,14 @@ export function createFluidLoop(deps) {
       jetsMode = 'pan';
       const dom = ensureFluidDomain(false);
       if (dom) {
-        fluidGL.setVisible(true);
+        showEngine(true);
         if (deps.getPrintKind() === 'fluid') seedFluidBurst(4);
       } else {
-        fluidGL.setVisible(false);
+        showEngine(false);
       }
       syncFluidUI();
     } else {
-      fluidGL.setVisible(false);
+      showEngine(false);
       syncFluidUI();
     }
   }
@@ -1220,10 +1296,10 @@ export function createFluidLoop(deps) {
       resetFluidState({ resetRebuildFrames: true, resetStepClock: true });
       const dom = ensureFluidDomain(false);
       if (dom) {
-        fluidGL.setVisible(true);
+        showEngine(true);
         if (kind === 'fluid') seedFluidBurst(4);
       } else {
-        fluidGL.setVisible(false);
+        showEngine(false);
       }
       syncFluidUI();
       fluidOverlayDirty = true;
@@ -1231,7 +1307,7 @@ export function createFluidLoop(deps) {
       return true;
     }
     if (wasFluid) {
-      fluidGL.setVisible(false);
+      showEngine(false);
       resetFluidState();
       fluidOverlayDirty = true;
     }
@@ -1240,7 +1316,7 @@ export function createFluidLoop(deps) {
   }
 
   // ---- Paint callbacks wired to disc.js
-  const isPainting = () => isFluidPrint() && !!fluidDomain && inkMode() === 'draw';
+  const isPainting = () => isFluidPrint() && !isWaves() && !!fluidDomain && inkMode() === 'draw';
 
   // Attach directional/radial sparkles to interactive user brush strokes in both Fluid and Jets Draw modes
   // (Hi-Q 2026-12-05 15:35). Respects Tier-2 sparkOff and uses the last 4 emitter slots reserved from Jets.
@@ -1580,7 +1656,7 @@ export function createFluidLoop(deps) {
       clock: jetClock,
       kind: jetSet.kind,
       radius: jetSet.radius,
-      programme: jetSet.rays ? 'rays' : 'jets',
+      programme: jetSet.waves ? 'waves' : jetSet.rays ? 'rays' : 'jets',
       // (the Geodesics: its rays, and who is on the way now, each in the model's own coordinates)
       step: jetSet.step || 0,
       unit: jetSet.unit || 0,
@@ -1617,6 +1693,8 @@ export function createFluidLoop(deps) {
     // (the Geodesics' numbers: `rays`, geodesics.js's RAY_TUNE, and `rayEngine`, its RAY_ENGINE)
     Object.assign(RAY_TUNE, o.rays || {});
     Object.assign(RAY_ENGINE, o.rayEngine || {});
+    // (the Ripples' numbers: `waves`, waves.js's WAVE_TUNE)
+    Object.assign(WAVE_TUNE, o.waves || {});
     if (o.sparks && typeof fluidGL.setSparkLook === 'function') fluidGL.setSparkLook(o.sparks);
     if (o.engine && Number.isFinite(o.engine.viscosity)) {
       jetsViscosity = Math.max(0, Math.min(1, o.engine.viscosity));
@@ -1627,25 +1705,68 @@ export function createFluidLoop(deps) {
       delete JET_ENGINE.multiscale;                                        // (the page's, like the viscosity: no look of the Jets holds it)
     }
     if (deps.getPrintKind() === 'jets') {
-      fluidGL.setTuning(jetEngineFor(fluidDomain));
+      if (!isWaves()) fluidGL.setTuning(jetEngineFor(fluidDomain));
       const m = deps.getModel();
       if (fluidDomain && m) jetSet = carrySet(jetSet, buildSet(m, fluidDomain));
+      // (the Ripples are drawn anew at once; the Jets' fluid is not stepped for a number's sake)
+      if (isWaves()) { fluidNeedsRender = true; reqFrame('waves-tune'); }
     } else if (o.engine && (Number.isFinite(o.engine.viscosity) || typeof o.engine.multiscale === 'boolean')) {
       fluidGL.setTuning(fluidTuning());
     }
-    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, rays: { ...RAY_TUNE }, rayEngine: { ...RAY_ENGINE }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
+    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, rays: { ...RAY_TUNE }, rayEngine: { ...RAY_ENGINE }, waves: { ...WAVE_TUNE }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
   }
 
   function jetsStep(n = 60, dt = 1 / 60) {
     ensureFluidDomain(true, null, { force: true });
     let k = 0;
-    for (; k < n && isJetsOn() && fluidGL.isActive(); k++) {
+    for (; k < n && isJetsOn() && engineLive(); k++) {
       feedJets(dt);
-      fluidGL.step(dt);
+      if (!isWaves()) fluidGL.step(dt);
     }
     fluidNeedsRender = true;
     reqFrame('jets-step');
     return k;
+  }
+
+  /**
+   * The Ripples, for the checks: the loop and where it is in it, the pebbles (each in the fluid's own coordinates,
+   * with when it falls, how far its rings go and how many copies they are drawn from), whose rings are in the water
+   * now, and what the renderer last drew. `at(x, y)`: what the rings add up to under a pixel of the picture, as
+   * waves.js works it out from the page's own place for that pixel (disc.js, toPoint): { a, rgb }, or null where the
+   * pixel is no point of the surface. `seek(t)`: the clock is put at t seconds of the loop and stands there, until
+   * `hold(false)` lets it go on.
+   */
+  function wavesState() {
+    const set = jetSet && jetSet.waves ? jetSet : null;
+    if (!set) return { on: false, gl: wavesGL.stats() };
+    const seek = (t) => { set.t = (((Number(t) || 0) % set.loop) + set.loop) % set.loop; wavesHeld = true; fluidNeedsRender = true; reqFrame('waves-seek'); return set.t; };
+    const hold = (on) => { wavesHeld = !!on; reqFrame('waves-hold'); return wavesHeld; };
+    const m = deps.getModel(), d = fluidDomain;
+    const at = (x, y, t = null) => {
+      const disc = deps.getDisc ? deps.getDisc() : null, pt = disc ? disc.toPoint(x, y) : null;
+      if (!pt || !pt.p || !m || !d) return null;
+      const pic = picToDomMatrix(m, d);
+      let q = null;
+      if (d.kind === 'H') q = apply(pic.M, pt.p);
+      else if (d.kind === 'E') q = apply(pic.Vi, [pt.p[0], pt.p[1], 1]);
+      else { const V = pic.view, p = pt.p; q = [V[0] * p[0] + V[3] * p[1] + V[6] * p[2], V[1] * p[0] + V[4] * p[1] + V[7] * p[2], V[2] * p[0] + V[5] * p[1] + V[8] * p[2]]; }
+      if (!q.every(Number.isFinite)) return null;
+      // (a frieze's band has two edges, and its picture ends there)
+      if (d.kind === 'E' && d.frieze && Math.abs(d.inv[2] * q[0] + d.inv[3] * q[1]) > 0.47) return null;
+      const g = groundPoint(d, q);
+      return { ...waveAt(set, t === null ? set.t : t, g), ground: g };
+    };
+    return {
+      on: isJetsOn() && isWaves(),
+      kind: set.kind, loop: set.loop, beat: set.beat, t: set.t, unit: set.unit, gap: set.gap, width: set.width, speed: set.speed, part: set.part, count: set.count,
+      sites: set.sites.map((s) => ({ f: s.fi, kind: s.kind, from: s.from, cls: s.cls, ink: s.ink, slot: s.slot, t0: s.t0, at: s.P.slice(), reach: s.reach, life: s.life, copies: s.copies.length })),
+      drops: dropsAt(set).map((dr) => ({ site: dr.site.index, f: dr.site.fi, age: dr.age, r: dr.r, amp: dr.amp })),
+      gl: wavesGL.stats(),
+      held: wavesHeld,
+      at,
+      seek,
+      hold,
+    };
   }
 
   function fluidState() {
@@ -1683,8 +1804,9 @@ export function createFluidLoop(deps) {
   return {
     gl: fluidGL,
     isFluidPrint,
-    isActive: () => fluidGL.isActive(),
-    isRunning: () => isFluidPrint() && deps.isShown2() && fluidGL.isActive() && (isJetsOn() || fluidGL.isAwake() || pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
+    isActive: () => engineLive(),
+    isWaves,
+    isRunning: () => isFluidPrint() && deps.isShown2() && engineLive() && (isJetsOn() || fluidGL.isAwake() || pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
     isJetsOn,
     isPainting,
     hasDomain: () => !!fluidDomain,
@@ -1697,6 +1819,8 @@ export function createFluidLoop(deps) {
     setViscosity,
     getMultiscale,
     setMultiscale,
+    getWaveInks,
+    setWaveInks,
     wasShut: () => lastRenderedShut,
     getOverlayDirty: () => fluidOverlayDirty,
     setOverlayDirty: (v) => { fluidOverlayDirty = !!v; },
@@ -1738,6 +1862,7 @@ export function createFluidLoop(deps) {
       jets: jetsState,
       jetsTune,
       jetsStep,
+      waves: wavesState,
       specks: specksState,
       fluidShutter: () => ({ ...fluidShutLog }),
       painted: paintedState,

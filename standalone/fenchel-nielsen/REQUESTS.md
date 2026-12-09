@@ -3931,3 +3931,47 @@ figure and in Unfold; threads that stay hairlines under a zoom.
 
 → **Not tried:** his screen, his iPad, his phone: every picture is the mini's headless Chrome. The run at 120
 Hertz was left out, at his word of 3 Dec.
+
+## Wed 9 Dec 2026, 09:14, his note typed in the session: a pattern called Ripples, pebbles dropped in water
+
+(Session `11c0ea7a`, on the Intel. README, "Ripples: pebbles dropped in still water".)
+
+> Add a new pattern called "Ripples" which lets me visualize the surfaces better. Basically, have a simulation of
+> water, where I can, the water on the surface and pebbles are periodically dropped, and the lines spread. Also,
+> they should drop predictably in a schedule, in a properly offset way. Instead of all the pebbles starting at
+> once, have some locations, then other locations. Find some artistically pleasing arrangement of pebble drop
+> centers and timings, and it should go in a loop, and then the pebbles should spread. Maybe use multiple colors.
+> Maybe the color should indicate what kind of generator it is. Use some way to select th ecolors
+
+→ **Built** (that morning). A print named **Ripples**, the last of the list of prints (`print=waves` in an
+address: `ripples` there is an older print of rings drawn still, which the list now names "Still ripples" where
+an address opens it). A pebble falls on each feature of the surface in turn, in the page's own order of them,
+a second and a half apart, and round again in a loop (4.5 s on `237`, 6 s on `3333`); from where it fell three
+rings spread at one speed and thin away in about four seconds, so two or three features' rings are in the water
+at once. A cone point's or a corner's pebble falls on the point; a mirror, a crosscap, a cuff and a handle's
+waist have two in a row on the line; a cusp has one in its mouth.
+
+→ **The colours:** by the kind of the symmetry that keeps the place still (a cone point of order 3, a corner of
+order 4, a mirror, a handle, a cusp ...), and a kind has the colour of its first feature, which is that
+feature's colour everywhere on the page. `237` has three, `3333` one. Every feature in its own colour is
+`inks=own` in an address; it has no key on the page. (I read "use some way to select the colors" as a rule to
+choose them by, not as a control. If he meant a control, it is a small step from here.)
+
+→ **How:** nothing is simulated step by step. A ring is drawn where the distance to its pebble is its radius,
+and every copy of the pebble under the surface's group has its ring (`src/waves.js`, `src/waves-gl.js`: a canvas
+of its own, every pixel worked out, in every chart). So the loop closes exactly, a slider moves the rings with
+the features, and a zoom finds the lines as fine as before. The browser check compares the canvas with the
+print's own sum at places the page itself puts, in 19 charts and surfaces.
+
+→ **His to judge:** rings worked out and not water simulated; the address word; pebbles on the features alone;
+the schedule and its beat; the colour by kind, with `3333` in one colour; three rings, their spacing, reach and
+life; the wake (the water a ring has passed over, lit faintly); lines that stay fine under a zoom; the marks on
+by default; no pencil.
+
+→ **Not built:** a tap that drops a pebble; waves from a whole line or from a cusp's point at infinity; water
+with a height; the shutter while the picture slides; a key for the colours or the pace; the print on the 3D
+figure and in Unfold; and far from the middle on a surface of several funnels or handles a pebble's rings can
+move at a stroke under a slider (the fluid's ground is loose out there: `ffff`, `oof`, `off` and seven handles, of the 83 pre-coded surfaces).
+
+→ **Not tried:** his screen, his iPad, his phone, Safari: every picture is the mini's headless Chrome. The run
+at 120 Hertz was left out, at his word of 3 Dec.

@@ -57,6 +57,7 @@ export function fullAddress(state) {
     jetsLook,
     jetsViscosity,
     jetsMultiscale,
+    waveInks,
     patZoom,
     stageView,
     eye0,
@@ -86,6 +87,8 @@ export function fullAddress(state) {
   if (print.kind === 'jets' && Number.isFinite(jetsViscosity) && Math.abs(jetsViscosity - 0.5) > 5e-4) parts.push('visc=' + r3(jetsViscosity));
   // (the Jets' Multiscale box: said only while it is not as the page opens. The page opens at one scale, so multi=1)
   if (print.kind === 'jets' && typeof jetsMultiscale === 'boolean' && jetsMultiscale !== MULTISCALE_DEFAULT) parts.push('multi=' + (jetsMultiscale ? 1 : 0));
+  // (the Ripples' colours: said only where every feature has its own. They open with one colour for each kind.)
+  if (print.kind === 'waves' && waveInks === 'own') parts.push('inks=own');
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v, m.kind)) parts.push('v=' + v);
@@ -142,5 +145,6 @@ export function lookOf(hash, model, opts) {
     jets: q.get('jets') === 'fill' ? 'fill' : q.get('jets') === 'glow' ? 'glow' : null,
     visc: viscRaw !== null && Number.isFinite(viscRaw) ? lim(viscRaw, 0, 1) : null,
     multi: q.has('multi') ? q.get('multi') !== '0' : null,
+    inks: q.get('inks') === 'own' ? 'own' : q.get('inks') === 'kind' ? 'kind' : null,
   };
 }

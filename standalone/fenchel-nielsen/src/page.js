@@ -131,11 +131,18 @@ const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName ==
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves'];
 /** The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default. */
 const isRaysPrint = (kind) => kind === 'geodesics';
-const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind);
-const enginePrint = (kind) => (isRaysPrint(kind) ? 'jets' : kind);
+/**
+ * The Ripples print (`waves.js`; his note of Wed 9 Dec 2026, 09:14). The list calls it Ripples and an address `waves`:
+ * `ripples` is an older print's (prints.js: rings about every feature, drawn still), which left the list on 2 Dec
+ * and which an address still opens. It has the Jets' place on the page (the marks over it, the picture's own
+ * motion) and a renderer of its own (`waves-gl.js`), with marks on by default.
+ */
+const isWavesPrint = (kind) => kind === 'waves';
+const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind) || isWavesPrint(kind);
+const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);
 const figured = (kind) => kind === 'commas' || isMotif(kind);
 const styleOf = (kind = print.kind) => (isMotif(kind) ? kind : 'commas');
 const FIGURE_PRINT = MOTIFS[0];
@@ -267,7 +274,7 @@ fluid = createFluidLoop({
   onJetsLook: () => { if (m) address(); pageFidelity.markViewSwitch(); const sl = pageFidelity.getSkipLog(); if (sl) { sl.onViewChange('jets-look'); sl.recordAction('jets-look'); } },
   getModel: () => m,
   getPrintKind: () => enginePrint(print.kind),
-  getProgramme: () => (isRaysPrint(print.kind) ? 'rays' : 'jets'),
+  getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),
   getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
@@ -1288,7 +1295,7 @@ function say(text = null, tone = '') {
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
     const kagomeState = sceneCtrl.getKagomeState();
-    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isRaysPrint(print.kind) ? 'Geodesics' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
+    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isWavesPrint(print.kind) ? 'Ripples' : isRaysPrint(print.kind) ? 'Geodesics' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean' ? ' <i>(The weave’s bands crowd one another here.)</i>' : kagomeState.reason === 'no-crossings' ? ' <i>(No two of this weave’s bands cross here.)</i>' : ' <i>(This weave has no band on this surface.)</i>')
       : '';
@@ -1441,7 +1448,7 @@ function fullAddress() {
   return buildFullAddress({
     m, viewOf, fresh, L, chartKind, sphereChart, activeEuclidChart: activeEuclidChart(), opensIn,
     simple: SIMPLE, print, defaultPrintOf, marksOn: marksOn(), marksDefault: marksDefault(),
-    jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), jetsMultiscale: getMultiscale(),
+    jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), jetsMultiscale: getMultiscale(), waveInks: fluid.getWaveInks(),
     patZoom, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,
     hasWorkEl: !!workEl, decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
@@ -1583,6 +1590,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look) setMultiscale(typeof look.multi === 'boolean' ? look.multi : MULTISCALE_DEFAULT, { syncAddr: false });
   else if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(getMultiscale());
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
+  if (look) fluid.setWaveInks(look.inks || 'kind', true);
   fluid.applyOnLoad();
   syncPrintUI();
   if (look) marksHis = typeof look.marks === 'boolean' ? look.marks : marksDefault();
@@ -1782,4 +1790,6 @@ installPageApi({
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
   request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps,
+  // (the Ripples' colours, and the address says so where every feature has its own)
+  setWaveInks: (mode) => { const got = fluid.setWaveInks(mode); if (m) address(); return got; },
 });

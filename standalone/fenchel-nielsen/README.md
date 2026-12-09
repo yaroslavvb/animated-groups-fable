@@ -13122,8 +13122,189 @@ two the marks' second press; two the shapes of the marks; and one each a pencil 
 the blur's tiers on the iPad's screen, the gray of `∗642` in the half-plane by night, the scissors pressed on the
 Surface tab, and a phone on its side. None of them was looked into here beyond a still of the Commas.
 
+## Ripples: pebbles dropped in still water (Wed 9 Dec 2026)
+
+His note of Wed 9 Dec 2026, 09:14, typed in the session:
+
+> Add a new pattern called "Ripples" which lets me visualize the surfaces better. Basically, have a simulation of
+> water, where I can, the water on the surface and pebbles are periodically dropped, and the lines spread. Also,
+> they should drop predictably in a schedule, in a properly offset way. Instead of all the pebbles starting at
+> once, have some locations, then other locations. Find some artistically pleasing arrangement of pebble drop
+> centers and timings, and it should go in a loop, and then the pebbles should spread. Maybe use multiple colors.
+> Maybe the color should indicate what kind of generator it is. Use some way to select th ecolors
+
+**What it is.** The surface is a pond. A pebble falls on each of its features in turn, and from where it fell
+three rings spread, all at one speed. It is the last entry of the list of prints, **Ripples** (`print=waves` in an
+address: "The name", below).
+
+A ring is the set of points at one distance from its pebble, so the picture is the surface's own measure of
+distance, drawn as it grows:
+
+- *A cone point.* Its pebble falls on the point, and the ring round a point of order 7 holds seven copies of the
+  surface's corner there: the sharper the cone, the sooner a ring has gone all the way round it.
+- *A mirror.* The pattern has a pebble behind the mirror for every pebble before it. The second one's ring is the
+  first one's, sent back by the wall.
+- *A cusp.* No point of the surface is the cusp, so its pebble falls in its mouth. Its rings go round the cusp
+  and cross themselves, and far up the cusp no ring comes: the water there is still.
+- *A handle.* Two pebbles in a row on its waist, for either side of it. Their rings' common front runs beside the
+  waist.
+- *Curvature.* On a flat surface a ring's length grows evenly with its radius. On a hyperbolic one it grows as
+  $e^r$, and the copies of a ring crowd towards the rim. On a sphere of few features (`222`, the bare sphere) a
+  ring passes its pebble's equator and closes again towards the far pole.
+- *The wake.* The water a pebble's first ring has passed over is lit faintly: the disc of all that is nearer the
+  pebble than that ring. Where two discs lie over one another it is lit more.
+
+### Where, when, in which colour
+
+| the feature | where its pebble falls |
+| --- | --- |
+| a cone point, a corner | on the point |
+| a line that closes: a mirror with no corner, a crosscap, a funnel's cuff, a handle's waist | two pebbles on the line, evenly along it, at one moment. A handle's waist is one line with two sides, each a feature of the page: the second side's two fall half way between the first side's |
+| a cusp, a corner at infinity | in its mouth: 0.45 out from its horocycle of length 1 |
+| the bare torus and sphere, a frieze's edge, a rosette's far point | where the Jets have a nozzle for it (a frieze's: a quarter of the band's width in from the edge) |
+
+**When.** One feature at a time, in the page's own order of them (P, Q, R, ...), a second and a half apart, and
+round again. The loop is as many beats as the surface has features: 4.5 s on `237`, 6 s on `3333`, and never
+under 4.5 s or over 13.5 s (with more than nine features they come quicker). A feature is many places of the
+pattern, so the eye sees some places, then other places. A ring lasts about 4.2 s (the mean on a surface; one
+that goes farther lasts longer, since all go at one speed), so two or three features' rings are in the water
+at once, each a different age.
+
+**In which colour.** By the kind of the symmetry that keeps the place still: a cone point of order 3 is one
+kind, a corner of order 4 another, a mirror, a crosscap, a handle, a cusp. A kind has the colour of the first
+feature of that kind, which is that feature's colour everywhere on the page (its jet, its thread in the
+Geodesics). So `237` has three colours, each its own point's, and `3333` has one, its four points being of one
+kind: there the schedule alone tells them apart. The other rule, every feature in its own colour, is one word
+in an address, `inks=own`, or `fn.waveInks('own')`. It has no key on the page.
+
+**How far.** A ring goes 2.1 radii of the disc that has its feature's share of the pattern (the Geodesics'
+measure: of a point of order $n$, the $n$ copies that meet there), and no farther than 1.7 in the hyperbolic
+plane's own measure. It thins to nothing over the last 55 in a hundred of its way.
+
+### The name
+
+The list calls it Ripples, as he did. An address calls it `waves`. `ripples` in an address is an older print:
+rings about every feature, drawn still (`src/prints.js`). That one left the list on Wed 2 Dec 2026, an address
+still opens it, and the list then names it "Still ripples", so that no two entries have one name. On the
+simplified page, whose hidden list had it as "Ripples", it is "Still ripples" too.
+
+### How it is drawn
+
+Nothing is simulated step by step. A ring of radius $r$ about a pebble at $c$ is drawn where the distance to $c$
+is $r$, and the pattern has a ring about every copy of $c$ under the surface's group (the method of images).
+What follows from that:
+
+- The loop closes exactly: the picture at a time is a function of that time alone.
+- A slider moves the rings as it moves the features. Neither the rings' reach nor their speed changes under a
+  Length or a Twist (the area of a surface does not).
+- A zoom finds the lines as fine as before, and farther apart. A crest is drawn no wider than 3.2 px of the page
+  either side of its line.
+- There is no grid, in any chart.
+
+`src/waves.js` says which rings there are. For every pebble it lists the copies that can reach the fluid's own
+ground (`buildWaves`): on a hyperbolic surface by going from a copy across every wall of the ground until a copy
+is too far, which finds them all because a disc is convex; on a flat one the symmetries' images in the cell and
+those a lattice step or more away; on a sphere every image under its finite group. At a moment it hands on
+those whose rings are on the ground now (`packWaves`).
+
+`src/waves-gl.js` draws every pixel on its own, on a canvas of its own beside the fluid's, under the page's
+marks. It finds the pixel's point of the surface as the fluid's display does (the chart's own map from the
+screen, then the fold onto the fluid's ground; a flat surface is brought into its lattice's cell, a sphere is
+left as it is), and adds up the rings that pass there. The chart maps are the fluid's, written out again, so
+that the fluid's shaders can change without this picture changing; the browser check compares what the canvas
+shows with `waves.js`'s own sum at points the page itself places.
+
+To `src/fluid-loop.js` the print has the Jets' place on the page (the marks over it, the picture's own motion,
+the list) with a third programme, `waves`. Under it the fluid's engine is neither shown nor handed a ground:
+if the page opens in the Ripples, the fluid's shaders are never built.
+
+Where a surface would need more copies than the shader has room for (256; the most on a pre-coded surface is
+174, on four handles; seven handles would need more, and are the one such surface), all its rings go less far, by one part for all, which changes evenly under a slider.
+
+**What a frame costs.** In Chrome on the mini, the picture 1596 by 1246 pixels: 3 to 5 ms of the graphics card
+a frame (a pixel read back after each), 60 frames a second on every surface tried, `532` with its 74 copies
+at once among them. Where the page's governor has found a device slow, the picture is drawn at fewer pixels, as
+the fluid's is: in this Intel Mac's own headless Chrome (one run, three surfaces) the governor went to its lowest
+level under the Ripples, where it stays at its highest under the Jets, and the picture, then 990 by 773, took 4
+to 6 ms a frame at 60 frames a second. So on a slow graphics card the rings are softer, not slower.
+
+### Choices of mine he has not judged
+
+- *Rings worked out, not water simulated.* No wave equation is stepped: no dispersion, no height. What a wall or
+  a cone point does to a wave comes from the copies.
+- *The address word*, `waves`, and "Still ripples" for the older print.
+- *Pebbles on the features*, and nowhere else. Two in a row on a line, at one moment. A cusp's in its mouth.
+- *The schedule*: the page's order, a beat of 1.5 s, one feature at a time; the loop's least and most.
+- *The colour by kind*, with a kind taking its first feature's colour. `3333`, `2222` and two handles are in
+  one colour each. `inks=own` is in an address only.
+- *Three rings* to a pebble, 0.27 of the surface's unit apart (on a surface of few features the unit levels off,
+  so that rings are lines and not bands), each 0.58 as strong as the one before.
+- *The reach and the life*: 2.1 radii, 4.2 s.
+- *The wake*, at a tenth of a ring's strength.
+- *Lines that stay fine under a zoom.*
+- *The marks on by default*, as under every print but the Jets.
+- *No pencil.* Water takes no ink, and a tap drops no pebble.
+
+### Not built
+
+- A tap that drops a pebble where the finger is.
+- Waves from a whole line or from a cusp's point at infinity: the curves beside a mirror or a waist, the
+  horocycles under a cusp. A row of pebbles and a pebble in the mouth stand for them.
+- Water with a height: light bent by the surface, waves that pass through one another by adding heights.
+- The picture's shutter while it slides, which the Jets have.
+- A key in the list for the colours or the pace.
+- The print on the 3D figure and in Unfold.
+- *Far from the middle on a surface of several funnels or handles.* The fluid's ground keeps the walls that cut
+  its own box, and far out they change in number at a step of a slider (`ffff` at a Length of 1.72: six walls,
+  then ten). A pebble that stands out there is then another copy's, and its rings move at a stroke. The sweep
+  finds it on four of the 83 pre-coded surfaces: `ffff`, `oof`, `off` and seven handles. The Geodesics and the Jets have the same ground.
+
+### Checks
+
+- `test/waves.test.js`, 12 tests: where the pebbles fall and when; the colours; that a ring comes up and goes
+  with no leap; that the rings drawn from a pebble's copies are the rings of the whole pattern (many more copies
+  add nothing, on 25 surfaces); that there is no seam (at places beyond the fluid's ground the whole pattern's
+  sum is what the fold finds, on 15 surfaces); that what the shader adds up is the print's own sum; the room;
+  the wiring. `test/all-patterns-wired.test.js` places the pebbles of every famous and every supported surface.
+- `tools/waves-sweep.mjs` (no browser): every slider of every pre-coded surface, end to end. 83 surfaces, 297 sweeps, 103,972 steps: 79 surfaces have no leap. The ten leaps are on four ("Not built", above). No pebble is born or gone at any step, and no ring's reach or speed changes at one, but on seven handles, where the room runs out.
+- `tools/check.mjs`, the section of his note, 14 checks: the print opens by address and from the list; the
+  loop's clock; **the canvas against the print's own sum** on a grid of places, in 19 charts and surfaces (a
+  hyperbolic surface in the disc, the half-plane and Klein's disc, with a cusp, in a kaleidoscope, on a handle;
+  a flat one in the plane, the gnomonic disc and on Riemann's sphere; a frieze in its ring and its band; a
+  rosette in the plane, unrolled and on that sphere; a sphere as a globe, stereographic and in Peirce's
+  square): where the sum says a crest the canvas is lit, where it says still water it is the dark ground; the
+  colours by kind and by feature; a handle under a Twist and a Length; a light ground and a phone.
+- The list of prints has eight entries now. On a phone on its side (390 px high) eight rows, the Multiscale box
+  and the Viscosity line do not fit in one column at a height a finger should be asked to hit, so there the
+  prints stand in two columns, each row 40 px (they were 36 since the Geodesics came). Upright, a row under a
+  finger is 40 px where it was 42: with the Jets' two lines the list then fits over the bar on a phone 360 px
+  wide. On a smaller one it is no taller than the room over the bar, and scrolls (it stood out over the top of
+  the screen there).
+
+**The whole suite,** on the mini, on what went out (on top of main's `d00a7ab9`). `node --test`: 1262 of 1262.
+`tools/check.mjs` with ten browsers at once: 2018 of 2063. Of the 45 that fail, 44 fail the same way on main's
+own tree of that commit (2000 of 2049 there: the title's row, the old commas' curves, the Weave's colours, slides
+along a closed geodesic, the sparks' and the cusps' of the night before, and the like). The other is a check of
+the chainmail's inertia ("a mouse drag let go while moving runs on"), which passed in this work's run before and
+in main's; main's own run had five such checks of a flick or a throw failing that passed here. They turn about
+from run to run with ten browsers at once.
+
+Two things the checks caught on the way. A call that tunes the Jets (`fn.jetsTune`) had been made to draw a
+frame, for the Ripples' sake; under the Jets that stepped the fluid once more, and the sparks' three checks,
+which draw one state twice, saw it. Only the Ripples are drawn anew now. And the check that presses through the
+list's second row while the Viscosity slider is held found a key of the field's row there on a phone, the list
+being a row taller: it presses a row that lies over the picture.
+
+The run at 120 Hertz was left out, at his word of 3 Dec. Not tried: his screen, his iPad, his phone, Safari.
+Every picture is the mini's headless Chrome, and one run of this Intel Mac's.
+
 ## Choices of mine he has not judged
 
+- Ripples (Wed 9 Dec 2026): rings worked out, not water simulated; the address word `waves`, and "Still ripples"
+  for the older print; pebbles on the features alone, two in a row on a line, a cusp's in its mouth; the page's
+  order and a beat of a second and a half; the colour by kind, with `3333` in one colour and `inks=own` in an
+  address only; three rings, their spacing, reach and life; the wake; lines that stay fine under a zoom; the
+  marks on by default; no pencil. The list is in that section.
 - Geodesics (Wed 9 Dec 2026): the idea (straight lines from the features); the name and its place at the foot of
   the list; a traveller's length by its feature's share of the pattern; six round a point, five along a line,
   four across a cusp; a line travelled along as well; where a cusp's travellers begin; the marks on by default;
@@ -13557,6 +13738,11 @@ Surface tab, and a phone on its side. None of them was looked into here beyond a
 
 ## Not built
 
+- Of the Ripples (Wed 9 Dec 2026): a tap that drops a pebble; waves from a whole line or from a cusp's point at
+  infinity; water with a height; the shutter while the picture slides; a key for the colours or the pace; the
+  print on the 3D figure and in Unfold; and far from the middle on a surface of several funnels or handles a
+  pebble's rings can move at a stroke under a slider (`ffff`, `oof`, `off`, seven handles). The list is in that
+  section.
 - Of the Geodesics (Wed 9 Dec 2026): a setting of its own in the list; a handle's two combs read from each side's
   own seam; rays of their own for the bare torus and sphere and a rosette's dot; a frieze's mirror across its
   band; what goes out beyond the fluid's box on a surface of many features, and the leaps of a waist's comb on a

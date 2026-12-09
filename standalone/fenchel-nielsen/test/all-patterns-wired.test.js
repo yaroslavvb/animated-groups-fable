@@ -20,12 +20,13 @@ import { sphereGroup, weaveSphere, defaultSphere, SPHERE_FAMILIES } from '../src
 import { buildFluidDomain, domainShapeKey } from '../src/fluid-domain.js';
 import { buildJets, jetPackets, MAX_JETS } from '../src/jets.js';
 import { buildRays, rayPackets, stepRays, RAY_TUNE } from '../src/geodesics.js';
+import { buildWaves, packWaves, dropsAt, WAVE_TUNE, WAVE_ROOM } from '../src/waves.js';
 import { keyOf } from '../src/tree.js';
 import { SOURCE } from '../tools/build-famous.mjs';
 
 const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
 
-const ALL_PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets', 'geodesics'];
+const ALL_PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets', 'geodesics', 'waves'];
 const PURE_BOUNDARY = ['fff', 'ffff', '***', 'xxx', 'f*', 'fx', 'ff', '*|*|*', 'ff*', 'f*x', '**x', '****', 'xxxx'];
 
 const finiteAll = (arr) => Array.isArray(arr) && arr.every((x) => Number.isFinite(x));
@@ -226,6 +227,23 @@ function checkAllPrintsForModel(m, label) {
       for (const pk of pks) assert.ok(pk.inkOnly === true && flat(pk).every((x) => typeof x === 'string' || typeof x === 'boolean' || x === null || Number.isFinite(x)), `${label} [geodesics]: finite ink`);
     }
     assert.ok(laid > 0, `${label} [geodesics]: something is laid`);
+
+    // 11. ripples (Wed 9 Dec 2026, the print `waves`): the same domain carries pebbles wherever it carries jets,
+    // their rings go a finite way from finitely many copies, and what the shader is handed is finite and fits
+    const waves = buildWaves(m, dom);
+    assert.equal(waves.kind, dom.kind, `${label} [ripples]: the domain's geometry`);
+    assert.ok(waves.sites.length >= 1 && waves.unit > 0 && waves.loop > 0 && waves.gap > 0, `${label} [ripples]: ${waves.sites.length} pebbles`);
+    assert.ok(waves.count >= waves.sites.length && waves.count <= WAVE_TUNE.most, `${label} [ripples]: ${waves.count} copies`);
+    for (const s of waves.sites) assert.ok(finiteAll(s.P) && s.reach > 0 && Number.isFinite(s.reach) && s.life > 0 && s.copies.length >= 1 && s.copies.every((c) => finiteAll(c.p)), `${label} [ripples]: a finite pebble`);
+    const wA = new Float32Array(4 * WAVE_ROOM), wB = new Float32Array(4 * WAVE_ROOM);
+    let rings = 0;
+    for (let i = 0; i < 12; i++) {
+      const t = (i / 12) * waves.loop, n = packWaves(waves, t, wA, wB);
+      assert.ok(n <= WAVE_TUNE.most && dropsAt(waves, t).length <= 3 * waves.sites.length, `${label} [ripples]: ${n} copies at once`);
+      rings += n;
+      for (let k = 0; k < 4 * n; k++) assert.ok(Number.isFinite(wA[k]) && Number.isFinite(wB[k]), `${label} [ripples]: finite rings`);
+    }
+    assert.ok(rings > 0, `${label} [ripples]: something is in the water`);
   }
 }
 
@@ -304,7 +322,9 @@ test('simple.template.html & page.template.html expose #print options compatible
   // that informative". The print is still one of the page's: an address names it, and the sweep above draws it.)
   // (the Geodesics came to the foot of the list on Wed 9 Dec 2026, his note of Tue 8 Dec, 22:40: "another interesting
   // parameterized pattern ... add it to the list of patterns")
-  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'geodesics'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), and one entry for the two weaves');
+  // (and the Ripples after them that day, his note: "Add a new pattern called "Ripples"". The entry's name is
+  // Ripples and its print is `waves`: `ripples` is the older print of rings drawn still, which an address still opens.)
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'geodesics', 'waves'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), and one entry for the two weaves');
   assert.ok(!/pinwheels/i.test(pageHtml), 'the Pinwheels are named nowhere in the template');
   assert.match(pageHtml, /data-print="drops"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Commas</, 'the entry of the comma with an edge is named Commas');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
@@ -313,7 +333,8 @@ test('simple.template.html & page.template.html expose #print options compatible
   const pageJs = ['../src/page.js', '../src/page-ui-input.js']
     .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   assert.match(pageJs, /function listed\(kind\) \{\s*\n\s*if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
-  assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets', 'geodesics'\];/, 'and still knows the Fluid, the Geodesics, and the old commas');
+  assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves'\];/, 'and still knows the Fluid, the Geodesics, the Ripples, and the old commas');
+  assert.match(pageHtml, /data-print="waves"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Ripples</, 'the entry of the print of pebbles and water is named Ripples');
   assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind === 'commas' \? 'drops' : kind\);/, 'the Kagome weave is listed under the Weave, the old commas under the Commas');
   assert.match(pageJs, /const FIGURE_PRINT = MOTIFS\[0\];/, 'a frieze, and a rosette without a fluid, open in the first print of figures');
   assert.match(pageJs, /print\.kind !== 'commas' \|\| cusped\(m\.st\) \|\| funnelled\(m\.st\)\) \{ paneOff\(\); return null; \}/, 'only the old commas are handed to the pane of Two features, two handles: every print of figures is drawn by the page itself');
