@@ -14568,11 +14568,16 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   c = await gvCorner(P);
   ok(!tab.unf && tab.main === 'pattern' && !/unf=/.test(tab.address) && tab.pressed === 'false,false' && c.unf && c.unf.hit && c.shut && c.pressed === 'false', 'the Pattern\'s tab shuts it; back under Surface the key is there again, not pressed', `(${tab.address})`);
   await P.evaluate(() => window.fn.unfold.open(0.5)); await waitFrames(P, 2);
-  await P.click('#dec'); await waitFrames(P, 3);
+  // (since his note of Wed 9 Dec 2026, 11:54, the scissors' key is away while Unfold is open: "When I'm doing the
+  //  tiling and folding, the cutting thing should be turned off". The scissors put on by the page itself, as an
+  //  address that names a cut does, still shut the view and take the box)
+  const keyAway = await P.evaluate(() => getComputedStyle(document.getElementById('dec')).display === 'none');
+  await P.evaluate(() => window.fn.setDecompose(true)); await waitFrames(P, 3);
   const cut = await who(), c1 = await gvCorner(P);
+  const keyBack = await P.evaluate(() => getComputedStyle(document.getElementById('dec')).display !== 'none');
   await P.evaluate(() => window.fn.unfold.open(0.5)); await waitFrames(P, 2);
   const again = await who();
-  ok(!cut.unf && cut.dec === '1' && !/unf=/.test(cut.address) && !c1.unf && !c1.zip && again.unf && again.dec === '0' && again.main === 'surface', 'the scissors shut it and take the box (with them on neither key is on the figure); a view that is opened puts the scissors away', `(${again.address})`);
+  ok(keyAway && keyBack && !cut.unf && cut.dec === '1' && !/unf=/.test(cut.address) && !c1.unf && !c1.zip && again.unf && again.dec === '0' && again.main === 'surface', 'the scissors\' key is away while it is open; the scissors put on by the page shut it and take the box (with them on neither key is on the figure), and their key is there again; a view that is opened puts the scissors away', `(${again.address})`);
   await xc.close();
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 30);
@@ -17720,7 +17725,10 @@ section('his note of Mon 7 Dec 2026, 19:46: a hand on the picture does not send 
   // slide of so many px instead, which turns the picture about the pointer (260 px a quarter turn).
   const gesture = (pg, x, y, o = {}) => pg.evaluate(async ({ x, y, slide, turn }) => {
     const el = document.elementFromPoint(x, y), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const wheel = (dx, dy, keys = {}) => { const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: dx, deltaY: dy, deltaMode: 0, ...keys }); Object.defineProperty(e, 'wheelDeltaY', { value: -3 * dy }); Object.defineProperty(e, 'wheelDeltaX', { value: -3 * dx }); el.dispatchEvent(e); };
+    // (a pinch as Chrome tells of it: one whole notch in the old count whatever its size, where a slide has three to
+    //  the pixel; Chromium, components/input/touchpad_pinch_event_queue.cc. Since Wed 9 Dec 2026 the page tells the
+    //  two apart by it: a slide that carries Control part-way is no pinch, wheel-route.js)
+    const wheel = (dx, dy, keys = {}) => { const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: dx, deltaY: dy, deltaMode: 0, ...keys }); Object.defineProperty(e, 'wheelDeltaY', { value: keys.ctrlKey ? (dy < 0 ? 120 : -120) : -3 * dy }); Object.defineProperty(e, 'wheelDeltaX', { value: -3 * dx }); el.dispatchEvent(e); };
     if (turn) { for (let i = 0; i < 13; i++) { wheel(0, turn / 13, { shiftKey: true }); await sleep(16); } return { mid: window.fn.state().zoom }; }
     if (slide) { wheel(-4, 8); await sleep(16); wheel(-4, 9); await sleep(150); }
     for (let i = 0; i < 10; i++) { wheel(0, -7.8, { ctrlKey: true }); await sleep(23); }
@@ -19220,6 +19228,187 @@ section('his note of Wed 9 Dec 2026 ("Add a new pattern called "Ripples" which l
   }
   ok(errors.length === err0, 'and no error', `(${errors.slice(err0).join(' | ')})`);
 });
+
+// His notes of Wed 9 Dec 2026, on the laptop and then on the phone:
+//   10:31 "I can spin it, and, uh, when I release ... the trackpad on my laptop and I press down Control, it, uh,
+//          zooms in rapidly, even though ... I'm not touching the trackpad anymore ... If I'm not touching, the
+//          Control should not zoom it in."
+//   11:54 "When I'm doing the tiling and folding, the cutting thing should be turned off"
+//   12:00 "in the unfolding view, when I try to ... go from surface to pattern, the slider is too narrow. Sometimes
+//          I start rotating the shape instead. It should be made wider"
+//   12:02 "I just tried the large orbifold and in the surface view ... the sphere disappeared. I just see the cones"
+section('his notes of Wed 9 Dec 2026, 10:31 to 12:02: a key that comes down on a slide\'s coast makes no zoom of it; under Unfold the scissors stand aside and a finger takes the rail from further off; a surface of eighteen cone points is drawn whole', async () => {
+  const DESK = { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 };
+  const PHONE = { viewport: { width: 443, height: 755 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+  // Two fingers on a trackpad as Chrome tells a page of them (three to the pixel in the old count, the other way),
+  // and its pinch (ctrl that nobody pressed, one whole notch in the old count whatever the size). Each event says
+  // when it was, 16 ms after the one before; 'rest' is a pause, which ends the stream.
+  const fire = (pg, sel, list) => pg.evaluate(async ([sel, list]) => {
+    const box = document.querySelector(sel).getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+    const el = document.elementFromPoint(x, y), frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    let t = Math.max(performance.now(), window.__wheelAt || 0), kept = 0, n = 0;
+    for (const it of list) {
+      if (it === 'rest') { await new Promise((r) => setTimeout(r, 420)); t = Math.max(t + 420, performance.now()); continue; }
+      const [dx, dy, keys, pinch] = it;
+      t += 16;
+      const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: dx, deltaY: dy, deltaMode: 0, ...(keys || {}) });
+      Object.defineProperty(e, 'wheelDeltaY', { value: pinch ? (dy < 0 ? 120 : -120) : -3 * dy });
+      Object.defineProperty(e, 'wheelDeltaX', { value: -3 * dx });
+      Object.defineProperty(e, 'timeStamp', { value: t });
+      el.dispatchEvent(e); n++;
+      if (e.defaultPrevented) kept++;
+      await frame();
+    }
+    window.__wheelAt = t;
+    return { kept, n };
+  }, [sel, list]);
+  const coast = (i, from) => Math.max(1, Math.round(from * Math.exp(-i / 10)));
+  const CTRL = { ctrlKey: true };
+
+  // ---- 10:31, the Surface's figure, where he was (2222 on the laptop)
+  {
+    const { ctx, page: F } = await openBare(DESK, 'k=2222&print=chain&tab=surface');
+    await settled(F);
+    const slide = Array.from({ length: 8 }, () => [-30, 0]), tail = (keys) => Array.from({ length: 30 }, (_, i) => [-coast(i, 30), 0, keys]);
+    const total = 8 * 30 + tail().reduce((a, q) => a - q[0], 0);
+    let g0 = await viewQ(F);
+    await fire(F, '#stage3', [...slide, ...tail()]); await settled(F);
+    let g1 = await viewQ(F);
+    const plain = turnBy(g0, g1);
+    ok(Math.abs(Math.hypot(...plain) - 0.0045 * total) < 4e-3 && g1[4] === g0[4], 'the figure, for the measure: two fingers slide sideways and leave, and their coast turns it on', `(${total} px in all: turned ${Math.hypot(...plain).toFixed(3)}, ${(0.0045 * total).toFixed(3)} expected)`);
+    for (const [name, keys] of [['Control', CTRL], ['Alt', { altKey: true }], ['Cmd', { metaKey: true }]]) {
+      await fire(F, '#stage3', ['rest']);
+      g0 = await viewQ(F);
+      const r = await fire(F, '#stage3', [...slide, ...tail(keys)]); await settled(F);
+      g1 = await viewQ(F);
+      ok(r.kept === r.n && g1[4] === g0[4] && near3(turnBy(g0, g1), plain, 3e-3), `the figure: two fingers slide and leave, and ${name} comes down on their coast: the figure turns on as it would with no key, and is not zoomed${name === 'Control' ? ' ("If I\'m not touching, the Control should not zoom it in")' : ''}`,
+        `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}; turned ${Math.hypot(...turnBy(g0, g1)).toFixed(3)}, ${Math.hypot(...plain).toFixed(3)} with no key; ${r.kept} of ${r.n} events kept from the page)`);
+    }
+    // (the key held as the fingers come down: the zoom it was, 0.1 a 40 px event)
+    await fire(F, '#stage3', ['rest']);
+    g0 = await viewQ(F);
+    await fire(F, '#stage3', Array.from({ length: 4 }, () => [0, -40, CTRL])); await settled(F);
+    g1 = await viewQ(F);
+    ok(Math.abs(g1[4] - Math.exp(0.4) * g0[4]) < 4e-3 && Math.hypot(...turnBy(g0, g1)) < 1e-6, 'the figure: Control held as the two fingers come down zooms it, as it did, and does not turn it', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, ${(Math.exp(0.4) * g0[4]).toFixed(3)} wanted)`);
+    // (the key let go while its zoom runs: what is left of the stream is no turn at a zoom's speed)
+    await fire(F, '#stage3', ['rest']);
+    g0 = await viewQ(F);
+    const r2 = await fire(F, '#stage3', [[0, -40, CTRL], [0, -40, CTRL], ...Array.from({ length: 20 }, (_, i) => [0, -coast(i, 40)])]); await settled(F);
+    g1 = await viewQ(F);
+    ok(r2.kept === r2.n && Math.abs(g1[4] - Math.exp(0.2) * g0[4]) < 4e-3 && Math.hypot(...turnBy(g0, g1)) < 1e-6, 'the figure: Control let go while its zoom runs ends the zoom, and what is left of the stream turns nothing', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, ${(Math.exp(0.2) * g0[4]).toFixed(3)} wanted; turned ${Math.hypot(...turnBy(g0, g1)).toExponential(1)})`);
+    // (a pinch made while the fingers slide: Chrome's, in among the slide's events)
+    await fire(F, '#stage3', ['rest']);
+    g0 = await viewQ(F);
+    const both = []; for (let i = 0; i < 6; i++) both.push([-20, 0], [0, -4, CTRL, true]);
+    await fire(F, '#stage3', both); await settled(F);
+    g1 = await viewQ(F);
+    ok(Math.abs(g1[4] - Math.exp(6 * 0.048) * g0[4]) < 4e-3 && Math.abs(Math.hypot(...turnBy(g0, g1)) - 0.54) < 4e-3, 'the figure: a pinch made while the two fingers slide zooms it, and the slide turns it', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, ${(Math.exp(0.288) * g0[4]).toFixed(3)} wanted; turned ${Math.hypot(...turnBy(g0, g1)).toFixed(3)}, 0.540 wanted)`);
+    await ctx.close();
+  }
+
+  // ---- 10:31, the pattern: the same rule; there Shift makes a turn, and a coast is none either
+  {
+    const viewOf = async (pg) => { const st = await state(pg), v = /(?:^|&)v=([^&]*)/.exec(st.address || ''); return { zoom: st.zoom, v: v ? v[1].split('_').map(Number) : [] }; };
+    const far = (a, b) => (a.length === b.length && a.length ? Math.max(...a.map((q, i) => Math.abs(q - b[i]))) : Infinity);
+    const slide = Array.from({ length: 8 }, () => [0, 24]), tail = (keys) => Array.from({ length: 30 }, (_, i) => [0, coast(i, 24), keys]);
+    const run = async (keys) => {
+      const { ctx, page: P } = await openBare(DESK, 'k=442&print=chain');
+      await settled(P);
+      const before = await viewOf(P);
+      const r = await fire(P, '#stage2', [...slide, ...tail(keys)]); await settled(P);
+      const after = await viewOf(P);
+      return { ctx, P, before, after, r };
+    };
+    const plain = await run();
+    ok(plain.after.v.length > 0 && plain.after.zoom === plain.before.zoom, 'the pattern, for the measure: two fingers slide down and leave, and their coast slides it on', `(view ${plain.after.v.map((q) => q.toFixed(3)).join(', ')})`);
+    await plain.ctx.close();
+    for (const [name, keys] of [['Control', CTRL], ['Shift', { shiftKey: true }]]) {
+      const k = await run(keys);
+      ok(k.r.kept === k.r.n && k.after.zoom === k.before.zoom && far(k.after.v, plain.after.v) < 1e-6, `the pattern: ${name} comes down on the coast of a slide: the pattern slides on as it would with no key, and is ${name === 'Shift' ? 'not turned' : 'not zoomed'}`,
+        `(zoom ${k.before.zoom} to ${k.after.zoom}; ${far(k.after.v, plain.after.v).toExponential(1)} from where it comes to rest with no key; ${k.r.kept} of ${k.r.n} events kept from the page)`);
+      if (name === 'Control') {
+        // (the key held as the fingers come down zooms, as it did; a pinch in the midst of a slide zooms)
+        await fire(k.P, '#stage2', ['rest']);
+        const z0 = (await state(k.P)).zoom;
+        await fire(k.P, '#stage2', Array.from({ length: 4 }, () => [0, -40, CTRL])); await settled(k.P);
+        const z1 = (await state(k.P)).zoom;
+        ok(Math.abs(z1 - Math.exp(0.4) * z0) < 5e-3, 'the pattern: Control held as the two fingers come down zooms it, as it did', `(zoom ${z0} to ${z1}, ${(Math.exp(0.4) * z0).toFixed(3)} wanted)`);
+        await fire(k.P, '#stage2', ['rest']);
+        const v0 = await viewOf(k.P);
+        const both = []; for (let i = 0; i < 6; i++) both.push([0, 20], [0, -4, CTRL, true]);
+        await fire(k.P, '#stage2', both); await settled(k.P);
+        const v1 = await viewOf(k.P);
+        ok(Math.abs(v1.zoom - Math.exp(0.24) * v0.zoom) < 5e-3 && far(v1.v, v0.v) > 1e-3, 'the pattern: a pinch made while the two fingers slide zooms it, and the slide slides it', `(zoom ${v0.zoom} to ${v1.zoom}, ${(Math.exp(0.24) * v0.zoom).toFixed(3)} wanted; moved ${far(v1.v, v0.v).toFixed(3)})`);
+      }
+      await k.ctx.close();
+    }
+  }
+
+  // ---- 11:54 and 12:00, on the phone: Unfold at 3333, where he was
+  {
+    const { ctx, page: U } = await openBare(PHONE, 'k=3333&print=jets&tab=surface');
+    await settled(U);
+    const cdp = await ctx.newCDPSession(U);
+    const keyOf = () => U.evaluate(() => { const d = document.getElementById('dec'), b = d.getBoundingClientRect(); return { shown: getComputedStyle(d).display !== 'none' && b.width > 0, bar: d.parentElement.dataset.guest || '', dec: document.querySelector('.work').dataset.dec }; });
+    const landed = () => U.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && !u.playing && !u.holding; }, null, { timeout: 40000 });
+    const k0 = await keyOf();
+    await U.tap('#unf-open'); await U.waitForFunction(() => window.fn.unfold.state().open); await landed(); await waitFrames(U, 4);
+    const k1 = await keyOf();
+    ok(k0.shown && !k1.shown && k1.bar === 'unf' && k1.dec === '0', 'a phone, Unfold open: the scissors\' key is away from the bar under the picture, and the scissors are off ("When I\'m doing the tiling and folding, the cutting thing should be turned off")', `(the key shown before: ${k0.shown}; with Unfold open: ${k1.shown}; the bar says ${k1.bar || 'nothing'})`);
+    // (the rail: where a finger may be the pointer its box reaches 20 px up over the figure and down to the picture's edge)
+    const rail = await U.evaluate(() => { const sc = document.getElementById('unf-scrub'), b = sc.getBoundingClientRect(), cs = getComputedStyle(sc, '::before'), st = document.getElementById('stage3').getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, up: -parseFloat(cs.top), down: -parseFloat(cs.bottom), side: -parseFloat(cs.left), thumb: getComputedStyle(sc).getPropertyValue('--thumb').trim(), coarse: matchMedia('(any-pointer: coarse)').matches, foot: st.bottom - b.bottom }; });
+    ok(rail.coarse && rail.up === 20 && rail.down === 8 && rail.side === 8 && rail.thumb === '20px' && rail.h === 36 && Math.abs(rail.foot - rail.down) < 1.5, 'a phone: the rail takes a finger from 20 px above its box, down to the picture\'s edge, and across its own padding; its thumb is 20 px ("the slider is too narrow ... It should be made wider")', `(the box ${rail.w.toFixed(0)} by ${rail.h}; reach up ${rail.up}, down ${rail.down} of the ${rail.foot.toFixed(1)} to the edge, sideways ${rail.side}; thumb ${rail.thumb}; a finger's screen: ${rail.coarse})`);
+    const drag = async (x0, y0, dx) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] }); for (let i = 1; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (dx * i) / 8, y: y0, id: 1 }] }); await waitFrames(U, 1); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await waitFrames(U, 3); };
+    const seen = () => U.evaluate(() => { const u = window.fn.unfold.state(); return { j: u.j, view: JSON.stringify(u.view), value: Number(document.getElementById('unf-range').value) }; });
+    await U.evaluate(() => window.fn.unfold.to(0.5)); await landed(); await waitFrames(U, 3);
+    const a0 = await seen();
+    // (a finger that comes down 12 px above the rail's box, at its middle, and goes right: before, it was on the figure)
+    await drag(rail.x + rail.w / 2, rail.y - 12, 0.3 * rail.w); await landed();
+    const a1 = await seen();
+    ok(a1.view === a0.view && a1.value > a0.value + 0.1, 'a phone: a finger that comes down 12 px above the rail and goes right moves the thumb on, and does not turn the figure ("Sometimes I start rotating the shape instead")', `(the rail from ${a0.value.toFixed(3)} to ${a1.value.toFixed(3)}; the figure's view ${a1.view === a0.view ? 'as it was' : 'turned'})`);
+    // (further up than the reach, the finger is on the figure, and turns it as before)
+    await drag(rail.x + rail.w / 2, rail.y - 60, 0.3 * rail.w); await waitFrames(U, 4);
+    const a2 = await seen();
+    ok(a2.view !== a1.view && Math.abs(a2.value - a1.value) < 1e-9, 'a phone: 60 px above the rail the finger is on the figure, and turns it as before; the rail stays', `(the rail ${a1.value.toFixed(3)} to ${a2.value.toFixed(3)}; the figure's view ${a2.view === a1.view ? 'as it was' : 'turned'})`);
+    // (Unfold shut by its own key: the scissors' key is back)
+    await U.tap('#unf-open'); await U.waitForFunction(() => !window.fn.unfold.state().open); await waitFrames(U, 4);
+    const k2 = await keyOf();
+    ok(k2.shown && k2.bar === '', 'a phone: Unfold shut by its own key, and the scissors\' key is back in the bar', `(shown: ${k2.shown}; the bar says ${k2.bar || 'nothing'})`);
+    await ctx.close();
+    // (a mouse's rail is as it was)
+    const { ctx: c2, page: M } = await openBare(DESK, 'k=3333&print=jets&tab=surface&unf=0.5');
+    await M.waitForFunction(() => window.fn.unfold.state().open);
+    const m = await M.evaluate(() => { const sc = document.getElementById('unf-scrub'), cs = getComputedStyle(sc, '::before'); return { content: cs.content, thumb: getComputedStyle(sc).getPropertyValue('--thumb').trim(), coarse: matchMedia('(any-pointer: coarse)').matches, dec: getComputedStyle(document.getElementById('dec')).display }; });
+    ok(!m.coarse && m.content === 'none' && m.thumb === '16px' && m.dec === 'none', 'a mouse\'s rail is as it was (no reach beyond its box, a thumb of 16 px); the scissors\' key is away under Unfold there too', `(reach: ${m.content === 'none' ? 'none' : 'some'}; thumb ${m.thumb}; the scissors' key: ${m.dec})`);
+    await c2.close();
+  }
+
+  // ---- 12:02: eighteen cone points, two more than the palette has colours
+  {
+    const { ctx, page: B } = await openBare(PHONE, 'k=666666666666666666&print=jets&tab=surface');
+    await settled(B); await waitFrames(B, 6);
+    const pose = await B.evaluate(() => { const ps = window.fn.stage.pose ? window.fn.stage.pose.pieces : []; return { pieces: ps.length, spikes: ps.reduce((a, q) => a + q.ends.filter((e) => e.kind === 'spike').length, 0), feats: window.fn.state().feats ? window.fn.state().feats.length : -1, bad: window.fn.stage.meshStats().nonFiniteVerts }; });
+    const shot = (await B.locator('#c3').screenshot()).toString('base64');
+    const ink = await B.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const x2 = c.getContext('2d', { willReadFrequently: true }); x2.drawImage(img, 0, 0);
+      const d = x2.getImageData(0, 0, c.width, c.height).data, g = [d[0], d[1], d[2]];
+      let lit = 0, middle = 0, inMiddle = 0;
+      for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {
+        const i = 4 * (y * c.width + x), far = Math.abs(d[i] - g[0]) + Math.abs(d[i + 1] - g[1]) + Math.abs(d[i + 2] - g[2]) > 24;
+        if (far) lit++;
+        if (Math.hypot(x - c.width / 2, y - c.height / 2) < 0.12 * c.width) { inMiddle++; if (far) middle++; }
+      }
+      return { lit: lit / ((c.width / 2) * (c.height / 2)), middle: middle / Math.max(1, inMiddle) };
+    }, shot);
+    ok(pose.spikes === 18 && pose.bad === 0 && ink.lit > 0.2 && ink.middle > 0.9, 'eighteen cone points of order 6 on the Surface: the figure is drawn whole, its body with its eighteen cones ("the sphere disappeared. I just see the cones")', `(${pose.pieces} pieces, ${pose.spikes} cones; ${(100 * ink.lit).toFixed(0)} % of the box is drawn, ${(100 * ink.middle).toFixed(0)} % of its middle)`);
+    const hues = await B.evaluate(() => { const d = window.fn.stage.deco, c = (f) => String(JSON.stringify(d && d.color ? d.color(f) : null)); return { all: Array.from({ length: 18 }, (_, f) => c(f)) }; });
+    const distinct = new Set(hues.all.slice(0, 16)).size;
+    ok(hues.all.every((c) => /^\[[\d.,\s]+\]$/.test(c)) && distinct === 16 && hues.all[16] === hues.all[0] && hues.all[17] === hues.all[1], 'each of the eighteen has a colour: sixteen of them different, and the seventeenth and eighteenth have the first and the second again', `(${distinct} different among the first sixteen; the seventeenth ${hues.all[16]}, the first ${hues.all[0]})`);
+    await ctx.close();
+  }
+}, 16);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

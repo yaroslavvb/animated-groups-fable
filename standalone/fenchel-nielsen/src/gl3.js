@@ -27,6 +27,7 @@ import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, sub, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitPlate, emitTube, buildExtendedMesh } from './gl3-mesh.js';
 import { releaseKeep, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
+import { createWheelRoute, wheelIsPinch } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
 
 defineFlag('gl3.fastSliderMesh', true, {
@@ -1011,7 +1012,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         const sel = deco.selected && deco.selected.has(e.key);
         if (e.kind === 'spike') {
           coss[i] = Math.cos(e.th0);
-          const c = deco.color ? deco.color(e.f) : th.ink;
+          const c = (deco.color && deco.color(e.f)) || th.ink;                  // (a feature with no colour of its own is drawn in ink, not left out with the rest of the figure)
           rings[4 * i] = th.hi[0]; rings[4 * i + 1] = th.hi[1]; rings[4 * i + 2] = th.hi[2]; rings[4 * i + 3] = 1;
           bands[i] = sel ? 0.1 : 0;
           _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = 1;
@@ -1796,17 +1797,25 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     else if (ev.type === 'pointerup') fling(!p.soft, stampOf(ev), !!p.pen);
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-  const wheelOf = createWheelKind();
+  const wheelOf = createWheelKind(), wheelRoute = createWheelRoute();
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     run = null;
     // (a mouse's wheel zooms with no key held, as on the pattern since his note of Mon 7 Dec 2026, 10:14; two fingers
     //  on a trackpad turn the figure as before)
-    const mouse = wheelOf.kind(ev) === 'mouse' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey && !isWheelZoomKey();
+    const kind = wheelOf.kind(ev), keyed = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
+    const mouse = kind === 'mouse' && !keyed && !ev.shiftKey;
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
     const dx = Math.max(-1600, Math.min(1600, ev.deltaX * unit)), dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
-    const wantZoom = mouse || !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
-    if (wantZoom) {
+    // A slide of two fingers does what it began as, to the end of its coast: a key that comes down once the fingers
+    // have left does not make a zoom of what is left of it, and a key let go ends its zoom (wheel-route.js; his note
+    // of Wed 9 Dec 2026, 10:31: "when I release ... the trackpad on my laptop and I press down Control, it, uh, zooms
+    // in rapidly ... If I'm not touching, the Control should not zoom it in"). A pinch, and a mouse's notch, are no
+    // part of a slide: each does what it asks as it comes.
+    const want = mouse || keyed ? 'zoom' : 'slide';
+    const does = kind === 'mouse' || wheelIsPinch(ev) ? want : wheelRoute.of(want, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
+    if (does === 'none') return;
+    if (does === 'zoom') {
       const trackpadPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
       const dZm = mouse ? wheelZoom(ev) : trackpadPinch ? -dy * 0.012 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
       wRemZm += dZm;
