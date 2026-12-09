@@ -1270,3 +1270,127 @@ test('fast swipe release velocities scale proportionally above 3 px/ms across E,
   }
 });
 
+test('stepped and intermittent M5 wheel-burst / notch pan streams glide monotonically at 60 Hz without cadence jerks or tail snaps', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+
+  const countSignFlips = (steps) => {
+    let flips = 0, prevDir = 0;
+    for (let i = 1; i < steps.length; i++) {
+      const diff = steps[i] - steps[i - 1];
+      const dir = diff > 1.5 ? 1 : (diff < -1.5 ? -1 : 0);
+      if (dir !== 0) {
+        if (prevDir !== 0 && dir !== prevDir) flips += 1;
+        prevDir = dir;
+      }
+    }
+    return flips;
+  };
+
+  // 1. 60 Hz M5 wheel-burst (16.67 ms events alternating dy=-140/-220, steady horizontal dx)
+  {
+    const { D, pans } = makeGestureRig({ kind: 'E', scaleE: 100 });
+    const frameSteps = [];
+    let nextEv = clock.now;
+    let i = 0;
+    for (let f = 0; f < 40; f++) {
+      while (i < 24 && nextEv <= clock.now + 0.01) {
+        D.wheel({
+          clientX: 250, clientY: 200,
+          deltaX: 50, deltaY: (i & 1) ? -140 : -220, deltaMode: 0,
+          timeStamp: nextEv, preventDefault: () => {},
+        });
+        nextEv += 16.6667;
+        i++;
+      }
+      const p0 = pans.length;
+      D.step(clock.now, 16.6667);
+      const stepPx = pans.slice(p0).reduce((s, p) => s + Math.hypot((p.to[0] - p.from[0]) * 100, (p.to[1] - p.from[1]) * 100), 0);
+      frameSteps.push(stepPx);
+      clock.now += 16.6667;
+    }
+    const steady = frameSteps.slice(6, 22);
+    const zeros = steady.filter((s) => s < 0.25).length;
+    const mean = steady.reduce((a, b) => a + b, 0) / steady.length;
+    const cv = Math.sqrt(steady.reduce((a, b) => a + (b - mean) ** 2, 0) / steady.length) / mean;
+    assert.equal(zeros, 0, `60Hz wheel-burst steady window has 0 zero frames (${JSON.stringify(steady)})`);
+    assert.ok(cv < 0.15, `60Hz wheel-burst cv=${cv.toFixed(3)} stays well below sawtoothStutter threshold (0.65)`);
+  }
+
+  // 2. Stepped/intermittent pad pan bursts (33.3 ms and 80 ms gaps stepped at 60 Hz 16.67 ms frames)
+  for (const gapMs of [24, 33.3333, 50, 80]) {
+    const { D, pans } = makeGestureRig({ kind: 'E', scaleE: 100 });
+    const frameSteps = [];
+    let nextEv = clock.now;
+    const numEvents = Math.ceil(640 / gapMs);
+    let sent = 0;
+    for (let f = 0; f < 45; f++) {
+      while (sent < numEvents && nextEv <= clock.now + 0.01) {
+        D.wheel({
+          clientX: 250, clientY: 200,
+          deltaX: 20, deltaY: -80, deltaMode: 0,
+          timeStamp: nextEv, preventDefault: () => {},
+        });
+        nextEv += gapMs;
+        sent++;
+      }
+      const p0 = pans.length;
+      D.step(clock.now, 16.6667);
+      const stepPx = pans.slice(p0).reduce((s, p) => s + Math.hypot((p.to[0] - p.from[0]) * 100, (p.to[1] - p.from[1]) * 100), 0);
+      frameSteps.push(stepPx);
+      clock.now += 16.6667;
+    }
+    // Check post-warmup window while stream is active (last event around frame 38)
+    const active = frameSteps.slice(10, 38);
+    const zeros = active.filter((s) => s < 0.25).length;
+    const mean = active.reduce((a, b) => a + b, 0) / active.length;
+    const cv = Math.sqrt(active.reduce((a, b) => a + (b - mean) ** 2, 0) / active.length) / mean;
+    const flips = countSignFlips(active);
+    assert.equal(zeros, 0, `gap=${gapMs}ms has 0 zero frames (${JSON.stringify(active.map((x) => +x.toFixed(1)))})`);
+    assert.ok(cv < 0.35, `gap=${gapMs}ms cv=${cv.toFixed(3)} stays below wheel-cadence-jerk threshold`);
+    assert.equal(flips, 0, `gap=${gapMs}ms has 0 sawtooth signFlips`);
+
+    // Drain tail completely and verify distance conservation + zero abrupt tail-flush snap
+    const tail = [];
+    for (let f = 0; f < 160 && D.moving(); f++) {
+      const p0 = pans.length;
+      D.step(clock.now, 16.6667);
+      const stepPx = pans.slice(p0).reduce((s, p) => s + Math.hypot((p.to[0] - p.from[0]) * 100, (p.to[1] - p.from[1]) * 100), 0);
+      tail.push(stepPx);
+      clock.now += 16.6667;
+    }
+    const lastStep = tail.filter((s) => s > 0).pop() || 0;
+    assert.ok(lastStep < 0.05, `gap=${gapMs}ms final drain step (${lastStep.toFixed(5)}) has no tail snap`);
+    const totalDist = pans.reduce((s, p) => s + Math.hypot((p.to[0] - p.from[0]) * 100, (p.to[1] - p.from[1]) * 100), 0);
+    const expectedDist = numEvents * Math.hypot(20, 80);
+    assert.ok(Math.abs(totalDist - expectedDist) < 1e-4, `gap=${gapMs}ms conserves distance (${totalDist.toFixed(4)} vs ${expectedDist.toFixed(4)})`);
+  }
+
+  // 3. Stepped trackpad ctrlKey pinch bursts (33.3 ms / 66.7 ms gaps) bridge into smooth C1 zoom glide
+  {
+    const { D, zooms } = makeGestureRig({ kind: 'E', scaleE: 100 });
+    const zSteps = [];
+    let nextEv = clock.now;
+    for (let f = 0, sent = 0; f < 40; f++) {
+      while (sent < 14 && nextEv <= clock.now + 0.01) {
+        D.wheel({
+          clientX: 250, clientY: 200,
+          deltaX: 0, deltaY: -12, deltaMode: 0, ctrlKey: true,
+          timeStamp: nextEv, preventDefault: () => {},
+        });
+        nextEv += 33.3333;
+        sent++;
+      }
+      const z0 = zooms.length;
+      D.step(clock.now, 16.6667);
+      zSteps.push(zooms.slice(z0).reduce((s, z) => s + Math.abs(Math.log(z.factor)), 0));
+      clock.now += 16.6667;
+    }
+    const activeZ = zSteps.slice(6, 26);
+    const meanZ = activeZ.reduce((a, b) => a + b, 0) / activeZ.length;
+    const cvZ = Math.sqrt(activeZ.reduce((a, b) => a + (b - meanZ) ** 2, 0) / activeZ.length) / meanZ;
+    assert.ok(activeZ.every((z) => z > 1e-3), `stepped pinch has no zero-step frames (${JSON.stringify(activeZ)})`);
+    assert.ok(cvZ < 0.30, `stepped pinch cv=${cvZ.toFixed(3)} stays smooth`);
+  }
+});
+
