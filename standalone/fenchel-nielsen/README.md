@@ -13298,6 +13298,32 @@ being a row taller: it presses a row that lies over the picture.
 The run at 120 Hertz was left out, at his word of 3 Dec. Not tried: his screen, his iPad, his phone, Safari.
 Every picture is the mini's headless Chrome, and one run of this Intel Mac's.
 
+**Live,** Wed 9 Dec 2026, 10:56 to 11:01, on GitHub Pages and on Spacesheep: `a54da76b` (the print), then
+`af4f0b1d`, the bundles stamped `a54da76`. Pages serves the build byte for byte, and on Spacesheep (version
+`ee263b8de91c`) the page's script is the build's byte for byte. Opened by address on Pages and in the viewer's
+frame, both of that build, and left alone for seven seconds: `3333`, `237`, `442` and `532` in the Ripples, with
+4, 3, 3 and 3 pebbles and loops of 6, 4.5, 4.5 and 4.5 s, a frame drawn sixty times a second (412 and more in
+the seven seconds), 2.7 to 10.5 in a hundred of the picture lit; the list with eight entries; `3333` in the Jets,
+lit (27.7 and 25.6 in a hundred), and in the Geodesics with its 8 rays; no error.
+
+To see it: [3333](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=waves),
+[237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=237&print=waves),
+[∗237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*237&print=waves),
+[23∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=23i&print=waves),
+[∞∞∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=iii&print=waves),
+[o33](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=o33&print=waves),
+[oo](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=oo&print=waves),
+[442](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=442&print=waves),
+[∗632](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*632&print=waves),
+[∗∗](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=**&print=waves),
+[22∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=22i&print=waves),
+[5•](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=5.&print=waves),
+[532](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=532&print=waves),
+[∗532](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*532&print=waves),
+[222](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=222&print=waves);
+and `3333` with every feature in its own colour:
+[inks=own](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=waves&inks=own).
+
 ## Choices of mine he has not judged
 
 - Ripples (Wed 9 Dec 2026): rings worked out, not water simulated; the address word `waves`, and "Still ripples"
