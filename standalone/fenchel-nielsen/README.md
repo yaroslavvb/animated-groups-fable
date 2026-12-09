@@ -11723,6 +11723,8 @@ part of the sheet is under the finger, `pull.handed` counts the hand-overs, and 
 - The kinds following the finger from above while it still holds the board (two boards under one finger).
 - A push down into a bag.
 - A trackpad: a two-finger swipe there is a wheel's turn, and the catalog steps by its arrows and keys only.
+  (Built since: the other session's `9b91455b` of Tue 8 Dec, and "In the catalog a second swipe of two fingers
+  answers", Wed 9 Dec.)
 
 ### Checks
 
@@ -13763,6 +13765,10 @@ ends.)
 **Not tried:** a touch screen (the key is one element for a finger and for a mouse; the drag in the checks is a
 mouse's). `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live.** `deb92e24` and its bundles `06e1f5eb` were pushed together at 13:45. The Spacesheep space served the
+build from 13:46, the same to the character, and GitHub Pages byte for byte at 13:48. Against the Pages address
+the note's section passed, 9 of 9 (with the line that no error was logged).
+
 ## Unfold on a surface with handles (Wed 9 Dec 2026)
 
 His note of Wed 9 Dec 2026, 12:13, typed in the session:
@@ -13930,8 +13936,125 @@ corners of a tile this large rose many times that: here a corner rises half a un
   Folding: hyperbolic's private space has the rebuilt page (version `4479b7f1138e`).
 - Not run: the 120 Hz run (his word of Thu 3 Dec). Not tried: his phone, his iPad, Safari.
 
+## In the catalog a second swipe of two fingers answers (Wed 9 Dec 2026)
+
+His note of 10:56:
+
+> Feedback for Finchel Nielsen. The swipes for the catalog cards. The swipes only work if I'm, uh, on empty space
+> and if I'm hovering. Uh, well, now it's working. Now it's not working. So the swipes are inconsistent. I just
+> swiped right on my iPad, and then when I swiped l- left, it didn't respond, so that needs to be fixed
+
+**What was found.** A swipe of two fingers on a trackpad is a stream of wheel events, and the stream goes on after
+the swipe has been taken: the rest of the stroke, then the trackpad's momentum, fading for a second and more. The
+catalog waits that tail out, or one flick would be two steps. It waited until the stream had stopped for 120 ms,
+and for 380 ms at the least, and heard nothing meanwhile. A next swipe was lost to that in two ways:
+
+- fingers that come down again stop the tail and begin their own stream a few hundredths of a second later: the
+  next swipe was read as more of the tail, and its own tail after it;
+- a gentle swipe, one that never comes 0.35 of the room, is taken as its tail runs out, half a second and more
+  after the fingers left. That is about when the next one is made: inside the 380 ms.
+
+Whether a swipe answered depended on how long ago the last one was. The page's own record of that minute has the
+catalog open on a Mac, in Chrome (the iPad's page was asleep from 09:45 to 11:07): sixteen steps among three
+kinds in forty seconds, most a second or two apart, and two waits of four and a half and seven seconds in which
+none was taken. The record keeps the steps that were taken, not the swipes that were not.
+
+**Not found:** the part "only … on empty space". A mouse's drag and a trackpad's swipe answer alike from a card
+and from the room between the cards (four drags of four; swipes with the pointer on a card and on the room): in
+Chrome what is under the pointer makes no difference. I take the timing above for what he saw there ("Well, now
+it's working. Now it's not working"). **The iPad:** fingers, as Chrome makes them, went back and forth at every
+wait tried, from a card and from the room. The iPad itself (its browsers are WebKit under any name; a finger, the
+Pencil, a trackpad on it) could not be tried from here. If the iPad was driven by its trackpad the cause above is
+the same there; if by a finger it is not reproduced, and nothing was changed for it.
+
+**Now** the tail is read for what it is (`src/wheel-tail.js`, pure, a hundred lines). One stroke and its momentum
+have one hump: the pace rises, falls, and goes on falling. A new swipe is one of three things:
+
+| what shows | how it is told |
+|---|---|
+| a swipe the other way | 8 px against the swipe that was taken (a tail never turns) |
+| a new push the same way | after the pace has come down from its top it rises again, to 2.5 times the lowest since, in steps of 4 px or more that are 1.8 times the smallest since |
+| a swipe after a stop | the first event 100 ms or more after the last, by the events' own times |
+
+A new swipe waits for the push of the last one to be at rest (a third of a second, and no less than 160 ms): the
+boards are not taken out of a push half-way. If it has come a sweep's length (56 px) by then it is a step at once,
+from rest at its own pace, and what is left of it is its tail; if less, the board goes on under the fingers from
+there. A swipe that was made and was over while the push was on its way, a quick stroke with no tail to it, is
+taken when the push is at rest. A twitch under 56 px does nothing.
+
+One flick is still one step: the rest of the stroke; a stroke that hesitates and goes on to a pace it had not had;
+the momentum, however long; a slow event or two as the fingers leave; the crumbs at the end, however they bunch;
+what a busy page is handed late (two events as one, or a tenth of a second of them as one). The pace is that of
+three events together, and the pace and the step must both rise: a browser that hands over two events as one
+doubles the step and not the pace, and a stream that stalls and catches up raises the pace and not the step. A
+stop is read off the events' own times, not off a timer of the page's.
+
+**Measured** in Chrome on the mini, 28 courses, on the page as it was (main, `30b6e17f`) and now:
+
+| two fingers on a trackpad | as it was | now |
+|---|---|---|
+| a swipe on, its tail stopped after 150 to 900 ms, and 40 ms later a swipe back (5 courses) | none of 5 | 5 of 5 |
+| the same with 200 ms between, and after a tail that ran out (6) | 5 of 6 | 6 of 6 |
+| two swipes the same way, 40 ms after the first one's tail was stopped (2) | one step, both times | two steps, both times |
+| three swipes on, 60 ms after each tail was stopped | one step | three steps |
+| back and forth five times, 40 ms after each tail was stopped | one step | five steps |
+| a gentle swipe, taken as its tail runs out, and a swipe on or back 150 or 300 ms after its last event (4) | one step, 4 of 4 | two steps, 4 of 4 |
+| a quick stroke of 240 px back while the push is on its way | nothing | back, once the push is at rest |
+| a twitch of 32 px back while the push is on its way | nothing | nothing |
+| one hard flick with a tail of a second and a half; a slow event or two as the fingers leave (2); the page's thread held for 200, 400, 700 ms in the tail (3) | one step, 6 of 6 | one step, 6 of 6 |
+| after a tail that ran out and 300 ms, a slow drag of two fingers | followed | followed |
+| **as meant** | **13 of 28** | **28 of 28** |
+
+**The fingers of the checks are a trackpad's**: wheel events sent on a clock of their own through the browser's
+own input (CDP `Input.dispatchMouseEvent`), each stamped with its own time, and not waiting for the page to take
+the one before. Chrome hands them to the page with those stamps (8 and 16 ms apart, 0.1 ms off at most), two as
+one when the page is behind, late when its thread is held. Playwright's own `mouse.wheel` waits for the page each
+time: with the mini under another session's whole run its flicks had holes of one to four tenths of a second in
+them, which no trackpad's has and which read as pauses (one flick was then two steps).
+
+**Checked.** Unit tests: `test/wheel-tail.test.js`, 14, and 8 more in `test/famous-desktop-swipe.test.js` (the
+catalog itself on a stand-in page, each event carrying its own time). In Chrome on the mini the note's section,
+alone: **23 of 23**; on the page as it was, 10 of 23. A swipe that waits for a push is seen to wait: frame by
+frame the push runs its 308 to 342 ms, no board is drawn out of it, and the next step begins 347 to 354 ms after
+it began.
+
+The whole suite ran once, ten at a time, on the tree that ships: **2104 of 2153**, unit tests 1321 of 1321 (16
+checks do not apply on the mini). Of the 49 that fail, 48 are among the 52 of the run before this change by name.
+The other
+is the Fluid print's crispness on `23∞` in the half-plane (8 and 20 are asked of its two measures): alone it
+reads 8 and 22 on this tree, on main's own (`30b6e17f`) and on main's of 13:45 (`06e1f5eb`), the same to the
+digit, and 6 and 17 under ten workers. That is the mini's load at a check that sits on its threshold, not this
+change. Main moved under the work (`f231fff9`, the other session's drawing of `2∗32`; `bd84b4d5`, Unfold on a
+surface with handles): on the build with both under this change the Jets and the Geodesics were seen lit in real
+time.
+
+**Wrong versions.** At the unit tests 28, all refused. (The first pass left three. One was a least pace of half a
+pixel a millisecond for a push: nothing needed it, and it kept a slow drag begun in a tail's last crumbs from
+being heard, so it is gone. The other two the tests did not ask for, and now do: that a swipe which waited is a
+step at once, and that one which was over is not taken before the push is at rest.) In the browser 11, each built
+and run against the section: 9 refused. The two the browser cannot tell are refused by the unit tests: a late
+bunch of the tail read as a stop (Chrome hands a held page its events in pairs at most, each with its own time, so
+the browser never makes that one late event), and the pace read off one event (told in one run of three). The
+wrong versions showed a gap in the section itself: its gentle swipe came 0.35 of the room in mid-tail, and so was
+never taken at its end; it is now a fifth of the room, whatever the room, and the section says that it was taken
+after its last event. The lock left out there is refused since.
+
+**Not tried:** a real trackpad, so not how fast a tail fades on his Macs, nor whether real fingers ever land at
+speed; Safari; the iPad; a mouse whose wheel tilts; `npm run test:120hz`, skipped at his word of 3 Dec.
+
+The two notes on the catalog's swipes before this one were the other session's: Tue 8 Dec, 09:43 ("the swipe
+left, swipe right on the catalog cards should also work on my computer": `9b91455b`, a mouse's drag and the
+trackpad's swipe, with the lock described above) and 13:57 ("when I'm flicking, it's like the second half of the
+animation is missing": `909702a4`, the blur of a glide's second half).
+
 ## Choices of mine he has not judged
 
+- In the catalog a second swipe of two fingers answers (Wed 9 Dec 2026): a swipe made while the last push is on
+  its way waits for the push to be at rest, a third of a second at most, rather than take the boards out of it
+  half-way; one that has come 56 px by then is a step at once, without first following the fingers; a twitch back
+  under 56 px during a push does nothing; the numbers (8 px against, 2.5 times the pace, 1.8 times the step, 4 px,
+  100 ms of silence, 160 ms); the lock's 380 ms and 120 ms are gone, so the wait after a swipe is the push's own
+  time and no more.
 - The pencil is the Jets' alone (Wed 9 Dec 2026): the plain Fluid print, which only an address opens, keeps its
   pencil (his words name the Jets, and that print is a picture to draw on); under the Geodesics a finger's or a
   mouse's drag slides the picture, as under the Ripples.
@@ -14395,6 +14518,10 @@ corners of a tile this large rose many times that: here a corner rises half a un
 
 ## Not built
 
+- Of the catalog's swipes on a trackpad (Wed 9 Dec 2026): a second swipe the same way that lands at speed while
+  the tail of the last is still strong (no slow first events, and under 2.5 times the tail's pace) reads as the
+  tail until the stream stops; so does a slow, even drag begun under a tenth of a second after the fingers
+  stopped a strong tail, until it pauses. Nothing was changed for a finger on a touch screen.
 - Of the Ripples (Wed 9 Dec 2026): a tap that drops a pebble; waves from a whole line or from a cusp's point at
   infinity; water with a height; the shutter while the picture slides; a key for the colours or the pace; the
   print on the 3D figure and in Unfold; and far from the middle on a surface of several funnels or handles a
@@ -14427,8 +14554,8 @@ corners of a tile this large rose many times that: here a corner rises half a un
   with no letting go to read.
 - A twist of two fingers on a trackpad in Chrome on a Mac (Sun 6 Dec 2026): the browser tells a page nothing of
   it; Shift and a slide stand in for it.
-- Of the catalog's arrows (Sun 6 Dec 2026): a sweep with the pencil or on a trackpad; the kind's name at the head.
-  The list is in that section.
+- Of the catalog's arrows (Sun 6 Dec 2026): a sweep with the pencil; the kind's name at the head. The list is in
+  that section. (A trackpad's sweep is built since Tue 8 Dec.)
 - Of Unfold (Sun 6 Dec 2026): the tile at the shape the Length and Twist cards have set; The Folding's other cuts
   and prints; an Unfold on the simplified page. The list is in that section.
 - Of the rosette's Surface and Zip it up (Sun 6 Dec 2026): a look of its own for an open stretch of rim; the

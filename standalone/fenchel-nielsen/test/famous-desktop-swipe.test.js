@@ -357,7 +357,8 @@ test('horizontal trackpad wheel switches left/right, absorbs inertial tail witho
     assert.equal(h.famous.state().cat, 'friezes', 'debounce commits one step to friezes');
 
     //Wait past cooldown before testing fast flick + macOS inertial tail.
-    await wait(WHEEL.cooldown + 40);
+    // (the lock's cooldown of 380 ms is gone since Wed 9 Dec 2026: these waits are as long as they were)
+    await wait(420);
 
     // Fast flick right -> wallpapers, plus macOS inertial wheel events that must NOT double-step to hyperbolic-triangles.
     h.board.dispatch('wheel', { deltaX: 130, deltaY: 0, deltaMode: 0, cancelable: true });
@@ -375,14 +376,14 @@ test('horizontal trackpad wheel switches left/right, absorbs inertial tail witho
     assert.equal(h.famous.state().cat, 'wallpapers', 'inertial tail must not double-step past wallpapers');
 
     // Wait for cooldown + tail to clear, then horizontal wheel right (deltaX < 0) goes back to friezes.
-    await wait(WHEEL.cooldown + 40);
+    await wait(420);
     h.board.dispatch('wheel', { deltaX: -90, deltaY: 0, deltaMode: 0, cancelable: true });
     assert.equal(h.famous.state().slide.beside, 'friezes', 'negative deltaX pairs previous category friezes');
     await wait(WHEEL.endMs + 40);
     assert.equal(h.famous.state().cat, 'friezes', 'negative deltaX switches back to friezes');
 
     // Short wheel gesture (< SWIPE.far) settles back without switching.
-    await wait(WHEEL.cooldown + 40);
+    await wait(420);
     h.board.dispatch('wheel', { deltaX: 25, deltaY: 0, deltaMode: 0, cancelable: true });
     assert.equal(h.famous.state().slide.beside, 'wallpapers');
     await wait(WHEEL.endMs + 60);
@@ -396,6 +397,218 @@ test('horizontal trackpad wheel switches left/right, absorbs inertial tail witho
     await wait(WHEEL.endMs + 40);
     assert.equal(h.famous.state().level, 0);
     assert.equal(h.famous.state().cat, null);
+  } finally {
+    h.cleanup();
+  }
+});
+
+// His note of Wed 9 Dec 2026, 10:56: "now it's working. Now it's not working. So the swipes are inconsistent. I just
+// swiped right ... and then when I swiped l- left, it didn't respond". A swipe that was taken has a tail (the
+// trackpad's momentum), and the next swipe begun in it was read as more of the tail. The tail is read now
+// (wheel-tail.js). The events here carry their own times, as a trackpad's do: the tail's pace is read from those.
+const stream = (h, t0 = 1000) => {
+  let t = t0;
+  return (dx, dt) => { t += dt; return h.board.dispatch('wheel', { deltaX: dx, deltaY: 0, deltaMode: 0, cancelable: true, timeStamp: t }); };
+};
+
+test('a swipe back that begins in the tail of the swipe that was taken is taken: the board follows it and it goes back', async () => {
+  const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+  try {
+    h.famous.open();
+    h.famous.go('rosettes');
+    const ev = stream(h);
+    ev(130, 8); ev(110, 8);                                                  // (a flick: taken as it crosses 0.35 of 600)
+    assert.equal(h.famous.state().cat, 'friezes');
+    for (const d of [70, 62, 55, 48, 42]) assert.equal(ev(d, 16).defaultPrevented, true, 'the tail is eaten');
+    assert.equal(h.famous.state().cat, 'friezes');
+    await wait(WHEEL.again + 60);                                            // (the push is at rest; the lock held for 380 ms until now)
+    // (fingers come down, which stops the tail, and set off the other way 30 ms later)
+    ev(-6, 30);
+    assert.equal(h.famous.state().slide.beside, null, '6 px back is not yet a swipe');
+    ev(-14, 8);
+    assert.equal(h.famous.state().slide.beside, 'rosettes', 'a swipe the other way: the kind before stands beside the board again');
+    assert.equal(h.famous.state().cat, 'friezes');
+    ev(-50, 8); ev(-70, 8); ev(-80, 8);
+    assert.equal(h.famous.state().cat, 'rosettes', 'and it is taken as it crosses 0.35 of the room');
+    // (its own tail is eaten in turn)
+    for (const d of [-60, -50, -40, -30, -20, -10, -4]) ev(d, 16);
+    await wait(WHEEL.endMs + 40);
+    assert.equal(h.famous.state().cat, 'rosettes');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('two swipes the same way, the second begun in the first one\'s tail, are two steps; one flick with a long tail is one', async () => {
+  const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+  try {
+    h.famous.open();
+    h.famous.go('rosettes');
+    const ev = stream(h);
+    ev(130, 8); ev(110, 8);
+    assert.equal(h.famous.state().cat, 'friezes');
+    for (const d of [70, 62, 55, 48, 42, 36, 30, 25, 20, 16]) ev(d, 16);
+    await wait(WHEEL.again + 60);
+    // (the tail goes on, fading: nothing of it is a swipe, though a new swipe would be taken by now)
+    for (const d of [13, 11, 9, 8, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1]) { assert.equal(ev(d, 16).defaultPrevented, true); await wait(4); }
+    assert.equal(h.famous.state().cat, 'friezes', 'one flick, one step');
+    assert.equal(h.famous.state().slide.beside, null);
+    // (a second push: fingers come down and set off the same way)
+    ev(4, 40); ev(10, 8); ev(22, 8); ev(40, 8);
+    assert.equal(h.famous.state().slide.beside, 'wallpapers', 'the new push is followed');
+    ev(70, 8); ev(90, 8); ev(90, 8);
+    assert.equal(h.famous.state().cat, 'wallpapers', 'and taken: two swipes, two steps');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a swipe back made while the last push is still on its way waits for it, and is then a step at once if it has come a sweep\'s length', async () => {
+  const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+  try {
+    h.famous.open();
+    h.famous.go('rosettes');
+    const ev = stream(h);
+    ev(130, 8); ev(110, 8);
+    assert.equal(h.famous.state().cat, 'friezes');
+    // (at once, the other way: the push has only begun, and less than WHEEL.again ms have gone)
+    ev(-20, 8); ev(-40, 8); ev(-50, 8);
+    assert.equal(h.famous.state().cat, 'friezes', 'not while the push is on its way');
+    assert.equal(h.famous.state().slide.beside, null);
+    await wait(WHEEL.again + 60);
+    ev(-30, 16);                                                             // (its tail: the first event after the push is at rest)
+    assert.equal(h.famous.state().cat, 'rosettes', 'a step at once: it had come ' + SWIPE.far + ' px and more');
+    // (and the rest of it is its tail)
+    for (const d of [-26, -22, -18, -14, -10, -6, -3]) ev(d, 16);
+    await wait(WHEEL.endMs + 40);
+    assert.equal(h.famous.state().cat, 'rosettes');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a quick swipe back with no tail to it, made and over while the push is on its way, is taken when the push is at rest; a twitch back is not', async () => {
+  for (const [back, want] of [[[-30, -40, -50], 'rosettes'], [[-9, -11], 'friezes'], [[-3, -2], 'friezes']]) {
+    const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+    try {
+      h.famous.open();
+      h.famous.go('rosettes');
+      const ev = stream(h);
+      ev(130, 8); ev(110, 8);
+      assert.equal(h.famous.state().cat, 'friezes');
+      for (const d of back) ev(d, 8);                                         // (at once, and then nothing more comes)
+      assert.equal(h.famous.state().cat, 'friezes', 'not while the push is on its way');
+      await wait(WHEEL.again / 2);
+      assert.equal(h.famous.state().cat, 'friezes', `nor ${WHEEL.again / 2} ms later: no sooner than ${WHEEL.again} ms after the swipe was taken`);
+      await wait(WHEEL.again / 2 + 140);
+      assert.equal(h.famous.state().cat, want, `${-back.reduce((a, b) => a + b, 0)} px back`);
+      // (and nothing more comes of it later)
+      await wait(380);
+      assert.equal(h.famous.state().cat, want);
+    } finally {
+      h.cleanup();
+    }
+  }
+});
+
+test('a busy page is handed a second of the tail late, bunched: no second step; and after a tail that stopped, a slow drag of two fingers is followed from its first events', async () => {
+  const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+  try {
+    h.famous.open();
+    h.famous.go('rosettes');
+    const ev = stream(h);
+    ev(130, 8); ev(110, 8);
+    assert.equal(h.famous.state().cat, 'friezes');
+    for (const d of [70, 62, 55, 48, 42]) ev(d, 16);
+    // (the page is busy: nothing is handed to it for longer than the lock's old timer and its old cooldown)
+    await wait(460);
+    assert.equal(ev(420, 320).defaultPrevented, true, 'the tail of that time as one event, stamped 320 ms after the last: eaten');
+    for (const d of [14, 12, 11, 9, 8, 6, 5, 4, 3, 2, 1]) assert.equal(ev(d, 16).defaultPrevented, true);
+    assert.equal(h.famous.state().cat, 'friezes', 'one flick, one step');
+    assert.equal(h.famous.state().slide.beside, null, 'and no board was drawn out by it');
+    // (the tail has stopped. 150 ms by the events' own times, and two fingers drag slowly on)
+    ev(3, 150); ev(3, 16); ev(3, 16);
+    assert.equal(h.famous.state().slide.beside, 'wallpapers', 'followed after 9 px, as a first swipe is');
+    for (let i = 0; i < 6; i++) ev(3, 16);
+    assert.equal(h.famous.state().cat, 'friezes', 'not yet a step: 27 px');
+    await wait(WHEEL.endMs + 60);
+    assert.equal(h.famous.state().cat, 'friezes', 'let go under a sweep\'s length, it goes back');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a gentle swipe is taken as its stream ends; a swipe begun 150 ms after its last event, while the push is on its way, is not lost: it is taken when the push is at rest (the same way, and back)', async () => {
+  for (const [dir, want] of [[1, 'wallpapers'], [-1, 'rosettes']]) {
+    const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+    try {
+      h.famous.open();
+      h.famous.go('rosettes');
+      const ev = stream(h);
+      for (let i = 0; i < 10; i++) ev(12, 16);                                // (120 px, slowly: under 0.35 of the room)
+      assert.equal(h.famous.state().cat, 'rosettes', 'followed, not yet taken');
+      assert.equal(h.famous.state().slide.beside, 'friezes');
+      await wait(WHEEL.endMs + 30);
+      assert.equal(h.famous.state().cat, 'friezes', 'taken as the stream ends');
+      // (the next swipe: its first event 150 ms after the last, by the events' own times; the swipe was taken 30 ms ago)
+      ev(dir * 34, 150);
+      for (let i = 0; i < 8; i++) ev(dir * 34, 8);
+      assert.equal(h.famous.state().cat, 'friezes', 'not while the push is on its way');
+      for (const d of [27, 25, 23, 21, 19, 17]) ev(dir * d, 16);              // (its tail)
+      await wait(WHEEL.again + 140);
+      assert.equal(h.famous.state().cat, want, 'and then it is');
+      // (the rest of its tail is its tail)
+      for (const d of [15, 13, 11, 9, 7, 5, 3, 1]) assert.equal(ev(dir * d, 16).defaultPrevented, true);
+      await wait(WHEEL.endMs + 60);
+      assert.equal(h.famous.state().cat, want);
+      assert.equal(h.famous.state().slide.beside, null);
+    } finally {
+      h.cleanup();
+    }
+  }
+});
+
+test('a finish that came early (the page was busy for a tenth of a second in the middle of a stream): what still comes of the stream is the tail of the swipe that was taken, and no second step', async () => {
+  const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+  try {
+    h.famous.open();
+    h.famous.go('rosettes');
+    const ev = stream(h);
+    for (let i = 0; i < 10; i++) ev(12, 16);                                  // (120 px: followed, under 0.35 of the room)
+    await wait(WHEEL.endMs + 30);                                             // (nothing is handed to the page for 130 ms: the swipe is taken as if the stream had ended)
+    assert.equal(h.famous.state().cat, 'friezes');
+    // (and the stream goes on, 16 ms after the last by its own times: its tail)
+    for (const d of [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]) assert.equal(ev(d, 16).defaultPrevented, true, 'eaten');
+    await wait(WHEEL.again + 140);
+    assert.equal(h.famous.state().cat, 'friezes', 'one swipe, one step');
+    assert.equal(h.famous.state().slide.beside, null);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a swipe back whose events still come as the push comes to rest is a step at the first of them after it, from rest: the board is not first drawn out under the fingers', async () => {
+  const h = makeHarness({ width: 600, height: 400, scrollHeight: 400 });
+  try {
+    h.famous.open();
+    h.famous.go('rosettes');
+    const ev = stream(h);
+    ev(130, 8); ev(110, 8);
+    assert.equal(h.famous.state().cat, 'friezes');
+    // (the other way, an event every 20 ms, for as long as it takes)
+    let took = -1, drawn = false;
+    for (let i = 0; i < 20 && took < 0; i++) {
+      await wait(20);
+      const before = h.famous.state();
+      ev(-30, 16);
+      const s = h.famous.state();
+      if (s.cat === 'rosettes') took = i;
+      else if (s.slide.beside) drawn = true;
+      assert.ok(before.cat === 'friezes');
+    }
+    assert.ok(took >= 3, `not before ${WHEEL.again} ms had gone (taken at the event ${took + 1}, 20 ms apart)`);
+    assert.ok(took <= 12, `and then at once (the event ${took + 1})`);
+    assert.equal(drawn, false, 'the board stood still until then');
   } finally {
     h.cleanup();
   }

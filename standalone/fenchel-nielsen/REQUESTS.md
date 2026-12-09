@@ -4171,6 +4171,37 @@ nothing can press it, and a drag slides the picture; the Ripples never had it.
 unfolding, and I'm seeing quite a few skips" (performance); 12:43, "I just spam the star three dot rapidly, and
 there's some bug which shows, uh, the background just becomes, uh, all, uh, all white" (drawing).
 
+## Wed 9 Dec 2026, 10:56, his note with the page open: the catalog's swipes are inconsistent
+
+(Session `cca6d512`, on the Intel. README: "In the catalog a second swipe of two fingers answers".)
+
+> Feedback for Finchel Nielsen. The swipes for the catalog cards. The swipes only work if I'm, uh, on empty space
+> and if I'm hovering. Uh, well, now it's working. Now it's not working. So the swipes are inconsistent. I just
+> swiped right on my iPad, and then when I swiped l- left, it didn't respond, so that needs to be fixed
+
+→ **Found, and built** (Wed 9 Dec 2026). On a trackpad a swipe that is taken has a tail (the momentum), and the
+catalog heard no other swipe until the tail had stopped for 120 ms, nor before 380 ms had gone. A swipe begun in
+the tail, or just after a gentle swipe was taken, did nothing. Now the tail is read: a swipe the other way, a new
+push, or the first event after a stop is a new swipe, and it is taken as soon as the last push is at rest. One
+flick is still one step. On the page as it was 13 of 28 courses of swipes went as meant; now 28 of 28.
+
+→ **Not found:** "only … on empty space". From a card and from the room between the cards a mouse's drag and a
+trackpad's swipe answer alike in Chrome. **The iPad was not tried**: fingers as Chrome makes them go back and
+forth at every wait; the iPad's own Safari, its Pencil and a trackpad on it could not be driven from here.
+
+→ **His to judge:** a swipe made while the last push is on its way waits for it (a third of a second at most)
+rather than take the boards out of it; the numbers that tell a new swipe from a tail.
+
+→ **Not tried:** a real trackpad; Safari; the iPad; a mouse whose wheel tilts.
+
+→ **The two notes before it on the catalog's swipes were the other session's:** Tue 8 Dec, 09:43 (swipes on a
+computer: `9b91455b`) and 13:57 (a flick's second half: `909702a4`).
+
+→ **Not mine, from the hours after, left to the sessions that have the engine:** 13:25, "something weird
+happening with rendering for the two star two ... as if there's some kind of singularity point" (drawing); 13:38,
+"I just started scrolling on iPad and it was sluggish" (performance); 13:39, "the three star four in the half
+plane, there is some moire in the bottom row ... It's like shimmering" (drawing).
+
 ## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
 
 (Session `11c0ea7a`, on the Intel. README: "Unfold on a surface with handles".)

@@ -51,6 +51,7 @@ import { FAMOUS } from './famous-data.js';
 import { sigTextOf as canonicalSigTextOf } from './signature.js';
 import { attachPull } from './sheet-pull.js';
 import { GLIDE, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slidePace, glidePlan, glidePace, glideBlur, glideTop, glideThrift } from './slide.js';
+import { createWheelTail } from './wheel-tail.js';
 
 /** The showcase: every entry has a card there, opened by #id=<its id>. */
 export const SHOWCASE = 'https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html';
@@ -553,8 +554,12 @@ function signSvg(name) {
  */
 /** A finger's sweep across an open bag (createFamous): how far across at least, how steep at most, how long at most. */
 export const SWIPE = { far: 56, slope: 0.6, ms: 700 };
-/** Two-finger trackpad wheel swipe across an open bag: slop before engaging, gesture-end debounce, inertial cooldown, and mid-flick commit fraction. */
-export const WHEEL = { slop: 8, endMs: 100, cooldown: 380, tailMs: 120, commit: 0.35 };
+/** Two-finger trackpad wheel swipe across an open bag: slop before engaging, gesture-end debounce (a stream that has
+ *  stopped for so long is over), mid-flick commit fraction, and `again`: the least time after a swipe was taken
+ *  before the next is (it waits for the push to be at rest as well: swipeWheel). Until Wed 9 Dec 2026 there were a
+ *  `cooldown` of 380 ms and a `tailMs` of 120 here: the least time, and the silence, before another swipe would be
+ *  heard at all, and a swipe begun sooner was lost with its own tail (his note of 10:56 that day). */
+export const WHEEL = { slop: 8, endMs: 100, commit: 0.35, again: 160 };
 export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, onEvent = null, from = null } = {}) {
   const emitEvent = (ev) => {
     if (typeof onEvent === 'function') {
@@ -1098,7 +1103,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const prevAt = at || '';
     open = false;
     cancelWheel(false); cancelMouseDrag(false);
-    wheelLocked = false; clearTimeout(wheelLockTimer); wheelLockTimer = 0; suppressClickUntil = 0;
+    wheelLocked = false; clearTimeout(wheelTakeTimer); wheelTakeTimer = 0; suppressClickUntil = 0;
     endSlide(); dragOn = false; dragX = 0;                                   // (nothing is left half-way on a sheet that is put away)
     if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
     if (from && typeof from.focus === 'function') { try { from.focus({ preventScroll: true }); } catch { /* no matter */ } }
@@ -1295,7 +1300,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (dlg.open) return;
     open = false; activePen = null;
     cancelMouseDrag(false); cancelWheel(false);
-    wheelLocked = false; clearTimeout(wheelLockTimer); wheelLockTimer = 0; suppressClickUntil = 0;
+    wheelLocked = false; clearTimeout(wheelTakeTimer); wheelTakeTimer = 0; suppressClickUntil = 0;
   });
   /** What can be pressed, as it stands on the board: in lines from the top, each from the left. (Two things are in
    * one line where their middles are less than half the smaller one's height apart.) */
@@ -1391,16 +1396,43 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }
   let wheelOn = false, wheelDx = 0, wheelT0 = 0, wheelLastT = 0, wheelPts = [], wheelTimer = 0;
   let wheelRawDx = 0, wheelRawDy = 0, wheelRawT = 0, wheelPeakStep = 0;
-  let wheelLocked = false, wheelCoolUntil = 0, wheelLockTimer = 0;
-  const armWheelUnlock = (now = clock()) => {
-    clearTimeout(wheelLockTimer);
-    const wait = Math.max(WHEEL.tailMs, wheelCoolUntil - now);
-    wheelLockTimer = setTimeout(() => { wheelLockTimer = 0; wheelLocked = false; }, wait);
-  };
-  const lockWheel = (now = clock()) => {
+  // A swipe that was taken has a tail: the rest of the stroke, then the trackpad's momentum, fading for a second
+  // and more. It is waited out (wheelLocked), or it would be taken for a swipe and another. His note of Wed 9 Dec
+  // 2026, 10:56: "now it's working. Now it's not working. So the swipes are inconsistent. I just swiped right ...
+  // and then when I swiped l- left, it didn't respond". The wait ended when the stream had stopped for 120 ms, and
+  // not before 380 ms had gone since the swipe was taken: a next swipe begun sooner (fingers that come down stop a
+  // tail; and a gentle swipe is taken as its tail runs out, a second after the fingers left, about when the next is
+  // made) was read as more of the tail, and lost with its own.
+  // Now the tail is read (wheel-tail.js). A new swipe is one that shows in it, the other way or a new push, or the
+  // first event after the stream had stopped, by the events' own times (a timer said so until then, and a page that
+  // was busy for longer than the timer heard it first and the tail's waiting events after it, as a swipe). It is
+  // taken as soon as the push of the last is at rest and WHEEL.again ms have gone.
+  // `dir`: 1 where the taken swipe's deltaX was above zero (the next kind); `t`: its last event's time.
+  const wheelTail = createWheelTail();
+  let wheelLocked = false, wheelLockedAt = -1e9, wheelTakeTimer = 0, wheelWaited = false;
+  const lockWheel = (dir, t, now = clock()) => {
     wheelLocked = true;
-    wheelCoolUntil = now + WHEEL.cooldown;
-    armWheelUnlock(now);
+    wheelLockedAt = now;
+    wheelWaited = false;
+    wheelTail.begin(dir, t);
+  };
+  // A new swipe that shows while the last push is still on its way waits for it: the boards are not taken out of a
+  // push half-way. One whose events still come when the push is at rest is taken by the next of them (swipeWheel);
+  // one that was made and was over meanwhile, a quick stroke with no tail to it, is taken here, if it came a sweep's
+  // length: or it would have done nothing.
+  const takeWheelLater = () => {
+    wheelWaited = true;
+    clearTimeout(wheelTakeTimer);
+    wheelTakeTimer = setTimeout(() => {
+      wheelTakeTimer = 0;
+      if (!wheelLocked || !wheelTail.fresh() || wheelOn || dragOn || mouseDragOn) return;
+      const now = clock();
+      if (sliding || now - wheelLockedAt < WHEEL.again) { takeWheelLater(); return; }
+      const got = wheelTail.carried(), dir2 = got > 0 ? 1 : -1;
+      if (Math.abs(got) < SWIPE.far) return;
+      wheelLocked = false;
+      if (step(dir2, null, 0, 0)) lockWheel(dir2, wheelTail.at(), now);
+    }, 40);
   };
   const cancelMouseDrag = (drop = true) => {
     if (!mouseDrag && !mouseDragOn) return;
@@ -1425,7 +1457,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     // Fast flicks on macOS can carry an inertial tail past SWIPE.ms; peak step distinguishes flicks from slow crawls.
     const swept = Math.abs(dx) >= SWIPE.far && (lastT - t0 <= SWIPE.ms || peak >= 12);
     const endT = pts.length ? pts[pts.length - 1].t : lastT;
-    if (finishDrag(dx, 0, t0, pts, endT, lastT, swept)) lockWheel(clock());
+    if (finishDrag(dx, 0, t0, pts, endT, lastT, swept)) lockWheel(dx < 0 ? 1 : -1, endT, clock());
   };
   dlg.addEventListener('touchstart', (ev) => {
     if (ev.touches && ev.touches.length === 1) {
@@ -1497,8 +1529,20 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (wheelLocked) {
       if (!horiz) return false;
       if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
-      armWheelUnlock(now);
-      return true;
+      const t = stamp(ev);
+      wheelRawDx = 0; wheelRawDy = 0; wheelRawT = now;
+      // (the tail of the swipe that was taken. Or a new swipe: one that shows in the tail, or the first event after
+      //  the stream had stopped, by the events' own times)
+      const anew = wheelTail.paused(dxDelta, t, WHEEL.endMs) ? wheelTail.anew(dxDelta, t) : wheelTail.told(dxDelta, t);
+      if (!anew) return true;
+      // (it waits for the last push to be at rest)
+      if (sliding || now - wheelLockedAt < WHEEL.again) { takeWheelLater(); return true; }
+      clearTimeout(wheelTakeTimer); wheelTakeTimer = 0;
+      wheelLocked = false;
+      const got = wheelTail.carried(), dir2 = got > 0 ? 1 : -1;
+      // (a swipe that has come a sweep's length while it waited is a step at once, from rest, at its own pace: the
+      //  rest of it is its tail. A shorter one, and one that did not have to wait, go on from here under the fingers.)
+      if (wheelWaited && Math.abs(got) >= SWIPE.far && step(dir2, null, 0, wheelTail.pace() * 1000)) { lockWheel(dir2, t, now); return true; }
     }
 
     if (!wheelOn) {
@@ -1537,7 +1581,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       const held = dragX;
       dragX = 0; wheelOn = false; wheelDx = 0; wheelPts = [];
       wheelRawDx = 0; wheelRawDy = 0; wheelRawT = 0; wheelPeakStep = 0;
-      if (step(dir, null, held, Math.max(0, on))) { lockWheel(now); return true; }
+      if (step(dir, null, held, Math.max(0, on))) { lockWheel(dir, stamp(ev), now); return true; }
     }
     clearTimeout(wheelTimer);
     wheelTimer = setTimeout(wheelFinish, WHEEL.endMs);
