@@ -2671,3 +2671,209 @@ test('T1.8 + T1.9c + T1.9d: suppress keepBlankWatch, border-stray-ink on circula
   assert.equal(brokenRes.zeroAreaTris, 1);
   assert.equal(brokenRes.maxCuffGap, 0.42);
 });
+
+test('R2 fixes: clean monotonic wheel flick onset, steady-Play chroma-pop, native fluid lapSharpness, 2-pass tent ghosting, Surface probe gating, and tiler epoch sync', async () => {
+  // 1. Clean monotonic trackpad flick onset from coasting kinEma=5..15 (stepPx 18.7..54.9) does NOT fire wheel-cadence-jerk,
+  // while a moderate coalescing spike that drops back down (8->22->8) DOES fire!
+  {
+    let now = 1000;
+    const t = createFidelityTracker({ nowFn: () => now });
+    // Coasting slow wheel frames (kinEma ~ 5..7)
+    for (const s of [6, 5, 5, 5, 10, 18.7, 29.5, 42.1, 54.9]) {
+      now += 16.67;
+      const res = t.sampleDragCadence({ wheeling: true, moving: true, stepPx: s, dtMs: 16.67, t: now });
+      assert.equal(res.jerk, false, `monotonic flick stepPx=${s} must not fire wheel-cadence-jerk`);
+    }
+    assert.equal(t.get().anomalies.some((a) => a.kind === 'wheel-cadence-jerk'), false);
+    assert.equal(t.get().events.some((e) => e.kind === 'wheel-jerk-pop'), false);
+
+    // Also test direct step from coasting kinEma=5 -> 18.7 -> 32 -> 45 -> 54.9
+    t.reset();
+    now = 3000;
+    for (const s of [5, 5, 5, 5, 18.7, 32, 45, 54.9]) {
+      now += 16.67;
+      const res = t.sampleDragCadence({ wheeling: true, moving: true, stepPx: s, dtMs: 16.67, t: now });
+      assert.equal(res.jerk, false, `direct flick onset stepPx=${s} must not fire wheel-cadence-jerk`);
+    }
+    assert.equal(t.get().anomalies.some((a) => a.kind === 'wheel-cadence-jerk'), false);
+
+    // Real coalescing spike (8, 8, 8, 8, 24, 8) must still be caught on the drop-back frame
+    t.reset();
+    now = 6000;
+    for (const s of [8, 8, 8, 8, 24, 8]) {
+      now += 16.67;
+      t.sampleDragCadence({ wheeling: true, moving: true, stepPx: s, dtMs: 16.67, t: now });
+    }
+    assert.equal(t.get().anomalies.some((a) => a.kind === 'wheel-cadence-jerk'), true, 'coalescing spike must fire wheel-cadence-jerk');
+    assert.equal(t.get().events.some((e) => e.kind === 'wheel-jerk-pop'), true, 'coalescing spike must emit wheel-jerk-pop');
+  }
+
+  // 2. Steady-Play colored tile traversal with dL~0, dHF~0, dFine~0 must NOT spam chroma-pop,
+  // while discrete palette switches still trigger.
+  {
+    const w = 32, h = 32;
+    const makeBandedFrame = (shiftX, c1, c2) => {
+      const a = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * 4;
+          // Alternating colored tiles with matched luma so dL=0, dHF=0, dFine=0 as band shifts across window
+          const u = (x + shiftX) % 32;
+          const col = u < 18 ? c1 : c2;
+          a[o] = col[0]; a[o + 1] = col[1]; a[o + 2] = col[2]; a[o + 3] = 255;
+        }
+      }
+      return a;
+    };
+    let now = 2000;
+    const tPlay = createFidelityTracker({ nowFn: () => now });
+    // Red-ish vs blue-ish equiluminant tiles sliding during steady Play
+    const frames = [0, 3, 6, 9, 12, 15].map((sx) => makeBandedFrame(sx, [180, 110, 110], [110, 130, 180]));
+    for (const buf of frames) {
+      now += 90;
+      tPlay.sampleCanvasPixels(buf, w, h, { t: now, source: 'kagome', moving: true, stepPx: 1.4 });
+    }
+    assert.equal(tPlay.get().events.some((e) => e.kind === 'chroma-pop'), false, 'steady Play tile traversal must not spam chroma-pop');
+
+    // Discrete palette switch (gray -> saturated) at rest still triggers chroma-pop
+    now += 200;
+    const grayTile = makeBandedFrame(0, [135, 135, 135], [135, 135, 135]);
+    const satTile = makeBandedFrame(0, [230, 100, 40], [40, 150, 220]);
+    tPlay.sampleCanvasPixels(grayTile, w, h, { t: now, source: 'kagome', moving: false });
+    now += 100;
+    tPlay.sampleCanvasPixels(satTile, w, h, { t: now, source: 'kagome', moving: false });
+    assert.equal(tPlay.get().events.some((e) => e.kind === 'chroma-pop'), true, 'discrete palette switch must still emit chroma-pop');
+  }
+
+  // 3. Smooth native-res curved fluid (ppt=0.88, centerBlurRatio>=0.75, low lapSharpness but imgSharpness>=0.34)
+  // must NOT misflag center-pixelated, while true upscaled/blurry fluid still flags!
+  {
+    const w = 32, h = 32;
+    const smoothStreamlines = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * 4;
+        // Smooth curved sine wave (~10px wavelength): sharp gradient, lower 2nd-derivative Laplacian (< 0.28), imgSharpness >= 0.34
+        const v = Math.round(128 + 90 * Math.sin((x + 0.5 * y) * (2 * Math.PI / 10)));
+        smoothStreamlines[o] = v; smoothStreamlines[o + 1] = v; smoothStreamlines[o + 2] = v; smoothStreamlines[o + 3] = 255;
+      }
+    }
+    const gSmooth = analyzePixelGrid(smoothStreamlines, w, h);
+    assert.ok(gSmooth.lapSharpness < 0.28, `expected smooth wave lapSharpness < 0.28, got ${gSmooth.lapSharpness}`);
+    assert.ok(gSmooth.imgSharpness >= 0.34, `expected smooth wave imgSharpness >= 0.34, got ${gSmooth.imgSharpness}`);
+    assert.ok(gSmooth.centerBlurRatio >= 0.75, `expected smooth wave centerBlurRatio >= 0.75, got ${gSmooth.centerBlurRatio}`);
+
+    let now = 4000;
+    const tj = createFidelityTracker({ nowFn: () => now });
+    tj.sampleMetrics({ ppt: 0.88, simPpt: 0.88, source: 'fluid-e' });
+    for (let i = 0; i < 5; i++) {
+      now += 200;
+      tj.sampleCanvasPixels(smoothStreamlines, w, h, { t: now, source: 'fluid-e' });
+    }
+    assert.equal(tj.get().anomalies.some((a) => a.kind === 'center-pixelated'), false, 'native sharp smooth Jets must not emit center-pixelated');
+
+    // Upscaled fluid (simMismatch: simPpt=3.6) with same low-lap image DOES emit center-pixelated
+    now = 4000;
+    const tjUp = createFidelityTracker({ nowFn: () => now });
+    tjUp.sampleMetrics({ ppt: 0.88, simPpt: 3.6, source: 'fluid-e' });
+    for (let i = 0; i < 4; i++) {
+      now += 200;
+      tjUp.sampleCanvasPixels(smoothStreamlines, w, h, { t: now, source: 'fluid-e' });
+    }
+    assert.equal(tjUp.get().anomalies.some((a) => a.kind === 'center-pixelated'), true, 'upscaled simMismatch fluid must still emit center-pixelated');
+  }
+
+  // 4. computePerceptualGhosting: 2-pass tent blur with sub-pixel tapGap <= 1.0 scores mild/none (< 0.40)
+  {
+    const tent2Pass = computePerceptualGhosting({
+      stepPx: 19, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9,
+      blurActive: true, blurTaps: 36, blurPasses: 2, blurJitter: false,
+    });
+    assert.ok(tent2Pass.score < 0.40, `2-pass sub-pixel tent blur must score < 0.40, got ${tent2Pass.score}`);
+    assert.ok(tent2Pass.grade === 'mild' || tent2Pass.grade === 'none', `expected mild/none, got ${tent2Pass.grade}`);
+
+    const underTapped = computePerceptualGhosting({
+      stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9,
+      blurActive: true, blurTaps: 12, blurPasses: 2, blurJitter: false,
+    });
+    assert.ok(underTapped.score >= 0.50, `under-tapped (tapGap=1.83) must still score >= 0.50, got ${underTapped.score}`);
+    assert.ok(underTapped.grade === 'moderate' || underTapped.grade === 'severe');
+  }
+
+  // 5. page-meter Surface probe gating & page.js source contracts
+  {
+    const { createPageMeter } = await import('../src/page-meter.js');
+    let redrawCount = 0;
+    const meter = createPageMeter({
+      rootEl: { classList: { toggle() {}, add() {} } },
+      fpsBtn: null,
+      fpsCanvas: null,
+      getSkipLog: () => null,
+      getModel: () => ({ kind: 'H' }),
+      getDisc: () => ({ isGlActive: () => false }),
+      getPrint: () => ({ kind: 'pebbles' }),
+      getFluid: () => ({ getGlContext: () => null, hasDomain: () => false, isActive: () => false }),
+      getChainGl: () => null,
+      getC2El: () => null,
+      getC3El: () => ({ width: 200, height: 200 }),
+      getFrameDrawCount: () => 1,
+      isInTick: () => false,
+      isDark: () => true,
+      isShown2: () => false,
+      isShown3: () => true,
+      fluidy: () => false,
+      activeChart: () => 'disc',
+      fitMain: () => {},
+      onEndPatternStreak: () => {},
+      requestSurfaceRedraw: () => { redrawCount += 1; },
+    });
+    assert.equal(meter.maybeScheduleSurfaceProbe({ moving: true, t: 1000 }), false, 'Surface probe must ignore frames without drawn=true');
+    meter.triggerImmediateProbe();
+    assert.equal(redrawCount, 1, 'triggerImmediateProbe on Surface must request Surface redraw instead of reading cleared canvas');
+
+    const fs = await import('node:fs');
+    const pageSrc = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
+    assert.ok(pageSrc.includes('fstate.drewSurface3'), 'page.js tracks freshly drawn #c3 surface frames');
+    assert.ok(pageSrc.includes('bInfo.effectiveTaps || bInfo.blurTaps || 0'), 'page.js passes effectiveTaps to sampleGhosting');
+    assert.ok(pageSrc.includes('tiler.epochSync'), 'page.js keeps tiler epoch synced across skipped domain-gl scenes');
+    assert.ok(pageSrc.includes("document.addEventListener('visibilitychange'"), 'page.js forces surface redraw on visibilitychange');
+  }
+
+  // 6. Tiler epoch + stepDist sync prevents "the view was set anew" / "the view jumped" fullRebuild after multi-epoch drag on domain-gl
+  {
+    const { makeModel, parseSignature, shift, settle } = await import('../src/model.js');
+    const { createIncrementalTiler } = await import('../src/tree.js');
+    const { apply, tx } = await import('../src/hyp.js');
+    const m = makeModel(parseSignature('3333'));
+    const tiler = createIncrementalTiler();
+    const laterQ = [];
+    const defer = (fn) => laterQ.push(fn);
+    const first = tiler.update(m.geo, 4.5, null, null, { defer });
+    assert.equal(first.rebuilt, true);
+    let syncedEpoch = m.geo.camEpoch || 0;
+    let syncedCam = m.geo.cam.slice();
+    const coshThresh = Math.cosh(0.12);
+    const step = tx(0.15);
+    for (let i = 0; i < 70; i++) {
+      shift(m, step);
+      const rc = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
+      if (rc[2] >= Math.cosh(2.2)) settle(m);
+      const c = m.geo.cam;
+      const movedFar = (syncedCam[8] * c[8] - syncedCam[6] * c[6] - syncedCam[7] * c[7]) > coshThresh;
+      // Simulate domain-gl skipping scene() except for slack sync when epoch rolls over or travel > 0.20
+      if ((m.geo.camEpoch || 0) !== syncedEpoch || movedFar) {
+        const syncRes = tiler.update(m.geo, 4.5, null, null, { needM: true, defer });
+        assert.equal(syncRes.rebuilt, false, `epoch sync at step ${i} must not fullRebuild (${syncRes.why})`);
+        syncedEpoch = m.geo.camEpoch || 0;
+        syncedCam = m.geo.cam.slice();
+      }
+      while (laterQ.length) {
+        const fn = laterQ.shift();
+        if (fn(4.0) === true) laterQ.push(fn);
+      }
+    }
+    assert.ok(syncedEpoch >= 2, `expected >= 2 camera epochs traversed, got ${syncedEpoch}`);
+    const restRes = tiler.update(m.geo, 4.5, null, null, { defer });
+    assert.equal(restRes.rebuilt, false, `rest scene after multi-epoch drag must not fullRebuild (${restRes.why})`);
+  }
+});

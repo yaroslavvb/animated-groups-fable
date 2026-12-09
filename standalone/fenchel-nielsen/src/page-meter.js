@@ -380,6 +380,7 @@ export function createPageMeter(deps) {
 
   function maybeScheduleSurfaceProbe(ctx = {}) {
     if (deps.isShown2() || (typeof deps.isShown3 === 'function' && !deps.isShown3())) return false;
+    if (!ctx.drawn) return false;
     const nowMs = performance.now();
     const minGap = ctx.moving ? 180 : 480;
     if (!wantNonFluidProbe && !ctx.force && nowMs - lastSurfaceProbeAt < minGap) return false;
@@ -445,7 +446,7 @@ export function createPageMeter(deps) {
         });
       }
     } else if (typeof deps.isShown3 === 'function' && deps.isShown3()) {
-      maybeScheduleSurfaceProbe({ force: true, moving: false });
+      if (typeof deps.requestSurfaceRedraw === 'function') deps.requestSurfaceRedraw();
     }
   }
 
@@ -965,9 +966,11 @@ export function createPageMeter(deps) {
 
   function resetReproMetrics() {
     clearPending2dProbeTimer();
+    clearPending3dProbeTimer();
     clearPendingGlProbeTimer();
     clearPostSuppressProbeTimer();
     pending2dProbeCtx = null;
+    pendingSurfaceProbeCtx = null;
     latencyMeter.reset();
     syncMon.reset();
     screenLink.reset();

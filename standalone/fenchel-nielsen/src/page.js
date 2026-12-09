@@ -533,6 +533,13 @@ const meter = createPageMeter({
   getIsMobile: () => isMobileFidelityDevice(),
   isFidelitySteadyIdle: () => isFidelitySteadyIdleNow(),
   isMoving: () => !!(disc.moving() || disc.holding() || glide || playCtrl.getPlay() || pendingSlide),
+  requestSurfaceRedraw: () => {
+    if (shown3()) {
+      dirty3 = true;
+      if (stage && typeof stage.request === 'function') stage.request();
+      request('probe');
+    }
+  },
 });
 const {
   latencyMeter,
@@ -588,6 +595,7 @@ const stage = createStage3($('c3'), $('labels3'), {
   onTap: (end) => { hush(); if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
   // (which way two opposite ends will part depends on where he looks from: turned far enough, the arc is drawn again)
   onChange: () => {
+    fstate.drewSurface3 = true;
     if (guestEye) guestEye();
     if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } }
     // (the address holds where he looks from: written a little after he stops turning)
@@ -2435,10 +2443,38 @@ function isFluidBare() {
     !fluidHasStructuralOverlay()
   );
 }
+const tilerSync = { model: null, epoch: 0, r: 4.2, cam: null };
+const TILER_SYNC_COSH = Math.cosh(0.12);
+function noteTilerSceneBuilt(rVal) {
+  tilerSync.model = m || null;
+  tilerSync.epoch = m && m.geo ? (m.geo.camEpoch || 0) : 0;
+  tilerSync.cam = m && m.geo && m.geo.cam ? m.geo.cam.slice() : null;
+  if (Number.isFinite(rVal) && rVal > 0) tilerSync.r = rVal;
+}
+function tilerNeedsSync() {
+  if (!m || m !== tilerSync.model || m.kind !== 'H' || m.st.elementary || !m.geo || !m.geo.cam || !m._tiler) return false;
+  if ((m.geo.camEpoch || 0) !== tilerSync.epoch) return true;
+  const p = tilerSync.cam, c = m.geo.cam;
+  if (!p) return true;
+  return (p[8] * c[8] - p[6] * c[6] - p[7] * c[7]) > TILER_SYNC_COSH;
+}
+function scheduleTilerEpochSyncIfNeeded(chartNow) {
+  if (chartNow === 'uhp' || !tilerNeedsSync()) return;
+  later('tiler.epochSync', () => {
+    if (activeChart() === 'uhp' || !tilerNeedsSync()) return;
+    m._tiler.update(m.geo, tilerSync.r || Math.min(4.2, sceneCtrl.sceneRadius()), null, null, {
+      needM: true,
+      defer: (fn) => later('scene.ahead', fn, 1.4),
+    });
+    tilerSync.epoch = m.geo.camEpoch || 0;
+    tilerSync.cam = m.geo.cam ? m.geo.cam.slice() : null;
+  }, 2.0);
+}
 function ensureScene() {
   if (!m) return null;
   if (!scStale && !scOnlyLines && sc && scMoves === moves && scKey === encode(m)) return sc;
-  buildSceneForCurrent(null, false, false, false);
+  const built = buildSceneForCurrent(null, false, false, false);
+  noteTilerSceneBuilt(built && built.rBase);
   return sc;
 }
 const EMPTY_SEL = { cones: new Set(), cuts: new Set() };
@@ -2810,7 +2846,8 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     (!decomposing || tagsSeeded)
   );
   let skippedSceneForDomain = false;
-  if (useDomainGLNow && !rest) {
+  const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
+  if (useDomainGLNow && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached))) {
     skippedSceneForDomain = true;
     sc = { kind: m.kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
     raw = sc;
@@ -2821,6 +2858,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     scStale = true;
     times.scene = 0;
     times.cones = 0;
+    scheduleTilerEpochSyncIfNeeded(chartNow);
   } else {
     perf.startSpan(spanScene);
     try {
@@ -2830,6 +2868,8 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       euclidCommas = built.euclidCommas;
       onlyLinesUsed = !!built.onlyLines;
       sceneR = built.rBase || 0;
+      if (onlyLinesUsed) scheduleTilerEpochSyncIfNeeded(chartNow);
+      else noteTilerSceneBuilt(built.rBase);
       times.scene = performance.now() - t1; times.cones = sc.cones.length;
       perf.setCount('cones', sc.cones.length);
     } finally {
@@ -2935,6 +2975,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       euclidCommas = built.euclidCommas;
       onlyLinesUsed = !!built.onlyLines;
       sceneR = built.rBase || 0;
+      if (!onlyLinesUsed) noteTilerSceneBuilt(built.rBase);
       times.scene = performance.now() - t1; times.cones = sc.cones.length;
       perf.setCount('cones', sc.cones.length);
       if (needMarkUnits && (encKey !== markUnitsFor || !markUnitsCached)) {
@@ -3106,6 +3147,7 @@ const fstate = {
   keepMoving: false,
   restSnap: false,
   drewNonFluid2: false,
+  drewSurface3: false,
 };
 function activeGpuMetrics() {
   if (fluidy() && fluid && typeof fluid.hasDomain === 'function' && fluid.hasDomain() && typeof fluid.isActive === 'function' && fluid.isActive()) {
@@ -3188,6 +3230,7 @@ const _endInfo = {
 
 loop.configure({
   beforeFrame(t) {
+    fstate.drewSurface3 = false;
     meter.noteFrameLag(performance.now() - t, t);      // (how long after the frame's own time its script began: a slow frame says so)
     const fluidRunning = fluid.isRunning();
     const patAnim = phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
@@ -3230,6 +3273,7 @@ loop.configure({
     times.paint = 0;
     times.weave = 0;
     fstate.drewNonFluid2 = false;
+    fstate.drewSurface3 = false;
     fstate.fluidRunning = fluidRunning;
     fstate.animating = patAnim;
     return { run: true, pace: p, keepGoing: false, resetCadence: true };
@@ -3462,6 +3506,8 @@ loop.configure({
     const drewNonFluid2ThisFrame = !!fstate.drewNonFluid2;
     fstate.drewNonFluid2 = false;
 
+    const drewSurface3ThisFrame = !!fstate.drewSurface3;
+    fstate.drewSurface3 = false;
     if (!isFluidNow && shown2()) {
       const drewProbeFrame = Boolean(activeDraw || drewNonFluid2ThisFrame);
       if (drewProbeFrame) {
@@ -3515,11 +3561,14 @@ loop.configure({
       }
       if (typeof disc.clearGlFrameDrawn === 'function') disc.clearGlFrameDrawn();
     } else if (shown3() && !shown2()) {
-      const st3Now = stage && typeof stage.loopState === 'function' ? stage.loopState(t) : null;
-      maybeScheduleSurfaceProbe({
-        moving: !!(st3Now && st3Now.animating),
-        t,
-      });
+      if (drewSurface3ThisFrame) {
+        const st3Now = stage && typeof stage.loopState === 'function' ? stage.loopState(t) : null;
+        maybeScheduleSurfaceProbe({
+          moving: !!(st3Now && st3Now.animating),
+          drawn: true,
+          t,
+        });
+      }
     }
 
     if (isFluidNow || activeDraw) {
@@ -5617,6 +5666,11 @@ skipLog = createSkipLogger({
       severity: info.reload ? 'high' : 'low',
       source: print ? print.kind : '',
     });
+    if (shown3()) {
+      dirty3 = true;
+      if (stage && typeof stage.request === 'function') stage.request();
+      request('tab-return');
+    }
     triggerImmediateProbe();
   },
   getFramePhase: () => {
@@ -5687,6 +5741,22 @@ syncLateGlDevice();
       request('wake');
       if (skipLog) skipLog.recordEvent('idle-wake', { reason });
     },
+  });
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (shown3()) {
+        dirty3 = true;
+        if (stage && typeof stage.request === 'function') stage.request();
+        request('visibility');
+      }
+      if (shown2()) {
+        dirty2 = true;
+        if (fluidy()) fluid.markDirty();
+        request('visibility');
+      }
+    }
   });
 }
 

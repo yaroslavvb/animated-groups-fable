@@ -339,6 +339,7 @@ export function createFidelityTracker({
   let kinWarmFrames = 0;
   let kinZeroRun = 0;
   let prevKinStep = 0;
+  let kinPendingImpulse = null;
 
   let suppressUntil = -Infinity;
   let suppressEpoch = 0;
@@ -569,9 +570,11 @@ export function createFidelityTracker({
 
     const gradeDisagrees = grade === 'sharp' || simMismatch || physMismatch;
     const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < 0.52;
-    const nativeFluidSharp = isFluidSrc && physPpt !== null && physPpt <= 1.05 && !physMismatch;
+    const nativeFluidSharp = isFluidSrc && physPpt !== null && physPpt <= 1.05 && !physMismatch && !simMismatch;
     const globalSharpnessThreshold = nativeFluidSharp ? 0.34 : ((simMismatch || physMismatch) ? 0.55 : 0.45);
-    const lowLap = Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.28;
+    const lowLap = Number.isFinite(st.lapSharpness)
+      && st.lapSharpness < 0.28
+      && !(nativeFluidSharp && st.centerBlurRatio >= 0.75);
     const minMeanEdge = (physMismatch || (isSphereSrcNow && (simMismatch || (simPpt !== null && simPpt > 3.0))))
       ? 0.022
       : 0.05;
@@ -868,15 +871,16 @@ export function createFidelityTracker({
       }
 
       if (!isFluid && allowScaleAppearancePop && (hasSat || hasOpp)) {
+        const steadyMoving = Boolean(meta?.moving && !pathOrSnap);
+        const flatLumaAndEdge = Math.abs(dL) < 0.015 && Math.abs(dHF) < 0.015 && Math.abs(dFine) < 0.015;
         let rSat = 0;
-        const minRelSat = pathOrSnap ? 0.15 : 0.18;
+        const minRelSat = steadyMoving ? (flatLumaAndEdge ? 0.45 : 0.28) : (pathOrSnap ? 0.15 : 0.18);
         if (hasSat) {
-          const minAbsSat = pathOrSnap ? 0.020 : 0.024;
+          const minAbsSat = steadyMoving ? (flatLumaAndEdge ? 0.08 : 0.04) : (pathOrSnap ? 0.020 : 0.024);
           const relSat = Math.abs(dSat) / Math.max(0.06, prevApp.satMean);
           rSat = Math.min(Math.abs(dSat) / minAbsSat, relSat / minRelSat);
         }
-        const movingPanChroma = Boolean(meta?.moving && Number.isFinite(meta?.stepPx) && meta.stepPx >= 2);
-        const minOpp = movingPanChroma ? 0.065 : (pathOrSnap ? 0.022 : 0.032);
+        const minOpp = steadyMoving ? (flatLumaAndEdge ? 0.14 : 0.075) : (pathOrSnap ? 0.022 : 0.032);
         const rOpp = hasOpp ? dOpp / minOpp : 0;
         const allowBlkChroma = !meta?.moving
           || (Number.isFinite(meta?.stepPx) && meta.stepPx < 0.05 && !meta?.sliding)
@@ -2347,6 +2351,7 @@ export function createFidelityTracker({
     kinWarmFrames = 0;
     kinZeroRun = 0;
     prevKinStep = 0;
+    kinPendingImpulse = null;
   }
 
   function sampleDragCadence({
@@ -2445,24 +2450,46 @@ export function createFidelityTracker({
         } else {
           kinStreak = 0;
         }
+        let confirmedPendingImpulse = false;
+        let impulseStepForLog = step;
+        let impulseEmaForLog = kinEma;
+        if (kinPendingImpulse) {
+          if (step < kinPendingImpulse.step * 0.75) {
+            confirmedPendingImpulse = true;
+            impulseStepForLog = kinPendingImpulse.step;
+            impulseEmaForLog = kinPendingImpulse.ema;
+          }
+          kinPendingImpulse = null;
+        }
         const wheelFreezeJump = kinWarmFrames >= 4
           && kinEma >= 2.5
           && kinZeroRun >= 1
           && kinZeroRun <= 3
           && step >= Math.max(10, 2.2 * kinEma);
-        const wheelImpulseJump = kinWarmFrames >= 4
+        const monotonicRamp = kZeroFrac === 0
+          && prevStepForLog > 1.2 * kinEma
+          && step >= prevStepForLog
+          && step < 2.2 * prevStepForLog;
+        const rawImpulseCond = kinWarmFrames >= 4
           && kinEma >= 2.0
           && step >= Math.max(10, 2.4 * kinEma)
           && Math.abs(step - prevStepForLog) >= Math.max(8, 1.8 * kinEma);
+        const immediateImpulse = rawImpulseCond
+          && (kZeroFrac > 0 || (step >= 4.2 * kinEma && step >= 3.2 * prevStepForLog));
+        if (!immediateImpulse && rawImpulseCond && !monotonicRamp && kZeroFrac === 0) {
+          kinPendingImpulse = { step, ema: kinEma, prev: prevStepForLog };
+        }
+        const wheelImpulseJump = immediateImpulse || confirmedPendingImpulse;
         if (step < CADENCE_ZERO_PX) {
           kinZeroRun += 1;
           if (kinZeroRun > 3) {
             kinWarmFrames = 0;
             kinEma = 0;
+            kinPendingImpulse = null;
           }
         } else {
           kinZeroRun = 0;
-          if (!wheelFreezeJump && !wheelImpulseJump) {
+          if (!wheelFreezeJump && !immediateImpulse) {
             kinEma = kinWarmFrames === 0 ? step : kinEma + 0.25 * (step - kinEma);
             kinWarmFrames += 1;
           }
@@ -2470,14 +2497,16 @@ export function createFidelityTracker({
         prevKinStep = step;
         const wheelJerk = kinStreak >= 4 || wheelFreezeJump || wheelImpulseJump;
         if (wheelJerk && nowT >= suppressUntil) {
+          const logStep = confirmedPendingImpulse && !immediateImpulse ? impulseStepForLog : step;
+          const logEma = confirmedPendingImpulse && !immediateImpulse ? impulseEmaForLog : kinEma;
           recordAnomaly('wheel-cadence-jerk', {
             t: nowT,
             cv: +kCv.toFixed(3),
             zeroFrac: +kZeroFrac.toFixed(3),
             maxStepPx: +kMax.toFixed(2),
             meanStepPx: +kMean.toFixed(2),
-            stepPx: +step.toFixed(2),
-            emaPx: +kinEma.toFixed(2),
+            stepPx: +logStep.toFixed(2),
+            emaPx: +logEma.toFixed(2),
             streak: kinStreak,
             impulseJump: wheelImpulseJump,
             sawtooth: sawtoothStutter,
@@ -2486,9 +2515,9 @@ export function createFidelityTracker({
             recordPop({
               t: nowT,
               kind: 'wheel-jerk-pop',
-              score: clampVal((wheelFreezeJump || wheelImpulseJump) ? step / Math.max(1, kinEma) : kCv, 0.5, 3.0),
+              score: clampVal((wheelFreezeJump || wheelImpulseJump) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0),
               thresh: wheelImpulseJump ? 2.4 : (wheelFreezeJump ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)),
-              speedPx: Math.max(step, kMax),
+              speedPx: Math.max(logStep, kMax),
               cv: kCv,
               zeroFrac: kZeroFrac,
               ppt,

@@ -212,7 +212,8 @@ export function computePerceptualGhosting({
     const gapOrigin = effPasses === 1 ? 0.85 : 1.5;
     const gapSpan = effPasses === 1 ? 1.2 : 1.0;
     const combGap = clampVal((tapGap - gapOrigin) / gapSpan, 0, 1) * 0.45;
-    const strobeSpeed = 0.28 * (60 / Math.max(20, effHz)) * clampVal((step - 11) / 8, 0, 1);
+    const strobeWeight = effPasses >= 2 ? clampVal((tapGap - 1.0) / 0.5, 0, 1) : 1;
+    const strobeSpeed = 0.28 * (60 / Math.max(20, effHz)) * clampVal((step - 11) / 8, 0, 1) * strobeWeight;
     combTerm = combGap + strobeSpeed;
   }
   const score = clampVal(sepVis * shutterAtten * rateFactor * contrastW + combTerm, 0, 2.0);
