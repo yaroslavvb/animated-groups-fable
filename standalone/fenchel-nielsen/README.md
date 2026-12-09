@@ -4789,6 +4789,9 @@ error.
 
 ## A key for the marks of the group (Fri 4 Dec 2026)
 
+(The key itself went on Wed 9 Dec 2026, at his word: the letter G does its work. "The letter G, the zipper's key,
+the views as a list", below. The rest of this section stands.)
+
 His note of 14:45 that afternoon, made with the page open while
 [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) (`b22b271c`) was
 on the commit before this one:
@@ -12476,6 +12479,9 @@ The whole suite, on the mini: `node --test`, 1148 of 1148; `tools/check.mjs`, 20
 one probe of four strokes: each took its colour, no error was logged); a 120 Hz screen (his word of 3 Dec);
 Firefox.
 
+**Live,** as commit `9dcfa23f` (Tue 8 Dec 2026, pushed at 04:45): GitHub Pages served it byte for byte at 04:47,
+and the Spacesheep copy the same. Against the Pages address the two sections run there passed, 19 of 19 and 8 of 8.
+
 ## One scale: the Multiscale box (Tue 8 Dec 2026)
 
 His note of Tue 8 Dec 2026, about 12:55, typed in the session (and a minute later: "this is for
@@ -13090,7 +13096,7 @@ far up is the other session's question and his.
 
 **Live** with the Geodesics, 01:24 to 01:27 (above).
 
-## Unfold did not open (Wed 9 Dec 2026, 02:16 to 10:25)
+## Unfold did not open (Wed 9 Dec 2026, 02:16 to 10:33)
 
 Not asked for: found by a whole run of main's own tree, made before his notes of Tue 8 and Wed 9 Dec were begun.
 From main's `888abda5` (02:16, another session's: `page.js` taken apart into `page-*.js` modules) the Unfold key
@@ -13122,8 +13128,347 @@ two the marks' second press; two the shapes of the marks; and one each a pencil 
 the blur's tiers on the iPad's screen, the gray of `∗642` in the half-plane by night, the scissors pressed on the
 Surface tab, and a phone on its side. None of them was looked into here beyond a still of the Commas.
 
+**Live,** as commit `df5e44a5` and its bundles `d00a7ab9` (Wed 9 Dec 2026, pushed at 10:11): the Spacesheep copy
+was the commit's at 10:23. GitHub's deploy of the first push failed on GitHub's side ("syncing_files ... Timeout
+reached"), and the second one took 21 minutes: GitHub Pages served `d00a7ab9` byte for byte from 10:33. On the
+built page the Jets and the Geodesics were seen lit in real time before the push.
+
+## Ripples: pebbles dropped in still water (Wed 9 Dec 2026)
+
+His note of Wed 9 Dec 2026, 09:14, typed in the session:
+
+> Add a new pattern called "Ripples" which lets me visualize the surfaces better. Basically, have a simulation of
+> water, where I can, the water on the surface and pebbles are periodically dropped, and the lines spread. Also,
+> they should drop predictably in a schedule, in a properly offset way. Instead of all the pebbles starting at
+> once, have some locations, then other locations. Find some artistically pleasing arrangement of pebble drop
+> centers and timings, and it should go in a loop, and then the pebbles should spread. Maybe use multiple colors.
+> Maybe the color should indicate what kind of generator it is. Use some way to select th ecolors
+
+**What it is.** The surface is a pond. A pebble falls on each of its features in turn, and from where it fell
+three rings spread, all at one speed. It is the last entry of the list of prints, **Ripples** (`print=waves` in an
+address: "The name", below).
+
+A ring is the set of points at one distance from its pebble, so the picture is the surface's own measure of
+distance, drawn as it grows:
+
+- *A cone point.* Its pebble falls on the point, and the ring round a point of order 7 holds seven copies of the
+  surface's corner there: the sharper the cone, the sooner a ring has gone all the way round it.
+- *A mirror.* The pattern has a pebble behind the mirror for every pebble before it. The second one's ring is the
+  first one's, sent back by the wall.
+- *A cusp.* No point of the surface is the cusp, so its pebble falls in its mouth. Its rings go round the cusp
+  and cross themselves, and far up the cusp no ring comes: the water there is still.
+- *A handle.* Two pebbles in a row on its waist, for either side of it. Their rings' common front runs beside the
+  waist.
+- *Curvature.* On a flat surface a ring's length grows evenly with its radius. On a hyperbolic one it grows as
+  $e^r$, and the copies of a ring crowd towards the rim. On a sphere of few features (`222`, the bare sphere) a
+  ring passes its pebble's equator and closes again towards the far pole.
+- *The wake.* The water a pebble's first ring has passed over is lit faintly: the disc of all that is nearer the
+  pebble than that ring. Where two discs lie over one another it is lit more.
+
+### Where, when, in which colour
+
+| the feature | where its pebble falls |
+| --- | --- |
+| a cone point, a corner | on the point |
+| a line that closes: a mirror with no corner, a crosscap, a funnel's cuff, a handle's waist | two pebbles on the line, evenly along it, at one moment. A handle's waist is one line with two sides, each a feature of the page: the second side's two fall half way between the first side's |
+| a cusp, a corner at infinity | in its mouth: 0.45 out from its horocycle of length 1 |
+| the bare torus and sphere, a frieze's edge, a rosette's far point | where the Jets have a nozzle for it (a frieze's: a quarter of the band's width in from the edge) |
+
+**When.** One feature at a time, in the page's own order of them (P, Q, R, ...), a second and a half apart, and
+round again. The loop is as many beats as the surface has features: 4.5 s on `237`, 6 s on `3333`, and never
+under 4.5 s or over 13.5 s (with more than nine features they come quicker). A feature is many places of the
+pattern, so the eye sees some places, then other places. A ring lasts about 4.2 s (the mean on a surface; one
+that goes farther lasts longer, since all go at one speed), so two or three features' rings are in the water
+at once, each a different age.
+
+**In which colour.** By the kind of the symmetry that keeps the place still: a cone point of order 3 is one
+kind, a corner of order 4 another, a mirror, a crosscap, a handle, a cusp. A kind has the colour of the first
+feature of that kind, which is that feature's colour everywhere on the page (its jet, its thread in the
+Geodesics). So `237` has three colours, each its own point's, and `3333` has one, its four points being of one
+kind: there the schedule alone tells them apart. The other rule, every feature in its own colour, is one word
+in an address, `inks=own`, or `fn.waveInks('own')`. It has no key on the page.
+
+**How far.** A ring goes 2.1 radii of the disc that has its feature's share of the pattern (the Geodesics'
+measure: of a point of order $n$, the $n$ copies that meet there), and no farther than 1.7 in the hyperbolic
+plane's own measure. It thins to nothing over the last 55 in a hundred of its way.
+
+### The name
+
+The list calls it Ripples, as he did. An address calls it `waves`. `ripples` in an address is an older print:
+rings about every feature, drawn still (`src/prints.js`). That one left the list on Wed 2 Dec 2026, an address
+still opens it, and the list then names it "Still ripples", so that no two entries have one name. On the
+simplified page, whose hidden list had it as "Ripples", it is "Still ripples" too.
+
+### How it is drawn
+
+Nothing is simulated step by step. A ring of radius $r$ about a pebble at $c$ is drawn where the distance to $c$
+is $r$, and the pattern has a ring about every copy of $c$ under the surface's group (the method of images).
+What follows from that:
+
+- The loop closes exactly: the picture at a time is a function of that time alone.
+- A slider moves the rings as it moves the features. Neither the rings' reach nor their speed changes under a
+  Length or a Twist (the area of a surface does not).
+- A zoom finds the lines as fine as before, and farther apart. A crest is drawn no wider than 3.2 px of the page
+  either side of its line.
+- There is no grid, in any chart.
+
+`src/waves.js` says which rings there are. For every pebble it lists the copies that can reach the fluid's own
+ground (`buildWaves`): on a hyperbolic surface by going from a copy across every wall of the ground until a copy
+is too far, which finds them all because a disc is convex; on a flat one the symmetries' images in the cell and
+those a lattice step or more away; on a sphere every image under its finite group. At a moment it hands on
+those whose rings are on the ground now (`packWaves`).
+
+`src/waves-gl.js` draws every pixel on its own, on a canvas of its own beside the fluid's, under the page's
+marks. It finds the pixel's point of the surface as the fluid's display does (the chart's own map from the
+screen, then the fold onto the fluid's ground; a flat surface is brought into its lattice's cell, a sphere is
+left as it is), and adds up the rings that pass there. The chart maps are the fluid's, written out again, so
+that the fluid's shaders can change without this picture changing; the browser check compares what the canvas
+shows with `waves.js`'s own sum at points the page itself places.
+
+To `src/fluid-loop.js` the print has the Jets' place on the page (the marks over it, the picture's own motion,
+the list) with a third programme, `waves`. Under it the fluid's engine is neither shown nor handed a ground:
+if the page opens in the Ripples, the fluid's shaders are never built.
+
+Where a surface would need more copies than the shader has room for (256; the most on a pre-coded surface is
+174, on four handles; seven handles would need more, and are the one such surface), all its rings go less far, by one part for all, which changes evenly under a slider.
+
+**What a frame costs.** In Chrome on the mini, the picture 1596 by 1246 pixels: 3 to 5 ms of the graphics card
+a frame (a pixel read back after each), 60 frames a second on every surface tried, `532` with its 74 copies
+at once among them. Where the page's governor has found a device slow, the picture is drawn at fewer pixels, as
+the fluid's is: in this Intel Mac's own headless Chrome (one run, three surfaces) the governor went to its lowest
+level under the Ripples, where it stays at its highest under the Jets, and the picture, then 990 by 773, took 4
+to 6 ms a frame at 60 frames a second. So on a slow graphics card the rings are softer, not slower.
+
+### Choices of mine he has not judged
+
+- *Rings worked out, not water simulated.* No wave equation is stepped: no dispersion, no height. What a wall or
+  a cone point does to a wave comes from the copies.
+- *The address word*, `waves`, and "Still ripples" for the older print.
+- *Pebbles on the features*, and nowhere else. Two in a row on a line, at one moment. A cusp's in its mouth.
+- *The schedule*: the page's order, a beat of 1.5 s, one feature at a time; the loop's least and most.
+- *The colour by kind*, with a kind taking its first feature's colour. `3333`, `2222` and two handles are in
+  one colour each. `inks=own` is in an address only.
+- *Three rings* to a pebble, 0.27 of the surface's unit apart (on a surface of few features the unit levels off,
+  so that rings are lines and not bands), each 0.58 as strong as the one before.
+- *The reach and the life*: 2.1 radii, 4.2 s.
+- *The wake*, at a tenth of a ring's strength.
+- *Lines that stay fine under a zoom.*
+- *The marks on by default*, as under every print but the Jets.
+- *No pencil.* Water takes no ink, and a tap drops no pebble.
+
+### Not built
+
+- A tap that drops a pebble where the finger is.
+- Waves from a whole line or from a cusp's point at infinity: the curves beside a mirror or a waist, the
+  horocycles under a cusp. A row of pebbles and a pebble in the mouth stand for them.
+- Water with a height: light bent by the surface, waves that pass through one another by adding heights.
+- The picture's shutter while it slides, which the Jets have.
+- A key in the list for the colours or the pace.
+- The print on the 3D figure and in Unfold.
+- *Far from the middle on a surface of several funnels or handles.* The fluid's ground keeps the walls that cut
+  its own box, and far out they change in number at a step of a slider (`ffff` at a Length of 1.72: six walls,
+  then ten). A pebble that stands out there is then another copy's, and its rings move at a stroke. The sweep
+  finds it on four of the 83 pre-coded surfaces: `ffff`, `oof`, `off` and seven handles. The Geodesics and the Jets have the same ground.
+
+### Checks
+
+- `test/waves.test.js`, 12 tests: where the pebbles fall and when; the colours; that a ring comes up and goes
+  with no leap; that the rings drawn from a pebble's copies are the rings of the whole pattern (many more copies
+  add nothing, on 25 surfaces); that there is no seam (at places beyond the fluid's ground the whole pattern's
+  sum is what the fold finds, on 15 surfaces); that what the shader adds up is the print's own sum; the room;
+  the wiring. `test/all-patterns-wired.test.js` places the pebbles of every famous and every supported surface.
+- `tools/waves-sweep.mjs` (no browser): every slider of every pre-coded surface, end to end. 83 surfaces, 297 sweeps, 103,972 steps: 79 surfaces have no leap. The ten leaps are on four ("Not built", above). No pebble is born or gone at any step, and no ring's reach or speed changes at one, but on seven handles, where the room runs out.
+- `tools/check.mjs`, the section of his note, 14 checks: the print opens by address and from the list; the
+  loop's clock; **the canvas against the print's own sum** on a grid of places, in 19 charts and surfaces (a
+  hyperbolic surface in the disc, the half-plane and Klein's disc, with a cusp, in a kaleidoscope, on a handle;
+  a flat one in the plane, the gnomonic disc and on Riemann's sphere; a frieze in its ring and its band; a
+  rosette in the plane, unrolled and on that sphere; a sphere as a globe, stereographic and in Peirce's
+  square): where the sum says a crest the canvas is lit, where it says still water it is the dark ground; the
+  colours by kind and by feature; a handle under a Twist and a Length; a light ground and a phone.
+- The list of prints has eight entries now. On a phone on its side (390 px high) eight rows, the Multiscale box
+  and the Viscosity line do not fit in one column at a height a finger should be asked to hit, so there the
+  prints stand in two columns, each row 40 px (they were 36 since the Geodesics came). Upright, a row under a
+  finger is 40 px where it was 42: with the Jets' two lines the list then fits over the bar on a phone 360 px
+  wide. On a smaller one it is no taller than the room over the bar, and scrolls (it stood out over the top of
+  the screen there).
+
+**The whole suite,** on the mini, on what went out (on top of main's `d00a7ab9`). `node --test`: 1262 of 1262.
+`tools/check.mjs` with ten browsers at once: 2018 of 2063. Of the 45 that fail, 44 fail the same way on main's
+own tree of that commit (2000 of 2049 there: the title's row, the old commas' curves, the Weave's colours, slides
+along a closed geodesic, the sparks' and the cusps' of the night before, and the like). The other is a check of
+the chainmail's inertia ("a mouse drag let go while moving runs on"), which passed in this work's run before and
+in main's; main's own run had five such checks of a flick or a throw failing that passed here. They turn about
+from run to run with ten browsers at once.
+
+Two things the checks caught on the way. A call that tunes the Jets (`fn.jetsTune`) had been made to draw a
+frame, for the Ripples' sake; under the Jets that stepped the fluid once more, and the sparks' three checks,
+which draw one state twice, saw it. Only the Ripples are drawn anew now. And the check that presses through the
+list's second row while the Viscosity slider is held found a key of the field's row there on a phone, the list
+being a row taller: it presses a row that lies over the picture.
+
+The run at 120 Hertz was left out, at his word of 3 Dec. Not tried: his screen, his iPad, his phone, Safari.
+Every picture is the mini's headless Chrome, and one run of this Intel Mac's.
+
+**Live,** Wed 9 Dec 2026, 10:56 to 11:01, on GitHub Pages and on Spacesheep: `a54da76b` (the print), then
+`af4f0b1d`, the bundles stamped `a54da76`. Pages serves the build byte for byte, and on Spacesheep (version
+`ee263b8de91c`) the page's script is the build's byte for byte. Opened by address on Pages and in the viewer's
+frame, both of that build, and left alone for seven seconds: `3333`, `237`, `442` and `532` in the Ripples, with
+4, 3, 3 and 3 pebbles and loops of 6, 4.5, 4.5 and 4.5 s, a frame drawn sixty times a second (412 and more in
+the seven seconds), 2.7 to 10.5 in a hundred of the picture lit; the list with eight entries; `3333` in the Jets,
+lit (27.7 and 25.6 in a hundred), and in the Geodesics with its 8 rays; no error.
+
+To see it: [3333](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=waves),
+[237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=237&print=waves),
+[∗237](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*237&print=waves),
+[23∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=23i&print=waves),
+[∞∞∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=iii&print=waves),
+[o33](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=o33&print=waves),
+[oo](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=oo&print=waves),
+[442](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=442&print=waves),
+[∗632](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*632&print=waves),
+[∗∗](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=**&print=waves),
+[22∞](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=22i&print=waves),
+[5•](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=5.&print=waves),
+[532](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=532&print=waves),
+[∗532](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*532&print=waves),
+[222](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=222&print=waves);
+and `3333` with every feature in its own colour:
+[inks=own](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=waves&inks=own).
+
+## The letter G, the zipper's key, the views as a list (Wed 9 Dec 2026)
+
+Three of his notes of Tue 8 Dec 2026, spoken with the page open, each about a key. (His ask of Wed 9 Dec, typed in
+session `cca6d512`: "Address the UI issues brought up in the recent voice notes.")
+
+### The marks of the group: the letter G, and no key (his note of 14:36)
+
+> Feedback for Finchel Nielsen. Uh, get rid of the generator icon and instead, um, have it work on the computer. I
+> can press G to, uh, turn it on and G to turn it off again, but I don't need a button for it
+
+The key that showed and hid the marks (in the bar since Fri 4 Dec, right after the prints' key) is gone, on every
+screen: the pattern's bar is the print, the views' key and the ⓘ. On a keyboard **G** shows and hides the marks
+(`page-ui-input.js`, the window's keys; `setMarks` in `page.js` is as it was, less the key's own words). The
+letter is the page's while the pattern is in sight and no field has the keyboard: not under the ⓘ's card or the
+catalog, not with Command, Control or Alt, and a key held down says it once. Under the Surface's tab of a phone,
+where the pattern is out of sight, it does nothing. Everything else about the marks is as it was: the Jets open
+without them, picking the Jets turns them off, they stay as he left them through prints and surfaces, a bad
+orbifold has none, and an address says `marks=0` or `marks=1` where they are not as the print has them. The
+question mark in the title's row says the letter, and so does the picture's name for a screen reader.
+
+**A touch screen has no way to change the marks now but an address.** That is his note as I read it ("I don't
+need a button for it"), and his to say otherwise. On a phone the Jets have no marks and the other prints have
+them.
+
+### Zip it up makes way for Unfold (his note of 14:29)
+
+> Feedback for Finchel Nielsen, uh, for UI. When I click the unfold button and it opens the scroll, maybe this, uh,
+> the zip it up, uh, button can hide
+
+While Unfold is open the zipper's key is not on the figure, and Unfold's strip (the key on, the question mark, the
+rail) starts at the box's left edge, where the key stood: the rail is 44 px longer. Two rules in `page.css`, on
+the mark that `unfoldview.js` already puts on the Surface's box while it is open (`data-guest="unf"`). Shut, the
+key is back. The other way round is as it was: with the zipper open, Unfold's key stays at the lower right. He did
+not ask for that one to hide, and it is how he gets from the zipper to the scroll in one press. (The page's own
+call, and an address that names the zipper, still open the zipper over an open scroll: one view at a time.)
+
+### The views, one under another (his note of 14:53)
+
+> Feedback for Fenchel Nielsen when selecting the view type. Um, I think they can all fit vertically. Uh, yeah,
+> there's enough space to do a vertical selection. Right now, they're arranged horizontally
+
+(His phone, 443 by 864, with `3∗3` on it.) Since Sun 6 Dec a phone's views were one strip under the bar: three keys
+in a row, and the name and the sentence of the view in front. Now a phone held upright has the **list** there, as
+a desk has: the views one under another, a row a view, with its drawing, its name and what it shows, and the row
+of the view in front tinted. It is still a drawer of the bar in the page's flow, so nothing is covered, and it is
+one height whichever view is in front.
+
+The list is 259 px high for three views (177 for a frieze's two); the strip is 111. So the list is had **where the
+screen can hold the picture, the bar and the list at once**, and a shorter screen keeps the strip, under the whole
+picture as before. The page lays the list out and measures it as the drawer opens (`chooseViewsForm` in
+`page-views.js`, which says the answer to `page.css` with `data-form="list"`). Measured in Chrome on the mini, a
+wallpaper group's three views:
+
+| screen | the drawer | the page is slid up by |
+| --- | --- | --- |
+| 443 by 864 (his phone) | list | nothing |
+| 390 by 844, 412 by 915 | list | nothing |
+| 412 by 760 | list | 63 px |
+| 390 by 745 | list | 56 px |
+| 430 by 739 | list | 102 px |
+| 390 by 700 | list | 101 px |
+| 360 by 740 | list | 31 px |
+| 443 by 740 | strip | nothing |
+| 390 by 664 (an iPhone in Safari with its bars up) | strip (a frieze's two views: list, 55 px) | nothing |
+| 375 by 667, 360 by 640 | strip | nothing |
+| 390 by 600 | strip | 53 px |
+| 375 by 553 | strip | 85 px |
+
+On every one of them the picture is whole over the drawer. The form is chosen as the drawer opens and kept while
+it is open: a screen that grows when the browser's own bar goes away does not change the drawer under a finger.
+Turned on its side, or with the scissors on (the page keeps to one screen then), the note is the strip as before;
+`setToy` in `page.js` has the note placed again for that. In the list the tick's column is left out, so that the
+words have its room, and the first line ("Three views of the pattern. Tap one to put it in front.") is left to a
+screen reader.
+
+`page.css`: the strip's rules are written for a low window and, with `:not([data-form="list"])`, for a phone; the
+drawer's rules follow them. `page-views.js`: `chooseViewsForm`, `placeViewsNote` (the strip's words get the room
+of the longest of them, the list needs nothing), `fn.views().form` for the checks.
+
+**Checked** in Chrome on the mini, the page built from this tree after it was brought onto the Ripples
+(`f86de083`). The six sections that hold the change's checks, each alone: 162 checks of 166; two of the four are
+main's own (below), and two passed when their section ran by itself, 34 of 34. The whole suite, ten at a time:
+**2024 of 2074** checks (16 do not apply on the mini), and 1262 unit tests of 1262. The fifty that fail:
+
+- 42 are in main's own list from before this change (main at `41771e15`: 1955 of 2007).
+- 1 is main's too, under this change's words ("G again brings them back"): after the marks are hidden and shown
+  again `fn.marks()` counts no shapes, though the picture is the first one to the pixel. The count is the other
+  session's, made lazily in `disc.js`.
+- 1 fails on main's own tree as well, run for this (`f86de083`): `2∗22` leaves its folded surface by a motion of
+  its own, the other session's answer to his note about that transition, and an older check says a fade.
+- 1 passed alone, on main's tree and on this one: the Fluid print's mirror symmetry on `o∗∞`, a measure near its
+  bound when ten browsers run at once.
+- 5 were this change's, and are mended: the bar of a phone on its side held five keys and holds four, and the
+  checks of Mon 7 Dec counted five. They now say four keys at their own size (the tabs 94 px, a key 38), and the
+  rule by which five gave way together, which no screen needs now, is tried on a column made narrower by hand.
+  That section alone: 26 of 26. The page was not changed for it: built again, it differs from the page the suite
+  ran on by the build's time and nothing else.
+
+The built page was opened in real time as well, since the tree had been brought onto another session's commit: the
+Jets light 27 %, 52 % and 36 % of the picture on `3333`, `442` and `532`, and Geodesics draws. No name is used that
+nothing declares (`tsc`, one pass).
+
+**Wrong versions**, each built and run against its section: twelve, eleven refused. The letter G does nothing; a G
+held down turns the marks at every repeat; G works under the Surface's tab of a phone; a capital G does nothing;
+the zipper's key stays while Unfold is open; Unfold's strip leaves the key's room empty; the list on every phone,
+however short; never the list; the form chosen again whenever the note is placed; a list that stays a list when
+the page turns to one screen; the list keeping its first line. **Not refused:** the strip's words no longer given
+the room of the longest of them. On the phones the checks open, the three sentences wrap to the same number of
+lines, so nothing shows; the check was as weak before this change, and the code is as it was.
+
+**Not tried:** by hand on any device; on his phone (he is using it, and I do not drive it); in Safari or WebKit
+(Chrome on the mini alone); a real keyboard beside a touch screen; `npm run test:120hz`, skipped at his word of
+3 Dec.
+
+**Live** (Wed 9 Dec 2026): `6376aab6`, and the page built again with the commit's name in it, `26d0eac6`.
+Spacesheep has that page from 11:22, read back and the same to the character. GitHub Pages served the change from
+11:24 and the page of `26d0eac6` byte for byte from 11:34 (that deploy took GitHub thirteen minutes). The change's
+sections run against the Pages address: the views 62 of 62, Unfold in the Surface's box 34 of 34, the bar of a
+phone on its side 26 of 26, the letter G 14 of 16. The two are main's own, both blind for one reason: the count
+`fn.marks()` says nothing after the marks were hidden and shown again, so the check that a hidden mark is no place
+to press finds no mark to try.
+
 ## Choices of mine he has not judged
 
+- The letter G, the zipper's key, the views as a list (Wed 9 Dec 2026): a touch screen has no way to show or hide
+  the marks but an address; G only while the pattern is in sight; the zipper's key hides under Unfold, and Unfold's
+  does not hide under the zipper; the list only where the screen holds it with the whole picture, so an iPhone in
+  Safari with its bars up (390 by 664) keeps the strip; the tick and the first line left out of the list; the
+  drawer's form kept while it is open. The list is in that section.
+- Ripples (Wed 9 Dec 2026): rings worked out, not water simulated; the address word `waves`, and "Still ripples"
+  for the older print; pebbles on the features alone, two in a row on a line, a cusp's in its mouth; the page's
+  order and a beat of a second and a half; the colour by kind, with `3333` in one colour and `inks=own` in an
+  address only; three rings, their spacing, reach and life; the wake; lines that stay fine under a zoom; the
+  marks on by default; no pencil. The list is in that section.
 - Geodesics (Wed 9 Dec 2026): the idea (straight lines from the features); the name and its place at the foot of
   the list; a traveller's length by its feature's share of the pattern; six round a point, five along a line,
   four across a cusp; a line travelled along as well; where a cusp's travellers begin; the marks on by default;
@@ -13557,6 +13902,11 @@ Surface tab, and a phone on its side. None of them was looked into here beyond a
 
 ## Not built
 
+- Of the Ripples (Wed 9 Dec 2026): a tap that drops a pebble; waves from a whole line or from a cusp's point at
+  infinity; water with a height; the shutter while the picture slides; a key for the colours or the pace; the
+  print on the 3D figure and in Unfold; and far from the middle on a surface of several funnels or handles a
+  pebble's rings can move at a stroke under a slider (`ffff`, `oof`, `off`, seven handles). The list is in that
+  section.
 - Of the Geodesics (Wed 9 Dec 2026): a setting of its own in the list; a handle's two combs read from each side's
   own seam; rays of their own for the bare torus and sphere and a rosette's dot; a frieze's mirror across its
   band; what goes out beyond the fluid's box on a surface of many features, and the leaps of a waist's comb on a

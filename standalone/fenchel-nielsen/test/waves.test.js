@@ -1,0 +1,336 @@
+// waves.test.js — the Ripples print (his note of Wed 9 Dec 2026: "Add a new pattern called "Ripples" which lets me
+// visualize the surfaces better. Basically, have a simulation of water ... pebbles are periodically dropped, and the
+// lines spread. Also, they should drop predictably in a schedule, in a properly offset way. Instead of all the
+// pebbles starting at once, have some locations, then other locations ... it should go in a loop ... Maybe the color
+// should indicate what kind of generator it is"): where its pebbles fall, when, in which colour, that the rings
+// drawn from a pebble's copies are the rings of the whole pattern (no copy is missing, and there is no seam at the
+// edge of the fluid's ground), what the shader is handed, and how the page is wired for it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { buildWaves, carryWaves, stepWaves, dropsAt, packWaves, waveAt, crestAt, distOf, waveStrength, groundPoint, WAVE_TUNE, WAVE_ROOM, WAVE_COPIES } from '../src/waves.js';
+import { buildFluidDomain } from '../src/fluid-domain.js';
+import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
+import { JET_INKS } from '../src/jets.js';
+import { fullAddress, lookOf } from '../src/page-address.js';
+import { build } from '../src/figure.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+const setOf = (sig) => { const m = makeModel(parseSignature(sig)), d = buildFluidDomain(m); return { m, d, set: buildWaves(m, d) }; };
+const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} against ${b}`);
+const SURFACES = ['237', '2223', '3333', '*237', '3*4', '23i', 'iii', '*i23', 'o33', 'o2', 'oo', 'ooo', 'f33', '2x3', '2222', '442', '632', '*632', '4*2', '22*', '**', 'xx', 'o', '22i', 'ii', '5.', '*5.', '532', '*532', '222', '3*', '*', 'x', '22', '1'];
+/** A stream of numbers in [0, 1) that is the same every run. */
+function dice(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+/** A point of the surface's plane, anywhere in the picture: of the hyperboloid, of the plane (in the model's own measure), of the sphere. */
+function anyPoint(d, rnd) {
+  if (d.kind === 'H') { const r = 0.93 * Math.sqrt(rnd()), a = 2 * Math.PI * rnd(), x = r * Math.cos(a), y = r * Math.sin(a), k = 1 / (1 - r * r); return [2 * x * k, 2 * y * k, (1 + r * r) * k]; }
+  if (d.kind === 'S') { const z = 2 * rnd() - 1, a = 2 * Math.PI * rnd(), s = Math.sqrt(1 - z * z); return [s * Math.cos(a), s * Math.sin(a), z]; }
+  // (a few cells either way of the lattice; a frieze's band between its edges; a rosette's plane about its middle)
+  const U = d.rosette ? rnd() : 5 * rnd() - 2.5, V = d.frieze ? 0.96 * (rnd() - 0.5) : d.rosette ? rnd() : 5 * rnd() - 2.5;
+  return [U * d.e1[0] + V * d.e2[0], U * d.e1[1] + V * d.e2[1], 1];
+}
+/** The same set with every pebble drawn from many more copies than it needs, none passed over. */
+function lavish(set, d, more) {
+  return { ...set, sites: set.sites.map((s) => {
+    const need = s.reach + set.pad + more;
+    const all = d.kind === 'H' ? WAVE_COPIES.copiesH(d, s.P, need) : d.kind === 'E' ? WAVE_COPIES.copiesE(d, s.P, need) : WAVE_COPIES.copiesS(d, s.P);
+    return { ...s, copies: all.map((c) => ({ p: c.p, far: 0 })) };
+  }) };
+}
+/** A flat surface's point of the model's plane as the copies are told: in the cell's plane, not brought into the cell. */
+function cellPlane(d, p) {
+  const [a, b, c, e] = d.inv, U = a * p[0] + b * p[1], V = c * p[0] + e * p[1] + (d.frieze ? 0.5 : 0);
+  return [U * d.e1[0] + V * d.e2[0], U * d.e1[1] + V * d.e2[1], 1];
+}
+
+test('every surface has pebbles: each on the fluid\'s own ground, with its copies, its reach and its time', () => {
+  for (const sig of SURFACES) {
+    const { d, set } = setOf(sig), K = set.kind;
+    assert.equal(K, d.kind, `${sig}: the domain's geometry`);
+    assert.ok(set.waves === true && set.sites.length >= 1, `${sig} has pebbles`);
+    assert.ok(set.unit > 0 && set.gap > 0 && set.width > 0 && set.width <= 0.45 * set.gap + 1e-12 && set.pad >= set.width && set.speed > 0 && set.loop > 0, `${sig}: its measures`);
+    assert.ok(set.count <= WAVE_TUNE.most && WAVE_TUNE.most <= WAVE_ROOM, `${sig}: ${set.count} copies, no more than the picture has room for`);
+    assert.deepEqual(set.jets, []); assert.deepEqual(set.wells, []);
+    for (const s of set.sites) {
+      assert.ok(s.P.every(Number.isFinite), `${sig}: a finite place`);
+      if (K === 'H') { near(s.P[2] * s.P[2] - s.P[0] * s.P[0] - s.P[1] * s.P[1], 1, 1e-6 * s.P[2] * s.P[2], `${sig}: on the hyperboloid`); assert.ok(WAVE_COPIES.beyondH(d, s.P) < 1e-6, `${sig}: on the fluid's ground`); }
+      if (K === 'S') near(Math.hypot(...s.P), 1, 1e-9, `${sig}: on the sphere`);
+      if (K === 'E') near(s.P[2], 1, 1e-12, `${sig}: a point of the plane`);
+      assert.ok(s.reach > 0 && Number.isFinite(s.reach) && s.life > 0 && Number.isFinite(s.life), `${sig}: its rings go a way and last a while`);
+      near(s.life, s.reach / set.speed, 1e-9, `${sig}: all of a surface's rings go at one speed`);
+      assert.ok(s.copies.length >= 1 && s.copies.length <= WAVE_ROOM / 4, `${sig}: ${s.copies.length} copies`);
+      for (let i = 1; i < s.copies.length; i++) assert.ok(s.copies[i].far >= s.copies[i - 1].far, `${sig}: the nearest copies first`);
+      // (the pebble itself is one of its copies, on the ground)
+      const home = groundPoint(d, s.P);
+      assert.ok(s.copies.some((c) => c.far < 1e-9 && distOf(K, c.p, home) < 1e-6), `${sig}: the pebble is among its own copies`);
+      for (const c of s.copies) assert.ok(c.p.every(Number.isFinite) && c.far >= 0 && c.far <= s.reach + set.pad + 1e-9, `${sig}: a copy that its rings can reach from`);
+    }
+    // (the mean of the rings' lives is the print's own number)
+    near(set.sites.reduce((n, s) => n + s.life, 0) / set.sites.length, WAVE_TUNE.life, 1e-9, `${sig}: the mean life`);
+  }
+});
+
+test('a pebble falls on every feature: on a cone point or a corner, in a row along a line, in a cusp\'s mouth', () => {
+  const kinds = (sig) => setOf(sig).set.sites.map((s) => `${s.kind}${s.fi}:${s.from}`);
+  assert.deepEqual(kinds('237'), ['cone0:point', 'cone1:point', 'cone2:point']);
+  assert.deepEqual(kinds('*237'), ['corner0:point', 'corner1:point', 'corner2:point']);
+  assert.deepEqual(kinds('3333').length, 4);
+  // (a handle's waist is one line with two sides, each a feature: TUNE.row pebbles for each, the second side's half way between the first's)
+  { const { set } = setOf('o33'), port = set.sites.filter((s) => s.kind === 'port'), round = set.sites.filter((s) => s.kind === 'round');
+    assert.equal(port.length, WAVE_TUNE.row); assert.equal(round.length, WAVE_TUNE.row);
+    assert.ok(port.every((s) => s.from === 'line') && round.every((s) => s.from === 'line'));
+    assert.equal(set.sites.filter((s) => s.from === 'point').length, 2, 'and its two cone points'); }
+  // (a cusp: one pebble, in its mouth)
+  { const { set } = setOf('23i'), cusp = set.sites.filter((s) => s.from === 'cusp');
+    assert.equal(cusp.length, 1); assert.equal(cusp[0].kind, 'cusp'); }
+  { const { set } = setOf('iii'); assert.equal(set.sites.filter((s) => s.from === 'cusp').length, 3); }
+  // (mirrors with no corner, crosscaps: a row on each line)
+  for (const [sig, k] of [['**', 'mirror'], ['xx', 'cross']]) {
+    const { set } = setOf(sig);
+    assert.ok(set.sites.length === 2 * WAVE_TUNE.row && set.sites.every((s) => s.kind === k && s.from === 'line'), `${sig}: ${set.sites.map((s) => s.kind + s.from)}`);
+  }
+  // (a cone point's pebble is on the point: every turn about it brings it back, so it has fewer copies than a place beside it would)
+  { const { d, set } = setOf('442');
+    for (const s of set.sites) {
+      const all = WAVE_COPIES.copiesE(d, s.P, 0);
+      const beside = WAVE_COPIES.copiesE(d, [s.P[0] + 0.013, s.P[1] + 0.007, 1], 0.2);
+      assert.ok(beside.length > all.length, `442: the pebble of feature ${s.fi} is on a point the surface's turns keep (${all.length} copies in the cell, ${beside.length} of a place beside it)`);
+    } }
+});
+
+test('the rings a pebble\'s copies draw are the rings of the whole pattern: many more copies add nothing', () => {
+  const rnd = dice(7);
+  for (const sig of ['237', '2223', '3333', '*237', '3*4', '23i', 'iii', 'o33', 'o2', 'oo', 'f33', '2x3', '2222', '442', '632', '*632', '4*2', '22*', '**', 'xx', 'o', '22i', 'ii', '5.', '*5.']) {
+    const { d, set } = setOf(sig), big = lavish(set, d, d.kind === 'H' ? 1.0 : 2.5 * set.unit);
+    let lit = 0;
+    for (let i = 0; i < 260; i++) {
+      const x = groundPoint(d, anyPoint(d, rnd)), t = rnd() * set.loop;
+      const a = waveAt(set, t, x), b = waveAt(big, t, x);
+      // (far from the middle of a hyperbolic ground a copy's place is known to six figures, and a crest is narrow)
+      const eps = d.kind === 'H' ? 2e-3 : 1e-9;
+      near(a.a, b.a, eps, `${sig}: the sum at a point of the ground, at ${t.toFixed(2)} s`);
+      for (let c = 0; c < 3; c++) near(a.rgb[c], b.rgb[c], eps, `${sig}: and its colour`);
+      if (a.a > 0.02) lit++;
+    }
+    assert.ok(lit > 10, `${sig}: rings pass ${lit} of 260 places`);
+  }
+});
+
+test('there is no seam: at a place beyond the fluid\'s ground the rings of the whole pattern are what the fold finds', () => {
+  const rnd = dice(11);
+  for (const sig of ['237', '3333', '*237', '23i', 'o2', 'oo', '2x3', '2222', '442', '*632', '4*2', '22*', 'xx', 'o', '22i']) {
+    const { d, set } = setOf(sig), K = d.kind, big = lavish(set, d, K === 'H' ? 1.3 : 6 * set.unit);
+    let tried = 0, lit = 0;
+    for (let i = 0; i < 4000 && tried < 220; i++) {
+      const y = anyPoint(d, rnd);
+      // (of the hyperbolic plane, places just beyond a wall; of a flat one, places in the cells next to the fluid's)
+      if (K === 'H') { const out = WAVE_COPIES.beyondH(d, y); if (!(out > 1e-3 && out < 0.25)) continue; }
+      const here = K === 'H' ? y : cellPlane(d, y);
+      if (K === 'E' && !d.rosette) { const [a, b, c, e] = d.inv, U = a * y[0] + b * y[1], V = c * y[0] + e * y[1]; if (Math.abs(U - 0.5) > 1.4 || (!d.frieze && Math.abs(V - 0.5) > 1.4)) continue; }
+      tried++;
+      const t = rnd() * set.loop, whole = waveAt(big, t, here), folded = waveAt(set, t, groundPoint(d, y));
+      near(folded.a, whole.a, K === 'H' ? 2e-3 : 1e-7, `${sig}: at a place beyond the ground, at ${t.toFixed(2)} s`);
+      if (whole.a > 0.02) lit++;
+    }
+    assert.ok(tried >= 100 && lit > 5, `${sig}: ${tried} places tried, rings at ${lit}`);
+  }
+});
+
+test('when: one feature at a time in the page\'s order, evenly through a loop, and round again', () => {
+  for (const sig of SURFACES) {
+    const { set } = setOf(sig), fis = [...new Set(set.sites.map((s) => s.fi))].sort((a, b) => a - b), n = fis.length;
+    const beat = Math.min(WAVE_TUNE.beat, WAVE_TUNE.loopMost / n);
+    near(set.loop, Math.max(WAVE_TUNE.loopLeast, n * beat), 1e-12, `${sig}: the loop`);
+    near(set.beat, set.loop / n, 1e-12, `${sig}: the beat`);
+    for (const s of set.sites) {
+      assert.equal(s.slot, fis.indexOf(s.fi), `${sig}: in the page's order`);
+      near(s.t0, (s.slot * set.loop) / n, 1e-12, `${sig}: evenly through the loop`);
+    }
+    // (no two features at one moment; the pebbles of one feature together)
+    assert.equal(new Set(set.sites.map((s) => s.t0.toFixed(9))).size, n, `${sig}: ${n} moments for ${n} features`);
+    // (round again: the same pebbles in the water a loop later, and the clock comes round)
+    const key = (t) => dropsAt(set, t).map((dr) => `${dr.site.index}:${dr.age.toFixed(6)}`).join(' ');
+    for (const t of [0.1, 0.37 * set.loop, 0.93 * set.loop]) assert.equal(key(t), key(t + set.loop), `${sig}: the loop closes`);
+    set.t = 0;
+    for (let i = 0; i < 100; i++) stepWaves(set, set.loop / 100);
+    assert.ok(Math.min(set.t, set.loop - set.t) < 1e-6, `${sig}: a hundred steps of a hundredth of the loop come round (${set.t})`);
+  }
+  // (on 237: P, then Q, then R, a beat and a half... the print's own beat apart)
+  const { set } = setOf('237');
+  assert.deepEqual(set.sites.map((s) => s.t0), [0, WAVE_TUNE.beat, 2 * WAVE_TUNE.beat]);
+  // (more than one feature's rings are in the water at once, of different ages; never all at one moment born)
+  let most = 0;
+  for (let i = 0; i < 90; i++) { const ds = dropsAt(set, (i / 90) * set.loop); most = Math.max(most, new Set(ds.map((x) => x.site.fi)).size); const young = ds.filter((x) => x.age < 0.3); assert.ok(new Set(young.map((x) => x.site.fi)).size <= 1, 'one feature at a time'); }
+  assert.ok(most >= 2, `${most} features' rings at once`);
+});
+
+test('a ring comes up, ebbs and thins away: nothing appears or goes at a stroke', () => {
+  const life = 4;
+  assert.equal(waveStrength(0, life), 0); assert.equal(waveStrength(life, life), 0); assert.equal(waveStrength(-0.1, life), 0);
+  assert.ok(waveStrength(2 * WAVE_TUNE.rise, life) > 0.9, 'up within the rise');
+  let was = 0;
+  for (let i = 0; i <= 4000; i++) { const s = waveStrength((i / 4000) * life, life); assert.ok(s >= 0 && s <= 1); assert.ok(Math.abs(s - was) < 0.03, `no leap at ${i}`); was = s; }
+  assert.ok(was < 1e-6, 'gone at the end of its way');
+  // (and of a whole surface, a 240th of a second apart, round the loop and over its end)
+  const { set } = setOf('3333');
+  const amps = (t) => { const m = new Map(); for (const dr of dropsAt(set, t)) m.set(dr.site.index, (m.get(dr.site.index) || 0) + dr.amp); return m; };
+  let prev = amps(0);
+  for (let i = 1; i <= 240 * set.loop + 5; i++) {
+    const now = amps(i / 240);
+    for (const s of set.sites) assert.ok(Math.abs((now.get(s.index) || 0) - (prev.get(s.index) || 0)) < 0.09, `pebble ${s.index} at ${(i / 240).toFixed(3)} s`);
+    prev = now;
+  }
+});
+
+test('a crest is a narrow line at its radius; each of a pebble\'s rings comes out of the place it fell, weaker than the one before', () => {
+  const gap = 0.3, w = 0.04;
+  near(crestAt(1, 1, gap, w), 1, 1e-12, 'full on the first ring');
+  assert.equal(crestAt(1 + w, 1, gap, w), 0); assert.equal(crestAt(1 - w, 1, gap, w), 0);
+  assert.ok(crestAt(1 + 0.5 * w, 1, gap, w) > 0 && crestAt(1 + 0.5 * w, 1, gap, w) < 1);
+  near(crestAt(1 - gap, 1, gap, w), WAVE_TUNE.fall, 1e-12, 'the second ring, a gap behind');
+  near(crestAt(1 - 2 * gap, 1, gap, w), WAVE_TUNE.fall ** 2, 1e-12, 'the third');
+  assert.equal(crestAt(1 - 3 * gap, 1, gap, w), 0, 'and no fourth');
+  assert.equal(crestAt(0.5 * gap, 1, gap, w), 0, 'nothing between two rings');
+  // (a ring is not there before its radius is: the second has not come out while the first has gone less than a gap)
+  assert.equal(crestAt(0, 0.4 * gap, gap, w), 0, 'where the pebble fell there is nothing once its first ring has left, until the second comes');
+  assert.ok(crestAt(0.02, gap + 0.02, gap, w) < 0.05 * WAVE_TUNE.fall, 'the second ring is faint as it comes out');
+  assert.ok(crestAt(0.4 * gap, 1.4 * gap, gap, w) > 0.5 * WAVE_TUNE.fall, 'and nearly whole by the time it has gone as far as the gap\'s six tenths');
+  // (the three geometries' distances, each from two points)
+  near(distOf('E', [0, 0, 1], [3, 4, 1]), 5, 1e-12);
+  near(distOf('S', [1, 0, 0], [0, 1, 0]), Math.PI / 2, 1e-12);
+  near(distOf('H', [0, 0, 1], [Math.sinh(1.3), 0, Math.cosh(1.3)]), 1.3, 1e-12);
+  near(distOf('H', [Math.sinh(2), 0, Math.cosh(2)], [Math.sinh(2.000001), 0, Math.cosh(2.000001)]), 1e-6, 1e-12, 'two near points far out');
+});
+
+test('the colour is the kind\'s: features of one kind share the first one\'s ink, and `own` gives each its own', () => {
+  const inks = (sig) => setOf(sig).set.sites.map((s) => s.ink);
+  assert.deepEqual(inks('237'), [0, 1, 2], 'three kinds, three inks: each its own feature\'s');
+  assert.deepEqual(inks('3333'), [0, 0, 0, 0], 'four points of one kind');
+  assert.deepEqual(inks('2223'), [0, 0, 0, 3], 'three of order 2, one of order 3');
+  assert.deepEqual([...new Set(inks('oo'))], [0], 'two handles: one kind');
+  assert.deepEqual([...new Set(inks('*442'))].sort(), [0, 2], 'two corners of order 4, one of order 2');
+  { const { set } = setOf('o33'), by = new Map(set.sites.map((s) => [s.cls, s.ink]));
+    assert.equal(by.size, 2); assert.equal(by.get('cone:3'), 0); assert.equal(by.get('port'), 2, 'the handle has its first side\'s colour on both'); }
+  for (const s of setOf('2x3').set.sites) assert.ok(s.ink >= 0 && s.ink < JET_INKS.length);
+  const was = WAVE_TUNE.inks;
+  try {
+    WAVE_TUNE.inks = 'own';
+    assert.deepEqual(inks('3333'), [0, 1, 2, 3]);
+    const { set } = setOf('o33');
+    for (const s of set.sites) assert.equal(s.ink, s.fi % JET_INKS.length);
+  } finally { WAVE_TUNE.inks = was; }
+});
+
+test('the shader is handed the copies whose rings are on the ground now, and what it adds up is the print\'s own sum', () => {
+  const rnd = dice(23), crests = Math.round(WAVE_TUNE.crests);
+  // (what waves-gl.js does with them, written out: the measure of the distance, the nearest crest, the wake)
+  const measure = { H: (x, s) => Math.cosh(distOf('H', x, s)) - 1, E: (x, s) => distOf('E', x, s) ** 2, S: (x, s) => 1 - Math.cos(distOf('S', x, s)) };
+  const dist = { H: (h) => 2 * Math.asinh(Math.sqrt(0.5 * h)), E: (h) => Math.sqrt(h), S: (h) => 2 * Math.asin(Math.min(1, Math.sqrt(0.5 * h))) };
+  const sm = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  for (const sig of ['237', '3333', '23i', 'oo', 'ooo', '442', '*632', '22i', '5.', '532', '*532', '222', '1']) {
+    const { d, set } = setOf(sig), K = d.kind, A = new Float64Array(4 * WAVE_ROOM), B = new Float64Array(4 * WAVE_ROOM);
+    let most = 0;
+    for (let k = 0; k < 40; k++) {
+      const t = (k / 40) * set.loop, n = packWaves(set, t, A, B);
+      most = Math.max(most, n);
+      assert.ok(n <= WAVE_TUNE.most, `${sig}: ${n} copies at ${t.toFixed(2)} s`);
+      for (let i = 0; i < n; i++) {
+        assert.ok(B[4 * i] <= B[4 * i + 1] && B[4 * i + 2] > 0 && B[4 * i + 2] <= 1 && Number.isInteger(B[4 * i + 3]) && B[4 * i + 3] >= 0 && B[4 * i + 3] < JET_INKS.length, `${sig}: a copy's numbers`);
+        assert.ok(A[4 * i + 3] >= 0 && [A[4 * i], A[4 * i + 1], A[4 * i + 2]].every(Number.isFinite));
+      }
+      for (let j = 0; j < 40; j++) {
+        const x = groundPoint(d, anyPoint(d, rnd));
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+          const s = [A[4 * i], A[4 * i + 1], A[4 * i + 2]], r = A[4 * i + 3], h = measure[K](x, s);
+          if (h < B[4 * i] || h > B[4 * i + 1]) continue;
+          const back = r - dist[K](h), kk = Math.min(crests - 1, Math.max(0, Math.floor(back / set.gap + 0.5))), e = (back - kk * set.gap) / set.width;
+          const bump = Math.max(0, 1 - e * e);
+          sum += B[4 * i + 2] * (bump * bump * WAVE_TUNE.fall ** kk * sm((r - kk * set.gap) / (0.6 * set.gap)) + WAVE_TUNE.wake * sm((back + set.width) / (2 * set.width)));
+        }
+        near(sum, waveAt(set, t, x).a, 1e-7, `${sig}: what the shader adds up at ${t.toFixed(2)} s`);
+      }
+    }
+    assert.ok(most >= 1, `${sig}: something is in the water`);
+  }
+  // (with no wake the shader is not asked about the water inside a ring)
+  const was = WAVE_TUNE.wake;
+  try {
+    const { set } = setOf('3333'), A = new Float64Array(4 * WAVE_ROOM), B = new Float64Array(4 * WAVE_ROOM);
+    WAVE_TUNE.wake = 0;
+    let inner = 0;
+    for (let k = 0; k < 40; k++) { const n = packWaves(set, (k / 40) * set.loop, A, B); for (let i = 0; i < n; i++) if (B[4 * i] > 0) inner++; }
+    assert.ok(inner > 0, 'a ring that has gone far has an inner edge');
+  } finally { WAVE_TUNE.wake = was; }
+});
+
+test('where a surface would need more copies than there is room for, all its rings go less far, by one part', () => {
+  const full = setOf('oo').set, was = WAVE_TUNE.most;
+  assert.ok(full.count > 30 && full.part === 1);
+  try {
+    WAVE_TUNE.most = 30;
+    const { set } = setOf('oo');
+    assert.ok(set.count <= 30, `${set.count} copies`);
+    assert.ok(set.part < 1 && set.part > 0.2, `by the part ${set.part}`);
+    assert.equal(set.sites.length, full.sites.length, 'every pebble still falls');
+    set.sites.forEach((s, i) => near(s.reach, set.part * full.sites[i].reach, 1e-9, 'each by the same part'));
+    near(set.sites.reduce((n, s) => n + s.life, 0) / set.sites.length, WAVE_TUNE.life, 1e-9, 'and they last as long: they go slower');
+  } finally { WAVE_TUNE.most = was; }
+});
+
+test('a new set under a slider goes on from the old one\'s part of the loop', () => {
+  const { m, d, set } = setOf('3333');
+  set.t = 0.4 * set.loop;
+  const next = buildWaves(m, d, null, set);
+  near(next.t, 0.4 * next.loop, 1e-12, 'the same part of the loop');
+  const other = setOf('237').set;
+  other.t = 1;
+  near(carryWaves(set, other).t, 0.4 * other.loop, 1e-12, 'of another loop\'s length too');
+  assert.equal(carryWaves(null, setOf('237').set).t, 0);
+});
+
+test('the page lists Ripples, the fluid\'s loop runs it as a programme with a renderer of its own, and an address names it', () => {
+  const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), loop = read('src/fluid-loop.js'), html = read('src/page.template.html'), css = read('src/page.css'), gl = read('src/waves-gl.js');
+  assert.ok(js.includes("'fluid', 'jets', 'geodesics', 'waves'];"), 'a print of the page');
+  assert.match(html, /<button class="print-opt"[^>]*data-print="waves"[^>]*>.*<span class="print-name">Ripples<\/span><\/button>/, 'in the list of prints, by the name he gave it');
+  assert.ok(html.indexOf('data-print="waves"') > html.indexOf('data-print="geodesics"') && html.indexOf('data-print="waves"') < html.indexOf('id="print-multi"'), 'the last of the prints, before what tunes the Jets');
+  assert.ok(js.includes("const isWavesPrint = (kind) => kind === 'waves';") && js.includes("const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);"), 'it has the Jets\' place on the page');
+  assert.ok(js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),"));
+  assert.ok(js.includes("k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples'"), 'the older print of rings drawn still is listed under another name where an address opens it');
+  assert.ok(read('src/simple.template.html').includes('<option value="waves">Ripples</option>'));
+  assert.ok(loop.includes("const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';"));
+  assert.ok(loop.includes('const wavesGL = createWavesGL(deps.canvas);') && loop.includes('wavesGL.setVisible(waves);') && loop.includes('fluidGL.setVisible(!!on && !waves);'), 'one of the two engines is shown');
+  assert.ok(loop.includes('if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }'), 'its clock goes on, and nothing is laid in the fluid');
+  assert.equal((loop.match(/if \(!isWaves\(\)\) \{\n\s+fluidGL\.setTuning\(/g) || []).length, 2, 'the fluid is handed no ground under it');
+  assert.ok(loop.includes('if (next && next.waves) return carryWaves(prev, next);'), 'a new set goes on from the old one\'s time');
+  assert.ok(loop.includes("stage2.dataset.programme = isJets && typeof deps.getProgramme === 'function' ? deps.getProgramme() : '';"));
+  assert.ok(css.includes('.stage:not([data-programme="waves"]) > .waves-gl, .stage:not([data-print="jets"]) > .waves-gl { visibility: hidden; pointer-events: none; }') && css.includes('.stage[data-programme="waves"] > .fluid-gl { visibility: hidden; pointer-events: none; }'), 'and the other canvas is out of sight');
+  assert.ok(gl.includes("canvas.className = 'waves-gl';") && gl.includes('overlayCanvas.parentElement.insertBefore(canvas, overlayCanvas)'), 'its canvas stands under the page\'s marks');
+  // (the shader has room for as many copies as waves.js may hand it)
+  assert.ok(gl.includes('vec4 uSrcA[${WAVE_ROOM}];') && gl.includes('for (int i = 0; i < ${WAVE_ROOM}; i++)') && WAVE_TUNE.most <= WAVE_ROOM);
+
+  const m = makeModel(parseSignature('3333'));
+  const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
+  const base = {
+    m, viewOf, fresh: { key: '', v: '', g: '' }, L: build(viewOf()), chartKind: 'disc', sphereChart: 'globe', activeEuclidChart: 'plane',
+    opensIn: () => 'plane', simple: false, print: { kind: 'waves', theta: [0, 0, 0, 0] }, defaultPrintOf: () => 'jets', marksOn: true, marksDefault: true,
+    jetsLook: 'glow', jetsViscosity: 0.25, jetsMultiscale: true, waveInks: 'kind', patZoom: 1, stageView: { az: 0, el: 0, zoom: 1, roll: 0 }, eye0: { az: 0, el: 0, zoom: 1, roll: 0 },
+    sel: [], mainTab: 'pattern', defaultTabOf: () => 'pattern', hasWorkEl: true, decomposing: false, aboutToken: '', toyAsked: false, toy: false,
+    zipPos: null, unfPos: null, playPath: null, isPlayingGo: false,
+  };
+  const a = fullAddress(base);
+  assert.match(a, /(^|&)print=waves(&|$)/, a);
+  assert.doesNotMatch(a, /(^|&)(visc|multi|jets|inks)=/, 'and nothing of the Jets\' settings, nor of its own while it is as it opens');
+  const opts = { prints: ['jets', 'chain', 'geodesics', 'waves'], eye0: { az: 0, el: 0, zoom: 1, roll: 0 }, flatChartOf: () => 'plane', clampPatZoom: (z) => z, defaultTabOf: () => 'pattern' };
+  const look = lookOf('#' + a, m, opts);
+  assert.equal(look.named, true); assert.equal(look.print, 'waves'); assert.equal(look.inks, null);
+  const own = fullAddress({ ...base, waveInks: 'own' });
+  assert.match(own, /(^|&)inks=own(&|$)/, own);
+  assert.equal(lookOf('#' + own, m, opts).inks, 'own');
+  assert.doesNotMatch(fullAddress({ ...base, waveInks: 'own', print: { kind: 'jets', theta: [0, 0, 0, 0] } }), /inks=/, 'said under the Ripples alone');
+});

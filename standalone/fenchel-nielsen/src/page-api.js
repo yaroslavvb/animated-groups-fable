@@ -189,6 +189,8 @@ export function installPageApi(deps) {
     viscosity: (v) => (v === undefined ? getViscosity() : setViscosity(v)),
     multiscale: (on) => (on === undefined ? getMultiscale() : setMultiscale(on)),
   });
+  // (the Ripples' colours: `kind`, one for each kind of feature, or `own`, every feature its own)
+  registerApi({ waveInks: (mode) => (mode === undefined ? fluid.getWaveInks() : (typeof deps.setWaveInks === 'function' ? deps.setWaveInks(mode) : fluid.setWaveInks(mode))) });
 
   registerApi({
     proto: protoStats,
@@ -324,6 +326,7 @@ export function installPageApi(deps) {
         jetsLook: fluid.getJetsLook(),
         jetsViscosity: getViscosity(),
         jetsMultiscale: getMultiscale(),
+        waveInks: fluid.getWaveInks(),
         printTuning: isPrintTuning(),
         quality: meter.qualityName(),
         meterFit: meter.getMeterFit(),

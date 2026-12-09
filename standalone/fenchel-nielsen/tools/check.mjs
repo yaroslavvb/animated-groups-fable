@@ -466,7 +466,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 7, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of seven: the Jets, then Voronoi, Scrolls, Commas, Weave, Pebbles and, since Wed 9 Dec 2026, the Geodesics; the Kagome weave is under "Weave", the prints of figures stand where the commas stood, since Sun 6 Dec 2026, and the Pinwheels left the menu that afternoon)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 8, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of eight: the Jets, then Voronoi, Scrolls, Commas, Weave, Pebbles and, since Wed 9 Dec 2026, the Geodesics and the Ripples; the Kagome weave is under "Weave", the prints of figures stand where the commas stood, since Sun 6 Dec 2026, and the Pinwheels left the menu that afternoon)');
   await ctx.close();
 }, 19);
 
@@ -1931,7 +1931,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const kinds = ls.prints || [];
   const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
   ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[values.indexOf('chain')] === 'Voronoi' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds seven prints, the Jets at its head and the Geodesics, which came on Wed 9 Dec 2026, at its foot (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it; Scrolls, Pinwheels and the edged Commas took the place of the commas on 6 Dec, and the Pinwheels left it that afternoon: "Get rid of the pinwheels category. It\'s not that informative"), and says what it is to a screen reader', `(${values.join(', ')})`);
+  ok(values.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds eight prints, the Jets at its head and the Geodesics and the Ripples, which came on Wed 9 Dec 2026, at its foot (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it; Scrolls, Pinwheels and the edged Commas took the place of the commas on 6 Dec, and the Pinwheels left it that afternoon: "Get rid of the pinwheels category. It\'s not that informative"), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
@@ -1939,6 +1939,8 @@ section('the print is chosen from a list: prints and cuts', async () => {
     // (Jets opens on a clean ground and its jets come up from nothing: two seconds of them before the picture is taken)
     // (and so do the Geodesics, which the Jets' fluid draws: their travellers set out from nothing)
     if (k === 'jets' || k === 'geodesics') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
+    // (and the Ripples, which have a renderer of their own: two seconds on, the first pebble's rings are well out)
+    if (k === 'waves') { await L.waitForFunction(() => !!window.fn.waves().on); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
     await snap(L, 'pr_' + k);
     const s = await state(L), good = s.print === k && new RegExp('&print=' + k + '(&|$)').test(s.address) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === entryOf(k);
     glUsed[k] = !!s.chainGL;
@@ -1949,8 +1951,8 @@ section('the print is chosen from a list: prints and cuts', async () => {
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
   ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
-  // (the prints that stand still: the Fluid, the Jets and the Geodesics are never the same picture twice)
-  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets' && x !== 'geodesics')) {
+  // (the prints that stand still: the Fluid, the Jets, the Geodesics and the Ripples are never the same picture twice)
+  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets' && x !== 'geodesics' && x !== 'waves')) {
     await L.click('#startover'); await L.waitForFunction(() => window.fn.state().cuts.length === 0 && !window.fn.state().moving);
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
     await snap(L, 'k0');
@@ -2107,7 +2109,7 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
     // (his note of Sun 6 Dec 2026, 15:52: "Get rid of the pinwheels category. It's not that informative". The print
     // is still the page's: shown, its name stands at the foot of the list, as Rings, Ripples and the Fluid do)
     const lp = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].filter((x) => !x.hidden).map((x) => x.dataset.print).join());
-    ok(lp === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,pinwheels' && seen.pinwheels.ticked === 'pinwheels', 'the list of that page, which opened with seven prints, then names the Pinwheels at its foot, ticked while they are up', `(${lp}; ticked ${seen.pinwheels.ticked})`);
+    ok(lp === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves,pinwheels' && seen.pinwheels.ticked === 'pinwheels', 'the list of that page, which opened with eight prints, then names the Pinwheels at its foot, ticked while they are up', `(${lp}; ticked ${seen.pinwheels.ticked})`);
   }
 
   // -- by day: the same figures on the light ground, with the light theme's edge
@@ -2199,7 +2201,7 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
     await pickPrint(P, 'drops'); await P.waitForFunction(() => window.fn.state().print === 'drops'); await rest(P);
     const b = await state(P), bTick = await checkedPrint(P);
     const names = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].filter((x) => !x.hidden).map((x) => x.dataset.print + '=' + x.querySelector('.print-name').textContent).join(' '));
-    ok(a.print === 'commas' && a.pane && aTick === 'drops' && /&print=commas(&|$)/.test(a.address) && b.print === 'drops' && !b.pane && bTick === 'drops' && /&print=drops(&|$)/.test(b.address) && names === 'jets=Jets chain=Voronoi scrolls=Scrolls drops=Commas weave=Weave pebbles=Pebbles geodesics=Geodesics pinwheels=Pinwheels',
+    ok(a.print === 'commas' && a.pane && aTick === 'drops' && /&print=commas(&|$)/.test(a.address) && b.print === 'drops' && !b.pane && bTick === 'drops' && /&print=drops(&|$)/.test(b.address) && names === 'jets=Jets chain=Voronoi scrolls=Scrolls drops=Commas weave=Weave pebbles=Pebbles geodesics=Geodesics waves=Ripples pinwheels=Pinwheels',
       'an address that names the old commas (print=commas) still shows them, in the pane, and ticks the list\'s Commas; Commas picked from the list is the comma with an edge, drawn by the page, and the address then says print=drops (the list of this page ends with the Pinwheels, which it showed above)',
       `(${a.address.slice(0, 60)}: pane ${a.pane}, ticked ${aTick}; then ${b.print}, pane ${b.pane}; ${names})`);
   }
@@ -2653,7 +2655,7 @@ section('the list\'s one entry "Weave": the Kagome weave where it can be drawn, 
       };
     });
   };
-  const one = (l) => l.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics' && l.ticked === 'weave' && l.gray === 0;
+  const one = (l) => l.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics|Ripples' && l.ticked === 'weave' && l.gray === 0;
   const to = async (sig) => { await pick(M, sig); await M.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig); await rest(M); return state(M); };
   const chain = async () => { await pickPrint(M, 'chain'); await M.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); };
   const note = () => M.evaluate(() => { const i = document.querySelector('#status i'); return i ? i.textContent : ''; });
@@ -2744,7 +2746,7 @@ section('the list\'s one entry "Weave": the Kagome weave where it can be drawn, 
     await P.waitForFunction(() => window.fn.state().print === 'kagome' && !window.fn.state().moving, null, { timeout: 15000 }).catch(() => null);
     await rest(P);
     const ps = await state(P);
-    ok(g.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics' && g.least >= 40 && g.inside && ps.print === 'kagome' && (await checkedPrint(P)) === 'weave' && (await inked(P, 'c2')) > 6, 'on a phone the list has the same seven entries, each tall enough to tap and all on the screen, and "Weave" on 2345 is the Kagome weave', `(${g.names}; the least ${Math.round(g.least)} px tall; ${ps.print})`);
+    ok(g.names === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics|Ripples' && g.least >= 40 && g.inside && ps.print === 'kagome' && (await checkedPrint(P)) === 'weave' && (await inked(P, 'c2')) > 6, 'on a phone the list has the same seven entries, each tall enough to tap and all on the screen, and "Weave" on 2345 is the Kagome weave', `(${g.names}; the least ${Math.round(g.least)} px tall; ${ps.print})`);
     await pc.close();
   }
 }, 12);
@@ -3139,10 +3141,10 @@ section('the pattern as the main window', async () => {
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   await to('k=2345&print=pinwheels');
   const pw = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pw.print === 'pinwheels' && pw.value === 'pinwheels' && pw.listed === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,rings,pinwheels' && (await inked(W, 'c2')) > 12, 'and so with the Pinwheels, which left the list on Sun 6 Dec 2026 ("Get rid of the pinwheels category"): an address that names them still shows them, and the list then names them', `(${pw.listed})`);
+  ok(pw.print === 'pinwheels' && pw.value === 'pinwheels' && pw.listed === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves,rings,pinwheels' && (await inked(W, 'c2')) > 12, 'and so with the Pinwheels, which left the list on Sun 6 Dec 2026 ("Get rid of the pinwheels category"): an address that names them still shows them, and the list then names them', `(${pw.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
     const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
     const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
@@ -3342,7 +3344,7 @@ section('the picture first: phone', async () => {
       r2: (() => { const fld = document.querySelector('.custom-field').getBoundingClientRect(); return { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), inRow: r2.bottom <= m.top + 0.5 && r2.left >= fld.right && r2.top < fld.bottom && r2.bottom > fld.top && Math.abs((r2.top + r2.bottom) / 2 - (fld.top + fld.bottom) / 2) <= 2 }; })() };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Geodesics|Ripples', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pickWeave(P); await waitFrames(P, 2);
   st = await state(P);
   ok(st.print === 'kagome' && /&print=kagome&marks=0$/.test(st.address) && (await checkedPrint(P)) === 'weave', 'and what is chosen there is drawn, and written in the address: "Weave" on 3333 is the Kagome weave, and the address names it (with marks=0: the page opened in the Jets, bare, and the key stays as it is)', `(${st.address})`);
@@ -3471,9 +3473,10 @@ section('the picture first: widths, desktop, simple', async () => {
     const got = [];
     for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
       ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
-      // (the bar of the pattern: the print, the marks' key, the views' question mark (since Mon 7 Dec 2026) and the ⓘ;
-      // the bar of the Surface: the scissors, pressed here, and the ⓘ; and the bar of the pattern again with the
-      // cutting on: the print, the marks' key, the question mark, the scissors and the ⓘ)
+      // (the bar of the pattern: the print, the views' key (since Mon 7 Dec 2026) and the ⓘ; the bar of the Surface:
+      // the scissors, pressed here, and the ⓘ; and the bar of the pattern again with the cutting on: the print, the
+      // views' key, the scissors and the ⓘ. The marks' key stood after the print from Fri 4 Dec to Wed 9 Dec 2026:
+      // the letter G does its work since his note of Tue 8 Dec, 14:36)
       for (const tab of ['pattern', 'surface', 'cutting']) {
       if (tab === 'surface') { await P.tap('#tab-surface'); await rest(P); await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2); }
       if (tab === 'cutting') { await P.tap('#tab-pattern'); await rest(P); }
@@ -3481,7 +3484,7 @@ section('the picture first: widths, desktop, simple', async () => {
       }
       await xc.close();
     }
-    ok(got.length === 24 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === { pattern: 'tabs print-pick marks-btn views-key info-btn', surface: 'tabs dec info-btn', cutting: 'tabs print-pick marks-btn views-key dec info-btn' }[x.tab]), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print, the marks\' key, the views\' question mark and the ⓘ while the pattern is up, with the scissors and the ⓘ while the Surface is, and with all five while the pattern is up and the cutting on (the ⓘ the last each time); its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's, c the pattern's with the cutting on)`);
+    ok(got.length === 24 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === { pattern: 'tabs print-pick views-key info-btn', surface: 'tabs dec info-btn', cutting: 'tabs print-pick views-key dec info-btn' }[x.tab]), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print, the views\' key and the ⓘ while the pattern is up, with the scissors and the ⓘ while the Surface is, and with all four while the pattern is up and the cutting on (the ⓘ the last each time); its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's, c the pattern's with the cutting on)`);
   }
   const desk = { viewport: { width: 1440, height: 900 } };
   ({ ctx: xc, page: P } = await open(desk, '', true, true));
@@ -3560,7 +3563,7 @@ section('the scissors and the names', async () => {
   await rest(P);
   const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
   let g = await barOf(P);
-  ok(g.main === 'pattern' && g.order === 'tabs print-pick marks-btn views-key info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print, the marks\' key, the views\' question mark and the ⓘ', `(the bar: ${g.order})`);
+  ok(g.main === 'pattern' && g.order === 'tabs print-pick views-key info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print, the views\' key and the ⓘ', `(the bar: ${g.order})`);
   ok(g.pairs === 1 && !g.top && g.head === 'h1 book-steps', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
   ok((await namesUp()) === 0, 'until it is pressed the pattern carries no names');
   await P.tap('#tab-surface'); await rest(P);
@@ -3574,7 +3577,7 @@ section('the scissors and the names', async () => {
   ok((await named(P)) === 'P3 Q3 R3 S3 T3', 'now the figure names its cone points', `(${await named(P)})`);
   await P.tap('#tab-pattern'); await rest(P);
   g = await barOf(P); st = await state(P);
-  ok((await namesUp()) === 5 && st.dec && g.dec && g.pressed === 'true' && g.order === 'tabs print-pick marks-btn views-key dec info-btn' && g.display !== 'none' && g.last && g.hit && g.inBar && g.end >= 0 && g.end < 12 && g.flow && (await seen(P, '#feats')) && (await seen(P, '#cut')) && /[&]dec=1/.test(st.address) && !/tab=/.test(st.address), 'back on the pattern the cutting is still on: the pattern names its cone points too, the features to tap and Cut are there; and the scissors are in its bar too, pressed, the last of its icons but the ⓘ (his note of Fri 4 Dec 2026, 14:18): the views\' question mark, which came on Mon 7 Dec, stands before them', `(${await namesUp()} names; the bar: ${g.order}; ${st.address})`);
+  ok((await namesUp()) === 5 && st.dec && g.dec && g.pressed === 'true' && g.order === 'tabs print-pick views-key dec info-btn' && g.display !== 'none' && g.last && g.hit && g.inBar && g.end >= 0 && g.end < 12 && g.flow && (await seen(P, '#feats')) && (await seen(P, '#cut')) && /[&]dec=1/.test(st.address) && !/tab=/.test(st.address), 'back on the pattern the cutting is still on: the pattern names its cone points too, the features to tap and Cut are there; and the scissors are in its bar too, pressed, the last of its icons but the ⓘ (his note of Fri 4 Dec 2026, 14:18): the views\' question mark, which came on Mon 7 Dec, stands before them', `(${await namesUp()} names; the bar: ${g.order}; ${st.address})`);
   {
     const a = await discAt(P, 0), b = await discAt(P, 1);
     await P.touchscreen.tap(a[0], a[1]); await P.touchscreen.tap(b[0], b[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f0,f1');
@@ -3603,7 +3606,7 @@ section('the scissors and the names', async () => {
     const on = await barOf(P), stOn = await state(P), namesOn = await namesUp();
     await P.tap('#dec'); await rest(P);
     const off = await barOf(P), stOff = await state(P);
-    ok(stOn.dec && stOn.main === 'pattern' && on.order === 'tabs print-pick marks-btn views-key dec info-btn' && on.pressed === 'true' && on.hit && namesOn === 5 && !stOff.dec && stOff.main === 'pattern' && off.order === 'tabs print-pick marks-btn views-key info-btn' && off.display === 'none' && off.pressed === 'false' && (await namesUp()) === 0 && !(await seen(P, '#feats')) && stOff.cuts.length === 1 && off.flow, 'a tap on the scissors in the pattern\'s bar lets them go there: the cutting is off, the names and the features are gone, the cut that was made stays, and the scissors leave that bar, since the plain pattern has none', `(${on.order} / ${off.order})`);
+    ok(stOn.dec && stOn.main === 'pattern' && on.order === 'tabs print-pick views-key dec info-btn' && on.pressed === 'true' && on.hit && namesOn === 5 && !stOff.dec && stOff.main === 'pattern' && off.order === 'tabs print-pick views-key info-btn' && off.display === 'none' && off.pressed === 'false' && (await namesUp()) === 0 && !(await seen(P, '#feats')) && stOff.cuts.length === 1 && off.flow, 'a tap on the scissors in the pattern\'s bar lets them go there: the cutting is off, the names and the features are gone, the cut that was made stays, and the scissors leave that bar, since the plain pattern has none', `(${on.order} / ${off.order})`);
   }
   await xc.close();
   {
@@ -3614,7 +3617,7 @@ section('the scissors and the names', async () => {
     const l0 = await barOf(L), s0 = await state(L), feats0 = await seen(L, '#feats'), card0 = (await seen(L, '.card .card-pick')) && (await seen(L, '.card .row'));
     await L.tap('#tab-surface'); await rest(L);
     const l1 = await barOf(L);
-    ok(s0.dec && s0.cuts.length === 1 && s0.main === 'pattern' && feats0 && card0 && l0.order === 'tabs print-pick marks-btn views-key dec info-btn' && l0.pressed === 'true' && l0.hit && l1.order === 'tabs dec info-btn' && l1.pressed === 'true', 'a link that carries a cut opens on the pattern with the cutting on, its card and the features there, and the scissors in the bar, pressed; the Surface tab has them too', `(${cutAddr.slice(0, 44)}…: ${l0.order} / ${l1.order})`);
+    ok(s0.dec && s0.cuts.length === 1 && s0.main === 'pattern' && feats0 && card0 && l0.order === 'tabs print-pick views-key dec info-btn' && l0.pressed === 'true' && l0.hit && l1.order === 'tabs dec info-btn' && l1.pressed === 'true', 'a link that carries a cut opens on the pattern with the cutting on, its card and the features there, and the scissors in the bar, pressed; the Surface tab has them too', `(${cutAddr.slice(0, 44)}…: ${l0.order} / ${l1.order})`);
     await lc.close();
   }
   {
@@ -3629,7 +3632,7 @@ section('the scissors and the names', async () => {
     const b2 = await barOf(D), two2 = await twoUp(D);
     await D.click('#tab-pattern'); await rest(D);
     const b3 = await barOf(D), two3 = await twoUp(D);
-    ok(b0.order === 'tabs print-pick marks-btn views-key info-btn' && b0.display === 'none' && b1.order === 'tabs dec info-btn' && b1.hit && b2.order === 'tabs print-pick marks-btn views-key dec info-btn' && b2.pressed === 'true' && two2 && b3.order === 'tabs print-pick marks-btn views-key dec info-btn' && b3.pressed === 'true' && b3.hit && b3.dec && two3 && b3.flow,
+    ok(b0.order === 'tabs print-pick views-key info-btn' && b0.display === 'none' && b1.order === 'tabs dec info-btn' && b1.hit && b2.order === 'tabs print-pick views-key dec info-btn' && b2.pressed === 'true' && two2 && b3.order === 'tabs print-pick views-key dec info-btn' && b3.pressed === 'true' && b3.hit && b3.dec && two3 && b3.flow,
       'a window 1280 px wide: the same. No scissors while the pattern is the main picture; with the Surface there they are in the bar, and pressed they bring the pattern beside it (and its print into the bar); the pattern made the main picture again, both pictures stay, with the cutting on, and the scissors stay too', `(${b0.order} / ${b1.order} / ${b2.order} / ${b3.order})`);
     await D.keyboard.press('ArrowRight');                                    // (the tab that was clicked has the focus: the arrow goes to the other tab)
     await D.waitForFunction(() => window.fn.state().main === 'surface'); await rest(D);
@@ -3638,7 +3641,7 @@ section('the scissors and the names', async () => {
     while (hops < 6 && (await D.evaluate(() => document.activeElement && document.activeElement.id)) !== 'dec') { await D.keyboard.press('Tab'); hops++; }
     const onDec = (await D.evaluate(() => document.activeElement && document.activeElement.id)) === 'dec';
     await D.keyboard.press('Enter'); await rest(D);
-    ok(b4.order === 'tabs print-pick marks-btn views-key dec info-btn' && b4.pressed === 'true' && onDec && hops >= 1 && hops <= 4 && !(await state(D)).dec, 'with the keys: an arrow on the tabs goes to the Surface, Tab goes on to the scissors, and Enter lets them go', `(${hops} presses of Tab)`);
+    ok(b4.order === 'tabs print-pick views-key dec info-btn' && b4.pressed === 'true' && onDec && hops >= 1 && hops <= 4 && !(await state(D)).dec, 'with the keys: an arrow on the tabs goes to the Surface, Tab goes on to the scissors, and Enter lets them go', `(${hops} presses of Tab)`);
     await dc.close();
   }
 }, 12);
@@ -4035,7 +4038,7 @@ function toyHelpers() {
     const shown = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
     const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
     const seen = [], out = [];
-    for (const id of ['dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'marks-btn', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
+    for (const id of ['dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
       const el = document.getElementById(id);
       if (!shown(el)) continue;
       seen.push(id);
@@ -5374,7 +5377,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what stands where', async (
     const b0 = await bar(P), p0 = await seen(P, '#print-pick');
     await P.tap('#tab-surface'); await rest(P);
     const b1 = await bar(P), p1 = await seen(P, '#print-pick'), z1 = await seen(P, '#zip-open');
-    ok(p0 && b0 === 'tabs print-pick marks-btn views-key info-btn' && !p1 && b1 === 'tabs dec info-btn', 'a phone: the list of prints is in the bar while the pattern is the picture, and gone from it while the Surface is; the scissors are in it while the Surface is the picture, and gone from it while the pattern is', `(${b0} / ${b1})`);
+    ok(p0 && b0 === 'tabs print-pick views-key info-btn' && !p1 && b1 === 'tabs dec info-btn', 'a phone: the list of prints is in the bar while the pattern is the picture, and gone from it while the Surface is; the scissors are in it while the Surface is the picture, and gone from it while the pattern is', `(${b0} / ${b1})`);
     await P.tap('#dec'); await rest(P);
     const z2 = await seen(P, '#zip-open'), d2 = (await state(P)).dec;
     await P.tap('#dec'); await rest(P);
@@ -8742,7 +8745,7 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
   {
     const sizeOf = (pg) => pg.evaluate(() => {
       const r = (el) => el.getBoundingClientRect(), b = document.getElementById('views-key'), o = r(b), st = r(document.getElementById('stage2'));
-      const others = ['marks-btn', 'dec', 'info-btn'].map((id) => document.getElementById(id)).filter((el) => el && el.getClientRects().length).map(r);
+      const others = ['dec', 'info-btn'].map((id) => document.getElementById(id)).filter((el) => el && el.getClientRects().length).map(r);
       const meets = (p, q) => p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5;
       const rows = [...document.querySelectorAll('#views-rows .views-row')].filter((el) => el.getClientRects().length).map((el) => { const q = r(el); return { id: el.dataset.view, x: q.left, y: q.top, w: q.width, h: q.height }; });
       return { w: o.width, h: o.height, under: o.top >= st.bottom - 0.5, clear: others.every((q) => !meets(o, q)), other: others.length ? Math.min(...others.map((q) => q.width)) : 0, same: others.every((q) => Math.abs(q.width - o.width) < 0.5 && Math.abs(q.height - o.height) < 0.5), x: o.left, y: o.top, rows, open: window.fn.views().open };
@@ -8916,25 +8919,28 @@ section('his notes of Fri 4 Dec 2026: where a kaleidoscope stands', async () => 
   }
 }, 12);
 
-// ---- the marks' key (his note of Fri 4 Dec 2026, 14:45): "I think I should have an icon next to the patterns icon
-// that allow me to turn, generators and mirrors on and off. And by default, when I switch to, jets, that gets turned
-// off." A key beside the prints' key. Off, the pattern is drawn with no point's mark, no mirror's line, no dashed
-// line of a glide or a crosscap and no dot of a point at infinity; what the scissors have chosen keeps its mark.
-// The Jets open with the marks off, and picking the Jets turns them off. Nothing turns them on but a press of the
-// key, or an address that says so: the key stays as he left it through every print and surface (his note of Sat 5
-// Dec 2026, 23:18: "the generator should be sticky and shouldn't just turn on"; until then his choice in the Jets
-// and his choice in the other prints were kept apart). The address says marks=0 or marks=1 only where the marks are
-// not as the print has them.
-section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
+// ---- the marks of the group, shown and hidden (his notes of Fri 4 Dec 2026, 14:45, and of Tue 8 Dec 2026, 14:36).
+// On 4 Dec: "I think I should have an icon next to the patterns icon that allow me to turn, generators and mirrors
+// on and off. And by default, when I switch to, jets, that gets turned off." A key beside the prints' key did it,
+// until his note of 8 Dec: "get rid of the generator icon and instead ... I can press G to ... turn it on and G to
+// turn it off again, but I don't need a button for it". So the bar has no key for the marks, and the letter G shows
+// and hides them. Off, the pattern is drawn with no point's mark, no mirror's line, no dashed line of a glide or a
+// crosscap and no dot of a point at infinity; what the scissors have chosen keeps its mark. The Jets open with the
+// marks off, and picking the Jets turns them off. Nothing turns them on but the letter, or an address that says so:
+// they stay as he left them through every print and surface (his note of Sat 5 Dec 2026, 23:18: "the generator
+// should be sticky and shouldn't just turn on"; until then his choice in the Jets and his choice in the other
+// prints were kept apart). The address says marks=0 or marks=1 only where the marks are not as the print has them.
+section('his notes of Fri 4 Dec and Tue 8 Dec 2026: the marks of the group, shown and hidden by the letter G', async () => {
   const desk = { viewport: { width: 1280, height: 860 } };
   const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-  /** The key as it stands in the bar, and what the page says of the marks. */
+  /** The bar as it stands, and what the page says of the marks. */
   const key = (pg) => pg.evaluate(() => {
-    const b = document.getElementById('marks-btn'), q = b.getBoundingClientRect(), s = window.fn.state();
+    const s = window.fn.state();
     const kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), ids = kids.map((el) => el.id || 'tabs');
     const mids = kids.map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
-    const at = q.width > 0 ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null, strike = b.querySelector('.marks-strike'), art = b.querySelector('.marks-art');
-    return { on: s.marksOn, pressed: b.getAttribute('aria-pressed'), w: q.width, h: q.height, order: ids.join(' '), line: Math.max(...mids) - Math.min(...mids) < 3, hit: !!at && !!at.closest('#marks-btn'), svg: !!b.querySelector('svg'), text: b.textContent.trim(), label: b.getAttribute('aria-label') || '', title: b.title || '', disabled: b.disabled, strike: !!strike && getComputedStyle(strike).display !== 'none', faint: art ? Number(getComputedStyle(art).opacity) : 1, word: ((s.address.match(/[#&]marks=[01]/) || [''])[0]).slice(1), print: s.print, pane: s.pane, sig: s.sig, main: s.main, dec: s.dec, inside: q.left >= 0 && q.right <= window.innerWidth + 0.5 };
+    return { on: s.marksOn, there: !!document.getElementById('marks-btn') || !!document.querySelector('.marks-art, .marks-strike'), order: ids.join(' '), line: Math.max(...mids) - Math.min(...mids) < 3,
+      inside: kids.every((el) => { const q = el.getBoundingClientRect(); return q.left >= 0 && q.right <= window.innerWidth + 0.5; }), word: ((s.address.match(/[#&]marks=[01]/) || [''])[0]).slice(1), address: s.address,
+      print: s.print, pane: s.pane, sig: s.sig, main: s.main, dec: s.dec, focus: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : '' };
   });
   /** What the picture marked: the shapes and dots it drew at points, and what of the group it was handed to draw. */
   const drawn = (pg) => pg.evaluate(() => { window.fn.shot(); const m = window.fn.marks(), sh = window.fn.marksShown(); return { shapes: Object.values(m.n).reduce((a, b) => a + b, 0), dots: m.dots, ...sh }; });
@@ -8942,33 +8948,44 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
   /** The pane's own inks in the picture: the blue of its gyration points' marks and the red of its mirrors' lines. */
   const inks = (pg) => pg.evaluate(() => { const d = window.fn.shot().data; let blue = 0, red = 0; for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (r + Math.abs(g - 114) + Math.abs(b - 178) < 40) blue++; else if (Math.abs(r - 213) + Math.abs(g - 94) + b < 40) red++; } return { blue, red }; });
   const go = async (pg, hash, sig) => { await pg.evaluate((h) => { location.hash = '#' + h; }, hash); await waitFrames(pg, 2); await pg.waitForFunction((sig) => window.fn.state().sig === sig, sig); await rest(pg); };
-  const press = async (pg) => { await pg.click('#marks-btn'); await rest(pg); };
+  /** The letter, as a keyboard sends it to the page. */
+  const press = async (pg, k = 'g') => { await pg.keyboard.press(k); await rest(pg); };
   const setPrint = async (pg, k) => { await pg.evaluate((k) => window.fn.setPrint(k), k); await pg.waitForFunction((k) => window.fn.state().print === k, k); await rest(pg); };
   const pct = (x) => (100 * x).toFixed(2) + ' %';
   {
     const { ctx, page: D } = await open(desk, 'k=3333&print=chain', true, true);
     await rest(D);
-    // ---- the key
+    // ---- no key in the bar; the letter
     const k0 = await key(D), d0 = await drawn(D);
     await snap(D, 'mk0');
-    ok(k0.order === 'tabs print-pick marks-btn views-key info-btn' && k0.line && k0.svg && !k0.text && k0.hit && k0.inside && Math.abs(k0.w - 38) < 0.6 && Math.abs(k0.h - 38) < 0.6 && k0.pressed === 'true' && k0.on && !k0.strike && k0.faint === 1 && /shown/.test(k0.label) && /hide/.test(k0.title) && !k0.word,
-      'beside the prints\' key stands a key for the marks of the group: an icon with no word, 38 px, pressed while the marks are shown, and the address says nothing of it', `(the bar: ${k0.order}; ${k0.w} by ${k0.h} px; "${k0.label}")`);
+    ok(k0.order === 'tabs print-pick views-key info-btn' && k0.line && k0.inside && !k0.there && k0.on && !k0.word,
+      'the bar has no key for the marks of the group (his note of Tue 8 Dec 2026, 14:36: "get rid of the generator icon ... I don\'t need a button for it"): its icons are the print, the views\' key and the ⓘ; the marks are shown, and the address says nothing of them', `(the bar: ${k0.order})`);
     await press(D);
     const k1 = await key(D), d1 = await drawn(D);
     await snap(D, 'mk1');
     const f01 = await diff(D, 'mk0', 'mk1');
-    ok(d0.shapes >= 4 && d0.cones >= d0.shapes && !d0.off && k1.pressed === 'false' && !k1.on && k1.strike && k1.faint < 0.5 && /hidden/.test(k1.label) && /show/.test(k1.title) && none(d1) && f01 > 0 && f01 < 0.01 && k1.word === 'marks=0',
-      'a press hides the marks of 3333: no triangle is drawn at its points, the rest of the picture is as it was, the key is struck through, and the address says marks=0', `(${d0.shapes} shapes and ${d0.dots} dots, then ${d1.shapes} and ${d1.dots}; ${pct(f01)} of the picture changed; ${k1.word})`);
+    ok(d0.shapes >= 4 && d0.cones >= d0.shapes && !d0.off && !k1.on && none(d1) && f01 > 0 && f01 < 0.01 && k1.word === 'marks=0',
+      'the letter G hides the marks of 3333 ("I can press G to ... turn it on and G to turn it off again"): no triangle is drawn at its points, the rest of the picture is as it was, and the address says marks=0', `(${d0.shapes} shapes and ${d0.dots} dots, then ${d1.shapes} and ${d1.dots}; ${pct(f01)} of the picture changed; ${k1.word})`);
     await press(D);
     const k2 = await key(D), d2 = await drawn(D);
     await snap(D, 'mk2');
     const f02 = await diff(D, 'mk0', 'mk2');
-    ok(k2.pressed === 'true' && k2.on && !k2.strike && d2.shapes === d0.shapes && d2.cones === d0.cones && f02 === 0 && !k2.word, 'a second press brings them back: the picture is the first one to the pixel, and the address says nothing again', `(${d2.shapes} shapes; ${pct(f02)} differ)`);
-    // ---- the keys of the keyboard
-    await D.focus('#marks-btn'); await D.keyboard.press('Enter'); await rest(D);
-    const kk = await key(D);
-    await D.keyboard.press('Space'); await rest(D);
-    ok(!kk.on && kk.pressed === 'false' && (await key(D)).on, 'with the keys: Enter on the key hides them, the space bar shows them');
+    ok(k2.on && d2.shapes === d0.shapes && d2.cones === d0.cones && f02 === 0 && !k2.word, 'G again brings them back: the picture is the first one to the pixel, and the address says nothing again', `(${d2.shapes} shapes; ${pct(f02)} differ)`);
+    // ---- the letter as a keyboard sends it: a capital, a key held down, a key with Control or Command
+    {
+      await press(D, 'Shift+G');
+      const cap = (await key(D)).on;
+      await press(D, 'Shift+G');
+      // (a key held down repeats: the page hears the letter again and again, and takes the first)
+      await D.keyboard.down('g'); await D.keyboard.down('g'); await D.keyboard.down('g'); await D.keyboard.down('g'); await D.keyboard.up('g'); await rest(D);
+      const held = (await key(D)).on;
+      await press(D);
+      const back = (await key(D)).on;
+      await press(D, 'Control+g'); await press(D, 'Meta+g');
+      const mod = (await key(D)).on;
+      ok(!cap && !held && back && mod, 'a capital G does the same; a G held down says it once, however long it is held; and G with Control or Command is the browser\'s, not the page\'s',
+        `(a capital: ${cap ? 'ON' : 'off'}; held down: ${held ? 'ON' : 'off'}; let go and pressed: ${back ? 'on' : 'OFF'}; with Control, then Command: ${mod ? 'on' : 'OFF'})`);
+    }
     // ---- a hidden generator turns nothing (his notes of Mon 7 Dec 2026, 16:59 and 17:00: "When the generators are off
     // the overlay, uh, I don't need to have the image rotate when I click on the generators". Until then a point whose
     // mark was hidden was the same place to press: a choice of Fri 4 Dec that he had not judged)
@@ -9032,10 +9049,11 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
         'in the commas of a closed hyperbolic surface the picture is the shared pane\'s: with the key off it lays the same commas with no blue mark and no red mirror, where they stood, and with the key on again its marks are back',
         `(${got.map((x) => `${x.sig}: blue ${x.a.blue} then ${x.b.blue} then ${x.c.blue}, red ${x.a.red} then ${x.b.red} then ${x.c.red}; ${pct(x.f)} changed, ${pct(x.back)} after; pane ${x.paneA && x.paneB ? 'kept' : 'LOST'}`).join('; ')})`);
     }
-    // ---- the key stays as he left it (his note of Sat 5 Dec 2026, 23:18: "the generator [icon] got activated
+    // ---- the marks stay as he left them (his note of Sat 5 Dec 2026, 23:18: "the generator [icon] got activated
     // automatically even though it was not active. So the generator should be sticky and shouldn't just turn on");
     // picking the Jets turns the marks off (his word of Fri 4 Dec). Until the note of 23:18 his choice in the Jets
-    // and his choice in the other prints were kept apart, and a print picked after the Jets came up marked.
+    // and his choice in the other prints were kept apart, and a print picked after the Jets came up marked. (The key
+    // of his words is gone since 9 Dec; the rule is the letter's now.)
     {
       await go(D, 'k=3333&print=jets', '3333');
       const live = await D.evaluate(() => { const j = window.fn.jets(); return !!(j && j.on); });
@@ -9064,13 +9082,13 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
       await setPrint(D, 'chain');
       const c3 = await key(D), dc3 = await drawn(D);
       await press(D);
-      ok(live && !j0.on && j0.pressed === 'false' && !j0.word && none(dj0) && !c0.on && c0.pressed === 'false' && c0.word === 'marks=0' && none(dc0) && !t0.on && none(dt0),
-        'the Jets open with the marks off, and their address says nothing of it; the print picked after them comes up as the key stands, bare, and so does the surface typed after that: nothing has turned the marks on',
+      ok(live && !j0.on && !j0.word && none(dj0) && !c0.on && c0.word === 'marks=0' && none(dc0) && !t0.on && none(dt0),
+        'the Jets open with the marks off, and their address says nothing of it; the print picked after them comes up as the marks stand, bare, and so does the surface typed after that: nothing has turned the marks on',
         `(the Jets: ${dj0.shapes} shapes; the chainmail after them: ${c0.on ? 'ON' : 'off'}, ${dc0.shapes} shapes, ${c0.word || 'no word'}; 2222 typed: ${t0.on ? 'ON' : 'off'})`);
       ok(!s0.on && !s1.on && !s2.on, 'on ∗222, where he saw them come on by themselves, they stay off: as it is typed, with the Jets picked, and with the chainmail picked after them', `(${[s0, s1, s2].map((x) => (x.on ? 'ON' : 'off')).join(', ')})`);
       ok(c1.on && !c1.word && dc1.shapes >= 4 && !j1.on && !j1.word && none(dj1) && j2.on && j2.word === 'marks=1' && dj2.cones > 0 && c2.on && !c2.word && !j3.on && !j3.word && !c3.on && c3.word === 'marks=0' && none(dc3),
-        'a press shows them. Picking the Jets turns them off, as he asked on 4 Dec; a press there shows them, and the print picked next keeps them; after the Jets once more they are off, and stay off in the print picked next, until he presses the key',
-        `(chainmail pressed on: ${c1.on ? 'on' : 'OFF'}; the Jets picked: ${j1.on ? 'ON' : 'off'}; pressed there: ${j2.on ? 'on' : 'OFF'}, ${j2.word}; chainmail: ${c2.on ? 'on' : 'OFF'}; the Jets: ${j3.on ? 'ON' : 'off'}; chainmail: ${c3.on ? 'ON' : 'off'}, ${c3.word})`);
+        'the letter shows them. Picking the Jets turns them off, as he asked on 4 Dec; the letter there shows them, and the print picked next keeps them; after the Jets once more they are off, and stay off in the print picked next, until he presses G',
+        `(chainmail, G pressed: ${c1.on ? 'on' : 'OFF'}; the Jets picked: ${j1.on ? 'ON' : 'off'}; pressed there: ${j2.on ? 'on' : 'OFF'}, ${j2.word}; chainmail: ${c2.on ? 'on' : 'OFF'}; the Jets: ${j3.on ? 'ON' : 'off'}; chainmail: ${c3.on ? 'ON' : 'off'}, ${c3.word})`);
     }
     // ---- a surface that is typed keeps the choice; a bad orbifold has no marks to show
     {
@@ -9082,8 +9100,25 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
       const u = await key(D);
       await go(D, 'k=23', '23');
       await D.evaluate(() => window.fn.setMain('pattern')); await rest(D);
-      const bad = await key(D);
-      ok(!t.on && t.word === 'marks=0' && none(dt) && u.on && !u.word && bad.disabled, 'a surface that is typed is drawn as the key stands; an address that says nothing of the marks shows them; on a bad orbifold the key is of no use', `(typed 237: ${t.on ? 'on' : 'off'}; its plain address: ${u.on ? 'on' : 'off'})`);
+      const bad0 = await key(D);
+      await press(D);
+      const bad1 = await key(D);
+      ok(!t.on && t.word === 'marks=0' && none(dt) && u.on && !u.word && bad0.sig === '23' && bad1.on === bad0.on && bad1.address === bad0.address,
+        'a surface that is typed is drawn as the marks stand; an address that says nothing of the marks shows them; on a bad orbifold, whose picture is a diagram with no marks, the letter does nothing', `(typed 237: ${t.on ? 'on' : 'off'}; its plain address: ${u.on ? 'on' : 'off'}; on 23: ${bad0.address} then ${bad1.address})`);
+    }
+    // ---- not under the ⓘ's card, and not while the field has the keyboard: there a g is a letter typed
+    {
+      await go(D, 'k=3333&print=chain', '3333');
+      const a = await key(D);
+      await D.click('#info-btn'); await D.waitForFunction(() => window.fn.state().info === true); await waitFrames(D, 4); await D.waitForTimeout(350);
+      await press(D);
+      const card = await key(D);
+      await D.click('#about-close'); await D.waitForFunction(() => window.fn.state().info !== true); await rest(D);
+      await D.focus('#custom-in');
+      await press(D);
+      const typed = await key(D), val = await D.evaluate(() => document.getElementById('custom-in').value);
+      await D.evaluate(() => document.getElementById('custom-in').blur()); await rest(D);
+      ok(a.on && card.on && typed.on && typed.focus === 'custom-in', 'under the ⓘ\'s card the letter does nothing, and in the field for the surface\'s symbol a g is a letter typed, not a press: the marks stay', `(under the card: ${card.on ? 'on' : 'OFF'}; in the field: ${typed.on ? 'on' : 'OFF'}, the field says "${val}")`);
     }
     await ctx.close();
   }
@@ -9096,24 +9131,27 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
     const b = await key(L), db = await drawn(L);
     await go(L, 'k=3333&print=chain&marks=1', '3333');
     const c = await key(L);
-    ok(!a.on && a.pressed === 'false' && none(da) && a.word === 'marks=0' && b.on && b.word === 'marks=1' && db.cones > 0 && c.on && !c.word, 'a link that says marks=0 opens bare, one that says marks=1 on the Jets opens them marked, and where the word says what the print would do anyway the page leaves it out', `(${a.word || 'no word'}; ${b.word || 'no word'}; ${c.word || 'no word'})`);
+    ok(!a.on && none(da) && a.word === 'marks=0' && b.on && b.word === 'marks=1' && db.cones > 0 && c.on && !c.word, 'a link that says marks=0 opens bare, one that says marks=1 on the Jets opens them marked, and where the word says what the print would do anyway the page leaves it out', `(${a.word || 'no word'}; ${b.word || 'no word'}; ${c.word || 'no word'})`);
     await ctx.close();
   }
-  // ---- a phone
+  // ---- a phone: no key there either. With a keyboard attached the letter does the same, while the pattern is in sight
   {
     const { ctx, page: P } = await open(phone, 'k=3333&print=chain', true, true);
     await rest(P);
     const a = await key(P), da = await drawn(P);
-    await P.tap('#marks-btn'); await rest(P);
+    await press(P);
     const b = await key(P), db = await drawn(P);
     await P.tap('#tab-surface'); await rest(P);
     const s = await key(P);
+    await press(P);
+    const s1 = await key(P);
     await P.tap('#tab-pattern'); await rest(P);
     const c = await key(P);
     await go(P, 'k=*2223', '*2223');
     const d = await key(P);
-    ok(a.order === 'tabs print-pick marks-btn views-key info-btn' && a.line && a.hit && a.inside && a.w >= 30 && a.on && da.shapes >= 4 && !b.on && none(db) && s.w === 0 && !/marks-btn/.test(s.order) && c.w >= 30 && !c.on && d.order === 'tabs print-pick marks-btn views-key dec info-btn' && d.line && d.inside && d.on,
-      'on a phone the key is in the pattern\'s bar, one line with the rest; a finger on it hides the marks; it is out of the Surface\'s bar; with the scissors on the bar is still one line', `(${a.order}; ${a.w} px; on the Surface: ${s.order}; with the scissors: ${d.order})`);
+    ok(a.order === 'tabs print-pick views-key info-btn' && a.line && a.inside && !a.there && a.on && da.shapes >= 4 && !b.on && none(db) && s.main === 'surface' && !s.on && !s1.on && !c.on && d.order === 'tabs print-pick views-key dec info-btn' && d.line && d.inside && d.on,
+      'on a phone the bar has no key for the marks either: one line, the print, the views\' key and the ⓘ. With a keyboard attached the letter hides them there too; under the Surface\'s tab, where the pattern is out of sight, it does nothing; with the scissors on the bar is still one line',
+      `(${a.order}; G: ${b.on ? 'ON' : 'off'}; G under the Surface's tab: ${s1.on ? 'ON' : 'off'}; with the scissors: ${d.order})`);
     await ctx.close();
   }
 }, 12);
@@ -10696,9 +10734,9 @@ section('the rosettes', async () => {
   {
     // [typed, the surface, its address, its print, its prints]
     const rows = [
-      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops,geodesics'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops,geodesics'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops,geodesics'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops,geodesics'],
-      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops,geodesics'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops,geodesics'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops,geodesics'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops,geodesics'],
-      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops,geodesics'],
+      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops,geodesics,waves'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops,geodesics,waves'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops,geodesics,waves'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops,geodesics,waves'],
+      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops,geodesics,waves'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops,geodesics,waves'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops,geodesics,waves'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops,geodesics,waves'],
+      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops,geodesics,waves'],
     ];
     const wrong = [], fields = [];
     for (const [text, sig, address, print, prints] of rows) {
@@ -10725,7 +10763,7 @@ section('the rosettes', async () => {
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
     // (and the Geodesics, which the Jets' fluid draws: where a rosette has the Jets it has them)
-    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no geodesics' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no geodesics waves' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
       'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Geodesics, and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
@@ -11148,7 +11186,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     return state(pg);
   };
   // (and, since Wed 9 Dec 2026, the Geodesics at its foot: his note of Tue 8 Dec, 22:40, "add it to the list of patterns")
-  const LIST = 'jets chain scrolls drops weave pebbles geodesics', NAMES = 'Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Geodesics';
+  const LIST = 'jets chain scrolls drops weave pebbles geodesics waves', NAMES = 'Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Geodesics, Ripples';
 
   // -- the page with no address
   const { ctx, page: P } = await open(desk, '', true, true);
@@ -11156,8 +11194,8 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
   const st = await state(P), l0 = await listOf(P);
   await P.evaluate(() => window.fn.jetsStep(240)); await waitFrames(P, 2);
   const ink = await coloured(P);
-  const keys = await P.evaluate(() => { const shown = (id) => { const el = document.getElementById(id); return !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden'; }; return { marks: document.getElementById('marks-btn').getAttribute('aria-pressed'), pencil: shown('draw-btn'), main: window.fn.state().main }; });
-  ok(up && st.sig === '3333' && st.print === 'jets' && l0.ticked === 'jets' && ink > 1 && keys.pencil && st.main === 'pattern', 'the page with no address opens in the Jets: 3333 with its features streaming at once, nothing pressed, "Jets" ticked in the list and the pencil in the picture\'s corner (his note of 16:31: "when I open the app, it opens in jets right away")', `(print ${st.print}, ${ink.toFixed(1)} % of the picture coloured after 240 steps, the marks' key pressed: ${keys.marks})`);
+  const keys = await P.evaluate(() => { const shown = (id) => { const el = document.getElementById(id); return !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden'; }; return { marks: window.fn.state().marksOn, pencil: shown('draw-btn'), main: window.fn.state().main }; });
+  ok(up && st.sig === '3333' && st.print === 'jets' && l0.ticked === 'jets' && ink > 1 && keys.pencil && st.main === 'pattern', 'the page with no address opens in the Jets: 3333 with its features streaming at once, nothing pressed, "Jets" ticked in the list and the pencil in the picture\'s corner (his note of 16:31: "when I open the app, it opens in jets right away")', `(print ${st.print}, ${ink.toFixed(1)} % of the picture coloured after 240 steps, the marks shown: ${keys.marks})`);
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+&print=jets$/.test(st.address), 'its address names the Jets: an address with no print in it is a page in the chainmail, as every one written before this day is', `(${st.address})`);
 
   // -- the list: the Jets at its head, no Fluid
@@ -13577,18 +13615,21 @@ section('his note of Sat 5 Dec 2026, 23:25: a pen\'s tap is a tap: it puts the c
     const cl = await mid('#about-close');
     await pen(cl[0], cl[1]); await waitFrames(P, 2);
     ok(!open1 || (!!row && rowNow !== row.on && !(await info())), 'in the card a pen opens a row, and on the cross puts the card away', row ? `(the row was ${row.on}, then ${rowNow})` : '(no row in the card)');
-    const mk = await mid('#marks-btn'), on0 = (await state(P)).marksOn;
-    await pen(mk[0], mk[1], { way: [[3, 2], [6, 5]] });
-    const on1 = (await state(P)).marksOn;
+    // (a key of the bar that one press turns on and the next turns off: the views' key, whose note is up or away.
+    // Until Wed 9 Dec 2026 this was asked of the marks' key, which the letter G has replaced)
+    const noteUp = () => P.evaluate(() => window.fn.views().open);
+    const mk = await mid('#views-key'), on0 = await noteUp();
+    await pen(mk[0], mk[1], { way: [[3, 2], [6, 5]] }); await waitFrames(P, 3);
+    const on1 = await noteUp();
     await penReal(mk[0], mk[1]);
     await P.waitForTimeout(500);
-    const on2 = (await state(P)).marksOn;
-    ok(on1 === !on0 && on2 === on0, 'the marks\' key: a pen whose tip slid 8 px presses it, and a pen that stood still presses it once, not twice', `(${on0 ? 'on' : 'off'}, then ${on1 ? 'on' : 'off'}, then ${on2 ? 'on' : 'off'})`);
-    await pen(mk[0], mk[1], { way: [[10, 4], [22, 8], [30, 10]] });
-    const on3 = (await state(P)).marksOn;
-    await pen(mk[0], mk[1], { ms: 900 });
-    const on4 = (await state(P)).marksOn;
-    ok(on3 === on2 && on4 === on2, 'a pen that slid 30 px across the key, or was held on it for most of a second, has not pressed it', `(${on3 ? 'on' : 'off'}, ${on4 ? 'on' : 'off'})`);
+    const on2 = await noteUp();
+    ok(on1 === !on0 && on2 === on0, 'the views\' key: a pen whose tip slid 8 px presses it, and a pen that stood still presses it once, not twice', `(its note ${on0 ? 'up' : 'away'}, then ${on1 ? 'up' : 'away'}, then ${on2 ? 'up' : 'away'})`);
+    await pen(mk[0], mk[1], { way: [[10, 4], [22, 8], [30, 10]] }); await waitFrames(P, 3);
+    const on3 = await noteUp();
+    await pen(mk[0], mk[1], { ms: 900 }); await waitFrames(P, 3);
+    const on4 = await noteUp();
+    ok(on3 === on2 && on4 === on2, 'a pen that slid 30 px across the key, or was held on it for most of a second, has not pressed it', `(its note ${on3 ? 'up' : 'away'}, ${on4 ? 'up' : 'away'})`);
   }
 
   // -- the pictures: a tip that trembles has tapped
@@ -14270,7 +14311,7 @@ const gvLay = (pg, v) => pg.evaluate((v) => {
   const cap = el(v + '-cap'), cb = cap.getBoundingClientRect(), cs = getComputedStyle(cap);
   return {
     view: (v === 'unf' ? window.fn.unfold : window.fn.zip).state(),
-    stage: r('stage3'), root: r(v + 'view'), nav: r(v + '-nav'), back: K === 3 ? r(keys[0]) : null, rail: r(v + '-scrub'), next: r(keys[K - 2]), help: r(keys[K - 1]), zipKey: r('zip-open'), unfKey: el('unf-open').hidden ? null : r('unf-open'), foldKey: !!el('unf-fold'),
+    stage: r('stage3'), root: r(v + 'view'), nav: r(v + '-nav'), back: K === 3 ? r(keys[0]) : null, rail: r(v + '-scrub'), next: r(keys[K - 2]), help: r(keys[K - 1]), zipKey: r('zip-open'), zipAway: getComputedStyle(el('zip-open')).display === 'none', unfKey: el('unf-open').hidden ? null : r('unf-open'), foldKey: !!el('unf-fold'),
     inStage: !!root.parentElement && root.parentElement.id === 'stage3', hidden: root.hidden,
     over: de.classList.contains('unf-open') || de.classList.contains('zip-open'), held: getComputedStyle(de).overflowY === 'hidden',
     gone: ['zip-first', 'zip-close', 'zip-h', 'zip-title', 'unf-close', 'unf-reset', 'unf-h', 'unf-title', 'unf-stage'].filter((id) => el(id)),
@@ -14284,7 +14325,9 @@ const gvLay = (pg, v) => pg.evaluate((v) => {
 }, v);
 /** The view is a layer of the Surface's box: nothing over the screen, nothing of the old view's head, the page not held. */
 const gvInBox = (g) => !g.hidden && g.inStage && !g.over && !g.held && g.gone.length === 0 && ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(g.root[k] - g.stage[k]) <= 1);
-/** The strip: one row at the foot of the box, right of the zipper and as high: a key back, the rail, a key on, the question mark. */
+/** The strip: one row at the foot of the box: a key back, the rail, a key on, the question mark. The zipper's strip
+ *  stands right of the zipper's key and is as high; Unfold's starts at the box's edge, where that key stood: while the
+ *  scroll is open the zipper's key is away (his note of Tue 8 Dec 2026, 14:29). */
 const gvStrip = (g) => {
   // (Unfold's strip since his note of Mon 7 Dec 2026, 10:46: its keys at the left, then the rail, and no key back;
   //  the Unfold key stands right of either strip since his note of 11:40)
@@ -14293,7 +14336,7 @@ const gvStrip = (g) => {
     && row.every((b, i) => (i === 0 || row[i - 1].right <= b.left + 1) && Math.abs(b.top - n.top) < 1.5 && Math.abs(b.h - 36) < 1.5)
     && [g.back, g.next, g.help].every((b) => !b || Math.abs(b.w - 36) < 1.5) && g.rail.w >= 60
     && (!g.unfKey || (n.right <= g.unfKey.left + 1 && Math.abs(g.unfKey.top - n.top) < 1.5 && Math.abs(g.unfKey.h - 36) < 1.5 && s.right - g.unfKey.right < 12))
-    && g.zipKey.right <= n.left + 1 && Math.abs(g.zipKey.top - n.top) < 1.5 && Math.abs(g.zipKey.h - 36) < 1.5;
+    && (g.zipAway ? !g.back && n.left - s.left >= 0 && n.left - s.left < 14 : g.zipKey.right <= n.left + 1 && Math.abs(g.zipKey.top - n.top) < 1.5 && Math.abs(g.zipKey.h - 36) < 1.5);
 };
 /** The keys on the Surface's corners: where they stand in the box, and whether a press reaches them. */
 const gvCorner = (pg) => pg.evaluate(() => {
@@ -14345,8 +14388,9 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   const eyeKept = !!eye0 && !!eye1 && Math.hypot(eye1.target[0] - eye0.target[0], eye1.target[1] - eye0.target[1], eye1.target[2] - eye0.target[2]) < 1e-3 * eye0.radius && Math.abs(eye1.radius / eye0.radius - 1) < 1e-3 && Math.abs(eye1.zoom / eye0.zoom - 1) < 1e-6 && Math.abs(Math.abs(eye0.q.reduce((a, x, i) => a + x * eye1.q[i], 0)) - 1) < 1e-9;
   ok(u.open && u.id === '2222' && u.drawn && u.nonFinite === 0 && gvInBox(g) && g.hits.tab && g.hits.field && g.hits.reset, 'a tap opens it in the Surface\'s own box ("it would be nicer if the fold unfold would actually stay in the same view"): no view over the screen, no title and no Close key, the page not held, and the rest of the page within reach as it was', `(the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px; left of the old view: ${g.gone.join(' ') || 'nothing'})`);
   ok(u.j === 0 && u.w === 0 && u.t === 1 && u.stop === 'surface' && u.lead === 'morph' && u.page === 1 && u.guest === 0 && same(u.frame, u.home) && eyeKept && g.under === '|', 'it opens on the page\'s own figure, in the page\'s own frame: nothing in the box has changed yet', `(the page's figure at ${u.page}, the sheet at ${u.guest}; the frame ${u.frame ? (u.frame.r / u.home.r).toFixed(4) : '?'} of the figure's own; the Surface's camera ${eye0 && eye1 ? (eye1.radius / eye0.radius).toFixed(4) : '?'} as wide as before the tap, ${eyeKept ? 'looking where it looked' : 'NOT as it was'})`);
-  ok(g.pressed.unf === 'true' && g.pressed.zip === 'false' && g.hits.unf && g.hits.zip && g.guest === 'unf', 'the key that opened it stays where it is and shows as pressed; the zipper stays too');
-  ok(gvStrip(g) && g.words === '' && !g.foldKey && /^Unfold/.test(g.names[0]) && g.names[1] === 'What Unfold does' && !g.off[0] && u.fold === '' && u.next === 'Unfold' && !u.nextQuiet && u.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') === 'surface | tile | pattern' && g.focus === 'unf-next' && g.capAway, 'one strip at the foot of the box, between the zipper and the Unfold key and as high, made of the page\'s keys, all at its left (his note of Mon 7 Dec 2026, 10:46: "only have controls on the left. I already have a scrub bar. I don\'t need a reverse play button"): the key on, lit, a small question mark, then the rail surface — tile — pattern; no key back; no word on a key (each has its name for a reader), no sentence on the screen', `(the strip ${Math.round(g.nav.w)} by ${Math.round(g.nav.h)} px, its rail ${Math.round(g.rail.w)}; ${u.ticks.length} stops; the keyboard is on ${g.focus})`);
+  ok(g.pressed.unf === 'true' && g.pressed.zip === 'false' && g.hits.unf && g.zipAway && !g.hits.zip && g.guest === 'unf' && g.nav.left - g.stage.left < 14,
+    'the key that opened it stays where it is and shows as pressed; the zipper\'s key is away while the scroll is open, and the strip starts where it stood (his note of Tue 8 Dec 2026, 14:29: "When I click the unfold button and it opens the scroll, maybe this ... zip it up ... button can hide")', `(the strip starts ${Math.round(g.nav.left - g.stage.left)} px from the box's edge)`);
+  ok(gvStrip(g) && g.words === '' && !g.foldKey && /^Unfold/.test(g.names[0]) && g.names[1] === 'What Unfold does' && !g.off[0] && u.fold === '' && u.next === 'Unfold' && !u.nextQuiet && u.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') === 'surface | tile | pattern' && g.focus === 'unf-next' && g.capAway, 'one strip at the foot of the box, from the box\'s edge, where the zipper\'s key stood, to the Unfold key and as high, made of the page\'s keys, all at its left (his note of Mon 7 Dec 2026, 10:46: "only have controls on the left. I already have a scrub bar. I don\'t need a reverse play button"): the key on, lit, a small question mark, then the rail surface — tile — pattern; no key back; no word on a key (each has its name for a reader), no sentence on the screen', `(the strip ${Math.round(g.nav.w)} by ${Math.round(g.nav.h)} px, its rail ${Math.round(g.rail.w)}; ${u.ticks.length} stops; the keyboard is on ${g.focus})`);
 
   // -- left alone it plays once, to the tile; on the way the page's figure gives way to the sheet
   const seen = [];
@@ -14462,8 +14506,13 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
 
   // -- one view at a time; the tab and the scissors shut it
   const who = () => P.evaluate(() => { const el = (id) => document.getElementById(id); return { unf: window.fn.unfold.state().open, zip: window.fn.zip.state().open, unfHidden: el('unfview').hidden, zipHidden: el('zipview').hidden, pressed: [el('unf-open').getAttribute('aria-pressed'), el('zip-open').getAttribute('aria-pressed')].join(), guest: el('stage3').dataset.guest || '', address: window.fn.state().address, main: window.fn.state().main, dec: el('work').dataset.dec, focus: document.activeElement ? document.activeElement.id : '' }; });
-  await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  // (the zipper's key is away while the scroll is open: the page's own call opens the zipper over it, as an address
+  //  that names it does. With the scroll shut the key is back, and with the zipper open Unfold's key stays)
+  const zipGone = await P.evaluate(() => { const b = document.getElementById('zip-open'); return getComputedStyle(b).display === 'none' && b.getClientRects().length === 0; });
+  await P.evaluate(() => window.fn.zip.open(0)); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
   let w = await who();
+  const zipBack = await P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(), u = document.getElementById('unf-open').getBoundingClientRect(); return r.width >= 32 && u.width >= 32 && getComputedStyle(b).display !== 'none'; });
+  ok(zipGone && zipBack, 'while the scroll is open the zipper\'s key is not on the figure; with the zipper open both keys are there, Unfold\'s too: only the zipper\'s key makes way, as he asked', `(with the scroll open: ${zipGone ? 'away' : 'THERE'}; with the zipper open: ${zipBack ? 'both there' : 'NOT both'})`);
   ok(!w.unf && w.zip && w.unfHidden && !w.zipHidden && w.pressed === 'false,true' && w.guest === 'zip' && /[&]zip=0(&|$)/.test(w.address) && !/unf=/.test(w.address), 'the zipper takes the box from it at once: one view at a time, and the pressed key says which', `(${w.address})`);
   await P.click('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open); await P.evaluate(() => window.fn.unfold.to(0.5)); await waitFrames(P, 2);
   w = await who();
@@ -14989,10 +15038,11 @@ section('his note of Sun 6 Dec 2026, 13:24: oof opens with its middle pair of pa
 // views. So put the question mark in the UI somewhere so that I can learn what the views are. 'Cause right now for
 // wallpaper groups, there is now three different views, and I'm not sure what they are." (On his iPad.) What a view
 // is was said in the tooltip of the key that goes through them, and a touch screen shows no tooltip. The question
-// mark stands in the bar under the picture, after the marks' key (the scissors, when they are in that bar, and the ⓘ
+// mark stands in the bar under the picture, after the prints' key (the scissors, when they are in that bar, and the ⓘ
 // keep the bar's end, as his notes of Fri 4 Dec settled them); its note lists the views this surface has, in that
-// key's order, each with the key's own drawing; a row puts its view in front. On a phone the note is one strip, a
-// drawer of the bar in the page's flow: the picture stays whole and nothing is covered.
+// key's order, each with the key's own drawing; a row puts its view in front. On a phone the note is a drawer of the
+// bar in the page's flow: the picture stays whole and nothing is covered. The drawer is the list where the screen can
+// hold the picture, the bar and the list at once (his note of Tue 8 Dec 2026, 14:53), and one strip where it cannot.
 const VIEWS = await import(path.join(here, '..', 'src', 'views-note.js'));
 section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture says what the views are: this surface\'s views in the key\'s order, each with the key\'s drawing, its name and what it shows; a row puts its view in front; on a phone a drawer under the bar, all its words to be read and the picture whole', async () => {
   /** The note, its key and the page's boxes, as they stand. */
@@ -15003,7 +15053,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     const flat = (t) => t.replace(/\s+/g, ' ').trim();
     const v = window.fn.views(), n = $('views-note'), k = $('views-key'), cb = $('chart-btn'), st = window.fn.state();
     return {
-      open: v.open, family: v.family, now: v.now, head: flat(v.head), drop: v.drop, flip: v.flip, sliding: v.sliding, nowName: v.nowName, nowSays: v.nowSays, hidden: n.hidden,
+      open: v.open, form: v.form, family: v.family, now: v.now, head: flat(v.head), drop: v.drop, flip: v.flip, sliding: v.sliding, nowName: v.nowName, nowSays: v.nowSays, hidden: n.hidden,
       scrollY: Math.round(window.scrollY), says: painted($('views-now-says')) ? box($('views-now-says')) : null, win: box($('win')), bench: shown($('bench')) ? box($('bench')) : null,
       inner: n.hidden ? null : [n.scrollHeight, n.clientHeight],
       key: { shown: shown(k), box: shown(k) ? box(k) : null, expanded: k.getAttribute('aria-expanded'), controls: k.getAttribute('aria-controls'), label: k.getAttribute('aria-label'), title: k.title, text: k.textContent.trim(), svg: !!k.querySelector('svg'), disabled: k.disabled },
@@ -15016,7 +15066,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
       keyPics: Object.fromEntries([...cb.querySelectorAll('.ic-chart')].map((el) => [[...el.classList].find((c) => c !== 'ic-chart').slice(3), flat(el.innerHTML)])),
       nowPainted: [painted($('views-now-name')), painted($('views-now-says'))],
       slot: box($('slot-main')), foot: box(document.querySelector('.win-foot')), bar: box(document.querySelector('.win-bar')),
-      marks: shown($('marks-btn')) ? box($('marks-btn')) : null, info: box($('info-btn')), print: shown($('print-pick')) ? box($('print-pick')) : null, dec: shown($('dec')) ? box($('dec')) : null,
+      info: box($('info-btn')), print: shown($('print-pick')) ? box($('print-pick')) : null, dec: shown($('dec')) ? box($('dec')) : null,
       tabs: (() => { const t = [...document.querySelectorAll('.win-bar .tab')].map((b) => b.getBoundingClientRect()); return t.length ? [Math.min(...t.map((r) => r.left)), Math.max(...t.map((r) => r.right))] : null; })(),
       printMenu: !$('print-menu').hidden, chart: st.chart, chartKey: cb.dataset.chart, chartLabel: cb.getAttribute('aria-label') || '', address: st.address, kind: st.kind, main: st.main,
       focus: document.activeElement ? (document.activeElement.id || document.activeElement.dataset.view || document.activeElement.tagName) : '',
@@ -15039,9 +15089,9 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await rest(P);
     let g = await look(P);
     const kb = g.key.box;
-    ok(g.key.shown && g.key.svg && g.key.text === '' && kb[2] - kb[0] >= 36 && kb[3] - kb[1] >= 36 && g.marks && kb[0] >= g.marks[2] - 0.5 && kb[2] <= g.info[0] + 0.5 && kb[1] >= g.bar[1] - 0.5 && kb[3] <= g.bar[3] + 0.5 && g.bar[2] - g.info[2] < 12
+    ok(g.key.shown && g.key.svg && g.key.text === '' && kb[2] - kb[0] >= 36 && kb[3] - kb[1] >= 36 && g.print && kb[0] >= g.print[2] - 0.5 && kb[2] <= g.info[0] + 0.5 && kb[1] >= g.bar[1] - 0.5 && kb[3] <= g.bar[3] + 0.5 && g.bar[2] - g.info[2] < 12
       && g.hidden && !g.open && g.key.expanded === 'false' && g.key.controls === 'views-note' && /^The views of the pattern: .+ is in front; choose one, and read what each shows$/.test(g.key.label) && /^The view in front: .+\. Tap to choose one of the others$/.test(g.key.title),
-    'the views\' key stands in the bar under the picture, after the marks\' key and before the ⓘ, which is still the last; it is as large as they are, a drawing with no word (the view in front, since his note of Mon 7 Dec 2026, 16:54; a question mark until then), with its name for a reader; its note is put away',
+    'the views\' key stands in the bar under the picture, after the prints\' key and before the ⓘ, which is still the last; it is as large as they are, a drawing with no word (the view in front, since his note of Mon 7 Dec 2026, 16:54; a question mark until then), with its name for a reader; its note is put away',
     `(the key ${boxSays(kb)}; "${g.key.label}")`);
 
     await P.click('#views-key'); await opened(P);
@@ -15230,13 +15280,19 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await ctx.close();
   }
 
-  // 4. a phone held upright: one strip, a drawer of the bar in the page's flow. Nothing is covered and nothing is cut
+  // 4. a phone held upright: a drawer of the bar in the page's flow. Nothing is covered and nothing is cut.
+  // Since his note of Tue 8 Dec 2026, 14:53 ("when selecting the view type ... I think they can all fit vertically
+  // ... there's enough space to do a vertical selection. Right now, they're arranged horizontally": his phone, 443
+  // by 864), the drawer is the list, the views one under another with their words, where the screen can hold the
+  // picture, the bar and the list at once. A shorter screen keeps the strip of Sun 6 Dec, the views as keys in a
+  // row with the name and the sentence of the one in front: it leaves the picture whole there too.
   // (Since his note of Mon 7 Dec 2026, 21:18, "just one or two lines. You don't need a paragraph", a view's words
-  // are two lines where they were four, and the drawer is 64 px shorter. The phone on which the page was slid, 390
-  // by 664, is made shorter by that much, so that it still is. On the smallest phone, 375 by 553, the drawer could
-  // not be had with the whole picture (588 px of 553): it can now, and that is asked. A screen that still cannot
-  // hold the three at once is one shorter than the page itself, 375 by 489: it stays in the list for that case.)
-  for (const [w, h, slid] of [[390, 844, false], [390, 600, true], [375, 553, true], [375, 489, true]]) {
+  // are two lines where they were four. On the smallest phone, 375 by 553, the strip is had with the whole picture.
+  // A screen that cannot hold even the strip with the picture is one shorter than the page itself, 375 by 489: it
+  // stays in the list for that case.)
+  /** The words of the drawer, all on the screen: the list's rows, or the strip's sentence. */
+  const wordsIn = (q) => (q.form === 'list' ? q.rows.every((r) => r.box[1] >= 0 && r.box[3] <= q.vh + 0.5) : !!q.says && q.says[3] <= q.vh + 0.5 && q.says[1] >= 0);
+  for (const [w, h, slid, list] of [[390, 844, false, true], [443, 864, false, true], [390, 700, true, true], [390, 600, true, false], [375, 553, true, false], [375, 489, true, false]]) {
     const { ctx, page: P } = await openBare(PHONE(w, h), 'k=333');
     await rest(P);
     const g0 = await look(P);
@@ -15245,36 +15301,51 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await P.tap('#views-key'); await opened(P);
     let g = await look(P);
     const n = g.note, want = VIEWS.VIEW_SAYS.wallpaper, tops = g.rows.map((r) => r.box[1]);
-    const strip = g.rows.length === 3 && Math.max(...tops) - Math.min(...tops) < 1 && g.rows.every((r) => r.box[2] - r.box[0] >= 43.5 && r.box[3] - r.box[1] >= 43.5 && !r.saysPainted && !r.namePainted && r.words === r.name + r.says && r.pic === g.keyPics[r.id])
-      && g.rows[0].box[2] <= g.rows[1].box[0] && g.rows[1].box[2] <= g.rows[2].box[0] && g.nowPainted[0] && g.nowPainted[1] && g.nowName === 'Flat plane' && g.nowSays === want.plane && ticked(g) === 'plane';
-    ok(strip && g.flip === 'flow' && g.drop === '' && Math.abs(n[1] - g.bar[3]) <= 1 && Math.abs(n[0] - g.bar[0]) <= 1 && Math.abs(n[2] - g.bar[2]) <= 1 && n[3] <= g.win[3] + 0.5 && n[1] >= g.slot[3] && g.inner[0] <= g.inner[1] + 1 && g.sw <= g.vw + 1,
-      `a phone of ${w} by ${h}: the note is one strip, a drawer of the bar: right under it, as wide as it is, inside the picture's window. The three views are keys in a row, each its view's drawing and large enough for a thumb, and beside and under them the name of the view in front and what it shows`,
-      `(the drawer ${boxSays(n)}; the bar ends at ${r1(g.bar[3])})`);
+    const drawer = g.flip === 'flow' && g.drop === '' && Math.abs(n[1] - g.bar[3]) <= 1 && Math.abs(n[0] - g.bar[0]) <= 1 && Math.abs(n[2] - g.bar[2]) <= 1 && n[3] <= g.win[3] + 0.5 && n[1] >= g.slot[3] && g.inner[0] <= g.inner[1] + 1 && g.sw <= g.vw + 1;
+    if (list) {
+      const listed = g.form === 'list' && g.rows.length === 3 && !g.nowPainted[0] && !g.nowPainted[1] && ticked(g) === 'plane'
+        && g.rows.every((r, i) => r.saysPainted && r.namePainted && r.says === want[r.id] && r.words === r.name + r.says && r.pic === g.keyPics[r.id] && r.picW >= 20 && r.box[3] - r.box[1] >= 43.5
+          && (i === 0 || r.box[1] >= g.rows[i - 1].box[3] - 0.5) && r.box[0] >= n[0] - 0.5 && r.box[2] <= n[2] + 0.5 && r.box[2] - r.box[0] >= 0.9 * (n[2] - n[0]));
+      ok(listed && drawer,
+        `a phone of ${w} by ${h}: the note is the list, a drawer of the bar: right under it, as wide as it is, inside the picture's window. The three views stand one under another, a row a view, each with its drawing, its name and what it shows, all to be read at once and each large enough for a thumb (his note of Tue 8 Dec 2026, 14:53: "they can all fit vertically ... there's enough space to do a vertical selection")`,
+        `(the drawer ${boxSays(n)}, ${r1(n[3] - n[1])} px high; the bar ends at ${r1(g.bar[3])}; the rows from ${g.rows.map((r) => r1(r.box[1])).join(', ')})`);
+    } else {
+      const strip = g.form === '' && g.rows.length === 3 && Math.max(...tops) - Math.min(...tops) < 1 && g.rows.every((r) => r.box[2] - r.box[0] >= 43.5 && r.box[3] - r.box[1] >= 43.5 && !r.saysPainted && !r.namePainted && r.words === r.name + r.says && r.pic === g.keyPics[r.id])
+        && g.rows[0].box[2] <= g.rows[1].box[0] && g.rows[1].box[2] <= g.rows[2].box[0] && g.nowPainted[0] && g.nowPainted[1] && g.nowName === 'Flat plane' && g.nowSays === want.plane && ticked(g) === 'plane';
+      // (what the list would take here, laid out and measured as the page does it: more than the screen has)
+      const would = await P.evaluate(() => { const nn = document.getElementById('views-note'), top = document.getElementById('slot-main').getBoundingClientRect().top; nn.dataset.form = 'list'; const need = nn.getBoundingClientRect().bottom - top + 6; delete nn.dataset.form; void nn.offsetHeight; return need; });
+      ok(strip && drawer && would > g.vh,
+        `a phone of ${w} by ${h} cannot hold the picture, the bar and the list at once, and keeps the strip, a drawer of the bar: right under it, as wide as it is, inside the picture's window. The three views are keys in a row, each its view's drawing and large enough for a thumb, and beside and under them the name of the view in front and what it shows`,
+        `(the drawer ${boxSays(n)}; the bar ends at ${r1(g.bar[3])}; the list would need ${would.toFixed(0)} px of ${g.vh})`);
+    }
     // (the page is slid up by what the screen is short of; where the screen cannot hold the picture, the bar and the
     //  drawer at once, the top of the picture makes way by what is missing and no more)
     {
       const span = (g0.bar[3] - g0.slot[1]) + (n[3] - n[1]) + 6, fits = span <= g.vh, short = g0.bar[3] + (n[3] - n[1]) + 6 - g.vh;
-      const whole = g.slot[1] >= -0.5 && g.slot[3] <= g.vh + 0.5, words = g.says && g.says[3] <= g.vh + 0.5 && g.says[1] >= 0, barIn = g.bar[1] >= 0 && n[3] <= g.vh + 0.5;
+      const whole = g.slot[1] >= -0.5 && g.slot[3] <= g.vh + 0.5, words = wordsIn(g), barIn = g.bar[1] >= 0 && n[3] <= g.vh + 0.5;
       if (!slid) ok(g0.scrollY === 0 && g.scrollY === 0 && whole && words && barIn && short <= 0, 'the screen has room for it under the bar: the page stays where it was, the picture whole over it', `(the drawer ends at ${r1(n[3])} of ${g.vh})`);
+      else if (list && !fits) ok(false, `a phone of ${w} by ${h} has the list, and so the whole picture over it: the list is for a screen that holds both`, `(${span.toFixed(0)} px of ${g.vh})`);
       else if (own === 0 && !fits) ok(false, `a phone of ${w} by ${h} holds the page, and so the two lines' drawer with the whole picture ("just one or two lines": the paragraph's drawer did not fit on the smallest phone)`, `(${span.toFixed(0)} px of ${g.vh})`);
       else if (fits) ok(g0.scrollY === 0 && Math.abs(g.scrollY - short) <= 1.5 && short > 0 && whole && words && barIn,
         'the screen ends before the drawer would: the page is slid up by what is missing and no more, and all the words are on the screen under the whole picture (a popover under the bar had no room for all its words there)',
-        `(short of ${short.toFixed(0)} px, slid up ${g.scrollY}; the picture ${r1(g.slot[1])} to ${r1(g.slot[3])}, the words to ${g.says ? r1(g.says[3]) : '?'} of ${g.vh})`);
+        `(short of ${short.toFixed(0)} px, slid up ${g.scrollY}; the picture ${r1(g.slot[1])} to ${r1(g.slot[3])}, the drawer to ${r1(n[3])} of ${g.vh})`);
       else ok(own > 0 && g0.scrollY === 0 && Math.abs(g.scrollY - short) <= 1.5 && short > 0 && words && barIn && g.slot[1] < 0 && -g.slot[1] <= span - g.vh + 1.5 && g.slot[3] <= g.vh,
         `a screen shorter than the page: it cannot hold the picture, the bar and the drawer at once (${span.toFixed(0)} px of ${g.vh}). The page is slid up by what is missing and no more: all the words are on the screen, the bar with them, and the top of the picture makes way`,
-        `(short of ${short.toFixed(0)} px, slid up ${g.scrollY}; the picture ${r1(g.slot[1])} to ${r1(g.slot[3])}, the words to ${g.says ? r1(g.says[3]) : '?'} of ${g.vh})`);
+        `(short of ${short.toFixed(0)} px, slid up ${g.scrollY}; the picture ${r1(g.slot[1])} to ${r1(g.slot[3])}, the drawer to ${r1(n[3])} of ${g.vh})`);
     }
-    // (one height for all the views: the words have the room of the longest of them, and nothing moves under a tap)
+    // (one height for all the views: the list's rows keep their words, the strip's words have the room of the longest
+    //  of them, and nothing moves under a tap)
     {
       const seen = [];
       for (const id of ['proj', 'riemann', 'plane']) {
         await P.tap(`.views-row[data-view="${id}"]`); await rest(P); await calm(P);
         const q = await look(P);
-        seen.push({ id, h: q.note[3] - q.note[1], top: q.note[1], y: q.scrollY, chart: q.chart, tick: ticked(q), name: q.nowName, says: q.nowSays, open: q.open, in: q.says && q.says[3] <= q.vh + 0.5, cut: q.inner[0] > q.inner[1] + 1, slot: q.slot[1] });
+        seen.push({ id, h: q.note[3] - q.note[1], top: q.note[1], y: q.scrollY, chart: q.chart, tick: ticked(q), name: q.nowName, says: q.nowSays, open: q.open, in: wordsIn(q), cut: q.inner[0] > q.inner[1] + 1, slot: q.slot[1], form: q.form });
       }
       const names = { proj: 'Projective disc', riemann: 'Riemann sphere', plane: 'Flat plane' };
-      ok(seen.every((q) => q.open && q.chart === q.id && q.tick === q.id && q.name === names[q.id] && q.says === want[q.id] && q.in && !q.cut && Math.abs(q.h - (n[3] - n[1])) < 0.6 && Math.abs(q.top - n[1]) < 0.6 && q.y === g.scrollY && Math.abs(q.slot - g.slot[1]) < 0.6),
-        'a tap on a key of the drawer puts its view in front, and the drawer says its name and what it is, all of it on the screen. The drawer is one height for all three, the height the longest of the sentences needs: nothing under it and nothing of the page moves from view to view',
+      ok(seen.every((q) => q.open && q.form === g.form && q.chart === q.id && q.tick === q.id && q.name === names[q.id] && q.says === want[q.id] && q.in && !q.cut && Math.abs(q.h - (n[3] - n[1])) < 0.6 && Math.abs(q.top - n[1]) < 0.6 && q.y === g.scrollY && Math.abs(q.slot - g.slot[1]) < 0.6),
+        list ? 'a tap on a row of the list puts its view in front, and the tint goes to that row. The list is one height whichever view is in front: nothing under it and nothing of the page moves from view to view'
+          : 'a tap on a key of the drawer puts its view in front, and the drawer says its name and what it is, all of it on the screen. The drawer is one height for all three, the height the longest of the sentences needs: nothing under it and nothing of the page moves from view to view',
         `(${seen.map((q) => q.id + ' ' + q.h.toFixed(0) + ' px').join(', ')}; the page at ${seen.map((q) => q.y).join(', ')})`);
     }
     if (slid) {
@@ -15302,6 +15373,46 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
       const s2 = await look(P);
       ok(s1.open && s2.main === 'surface' && !s2.open && s2.hidden && !s2.key.shown && !s2.print, 'with the Surface in front the question mark is away, as the print\'s key is (they are the pattern\'s), and a drawer that was open is shut', `(the drawer ${s2.open ? 'still open' : 'shut'})`);
     }
+    await ctx.close();
+  }
+  // (the drawer's form is chosen as it opens, and kept while it is open)
+  {
+    const { ctx, page: P } = await openBare(PHONE(390, 664), 'k=333');
+    await rest(P);
+    await P.tap('#views-key'); await opened(P);
+    const a = await look(P);
+    await P.setViewportSize({ width: 390, height: 760 }); await waitFrames(P, 6); await calm(P);
+    const b = await look(P);
+    await P.tap('#views-key'); await closed(P);
+    await P.tap('#views-key'); await opened(P);
+    const c = await look(P);
+    await P.setViewportSize({ width: 390, height: 664 }); await waitFrames(P, 6); await calm(P);
+    const d = await look(P);
+    ok(a.open && a.form === '' && a.flip === 'flow' && b.open && b.form === '' && c.open && c.form === 'list' && c.rows.every((r) => r.saysPainted) && d.open && d.form === 'list' && d.rows.every((r) => r.saysPainted),
+      'the drawer\'s form is chosen as it opens and kept while it is open: a screen that grows under an open strip, as a phone\'s does when its browser\'s own bar goes away, leaves the strip; the drawer opened on the taller screen is the list; and the list stays when the screen is short again. Nothing changes the drawer under a finger',
+      `(390 by 664: ${a.form || 'strip'}; grown to 760: ${b.form || 'strip'}; opened at 760: ${c.form || 'strip'}; back at 664: ${d.form || 'strip'})`);
+    await ctx.close();
+  }
+  // (a surface with two views, a frieze, has a shorter list: it fits where three rows do not)
+  {
+    const { ctx, page: P } = await openBare(PHONE(390, 664), 'k=22i');
+    await rest(P);
+    await P.tap('#views-key'); await opened(P);
+    const g = await look(P), n = g.note;
+    ok(g.form === 'list' && g.rows.length === 2 && g.rows.every((r) => r.saysPainted && r.namePainted) && g.rows[1].box[1] >= g.rows[0].box[3] - 0.5 && g.slot[1] >= -0.5 && n[3] <= g.vh + 0.5 && g.bar[1] >= 0,
+      'a frieze has two views, and its list is two rows: on a phone of 390 by 664, where a wallpaper\'s three rows do not fit, the frieze has the list, under the whole picture', `(the drawer ${boxSays(n)} of ${g.vh}; the picture from ${r1(g.slot[1])})`);
+    await ctx.close();
+  }
+  // (the scissors go on with the list up: the page keeps to one screen then, and the note is the strip, a popover)
+  {
+    const { ctx, page: P } = await openBare(PHONE(390, 844), 'k=2222&print=chain');
+    await rest(P);
+    await P.tap('#views-key'); await opened(P);
+    const a = await look(P);
+    await P.evaluate(() => window.fn.setDecompose(true)); await rest(P); await calm(P);
+    const b = await look(P);
+    ok(a.form === 'list' && a.flip === 'flow' && b.form === '' && b.flip !== 'flow' && (!b.open || (b.flip === 'down' && b.nowPainted[1] && b.rows.every((r) => !r.saysPainted) && b.note[0] >= 0 && b.note[2] <= b.vw + 0.5 && b.note[3] <= b.vh + 0.5)),
+      'with the list up the scissors go on, and the page keeps to one screen: the note is a drawer no more, and no list: the strip, a popover inside the screen (or away)', `(${a.form || 'strip'} in the page's flow, then ${b.open ? (b.form || 'strip') + ', placed "' + b.flip + '", ' + boxSays(b.note) : 'away'})`);
     await ctx.close();
   }
   // (the drawer slides: its height runs from nothing, and the window's lower edge follows it; where less motion is asked for it is there at once)
@@ -15365,18 +15476,18 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
       `(the band from ${r1(band)}; the drawer ends at ${g.note ? r1(g.note[3]) : '?'}, the words at ${g.says ? r1(g.says[3]) : '?'}; the page slid ${g.scrollY} px, back at ${c.scrollY})`);
     await ctx.close();
   }
-  // (the narrowest phone, the scissors on: the bar holds one key more than it did)
+  // (the narrowest phone, the scissors on: the bar is fullest there)
   {
     const { ctx, page: P } = await openBare(PHONE(360, 740), 'k=2222&dec=1');
     await rest(P);
-    const g = await look(P), run = [g.tabs, g.print, g.marks, g.key.box, g.dec, g.info];
-    const inRow = run.every((b) => !!b) && run.every((b, i) => i === 0 || run[i - 1][i === 1 ? 1 : 2] <= b[0] + 0.5) && [g.print, g.marks, g.key.box, g.dec, g.info].every((b) => b[2] - b[0] >= 36) && g.info[2] <= g.bar[2] + 0.5 && g.tabs[0] >= g.bar[0] - 0.5;
+    const g = await look(P), run = [g.tabs, g.print, g.key.box, g.dec, g.info];
+    const inRow = run.every((b) => !!b) && run.every((b, i) => i === 0 || run[i - 1][i === 1 ? 1 : 2] <= b[0] + 0.5) && [g.print, g.key.box, g.dec, g.info].every((b) => b[2] - b[0] >= 36) && g.info[2] <= g.bar[2] + 0.5 && g.tabs[0] >= g.bar[0] - 0.5;
     // (the scissors keep the place his notes of Fri 4 Dec gave them, the last of the icons but the ⓘ: right before it)
     const decLast = !!g.dec && g.info[0] - g.dec[2] >= 0 && g.info[0] - g.dec[2] < 12;
     await P.tap('#views-key'); await opened(P);
     const o = await look(P);
     ok(inRow && decLast && g.sw <= g.vw + 1 && o.open && o.flip === 'down' && o.note[0] >= 0 && o.note[2] <= o.vw + 0.5 && o.note[1] >= o.foot[3] && o.note[3] <= o.vh + 0.5 && o.scrollY === 0 && o.sw <= o.vw + 1,
-      'a phone 360 px wide with the scissors on, where the bar is fullest: the two tabs, the print, the marks, the question mark, the scissors and the ⓘ stand in one row in that order, none over another, each at least 36 px wide; the scissors are still right before the ⓘ, where they stand in the Surface\'s bar too. (With the scissors on, a phone\'s page keeps to one screen: the strip is a popover under the bar there, inside the screen.) Nothing sticks out sideways, with the strip up or away',
+      'a phone 360 px wide with the scissors on, where the bar is fullest: the two tabs, the print, the views\' key, the scissors and the ⓘ stand in one row in that order, none over another, each at least 36 px wide; the scissors are still right before the ⓘ, where they stand in the Surface\'s bar too. (With the scissors on, a phone\'s page keeps to one screen: the strip is a popover under the bar there, inside the screen.) Nothing sticks out sideways, with the strip up or away',
       `(tabs to ${r1(g.tabs[1])}, print from ${r1(g.print[0])}; the question mark from ${g.key.box ? r1(g.key.box[0]) : '?'}, the scissors from ${g.dec ? r1(g.dec[0]) : '?'}; the ⓘ ends at ${r1(g.info[2])} of ${g.vw})`);
     await ctx.close();
   }
@@ -15851,7 +15962,7 @@ section('his notes of Mon 7 Dec 2026, 10:46 and 11:40: Unfold\'s key at the lowe
     ok(g.unf && g.unf.hit && g.unf.r < 12 && g.unf.b < 12 && g.unf.w >= 36 && g.unf.h >= 36 && g.zip && g.zip.l < 12 && Math.abs(g.zip.b - g.unf.b) < 1.5, `on ${what} the Unfold key stands at the Surface\'s lower right, level with the zipper at the lower left ("so that I can [reach] it on the phone")`, `(${g.unf ? Math.round(g.unf.r) + ' px from the right, ' + Math.round(g.unf.b) + ' from the foot, ' + Math.round(g.unf.w) + ' px' : 'not there'})`);
     await P.evaluate(() => window.fn.unfold.open(0.5)); await P.waitForFunction(() => window.fn.unfold.state().open); await waitFrames(P, 3);
     g = await geo(P);
-    ok(!g.fold && g.next && g.help && g.rail && g.next.hit && g.help.hit && g.next.l < g.help.l && g.help.l + g.help.w <= g.rail.l + 1 && g.next.l < 0.25 * g.vw + 60 && g.zip.l + g.zip.w <= g.next.l + 1, `open: the strip\'s keys are all at its left, the key on and then the question mark, the rail after them, and there is no key back ("only have controls on the left ... I don\'t need a reverse play button")`, `(keys at ${g.next ? Math.round(g.next.l) : '-'} and ${g.help ? Math.round(g.help.l) : '-'} px, the rail from ${g.rail ? Math.round(g.rail.l) : '-'})`);
+    ok(!g.fold && g.next && g.help && g.rail && g.next.hit && g.help.hit && g.next.l < g.help.l && g.help.l + g.help.w <= g.rail.l + 1 && g.next.l < 0.25 * g.vw + 60 && !g.zip && g.next.l >= 0 && g.next.l < 14, `open: the strip\'s keys are all at its left, the key on and then the question mark, the rail after them, and there is no key back ("only have controls on the left ... I don\'t need a reverse play button"); the zipper\'s key is away while the scroll is open, and the keys start where it stood (his note of Tue 8 Dec 2026, 14:29)`, `(keys at ${g.next ? Math.round(g.next.l) : '-'} and ${g.help ? Math.round(g.help.l) : '-'} px, the rail from ${g.rail ? Math.round(g.rail.l) : '-'})`);
     ok(g.unf && g.unf.hit && g.rail.l + g.rail.w <= g.unf.l + 1 && g.rail.w >= 100, 'the rail ends short of the Unfold key, which a press still reaches (it closes the view), and keeps a length worth dragging', `(the rail ${g.rail ? Math.round(g.rail.w) : 0} px)`);
     ok(!/key back|◀/.test(g.note) && /or to go back/.test(g.note), 'the note under the question mark speaks of no key back: the rail goes back');
     // (the way back, by the rail alone)
@@ -17714,12 +17825,15 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const rows = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) }));
     const at = (x, y) => { const e = document.elementFromPoint(x, y); return !e ? null : e.closest('#print-visc') ? 'line' : e.closest('#print-menu') ? 'list' : e.closest('#draw-btn') ? 'pencil' : e.closest('#slot-main') ? 'picture' : (e.id || e.tagName); };
     const slot = q('#slot-main'), m = q('#print-menu'), pen = q('#draw-btn');
+    const inSlot = rows.findIndex((r, i) => i > 0 && !!slot && r.x + r.w / 2 > slot.x && r.x + r.w / 2 < slot.r && r.y + r.h / 2 > slot.y + 4 && r.y + r.h / 2 < slot.b - 4), pick = inSlot > 0 ? inSlot : 1;
     const over = m && slot && m.seen ? (Math.max(0, Math.min(m.r, slot.r) - Math.max(m.x, slot.x)) * Math.max(0, Math.min(m.b, slot.b) - Math.max(m.y, slot.y))) / (slot.w * slot.h) : 0;
     return { print: s.print, visc: s.jetsViscosity, tuning: s.printTuning, address: s.address, open: !!menu && !menu.hidden,
       slot, menu: m, line: q('#print-visc'), range: q('#visc-range'), out: document.getElementById('visc-out').textContent, label: document.querySelector('.print-visc-lab').textContent, pen, rows, over,
       ground: menu ? getComputedStyle(menu).backgroundColor : null,
       focus: ae ? (ae.id || (ae.dataset && ae.dataset.print) || ae.tagName) : null,
-      atRow: rows.length > 1 ? at(rows[1].x + rows[1].w / 2, rows[1].y + rows[1].h / 2) : null,
+      // (a row of the list that lies over the picture: the second while the list was seven rows or fewer; with the
+      // eight of Wed 9 Dec 2026 the list on a phone reaches up over the field's row, and its second row lies over a key there)
+      pick, atRow: rows.length > 1 ? at(rows[pick].x + rows[pick].w / 2, rows[pick].y + rows[pick].h / 2) : null,
       atPen: pen && pen.seen ? at(pen.x + pen.w / 2, pen.y + pen.h / 2) : null, atPenFoot: pen && pen.seen ? at(pen.x + pen.w / 2, pen.b - 1.5) : null, atPenSide: pen && pen.seen ? at(pen.r - 1.5, pen.y + pen.h / 2) : null };
   });
   const clear = (c) => /^rgba\(0, 0, 0, 0\)$|^transparent$/.test(c || '');
@@ -17737,17 +17851,17 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
   await settled(P);
   await P.tap('#print-pick'); await waitFrames(P, 3);
   const a = await look(P);
-  ok(a.open && !a.tuning && a.rows.length === 7 && seenRows(a) === 7 && a.line.seen && a.label === 'Viscosity' && a.out === '0.50' && a.visc === 0.5 && a.line.y >= a.rows[6].b - 0.5 && a.line.b <= a.menu.b + 0.5
+  ok(a.open && !a.tuning && a.rows.length === 8 && seenRows(a) === 8 && a.line.seen && a.label === 'Viscosity' && a.out === '0.50' && a.visc === 0.5 && a.line.y >= a.rows[7].b - 0.5 && a.line.b <= a.menu.b + 0.5
       && a.line.h >= 43.5 && a.range.h >= 43.5 && a.over > 0.4 && a.atRow === 'list',
-    'on a phone (390 by 844) the list of prints of the Jets has its seven prints and under them the Viscosity line, at 0.50, the line and its slider as high as a finger needs (44 px); and the list lies over the most of the picture',
+    'on a phone (390 by 844) the list of prints of the Jets has its eight prints and under them the Viscosity line, at 0.50, the line and its slider as high as a finger needs (44 px); and the list lies over the most of the picture',
     `(${names(a)}; "${a.label}" ${a.out}; the line ${R(a.line.w)} by ${R(a.line.h)} px, its slider ${R(a.range.w)} by ${R(a.range.h)}; the list ${R(a.menu.w)} by ${R(a.menu.h)} px over ${pc(a.over)} in a hundred of the picture)`);
 
   const touch = await finger(P), fx = a.range.x + a.range.w / 2, fy = a.range.y + a.range.h / 2;
   await touch('touchStart', [{ x: fx, y: fy, id: 1 }]); await waitFrames(P, 3);
   const b = await look(P);
   ok(b.open && b.tuning && seenRows(b) === 0 && clear(b.ground) && b.line.seen && unmoved(a.line, b.line) && unmoved(a.range, b.range) && b.atRow === 'picture' && b.visc === 0.5 && b.print === 'jets',
-    'a finger down on the slider, not yet moved: the seven prints are out of sight and the list\'s frame is clear, the line alone is left and stands exactly where it stood; where the second print was, a finger is on the picture now',
-    `(prints in sight ${seenRows(b)}; the list's ground ${b.ground}; the line at ${R(b.line.x)}, ${R(b.line.y)}, as before: ${unmoved(a.line, b.line)}; at the second print's place: ${b.atRow}; viscosity ${b.visc})`);
+    'a finger down on the slider, not yet moved: the eight prints are out of sight and the list\'s frame is clear, the line alone is left and stands exactly where it stood; where a print lay over the picture, a finger is on the picture now',
+    `(prints in sight ${seenRows(b)}; the list's ground ${b.ground}; the line at ${R(b.line.x)}, ${R(b.line.y)}, as before: ${unmoved(a.line, b.line)}; at the place of the list's row ${b.pick + 1}: ${b.atRow}; viscosity ${b.visc})`);
   ok((a.atPen === 'list' || a.atPen === 'line') && (a.atPenFoot === 'list' || a.atPenFoot === 'line') && (a.atPenSide === 'list' || a.atPenSide === 'line') && b.atPen === 'line' && b.atPenFoot === 'line' && b.atPenSide === 'line',
     'the Jets\' pencil, which the list lay over, is still under what is left of it: out of reach at its middle, at its foot and at its far side',
     `(under the list: ${a.atPen}, ${a.atPenFoot}, ${a.atPenSide}; under the line alone: ${b.atPen} at its middle, ${b.atPenFoot} at its foot, ${b.atPenSide} at its side; the pencil ${R(b.pen.w)} by ${R(b.pen.h)} px at ${R(b.pen.x)}, ${R(b.pen.y)}; the line from ${R(b.line.x)} to ${R(b.line.r)}, ${R(b.line.y)} to ${R(b.line.b)})`);
@@ -17760,13 +17874,13 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     'the finger moved three tenths of the slider\'s length to the right: the Jets have between 0.7 and 0.95 and the line says so while the finger is down; lifted, the same, the address says it too, and the line is alone still, where it stood',
     `(under the finger: ${c0.visc}, "${c0.out}"; lifted: ${c.visc}, "${c.out}", alone ${c.tuning}; ${c.address})`);
 
-  // (a press where the second print was: it is the picture's, and closes the list; it chooses no print)
-  await P.touchscreen.tap(a.rows[1].x + a.rows[1].w / 2, a.rows[1].y + a.rows[1].h / 2); await waitFrames(P, 3);
+  // (a press where that print was: it is the picture's, and closes the list; it chooses no print)
+  await P.touchscreen.tap(a.rows[a.pick].x + a.rows[a.pick].w / 2, a.rows[a.pick].y + a.rows[a.pick].h / 2); await waitFrames(P, 3);
   const d = await look(P);
   await P.tap('#print-pick'); await waitFrames(P, 3);
   const e = await look(P);
-  ok(!d.open && !d.tuning && d.print === 'jets' && d.visc === c.visc && e.open && !e.tuning && seenRows(e) === 7 && !clear(e.ground) && e.out === c.out && unmoved(a.line, e.line),
-    'a finger where the second print was closes the line and chooses no print; the list opened again is whole, its prints in sight in its own frame, the slider where it was left',
+  ok(!d.open && !d.tuning && d.print === 'jets' && d.visc === c.visc && e.open && !e.tuning && seenRows(e) === 8 && !clear(e.ground) && e.out === c.out && unmoved(a.line, e.line),
+    'a finger where that print was closes the line and chooses no print; the list opened again is whole, its prints in sight in its own frame, the slider where it was left',
     `(after the press: open ${d.open}, print ${d.print}; opened again: ${seenRows(e)} prints in sight, ground ${e.ground}, "${e.out}")`);
   await touch('touchStart', [{ x: fx, y: fy, id: 1 }]); await waitFrames(P, 2); await touch('touchEnd', []); await waitFrames(P, 3);
   const f = await look(P);
@@ -17789,7 +17903,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const w = await look(D);
     await D.mouse.up(); await waitFrames(D, 2);
     const x = await look(D);
-    ok(u.open && !u.tuning && seenRows(u) === 7 && u.over > 0.02 && v.tuning && v.visc === 0.5 && seenRows(v) === 0 && unmoved(u.line, v.line)
+    ok(u.open && !u.tuning && seenRows(u) === 8 && u.over > 0.02 && v.tuning && v.visc === 0.5 && seenRows(v) === 0 && unmoved(u.line, v.line)
         && w.visc > 0.7 && w.visc < 0.95 && w.out === w.visc.toFixed(2) && unmoved(u.line, w.line) && x.tuning && x.visc === w.visc && said(x, x.visc) && x.atPen === 'line' && x.atPenFoot === 'line' && x.atPenSide === 'line',
       'on a desk (1280 by 800) the mouse pressed on the slider clears the list before the slider has moved; dragged three tenths of its length to the right it says what the Jets have, between 0.7 and 0.95; let go, the line is alone still, the pencil under it',
       `(the list over ${pc(u.over)} in a hundred of the picture; at the press: alone ${v.tuning}, viscosity ${v.visc}; dragged: ${w.visc}, "${w.out}"; let go: ${x.visc}, alone ${x.tuning}; the pencil's place: ${x.atPen}, ${x.atPenFoot}, ${x.atPenSide}; ${x.address})`);
@@ -17804,9 +17918,9 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     // (the Multiscale box stands between the last print and the slider since Tue 8 Dec 2026: one stop more each way)
     const k1 = await note('ArrowDown'), k2 = await note('End'), kb = await note('ArrowDown'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), kc = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
     const want = Math.round(100 * Math.min(1, x.visc + 0.05)) / 100;
-    ok(k1.open && k1.focus === 'jets' && k2.focus === 'geodesics' && kb.focus === 'multi-check' && !kb.tuning && seenRows(kb) === 7 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 7
+    ok(k1.open && k1.focus === 'jets' && k2.focus === 'waves' && kb.focus === 'multi-check' && !kb.tuning && seenRows(kb) === 8 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 8
         && k4.focus === 'visc-range' && k4.tuning && Math.abs(k4.visc - want) < 1e-9 && seenRows(k4) === 0
-        && k5.focus === 'multi-check' && !k5.tuning && seenRows(k5) === 7 && kc.focus === 'geodesics' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
+        && k5.focus === 'multi-check' && !k5.tuning && seenRows(k5) === 8 && kc.focus === 'waves' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
       'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, one arrow down from it is the Multiscale box and one more the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the box again, the list whole, and one more the last print; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
       `(${seen.join('; ')})`);
     await key(D, 'Escape');
@@ -17820,7 +17934,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     await D.mouse.move(h0.range.x + h0.range.w / 2, h0.range.y + h0.range.h / 2); await D.mouse.down(); await waitFrames(D, 2);
     await D.mouse.move(h0.range.x + 0.25 * h0.range.w, h0.range.y + h0.range.h / 2, { steps: 4 }); await D.mouse.up(); await waitFrames(D, 2);
     const h1 = await look(D), hs1 = await short(D);
-    ok(h0.open && hs.tall > hs.room + 1 && h0.focus === 'visc-range' && hs.inSight && !h1.tuning && seenRows(h1) === 7 && !clear(h1.ground) && hs1.top === hs.top && h1.visc < h0.visc && h1.out === h1.visc.toFixed(2),
+    ok(h0.open && hs.tall > hs.room + 1 && h0.focus === 'visc-range' && hs.inSight && !h1.tuning && seenRows(h1) === 8 && !clear(h1.ground) && hs1.top === hs.top && h1.visc < h0.visc && h1.out === h1.visc.toFixed(2),
       'in a window too short for the list (1280 by 330) the list scrolls, and the arrows bring the slider into sight; pressed and dragged there, the slider moves and the list stays as it is, where it was scrolled to: its rows could not be left where they are',
       `(the list ${hs.tall} px tall in ${hs.room}, scrolled ${R(hs.top)}; the slider in sight: ${hs.inSight}; after the drag: alone ${h1.tuning}, ${seenRows(h1)} prints not hidden, scrolled ${R(hs1.top)}; viscosity ${h0.visc} then ${h1.visc})`);
     await key(D, 'Escape');
@@ -17834,7 +17948,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const n1 = await look(D);
     await key(D, 'ArrowDown');
     const n2 = await look(D);
-    ok(pr === 'chain' && n1.open && !n1.line.seen && n1.focus === 'geodesics' && n2.focus === 'jets' && !n2.tuning,
+    ok(pr === 'chain' && n1.open && !n1.line.seen && n1.focus === 'waves' && n2.focus === 'jets' && !n2.tuning,
       'in the Voronoi print the list has no Viscosity line, and an arrow down from its last print is its first',
       `(print ${pr}; the line in sight: ${n1.line.seen}; End: ${n1.focus}; then the arrow down: ${n2.focus})`);
     await c2.close();
@@ -17868,7 +17982,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     for (let i = 1; i <= 6; i++) { await tt('touchMove', [{ x: tx - (0.2 * s0.range.w * i) / 6, y: ty, id: 1 }]); await waitFrames(T, 1); }
     await tt('touchEnd', []); await waitFrames(T, 3);
     const s2 = await look(T);
-    ok(s0.open && s0.over === 0 && s0.line.seen && s0.range.h >= 43.5 && !s1.tuning && seenRows(s1) === 7 && !clear(s1.ground) && s2.visc < 0.4 && s2.visc >= 0.1 && s2.out === s2.visc.toFixed(2) && !s2.tuning && seenRows(s2) === 7 && said(s2, s2.visc),
+    ok(s0.open && s0.over === 0 && s0.line.seen && s0.range.h >= 43.5 && !s1.tuning && seenRows(s1) === 8 && !clear(s1.ground) && s2.visc < 0.4 && s2.visc >= 0.1 && s2.out === s2.visc.toFixed(2) && !s2.tuning && seenRows(s2) === 8 && said(s2, s2.visc),
       'on a touch screen on its side (1194 by 834) the list stands in the column, over none of the picture: a finger on the slider leaves the list whole, and moved two tenths of the slider\'s length to the left it gives the Jets between 0.1 and 0.4',
       `(the list over ${pc(s0.over)} in a hundred of the picture; after the finger: alone ${s1.tuning}, ${seenRows(s1)} prints in sight; viscosity ${s2.visc}, "${s2.out}"; ${s2.address})`);
     await c4.close();
@@ -17908,10 +18022,10 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
   await settled(D);
   await D.click('#print-pick'); await waitFrames(D, 3);
   const a = await look(D);
-  ok(a.open && a.rows.length === 7 && a.row.seen && a.chk.seen && !a.checked && a.word === 'Multiscale' && a.multi === false && a.api === false && a.engine === false && silent(a)
-      && a.row.y >= a.rows[6].b - 0.5 && a.row.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
-    'on a desk (1280 by 800) the list of prints of the Jets has, under its seven prints and above the Viscosity line, a box named Multiscale, not ticked; the Jets are at one scale, the fluid says so, and the address says nothing of it; the list does not scroll',
-    `("${a.word}" ${a.checked ? 'ticked' : 'not ticked'}; the box's row from ${R(a.row.y)} to ${R(a.row.b)} px, the last print to ${R(a.rows[6].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
+  ok(a.open && a.rows.length === 8 && a.row.seen && a.chk.seen && !a.checked && a.word === 'Multiscale' && a.multi === false && a.api === false && a.engine === false && silent(a)
+      && a.row.y >= a.rows[7].b - 0.5 && a.row.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
+    'on a desk (1280 by 800) the list of prints of the Jets has, under its eight prints and above the Viscosity line, a box named Multiscale, not ticked; the Jets are at one scale, the fluid says so, and the address says nothing of it; the list does not scroll',
+    `("${a.word}" ${a.checked ? 'ticked' : 'not ticked'}; the box's row from ${R(a.row.y)} to ${R(a.row.b)} px, the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
 
   await D.click('#multi-check'); await waitFrames(D, 3);
   const b = await look(D);
@@ -18600,17 +18714,25 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
       const { ctx, page } = await openBare(phone(w, h), CUT);
       await page.evaluate(() => window.fn.setDecompose(true)); await rest(page);
       const on = await bar(page);
-      ok(on.side && on.dec && on.keys.length === 5 && fits(on) && on.tabIn && on.keys.every((k) => k.w >= 34 - 0.6) && on.tab.every((t) => t >= 34 - 0.6), `a phone on its side, ${w} by ${h}, the scissors on: the bar of the column holds its two tabs and all five keys, the ⓘ too (it was cut off at the screen's edge); the tabs and the keys give way together, so that no key and no tab is narrower than 34 px, and the tabs stay in their box`, `(${says(on)}${on.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
+      // (Wed 9 Dec 2026: the marks' key is gone, the letter G shows and hides them. The bar holds four keys with the
+      //  scissors on and three with them off, and four have room in the column's 300 px, where five were 34 px short)
+      ok(on.side && on.dec && on.keys.length === 4 && fits(on) && on.tabIn && on.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(on.tabs.w - 94) < 1.1, `a phone on its side, ${w} by ${h}, the scissors on: the bar of the column holds its two tabs and all four keys, the ⓘ too (it was cut off at the screen's edge when there were five), each at its own size: the tabs 94 px, a key 38`, `(${says(on)}${on.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
+      // (the rule by which five gave way together stays, for a bar with less room than its keys ask. No screen has such
+      //  a column now, so it is tried on one made narrower by hand)
+      await page.evaluate(() => document.querySelector('main.app').style.setProperty('--side-w', '258px')); await rest(page);
+      const tight = await bar(page);
+      ok(tight.side && tight.dec && tight.keys.length === 4 && fits(tight) && tight.tabIn && tight.keys.every((k) => k.w >= 30 - 0.6 && k.w < 38 - 0.6) && tight.tab.every((t) => t >= 34 - 0.6) && tight.tabs.w < 94 - 1.1, `the column made 258 px wide by hand, less than the bar asks: the tabs and the keys give way together, no key narrower than 30 px and no tab than 34, the tabs in their box and no key cut off`, `(${says(tight)}${tight.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
+      await page.evaluate(() => document.querySelector('main.app').style.removeProperty('--side-w')); await rest(page);
       await page.evaluate(() => window.fn.setDecompose(false)); await rest(page);
       const off = await bar(page);
-      ok(off.side && !off.dec && off.keys.length === 4 && fits(off) && off.tabIn && off.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(off.tabs.w - 94) < 1.1, `${w} by ${h}, the scissors off: with room for them the tabs and the four keys are the size they had (94 px, and 38 a key)`, `(${says(off)})`);
+      ok(off.side && !off.dec && off.keys.length === 3 && fits(off) && off.tabIn && off.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(off.tabs.w - 94) < 1.1, `${w} by ${h}, the scissors off: the tabs and the three keys are the size they had (94 px, and 38 a key)`, `(${says(off)})`);
       await ctx.close();
     }
     {
       const { ctx, page } = await openBare(phone(1180, 820), CUT);
       await page.evaluate(() => window.fn.setDecompose(true)); await rest(page);
       const on = await bar(page);
-      ok(on.side && on.dec && on.keys.length === 5 && fits(on) && on.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(on.tabs.w - 94) < 1.1, 'a tablet on its side, 1180 by 820, the scissors on: its column has room, and nothing in the bar gives way', `(${says(on)})`);
+      ok(on.side && on.dec && on.keys.length === 4 && fits(on) && on.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(on.tabs.w - 94) < 1.1, 'a tablet on its side, 1180 by 820, the scissors on: its column has room, and nothing in the bar gives way', `(${says(on)})`);
       await ctx.close();
     }
   }
@@ -18785,7 +18907,7 @@ section('his note of Tue 8 Dec 2026, 22:40 ("come up with an idea for another in
   ok(a.sig === '3333' && a.print === 'geodesics' && a.programme === 'rays' && a.on && a.jets === 0 && a.wells === 0 && a.rays === 8 && a.kinds.point === 8 && a.stage === 'jets' && a.shownGl === 'visible' && a.multi === false,
     'an address that names the Geodesics opens them: the fluid runs its second programme, with rays and no jets or wells, at one scale; 3333 has two rays in each corner of each of its four points, six round every copy of a point',
     `(${a.sig}, print ${a.print}; the fluid's programme: ${a.programme}, on ${a.on}; ${a.rays} rays (${JSON.stringify(a.kinds)}), ${a.jets} jets, ${a.wells} wells; multiscale ${a.multi})`);
-  ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics' && a.ticked === 'geodesics' && a.visc && a.box && /(^|&)print=geodesics(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets)=/.test(a.hash.slice(1)) && /geodesics/.test(a.aria),
+  ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves' && a.ticked === 'geodesics' && a.visc && a.box && /(^|&)print=geodesics(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets)=/.test(a.hash.slice(1)) && /geodesics/.test(a.aria),
     'the list of prints names them at its foot, ticked; the Viscosity line and the Multiscale box, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
     `(${a.listed.join(' ')}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Multiscale hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 48)}…")`);
   await run(A, 600);
@@ -18859,6 +18981,198 @@ section('his note of Tue 8 Dec 2026, 22:40 ("come up with an idea for another in
     ok(bad.length === 0,
       'on a surface with a cusp (four rays down from its point at infinity), on a flat one, on a sphere, beside a mirror (the line travelled both ways, and its comb), in a kaleidoscope and on a rosette the print is up, has the rays its features have, and is lit in their inks',
       bad.length ? `(${bad.join('; ')})` : `(${told.join('; ')})`);
+  }
+  ok(errors.length === err0, 'and no error', `(${errors.slice(err0).join(' | ')})`);
+});
+
+section('his note of Wed 9 Dec 2026 ("Add a new pattern called "Ripples" which lets me visualize the surfaces better ... have a simulation of water ... pebbles are periodically dropped, and the lines spread ... they should drop predictably in a schedule, in a properly offset way ... it should go in a loop ... Maybe the color should indicate what kind of generator it is"): the Ripples, a pebble on each feature in turn', async () => {
+  const err0 = errors.length;
+  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
+  // (what the page, the loop and the renderer say of the print, and what the list shows)
+  const say = (pg) => pg.evaluate(() => {
+    const s = window.fn.state(), j = window.fn.jets(), w = window.fn.waves(), menu = document.getElementById('print-menu'), st = document.getElementById('stage2'), pen = document.getElementById('draw-btn');
+    const vis = (q) => { const el = document.querySelector(q); return el ? getComputedStyle(el).visibility : 'none'; };
+    const shown = [...menu.querySelectorAll('.print-opt')].filter((b) => !b.hidden);
+    return {
+      sig: s.sig, print: s.print, marks: s.marksOn, inksSaid: s.waveInks, hash: location.hash, stage: st.dataset.print, prog: st.dataset.programme || '', water: vis('.waves-gl'), fluid: vis('.fluid-gl'), pencil: pen ? pen.hidden : null,
+      programme: j ? j.programme : '', on: !!w.on, loop: w.loop || 0, beat: w.beat || 0, t: w.t || 0, held: !!w.held, clock: j ? j.clock : 0, unit: w.unit || 0, gap: w.gap || 0, speed: w.speed || 0, count: w.count || 0, fluidUp: !!window.fn.fluid().ready,
+      sites: (w.sites || []).map((x) => ({ f: x.f, kind: x.kind, from: x.from, cls: x.cls, ink: x.ink, slot: x.slot, t0: x.t0, reach: x.reach, life: x.life, copies: x.copies })),
+      drops: (w.drops || []).map((x) => ({ f: x.f, age: x.age, r: x.r, amp: x.amp })),
+      drawn: w.gl ? w.gl.count : 0, frames: w.gl ? w.gl.frames : 0, failed: w.gl ? w.gl.failed : '', glKind: w.gl ? w.gl.kind : '', glChart: w.gl ? w.gl.chart : '', room: w.gl ? w.gl.room : 0,
+      listed: shown.map((b) => b.dataset.print), names: shown.map((b) => b.querySelector('.print-name').textContent).join('|'), ticked: (menu.querySelector('.print-opt[aria-checked="true"]') || { dataset: {} }).dataset.print || '',
+      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-multi').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
+    };
+  });
+  // The picture against the print's own sum. On a grid over the middle of the picture: the page's own point of the
+  // surface for the pixel (disc.js, toPoint), what waves.js adds up there at this moment of the loop, and what the
+  // canvas shows. Where the sum says a crest (over a half) the pixel is lit; where it says no ring has come (nothing)
+  // the pixel is the dark ground. Between the two (a crest's edge, the wake) nothing is asked. `hues`: the inks of
+  // the lit pixels, in six parts of the round.
+  const compare = (pg) => pg.evaluate(() => {
+    const w = window.fn.waves(), s = window.fn.shot(), d = s.data, W = s.w, H = d.length / 4 / W, box = document.getElementById('stage2').getBoundingClientRect(), k = W / box.width;
+    let lit = 0, dark = 0, litOk = 0, darkOk = 0, none = 0;
+    const hues = new Array(6).fill(0);
+    for (let gy = 0.2; gy <= 0.8001; gy += 0.0125) for (let gx = 0.2; gx <= 0.8001; gx += 0.0125) {
+      const px = Math.floor(gx * W), py = Math.floor(gy * H), ref = w.at((px + 0.5) / k, (py + 0.5) / k);
+      if (!ref) { none++; continue; }
+      const i = 4 * (py * W + px), r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (ref.a > 0.5) {
+        lit++;
+        if (mx >= 70) litOk++;
+        if (mx - mn >= 40) { const h = mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4; hues[Math.floor(h) % 6]++; }
+      } else if (ref.a < 0.004) { dark++; if (mx <= 34) darkOk++; }
+    }
+    const most = Math.max(1, ...hues);
+    return { lit, dark, litOk, darkOk, none, inks: hues.map((x, i) => (x > 0.08 * most ? i : -1)).filter((i) => i >= 0), t: w.t, drawn: w.gl.count, failed: w.gl.failed };
+  });
+  const seek = async (pg, t) => { await pg.evaluate((x) => window.fn.waves().seek(x), t); await waitFrames(pg, 4); };
+  const agrees = (c, least = 12) => c.lit >= least && c.dark >= 60 && c.litOk >= 0.95 * c.lit && c.darkOk >= 0.99 * c.dark && !c.failed;
+  const told = (c) => `${c.litOk} of ${c.lit} crests lit, ${c.darkOk} of ${c.dark} still places dark, ${c.drawn} copies drawn`;
+
+  // -- 3333: four cone points of one kind
+  const { ctx, page: A } = await open(desk, 'k=3333&print=waves', true, true);
+  await settled(A);
+  await A.waitForFunction(() => !!window.fn.waves().on);
+  const a = await say(A);
+  ok(a.sig === '3333' && a.print === 'waves' && a.programme === 'waves' && a.on && a.stage === 'jets' && a.prog === 'waves' && a.water === 'visible' && a.fluid === 'hidden' && a.pencil === true && !a.failed && a.marks === true && a.fluidUp === false,
+    'an address that names the print `waves` opens the Ripples: the fluid\'s loop runs them as a programme of their own, their canvas is the one in sight and the fluid\'s is not (its engine has not been started), the pencil is put away (water takes no ink), and the marks of the features are on, as under every print but the Jets',
+    `(${a.sig}, print ${a.print}; programme ${a.programme}, on ${a.on}; the stage says ${a.stage}/${a.prog}; the Ripples' canvas ${a.water}, the fluid's ${a.fluid}, its engine started ${a.fluidUp}; pencil hidden ${a.pencil}; marks ${a.marks}${a.failed ? '; ' + a.failed : ''})`);
+  ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves' && a.names.endsWith('|Geodesics|Ripples') && a.ticked === 'waves' && a.visc && a.box && /(^|&)print=waves(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets|inks)=/.test(a.hash.slice(1)) && /ripples/.test(a.aria) && /pebble/.test(a.aria),
+    'the list of prints names them Ripples, at its foot, ticked; the Viscosity line and the Multiscale box, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
+    `(${a.names}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Multiscale hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 56)}…")`);
+  const slots = a.sites.map((x) => x.slot).join(), t0s = a.sites.map((x) => x.t0);
+  ok(a.sites.length === 4 && a.sites.every((x) => x.kind === 'cone' && x.from === 'point' && x.copies >= 1) && slots === '0,1,2,3' && Math.abs(a.loop - 6) < 1e-9 && t0s.every((t, i) => Math.abs(t - 1.5 * i) < 1e-9) && a.count <= a.room,
+    'a pebble for each of the four cone points, on the point; they fall in the page\'s order, P then Q then R then S, a second and a half apart, and round again: a loop of six seconds',
+    `(${a.sites.length} pebbles ${a.sites.map((x) => x.kind + x.f).join(' ')}, falling at ${t0s.map((t) => t.toFixed(1)).join(' ')} s of a loop of ${a.loop} s; drawn from ${a.count} copies, room for ${a.room})`);
+
+  // (the clock runs: so many seconds of the loop for so many of the fluid's own clock)
+  await A.waitForTimeout(300);
+  const c0 = await say(A); await A.waitForTimeout(800); const c1 = await say(A);
+  const went = (((c1.t - c0.t) % a.loop) + a.loop) % a.loop, due = (c1.clock - c0.clock) % a.loop;
+  ok(due > 0.3 && due < 2.5 && Math.abs(went - due) < 1e-6 && c1.frames > c0.frames && c1.drops.length >= 1,
+    'the loop\'s clock goes on with the page\'s frames, and a frame is drawn for each',
+    `(in 0.8 s the loop went ${went.toFixed(3)} s on, the page's clock ${due.toFixed(3)} s; ${c1.frames - c0.frames} frames drawn; ${c1.drops.length} pebbles' rings in the water)`);
+
+  // -- the picture is the print's own sum: the rings stand where the page's own geometry puts them
+  await A.evaluate(() => { window.fn.setMarks(false); window.fn.jetsTune({ waves: { px: 1000 } }); });
+  await seek(A, 2.3);
+  const p1 = await compare(A), h1 = await say(A);
+  ok(h1.held && Math.abs(h1.t - 2.3) < 1e-9 && agrees(p1) && p1.inks.length === 1,
+    'held at 2.3 s of the loop: Q\'s rings are young and P\'s are well out. At every place of a grid over the middle of the picture where the print\'s own sum says a crest, the canvas is lit, and where it says still water, the canvas is the dark ground; and all of it is in one ink, the four points being of one kind',
+    `(${told(p1)}; inks in parts ${p1.inks.join(',')} of the round)`);
+  // (and they move outwards: half a second on, P's first ring has gone the print's speed times that further)
+  const r0 = h1.drops.find((x) => x.f === 0);
+  await seek(A, 2.8);
+  const h2 = await say(A), r1 = h2.drops.find((x) => x.f === 0), p1b = await compare(A);
+  ok(r0 && r1 && Math.abs((r1.r - r0.r) - 0.5 * a.speed) < 1e-9 && r1.amp < r0.amp && agrees(p1b),
+    'half a second on every ring has gone the surface\'s one speed times that further and is fainter, and the canvas agrees again',
+    r0 && r1 ? `(P's first ring from ${(r0.r / a.unit).toFixed(3)} to ${(r1.r / a.unit).toFixed(3)} of the surface's unit, its strength from ${r0.amp.toFixed(2)} to ${r1.amp.toFixed(2)}; ${told(p1b)})` : '(P has no ring in the water)');
+
+  // -- the colours: one for each kind; or, where asked, every feature its own
+  const hueAt = async (pg, times) => { const seen = new Set(); for (const t of times) { await seek(pg, t); for (const i of (await compare(pg)).inks) seen.add(i); } return [...seen].sort(); };
+  const kindInks = await hueAt(A, [0.9, 2.4, 3.9, 5.4]);
+  const own = await A.evaluate(() => window.fn.waveInks('own')); await waitFrames(A, 4);
+  const ownInks = await hueAt(A, [0.9, 2.4, 3.9, 5.4]), ho = await say(A);
+  const back = await A.evaluate(() => window.fn.waveInks('kind')); await waitFrames(A, 4);
+  const hk = await say(A);
+  ok(kindInks.length === 1 && own === 'own' && ownInks.length === 4 && ho.inksSaid === 'own' && /(^|&)inks=own(&|$)/.test(ho.hash.slice(1)) && ho.sites.map((x) => x.ink).join() === '0,1,2,3' && back === 'kind' && !/inks=/.test(hk.hash) && hk.sites.map((x) => x.ink).join() === '0,0,0,0',
+    'through the loop 3333 shows one ink: its four points are of one kind, and a kind has the colour of its first feature. Asked for every feature\'s own (fn.waveInks, or inks=own in an address), it shows four, and the address says so; asked back, one again and the address is silent',
+    `(by kind: parts ${kindInks.join(',')} of the round; own: parts ${ownInks.join(',')}, inks ${ho.sites.map((x) => x.ink).join(' ')}, ${ho.hash}; back: inks ${hk.sites.map((x) => x.ink).join(' ')})`);
+
+  // -- the Jets from the list, and back; another surface
+  await A.evaluate(() => { window.fn.waves().hold(false); window.fn.setMarks(true); });
+  await A.click('#print-pick'); await waitFrames(A, 3);
+  await A.click('.print-opt[data-print="jets"]'); await settled(A); await A.waitForTimeout(400);
+  const j = await say(A);
+  await A.click('#print-pick'); await waitFrames(A, 3);
+  await A.click('.print-opt[data-print="waves"]'); await settled(A); await A.waitForFunction(() => !!window.fn.waves().on); await A.waitForTimeout(300);
+  const g = await say(A);
+  ok(j.print === 'jets' && j.programme === 'jets' && !j.on && j.water === 'hidden' && j.fluid === 'visible' && j.pencil === false && j.prog === 'jets' && g.print === 'waves' && g.programme === 'waves' && g.on && g.water === 'visible' && g.fluid === 'hidden' && g.pencil === true && !g.held,
+    'the Jets picked from the list are the Jets: the fluid\'s canvas in sight, the Ripples\' out of it, the pencil back; the Ripples picked again are the Ripples',
+    `(picked: ${j.print}, programme ${j.programme}, canvases ${j.water}/${j.fluid}, pencil hidden ${j.pencil}; then ${g.print}, programme ${g.programme}, canvases ${g.water}/${g.fluid})`);
+  await A.evaluate(() => { location.hash = '#k=237'; }); await settled(A); await A.waitForFunction(() => window.fn.state().sig === '237' && !!window.fn.waves().on); await A.waitForTimeout(300);
+  await A.evaluate(() => { window.fn.setMarks(false); });
+  const o = await say(A), oInks = await hueAt(A, [0.8, 2.3, 3.8]), po = await compare(A);
+  ok(o.sig === '237' && o.print === 'waves' && o.sites.length === 3 && o.sites.map((x) => x.ink).join() === '0,1,2' && Math.abs(o.loop - 4.5) < 1e-9 && oInks.length === 3 && agrees(po, 6) && o.sites[2].reach > 1.5 * o.sites[0].reach,
+    'another surface comes up in them too: 237 has three pebbles of three kinds, in three inks, each its own point\'s; a loop of four and a half seconds; and the rings of the point of order 7 go the farthest, as its cell in the pattern is the largest',
+    `(${o.sig}: ${o.sites.length} pebbles, inks ${o.sites.map((x) => x.ink).join(' ')}, parts ${oInks.join(',')} of the round in the picture; a loop of ${o.loop} s; reaches ${o.sites.map((x) => x.reach.toFixed(2)).join(' ')}; ${told(po)})`);
+  await ctx.close();
+
+  // -- every chart of every geometry: the canvas shows the print's own sum where the page's own geometry says
+  {
+    const bad = [], seen = [];
+    for (const [hash, kind, chart] of [
+      ['k=3333&chart=uhp', 'H', 'uhp'], ['k=3333&chart=klein', 'H', 'klein'], ['k=23i', 'H', 'disc'], ['k=*237', 'H', 'disc'], ['k=o2', 'H', 'disc'],
+      ['k=442', 'E', 'plane'], ['k=442&chart=proj', 'E', 'proj'], ['k=442&chart=riemann', 'E', 'riemann'], ['k=*632', 'E', 'plane'], ['k=2222', 'E', 'plane'],
+      ['k=22i&chart=ring', 'E', 'ring'], ['k=22i&chart=plane', 'E', 'plane'], ['k=5.', 'E', 'plane'], ['k=5.&chart=logpolar', 'E', 'logpolar'], ['k=5.&chart=riemann', 'E', 'riemann'],
+      ['k=532', 'S', 'globe'], ['k=532&chart=stereo', 'S', 'stereo'], ['k=532&chart=peirce', 'S', 'peirce'], ['k=*532', 'S', 'globe'],
+    ]) {
+      const { ctx: c3, page: Q } = await open(desk, `${hash}&print=waves&marks=0`, true, true);
+      await settled(Q);
+      await Q.waitForFunction(() => !!window.fn.waves().on);
+      // (with no wake, so that still water is still wherever no crest is: a sphere's wakes cover it whole)
+      await Q.evaluate(() => { window.fn.jetsTune({ waves: { px: 1000, wake: 0 } }); });
+      const q = await say(Q);
+      // (two moments of the loop: the first pebble's rings young, and half a loop on)
+      const got = [];
+      for (const part of [0.22, 0.6]) { await seek(Q, part * q.loop); got.push(await compare(Q)); }
+      const sum = got.reduce((x, c) => ({ lit: x.lit + c.lit, dark: x.dark + c.dark, litOk: x.litOk + c.litOk, darkOk: x.darkOk + c.darkOk, drawn: Math.max(x.drawn, c.drawn), failed: x.failed || c.failed }), { lit: 0, dark: 0, litOk: 0, darkOk: 0, drawn: 0, failed: '' });
+      const right = q.print === 'waves' && q.on && q.glKind === kind && q.glChart === chart && agrees(sum, 10) && q.count <= q.room;
+      if (!right) bad.push(`${hash}: ${q.print}, ${q.glKind}/${q.glChart}, ${told(sum)}${sum.failed ? ', ' + sum.failed : ''}`);
+      seen.push(`${hash.slice(2)} ${sum.litOk}/${sum.lit} ${sum.darkOk}/${sum.dark}`);
+      await c3.close();
+    }
+    ok(bad.length === 0,
+      'in every chart (a hyperbolic surface in the half-plane and in Klein\'s disc, with a cusp, in a kaleidoscope, on a handle; a flat one in the plane, the gnomonic disc and on the sphere of Riemann; a frieze in its ring and in its band; a rosette in the plane, unrolled and on that sphere; a sphere as a globe, stereographic and in Peirce\'s square) the canvas is lit where the print\'s own sum says a crest and dark where it says still water',
+      bad.length ? `(${bad.join('; ')})` : `(crests lit / still places dark: ${seen.join('; ')})`);
+  }
+
+  // -- a handle under a Twist and a Length: the pebbles stay, the clock stands where it was held, and the rings move a little at a time
+  {
+    const { ctx: c2, page: H } = await open(desk, 'k=o33&print=waves&marks=0', true, true);
+    await settled(H);
+    await H.waitForFunction(() => !!window.fn.waves().on);
+    await seek(H, 2.6);
+    const h0 = await say(H);
+    // (where the sum says a crest, on a grid: from one small step of a slider to the next few places change sides)
+    const crests = (pg) => pg.evaluate(() => { const w = window.fn.waves(), box = document.getElementById('stage2').getBoundingClientRect(), out = []; for (let gy = 0.15; gy <= 0.851; gy += 0.02) for (let gx = 0.15; gx <= 0.851; gx += 0.02) { const r = w.at(gx * box.width, gy * box.height); out.push(r ? (r.a > 0.3 ? 1 : 0) : 2); } return out; });
+    let was = await crests(H), worst = 0, least = Infinity;
+    const seenT = [], seenN = [];
+    for (const [sel, vals] of [[1, [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]], [0, null]]) {
+      // (the first card's Length, from where it stands, a hundredth of its run at a time; the second card's Twist)
+      const from = await H.evaluate((k) => { const el = document.querySelectorAll('.card input[type=range]')[k]; return { v: Number(el.value), lo: Number(el.min), hi: Number(el.max) }; }, sel);
+      const list = vals || Array.from({ length: 8 }, (_, i) => from.v + (i + 1) * 0.004 * (from.hi - from.lo));
+      for (const v of list) {
+        await setRange(H, sel, v); await waitFrames(H, 8);
+        const now = await crests(H), x = await say(H);
+        let flips = 0, on = 0;
+        for (let i = 0; i < now.length; i++) { if (now[i] === 1 || was[i] === 1) on++; if (now[i] !== was[i] && now[i] !== 2 && was[i] !== 2) flips++; }
+        worst = Math.max(worst, flips / now.length); least = Math.min(least, on);
+        seenT.push(x.t); seenN.push(x.sites.length);
+        was = now;
+      }
+    }
+    const h1 = await say(H), ph = await compare(H);
+    ok(h0.sites.length === 6 && h0.sites.filter((x) => x.from === 'line').length === 4 && h0.sites.filter((x) => x.from === 'point').length === 2 && seenN.every((n) => n === 6) && seenT.every((t) => Math.abs(t - 2.6) < 1e-9) && worst < 0.08 && least > 8 && h1.on && agrees(ph, 3),
+      'a handle with two points of order 3: two pebbles in a row on its waist for either side of it, and one on each point. While a Twist and then a Length are moved a little at a time the six pebbles stay, the loop stands at the moment it was held at, the rings move a little with each step (few places of a grid change between a crest and none), and the canvas still shows the print\'s own sum',
+      `(o33: ${h0.sites.map((x) => x.kind + x.f).join(' ')}; under the sliders: at most ${(100 * worst).toFixed(1)} in a hundred places changed at a step, crests at ${least} places or more; ${told(ph)})`);
+    await c2.close();
+  }
+
+  // -- a light ground, and a phone
+  {
+    const { ctx: c4, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' }, 'k=237&print=waves&marks=0', true, true);
+    await settled(P);
+    await P.waitForFunction(() => !!window.fn.waves().on);
+    await seek(P, 1.1);
+    const q = await say(P);
+    const pic = await P.evaluate(() => { const s = window.fn.shot(), d = s.data; let inkPx = 0, n = 0; for (let i = 0; i < d.length; i += 4) { n++; const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx - mn > 60 && mx > 120) inkPx++; } return { share: inkPx / n, dark: document.documentElement.dataset.theme !== 'light' && !window.matchMedia('(prefers-color-scheme: light)').matches }; });
+    await P.click('#print-pick'); await waitFrames(P, 3);
+    const m = await P.evaluate(() => { const el = document.getElementById('print-menu'), r = el.getBoundingClientRect(), rows = [...el.querySelectorAll('.print-opt')].filter((b) => !b.hidden).map((b) => b.getBoundingClientRect().height); return { rows: rows.length, least: Math.min(...rows), scrolls: el.scrollHeight > el.clientHeight + 1, inside: r.top >= 0 && r.bottom <= window.innerHeight + 0.5 && r.left >= 0 && r.right <= window.innerWidth + 0.5 }; });
+    ok(q.print === 'waves' && q.on && !q.failed && q.frames > 0 && pic.share > 0.004 && pic.share < 0.5 && m.rows === 8 && m.least >= 40 && !m.scrolls && m.inside,
+      'on a phone (390 by 844), on a light ground: the Ripples are up and drawn, their rings in ink on the paper; and the list of prints holds its eight, each as high as a finger needs, inside the screen and with nothing to scroll',
+      `(${q.print}, on ${q.on}, ${q.frames} frames; ${(100 * pic.share).toFixed(1)} in a hundred of the picture in ink; the list: ${m.rows} rows, ${m.least} px high at least, scrolls ${m.scrolls}, inside ${m.inside})`);
+    await c4.close();
   }
   ok(errors.length === err0, 'and no error', `(${errors.slice(err0).join(' | ')})`);
 });

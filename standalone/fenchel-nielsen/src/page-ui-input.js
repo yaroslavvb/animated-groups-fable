@@ -670,7 +670,6 @@ export function createPrintMenuUI(deps) {
     marksDefault,
     marksOn,
     setMarksHis,
-    syncMarksUI,
     getModel,
     getPrint,
     setPrintWant,
@@ -764,6 +763,9 @@ export function createPrintMenuUI(deps) {
   function printOpts() {
     return printMenuEl ? [...printMenuEl.querySelectorAll('.print-opt')] : [];
   }
+  // (a print that an address opens and the list does not name is listed under its own word. The older print of
+  // rings drawn still is `ripples` to an address; the list's Ripples is the print of pebbles and water, `waves`.)
+  const nameOfPrint = (k) => (k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples' : k[0].toUpperCase() + k.slice(1));
   function listed(kind) {
     if (!PRINTS.includes(kind)) return;
     const entry = entryOf(kind);
@@ -772,7 +774,7 @@ export function createPrintMenuUI(deps) {
       b.className = 'print-opt'; b.type = 'button'; b.setAttribute('role', 'menuitemradio');
       b.dataset.print = entry; b.setAttribute('aria-checked', 'false');
       const chk = document.createElement('span'); chk.className = 'print-chk'; chk.setAttribute('aria-hidden', 'true');
-      const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = entry[0].toUpperCase() + entry.slice(1);
+      const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = nameOfPrint(entry);
       b.append(chk, nm);
       const tune = [printMultiEl, printViscEl].find((el) => el && el.parentElement === printMenuEl);
       if (tune) printMenuEl.insertBefore(b, tune);
@@ -780,7 +782,7 @@ export function createPrintMenuUI(deps) {
     }
     if (printEl && ![...printEl.options].some((o) => o.value === kind)) {
       const o = document.createElement('option');
-      o.value = kind; o.textContent = kind[0].toUpperCase() + kind.slice(1);
+      o.value = kind; o.textContent = nameOfPrint(kind);
       printEl.appendChild(o);
     }
   }
@@ -815,6 +817,11 @@ export function createPrintMenuUI(deps) {
     syncPrintUI();
     printMenuOpen = true;
     printMenuEl.hidden = false;
+    // (on a small phone the list, which opens upwards from the bar, would stand out over the top of the screen with
+    // its eight prints and the Jets' two lines: there it is no taller than the room over the bar, and scrolls)
+    printMenuEl.style.maxHeight = '';
+    const box = printMenuEl.getBoundingClientRect();
+    if (box.height > 0 && box.top < 4) printMenuEl.style.maxHeight = `${Math.max(120, Math.floor(box.height + box.top - 4))}px`;
     printPickBtn.setAttribute('aria-expanded', 'true');
     const skipLog = getSkipLog();
     if (skipLog) skipLog.recordEvent('print-menu', { to: 'open' });
@@ -828,7 +835,7 @@ export function createPrintMenuUI(deps) {
     if (!printMenuOpen) return;
     setPrintTuning(false);
     printMenuOpen = false;
-    if (printMenuEl) printMenuEl.hidden = true;
+    if (printMenuEl) { printMenuEl.hidden = true; printMenuEl.style.maxHeight = ''; }
     if (printPickBtn) printPickBtn.setAttribute('aria-expanded', 'false');
     const skipLog = getSkipLog();
     if (skipLog) skipLog.recordEvent('print-menu', { to: 'close' });
@@ -858,7 +865,7 @@ export function createPrintMenuUI(deps) {
     syncPrintUI();
     setCollarFor('');
     const isNowFluid = fluid.applyOnPrintChange(enginePrint(kind), wasFluid);
-    if (!jetsWere && !marksDefault() && marksOn()) { setMarksHis(false); syncMarksUI(); setScStale(true); }
+    if (!jetsWere && !marksDefault() && marksOn()) { setMarksHis(false); setScStale(true); }
     getPlayCtrl().refreshSpeed();
     say();
     if (!isNowFluid) paneBuild(false, true);
@@ -1034,6 +1041,8 @@ export function installPageInputListeners(deps) {
     playable,
     choose,
     cutNow,
+    setMarks,
+    marksOn,
     load,
     centre,
     movePattern,
@@ -1248,6 +1257,11 @@ export function installPageInputListeners(deps) {
     if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && bookWalks() && !arrowsOwn(document.activeElement)) { bookGo(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
     if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); return; }
+    // (G: the marks of the group, shown or hidden. His note of Tue 8 Dec 2026, 14:36: "I can press G to ... turn it on
+    // and G to turn it off again, but I don't need a button for it". Not while a field has the keyboard (above); a key
+    // held down says it once; and only while the pattern is in sight: under the Surface's tab a press would change a
+    // picture that is not there to be seen.)
+    if (ev.key === 'g' || ev.key === 'G') { if (!ev.repeat && isShown2()) setMarks(!marksOn()); ev.preventDefault(); return; }
     const surfActive = isShown3() && (document.activeElement === $('c3') || (!isBoth() && getMainTab() === 'surface'));
     if (ev.key === '+' || ev.key === '=') {
       if (surfActive) { if (stage.zoomBy) stage.zoomBy(1.2); }

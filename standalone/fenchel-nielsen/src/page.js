@@ -116,7 +116,7 @@ function ensureLayoutFresh() {
   now3 = L;
 }
 
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), marksBtn = $('marks-btn');
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut');
 let twisting = null, twistOff = 0;
 let active = null, glide = null, goCaught = false, probe = null, probedSlideId = null, slid = null;
 let home = ORIGIN.slice(), gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -131,11 +131,18 @@ const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName ==
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves'];
 /** The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default. */
 const isRaysPrint = (kind) => kind === 'geodesics';
-const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind);
-const enginePrint = (kind) => (isRaysPrint(kind) ? 'jets' : kind);
+/**
+ * The Ripples print (`waves.js`; his note of Wed 9 Dec 2026, 09:14). The list calls it Ripples and an address `waves`:
+ * `ripples` is an older print's (prints.js: rings about every feature, drawn still), which left the list on 2 Dec
+ * and which an address still opens. It has the Jets' place on the page (the marks over it, the picture's own
+ * motion) and a renderer of its own (`waves-gl.js`), with marks on by default.
+ */
+const isWavesPrint = (kind) => kind === 'waves';
+const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind) || isWavesPrint(kind);
+const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);
 const figured = (kind) => kind === 'commas' || isMotif(kind);
 const styleOf = (kind = print.kind) => (isMotif(kind) ? kind : 'commas');
 const FIGURE_PRINT = MOTIFS[0];
@@ -267,7 +274,7 @@ fluid = createFluidLoop({
   onJetsLook: () => { if (m) address(); pageFidelity.markViewSwitch(); const sl = pageFidelity.getSkipLog(); if (sl) { sl.onViewChange('jets-look'); sl.recordAction('jets-look'); } },
   getModel: () => m,
   getPrintKind: () => enginePrint(print.kind),
-  getProgramme: () => (isRaysPrint(print.kind) ? 'rays' : 'jets'),
+  getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),
   getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
@@ -284,7 +291,6 @@ fluid = createFluidLoop({
   choose: (item) => choose(item),
   promote: (item) => promote(item),
   onSetPrint: (kind) => setPrint(kind),
-  onSyncMarksUI: () => syncMarksUI(),
   onPaneOff: () => paneOff(),
   request,
   perf,
@@ -465,27 +471,30 @@ const syncLockY = () => { disc.lockY = isFrieze(m) && activeEuclidChart() === 'p
 
 const barEl = $('ctrl-bar');
 const viewsUI = createViewsUI({
-  stage2, barEl, chartBtn: $('chart-btn'), marksBtn,
+  stage2, barEl, chartBtn: $('chart-btn'),
   viewsKey: $('views-key'), viewsNote: $('views-note'), viewsHeadEl: $('views-head'), viewsRowsEl: $('views-rows'), viewsNowName: $('views-now-name'), viewsNowSays: $('views-now-says'),
   still, getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => sphereChart, activeEuclidChart, marksOn,
   getWorkEl: () => $('work'), getC2El: () => $('c2'), getTabPatternEl: () => $('tab-pattern'),
   setChart: (kind) => setChart(kind), closePrintMenu: (r) => closePrintMenu(r), hostFoot: () => chromeUI.hostFoot(),
   onViewsNoteChange: (open) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent('views-note', { to: open ? 'open' : 'close' }); },
 });
-const { closeViewsNote, syncChartUI, syncMarksUI } = viewsUI;
+const { closeViewsNote, syncChartUI } = viewsUI;
 
+// The marks of the group, shown or hidden. They had a key in the bar from Fri 4 Dec 2026; since his note of Tue 8 Dec
+// 2026, 14:36, a letter does it: "get rid of the generator icon and instead ... I can press G to ... turn it on and G
+// to turn it off again, but I don't need a button for it" (page-ui-input.js has the key). An address still says
+// marks=0 or marks=1 where they are not as the print has them, and fn.setMarks is the checks' way.
 function setMarks(on, quiet = false) {
   on = !!on;
-  if (on === marksOn()) { marksHis = on; syncMarksUI(); return; }
+  if (m && m.kind === 'B') return;                                  // (a bad orbifold's picture is a diagram: it has no marks)
+  if (on === marksOn()) { marksHis = on; return; }
   marksHis = on;
-  syncMarksUI();
   endStreak();
   if (!fluidy()) paneBuild(false, false);
   fluid.markDirty();
   scStale = true; dirty2 = true; request();
   if (!quiet) { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent('marks', { to: on ? 'on' : 'off' }); address(); }
 }
-if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
 
 const funnelAim = createFunnelAim({
   getModel: () => m, getChartKind: () => chartKind, getUhpAngle: () => uhpAngle,
@@ -670,6 +679,7 @@ function setToy(on, { quiet = false } = {}) {
     fluid.markDirty();
     dirty2 = dirty3 = true; request();
     fitMain();
+    viewsUI.placeViewsNote();                                // (a views' note that is up: a drawer no more, or one again)
   }
   if (!quiet) { try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* ignore */ } }
   if (!quiet && m) address();
@@ -1302,7 +1312,7 @@ function say(text = null, tone = '') {
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
     const kagomeState = sceneCtrl.getKagomeState();
-    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isRaysPrint(print.kind) ? 'Geodesics' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
+    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isWavesPrint(print.kind) ? 'Ripples' : isRaysPrint(print.kind) ? 'Geodesics' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean' ? ' <i>(The weave’s bands crowd one another here.)</i>' : kagomeState.reason === 'no-crossings' ? ' <i>(No two of this weave’s bands cross here.)</i>' : ' <i>(This weave has no band on this surface.)</i>')
       : '';
@@ -1455,7 +1465,7 @@ function fullAddress() {
   return buildFullAddress({
     m, viewOf, fresh, L, chartKind, sphereChart, activeEuclidChart: activeEuclidChart(), opensIn,
     simple: SIMPLE, print, defaultPrintOf, marksOn: marksOn(), marksDefault: marksDefault(),
-    jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), jetsMultiscale: getMultiscale(),
+    jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), jetsMultiscale: getMultiscale(), waveInks: fluid.getWaveInks(),
     patZoom, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,
     hasWorkEl: !!workEl, decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
@@ -1597,12 +1607,12 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look) setMultiscale(typeof look.multi === 'boolean' ? look.multi : MULTISCALE_DEFAULT, { syncAddr: false });
   else if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(getMultiscale());
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
+  if (look) fluid.setWaveInks(look.inks || 'kind', true);
   fluid.applyOnLoad();
   syncPrintUI();
   if (look) marksHis = typeof look.marks === 'boolean' ? look.marks : marksDefault();
   else if (marksHis === null) marksHis = marksDefault();
   else if (marksHis && !jetsWere && !marksDefault()) marksHis = false;
-  syncMarksUI();
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
   if (!look) { const base0 = encode(m), tok0 = endTokens(m); fresh = { key: base0, v: viewToken(m), g: layoutToken(L, tok0.of) }; }
   if (look) stage.view = { ...look.eye };
@@ -1632,7 +1642,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
 
 const printMenuUI = createPrintMenuUI({
   $, PRINTS, entryOf, noPrintOn, defaultPrintOf, isWoven, figured, fluidy, enginePrint, marksDefault, marksOn,
-  setMarksHis: (v) => { marksHis = v; }, syncMarksUI, getModel: () => m, getPrint: () => print,
+  setMarksHis: (v) => { marksHis = v; }, getModel: () => m, getPrint: () => print,
   setPrintWant: (v) => { printWant = v; }, getFluid: () => fluid, getGovernor: () => governor,
   getFidelity: () => fidelity, getPageFidelity: () => pageFidelity, getSkipLog: () => pageFidelity.getSkipLog(),
   getPlayCtrl: () => playCtrl, closeViewsNote, sizeFigures, evalKagomeStatus, wovenKind, paneBuild, say, address, touch,
@@ -1713,7 +1723,7 @@ const inputUI = installPageInputListeners({
   getPaneBridge: () => paneBridge, getPlayCtrl: () => playCtrl, getGovernor: () => governor,
   getZipView: () => zipView, getUnfView: () => unfView, getAbout: () => about, getFamous: () => catalogUI.famous,
   isDecomposing: () => decomposing, isBoth: both, isShown2: shown2, isShown3: shown3, getMainTab: () => mainTab,
-  isToy: () => toy, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, load, centre,
+  isToy: () => toy, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, setMarks, marksOn, load, centre,
   movePattern, settleAll, panePush, refreshPreview, address, handOnPlay, unslide, clearGlide: () => { glide = null; },
   setGoCaught: (v) => { goCaught = v; }, setMain, setDecompose, setInfo, setPageHelp, zipUp, unfoldUp,
   bookWalks: () => bookWalks(), bookGo: catalogUI.bookGo, infoUp, fullAddress, flatChartOf, activeChart, setChart,
@@ -1796,4 +1806,6 @@ installPageApi({
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
   request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps,
+  // (the Ripples' colours, and the address says so where every feature has its own)
+  setWaveInks: (mode) => { const got = fluid.setWaveInks(mode); if (m) address(); return got; },
 });
