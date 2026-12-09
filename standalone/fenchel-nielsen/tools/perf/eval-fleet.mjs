@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// eval-fleet.mjs — Standardized 42-scenario fleet evaluator for Fenchel–Nielsen.
+// eval-fleet.mjs — Standardized fleet evaluator for Fenchel–Nielsen.
 //
-// Runs all 28 State-of-Jerk baseline scenarios + 14 telemetry/sharpness/pop scenarios against
+// Runs all 28 State-of-Jerk baseline scenarios + telemetry/sharpness/pop/geodesics scenarios against
 // a built bundle (--html) or live URL (--url), on Chrome (Playwright, --headed or headless Metal)
 // or Mac Safari (--safari via /usr/bin/safaridriver + caffeinate).
 //
@@ -10,6 +10,7 @@
 //
 // Usage:
 //   node tools/perf/eval-fleet.mjs [--html site/index.html | --url URL]
+//     [--suite all|baseline|telemetry|sharpness] [--fail-on-error]
 //     [--headed] [--safari] [--device-label "M5 Max Chrome"]
 //     [--vp 1280x960] [--filter <regex>] [--cdp-trace-dir /tmp/traces] [--out report.json]
 
@@ -99,10 +100,31 @@ export const FLEET_SCENARIOS = [
   { id: 'tel-2s2-pebbles-drag', suite: 'telemetry', part: 'Pattern · Classic (Telemetry)', label: '2*2 Globe · Pebbles Drag', hash: 'k=2*2&print=pebbles', act: { kind: 'drag', flings: 2, target: '#stage2' } },
   { id: 'len-3333-short', suite: 'telemetry', part: 'Sliders (Worst Hotspot)', label: '3333 Chain · Fast Length Slider (#1 in 0d5a795e)', hash: 'k=3333&p=01a.a23&c=1.0_0_1&print=chain&dec=1', act: { kind: 'slider', sel: '#cards input[id^="len"]', lo: 0.65, hi: 1.85, steps: 140 } },
   { id: 'zoom-3333-1x-16x', suite: 'sharpness', part: 'Sharpness & Zoom', label: '3333 Disc · Zoom 1x -> 4x -> 16x', hash: 'k=3333&print=jets', act: { kind: 'zoom-ramp', stops: [1, 2, 4, 8, 12, 16] } },
-  { id: 'zoom-s532-4x-drag', suite: 'sharpness', part: 'Sharpness & Zoom', label: '*532 Globe · 4x Zoom + Drag', hash: 'k=*532&chart=globe&print=jets', act: { kind: 'zoom-drag', z: 4 } },
+  { id: 'zoom-s532-4x-drag', suite: 'sharpness', telemetry: true, part: 'Sharpness & Zoom', label: '*532 Globe · 4x Zoom + Drag', hash: 'k=*532&chart=globe&print=jets', act: { kind: 'zoom-drag', z: 4 } },
   { id: 'zoom-22x-pop', suite: 'sharpness', part: 'Sharpness & Zoom', label: '22× Plane · Zoom 1x -> 6x Pops', hash: 'k=22x&print=jets', act: { kind: 'zoom-ramp', stops: [1, 1.8, 2.8, 4.2, 6] } },
   { id: 'sharp-2s32-uhp', suite: 'sharpness', part: 'Sharpness & Zoom', label: '2*32 UHP · Upper-Viewport Sharpness + Pan', hash: 'k=2*32&chart=uhp&print=jets', act: { kind: 'slow-pan' } },
   { id: 'voronoi-442-4s2-switch', suite: 'sharpness', part: 'Pattern · Classic Prints', label: '442 -> 4*2 Voronoi Switch + Drag', hash: 'k=442&print=chain', act: { kind: 'switch-drag', next: '4*2' } },
+
+  // ---- C. Live Telemetry Hotspots (Geodesics, Wheel Bursts, iPad/Mobile/Desktop Top Skips) ----
+  { id: 'geo-oo-play', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: 'oo Disc · Geodesics Play (dyeRes/ppt)', hash: 'k=oo&print=geodesics', act: { kind: 'play', ms: 2500 } },
+  { id: 'geo-oo-drag', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: 'oo Disc · Geodesics Drag (dyeRes/ppt)', hash: 'k=oo&print=geodesics', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'geo-3333-play', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '3333 Disc · Geodesics Play', hash: 'k=3333&print=geodesics', act: { kind: 'play', ms: 2500 } },
+  { id: 'geo-3333-drag', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '3333 Disc · Geodesics Drag', hash: 'k=3333&print=geodesics', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'geo-442-plane-play', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '442 Plane · Geodesics Play', hash: 'k=442&chart=plane&print=geodesics', act: { kind: 'play', ms: 2500 } },
+  { id: 'geo-442-plane-drag', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '442 Plane · Geodesics Drag', hash: 'k=442&chart=plane&print=geodesics', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'tel-24i-chain-wheel-step', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: '24∞ Disc · Chain Stepped Mouse-Wheel', hash: 'k=24i&print=chain', act: { kind: 'wheel-stepped', steps: 14 } },
+  { id: 'tel-24i-chain-wheel-burst', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: '24∞ Disc · Chain Trackpad Wheel Bursts', hash: 'k=24i&print=chain', act: { kind: 'wheel-burst', totalMs: 3200 } },
+  { id: 'tel-of-chain-wheel', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: 'of Disc · Chain Stepped Wheel + Bursts', hash: 'k=of&print=chain', act: { kind: 'wheel-stepped-burst', totalMs: 3200 } },
+  { id: 'tel-24i-pebbles-wheel', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: '24∞ Disc · Pebbles Stepped Wheel + Bursts', hash: 'k=24i&print=pebbles', act: { kind: 'wheel-stepped-burst', totalMs: 3200 } },
+  { id: 'tel-24i-jets-uhp', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '24∞ UHP · Jets Sharpness + Wheel/Drag', hash: 'k=24i&chart=uhp&print=jets', act: { kind: 'wheel-and-drag', uhp: true } },
+  { id: 'tel-iif-jets-drag', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '∞∞f Disc · Jets Drag (#1 7d skip hotspot)', hash: 'k=iif&print=jets', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'tel-s238-jets-drag', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '*238 Disc · Jets Drag (#2 7d skip hotspot)', hash: 'k=*238&print=jets', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'tel-3333-chain-play', suite: 'telemetry', part: 'Pattern · Classic (Telemetry)', label: '3333 Disc · Chain Play (iPad hotspot)', hash: 'k=3333&print=chain', act: { kind: 'play', ms: 2500 } },
+  { id: 'tel-s532-chain-play', suite: 'telemetry', part: 'Pattern · Classic (Telemetry)', label: '*532 Globe · Chain Play (iPad hotspot)', hash: 'k=*532&chart=globe&print=chain', act: { kind: 'play', ms: 2500 } },
+  { id: 'tel-s432-pebbles-play', suite: 'telemetry', part: 'Pattern · Classic (Telemetry)', label: '*432 Globe · Pebbles Play (iPad hotspot)', hash: 'k=*432&chart=globe&print=pebbles', act: { kind: 'play', ms: 2500 } },
+  { id: 'tel-s225-jets-drag', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '*225 Globe · Jets Drag (iPad hotspot)', hash: 'k=*225&chart=globe&print=jets', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'tel-24i-jets-klein', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '24∞ Klein · Jets Drag (iPad GPU hotspot)', hash: 'k=24i&chart=klein&print=jets', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'tel-2s2-jets-globe', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '2*2 Globe · Jets Play', hash: 'k=2*2&chart=globe&print=jets', act: { kind: 'play', ms: 2500 } },
 ];
 
 function startServer(htmlPath) {
@@ -202,9 +224,72 @@ class SafariSession {
 
 const IN_PAGE_INSTALL = `function () {
   if (window.__evalObs) return;
-  const obs = { longTasks: [], errors: [], rAFGaps: [], prevRaf: 0 };
-  window.addEventListener('error', (e) => obs.errors.push(e.message || 'error'));
-  window.addEventListener('unhandledrejection', (e) => obs.errors.push(String(e.reason || 'rejection')));
+  const obs = { longTasks: [], errors: [], gls: [], bootColdStartHitches: 0, rAFGaps: [], prevRaf: 0 };
+  const pushErr = (msg) => {
+    const clean = String(msg || 'error').replace(/\\s+/g, ' ').trim().slice(0, 260);
+    if (clean && !obs.errors.includes(clean)) obs.errors.push(clean);
+  };
+  obs.pushErr = pushErr;
+  window.addEventListener('error', (e) => pushErr((e && e.message) || 'error'));
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason;
+    pushErr((r && r.message) || r || 'rejection');
+  });
+  const origErr = console.error ? console.error.bind(console) : null;
+  if (origErr) {
+    console.error = function (...args) {
+      try {
+        const msg = args.map((a) => (typeof a === 'string' ? a : (a && a.message) ? a.message : String(a))).join(' ');
+        if (msg) pushErr('console.error: ' + msg);
+      } catch {}
+      return origErr(...args);
+    };
+  }
+  const origWarn = console.warn ? console.warn.bind(console) : null;
+  if (origWarn) {
+    console.warn = function (...args) {
+      try {
+        const msg = args.map((a) => (typeof a === 'string' ? a : (a && a.message) ? a.message : String(a))).join(' ');
+        if (msg && /link failed|compile.*error|shader.*error|webgl.*error|INVALID_/i.test(msg)) {
+          pushErr('console.warn: ' + msg);
+        }
+      } catch {}
+      return origWarn(...args);
+    };
+  }
+  const origGetCtx = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+    const ctx = origGetCtx.call(this, kind, ...args);
+    if (ctx && /webgl/i.test(String(kind)) && !obs.gls.includes(ctx)) obs.gls.push(ctx);
+    return ctx;
+  };
+  for (const Ctor of [typeof WebGL2RenderingContext !== 'undefined' ? WebGL2RenderingContext : null, typeof WebGLRenderingContext !== 'undefined' ? WebGLRenderingContext : null]) {
+    if (!Ctor || !Ctor.prototype) continue;
+    const origGetSP = Ctor.prototype.getShaderParameter;
+    if (typeof origGetSP === 'function') {
+      Ctor.prototype.getShaderParameter = function (shader, pname) {
+        const val = origGetSP.call(this, shader, pname);
+        if (pname === this.COMPILE_STATUS && val === false) {
+          let info = '';
+          try { info = this.getShaderInfoLog(shader) || ''; } catch {}
+          pushErr('WebGL shader compile failed: ' + (info || 'COMPILE_STATUS=false'));
+        }
+        return val;
+      };
+    }
+    const origGetPP = Ctor.prototype.getProgramParameter;
+    if (typeof origGetPP === 'function') {
+      Ctor.prototype.getProgramParameter = function (prog, pname) {
+        const val = origGetPP.call(this, prog, pname);
+        if (pname === this.LINK_STATUS && val === false) {
+          let info = '';
+          try { info = this.getProgramInfoLog(prog) || ''; } catch {}
+          pushErr('WebGL program link failed: ' + (info || 'LINK_STATUS=false'));
+        }
+        return val;
+      };
+    }
+  }
   try {
     const po = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) obs.longTasks.push({ start: Math.round(e.startTime), dur: Math.round(e.duration * 10) / 10, name: e.name });
@@ -246,18 +331,37 @@ async function waitForAppReady(evalFn, cold) {
     if (ready) break;
     await sleep(60);
   }
-  await evalFn(() => {
+  await evalFn((isCold) => {
+    if (window.fn.skipLog && typeof window.fn.skipLog.setPaused === 'function') {
+      window.fn.skipLog.setPaused(true);
+    }
+    if (isCold && window.__evalObs) {
+      const fid0 = window.fn.fidelity.get();
+      const anoms = (fid0 && Array.isArray(fid0.anomalies)) ? fid0.anomalies : [];
+      window.__evalObs.bootColdStartHitches = anoms.filter((a) => a && a.kind === 'cold-start-hitch').length;
+    }
     window.fn.sync.reset();
     window.fn.fidelity.reset();
     window.fn.perf.reset();
-  });
+    if (window.fn.skipLog && typeof window.fn.skipLog.flush === 'function') {
+      try { window.fn.skipLog.flush('manual'); } catch {}
+    }
+  }, !!cold);
   await sleep(cold ? 60 : 700);
-  await evalFn(() => {
+  await evalFn((isCold) => {
+    if (isCold && window.__evalObs) {
+      const fid1 = window.fn.fidelity.get();
+      const anoms = (fid1 && Array.isArray(fid1.anomalies)) ? fid1.anomalies : [];
+      window.__evalObs.bootColdStartHitches += anoms.filter((a) => a && a.kind === 'cold-start-hitch').length;
+    }
     window.fn.sync.reset();
     window.fn.fidelity.reset();
     window.fn.perf.reset();
-    if (window.__evalObs) { window.__evalObs.longTasks.length = 0; window.__evalObs.errors.length = 0; }
-  });
+    if (window.fn.skipLog && typeof window.fn.skipLog.flush === 'function') {
+      try { window.fn.skipLog.flush('manual'); } catch {}
+    }
+    if (window.__evalObs) { window.__evalObs.longTasks.length = 0; }
+  }, !!cold);
 }
 
 async function performChromeAction(page, cdp, sc) {
@@ -321,13 +425,26 @@ async function performChromeAction(page, cdp, sc) {
       await sleep(22);
     }
     await sleep(450);
-  } else if (a.kind === 'wheel-pan' || a.kind === 'wheel-burst') {
+  } else if (a.kind === 'wheel-pan' || a.kind === 'wheel-burst' || a.kind === 'wheel-stepped' || a.kind === 'wheel-stepped-burst') {
     const b = await stageBox('#stage2');
     const mx = Math.round(b.x + b.w * 0.55), my = Math.round(b.y + b.h * 0.45);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mx, y: my });
-    if (a.kind === 'wheel-burst') {
-      // Simulate real M5 MacBook Pro trackpad 4.2s stream matching #773–#777
-      const total = a.totalMs || 4200;
+    if (a.kind === 'wheel-stepped' || a.kind === 'wheel-stepped-burst') {
+      const steps = a.steps || 12;
+      const half = Math.max(4, Math.floor(steps / 2));
+      for (let k = 0; k < half; k++) {
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: -120, modifiers: 0 });
+        await sleep(70);
+      }
+      for (let k = 0; k < half; k++) {
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: 120, modifiers: 0 });
+        await sleep(70);
+      }
+      await sleep(180);
+    }
+    if (a.kind === 'wheel-burst' || a.kind === 'wheel-stepped-burst') {
+      // Simulate real M5 MacBook Pro trackpad stream matching #773–#777
+      const total = a.totalMs || (a.kind === 'wheel-stepped-burst' ? 2800 : 4200);
       const tStart = Date.now();
       let step = 0;
       while (Date.now() - tStart < total) {
@@ -340,7 +457,7 @@ async function performChromeAction(page, cdp, sc) {
         await sleep(16);
       }
       await sleep(300);
-    } else {
+    } else if (a.kind === 'wheel-pan') {
       for (let burst = 0; burst < (a.bursts || 3); burst++) {
         for (let k = 0; k < 15; k++) {
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: -60, modifiers: a.ctrl ? 2 : 0 });
@@ -349,6 +466,22 @@ async function performChromeAction(page, cdp, sc) {
         await sleep(280);
       }
     }
+  } else if (a.kind === 'wheel-and-drag') {
+    const b = await stageBox('#stage2');
+    const mx = Math.round(b.x + b.w * 0.52), my = Math.round(b.y + b.h * 0.38);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mx, y: my });
+    for (let k = 0; k < 6; k++) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: -120, modifiers: 0 });
+      await sleep(65);
+    }
+    const y0 = a.uhp ? 0.42 : 0.56, y1 = a.uhp ? 0.34 : 0.36;
+    await swipe(b, 0.36, y0, 0.64, y1, 18, 14);
+    await sleep(650);
+    for (let k = 0; k < 4; k++) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: 120, modifiers: 0 });
+      await sleep(65);
+    }
+    await sleep(350);
   } else if (a.kind === 'paint') {
     await page.evaluate(() => window.fn.setFluidMode('draw'));
     await sleep(80);
@@ -503,18 +636,43 @@ async function performSafariAction(safari, sc) {
       }
     }, stops);
     await sleep(300);
-  } else if (a.kind === 'wheel-pan' || a.kind === 'wheel-burst') {
+  } else if (a.kind === 'wheel-pan' || a.kind === 'wheel-burst' || a.kind === 'wheel-stepped' || a.kind === 'wheel-stepped-burst') {
     const b = await stageBox('#stage2');
     const mx = Math.round(b.x + b.w * 0.55), my = Math.round(b.y + b.h * 0.45);
-    const ms = a.totalMs || 1800;
-    const t0 = Date.now();
-    let step = 0;
-    while (Date.now() - t0 < ms) {
-      const dy = (step++ & 1) ? -120 : -180;
-      await safari.actions([{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: mx, y: my, deltaX: 0, deltaY: dy, duration: 16, origin: 'viewport' }] }]);
-      await sleep(35);
+    if (a.kind === 'wheel-stepped' || a.kind === 'wheel-stepped-burst') {
+      const half = Math.max(4, Math.floor((a.steps || 12) / 2));
+      for (let k = 0; k < half; k++) {
+        await safari.actions([{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: mx, y: my, deltaX: 0, deltaY: -120, duration: 0, origin: 'viewport' }] }]);
+        await sleep(75);
+      }
+      for (let k = 0; k < half; k++) {
+        await safari.actions([{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: mx, y: my, deltaX: 0, deltaY: 120, duration: 0, origin: 'viewport' }] }]);
+        await sleep(75);
+      }
+      await sleep(180);
     }
-    await sleep(300);
+    if (a.kind === 'wheel-pan' || a.kind === 'wheel-burst' || a.kind === 'wheel-stepped-burst') {
+      const ms = a.totalMs || 1800;
+      const t0 = Date.now();
+      let step = 0;
+      while (Date.now() - t0 < ms) {
+        const dy = (step++ & 1) ? -120 : -180;
+        const dx = (a.kind === 'wheel-burst' || a.kind === 'wheel-stepped-burst') && step % 3 === 0 ? -70 : 0;
+        await safari.actions([{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: mx, y: my, deltaX: dx, deltaY: dy, duration: 16, origin: 'viewport' }] }]);
+        await sleep(35);
+      }
+      await sleep(300);
+    }
+  } else if (a.kind === 'wheel-and-drag') {
+    const b = await stageBox('#stage2');
+    const mx = Math.round(b.x + b.w * 0.52), my = Math.round(b.y + b.h * 0.38);
+    for (let k = 0; k < 5; k++) {
+      await safari.actions([{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: mx, y: my, deltaX: 0, deltaY: -120, duration: 0, origin: 'viewport' }] }]);
+      await sleep(70);
+    }
+    const y0 = a.uhp ? 0.42 : 0.56, y1 = a.uhp ? 0.34 : 0.36;
+    await w3cDrag(b, 0.36, y0, 0.64, y1, 16);
+    await sleep(600);
   } else if (a.kind === 'paint') {
     await safari.evalSync(() => window.fn.setFluidMode('draw'));
     const b = await stageBox('#stage2');
@@ -591,8 +749,15 @@ async function collectState(evalFn) {
     const sync = fn.sync.get();
     const fid = fn.fidelity.get();
     const fl = fn.fluid();
+    const st = fn.state();
     const tier = fn.perf.tier ? fn.perf.tier() : {};
     const perfSum = fn.perf.summary(180);
+    const ep = fn.skipLog && typeof fn.skipLog.flush === 'function'
+      ? (() => { try { return fn.skipLog.flush('manual'); } catch { return null; } })()
+      : null;
+    const discGm = fn.disc && typeof fn.disc.getGpuMetrics === 'function'
+      ? (() => { try { return fn.disc.getGpuMetrics(); } catch { return null; } })()
+      : null;
     const stagesRaw = (perfSum && perfSum.stages) || {};
     const topStages = Object.entries(stagesRaw)
       .map(([name, v]) => ({ name, meanMs: +(v.mean || 0).toFixed(2), p95Ms: +(v.p95 || 0).toFixed(2), maxMs: +(v.max || 0).toFixed(2) }))
@@ -603,8 +768,43 @@ async function collectState(evalFn) {
     for (const ev of (sync.events || [])) {
       for (const k of (ev.kinds || ['late'])) causes[k] = (causes[k] || 0) + 1;
     }
+    const popsByKind = {};
+    for (const ev of (fid.events || [])) {
+      const k = (ev && ev.kind) || 'unknown';
+      popsByKind[k] = (popsByKind[k] || 0) + 1;
+    }
+    const rawAnomalies = Array.isArray(fid.anomalies) ? fid.anomalies : [];
+    const anomaliesByKind = {};
+    for (const a of rawAnomalies) {
+      const k = (a && a.kind) || 'unknown';
+      anomaliesByKind[k] = (anomaliesByKind[k] || 0) + 1;
+    }
+    const bootCold = (window.__evalObs && window.__evalObs.bootColdStartHitches) || 0;
+    const coldStartHitches = (anomaliesByKind['cold-start-hitch'] || 0) + bootCold;
+    if (bootCold > 0) anomaliesByKind['cold-start-hitch'] = coldStartHitches;
+    const ghost = fid.ghost || {};
+    const glErrors = [];
+    const gls = (window.__evalObs && window.__evalObs.gls) || [];
+    for (let i = 0; i < gls.length; i++) {
+      const gl = gls[i];
+      try {
+        if (gl && !gl.isContextLost()) {
+          const err = gl.getError();
+          if (err && err !== gl.NO_ERROR) glErrors.push(`WebGL gl.getError(ctx=${i})=0x${err.toString(16)}`);
+        }
+      } catch {}
+    }
+    const rawErrors = ((window.__evalObs && window.__evalObs.errors) || []).concat(glErrors);
+    const errors = [];
+    for (const e of rawErrors) {
+      if (e && !errors.includes(e)) errors.push(e);
+    }
     const hoUsual = sync.handoverMs ? (sync.handoverMs.usual || 0) : 0;
     const hoWorst = sync.handoverMs ? (sync.handoverMs.worst || 0) : 0;
+    const worstPpt = fid.worstPpt ? +fid.worstPpt.toFixed(3) : null;
+    const gpuQueueMsMax = (ep && ep.gpuMetrics && Number.isFinite(ep.gpuMetrics.gpuQueueMsMax))
+      ? +Number(ep.gpuMetrics.gpuQueueMsMax).toFixed(2)
+      : (discGm && Number.isFinite(discGm.gpuQueueMsMax) ? +Number(discGm.gpuQueueMsMax).toFixed(2) : null);
     return {
       skips: sync.skips || 0,
       frames: sync.frames || 0,
@@ -619,23 +819,68 @@ async function collectState(evalFn) {
       markFace: sync.mark ? sync.mark.face : '',
       skipEvents: (sync.events || []).slice(0, 8),
       pops: fid.pops || 0,
+      popsByKind,
       popEvents: (fid.events || []).slice(0, 6),
+      anomalies: rawAnomalies.slice(0, 16),
+      anomaliesByKind,
+      coldStartHitches,
+      ghostFrames: ghost.ghostFrames || 0,
+      ghostMax: ghost.maxScore ? +ghost.maxScore.toFixed(3) : 0,
+      ghostGrade: ghost.grade || 'none',
       gpuReady: !!fid.gpuReady,
+      chainGL: !!st.chainGL,
+      fluidActive: !!st.fluidActive,
+      isFluidPattern: /^(fluid|jets|geodesics)$/.test(st.print || '') && st.main !== 'surface',
       fidGrade: fid.grade || 'sharp',
+      blurry: fid.grade === 'blurry',
       fidPpt: fid.ppt ? +fid.ppt.toFixed(3) : null,
-      fidWorstPpt: fid.worstPpt ? +fid.worstPpt.toFixed(3) : null,
-      dyeRes: fid.dyeRes || fl.dyeRes || 0,
+      fidWorstPpt: worstPpt,
+      worstPpt,
+      dyeRes: fid.dyeRes || fl.dyeRes || (ep && ep.dyeRes) || 0,
       childActive: !!(fid.childActive || fl.hypZoomActive || fl.sphereZoomActive),
       tier: tier.tier ?? 0,
       tierReason: tier.reason || '',
-      quality: fn.state().quality || 'high',
+      quality: st.quality || 'high',
+      gpuQueueMsMax,
       fboPassesP50: counts.fboPasses ? Math.round(counts.fboPasses.p50 || 0) : null,
       blurPassesMax: counts.blurPasses ? Math.round(counts.blurPasses.max || 0) : null,
       topStages,
       longTasks: (window.__evalObs && window.__evalObs.longTasks || []).slice(0, 8),
-      pageErrors: (window.__evalObs && window.__evalObs.errors || []).slice(),
+      errorCount: errors.length,
+      errors,
+      pageErrors: errors,
     };
   });
+}
+
+function mergeScenarioErrors(res, extraErrors = []) {
+  const merged = [];
+  for (const e of [...(res.errors || []), ...extraErrors]) {
+    const clean = String(e || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+    if (clean && !merged.includes(clean)) merged.push(clean);
+  }
+  res.errors = merged;
+  res.pageErrors = merged;
+  res.errorCount = merged.length;
+  return res;
+}
+
+function detectHostProfile(deviceLabel = '') {
+  const cpus = os.cpus() || [];
+  const cpuModel = (cpus[0] && cpus[0].model) || '';
+  const arch = os.arch();
+  const isIntel = /intel/i.test(cpuModel) || (/intel/i.test(deviceLabel) && !/apple/i.test(deviceLabel)) || (arch === 'x64' && !/apple|arm/i.test(cpuModel));
+  return {
+    cpuModel,
+    arch,
+    isIntel,
+    hostTier: isIntel ? 'advisory' : 'primary',
+    hostAdvisory: isIntel,
+    hostNote: isIntel
+      ? 'Intel host (advisory/low-priority; prioritize iPads, M4 Mini / Apple Silicon, and Android phones)'
+      : 'Primary target host (Apple Silicon / non-Intel)',
+    priorityTargets: ['iPad', 'M4 Mini / Apple Silicon', 'Android'],
+  };
 }
 
 function summarizeCdpTrace(traceJson, skipEvents) {
@@ -652,7 +897,7 @@ function summarizeCdpTrace(traceJson, skipEvents) {
 }
 
 function parseCli(argv) {
-  const out = { html: DEFAULT_HTML, url: '', headed: false, safari: false, deviceLabel: '', vp: '1280x960', filter: '', cdpTraceDir: '', out: '' };
+  const out = { html: DEFAULT_HTML, url: '', headed: false, safari: false, deviceLabel: '', vp: '1280x960', suite: 'all', filter: '', cdpTraceDir: '', out: '', failOnError: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--html') out.html = argv[++i];
@@ -661,11 +906,22 @@ function parseCli(argv) {
     else if (a === '--safari') out.safari = true;
     else if (a === '--device-label') out.deviceLabel = argv[++i];
     else if (a === '--vp') out.vp = argv[++i];
+    else if (a === '--suite') out.suite = argv[++i] || 'all';
     else if (a === '--filter') out.filter = argv[++i];
     else if (a === '--cdp-trace-dir') out.cdpTraceDir = argv[++i];
     else if (a === '--out') out.out = argv[++i];
+    else if (a === '--fail-on-error') out.failOnError = true;
   }
   return out;
+}
+
+function matchSuite(sc, suiteSpec) {
+  if (!suiteSpec || suiteSpec === 'all') return true;
+  const wanted = String(suiteSpec).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (wanted.includes('all')) return true;
+  if (wanted.includes(String(sc.suite || '').toLowerCase())) return true;
+  if (wanted.includes('telemetry') && sc.telemetry === true) return true;
+  return false;
 }
 
 async function main() {
@@ -679,7 +935,7 @@ async function main() {
   const cleanBase = baseUrl.split('#')[0];
   const originUrl = new URL(cleanBase).origin;
   const rx = opt.filter ? new RegExp(opt.filter, 'i') : null;
-  const list = rx ? FLEET_SCENARIOS.filter((s) => rx.test(s.id) || rx.test(s.label) || rx.test(s.part)) : FLEET_SCENARIOS;
+  const list = FLEET_SCENARIOS.filter((s) => matchSuite(s, opt.suite) && (!rx || rx.test(s.id) || rx.test(s.label) || rx.test(s.part)));
   const [defW, defH] = opt.vp.split('x').map(Number);
 
   if (opt.cdpTraceDir) fs.mkdirSync(opt.cdpTraceDir, { recursive: true });
@@ -719,9 +975,10 @@ async function main() {
         await safari.evalSync(IN_PAGE_INSTALL);
         await waitForAppReady((fn) => safari.evalSync(fn), !!sc.cold);
         await performSafariAction(safari, sc);
-        const res = await collectState((fn) => safari.evalSync(fn));
+        const res = mergeScenarioErrors(await collectState((fn) => safari.evalSync(fn)));
         results.push({ id: sc.id, suite: sc.suite, part: sc.part, label: sc.label, hash: sc.hash, ...res });
-        console.log(`[safari ${i + 1}/${list.length}] ${sc.id.padEnd(26)} skips=${res.skips}/${res.frames} pops=${res.pops} grade=${res.fidGrade}(${res.fidPpt}) ho=${res.hoP50}/${res.hoMax}`);
+        const errTag = res.errorCount ? ` ERR=${res.errorCount}` : '';
+        console.log(`[safari ${i + 1}/${list.length}] ${sc.id.padEnd(26)} skips=${res.skips}/${res.frames} pops=${res.pops} grade=${res.fidGrade}(${res.fidPpt}) ho=${res.hoP50}/${res.hoMax}${errTag}`);
       }
     } finally {
       await safari.close();
@@ -742,11 +999,24 @@ async function main() {
       const makeCtx = async (w, h) => {
         const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: 'dark' });
         const page = await ctx.newPage();
+        const pwErrors = [];
+        page.on('pageerror', (err) => {
+          pwErrors.push(`pageerror: ${(err && (err.message || err)) || 'pageerror'}`);
+        });
+        page.on('console', (msg) => {
+          const t = msg.type();
+          const txt = msg.text();
+          if (t === 'error') {
+            pwErrors.push(`console.error: ${txt}`);
+          } else if (t === 'warning' && /link failed|compile.*error|shader.*error|webgl.*error|INVALID_/i.test(txt)) {
+            pwErrors.push(`console.warn: ${txt}`);
+          }
+        });
         await page.addInitScript(`(${IN_PAGE_INSTALL})()`);
         const cdp = await ctx.newCDPSession(page);
-        return { ctx, page, cdp };
+        return { ctx, page, cdp, pwErrors };
       };
-      let { ctx, page, cdp } = await makeCtx(defW || 1280, defH || 960);
+      let { ctx, page, cdp, pwErrors } = await makeCtx(defW || 1280, defH || 960);
       if (srv) blankRaf = await measureBlankRafLagChrome(page, `${originUrl}/__blank.html`);
 
       for (let i = 0; i < list.length; i++) {
@@ -755,13 +1025,14 @@ async function main() {
         if (targetVp !== curVpKey) {
           await ctx.close();
           const [nw, nh] = targetVp.split('x').map(Number);
-          ({ ctx, page, cdp } = await makeCtx(nw, nh));
+          ({ ctx, page, cdp, pwErrors } = await makeCtx(nw, nh));
           curVpKey = targetVp;
         }
+        pwErrors.length = 0;
         await page.goto(`${cleanBase}?s=${i}#${sc.hash}`, { waitUntil: 'load' });
         await waitForAppReady((fn) => page.evaluate(fn), !!sc.cold);
         await performChromeAction(page, cdp, sc);
-        const res = await collectState((fn) => page.evaluate(fn));
+        const res = mergeScenarioErrors(await collectState((fn) => page.evaluate(fn)), pwErrors);
         let topCdpSlices = null;
         if (opt.cdpTraceDir && (res.skips > 0 || res.pops > 0)) {
           await page.goto(`${cleanBase}?s=${i}t#${sc.hash}`, { waitUntil: 'load' });
@@ -781,7 +1052,8 @@ async function main() {
           topCdpSlices = summarizeCdpTrace(traceObj, res.skipEvents);
         }
         results.push({ id: sc.id, suite: sc.suite, part: sc.part, label: sc.label, hash: sc.hash, ...(topCdpSlices ? { topCdpSlices } : {}), ...res });
-        console.log(`[chrome ${i + 1}/${list.length}] ${sc.id.padEnd(26)} skips=${res.skips}/${res.frames} pops=${res.pops} grade=${res.fidGrade}(${res.fidPpt}) tier=${res.tier} ho=${res.hoP50}/${res.hoMax}`);
+        const errTag = res.errorCount ? ` ERR=${res.errorCount}` : '';
+        console.log(`[chrome ${i + 1}/${list.length}] ${sc.id.padEnd(26)} skips=${res.skips}/${res.frames} pops=${res.pops} grade=${res.fidGrade}(${res.fidPpt}) tier=${res.tier} ho=${res.hoP50}/${res.hoMax}${errTag}`);
       }
       await ctx.close();
     } finally {
@@ -793,31 +1065,74 @@ async function main() {
   const totSkips = results.reduce((s, r) => s + r.skips, 0);
   const totFrames = results.reduce((s, r) => s + r.frames, 0);
   const totPops = results.reduce((s, r) => s + r.pops, 0);
+  const totErrors = results.reduce((s, r) => s + (r.errorCount || 0), 0);
+  const errorCases = results.filter((r) => (r.errorCount || 0) > 0);
   const zeroSkipCases = results.filter((r) => r.skips === 0).length;
   const zeroPopCases = results.filter((r) => r.pops === 0).length;
+  const zeroErrorCases = results.length - errorCases.length;
   const sharpCases = results.filter((r) => r.fidGrade === 'sharp').length;
+  const blurryCases = results.filter((r) => r.blurry).length;
+  const totGhostFrames = results.reduce((s, r) => s + (r.ghostFrames || 0), 0);
+  const totColdStartHitches = results.reduce((s, r) => s + (r.coldStartHitches || 0), 0);
   const gpuReadyCases = results.filter((r) => r.gpuReady).length;
-  const webglPatternNoGpu = results.filter((r) => !r.gpuReady && /print=(jets|chain|kagome|weave|pebbles|commas|ripples)/.test(r.hash));
+
+  // Classic chainGL pattern views intentionally omit fidelityGL (using sampleNonFluidFidelity / disc.chainGL instead);
+  // only fluid pattern views (jets/fluid/geodesics, not surface tab) require fidelityGL gpuReady=true.
+  const fluidPatternCases = results.filter((r) => r.isFluidPattern || (/print=(jets|fluid|geodesics)/.test(r.hash) && !/tab=surface/.test(r.hash)));
+  const fluidPatternNoGpu = fluidPatternCases.filter((r) => !r.gpuReady);
+  const classicPatternCases = results.filter((r) => /print=(chain|kagome|weave|pebbles|commas|ripples)/.test(r.hash) && !/tab=surface/.test(r.hash));
+  const classicPatternNoChainGl = classicPatternCases.filter((r) => !r.chainGL);
+
+  const popsByKind = {};
+  const anomaliesByKind = {};
+  let maxWorstPpt = 0;
+  let maxGpuQueueMs = 0;
+  for (const r of results) {
+    for (const [k, n] of Object.entries(r.popsByKind || {})) popsByKind[k] = (popsByKind[k] || 0) + n;
+    for (const [k, n] of Object.entries(r.anomaliesByKind || {})) anomaliesByKind[k] = (anomaliesByKind[k] || 0) + n;
+    if (Number.isFinite(r.worstPpt) && r.worstPpt > maxWorstPpt) maxWorstPpt = r.worstPpt;
+    if (Number.isFinite(r.gpuQueueMsMax) && r.gpuQueueMsMax > maxGpuQueueMs) maxGpuQueueMs = r.gpuQueueMsMax;
+  }
+
+  const deviceLabel = opt.deviceLabel || (opt.safari ? `${os.hostname()} Safari` : `${os.hostname()} Chrome`);
+  const hostProfile = detectHostProfile(deviceLabel);
 
   const summary = {
     schema: 'fn-eval-fleet/v2',
-    deviceLabel: opt.deviceLabel || (opt.safari ? `${os.hostname()} Safari` : `${os.hostname()} Chrome`),
+    ok: totErrors === 0,
+    zeroErrorGatePass: totErrors === 0,
+    deviceLabel,
     host: os.hostname(),
+    ...hostProfile,
     browser: opt.safari ? 'Safari' : 'Chrome',
     headed: opt.headed || opt.safari,
     viewport: opt.vp,
+    suite: opt.suite,
     blankRaf,
     totals: {
       cases: results.length,
       zeroSkipCases,
       zeroPopCases,
+      zeroErrorCases,
+      errorCases: errorCases.length,
+      errors: totErrors,
       sharpCases,
+      blurryCases,
+      worstPpt: maxWorstPpt ? round3(maxWorstPpt) : null,
       gpuReadyCases,
+      fluidPatternCases: fluidPatternCases.length,
+      fluidGpuReadyCases: fluidPatternCases.length - fluidPatternNoGpu.length,
+      classicChainGlCases: classicPatternCases.length - classicPatternNoChainGl.length,
       skips: totSkips,
       frames: totFrames,
       skipPct: totFrames > 0 ? round3((100 * totSkips) / totFrames) : 0,
       smoothPct: totFrames > 0 ? round3(100 - (100 * totSkips) / totFrames) : 100,
       pops: totPops,
+      popsByKind,
+      anomaliesByKind,
+      ghostFrames: totGhostFrames,
+      coldStartHitches: totColdStartHitches,
+      gpuQueueMsMax: maxGpuQueueMs ? round2(maxGpuQueueMs) : null,
     },
     baseline28: (() => {
       const b = results.filter((r) => r.suite === 'baseline');
@@ -827,17 +1142,35 @@ async function main() {
     results,
   };
 
-  console.log(`\n=== SUMMARY (${summary.deviceLabel}) ===`);
-  console.log(`All ${summary.totals.cases}: zeroSkip=${zeroSkipCases}/${results.length}, skips=${totSkips}/${totFrames} (${summary.totals.skipPct}%), pops=${totPops}, sharp=${sharpCases}/${results.length}, gpuReady=${gpuReadyCases}/${results.length}`);
-  console.log(`Baseline 28: zeroSkip=${summary.baseline28.zeroSkip}/${summary.baseline28.cases}, skips=${summary.baseline28.skips}/${summary.baseline28.frames} (${summary.baseline28.skipPct}%)`);
-  if (webglPatternNoGpu.length) {
-    console.warn(`WARN: gpuReady=false on ${webglPatternNoGpu.length} WebGL pattern scenario(s): ${webglPatternNoGpu.map((r) => r.id).join(', ')}`);
+  console.log(`\n=== SUMMARY (${summary.deviceLabel}${hostProfile.hostAdvisory ? ' [ADVISORY: Intel host]' : ''}) ===`);
+  if (hostProfile.hostAdvisory) {
+    console.log(`NOTE: ${hostProfile.hostNote}`);
+  }
+  console.log(`All ${summary.totals.cases}: zeroSkip=${zeroSkipCases}/${results.length}, skips=${totSkips}/${totFrames} (${summary.totals.skipPct}%), pops=${totPops}, sharp=${sharpCases}/${results.length}, blurry=${blurryCases}, errors=${totErrors}, fluidGpuReady=${summary.totals.fluidGpuReadyCases}/${summary.totals.fluidPatternCases}`);
+  if (summary.baseline28.cases > 0) {
+    console.log(`Baseline 28: zeroSkip=${summary.baseline28.zeroSkip}/${summary.baseline28.cases}, skips=${summary.baseline28.skips}/${summary.baseline28.frames} (${summary.baseline28.skipPct}%)`);
+  }
+  if (fluidPatternNoGpu.length) {
+    console.warn(`WARN: gpuReady=false on ${fluidPatternNoGpu.length} fluid WebGL pattern scenario(s): ${fluidPatternNoGpu.map((r) => r.id).join(', ')}`);
+  }
+  if (classicPatternNoChainGl.length) {
+    console.warn(`WARN: chainGL=false on ${classicPatternNoChainGl.length} classic WebGL pattern scenario(s): ${classicPatternNoChainGl.map((r) => r.id).join(', ')}`);
+  }
+  if (totErrors > 0) {
+    console.error(`FAIL [zero-error-gate]: ${totErrors} JS/WebGL error(s) across ${errorCases.length} scenario(s):`);
+    for (const r of errorCases) {
+      console.error(`  - ${r.id} (${r.errorCount}): ${r.errors.slice(0, 3).join(' | ')}`);
+    }
   }
 
   if (opt.out) {
     fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true });
     fs.writeFileSync(path.resolve(opt.out), JSON.stringify(summary, null, 2));
     console.log(`Wrote JSON: ${opt.out}`);
+  }
+
+  if (opt.failOnError && totErrors > 0) {
+    process.exit(1);
   }
 }
 

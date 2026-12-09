@@ -11,9 +11,9 @@
 //   - of the pictures Android presented later than their frame allows, how many fall at a skip the mark counted;
 //   - of the skips the mark counted, how many have such a picture in Android's record.
 //
-//   node tools/sync-android.mjs [--serial S] [--do play|swipe|slide|turn|watch|drag|slowdrag|flick|two|slider|surface]
-//        [--print chain|commas|weave|kagome|jets|...] [--hash 'k=...'] [--url https://...] [--seconds 10]
-//        [--stall EVERY:MS[,MS...]] [--faces] [--out DIR] [--json] [--quiet]
+//   node tools/sync-android.mjs [--serial S] [--do play|swipe|slide|turn|watch|drag|slowdrag|flick|two|slider|surface|geodesics|riemann]
+//        [--suite telemetry] [--fail-on-error] [--print chain|commas|weave|kagome|jets|...] [--hash 'k=...']
+//        [--url https://...] [--seconds 10] [--stall EVERY:MS[,MS...]] [--faces] [--out DIR] [--json] [--quiet]
 //
 // It also sets the Hertz in the line (the page's measure of the browser's frame clock, vsync.js clock()) beside the
 // clock as this tool's own loop meets it, ten times a second, with the rate the page's pacer went by and the moments
@@ -62,6 +62,26 @@ const HTTP_PORT = Number(arg('--port', 8771)), CDP_PORT = Number(arg('--cdp', 93
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => { console.error(`sync-android: ${msg}`); process.exit(2); };
 const say = (...a) => { if (!has('--quiet') && !has('--json')) console.log(...a); };
+
+if (has('--help') || has('-h')) {
+  console.log(
+    'Usage: node tools/sync-android.mjs [options]\n\n'
+    + '  --serial <id>             ADB device serial (default: single connected device)\n'
+    + '  --do <action>             play (default), swipe, slide, turn, watch, drag, slowdrag, flick, two, slider, surface, geodesics, riemann\n'
+    + '  --suite telemetry         Run play, swipe, drag, geodesics (#k=oo&print=geodesics), riemann (#k=442&print=jets&chart=riemann)\n'
+    + '  --print <kind>            Override print in hash (e.g. jets, chain, pebbles, geodesics)\n'
+    + '  --hash <hash>             Override URL hash\n'
+    + '  --url <url>               Use live URL instead of serving local site/\n'
+    + '  --seconds <N>             Seconds per scenario (default: 10)\n'
+    + '  --stall EVERY:MS[,MS...]  Hold up frames to verify skip counting\n'
+    + '  --fail-on-error           Exit non-zero on any JS/console/WebGL shader error (always fails ok=false)\n'
+    + '  --faces                   Sample meter face 10x/s\n'
+    + '  --out <dir>               Write screenshots, page.json, latency.txt (and summary.json for --suite)\n'
+    + '  --json                    Print JSON report\n'
+    + '  --quiet                   Suppress progress output\n',
+  );
+  process.exit(0);
+}
 
 function pickDevice() {
   const want = arg('--serial', process.env.ANDROID_SERIAL || '');
@@ -117,13 +137,88 @@ function serve(root, port) {
   return new Promise((r) => srv.listen(port, '127.0.0.1', () => r({ close: () => { srv.close(); if (srv.closeAllConnections) srv.closeAllConnections(); } })));
 }
 
+const PRE_PAGE_ERROR_HOOK = `(() => {
+  if (window.__syncPreErrors) return;
+  const errs = [];
+  const gls = [];
+  const pushErr = (msg) => {
+    const clean = String(msg || 'error').replace(/\\s+/g, ' ').trim().slice(0, 260);
+    if (clean && !errs.includes(clean)) errs.push(clean);
+  };
+  window.__syncPreErrors = errs;
+  window.__syncPreGls = gls;
+  window.addEventListener('error', (e) => pushErr((e && e.message) || 'error'));
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason;
+    pushErr((r && r.message) || r || 'rejection');
+  });
+  const origErr = console.error ? console.error.bind(console) : null;
+  if (origErr) {
+    console.error = function (...args) {
+      try {
+        const msg = args.map((a) => (typeof a === 'string' ? a : (a && a.message) ? a.message : String(a))).join(' ');
+        if (msg) pushErr('console.error: ' + msg);
+      } catch {}
+      return origErr(...args);
+    };
+  }
+  const origWarn = console.warn ? console.warn.bind(console) : null;
+  if (origWarn) {
+    console.warn = function (...args) {
+      try {
+        const msg = args.map((a) => (typeof a === 'string' ? a : (a && a.message) ? a.message : String(a))).join(' ');
+        if (msg && /link failed|compile.*error|shader.*error|webgl.*error|INVALID_/i.test(msg)) {
+          pushErr('console.warn: ' + msg);
+        }
+      } catch {}
+      return origWarn(...args);
+    };
+  }
+  const origGetCtx = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+    const ctx = origGetCtx.call(this, kind, ...args);
+    if (ctx && /webgl/i.test(String(kind)) && !gls.includes(ctx)) gls.push(ctx);
+    return ctx;
+  };
+  for (const Ctor of [typeof WebGL2RenderingContext !== 'undefined' ? WebGL2RenderingContext : null, typeof WebGLRenderingContext !== 'undefined' ? WebGLRenderingContext : null]) {
+    if (!Ctor || !Ctor.prototype) continue;
+    const origGetSP = Ctor.prototype.getShaderParameter;
+    if (typeof origGetSP === 'function') {
+      Ctor.prototype.getShaderParameter = function (shader, pname) {
+        const val = origGetSP.call(this, shader, pname);
+        if (pname === this.COMPILE_STATUS && val === false) {
+          let info = '';
+          try { info = this.getShaderInfoLog(shader) || ''; } catch {}
+          pushErr('WebGL shader compile failed: ' + (info || 'COMPILE_STATUS=false'));
+        }
+        return val;
+      };
+    }
+    const origGetPP = Ctor.prototype.getProgramParameter;
+    if (typeof origGetPP === 'function') {
+      Ctor.prototype.getProgramParameter = function (prog, pname) {
+        const val = origGetPP.call(this, prog, pname);
+        if (pname === this.LINK_STATUS && val === false) {
+          let info = '';
+          try { info = this.getProgramInfoLog(prog) || ''; } catch {}
+          pushErr('WebGL program link failed: ' + (info || 'LINK_STATUS=false'));
+        }
+        return val;
+      };
+    }
+  }
+})()`;
+
 // what runs in the page beside it: the mark's frames and skips gathered once a second (the mark keeps the last 512
 // frames and 24 skips), the frame clock itself, a frame held up on purpose now and then, and where a finger landed
 const inPage = (stall, faces = false) => `(() => {
   const S = window.__syncTool = { frames: new Map(), events: new Map(), late: new Map(), top: -1, from: -1, on: true, clock: [], held: [], touches: [], hz: [], faces: [] };
   // (the count starts here: the frames drawn before this are not looked at)
   S.start = () => {
+    if (window.fn.skipLog && typeof window.fn.skipLog.setPaused === 'function') window.fn.skipLog.setPaused(true);
     window.fn.sync.reset(); window.fn.latency.reset();
+    if (window.fn.fidelity && typeof window.fn.fidelity.reset === 'function') window.fn.fidelity.reset();
+    if (window.fn.skipLog && typeof window.fn.skipLog.flush === 'function') { try { window.fn.skipLog.flush('manual'); } catch {} }
     const f = window.fn.sync.frames(); S.from = S.top = f.length ? f[f.length - 1][0] : -1;
     S.frames.clear(); S.events.clear(); S.late.clear(); S.clock.length = 0; S.held.length = 0; S.touches.length = 0; S.hz.length = 0; S.faces.length = 0;
   };
@@ -148,36 +243,252 @@ const inPage = (stall, faces = false) => `(() => {
   addEventListener('touchstart', (e) => { const p = e.touches[0]; if (p && S.touches.length < 40) S.touches.push([Math.round(p.clientX), Math.round(p.clientY), (e.target && (e.target.id || e.target.tagName)) || '']); }, { capture: true, passive: true });
 })()`;
 
-const what = arg('--do', 'play'), seconds = Number(arg('--seconds', 10)), stall = arg('--stall', ''), outDir = arg('--out', '');
+const what = arg('--do', 'play'), suite = arg('--suite', ''), seconds = Number(arg('--seconds', 10)), stall = arg('--stall', ''), outDir = arg('--out', '');
 const print = arg('--print', '');
-let hash = arg('--hash', HIS).replace(/^#/, '');
-if (print) hash = hash.replace(/(^|&)print=[^&]*/, '').replace(/^&/, '') + `&print=${print}`;
+const failOnError = has('--fail-on-error');
+const explicitHash = has('--hash');
+const defaultHashFor = (w) => (w === 'geodesics' ? 'k=oo&print=geodesics' : w === 'riemann' ? 'k=442&print=jets&chart=riemann' : HIS);
+const applyPrintOverride = (h, p) => (p ? h.replace(/(^|&)print=[^&]*/, '').replace(/^&/, '') + `&print=${p}` : h);
+let hash = applyPrintOverride((explicitHash ? arg('--hash', HIS) : defaultHashFor(what)).replace(/^#/, ''), print);
 const pageUrl = arg('--url', '');
 const result = { ok: false };
-let server = null, browser = null, page = null, targetId = null;
+let server = null, browser = null;
 
 async function cleanUp() {
-  try { if (browser && targetId) await browser.send('Target.closeTarget', { targetId }); } catch { /* gone */ }
-  if (page) page.close();
   if (browser) browser.close();
   try { adb('forward', '--remove', `tcp:${CDP_PORT}`); } catch { /* not set */ }
   if (!pageUrl) { try { adb('reverse', '--remove', `tcp:${HTTP_PORT}`); } catch { /* not set */ } }
   if (server) server.close();
 }
 
+async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, model, release, browserVersion, dump, layer }) {
+  let targetId = null;
+  let page = null;
+  try {
+    ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank' }));
+    await sleep(450);
+    page = await new Cdp(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`).connect();
+    await page.send('Page.enable');
+    await page.send('Runtime.enable');
+    await page.send('Performance.enable');
+    try { await page.send('Log.enable'); } catch { /* optional */ }
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: PRE_PAGE_ERROR_HOOK });
+
+    const errors = [];
+    const pushCdpErr = (msg) => {
+      const clean = String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+      if (clean && !errors.includes(clean)) errors.push(clean);
+    };
+    page.on('Runtime.exceptionThrown', (p) => {
+      pushCdpErr(p.exceptionDetails && ((p.exceptionDetails.exception && p.exceptionDetails.exception.description) || p.exceptionDetails.text));
+    });
+    page.on('Runtime.consoleAPICalled', (p) => {
+      const text = (p.args || []).map((a) => (a.value !== undefined ? a.value : (a.description || ''))).join(' ');
+      if (p.type === 'error') {
+        pushCdpErr(`console.error: ${text}`);
+      } else if (p.type === 'warning' && /link failed|compile.*error|shader.*error|webgl.*error|INVALID_/i.test(text)) {
+        pushCdpErr(`console.warn: ${text}`);
+      }
+    });
+    page.on('Log.entryAdded', (p) => {
+      const e = p && p.entry;
+      if (!e) return;
+      if (e.level === 'error' || /link failed|compile.*error|shader.*error|webgl.*error/i.test(e.text || '')) {
+        pushCdpErr(`log.${e.level || 'error'}: ${e.text}`);
+      }
+    });
+
+    const ev = async (expr) => {
+      const r = await page.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error('in the page: ' + ((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text));
+      return r.result.value;
+    };
+
+    const url = baseUrl.replace(/#.*$/, '') + '#' + scHash;
+    const loaded = new Promise((r) => page.on('Page.loadEventFired', r));
+    await page.send('Page.navigate', { url });
+    await Promise.race([loaded, sleep(20000)]);
+    let up = false;
+    for (let i = 0; i < 80 && !up; i++) { up = await ev('!!(window.fn && window.fn.state && window.fn.sync && window.fn.sync.frames)').catch(() => false); if (!up) await sleep(250); }
+    if (!up) throw new Error(`the page at ${url} has no fn.sync.frames (an older build?)`);
+    await sleep(1500);
+
+    // --- set the scene for the motion
+    const box = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return b.width > 0 ? [b.left, b.top, b.width, b.height] : null; })()`);
+    const touch = (type, pts) => page.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, k) => ({ x: p[0], y: p[1], id: k + 1, radiusX: 6, radiusY: 6, force: 1 })) });
+    const tap = async (x, y) => { await touch('touchStart', [[x, y]]); await sleep(40); await touch('touchEnd', []); };
+    const finger = async (pts, stepMs, { lift = true } = {}) => {
+      await touch('touchStart', [pts[0]]);
+      let next = Date.now() + stepMs;
+      for (let i = 1; i < pts.length; i++) { const w = next - Date.now(); if (w > 0) await sleep(w); next += stepMs; await touch('touchMove', [pts[i]]); }
+      if (lift) await touch('touchEnd', []);
+    };
+    if (scWhat === 'slider' || scWhat === 'slide') {
+      await ev(`(() => { window.fn.setDecompose(true); if (!window.fn.state().cuts.length) { const c = [...document.querySelectorAll('.feat-row .feat')].filter((x) => !x.disabled); if (c.length > 1) { c[0].click(); c[1].click(); } } })()`);
+      await sleep(300);
+      await ev(`(() => { const b = document.getElementById('cut'); if (b && !b.disabled && !window.fn.state().cuts.length) b.click(); })()`);
+      await sleep(2500);
+      await ev(`(() => { const r = [...document.querySelectorAll('#cards input[type=range]')].find((x) => x.getBoundingClientRect().width > 40); if (r) { r.id = r.id || 'sync-tool-slider'; r.scrollIntoView({ block: 'center' }); window.__syncSlider = '#' + r.id; } })()`);
+      await sleep(600);
+    }
+    if (scWhat === 'surface' || scWhat === 'turn') { await ev(`window.fn.setMain('surface')`); await sleep(1500); }
+
+    await ev(inPage(stall, has('--faces')));
+    const pic = await box(scWhat === 'surface' || scWhat === 'turn' ? '#c3' : '#c2');
+    if (!pic) throw new Error('the page shows no picture to move');
+    const cx = pic[0] + pic[2] / 2, cy = pic[1] + pic[3] / 2, R = Math.min(pic[2], pic[3]) * 0.28;
+    const circle = (n, turns = 1) => Array.from({ length: n }, (_, i) => [cx + R * Math.cos(2 * Math.PI * turns * i / n), cy + R * Math.sin(2 * Math.PI * turns * i / n)]);
+    let adbFinger = null;
+    if (scWhat === 'swipe' || scWhat === 'slide' || scWhat === 'turn' || scWhat === 'geodesics') {
+      const dpr = await ev('window.devicePixelRatio'), innerH = await ev('window.innerHeight');
+      const size = (/Override size: (\d+)x(\d+)/.exec(sh('wm size')) || /Physical size: (\d+)x(\d+)/.exec(sh('wm size')) || [0, 1080, 2400]).slice(1).map(Number);
+      let top = Math.max(0, size[1] - innerH * dpr - 24 * dpr);
+      const px = (x, y) => `${Math.round(x * dpr)} ${Math.round(y * dpr + top)}`;
+      await shAsync(`input swipe ${px(cx, cy)} ${px(cx + 6, cy)} 120`);
+      await sleep(700);
+      const landed = await ev('window.__syncTool.touches[0] || null');
+      if (!landed) throw new Error('adb\'s finger did not reach the page (input swipe)');
+      top += (cy - landed[1]) * dpr;
+      adbFinger = (x0, y0, x1, y1, ms) => shAsync(`input swipe ${px(x0, y0)} ${px(x1, y1)} ${ms}`);
+      await sleep(1200);
+      await ev('window.__syncTool.start()');
+    }
+
+    // --- the motion, with Android's record read all the while (it keeps the last 128 buffers)
+    let polling = true;
+    const dumps = [];
+    const poller = (async () => { while (polling) { dumps.push(await dump(layer)); await sleep(100); } })();
+    const t0 = Date.now(), left = () => Math.max(0, seconds * 1000 - (Date.now() - t0));
+    let note = '';
+    if (scWhat === 'play') {
+      const go = await box('#go2');
+      if (!go) throw new Error('no Play button on the pattern');
+      await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
+      await sleep(left());
+      await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
+    } else if (scWhat === 'geodesics') {
+      const go = await box('#go2');
+      if (go) await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
+      while (left() > 1500) {
+        await adbFinger(cx - 100, cy - 80, cx + 100, cy + 80, 1100);
+        await sleep(450);
+        if (left() > 1500) { await adbFinger(cx + 100, cy + 80, cx - 100, cy - 80, 1100); await sleep(450); }
+      }
+      if (go) await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
+    } else if (scWhat === 'drag' || scWhat === 'surface' || scWhat === 'riemann') {
+      const n = Math.max(30, Math.round(seconds * 1000 / 21));
+      await finger(circle(n, Math.max(1, Math.round(seconds / 2.5))), 16);
+    } else if (scWhat === 'slowdrag') {
+      const pts = circle(90, 1);
+      await finger(pts.slice(0, 45), 33.4, { lift: false });
+      for (let i = 45; i < 75; i++) { await sleep(50); await touch('touchMove', [pts[i]]); }
+      await sleep(400);
+      for (let i = 75; i < 90; i++) { await sleep(16); await touch('touchMove', [pts[i]]); }
+      await touch('touchEnd', []);
+    } else if (scWhat === 'flick') {
+      while (left() > 1600) { await finger(Array.from({ length: 8 }, (_, i) => [cx - 90 + 26 * i, cy - 60 + 14 * i]), 12); await sleep(1500); }
+    } else if (scWhat === 'two') {
+      const at = (i) => { const a = 0.6 * Math.sin(i / 30), d = R * (0.7 + 0.35 * Math.sin(i / 20)); return [[cx - d * Math.cos(a), cy - d * Math.sin(a)], [cx + d * Math.cos(a), cy + d * Math.sin(a)]]; };
+      await touch('touchStart', at(0));
+      for (let i = 1; left() > 0; i++) { await sleep(16); await touch('touchMove', at(i)); }
+      await touch('touchEnd', []);
+    } else if (scWhat === 'slider') {
+      const sel = await ev('window.__syncSlider || null'), r = sel ? await box(sel) : null;
+      if (!r) throw new Error('no slider in sight (the state has no cut?)');
+      const y = r[1] + r[3] / 2, x0 = r[0] + r[2] * 0.25, x1 = r[0] + r[2] * 0.8, n = Math.max(30, Math.round(seconds * 1000 / 21));
+      await finger(Array.from({ length: n }, (_, i) => [x0 + (x1 - x0) * (0.5 - 0.5 * Math.cos(4 * Math.PI * i / n)), y]), 16);
+      note = `the slider at ${r.map((v) => Math.round(v)).join(', ')}`;
+    } else if (scWhat === 'swipe' || scWhat === 'turn') {
+      while (left() > 1500) { await adbFinger(cx - 110, cy - 90, cx + 110, cy + 90, 1200); await sleep(500); if (left() > 1500) { await adbFinger(cx + 110, cy + 90, cx - 110, cy - 90, 1200); await sleep(500); } }
+    } else if (scWhat === 'slide') {
+      const sel = await ev('window.__syncSlider || null'), r = sel ? await box(sel) : null;
+      if (!r) throw new Error('no slider in sight (the state has no cut?)');
+      const y = r[1] + r[3] / 2, x0 = r[0] + r[2] * 0.3, x1 = r[0] + r[2] * 0.75;
+      while (left() > 1500) { await adbFinger(x0, y, x1, y, 1200); await sleep(400); if (left() > 1500) { await adbFinger(x1, y, x0, y, 1200); await sleep(400); } }
+      note = `the slider at ${r.map((v) => Math.round(v)).join(', ')}`;
+    } else if (scWhat === 'watch') {
+      say(`watching for ${seconds} s: move the page on the phone now`);
+      await sleep(left());
+    } else throw new Error(`--do ${scWhat}: not one of play, swipe, slide, turn, drag, slowdrag, flick, two, slider, surface, geodesics, riemann, watch`);
+    await sleep(1300);
+    polling = false; await poller;
+
+    const met = Object.fromEntries((await page.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+    const got = await ev(`(() => { const S = window.__syncTool; S.on = false; clearInterval(S.timer); S.pull(); const g = window.fn.sync.get(); const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); const r = b.getBoundingClientRect();
+      const fid = window.fn.fidelity ? window.fn.fidelity.get() : null;
+      const fl = window.fn.fluid ? window.fn.fluid() : null;
+      const ep = window.fn.skipLog && typeof window.fn.skipLog.flush === 'function' ? (() => { try { return window.fn.skipLog.flush('manual'); } catch { return null; } })() : null;
+      const discGm = window.fn.disc && typeof window.fn.disc.getGpuMetrics === 'function' ? (() => { try { return window.fn.disc.getGpuMetrics(); } catch { return null; } })() : null;
+      const glErrors = [];
+      for (let i = 0; i < (window.__syncPreGls || []).length; i++) {
+        const gl = window.__syncPreGls[i];
+        try { if (gl && !gl.isContextLost()) { const err = gl.getError(); if (err && err !== gl.NO_ERROR) glErrors.push('WebGL gl.getError(ctx=' + i + ')=0x' + err.toString(16)); } } catch {}
+      }
+      const popsByKind = {};
+      for (const e of ((fid && fid.events) || [])) { const k = (e && e.kind) || 'unknown'; popsByKind[k] = (popsByKind[k] || 0) + 1; }
+      const ghost = (fid && fid.ghost) || {};
+      const worstPpt = fid && fid.worstPpt ? +fid.worstPpt.toFixed(3) : null;
+      const ppt = fid && fid.ppt ? +fid.ppt.toFixed(3) : null;
+      const gpuQueueMsMax = (ep && ep.gpuMetrics && Number.isFinite(ep.gpuMetrics.gpuQueueMsMax))
+        ? +Number(ep.gpuMetrics.gpuQueueMsMax).toFixed(2)
+        : (discGm && Number.isFinite(discGm.gpuQueueMsMax) ? +Number(discGm.gpuQueueMsMax).toFixed(2) : null);
+      return { frames: [...S.frames.values()], events: [...S.events.values()], late: [...S.late.values()], clock: S.clock, held: S.held, touches: S.touches, hz: S.hz, faces: S.faces,
+        sync: { face: g.mark.face, skips: g.skips, frames: g.frames, by: g.by, byShown: g.byShown, hz: g.displayHz, every: g.every, inTimeSkips: g.inTimeSkips, pageLate: g.pageLate ? g.pageLate.frames : null, title: b.title },
+        telemetry: {
+          dyeRes: (fid && fid.dyeRes) || (fl && fl.dyeRes) || (ep && ep.dyeRes) || 0,
+          ppt,
+          worstPpt,
+          fidGrade: (fid && fid.grade) || 'sharp',
+          blurry: !!(fid && fid.grade === 'blurry'),
+          pops: (fid && fid.pops) || 0,
+          popsByKind,
+          ghostFrames: ghost.ghostFrames || 0,
+          anomalies: (fid && Array.isArray(fid.anomalies)) ? fid.anomalies : [],
+          gpuQueueMsMax,
+        },
+        preErrors: (window.__syncPreErrors || []).concat(glErrors),
+        meter: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], view: [innerWidth, innerHeight, devicePixelRatio], scroll: Math.round(scrollY), agent: navigator.userAgent }; })()`);
+
+    for (const e of (got.preErrors || [])) pushCdpErr(e);
+    if (scOutDir) {
+      fs.mkdirSync(scOutDir, { recursive: true });
+      const shot = await page.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(scOutDir, 'end.png'), Buffer.from(shot.data, 'base64'));
+      fs.writeFileSync(path.join(scOutDir, 'page.json'), JSON.stringify({ what: scWhat, hash: scHash, stall, seconds, got, nav: met.NavigationStart }));
+      fs.writeFileSync(path.join(scOutDir, 'latency.txt'), layer + '\n#####\n' + dumps.join('\n=====\n'));
+    }
+    const cmp = compare({ got, dumps, nav: met.NavigationStart * 1000 });
+    return {
+      ...(scenarioId ? { id: scenarioId } : {}),
+      ...cmp,
+      ok: cmp.ok && errors.length === 0,
+      device: `${model}, Android ${release}, ${(browserVersion || '').replace('/', ' ')}`,
+      what: scWhat,
+      hash: scHash,
+      note,
+      url,
+      ...(got.telemetry || {}),
+      errorCount: errors.length,
+      errors,
+    };
+  } finally {
+    try { if (browser && targetId) await browser.send('Target.closeTarget', { targetId }); } catch { /* gone */ }
+    if (page) page.close();
+  }
+}
+
 async function main() {
   if (!/deviceLocked=0/.test(sh('dumpsys trust'))) fail('the phone is locked: unlock it and run this again (the tool never unlocks it)');
   sh('input keyevent KEYCODE_WAKEUP');
   const model = sh('getprop ro.product.model').trim(), release = sh('getprop ro.build.version.release').trim();
-  let url = pageUrl;
-  if (!url) {
+  let baseUrl = pageUrl;
+  if (!baseUrl) {
     const root = path.resolve(HERE, '../site');
     if (!fs.existsSync(path.join(root, 'index.html'))) fail('site/index.html is not built: npm run build');
     server = await serve(root, HTTP_PORT);
     adb('reverse', `tcp:${HTTP_PORT}`, `tcp:${HTTP_PORT}`);
-    url = `http://127.0.0.1:${HTTP_PORT}/index.html`;
+    baseUrl = `http://127.0.0.1:${HTTP_PORT}/index.html`;
   }
-  url = url.replace(/#.*$/, '') + '#' + hash;
   sh('am start -n com.android.chrome/com.google.android.apps.chrome.Main');
   await sleep(900);
   adb('forward', `tcp:${CDP_PORT}`, 'localabstract:chrome_devtools_remote');
@@ -185,142 +496,98 @@ async function main() {
   for (let i = 0; i < 40 && !version; i++) { try { const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`); if (r.ok) version = await r.json(); } catch { /* not yet */ } if (!version) await sleep(250); }
   if (!version) throw new Error('Chrome on the phone does not answer (is it installed, and is debugging allowed for this computer?)');
   browser = await new Cdp(version.webSocketDebuggerUrl.replace(/ws:\/\/[^/]+/, `ws://127.0.0.1:${CDP_PORT}`)).connect();
-  ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank' }));
-  await sleep(500);
-  page = await new Cdp(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`).connect();
-  await page.send('Page.enable');
-  await page.send('Runtime.enable');
-  await page.send('Performance.enable');
-  const errors = [];
-  page.on('Runtime.exceptionThrown', (p) => errors.push(String(p.exceptionDetails && ((p.exceptionDetails.exception && p.exceptionDetails.exception.description) || p.exceptionDetails.text))));
-  const ev = async (expr) => {
-    const r = await page.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw new Error('in the page: ' + ((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text));
-    return r.result.value;
+
+  // Discover Chrome's surface in SurfaceFlinger once after creating an initial warmup target if needed
+  let warmupTarget = null;
+  const pickSfLayer = async () => {
+    const layers = sh('dumpsys SurfaceFlinger --list').split('\n').map((l) => l.trim()).filter((l) => /ChromeChildSurface|SurfaceView.*com\.android\.chrome/.test(l))
+      .map((l) => { const m = /^RequestedLayerState\{(?:[0-9a-f]+ )?(.*?)(?: parentId=.*)?\}$/.exec(l); return m ? m[1] : l; });
+    if (!layers.length) throw new Error('SurfaceFlinger lists no surface of Chrome (dumpsys SurfaceFlinger --list)');
+    const dump = (name) => shAsync(`dumpsys SurfaceFlinger --latency '${name.replace(/'/g, "'\\''")}'`);
+    let layer = layers[0];
+    if (layers.length > 1) { let best = -1; for (const l of layers) { const k = (await dump(l)).split('\n').filter((x) => /^\d{6,}\s/.test(x)).length; if (k > best) { best = k; layer = l; } } }
+    return { dump, layer };
   };
-  const loaded = new Promise((r) => page.on('Page.loadEventFired', r));
-  await page.send('Page.navigate', { url });
-  await Promise.race([loaded, sleep(20000)]);
-  let up = false;
-  for (let i = 0; i < 80 && !up; i++) { up = await ev('!!(window.fn && window.fn.state && window.fn.sync && window.fn.sync.frames)').catch(() => false); if (!up) await sleep(250); }
-  if (!up) throw new Error(`the page at ${url} has no fn.sync.frames (an older build?)`);
-  await sleep(1500);
+  ({ targetId: warmupTarget } = await browser.send('Target.createTarget', { url: baseUrl }));
+  await sleep(700);
+  const { dump, layer } = await pickSfLayer();
+  try { await browser.send('Target.closeTarget', { targetId: warmupTarget }); } catch {}
 
-  // --- set the scene for the motion
-  const box = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return b.width > 0 ? [b.left, b.top, b.width, b.height] : null; })()`);
-  const touch = (type, pts) => page.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, k) => ({ x: p[0], y: p[1], id: k + 1, radiusX: 6, radiusY: 6, force: 1 })) });
-  const tap = async (x, y) => { await touch('touchStart', [[x, y]]); await sleep(40); await touch('touchEnd', []); };
-  const finger = async (pts, stepMs, { lift = true } = {}) => {
-    await touch('touchStart', [pts[0]]);
-    let next = Date.now() + stepMs;
-    for (let i = 1; i < pts.length; i++) { const w = next - Date.now(); if (w > 0) await sleep(w); next += stepMs; await touch('touchMove', [pts[i]]); }
-    if (lift) await touch('touchEnd', []);
-  };
-  if (what === 'slider' || what === 'slide') {
-    await ev(`(() => { window.fn.setDecompose(true); if (!window.fn.state().cuts.length) { const c = [...document.querySelectorAll('.feat-row .feat')].filter((x) => !x.disabled); if (c.length > 1) { c[0].click(); c[1].click(); } } })()`);
-    await sleep(300);
-    await ev(`(() => { const b = document.getElementById('cut'); if (b && !b.disabled && !window.fn.state().cuts.length) b.click(); })()`);
-    await sleep(2500);
-    await ev(`(() => { const r = [...document.querySelectorAll('#cards input[type=range]')].find((x) => x.getBoundingClientRect().width > 40); if (r) { r.id = r.id || 'sync-tool-slider'; r.scrollIntoView({ block: 'center' }); window.__syncSlider = '#' + r.id; } })()`);
-    await sleep(600);
+  if (suite === 'telemetry') {
+    const userHash = explicitHash ? arg('--hash', HIS).replace(/^#/, '') : '';
+    const scenarios = [
+      { id: 'play', what: 'play', hash: applyPrintOverride(userHash || HIS, print) },
+      { id: 'swipe', what: 'swipe', hash: applyPrintOverride(userHash || HIS, print) },
+      { id: 'drag', what: 'drag', hash: applyPrintOverride(userHash || HIS, print) },
+      { id: 'geodesics', what: 'geodesics', hash: applyPrintOverride('k=oo&print=geodesics', '') },
+      { id: 'riemann', what: 'riemann', hash: applyPrintOverride('k=442&print=jets&chart=riemann', '') },
+    ];
+    const runs = [];
+    for (const sc of scenarios) {
+      const scOut = outDir ? path.join(outDir, sc.id) : '';
+      const r = await runOneScenario({
+        scenarioId: sc.id,
+        scWhat: sc.what,
+        scHash: sc.hash,
+        scOutDir: scOut,
+        baseUrl,
+        model,
+        release,
+        browserVersion: version.Browser,
+        dump,
+        layer,
+      });
+      runs.push(r);
+    }
+    const allErrors = [];
+    for (const r of runs) for (const e of (r.errors || [])) if (e && !allErrors.includes(e)) allErrors.push(e);
+    const totalErrorCount = runs.reduce((s, r) => s + (r.errorCount || 0), 0);
+    const totals = {
+      cases: runs.length,
+      okCases: runs.filter((r) => r.ok).length,
+      skips: runs.reduce((s, r) => s + (r.skips || 0), 0),
+      shownHeld: runs.reduce((s, r) => s + (r.shownHeld || 0), 0),
+      shownLost: runs.reduce((s, r) => s + (r.shownLost || 0), 0),
+      pops: runs.reduce((s, r) => s + (r.pops || 0), 0),
+      ghostFrames: runs.reduce((s, r) => s + (r.ghostFrames || 0), 0),
+      blurryCases: runs.filter((r) => r.blurry).length,
+      worstPpt: runs.reduce((m, r) => (Number.isFinite(r.worstPpt) && r.worstPpt > m ? r.worstPpt : m), 0) || null,
+      gpuQueueMsMax: runs.reduce((m, r) => (Number.isFinite(r.gpuQueueMsMax) && r.gpuQueueMsMax > m ? r.gpuQueueMsMax : m), 0) || null,
+      errorCount: totalErrorCount,
+      errors: allErrors,
+    };
+    const suiteRes = {
+      ok: runs.every((r) => r.ok) && totalErrorCount === 0,
+      suite: 'telemetry',
+      device: runs[0] ? runs[0].device : `${model}, Android ${release}`,
+      errorCount: totalErrorCount,
+      errors: allErrors,
+      totals,
+      scenarios: runs,
+    };
+    if (outDir) {
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(suiteRes, null, 2));
+    }
+    Object.assign(result, suiteRes);
+    return;
   }
-  if (what === 'surface' || what === 'turn') { await ev(`window.fn.setMain('surface')`); await sleep(1500); }
 
-  // --- Chrome's surface in SurfaceFlinger's list
-  const layers = sh('dumpsys SurfaceFlinger --list').split('\n').map((l) => l.trim()).filter((l) => /ChromeChildSurface|SurfaceView.*com\.android\.chrome/.test(l))
-    .map((l) => { const m = /^RequestedLayerState\{(?:[0-9a-f]+ )?(.*?)(?: parentId=.*)?\}$/.exec(l); return m ? m[1] : l; });
-  if (!layers.length) throw new Error('SurfaceFlinger lists no surface of Chrome (dumpsys SurfaceFlinger --list)');
-  const dump = (name) => shAsync(`dumpsys SurfaceFlinger --latency '${name.replace(/'/g, "'\\''")}'`);
-  let layer = layers[0];
-  if (layers.length > 1) { let best = -1; for (const l of layers) { const k = (await dump(l)).split('\n').filter((x) => /^\d{6,}\s/.test(x)).length; if (k > best) { best = k; layer = l; } } }
+  if (suite) throw new Error(`--suite ${suite}: expected telemetry`);
 
-  await ev(inPage(stall, has('--faces')));
-  const pic = await box(what === 'surface' || what === 'turn' ? '#c3' : '#c2');
-  if (!pic) throw new Error('the page shows no picture to move');
-  const cx = pic[0] + pic[2] / 2, cy = pic[1] + pic[3] / 2, R = Math.min(pic[2], pic[3]) * 0.28;
-  const circle = (n, turns = 1) => Array.from({ length: n }, (_, i) => [cx + R * Math.cos(2 * Math.PI * turns * i / n), cy + R * Math.sin(2 * Math.PI * turns * i / n)]);
-  // adb's own finger (swipe, slide, turn): device pixels are css pixels times the page's scale, below the bars at
-  // the top of the screen. How far below is read off one short stroke on the picture, before the count starts.
-  let adbFinger = null;
-  if (what === 'swipe' || what === 'slide' || what === 'turn') {
-    const dpr = await ev('window.devicePixelRatio'), innerH = await ev('window.innerHeight');
-    const size = (/Override size: (\d+)x(\d+)/.exec(sh('wm size')) || /Physical size: (\d+)x(\d+)/.exec(sh('wm size')) || [0, 1080, 2400]).slice(1).map(Number);
-    let top = Math.max(0, size[1] - innerH * dpr - 24 * dpr);
-    const px = (x, y) => `${Math.round(x * dpr)} ${Math.round(y * dpr + top)}`;
-    await shAsync(`input swipe ${px(cx, cy)} ${px(cx + 6, cy)} 120`);
-    await sleep(700);
-    const landed = await ev('window.__syncTool.touches[0] || null');
-    if (!landed) throw new Error('adb\'s finger did not reach the page (input swipe)');
-    top += (cy - landed[1]) * dpr;
-    adbFinger = (x0, y0, x1, y1, ms) => shAsync(`input swipe ${px(x0, y0)} ${px(x1, y1)} ${ms}`);
-    await sleep(1200);
-    await ev('window.__syncTool.start()');
-  }
-
-  // --- the motion, with Android's record read all the while (it keeps the last 128 buffers)
-  let polling = true;
-  const dumps = [];
-  const poller = (async () => { while (polling) { dumps.push(await dump(layer)); await sleep(100); } })();
-  const t0 = Date.now(), left = () => Math.max(0, seconds * 1000 - (Date.now() - t0));
-  let note = '';
-  if (what === 'play') {
-    const go = await box('#go2');
-    if (!go) throw new Error('no Play button on the pattern');
-    await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
-    await sleep(left());
-    await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
-  } else if (what === 'drag' || what === 'surface') {
-    const n = Math.max(30, Math.round(seconds * 1000 / 21));
-    await finger(circle(n, Math.max(1, Math.round(seconds / 2.5))), 16);
-  } else if (what === 'slowdrag') {
-    // a finger that moves in every second frame, then every third, then stands for a moment and goes on
-    const pts = circle(90, 1);
-    await finger(pts.slice(0, 45), 33.4, { lift: false });
-    for (let i = 45; i < 75; i++) { await sleep(50); await touch('touchMove', [pts[i]]); }
-    await sleep(400);
-    for (let i = 75; i < 90; i++) { await sleep(16); await touch('touchMove', [pts[i]]); }
-    await touch('touchEnd', []);
-  } else if (what === 'flick') {
-    while (left() > 1600) { await finger(Array.from({ length: 8 }, (_, i) => [cx - 90 + 26 * i, cy - 60 + 14 * i]), 12); await sleep(1500); }
-  } else if (what === 'two') {
-    const at = (i) => { const a = 0.6 * Math.sin(i / 30), d = R * (0.7 + 0.35 * Math.sin(i / 20)); return [[cx - d * Math.cos(a), cy - d * Math.sin(a)], [cx + d * Math.cos(a), cy + d * Math.sin(a)]]; };
-    await touch('touchStart', at(0));
-    for (let i = 1; left() > 0; i++) { await sleep(16); await touch('touchMove', at(i)); }
-    await touch('touchEnd', []);
-  } else if (what === 'slider') {
-    const sel = await ev('window.__syncSlider || null'), r = sel ? await box(sel) : null;
-    if (!r) throw new Error('no slider in sight (the state has no cut?)');
-    const y = r[1] + r[3] / 2, x0 = r[0] + r[2] * 0.25, x1 = r[0] + r[2] * 0.8, n = Math.max(30, Math.round(seconds * 1000 / 21));
-    await finger(Array.from({ length: n }, (_, i) => [x0 + (x1 - x0) * (0.5 - 0.5 * Math.cos(4 * Math.PI * i / n)), y]), 16);
-    note = `the slider at ${r.map((v) => Math.round(v)).join(', ')}`;
-  } else if (what === 'swipe' || what === 'turn') {
-    while (left() > 1500) { await adbFinger(cx - 110, cy - 90, cx + 110, cy + 90, 1200); await sleep(500); if (left() > 1500) { await adbFinger(cx + 110, cy + 90, cx - 110, cy - 90, 1200); await sleep(500); } }
-  } else if (what === 'slide') {
-    const sel = await ev('window.__syncSlider || null'), r = sel ? await box(sel) : null;
-    if (!r) throw new Error('no slider in sight (the state has no cut?)');
-    const y = r[1] + r[3] / 2, x0 = r[0] + r[2] * 0.3, x1 = r[0] + r[2] * 0.75;
-    while (left() > 1500) { await adbFinger(x0, y, x1, y, 1200); await sleep(400); if (left() > 1500) { await adbFinger(x1, y, x0, y, 1200); await sleep(400); } }
-    note = `the slider at ${r.map((v) => Math.round(v)).join(', ')}`;
-  } else if (what === 'watch') {
-    say(`watching for ${seconds} s: move the page on the phone now`);
-    await sleep(left());
-  } else throw new Error(`--do ${what}: not one of play, swipe, slide, turn, drag, slowdrag, flick, two, slider, surface, watch`);
-  await sleep(1300);                                  // (the browser's times for the last frames come a few frames after them)
-  polling = false; await poller;
-
-  const met = Object.fromEntries((await page.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-  const got = await ev(`(() => { const S = window.__syncTool; S.on = false; clearInterval(S.timer); S.pull(); const g = window.fn.sync.get(); const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); const r = b.getBoundingClientRect();
-    return { frames: [...S.frames.values()], events: [...S.events.values()], late: [...S.late.values()], clock: S.clock, held: S.held, touches: S.touches, hz: S.hz, faces: S.faces,
-      sync: { face: g.mark.face, skips: g.skips, frames: g.frames, by: g.by, byShown: g.byShown, hz: g.displayHz, every: g.every, inTimeSkips: g.inTimeSkips, pageLate: g.pageLate ? g.pageLate.frames : null, title: b.title },
-      meter: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], view: [innerWidth, innerHeight, devicePixelRatio], scroll: Math.round(scrollY), agent: navigator.userAgent }; })()`);
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const shot = await page.send('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync(path.join(outDir, 'end.png'), Buffer.from(shot.data, 'base64'));
-    fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ what, hash, stall, seconds, got, nav: met.NavigationStart }));
-    fs.writeFileSync(path.join(outDir, 'latency.txt'), layer + '\n#####\n' + dumps.join('\n=====\n'));
-  }
-  Object.assign(result, compare({ got, dumps, nav: met.NavigationStart * 1000 }), { device: `${model}, Android ${release}, ${(version.Browser || '').replace('/', ' ')}`, what, note, url, errors });
+  const one = await runOneScenario({
+    scenarioId: null,
+    scWhat: what,
+    scHash: hash,
+    scOutDir: outDir,
+    baseUrl,
+    model,
+    release,
+    browserVersion: version.Browser,
+    dump,
+    layer,
+  });
+  Object.assign(result, one);
 }
 
 /** The mark's frames beside Android's presents. Times in ms on the page's clock. */
@@ -421,12 +688,14 @@ function compare({ got, dumps, nav }) {
   }
   const missed = bad.filter((b) => !counted.includes(b)), bare = inSpan.filter((e) => !backed.includes(e));
   const secs = got.clock.length > 1 ? (got.clock[got.clock.length - 1] - got.clock[0]) / 1000 : 0;
+  const shownHeld = inSpan.filter((e) => Array.isArray(e.kinds) && e.kinds.includes('shown-held')).length;
+  const shownLost = inSpan.filter((e) => Array.isArray(e.kinds) && e.kinds.includes('shown-lost')).length;
   return {
     ok: compared > 30 && unmatched <= 0.2 * timed && missed.length === 0 && bare.length === 0,
     seconds: secs, period, panelHz: 1000 / period, face: got.sync.face, by: got.sync.by, sync: got.sync, meter: got.meter, view: got.view, scroll: got.scroll, touches: got.touches,
     frames: frames.length, timed, compared, unmatched, cadence, hertz,
     late: late.length, lost: lost.length, counted: counted.length, partial: partial.length, early: early.length,
-    skips: inSpan.length, backed: backed.length, pageLateFrames: got.sync.pageLate, heldRows,
+    skips: inSpan.length, shownHeld, shownLost, backed: backed.length, pageLateFrames: got.sync.pageLate, heldRows,
     missed: missed.slice(0, 12), bare: bare.slice(0, 12).map((e) => ({ first: e.first, last: e.last, kinds: e.kinds, cause: e.cause })),
     skipKinds: inSpan.reduce((o, e) => { const k = e.kinds.slice().sort().join('+'); o[k] = (o[k] || 0) + 1; return o; }, {}),
     lastSkips: inSpan.slice(-4).map((e) => `${e.kinds.join('+')}: ${e.cause}`),
@@ -435,6 +704,19 @@ function compare({ got, dumps, nav }) {
 
 function report(r) {
   if (has('--json')) { console.log(JSON.stringify(r)); return; }
+  if (r.suite === 'telemetry' && Array.isArray(r.scenarios)) {
+    console.log(`${r.device}; suite=telemetry (${r.totals.cases} scenarios)`);
+    for (const sc of r.scenarios) {
+      const errTag = sc.errorCount ? ` ERR=${sc.errorCount}` : '';
+      const pptTag = sc.worstPpt !== null && sc.worstPpt !== undefined ? ` worstPpt=${sc.worstPpt}${sc.blurry ? '(blurry)' : ''}` : '';
+      const qTag = sc.gpuQueueMsMax !== null && sc.gpuQueueMsMax !== undefined ? ` gpuQ=${sc.gpuQueueMsMax}ms` : '';
+      console.log(`  [${sc.ok ? 'OK' : 'FAIL'}] ${String(sc.id || sc.what).padEnd(11)} skips=${sc.skips}(held=${sc.shownHeld}/lost=${sc.shownLost}) pops=${sc.pops} dye=${sc.dyeRes}${pptTag} ghost=${sc.ghostFrames}${qTag}${errTag}`);
+      if (sc.errors && sc.errors.length) console.error(`    errors: ${sc.errors.slice(0, 3).join(' | ')}`);
+    }
+    console.log(`Totals: ok=${r.totals.okCases}/${r.totals.cases}, skips=${r.totals.skips} (shown-held=${r.totals.shownHeld}, shown-lost=${r.totals.shownLost}), pops=${r.totals.pops}, ghostFrames=${r.totals.ghostFrames}, blurry=${r.totals.blurryCases}, errors=${r.errorCount}`);
+    if (r.errorCount > 0) console.error(`FAIL [zero-error-gate]: ${r.errorCount} JS/WebGL error(s) detected`);
+    return;
+  }
   const ms = (x) => `${(x * r.period).toFixed(1)} ms`;
   console.log(`${r.device}; panel ${r.panelHz.toFixed(0)} Hz`);
   console.log(`${r.what}${stall ? `, a frame held up every ${stall.split(':')[0]} ms for ${stall.split(':')[1]} ms` : ''}, ${r.seconds.toFixed(1)} s: the mark says "${r.face}" (counted by ${r.by === 'shown' ? 'the browser\'s times for the pictures' : r.by === 'handover' ? 'the page\'s own handovers: the browser gave no times' : 'the frame clock alone'})`);
@@ -455,17 +737,20 @@ function report(r) {
   console.log(`  skips counted in those frames: ${r.skips}; with a late picture in Android's record: ${r.backed} of ${r.skips}${Object.keys(r.skipKinds).length ? `  (${Object.entries(r.skipKinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`);
   if (r.partial || r.early) console.log(`  not held against the count: ${r.partial} a part of a refresh late, ${r.early} late among the first three frames of a stretch`);
   if (r.pageLateFrames) console.log(`  the page was late for ${r.pageLateFrames} more frame${r.pageLateFrames === 1 ? '' : 's'} whose pictures came in time (beside the count)`);
+  if (r.dyeRes || r.worstPpt || r.pops || r.ghostFrames || r.gpuQueueMsMax !== null) {
+    console.log(`  fidelity: dyeRes=${r.dyeRes || 0}, worstPpt=${r.worstPpt ?? '-'} (${r.fidGrade || '-'}${r.blurry ? ', blurry' : ''}), pops=${r.pops || 0}, ghostFrames=${r.ghostFrames || 0}, gpuQueueMsMax=${r.gpuQueueMsMax ?? '-'}`);
+  }
   const hk = Object.keys(r.heldRows).map(Number).sort((a, b) => a - b);
   if (hk.length) { console.log('  frames held up on purpose (ms: how many, a late picture after it in Android\'s record, counted):'); for (const k of hk) console.log(`    ${String(k).padStart(4)} ms: ${r.heldRows[k].n}  ${r.heldRows[k].late}  ${r.heldRows[k].counted}`); }
   for (const m of r.missed) console.log(`  NOT COUNTED: frame ${m.frame} stood ${m.stood.toFixed(1)} ms where ${m.due.toFixed(1)} was due`);
   for (const e of r.bare) console.log(`  COUNTED, NO LATE PICTURE: frames ${e.first}-${e.last} ${e.kinds.join('+')}: ${e.cause}`);
   for (const l of r.lastSkips) console.log(`  a skip: ${l}`);
-  if (r.errors.length) console.log(`  errors in the page: ${r.errors.slice(0, 3).join(' | ')}`);
-  console.log(r.ok ? '  agrees with Android\'s record' : r.compared <= 30 ? '  too few frames to compare' : '  DOES NOT AGREE with Android\'s record');
+  if (r.errors && r.errors.length) console.error(`  FAIL [zero-error-gate] errors in the page (${r.errorCount ?? r.errors.length}): ${r.errors.slice(0, 5).join(' | ')}`);
+  console.log(r.ok ? '  agrees with Android\'s record' : (r.errorCount > 0 ? '  FAIL: JS/WebGL errors detected' : r.compared <= 30 ? '  too few frames to compare' : '  DOES NOT AGREE with Android\'s record'));
 }
 
 let code = 0;
-try { await main(); report(result); code = result.ok ? 0 : 1; }
+try { await main(); report(result); code = (result.ok && (!failOnError || !(result.errorCount > 0))) ? 0 : 1; }
 catch (e) { console.error(`sync-android: ${e.message}`); code = 2; }
 finally { await cleanUp(); }
 process.exit(code);

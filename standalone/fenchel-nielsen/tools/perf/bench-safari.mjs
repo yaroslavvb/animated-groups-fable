@@ -192,21 +192,38 @@ function buildSafariInitScript({ stepped }) {
   window.__safariErrors = errs;
   window.__safariGls = gls;
 
+  const pushErr = (msg) => {
+    const clean = String(msg || 'error').replace(/\\s+/g, ' ').trim().slice(0, 260);
+    if (clean && !errs.includes(clean)) errs.push(clean);
+  };
+
   window.addEventListener('error', (e) => {
-    errs.push('error: ' + String((e && e.message) || e).slice(0, 220));
+    pushErr('error: ' + String((e && e.message) || e));
   });
   window.addEventListener('unhandledrejection', (e) => {
     const r = e && e.reason;
-    errs.push('rejection: ' + String((r && r.message) || r || 'unhandledrejection').slice(0, 220));
+    pushErr('rejection: ' + String((r && r.message) || r || 'unhandledrejection'));
   });
   const origConsoleError = console.error.bind(console);
   console.error = function (...args) {
     try {
       const msg = args.map((a) => (typeof a === 'string' ? a : (a && a.message) ? a.message : String(a))).join(' ');
-      if (msg) errs.push('console.error: ' + msg.slice(0, 220));
+      if (msg) pushErr('console.error: ' + msg);
     } catch {}
     return origConsoleError(...args);
   };
+  const origConsoleWarn = console.warn ? console.warn.bind(console) : null;
+  if (origConsoleWarn) {
+    console.warn = function (...args) {
+      try {
+        const msg = args.map((a) => (typeof a === 'string' ? a : (a && a.message) ? a.message : String(a))).join(' ');
+        if (msg && /link failed|compile.*error|shader.*error|webgl.*error|INVALID_/i.test(msg)) {
+          pushErr('console.warn: ' + msg);
+        }
+      } catch {}
+      return origConsoleWarn(...args);
+    };
+  }
 
   // Track every WebGL / WebGL2 context created by the page for renderer info, GL error checks, and cleanup
   const origGetContext = HTMLCanvasElement.prototype.getContext;
@@ -217,6 +234,33 @@ function buildSafariInitScript({ stepped }) {
     }
     return c;
   };
+  for (const Ctor of [typeof WebGL2RenderingContext !== 'undefined' ? WebGL2RenderingContext : null, typeof WebGLRenderingContext !== 'undefined' ? WebGLRenderingContext : null]) {
+    if (!Ctor || !Ctor.prototype) continue;
+    const origGetSP = Ctor.prototype.getShaderParameter;
+    if (typeof origGetSP === 'function') {
+      Ctor.prototype.getShaderParameter = function (shader, pname) {
+        const val = origGetSP.call(this, shader, pname);
+        if (pname === this.COMPILE_STATUS && val === false) {
+          let info = '';
+          try { info = this.getShaderInfoLog(shader) || ''; } catch {}
+          pushErr('WebGL shader compile failed: ' + (info || 'COMPILE_STATUS=false'));
+        }
+        return val;
+      };
+    }
+    const origGetPP = Ctor.prototype.getProgramParameter;
+    if (typeof origGetPP === 'function') {
+      Ctor.prototype.getProgramParameter = function (prog, pname) {
+        const val = origGetPP.call(this, prog, pname);
+        if (pname === this.LINK_STATUS && val === false) {
+          let info = '';
+          try { info = this.getProgramInfoLog(prog) || ''; } catch {}
+          pushErr('WebGL program link failed: ' + (info || 'LINK_STATUS=false'));
+        }
+        return val;
+      };
+    }
+  }
 
   if (!${stepped ? 'true' : 'false'}) return;
 
@@ -601,11 +645,20 @@ const [cfg, done] = arguments;
     const player = playTraceFn(traceSpec, drv);
 
     const hasPerf = !!(window.fn.perf && typeof window.fn.perf.summary === 'function');
+    if (window.fn.skipLog && typeof window.fn.skipLog.setPaused === 'function') {
+      window.fn.skipLog.setPaused(true);
+    }
     if (hasPerf && typeof window.fn.perf.reset === 'function') {
       window.fn.perf.reset();
     }
     if (window.fn.sync && typeof window.fn.sync.reset === 'function') {
       window.fn.sync.reset();
+    }
+    if (window.fn.fidelity && typeof window.fn.fidelity.reset === 'function') {
+      window.fn.fidelity.reset();
+    }
+    if (window.fn.skipLog && typeof window.fn.skipLog.flush === 'function') {
+      try { window.fn.skipLog.flush('manual'); } catch {}
     }
     if (window.fn.proto && typeof window.fn.proto.reset === 'function') {
       window.fn.proto.reset();
@@ -639,6 +692,9 @@ const [cfg, done] = arguments;
     const st = window.fn.state();
     const perfSummary = hasPerf ? window.fn.perf.summary(nFrames) : null;
     const sync = (window.fn.sync && typeof window.fn.sync.get === 'function') ? window.fn.sync.get() : null;
+    const fid = (window.fn.fidelity && typeof window.fn.fidelity.get === 'function') ? window.fn.fidelity.get() : null;
+    const ep = (window.fn.skipLog && typeof window.fn.skipLog.flush === 'function') ? (() => { try { return window.fn.skipLog.flush('manual'); } catch { return null; } })() : null;
+    const discGm = (window.fn.disc && typeof window.fn.disc.getGpuMetrics === 'function') ? (() => { try { return window.fn.disc.getGpuMetrics(); } catch { return null; } })() : null;
     const lod = (window.fn.motion && typeof window.fn.motion.lod === 'function') ? window.fn.motion.lod() : null;
     const flags = (window.fn.flags && typeof window.fn.flags.get === 'function') ? window.fn.flags.get() : null;
     const knobs = (window.fn.knobs && typeof window.fn.knobs.get === 'function') ? window.fn.knobs.get() : null;
@@ -659,6 +715,8 @@ const [cfg, done] = arguments;
       hasPerf,
       perfSummary,
       sync,
+      fid,
+      epGpuQueueMsMax: (ep && ep.gpuMetrics && Number.isFinite(ep.gpuMetrics.gpuQueueMsMax)) ? ep.gpuMetrics.gpuQueueMsMax : (discGm && Number.isFinite(discGm.gpuQueueMsMax) ? discGm.gpuQueueMsMax : null),
       lod,
       flags,
       knobs,
@@ -726,9 +784,12 @@ const [cfg, done] = arguments;
 
     // Reset all rulers cleanly right before measurement window
     const hasPerf = !!(window.fn.perf && typeof window.fn.perf.summary === 'function');
+    if (window.fn.skipLog && typeof window.fn.skipLog.setPaused === 'function') window.fn.skipLog.setPaused(true);
     if (hasPerf && typeof window.fn.perf.reset === 'function') window.fn.perf.reset();
     if (window.fn.sync && typeof window.fn.sync.reset === 'function') window.fn.sync.reset();
+    if (window.fn.fidelity && typeof window.fn.fidelity.reset === 'function') window.fn.fidelity.reset();
     if (window.fn.latency && typeof window.fn.latency.reset === 'function') window.fn.latency.reset();
+    if (window.fn.skipLog && typeof window.fn.skipLog.flush === 'function') { try { window.fn.skipLog.flush('manual'); } catch {} }
     if (window.fn.proto && typeof window.fn.proto.reset === 'function') window.fn.proto.reset();
 
     // Execute frame-indexed trace paced at 60 Hz on Safari's real rAF clock
@@ -785,6 +846,9 @@ const [cfg, done] = arguments;
     const st = window.fn.state();
     const perfSummary = hasPerf ? window.fn.perf.summary() : null;
     const sync = (window.fn.sync && typeof window.fn.sync.get === 'function') ? window.fn.sync.get() : null;
+    const fid = (window.fn.fidelity && typeof window.fn.fidelity.get === 'function') ? window.fn.fidelity.get() : null;
+    const ep = (window.fn.skipLog && typeof window.fn.skipLog.flush === 'function') ? (() => { try { return window.fn.skipLog.flush('manual'); } catch { return null; } })() : null;
+    const discGm = (window.fn.disc && typeof window.fn.disc.getGpuMetrics === 'function') ? (() => { try { return window.fn.disc.getGpuMetrics(); } catch { return null; } })() : null;
     const latency = (window.fn.latency && typeof window.fn.latency.get === 'function') ? window.fn.latency.get() : null;
     const lod = (window.fn.motion && typeof window.fn.motion.lod === 'function') ? window.fn.motion.lod() : null;
     const flags = (window.fn.flags && typeof window.fn.flags.get === 'function') ? window.fn.flags.get() : null;
@@ -805,6 +869,8 @@ const [cfg, done] = arguments;
       hasPerf,
       perfSummary,
       sync,
+      fid,
+      epGpuQueueMsMax: (ep && ep.gpuMetrics && Number.isFinite(ep.gpuMetrics.gpuQueueMsMax)) ? ep.gpuMetrics.gpuQueueMsMax : (discGm && Number.isFinite(discGm.gpuQueueMsMax) ? discGm.gpuQueueMsMax : null),
       latency,
       lod,
       flags,
@@ -999,6 +1065,10 @@ export async function runSafariBench(opts = {}) {
         }
 
         if (!raw || !raw.ok) {
+          const failErrs = [];
+          for (const e of [...((raw && raw.pageErrors) || []), (raw && raw.err) || 'Unknown Safari runner failure']) {
+            if (e && !failErrs.includes(e)) failErrs.push(e);
+          }
           const failRow = {
             id: trace.id,
             priority: trace.priority,
@@ -1007,10 +1077,11 @@ export async function runSafariBench(opts = {}) {
             run: r + 1,
             ok: false,
             err: (raw && raw.err) || 'Unknown Safari runner failure',
-            errors: (raw && raw.pageErrors) || [],
+            errorCount: failErrs.length,
+            errors: failErrs,
           };
           runs.push(failRow);
-          if (!quiet) console.error(`${trace.id.padEnd(24)} r${r + 1} | ERROR: ${failRow.err}`);
+          if (!quiet) console.error(`${trace.id.padEnd(24)} r${r + 1} | ERROR (${failRow.errorCount}): ${failRow.err}`);
           continue;
         }
 
@@ -1037,7 +1108,18 @@ export async function runSafariBench(opts = {}) {
           gpuStats = statsOf(raw.rows.map((x) => x[2]));
         }
 
-        const totalErrors = (raw.pageErrors ? raw.pageErrors.length : 0) + (raw.glErrors ? raw.glErrors.length : 0);
+        const glErrStrings = (raw.glErrors || []).map((g) => `WebGL gl.getError(ctx=${g.ctx})=0x${Number(g.code).toString(16)}`);
+        const mergedErrors = [];
+        for (const e of [...(raw.pageErrors || []), ...glErrStrings]) {
+          if (e && !mergedErrors.includes(e)) mergedErrors.push(e);
+        }
+        const totalErrors = mergedErrors.length;
+        const fid = raw.fid || null;
+        const popsByKind = {};
+        for (const ev of ((fid && fid.events) || [])) {
+          const k = (ev && ev.kind) || 'unknown';
+          popsByKind[k] = (popsByKind[k] || 0) + 1;
+        }
 
         const row = {
           id: trace.id,
@@ -1068,6 +1150,15 @@ export async function runSafariBench(opts = {}) {
           stages: perf ? perf.stages : null,
           counts,
           sync,
+          pops: fid ? (fid.pops || 0) : 0,
+          popsByKind,
+          fidGrade: fid ? (fid.grade || 'sharp') : null,
+          blurry: fid ? fid.grade === 'blurry' : false,
+          worstPpt: fid && fid.worstPpt ? round2(fid.worstPpt) : null,
+          dyeRes: fid ? (fid.dyeRes || 0) : 0,
+          ghostFrames: fid && fid.ghost ? (fid.ghost.ghostFrames || 0) : 0,
+          anomalies: fid && Array.isArray(fid.anomalies) ? fid.anomalies : [],
+          gpuQueueMsMax: raw.epGpuQueueMsMax ?? null,
           flags: raw.flags,
           knobs: raw.knobs,
           state: raw.state,
@@ -1075,7 +1166,8 @@ export async function runSafariBench(opts = {}) {
           gpuRenderer: raw.gpuRenderer || gpuRenderer,
           errs: raw.pageErrors ? raw.pageErrors.length : 0,
           glErrs: raw.glErrors ? raw.glErrors.length : 0,
-          errors: raw.pageErrors || [],
+          errorCount: totalErrors,
+          errors: mergedErrors,
           glErrors: raw.glErrors || [],
         };
         runs.push(row);
@@ -1163,13 +1255,40 @@ export async function runSafariBench(opts = {}) {
       gls: groupRuns[0].gls,
       errs: groupRuns.reduce((s, r) => s + (r.errs || 0), 0),
       glErrs: groupRuns.reduce((s, r) => s + (r.glErrs || 0), 0),
+      errorCount: groupRuns.reduce((s, r) => s + (r.errorCount || 0), 0),
+      errors: groupRuns.flatMap((r) => r.errors || []),
+      pops: Math.round(medianOf(groupRuns.map((r) => r.pops || 0))),
+      worstPpt: groupRuns.some((r) => r.worstPpt !== null) ? round2(medianOf(groupRuns.map((r) => r.worstPpt ?? NaN))) : null,
+      blurry: groupRuns.some((r) => r.blurry),
+      ghostFrames: Math.round(medianOf(groupRuns.map((r) => r.ghostFrames || 0))),
+      gpuQueueMsMax: groupRuns.some((r) => r.gpuQueueMsMax !== null) ? round2(medianOf(groupRuns.map((r) => r.gpuQueueMsMax ?? NaN))) : null,
       stages: stageNames.size ? stages : null,
     });
   }
 
+  const allErrors = [];
+  let totalErrorCount = 0;
+  const errorRuns = runs.filter((r) => (r.errorCount || 0) > 0 || r.ok === false);
+  for (const r of runs) {
+    totalErrorCount += r.errorCount || 0;
+    for (const e of (r.errors || [])) {
+      if (e && !allErrors.includes(e)) allErrors.push(e);
+    }
+  }
+  const reportOk = runs.length > 0 && runs.every((r) => r.ok === true && (r.errorCount || 0) === 0);
+  if (!quiet && totalErrorCount > 0) {
+    console.error(`\nFAIL [zero-error-gate]: ${totalErrorCount} JS/WebGL error(s) across ${errorRuns.length} run(s):`);
+    for (const r of errorRuns) {
+      console.error(`  - ${r.id} r${r.run}: ${(r.errors || []).slice(0, 3).join(' | ') || r.err || 'failed'}`);
+    }
+  }
+
   return {
     schema: 'fn-bench-safari/v1',
-    ok: runs.length > 0 && runs.every((r) => r.ok === true),
+    ok: reportOk,
+    zeroErrorGatePass: totalErrorCount === 0,
+    errorCount: totalErrorCount,
+    errors: allErrors,
     meta: {
       runner: 'bench-safari',
       browser: iosUdid ? 'iOS Safari' : 'Safari',
@@ -1217,6 +1336,7 @@ function parseCliArgs(argv) {
     activate: undefined,
     viewport: '1280x960',
     json: false,
+    failOnError: false,
     out: null,
     safaridriver: null,
     list: false,
@@ -1232,6 +1352,7 @@ function parseCliArgs(argv) {
     if (a === '--activate') { opts.activate = true; continue; }
     if (a === '--no-activate') { opts.activate = false; continue; }
     if (a === '--json') { opts.json = true; continue; }
+    if (a === '--fail-on-error') { opts.failOnError = true; continue; }
     if (a === '--mobile') {
       const next = argv[i + 1];
       if (next && /^\d+x\d+$/i.test(next)) {
@@ -1265,10 +1386,11 @@ function printUsage() {
   console.log(
     'Usage: node tools/perf/bench-safari.mjs [options]\n\n'
     + '  --html <path>             Built HTML bundle (default: standalone/fenchel-nielsen/site/index.html)\n'
-    + '  --trace <spec>            Trace group or IDs: core (default), jets, all, p1, p2, or comma-separated IDs\n'
+    + '  --trace <spec>            Trace group or IDs: core (default), telemetry, jets, all, p1, p2, or comma-separated IDs\n'
     + '  --stepped                 Run on deterministic 1/60 s virtual clock + ?gpuFrame=1 end-of-frame GPU timing\n'
     + '  --gpu-frame               Enable ?gpuFrame=1 in real-time mode too\n'
     + '  --no-gpu                  Disable ?gpuFrame=1 in --stepped mode\n'
+    + '  --fail-on-error           Exit non-zero if any JS/console/WebGL shader error occurs (always fails ok=false)\n'
     + '  --opt <k:v,...>           Runtime optimization flags (?opt=...)\n'
     + '  --q <k:v,...>             Quality knob overrides (?q=...)\n'
     + '  --tier <auto|0|1|2>       Quality tier override (?tier=...)\n'
@@ -1319,5 +1441,5 @@ if (isMain) {
   if (opts.json) {
     console.log(JSON.stringify(report));
   }
-  process.exit(report.ok ? 0 : 1);
+  process.exit(report.ok && (!opts.failOnError || report.errorCount === 0) ? 0 : 1);
 }
