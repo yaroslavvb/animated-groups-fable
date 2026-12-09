@@ -2710,7 +2710,8 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   const isDomainGLCrisp = !!(domainGLSupported && disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts));
   const hasRingOrderRest = !!(marksOn() && feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)));
   const hasElemRungsRest = !!(m.kind === 'H' && m.st && m.st.elementary && marksOn());
-  const useDomainGLNow = domainGLSupported && (!rest || movingOverlay || (isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest) || (m.kind === 'E' && activeEuclidChart() !== 'plane'));
+  const allowFiguredRest = !(rest && figured(print.kind) && !flag('commas.glRest'));
+  const useDomainGLNow = domainGLSupported && (!rest || movingOverlay || (allowFiguredRest && isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest) || (m.kind === 'E' && activeEuclidChart() !== 'plane'));
   if (
     !useDomainGLNow &&
     flag('motion.reproject') &&

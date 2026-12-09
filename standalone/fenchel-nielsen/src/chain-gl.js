@@ -2822,7 +2822,7 @@ export function createChainGL(overlayCanvas) {
     beginGpuFrame: (isMoving = false) => gpuTimer.beginFrame(isMoving),
     endGpuFrame: () => gpuTimer.endFrame(),
     getGpuMetrics: () => gpuTimer.getMetrics(),
-    resetGpuMonitor: () => gpuTimer.reset(),
+    resetGpuMonitor: () => gpuTimer.resetTimer(),
     warmSphereMarks: (args) => (spherePass && spherePass.warmMarks ? spherePass.warmMarks({ ...args, lowTier: (knob('chain.blurPasses') || 2) === 1 }) : false),
     kickPixelProbe,
     pollPixelProbe,
