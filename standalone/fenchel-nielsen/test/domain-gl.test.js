@@ -331,6 +331,12 @@ test('buildDomainBakeKey is view-invariant across pan/chart/zoom but tracks them
 
   const kMarks = buildDomainBakeKey({ kind: 'H', model: m, dark: true, colors: ['#111'], marks: false }, d2, 1024, 1.0);
   assert.notEqual(k1, kMarks);
+
+  const kZeroTheta = buildDomainBakeKey({ kind: 'H', model: m, dark: true, colors: ['#111'], marks: true, theta: [0, 0, 0] }, d2, 1024, 1.0);
+  assert.equal(k1, kZeroTheta);
+
+  const kTheta = buildDomainBakeKey({ kind: 'H', model: m, dark: true, colors: ['#111'], marks: true, theta: [0, 0.5833, -0.3333] }, d2, 1024, 1.0);
+  assert.notEqual(k1, kTheta);
 });
 
 test('GLSL shaders include required WebGL2 constructs, textureGrad, and WallBlock UBO', () => {

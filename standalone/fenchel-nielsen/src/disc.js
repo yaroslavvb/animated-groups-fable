@@ -675,7 +675,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
       const hasAnyCollar = !!(o.collar && o.collar.length);
       ensureDomainGLPass();
-      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCollar || canUseChainGL(o.collar, true, true)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
+      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar, true, true)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
         const wPx = Math.max(2, Math.round(W * dpr));
         const hPx = Math.max(2, Math.round(H * dpr));
         if (chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
@@ -686,6 +686,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const domRes = domainGLPass.render(domOpts);
         if (domRes && domRes.rendered) {
           usedGL = true;
+          glCommas = hasAnyCommas;
           lastRenderPath = 'domain-gl';
           lastDomainOpts = domOpts;
           lastDomainInfo = domRes;

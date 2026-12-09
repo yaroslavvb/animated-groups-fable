@@ -550,6 +550,9 @@ function patternFingerprint(opts) {
     parts.push('com:' + ps);
     if (opts.commas.under) parts.push('u:1');
   }
+  if (Array.isArray(opts.theta) && opts.theta.some((v) => v)) {
+    parts.push('th:' + opts.theta.map((v) => Number(v || 0).toFixed(4)).join(','));
+  }
   return parts.join('|');
 }
 
