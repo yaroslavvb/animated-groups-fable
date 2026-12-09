@@ -635,10 +635,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (shutSharpFbo && shutTmpFbo && shutSharpFbo.w === wPx && shutSharpFbo.h === hPx) return true;
     if (shutSharpFbo) { deleteFboGl(gl, shutSharpFbo); shutSharpFbo = null; }
     if (shutTmpFbo) { deleteFboGl(gl, shutTmpFbo); shutTmpFbo = null; }
-    shutSharpFbo = createFbo(wPx, hPx, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     const useSrgb = !!srgbFboCap;
     shutTmpSrgb = useSrgb;
-    shutTmpFbo = createFbo(wPx, hPx, useSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    const shutFmt = useSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+    shutSharpFbo = createFbo(wPx, hPx, shutFmt, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    shutTmpFbo = createFbo(wPx, hPx, shutFmt, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     return !!(shutSharpFbo && shutTmpFbo);
   }
 
@@ -1321,7 +1322,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function updateGpuHot() {
-    if (glGpuClass !== 'desktop_high' || isPhone || isTouch) {
+    if ((glGpuClass !== 'desktop_high' && glGpuClass !== 'tablet_high') || isPhone) {
       gpuHot = false;
       gpuHotCoolFrames = 0;
       return gpuHot;
@@ -1558,6 +1559,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get activeMovingTouch() { return activeMovingTouch; },
     get gpuHot() { return gpuHot; },
     get curShutScale() { return curShutScale; },
+    get lastRenderChart() { return lastRenderChart; },
+    get lastCanvasW() { return lastCanvasW; },
+    get lastCanvasH() { return lastCanvasH; },
     get lastShut() { return lastShut; },
     get lastStepDt() { return lastStepDt; },
     set lastStepDt(v) { lastStepDt = v; },
@@ -2081,8 +2085,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const tierBilinearShut = (tierR >= 2 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35))
           || (tierR === 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35));
         const deskBilinearShut = nTaps >= 6 && (wPx * hPx > 1.35e6 || kindNow === 'S') && (mAlphaR >= 0.25 || kindNow === 'S');
+        const tabletUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 1.2e6);
+        const wideDeskUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && wPx * hPx > 3.2e6);
         const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
-        const shutFilter = (useBilinear || wideTabletUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
+        const shutFilter = (useBilinear || wideTabletUhpShut || tabletUhpShut || wideDeskUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
         const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
           && ((cuspGL && cuspGL.count() > 0 && lastCuspCadence !== 'off')
             || currentDomain.kind === 'S'
@@ -2101,8 +2107,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;
         if (wideTabletUhpShut) {
-          const diff = 0.72 - curShutScale;
-          curShutScale = Math.abs(diff) <= 0.02 ? 0.72 : curShutScale + 0.35 * diff;
+          const diff = 0.68 - curShutScale;
+          curShutScale = Math.abs(diff) <= 0.02 ? 0.68 : curShutScale + 0.35 * diff;
         } else if (activeMovingTouch && currentDomain.kind === 'H') {
           if (!isPhone) {
             curShutScale = tierR >= 1 ? 0.75 : 1.0;
@@ -2144,6 +2150,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.before = before;
         renderFrame.useBilinear = useBilinear;
         renderFrame.tierR = tierR;
+        renderFrame.gpuClassNow = gpuClassNow;
         renderFrame.activeDrs = activeDrs;
         renderFrame.zooming = zooming;
         renderFrame.playing = !!args.playing;

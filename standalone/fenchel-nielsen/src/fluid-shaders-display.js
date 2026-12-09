@@ -564,6 +564,13 @@ vec4 shadeFluid(vec4 dye, float dark, float rimCov, float rimSoft, float globeSh
   }
   col = mix(groundShaded, col, rimSoft);
   return vec4(col * rimCov, rimCov);
+}
+vec4 maybeLinearOut(vec4 col, float dstLin) {
+  if (dstLin <= 0.5 || col.a <= 1e-4) return col;
+  vec3 c = clamp(col.rgb / col.a, 0.0, 1.0);
+  vec3 lo = c / 12.92;
+  vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
+  return vec4(mix(hi, lo, lessThanEqual(c, vec3(0.04045))) * col.a, col.a);
 }`;
 
 export const SAMPLE_CLAMPED_GLSL = `
@@ -800,7 +807,7 @@ uniform float uUseMip;
 
 const DISPLAY_H_COMMON_GLSL = HYP_GLSL + FOLD_H_DISPLAY_GLSL + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + HYP_CHILD_SAMPLE_GLSL + TAP_PHASE_GLSL;
 
-const DISPLAY_H_REST_GLSL = `
+const makeDisplayHRestGlsl = (linearOut = false) => `
     vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
     vec2 uvDom = uHasFunnel != 0 ? ((toDisc(q) - uDomCenter) / (2.0 * uDomHalf) + 0.5) : zToUv(toDisc(q), uDomCenter, uDomHalf);
     float mag = uFilter == 0 ? viewMagFromUv(uvDom, float(uDyeRes)) : 0.0;
@@ -809,7 +816,7 @@ const DISPLAY_H_REST_GLSL = `
     dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip), q);
     dye = applyHypChild(dye, pos, mag);
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag);
+    o = ${linearOut ? 'maybeLinearOut(shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag), uDstLinear)' : 'shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag)'};
     return;`;
 
 export const DISPLAY_H_FS = DISPLAY_H_HEADER_GLSL + `
@@ -859,7 +866,7 @@ void main() {
     }
     dye /= float(taps);
     dye = applyHypChild(dye, pos, 0.0);
-  } else {` + DISPLAY_H_REST_GLSL + `
+  } else {` + makeDisplayHRestGlsl(false) + `
   }
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
   o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0);
@@ -868,6 +875,7 @@ void main() {
 export const DISPLAY_H_FAST_FS = DISPLAY_H_HEADER_GLSL + `
 uniform float uOpaqueRim;
 uniform vec4 uFlowGen;
+uniform float uDstLinear;
 out vec4 o;
 ` + DISPLAY_H_COMMON_GLSL + `
 vec4 flowExpH(float tau) {
@@ -989,10 +997,10 @@ void main() {
       dye *= invTaps;
     }
     dye = applyHypChild(dye, pos, 0.0);
-  } else {` + DISPLAY_H_REST_GLSL + `
+  } else {` + makeDisplayHRestGlsl(true) + `
   }
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-  o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0);
+  o = maybeLinearOut(shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0), uDstLinear);
 }`;
 
 // Lazy-compiled 2-pass exact Lie-group hyperbolic flow blur for Fluid/Jets (Disc, UHP, Klein).
@@ -1249,6 +1257,7 @@ uniform mat3 uRiemannT;
 uniform mat3 uRiemannTPrev;
 uniform float uLpPanYPrev;
 uniform float uUseMip;
+uniform float uDstLinear;
 out vec4 o;
 ` + SHADE_FLUID_GLSL + TAP_PHASE_GLSL + `
 vec4 sampleDyeChild(sampler2D tex, vec2 uv, float res, int filt, float mag) {
@@ -1553,7 +1562,7 @@ void main() {
       }
       dye *= infFade;
     }
-    o = shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, magC);
+    o = maybeLinearOut(shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, magC), uDstLinear);
     return;
   }
   if (uFrieze == 0) {
@@ -1597,7 +1606,7 @@ void main() {
         dye = applyChildDyeE(dye, xmW, magE);
       }
     }
-    o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, magE);
+    o = maybeLinearOut(shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, magE), uDstLinear);
     return;
   }
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
@@ -1632,7 +1641,7 @@ void main() {
     dye = sampleDyeE(uDye, baseUv, float(uDyeRes), 1, uFilter, magF, pptF, uSimTime, symUv, sf);
     dye = applyChildDyeE(dye, xm, magF);
   }
-  o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, 1.0, magF);
+  o = maybeLinearOut(shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, 1.0, magF), uDstLinear);
 }`;
 
 export const FLUID_SHADERS = Object.freeze({

@@ -49,7 +49,7 @@ export function warmInitial2DPso(ctx, kindHint) {
       if (flowFluidHP.u.uSrcScale !== undefined && flowFluidHP.u.uSrcScale !== null) gl.uniform2f(flowFluidHP.u.uSrcScale, 1, 1);
       gl.uniform1f(flowFluidHP.u.uDpr, 1);
       gl.uniform1f(flowFluidHP.u.uSrcFlipY, 0);
-      gl.uniform1f(flowFluidHP.u.uSrcLinear, 0);
+      gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
       gl.uniform1f(flowFluidHP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
       gl.uniform1f(flowFluidHP.u.uApplyRim, 0);
       gl.uniform1i(flowFluidHP.u.uTaps, 1);
@@ -738,6 +738,10 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (unforcedIters2D && gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) {
     pressureIters = Math.min(pressureIters, 10);
   }
+  const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 2.2e6);
+  if (unforcedIters2D && tabletWideUhpShut) {
+    pressureIters = Math.min(pressureIters, 8);
+  }
   if (gpuHot && unforcedIters2D) {
     pressureIters = Math.min(pressureIters, 6);
   }
@@ -762,10 +766,11 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const parentSemilagWithChild = !!(activeZoomChild && ctx.DYE_RES >= 512 && !(stepOpts && stepOpts.dyeAdvect));
   const parentSemilagActive1024 = activeMotion1024 && unforcedAdv2D;
   const parentSemilagPhoneShut = !!(isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut && unforcedAdv2D);
+  const parentSemilagTabletUhpShut = !!(tabletWideUhpShut && unforcedAdv2D);
   const parentSemilagGpuHot = !!(gpuHot && unforcedAdv2D);
   const kAdv = stepOpts && stepOpts.dyeAdvect
     ? stepOpts.dyeAdvect
-    : ((highMotion || parentSemilagWithChild || parentSemilagActive1024 || parentSemilagPhoneShut || parentSemilagGpuHot) ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
+    : ((highMotion || parentSemilagWithChild || parentSemilagActive1024 || parentSemilagPhoneShut || parentSemilagTabletUhpShut || parentSemilagGpuHot) ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
   const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
   const childBaseAdvect = stepOpts && stepOpts.dyeAdvect
     ? stepOpts.dyeAdvect

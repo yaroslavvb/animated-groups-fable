@@ -123,8 +123,11 @@ function createMockWebGL2({ parallel = false } = {}) {
     RGBA16F: 0x881a, RG16F: 0x822f, R16F: 0x822d, RGBA32F: 0x8814, RGBA8: 0x8058,
     RGBA: 0x1908, RG: 0x8227, RED: 0x1903, HALF_FLOAT: 0x140b, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401,
     COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
+    ONE: 1, ONE_MINUS_SRC_ALPHA: 0x0303,
     TRIANGLES: 0x0004,
     getExtension: (name) => (parallel && name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : null),
+    enable: () => {},
+    blendFunc: () => {},
     createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
     deleteProgram: () => { events.deletedPrograms++; },
     createShader: (type) => ({ id: nextId++, type, src: '' }),
@@ -703,5 +706,27 @@ test('hypZoomGL dyeOnly skips velocity splats and velocity/pressure PDE passes w
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_DYE_FS'), 1, 'dyeOnly fades dye via HYP_ZOOM_ADVECT_DYE_FS');
   assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_ADVECT_DYE_FS').uDt, 0, 'dyeOnly advects with uDt = 0');
   hz.dispose();
+  resetFlags();
+});
+
+test('hypZoomGL at default DYE_RES=1024 uses 512x512 coarse splat + hardware blend blit without leaking FBOs', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, dyeRes: 1024 });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d = buildFluidDomain(makeModel(parseSignature('2*32')));
+  hz.syncWindow(d, { zoom: 1.5, parentPpt: 2.5, wantHalfR: 0.65, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 512, dt: 0.1 });
+  hz.syncWindow(d, { zoom: 1.5, parentPpt: 2.5, wantHalfR: 0.65, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 512, dt: 0.2 });
+
+  env.events.drawsByTag.clear();
+  env.events.uniformsByTag.clear();
+  assert.equal(hz.applySplatBatch([{ kind: 'H', radius: 0.06, color: [0.3, 0.8, 0.9], copies: [{ q: [0, 0, 1], v: [2, 0] }] }]), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_DYE_FS'), 1);
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SPLAT_DYE_FS').uRes, 512, '1024 child splat renders at 512x512');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SPLAT_DYE_FS').uAddOnly, 1, 'uses additive-only mode for hardware blend blit');
+  assert.equal(env.events.drawsByTag.get('unknown'), 1, 'hardware-blends 512x512 splat result into 1024x1024 dye');
+  hz.dispose();
+  assert.equal(env.events.deletedFbos, 11, 'cleans up lazily-created splatTmpFbo + 10 base FBOs');
   resetFlags();
 });

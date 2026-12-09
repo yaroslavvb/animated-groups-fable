@@ -743,7 +743,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
     didMipE = true;
   }
 
-  const bindDisplayE = (tapsVal, openVal, turnArg) => {
+  const bindDisplayE = (tapsVal, openVal, turnArg, dstLin = false) => {
     gl.useProgram(displayEP.prog);
     setMeshUniforms(gl, displayEP.u, cx, cy, W, H, 0, 0, H);
     bindEuclidChartUniforms(ctx, frame, displayEP.u);
@@ -754,6 +754,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
     gl.uniform1f(displayEP.u.uDark, dark ? 1.0 : 0.0);
     gl.uniform1i(displayEP.u.uFilter, shutFilter);
     if (displayEP.u.uUseMip !== undefined && displayEP.u.uUseMip !== null) gl.uniform1f(displayEP.u.uUseMip, didMipE ? 1.0 : 0.0);
+    if (displayEP.u.uDstLinear !== undefined && displayEP.u.uDstLinear !== null) gl.uniform1f(displayEP.u.uDstLinear, dstLin ? 1.0 : 0.0);
     if (displayEP.u.uSimTime !== undefined && displayEP.u.uSimTime !== null) gl.uniform1f(displayEP.u.uSimTime, simTime);
     gl.uniform1f(displayEP.u.uScaleE, scaleE);
     gl.uniform4f(displayEP.u.uVi0, Vi[0], Vi[1], Vi[2], 0);
@@ -839,7 +840,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
-      bindDisplayE(0, 0, 0);
+      bindDisplayE(0, 0, 0, shutTmpSrgb);
       if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 1);
 
       const fp = ctx.flowPlaneFastP;
@@ -896,12 +897,12 @@ export function renderEuclideanBranch(ctx, frame, out) {
         gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
-      runPlanePass(shutSharpFbo, shutTmpFbo.fbo, 0, T, n1, false, shutTmpSrgb);
+      runPlanePass(shutSharpFbo, shutTmpFbo.fbo, 0, T, n1, shutTmpSrgb, shutTmpSrgb);
       runPlanePass(shutTmpFbo, mainOutFbo, 0, T, n2, shutTmpSrgb, false);
       if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
     } else {
       ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;
-      bindDisplayE(nTaps, shutOpen, turnVal);
+      bindDisplayE(nTaps, shutOpen, turnVal, false);
     }
   } finally {
     if (didMipE) {
@@ -1324,6 +1325,7 @@ export function renderHyperbolicShutterComposite(
     if (dispH.u.uHasFunnel !== undefined && dispH.u.uHasFunnel !== null) gl.uniform1i(dispH.u.uHasFunnel, ctx.currentDomain && ctx.currentDomain.hasFunnel ? 1 : 0);
     if (dispH.u.uMsCascade !== undefined && dispH.u.uMsCascade !== null) gl.uniform1f(dispH.u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
     if (dispH.u.uOpaqueRim !== undefined && dispH.u.uOpaqueRim !== null) gl.uniform1f(dispH.u.uOpaqueRim, 1.0);
+    if (dispH.u.uDstLinear !== undefined && dispH.u.uDstLinear !== null) gl.uniform1f(dispH.u.uDstLinear, shutTmpSrgb ? 1.0 : 0.0);
     if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) gl.uniform4f(dispH.u.uFlowGen, 0, 0, 0, 0);
     if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
@@ -1334,9 +1336,24 @@ export function renderHyperbolicShutterComposite(
     // 2. Coprime 2-pass exact Lie-group tent blur (PSU(1,1) Disc/Klein, PSL(2,R) UHP).
     const tentT = shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen;
     const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, shutOpen));
-    const minPass1 = ctx.isPhone ? 2 : (frame.fastTouchShut ? 3 : 5);
-    const maxPass1 = ctx.isPhone ? 3 : (frame.fastTouchShut ? 5 : (lowBlur ? 13 : 20));
-    const n1 = Math.max(minPass1, Math.min(maxPass1, Math.round(4 + (lowBlur ? 1.18 : 2.10) * Math.sqrt(Math.max(0, tentTravel)))));
+    const tabletUhpFlow = !ctx.isPhone && (ctx.isTouch || frame.gpuClassNow === 'tablet_high') && G.chartId === 1;
+    let minPass1;
+    let maxPass1;
+    let n1Raw;
+    if (ctx.isPhone) {
+      minPass1 = 2; maxPass1 = 3;
+      n1Raw = 1.5 + 1.0 * Math.sqrt(Math.max(0, tentTravel));
+    } else if (frame.fastTouchShut) {
+      minPass1 = 3; maxPass1 = 5;
+      n1Raw = 1.5 + 1.05 * Math.sqrt(Math.max(0, tentTravel));
+    } else if (tabletUhpFlow) {
+      minPass1 = 3; maxPass1 = lowBlur ? 6 : 8;
+      n1Raw = 1.5 + 1.05 * Math.sqrt(Math.max(0, tentTravel));
+    } else {
+      minPass1 = 5; maxPass1 = lowBlur ? 13 : 20;
+      n1Raw = 4 + (lowBlur ? 1.18 : 2.10) * Math.sqrt(Math.max(0, tentTravel));
+    }
+    const n1 = Math.max(minPass1, Math.min(maxPass1, Math.round(n1Raw)));
     const n2 = n1 + 1;
     ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel };
     const fp = ctx.flowFluidHP;
@@ -1358,7 +1375,7 @@ export function renderHyperbolicShutterComposite(
     // Pass 1: [0, T] -> shutTmpFbo (at shutW x shutH)
     gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
     gl.uniform1i(fu.uSrc, shutSharpFbo.attach(0));
-    gl.uniform1f(fu.uSrcLinear, 0.0);
+    gl.uniform1f(fu.uSrcLinear, shutTmpSrgb ? 1.0 : 0.0);
     gl.uniform1f(fu.uDstLinear, shutTmpSrgb ? 1.0 : 0.0);
     gl.uniform1f(fu.uApplyRim, 0.0);
     gl.uniform1i(fu.uTaps, n1);
@@ -1407,6 +1424,7 @@ export function renderHyperbolicShutterComposite(
     if (dispH.u.uHasFunnel !== undefined && dispH.u.uHasFunnel !== null) gl.uniform1i(dispH.u.uHasFunnel, ctx.currentDomain && ctx.currentDomain.hasFunnel ? 1 : 0);
     if (dispH.u.uMsCascade !== undefined && dispH.u.uMsCascade !== null) gl.uniform1f(dispH.u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
     if (dispH.u.uOpaqueRim !== undefined && dispH.u.uOpaqueRim !== null) gl.uniform1f(dispH.u.uOpaqueRim, 0.0);
+    if (dispH.u.uDstLinear !== undefined && dispH.u.uDstLinear !== null) gl.uniform1f(dispH.u.uDstLinear, 0.0);
     if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) {
       if (flowX) {
         const fd = flowX.br * flowX.br + flowX.bi * flowX.bi - flowX.k * flowX.k;

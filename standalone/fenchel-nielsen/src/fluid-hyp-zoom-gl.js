@@ -2,6 +2,7 @@
 // for zoomed hyperbolic orbifolds and wide multi-wall domains (e.g., 23i zoom and 22-wall oof at 1x).
 
 import { defineFlag, flag } from './flags.js';
+import { deleteFbo, cleanupStagedPrograms } from './gl-utils.js';
 import { apply, det as hypDet, inv as hypInv, mul as hypMul } from './hyp.js';
 import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
@@ -442,8 +443,9 @@ void main() {
     vec2 rng = uPktRange[p]; int i0 = int(rng.x + 0.5), i1 = int(rng.y + 0.5);
     vec4 colH = uPktColor[p];
     float isHard = colH.w >= 0.5 ? 1.0 : 0.0, wSum = 0.0;
-    for (int i = 0; i < 48; i++) {
-      if (i < i0 || i >= i1 || i >= uCopyCount) continue;
+    int iEnd = min(i1, uCopyCount);
+    for (int i = i0; i < iEnd && i < 48; i++) {
+      if (i < 0) continue;
       vec4 qr = uSplatQR[i];
       float rEff = max(qr.w, minR), arg = 2.0 * max(0.0, q.z * qr.z - q.x * qr.x - q.y * qr.y - 1.0) / max(1e-6, rEff * rEff);
       if (isHard > 0.5) { if (arg < 1.0) wSum += 1.0 - smoothstep(0.42, 1.0, arg); }
@@ -626,6 +628,9 @@ export function createFluidHypZoomGL(
   const mat3Scratch = new Float32Array(9);
   const splatQBuf = new Float32Array(48 * 3), splatVRBuf = new Float32Array(48 * 3);
   const splatQRBuf = new Float32Array(48 * 4), splatColBuf = new Float32Array(12 * 4), splatRngBuf = new Float32Array(12 * 2);
+  let pendingBlitItem = null;
+  let lazySplatTmpFbo = null;
+  const parallelBlitExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
   let cachedWalls = [], cachedWallCount = 0, cachedInradiusCosh = 1.0, cachedDomCenter = [0, 0], cachedDomHalf = [0.96, 0.96];
   let multiscale = true;
   const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;
@@ -633,15 +638,29 @@ export function createFluidHypZoomGL(
 
   function ensureHiResSplatHelper() {
     if (splatBlitP && splatTmpFbo) return true;
-    if (rt.hasParallelCompile && !splatBlitP) {
-      rt.warmSplatStep(3);
-      if (!splatBlitP) return false;
-    }
     try {
-      if (!splatBlitP) splatBlitP = rt.linkCompiledItem(rt.startBatch([SPLAT_BLIT_FS])[0]);
-      if (!splatTmpFbo) splatTmpFbo = createSquareFbo(gl, 512, dyeFmt, gl.LINEAR);
+      if (!splatBlitP) {
+        if (rt.hasParallelCompile && parallelBlitExt && typeof parallelBlitExt.COMPLETION_STATUS_KHR === 'number') {
+          if (!pendingBlitItem) {
+            pendingBlitItem = rt.startBatch([SPLAT_BLIT_FS])[0] || null;
+            return false;
+          }
+          if (!gl.getProgramParameter(pendingBlitItem.prog, parallelBlitExt.COMPLETION_STATUS_KHR)) {
+            return false;
+          }
+          splatBlitP = rt.linkCompiledItem(pendingBlitItem);
+          pendingBlitItem = null;
+        } else {
+          splatBlitP = rt.linkCompiledItem(rt.startBatch([SPLAT_BLIT_FS])[0]);
+        }
+      }
+      if (!splatTmpFbo) {
+        splatTmpFbo = createSquareFbo(gl, 512, dyeFmt, gl.LINEAR);
+        lazySplatTmpFbo = splatTmpFbo;
+      }
       return !!(splatBlitP && splatTmpFbo);
     } catch {
+      if (pendingBlitItem) { cleanupStagedPrograms(gl, [pendingBlitItem]); pendingBlitItem = null; }
       return false;
     }
   }
@@ -761,7 +780,7 @@ export function createFluidHypZoomGL(
           rt.blit(vel.write.fbo, SIM_RES);
           vel.swap();
         }
-        const useCoarseSplat = DYE_RES > 1024 && ensureHiResSplatHelper();
+        const useCoarseSplat = DYE_RES >= 1024 && ensureHiResSplatHelper();
         const splatRes = useCoarseSplat ? splatTmpFbo.size : DYE_RES;
         gl.useProgram(splatDyeP.prog);
         gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
@@ -1009,6 +1028,8 @@ export function createFluidHypZoomGL(
     },
 
     dispose() {
+      if (pendingBlitItem) { cleanupStagedPrograms(gl, [pendingBlitItem]); pendingBlitItem = null; }
+      if (lazySplatTmpFbo) { deleteFbo(gl, lazySplatTmpFbo); lazySplatTmpFbo = null; }
       rt.dispose([splatVelP, splatDyeP, splatBlitP]);
       splatVelP = splatDyeP = splatBlitP = null;
       parentDyeAnchorFbo = splatTmpFbo = wallTex = null;

@@ -3283,3 +3283,111 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), unidirectional 
     env.restore();
   }
 });
+
+test('shutSharpFbo uses SRGB8_ALPHA8 + linear Pass 0/1 handoff and bounds tablet UHP fullscreen shutter/sim cost', () => {
+  assert.ok(FLUID_SHADERS.DISPLAY_H_FAST_FS.includes('uniform float uDstLinear;'), 'DISPLAY_H_FAST_FS declares uDstLinear');
+  assert.ok(FLUID_SHADERS.DISPLAY_H_FAST_FS.includes('maybeLinearOut('), 'DISPLAY_H_FAST_FS applies maybeLinearOut');
+  assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('uniform float uDstLinear;'), 'DISPLAY_E_FS declares uDstLinear');
+  assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('maybeLinearOut('), 'DISPLAY_E_FS applies maybeLinearOut');
+
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const shutInternalFormats = [];
+  const srcLinearWrites = [];
+  const dstLinearWrites = [];
+  const filterWrites = [];
+  const drawsByTag = new Map();
+  const progTags = new Map();
+  let curTag = '';
+
+  const origShaderSource = env.gl.shaderSource.bind(env.gl);
+  const origAttachShader = env.gl.attachShader.bind(env.gl);
+  const origTexImage2D = env.gl.texImage2D.bind(env.gl);
+  const origUseProgram = env.gl.useProgram.bind(env.gl);
+  const origDrawArrays = env.gl.drawArrays.bind(env.gl);
+  const origU1f = env.gl.uniform1f.bind(env.gl);
+  const origU1i = env.gl.uniform1i.bind(env.gl);
+  env.gl.getFramebufferAttachmentParameter = null;
+  env.gl.shaderSource = (s, src) => {
+    for (const [k, v] of Object.entries(FLUID_SHADERS)) {
+      if (v === src) s._tag = k;
+    }
+    return origShaderSource(s, src);
+  };
+  env.gl.attachShader = (p, s) => {
+    if (s._tag) progTags.set(p, s._tag);
+    return origAttachShader(p, s);
+  };
+  env.gl.texImage2D = (target, level, internalformat, w, h, border, format, type, pixels) => {
+    if (w > 400 && (internalformat === env.gl.SRGB8_ALPHA8 || internalformat === env.gl.RGBA8)) {
+      shutInternalFormats.push({ w, h, internalformat });
+    }
+    return origTexImage2D(target, level, internalformat, w, h, border, format, type, pixels);
+  };
+  env.gl.useProgram = (p) => {
+    curTag = progTags.get(p) || '';
+    return origUseProgram(p);
+  };
+  env.gl.uniform1f = (loc, v) => {
+    if (loc && loc.name === 'uSrcLinear') srcLinearWrites.push({ tag: curTag, v });
+    if (loc && loc.name === 'uDstLinear') dstLinearWrites.push({ tag: curTag, v });
+    return origU1f(loc, v);
+  };
+  env.gl.uniform1i = (loc, v) => {
+    if (loc && loc.name === 'uFilter' && curTag === 'DISPLAY_H_FAST_FS') filterWrites.push(v);
+    return origU1i(loc, v);
+  };
+  env.gl.drawArrays = (...a) => {
+    drawsByTag.set(curTag, (drawsByTag.get(curTag) || 0) + 1);
+    return origDrawArrays(...a);
+  };
+
+  try {
+    globalThis.screen = { width: 1376, height: 1032 };
+    globalThis.window = { innerWidth: 1376, innerHeight: 1032, matchMedia: () => ({ matches: true }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.fastShutter': true, 'fluid.hypZoom': false });
+
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const m = makeModel(parseSignature('2*32'));
+    const dom = buildFluidDomain(m);
+    f.setDomain(dom, { preserve: false, burst: false });
+
+    const M0 = { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1], flip: false };
+    const cp = Math.cosh(0.015), sp = Math.sinh(0.015);
+    const M1 = { kind: 'H', M: [cp, 0, sp, 0, 1, 0, sp, 0, cp], flip: false };
+
+    shutInternalFormats.length = 0;
+    srcLinearWrites.length = 0;
+    dstLinearWrites.length = 0;
+    filterWrites.length = 0;
+    assert.equal(f.render({
+      W: 1155, H: 866, dpr: 2, chart: 'uhp', uhpAngle: 0, zoom: 1,
+      picToDom: M1, before: M0, open: 1.0, taps: 4, tier: 0, gpuClass: 'tablet_high',
+    }), true);
+
+    assert.ok(shutInternalFormats.filter((x) => x.internalformat === env.gl.SRGB8_ALPHA8).length >= 2, 'allocates both shutSharpFbo and shutTmpFbo as SRGB8_ALPHA8');
+    assert.ok(dstLinearWrites.some((x) => x.tag === 'DISPLAY_H_FAST_FS' && x.v === 1), 'Pass 0 outputs linear into SRGB8_ALPHA8 shutSharpFbo');
+    assert.ok(srcLinearWrites.some((x) => x.tag === 'FLOW_FLUID_H_FS' && x.v === 1), 'Pass 1 samples shutSharpFbo with hardware sRGB decode (uSrcLinear=1)');
+    assert.equal(filterWrites[filterWrites.length - 1], 1, 'tablet_high UHP fullscreen shutter forces bilinear Pass 0 (uFilter=1)');
+
+    const ft = f.stats().flowTaps;
+    assert.ok(ft && ft.n1 >= 3 && ft.n1 <= 6, `tablet UHP 12px travel chooses compact coprime pass1 <= 6 (got ${ft && ft.n1})`);
+    assert.equal(ft.n2, ft.n1 + 1, 'coprime pass pair preserved');
+
+    // Step after wide UHP shutter sets tabletWideUhpShut headroom (pressureIters <= 8 + semilag)
+    drawsByTag.clear();
+    f.step(1 / 60, { tier: 0, gpuClass: 'tablet_high', playing: true });
+    assert.ok((drawsByTag.get('PRESSURE_FS') || 0) <= 8, `tablet wide UHP shutter caps pressureIters <= 8 (got ${drawsByTag.get('PRESSURE_FS')})`);
+    assert.equal(drawsByTag.get('MACCORMACK_DYE_FS') || 0, 0, 'tablet wide UHP shutter uses single-pass semilag advection');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
