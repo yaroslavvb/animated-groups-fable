@@ -13449,6 +13449,14 @@ lines, so nothing shows; the check was as weak before this change, and the code 
 (Chrome on the mini alone); a real keyboard beside a touch screen; `npm run test:120hz`, skipped at his word of
 3 Dec.
 
+**Live** (Wed 9 Dec 2026): `6376aab6`, and the page built again with the commit's name in it, `26d0eac6`.
+Spacesheep has that page from 11:22, read back and the same to the character. GitHub Pages served the change from
+11:24 and the page of `26d0eac6` byte for byte from 11:34 (that deploy took GitHub thirteen minutes). The change's
+sections run against the Pages address: the views 62 of 62, Unfold in the Surface's box 34 of 34, the bar of a
+phone on its side 26 of 26, the letter G 14 of 16. The two are main's own, both blind for one reason: the count
+`fn.marks()` says nothing after the marks were hidden and shown again, so the check that a hidden mark is no place
+to press finds no mark to try.
+
 ## Choices of mine he has not judged
 
 - The letter G, the zipper's key, the views as a list (Wed 9 Dec 2026): a touch screen has no way to show or hide
