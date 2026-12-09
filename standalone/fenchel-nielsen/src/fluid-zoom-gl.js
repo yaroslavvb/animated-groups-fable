@@ -244,7 +244,7 @@ void main() {
         else if (uDomainType == 2 && uRosette.x > 0.0) pv *= zRosetteFlow(rawUv, uRosette);
         o = vec4(pv, 0.0, 1.0);
       } else {
-        vec4 pc = sampleParentDyeCrisp(uPrevTex, prevUv, float(uSize.x), 2, 0.45);
+        vec4 pc = sampleParentDyeCrisp(uPrevTex, prevUv, float(uSize.x), 2, 0.0);
         if (uDomainType == 1) pc *= zFriezeMask(rawUv.y);
         else if (uDomainType == 2 && uRosette.x > 0.0) pc *= zRosetteInk(rawUv, uRosette);
         o = pc;
@@ -1498,8 +1498,8 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         stateAge = 0;
       } else {
         if (!wasActive || targetBlend <= 0.001) stateAge = 0;
-        if (octaveChanged && snapped.span > prevSpanVal) {
-          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.60);
+        if (octaveChanged) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
         }
       }
       targetBlend = nextBlend;
@@ -1525,8 +1525,8 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);
         gl.bindVertexArray(emptyVao);
-        runShiftInit(vel, parentVelTex, SIM_RES, shiftSimX, shiftSimY, fullShift, true, parentDyeRes, simTime, prevChild);
-        runShiftInit(dye, parentDyeTex, DYE_RES, shiftSimX * DYE_PER_SIM, shiftSimY * DYE_PER_SIM, fullShift, false, parentDyeRes, simTime, prevChild);
+        runShiftInit(vel, parentVelTex, SIM_RES, shiftSimX, shiftSimY, fullShift, true, parentDyeRes, simTime, prevChild, octaveChanged);
+        runShiftInit(dye, parentDyeTex, DYE_RES, shiftSimX * DYE_PER_SIM, shiftSimY * DYE_PER_SIM, fullShift, false, parentDyeRes, simTime, prevChild, octaveChanged);
         if (fullShift) {
           clearFbo(pressure.read.fbo, SIM_RES);
           clearFbo(pressure.write.fbo, SIM_RES);

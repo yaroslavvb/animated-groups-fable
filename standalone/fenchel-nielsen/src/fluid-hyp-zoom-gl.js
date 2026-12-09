@@ -252,6 +252,20 @@ vec2 hSymCurlNoise(
   float lam = lamHZ(z);
   return vec2(pT - pB, -(pR - pL)) / max(1e-5, 2.0 * epsZ * lam * freq);
 }
+vec2 hSymCurlFast(
+  vec2 z, mat3 Mtot, float detTot, float minD,
+  float freq, float t, float epsZ, float seamWidth, int wallCount
+) {
+  float seamFade = wallCount > 0 ? smoothstep(0.0, max(1e-4, seamWidth), minD) : 1.0;
+  if (seamFade <= 1e-4) return vec2(0.0);
+  float s = detTot * seamFade;
+  float pL = s * hzStreamRaw(toDisc(Mtot * fromDisc(z - vec2(epsZ, 0.0))) * freq, t);
+  float pR = s * hzStreamRaw(toDisc(Mtot * fromDisc(z + vec2(epsZ, 0.0))) * freq, t);
+  float pB = s * hzStreamRaw(toDisc(Mtot * fromDisc(z - vec2(0.0, epsZ))) * freq, t);
+  float pT = s * hzStreamRaw(toDisc(Mtot * fromDisc(z + vec2(0.0, epsZ))) * freq, t);
+  float lam = lamHZ(z);
+  return vec2(pT - pB, -(pR - pL)) / max(1e-5, 2.0 * epsZ * lam * freq);
+}
 `;
 
 const HYP_ZOOM_SHIFT_INIT_FS = `#version 300 es
@@ -295,7 +309,11 @@ void main() {
     float margin = 1.5 / float(max(1, uRes));
     if (prevUv.x > margin && prevUv.x < 1.0 - margin && prevUv.y > margin && prevUv.y < 1.0 - margin) {
       if (uIsVel == 0) {
-        o = sampleDyeCrisp(uSelf, prevUv, float(uRes), 0.45);
+        if (abs(uHalfR - uPrevHalfR) < 1e-4) {
+          o = clamp(textureLod(uSelf, prevUv, 0.0), vec4(0.0), vec4(1.0));
+        } else {
+          o = sampleDyeCrisp(uSelf, prevUv, float(uRes), 0.45);
+        }
         return;
       }
       vec2 vPrev = textureLod(uSelf, prevUv, 0.0).xy;
@@ -426,15 +444,17 @@ void main() {
   mat3 Mfold;
   float detFold;
   float minD;
-  foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, true, false, q, Mfold, detFold, minD);
+  bool needCascade = uCascadeAmp > 0.0;
+  foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, true, needCascade, q, Mfold, detFold, minD);
   vec2 zIn = toDisc(q);
   vec2 pUv = zToDomUv(zIn, uDomCenter, uDomHalf);
+  mat3 Mtot = Mfold * uMNow;
+  float detTot = detFold * uMNowDet;
   vec2 vParDom = textureLod(uParentVel, pUv, 0.0).xy;
-  vec2 parentVel = pullBackVel(Mfold * uMNow, detFold * uMNowDet, z, zIn, vParDom);
+  vec2 parentVel = pullBackVel(Mtot, detTot, z, zIn, vParDom);
 
   // 3. Shear + dye-gradient-triggered H-Dirichlet-folded symmetric curl-noise cascade
   vec2 vL = vec2(0.0), vR = vec2(0.0), vB = vec2(0.0), vT = vec2(0.0);
-  bool needCascade = uCascadeAmp > 0.0;
   if (needCascade || uVelSmooth > 1e-4) {
     vL = texture(uVelocity, uv - vec2(uTexelSize.x, 0.0)).xy;
     vR = texture(uVelocity, uv + vec2(uTexelSize.x, 0.0)).xy;
@@ -461,7 +481,7 @@ void main() {
       float freq = clamp(14.0 / max(0.02, uHalfR), 16.0, 240.0);
       float epsZ = 0.004 * uHalfR;
       float seamW = 0.04;
-      vec2 cn = hSymCurlNoise(z, freq, uTime, epsZ, seamW, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh);
+      vec2 cn = hSymCurlFast(z, Mtot, detTot, minD, freq, uTime, epsZ, seamW, uWallCount);
       float amp = uCascadeAmp * clamp(flowRef, 0.35, 3.2);
       cascadeDelta = cn * (activity * amp * uDt);
       float cl = length(cascadeDelta);
@@ -796,6 +816,7 @@ uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
 uniform int uCopyCount;
 uniform int uPktCount;
+uniform int uAddOnly;
 uniform vec4 uSplatQR[24];    // (qx, qy, qz, dyeRadius)
 uniform vec4 uPktColor[8];    // (r, g, b, hardOrGain)
 uniform vec2 uPktRange[8];    // (start, end)
@@ -805,7 +826,7 @@ void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = (vec2(ij) + 0.5) / float(uRes);
   vec2 z = uvToZ(uv, uHalfR);
-  vec4 cur = texelFetch(uTarget, ij, 0);
+  vec4 cur = uAddOnly != 0 ? vec4(0.0) : texelFetch(uTarget, ij, 0);
   if (dot(z, z) >= 0.996) {
     o = cur;
     return;
@@ -1077,11 +1098,11 @@ export function createFluidHypZoomGL(
   let failed = false;
   let shiftInitP = null, curlP = null, vorticityP = null, divP = null;
   let pressureP = null, gradSubP = null, advectVelP = null, advectDyeP = null, macCormackDyeP = null;
-  let splatVelP = null, splatDyeP = null;
+  let splatVelP = null, splatDyeP = null, splatBlitP = null;
   let pendingSplatBatch = null;
   let splatFailed = false;
   let allPrograms = [];
-  let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null, parentDyeAnchorFbo = null;
+  let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null, parentDyeAnchorFbo = null, splatTmpFbo = null;
   let wallTex = null;
   const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
@@ -1329,6 +1350,27 @@ export function createFluidHypZoomGL(
         if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
         if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
       }
+      return false;
+    }
+  }
+
+  const SPLAT_BLIT_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSrc;
+uniform vec2 uDstInv;
+out vec4 o;
+void main() {
+  o = texture(uSrc, gl_FragCoord.xy * uDstInv);
+}`;
+
+  function ensureHiResSplatHelper() {
+    if (splatBlitP && splatTmpFbo) return true;
+    try {
+      if (!splatBlitP) splatBlitP = linkCompiledItem(startBatch([SPLAT_BLIT_FS])[0]);
+      if (!splatTmpFbo) splatTmpFbo = createFbo(512, dyeFmt, gl.LINEAR);
+      return !!(splatBlitP && splatTmpFbo);
+    } catch {
       return false;
     }
   }
@@ -1586,19 +1628,35 @@ export function createFluidHypZoomGL(
           blit(vel.write.fbo, SIM_RES);
           vel.swap();
         }
+        const useCoarseSplat = DYE_RES > 1024 && ensureHiResSplatHelper();
+        const splatRes = useCoarseSplat ? splatTmpFbo.size : DYE_RES;
         gl.useProgram(splatDyeP.prog);
         gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
         bindDomainUniforms(splatDyeP.u, 1);
-        gl.uniform1i(splatDyeP.u.uRes, DYE_RES);
+        gl.uniform1i(splatDyeP.u.uRes, splatRes);
         gl.uniform1f(splatDyeP.u.uHalfR, curHalfR);
         gl.uniformMatrix3fv(splatDyeP.u.uMNow, false, mNowCol);
         gl.uniform1i(splatDyeP.u.uCopyCount, copyCount);
         gl.uniform1i(splatDyeP.u.uPktCount, pktCount);
+        if (splatDyeP.u.uAddOnly !== undefined && splatDyeP.u.uAddOnly !== null) {
+          gl.uniform1i(splatDyeP.u.uAddOnly, useCoarseSplat ? 1 : 0);
+        }
         gl.uniform4fv(splatDyeP.u.uSplatQR, splatQRBuf);
         gl.uniform4fv(splatDyeP.u.uPktColor, splatColBuf);
         gl.uniform2fv(splatDyeP.u.uPktRange, splatRngBuf);
-        blit(dye.write.fbo, DYE_RES);
-        dye.swap();
+        if (useCoarseSplat) {
+          blit(splatTmpFbo.fbo, splatRes);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          gl.useProgram(splatBlitP.prog);
+          gl.uniform1i(splatBlitP.u.uSrc, splatTmpFbo.attach(0));
+          gl.uniform2f(splatBlitP.u.uDstInv, 1 / DYE_RES, 1 / DYE_RES);
+          blit(dye.read.fbo, DYE_RES);
+          gl.disable(gl.BLEND);
+        } else {
+          blit(dye.write.fbo, DYE_RES);
+          dye.swap();
+        }
         didAny = true;
         copyCount = 0;
         pktCount = 0;
@@ -2030,11 +2088,12 @@ export function createFluidHypZoomGL(
       allPrograms = [];
       if (splatVelP) { gl.deleteProgram(splatVelP.prog); splatVelP = null; }
       if (splatDyeP) { gl.deleteProgram(splatDyeP.prog); splatDyeP = null; }
+      if (splatBlitP) { gl.deleteProgram(splatBlitP.prog); splatBlitP = null; }
       const fbos = [
         vel && vel.read, vel && vel.write,
         dye && dye.read, dye && dye.write,
         pressure && pressure.read, pressure && pressure.write,
-        curlFbo, divFbo, dyeTmpFbo, parentDyeAnchorFbo,
+        curlFbo, divFbo, dyeTmpFbo, parentDyeAnchorFbo, splatTmpFbo,
       ];
       for (const f of fbos) {
         if (!f) continue;
@@ -2045,7 +2104,7 @@ export function createFluidHypZoomGL(
         gl.deleteTexture(wallTex);
         wallTex = null;
       }
-      vel = dye = pressure = curlFbo = divFbo = dyeTmpFbo = parentDyeAnchorFbo = null;
+      vel = dye = pressure = curlFbo = divFbo = dyeTmpFbo = parentDyeAnchorFbo = splatTmpFbo = null;
       if (ownsVao && vao && typeof gl.deleteVertexArray === 'function') gl.deleteVertexArray(vao);
       ready = false;
       valid = false;

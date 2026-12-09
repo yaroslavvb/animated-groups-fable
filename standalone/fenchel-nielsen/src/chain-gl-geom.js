@@ -11,6 +11,7 @@ export function resolveBlurPlan(motion, travelPx, {
   kPasses = 2,
   adaptive = false,
   allowTent = true,
+  isTouch = false,
 } = {}) {
   const frameT = (motion && motion.frameT) || (1 / 60);
   const open = motion.open;
@@ -50,8 +51,8 @@ export function resolveBlurPlan(motion, travelPx, {
       tentTravel = capTravel;
     }
     const allowDense = !!(adaptive && kTaps >= 12 && !(motion.taps > 0 && motion.taps < 8));
-    const maxN1 = allowDense ? (FLOW_MAX_TAPS - 1) : baseCap;
-    const maxN2 = allowDense ? FLOW_MAX_TAPS : 16;
+    const maxN1 = allowDense ? Math.min(isTouch ? 16 : 28, FLOW_MAX_TAPS - 1) : baseCap;
+    const maxN2 = allowDense ? Math.min(FLOW_MAX_TAPS, maxN1 + 1) : 16;
     let want1 = 5;
     if (allowDense && tentTravel >= 10) want1 = Math.ceil(tentTravel / 1.35);
     else if (tentTravel >= 18) want1 = 11;
@@ -442,8 +443,15 @@ export const blurCapOf = (wPx, hPx) => Math.min(1, BLUR_MAX_SIDE / Math.max(1, w
 /** Tier-0 blur-FBO scale cap: keeps desktop/Retina blur near native density (<= 0.14 delta from 1.0) while Tiers 1-2 fall back to BLUR_MAX_SIDE. */
 export const tier0BlurCapOf = (wPx, hPx) => {
   const maxSide = Math.max(1, wPx, hPx);
+  if (maxSide <= 2400) return 1.0;
   return Math.min(1, Math.max(BLUR_MAX_SIDE, Math.min(2800, Math.round(0.86 * maxSide))) / maxSide);
 };
+
+export function blurOnsetRamp(travelPx, minPx = 0.75, spanPx = 1.75) {
+  if (!(travelPx >= minPx)) return 0;
+  const r = Math.min(1, Math.max(0, (travelPx - minPx) / spanPx));
+  return r * r * (3 - 2 * r);
+}
 
 /** Scale uWmax into canonical Euclidean bake pixels so baked ribbons retain screen CSS thickness (e.g. o chain/plane on Play). */
 export const euclidBakeZoomOf = (zoom, scaleE, srgb, clear) => (

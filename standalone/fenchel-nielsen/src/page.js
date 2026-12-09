@@ -458,6 +458,7 @@ let lastActiveAt = 0, idleTicks = 0;
 let fidelityLastZoom = 1;
 let lastGlRendererSeen = '';
 let lastIdleFidelitySampleAt = 0;
+let lastFidZoomAt = -1e9;
 let skippedIdleFidelity = false;
 let lastResKey = '';
 let frameResChanged = false;
@@ -2751,8 +2752,10 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     const dCum = 2 * Math.asinh(Math.hypot(acc[2], acc[3]));
     const zRatio = patZoom / Math.max(1e-6, sharpAnchor.zoom);
     const travelPx = motion && motion.open > 0 ? psuMaxTravel(motion.X, motion.open) * disc.Rpx() : 0;
-    const pureRot = dCum <= 0.08 && Math.abs(zRatio - 1) < 1e-4 && !!motion && travelPx >= 0.35;
-    const fastDragAlt = !!motion && travelPx >= 1.5 && patZoom <= 1.05 && Math.abs(zRatio - 1) < 1e-4 && dCum <= 0.35 && sharpAnchor.reused < 2;
+    const isRotGen = !!(motion && motion.X && Math.abs(motion.X.k || 0) > 1e-4 && Math.hypot(motion.X.br || 0, motion.X.bi || 0) <= 0.25 * Math.abs(motion.X.k || 0));
+    const pureRot = isRotGen && dCum <= 0.08 && Math.abs(zRatio - 1) < 1e-4 && travelPx >= 0.75;
+    const slowOrTouchReproj = (lodGov && lodGov.jsEma > 4.5) || isMobileFidelityDevice();
+    const fastDragAlt = slowOrTouchReproj && !!motion && travelPx >= 1.5 && patZoom <= 1.05 && Math.abs(zRatio - 1) < 1e-4 && dCum <= 0.35 && sharpAnchor.reused < 2;
     const zoomAlt = fstate.zoomChanged && patZoom <= 1.15 && zRatio >= 0.85 && zRatio <= 1.18 && dCum <= 0.22 && sharpAnchor.reused < 1;
     if (pureRot || fastDragAlt || zoomAlt) {
       const reprojPsu = psuInv(acc);
@@ -3068,7 +3071,7 @@ function buildFrameMotion(p) {
     // of that day: "When I look at one of the [frieze] groups and I scroll quickly, I still see ghosting, so we need
     // motion dependent blur"). The blur itself asks for no lattice: it opens the shutter along the frame's slide, and
     // a strip is given what every other flat pattern is. (buildPlaneLattice makes a strip's lattice of one vector.)
-    if (!fm || !fm.v1) return null;
+    if (!fm || (!fm.v1 && !fm.rosette)) return null;
     const X = eLog(frameAccE, p.stepSec);
     if (activeEuclidChart() === 'ring') {
       const Ge = disc.euclidGeom ? disc.euclidGeom() : null;
@@ -3077,9 +3080,9 @@ function buildFrameMotion(p) {
       return { kind: 'E', X: { k: -0.5 * X.br / rk, br: 0, bi: 0 }, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice: null, tent: true };
     }
     const V = m.st.view, scE = disc.scaleE;
-    const v1 = [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])];
-    const v2 = fm.v2 ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
-    const lattice = fm.rosette ? null : buildPlaneLattice(v1, v2);
+    const v1 = fm.v1 ? [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])] : null;
+    const v2 = (fm.v1 && fm.v2) ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
+    const lattice = (fm.rosette || !v1) ? null : buildPlaneLattice(v1, v2);
     return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
   }
   return null;
@@ -3295,8 +3298,12 @@ loop.configure({
           : (disc.blurInfo ? disc.blurInfo() : null);
         const flStats = fstate.fluidShutNow && fluid.stats ? fluid.stats() : null;
         const fluidTaps = flStats
-          ? ((flStats.flowTaps && flStats.flowTaps.n2) || (flStats.shut && flStats.shut.taps) || 8)
+          ? ((flStats.flowTaps && (flStats.flowTaps.effective || flStats.flowTaps.n2)) || (flStats.shut && flStats.shut.taps) || 8)
           : 0;
+        const fluidPasses = flStats && flStats.flowTaps && flStats.flowTaps.passes
+          ? flStats.flowTaps.passes
+          : (flStats && flStats.flowTaps ? 2 : 1);
+        const fluidJitter = flStats && flStats.flowTaps ? !!flStats.flowTaps.jitter : fstate.fluidShutNow;
         const ghostRes = fidelity.sampleGhosting({
           stepPx: ghostStepPx,
           zoomPx: camMotion.zoomPx,
@@ -3307,9 +3314,9 @@ loop.configure({
           dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
           isPhone: !!(fluidInitStats && fluidInitStats.isPhone),
           blurActive: blurNow || fstate.fluidShutNow,
-          blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? bInfo.blurTaps : 0),
-          blurPasses: fstate.fluidShutNow ? 2 : (bInfo ? (bInfo.blurPasses || 0) : 0),
-          blurJitter: fstate.fluidShutNow ? false : !!(bInfo && bInfo.blurJitter),
+          blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
+          blurPasses: fstate.fluidShutNow ? fluidPasses : (bInfo ? (bInfo.blurPasses || 0) : 0),
+          blurJitter: fstate.fluidShutNow ? fluidJitter : !!(bInfo && bInfo.blurJitter),
         });
         if (ghostRes && ghostRes.counted) {
           meter.markMetaDirty();
@@ -3340,10 +3347,13 @@ loop.configure({
         : null;
     }
 
+    const zoomActiveGlobal = !!(fstate.zoomChanged || (camMotion && Math.abs((camMotion.zoomRatio || 1) - 1) > 1e-3));
+    if (zoomActiveGlobal) lastFidZoomAt = ctx.t;
+    const fidZoomingNow = !!(zoomActiveGlobal || (ctx.t - lastFidZoomAt) < 160);
     if (typeof fidelity.sampleDragCadence === 'function') {
       const popsBefore = fidelity.get().pops;
-      const wheelActive = (ctx.t - lastWheelAt) < 220;
-      const zoomActive = !!(fstate.zoomChanged || (camMotion && Math.abs((camMotion.zoomRatio || 1) - 1) > 1e-3));
+      const zoomActive = zoomActiveGlobal;
+      const wheelActive = !zoomActive && (ctx.t - lastWheelAt) < 220;
       fidelity.sampleDragCadence({
         holding: !!disc.holding(),
         moving: !!fstate.didMove,
@@ -3352,9 +3362,7 @@ loop.configure({
         coasting: !!(disc.moving() && !disc.holding()),
         sliding: slidingNow,
         zooming: zoomActive,
-        stepPx: wheelActive
-          ? (camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0)
-          : (camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : 0),
+        stepPx: camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : 0,
         dtMs: (ctx.dtSec || 1 / 60) * 1000,
         t: ctx.t,
       });
@@ -3425,7 +3433,7 @@ loop.configure({
             zoomRatio,
             warpZoom: camMotion.warpZoom,
             moving: isMovingNow,
-            zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
+            zooming: fidZoomingNow,
             sliding: slidingNow,
             shuttering: !!(fstate.fluidShutNow || blurNow),
             dtMs: (ctx.dtSec || 1 / 60) * 1000,
@@ -3447,56 +3455,61 @@ loop.configure({
       schedulePaintLatency(false);
     }
     lodGov.justRestored = false;
+    const drewNonFluid2ThisFrame = !!fstate.drewNonFluid2;
     fstate.drewNonFluid2 = false;
 
     if (!isFluidNow && shown2()) {
-      const cStats = disc.commaStats ? disc.commaStats() : null;
-      if (cStats && Number.isFinite(cStats.maxSpanFrac) && cStats.maxSpanFrac > 0.85) {
-        fidelity.recordAnomaly('comma-screen-fill', {
-          maxSpanFrac: +cStats.maxSpanFrac.toFixed(3),
-          severity: 'high',
+      const drewProbeFrame = Boolean(activeDraw || drewNonFluid2ThisFrame);
+      if (drewProbeFrame) {
+        const cStats = disc.commaStats ? disc.commaStats() : null;
+        if (cStats && Number.isFinite(cStats.maxSpanFrac) && cStats.maxSpanFrac > 0.85) {
+          fidelity.recordAnomaly('comma-screen-fill', {
+            maxSpanFrac: +cStats.maxSpanFrac.toFixed(3),
+            severity: 'high',
+            source: print ? print.kind : '',
+          });
+        }
+        const renderPathNow = typeof disc.renderPath === 'function' ? disc.renderPath() : '2d';
+        const renderPathChanged = prevProbeRenderPath !== '' && renderPathNow !== prevProbeRenderPath;
+        prevProbeRenderPath = renderPathNow;
+        const movingNow = !!(fstate.didMove || fstate.zoomChanged || fstate.hadSlide || fstate.hadPhase);
+        const motionOnset = movingNow && !prevProbeMoving;
+        prevProbeMoving = movingNow;
+        const blurChanged = blurNow !== prevProbeBlur;
+        prevProbeBlur = blurNow;
+        const liProbe = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
+        const drsNow = Math.max(0.25, Math.min(liProbe.drsScale || 1, liProbe.patScale || 1));
+        const drsChanged = Math.abs(drsNow - prevProbeDrs) >= 0.05;
+        prevProbeDrs = drsNow;
+        const isCircularOrRosette = Boolean(
+          m && (
+            (m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein'))
+            || (m.kind === 'S' && chartNow === 'globe')
+            || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m)))
+          )
+        );
+        maybeScheduleNonFluidProbe({
           source: print ? print.kind : '',
+          renderPath: renderPathNow,
+          renderPathChanged,
+          motionOnset,
+          moving: movingNow,
+          restSnap: !!fstate.restSnap,
+          blurChanged,
+          drsChanged,
+          blurActive: blurNow,
+          drsScale: drsNow,
+          discMask,
+          isHyperbolicDisc,
+          isUhPlane,
+          isCircularOrRosette,
+          stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
+          zooming: fidZoomingNow,
+          sliding: slidingNow,
+          t,
         });
       }
-      const renderPathNow = typeof disc.renderPath === 'function' ? disc.renderPath() : '2d';
-      const renderPathChanged = prevProbeRenderPath !== '' && renderPathNow !== prevProbeRenderPath;
-      prevProbeRenderPath = renderPathNow;
-      const movingNow = !!(fstate.didMove || fstate.zoomChanged || fstate.hadSlide || fstate.hadPhase);
-      const motionOnset = movingNow && !prevProbeMoving;
-      prevProbeMoving = movingNow;
-      const blurChanged = blurNow !== prevProbeBlur;
-      prevProbeBlur = blurNow;
-      const liProbe = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
-      const drsNow = Math.max(0.25, Math.min(liProbe.drsScale || 1, liProbe.patScale || 1));
-      const drsChanged = Math.abs(drsNow - prevProbeDrs) >= 0.05;
-      prevProbeDrs = drsNow;
-      const isCircularOrRosette = Boolean(
-        m && (
-          (m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein'))
-          || (m.kind === 'S' && chartNow === 'globe')
-          || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m)))
-        )
-      );
-      maybeScheduleNonFluidProbe({
-        source: print ? print.kind : '',
-        renderPath: renderPathNow,
-        renderPathChanged,
-        motionOnset,
-        moving: movingNow,
-        restSnap: !!fstate.restSnap,
-        blurChanged,
-        drsChanged,
-        blurActive: blurNow,
-        drsScale: drsNow,
-        discMask,
-        isHyperbolicDisc,
-        isUhPlane,
-        isCircularOrRosette,
-        stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
-        zooming: !!fstate.zoomChanged,
-        sliding: slidingNow,
-        t,
-      });
+      if (typeof disc.clearGlFrameDrawn === 'function') disc.clearGlFrameDrawn();
     } else if (shown3() && !shown2()) {
       const st3Now = stage && typeof stage.loopState === 'function' ? stage.loopState(t) : null;
       maybeScheduleSurfaceProbe({

@@ -61,6 +61,7 @@ import {
   PX_PER_CSS_MIN,
   blurCapOf,
   tier0BlurCapOf,
+  blurOnsetRamp,
   euclidBakeZoomOf,
   tierScaleOf,
 } from './chain-gl-geom.js';
@@ -89,7 +90,7 @@ export {
 };
 
 defineFlag('blur.fast', true, { desc: 'CPU-precomputed tap transforms (PSL(2,R) UHP, PSU(1,1) Disc/Klein, SE(2) Plane) in flow blur' });
-defineFlag('blur.sharpSrgb', true, { desc: 'Render sharp blur FBOs directly into hardware SRGB8_ALPHA8 for single-tap linear decode' });
+defineFlag('blur.sharpSrgb', false, { desc: 'Render sharp blur FBOs directly into hardware SRGB8_ALPHA8 for single-tap linear decode' });
 defineFlag('blur.adaptiveTaps', true, { desc: 'Scale flow-blur pass tap counts to actual screen travel while keeping >= 1.5 samples/px' });
 defineFlag('blur.tent', true, { desc: 'Coprime 2-pass sinc^2 tent shutter ([-0.5T,+0.5T] * [0,T]) to eliminate bright-line multi-imprint ghosting' });
 defineFlag('sphere.gl', true, { desc: 'Hardware WebGL2 spherical cubemap renderer with exact SO(3) coprime 2-pass tent motion blur' });
@@ -706,7 +707,7 @@ export function createChainGL(overlayCanvas) {
   let sharpAnchorSlot = null;
   let sharpAnchorMeta = null;
   let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0, lastPreparedSharpSrgb = null;
-  let lastBlurActive = false, lastBlurTaps = 0, lastBlurPasses = 0, lastDrewCones = false, lastDrsScale = 1.0;
+  let lastBlurActive = false, lastBlurTaps = 0, lastBlurEffectiveTaps = 0, lastBlurPasses = 0, lastDrewCones = false, lastDrsScale = 1.0;
   let lastSphereFaceSize = 0;
   const gpuTimer = createChainGpuTimer(gl, {
     everyNthMoving: 4,
@@ -971,7 +972,7 @@ export function createChainGL(overlayCanvas) {
     }
   }
 
-  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false }) {
+  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     if (scissor1x1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
@@ -988,6 +989,8 @@ export function createChainGL(overlayCanvas) {
     gl.uniform1f(u.uSrcFlipY, srcFlipY ? 1.0 : 0.0);
     if (u.uSrcLinear !== undefined && u.uSrcLinear !== null) gl.uniform1f(u.uSrcLinear, srcLinear ? 1.0 : 0.0);
     if (u.uDstLinear !== undefined && u.uDstLinear !== null) gl.uniform1f(u.uDstLinear, dstLinear ? 1.0 : 0.0);
+    if (u.uApplyRim !== undefined && u.uApplyRim !== null) gl.uniform1f(u.uApplyRim, dstFbo === null ? 1.0 : 0.0);
+    if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
     gl.uniform1i(u.uChart, G.chartId);
     gl.uniform4f(u.uRect, G.cx, gH - G.cy, G.Rpx, 0);
     if (u.uSrcRect !== undefined && u.uSrcRect !== null) {
@@ -1025,7 +1028,7 @@ export function createChainGL(overlayCanvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function runFastDiscBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false }) {
+  function runFastDiscBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     if (scissor1x1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
@@ -1042,6 +1045,8 @@ export function createChainGL(overlayCanvas) {
     gl.uniform1f(u.uSrcFlipY, srcFlipY ? 1.0 : 0.0);
     gl.uniform1f(u.uSrcLinear, srcLinear ? 1.0 : 0.0);
     gl.uniform1f(u.uDstLinear, dstLinear ? 1.0 : 0.0);
+    if (u.uApplyRim !== undefined && u.uApplyRim !== null) gl.uniform1f(u.uApplyRim, dstFbo === null ? 1.0 : 0.0);
+    if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
     gl.uniform4f(u.uRect, G.cx, gH - G.cy, G.Rpx, 0);
     if (u.uSrcRect !== undefined && u.uSrcRect !== null) {
       if (srcRect) gl.uniform4f(u.uSrcRect, srcRect[0], srcRect[1], srcRect[2], srcRect[3]);
@@ -1136,16 +1141,20 @@ export function createChainGL(overlayCanvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  const isTouchDevice = (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+    || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints | 0) > 0 && typeof window !== 'undefined' && !window.matchMedia?.('(pointer: fine)').matches);
+
   function blurPlanFor(motion, travelPx) {
     return resolveBlurPlan(motion, travelPx, {
       kTaps: knob('chain.blurTaps') || 12,
       kPasses: knob('chain.blurPasses') || 2,
       adaptive: !!flag('blur.adaptiveTaps') && travelPx > 0,
       allowTent: !!flag('blur.tent'),
+      isTouch: isTouchDevice,
     });
   }
 
-  function applyChartBlur({ G, gW, gH, dstW, dstH, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
+  function applyChartBlur({ G, gW, gH, dstW, dstH, dpr = poolDpr, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
     const s = activeChartSlot || chartSlots[0];
     if (!flowChartP || !s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
     const open = motion.open;
@@ -1153,7 +1162,7 @@ export function createChainGL(overlayCanvas) {
     const plan = blurPlanFor(motion, travelPx);
     if (plan.passes === 1) {
       runChartBlurPass(s.sharpTex, null, dstW, dstH, {
-        G, gW, gH, motion, tau0: 0, tau1: plan.openEff || open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: plan.jitter, reprojPsu, srcRect,
+        G, gW, gH, motion, tau0: 0, tau1: plan.openEff || open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, dpr, jit: plan.jitter, reprojPsu, srcRect,
       });
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1162,28 +1171,28 @@ export function createChainGL(overlayCanvas) {
     if (plan.tent) {
       const T = plan.tentT || open;
       runChartBlurPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, reprojPsu, srcRect,
+        G, gW, gH, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runChartBlurPass(s.tmpTex, null, dstW, dstH, {
-        G, gW, gH, motion, tau0: 0, tau1: T, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0,
+        G, gW, gH, motion, tau0: 0, tau1: T, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     } else {
       const half = open / (2 * plan.taps1);
       runChartBlurPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, reprojPsu, srcRect,
+        G, gW, gH, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runChartBlurPass(s.tmpTex, null, dstW, dstH, {
-        G, gW, gH, motion, tau0: -half, tau1: half, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0,
+        G, gW, gH, motion, tau0: -half, tau1: half, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     }
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    return { passes: 2, taps: plan.tent ? plan.taps2 : plan.taps1 };
+    return { passes: 2, taps: plan.tent ? plan.taps2 : plan.taps1, effective: plan.taps1 * plan.taps2 };
   }
 
-  function applyFastBlur({ isEuclid, G, gW, gH, scalePx, dstW, dstH, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
+  function applyFastBlur({ isEuclid, G, gW, gH, scalePx, dstW, dstH, dpr = poolDpr, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
     if (!isEuclid && G.chartId !== 0) {
-      return applyChartBlur({ G, gW, gH, dstW, dstH, motion, travelPx, reprojPsu, srcRect });
+      return applyChartBlur({ G, gW, gH, dstW, dstH, dpr, motion, travelPx, reprojPsu, srcRect });
     }
     const s = activeChartSlot || chartSlots[0];
     if (!s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
@@ -1193,32 +1202,32 @@ export function createChainGL(overlayCanvas) {
     const runPass = isEuclid ? runFastPlaneBlurPass : runFastDiscBlurPass;
     if (plan.passes === 1) {
       runPass(s.sharpTex, null, dstW, dstH, {
-        G, gW, gH, scalePx, motion, tau0: 0, tau1: plan.openEff || open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: plan.jitter, reprojPsu, srcRect,
+        G, gW, gH, scalePx, motion, tau0: 0, tau1: plan.openEff || open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, dpr, jit: plan.jitter, reprojPsu, srcRect,
       });
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_2D, null);
-      return { passes: 1, taps: plan.taps1, jitter: plan.jitter };
+      return { passes: 1, taps: plan.taps1, effective: plan.taps1, jitter: plan.jitter };
     }
     if (plan.tent) {
       const T = plan.tentT || open;
       runPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, scalePx, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, reprojPsu, srcRect,
+        G, gW, gH, scalePx, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runPass(s.tmpTex, null, dstW, dstH, {
-        G, gW, gH, scalePx, motion, tau0: 0, tau1: T, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0,
+        G, gW, gH, scalePx, motion, tau0: 0, tau1: T, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     } else {
       const half = open / (2 * plan.taps1);
       runPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, scalePx, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, reprojPsu, srcRect,
+        G, gW, gH, scalePx, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runPass(s.tmpTex, null, dstW, dstH, {
-        G, gW, gH, scalePx, motion, tau0: -half, tau1: half, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0,
+        G, gW, gH, scalePx, motion, tau0: -half, tau1: half, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     }
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    return { passes: 2, taps: plan.tent ? plan.taps2 : plan.taps1 };
+    return { passes: 2, taps: plan.tent ? plan.taps2 : plan.taps1, effective: plan.taps1 * plan.taps2 };
   }
 
   function setChartUniforms(u, G, isEuclid = false) {
@@ -1445,6 +1454,7 @@ export function createChainGL(overlayCanvas) {
     gl.uniform2f(groundP.u.uCenter, 1, 1);
     gl.uniform1f(groundP.u.uRpx, 1);
     gl.uniform1f(groundP.u.uDpr, 1);
+    if (groundP.u.uOpaqueRim !== undefined && groundP.u.uOpaqueRim !== null) gl.uniform1f(groundP.u.uOpaqueRim, 0);
     gl.uniform3f(groundP.u.uGround, 0.05, 0.07, 0.07);
     setChartUniforms(groundP.u, warmG);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1625,6 +1635,7 @@ export function createChainGL(overlayCanvas) {
     gl.uniform2f(groundP.u.uCenter, 1, 1);
     gl.uniform1f(groundP.u.uRpx, 1);
     gl.uniform1f(groundP.u.uDpr, 1);
+    if (groundP.u.uOpaqueRim !== undefined && groundP.u.uOpaqueRim !== null) gl.uniform1f(groundP.u.uOpaqueRim, 0);
     gl.uniform3f(groundP.u.uGround, 0.05, 0.07, 0.07);
     setChartUniforms(groundP.u, warmG);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -2087,10 +2098,14 @@ export function createChainGL(overlayCanvas) {
     const rawTravel = motion && motion.open > 0
       ? (isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scaleE) : psuMaxTravel(motion.X, motion.open) * chartScale)
       : 0;
-    const useBlur = !!(motion && motion.open > 0 && blurCapable && rawTravel >= 0.35);
+    let useBlur = !!(motion && motion.open > 0 && blurCapable && rawTravel >= 0.75);
     const travel = useBlur && !isEuclid && G.chartId === 1
       ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open))
       : rawTravel;
+    const blurRamp = useBlur ? blurOnsetRamp(travel) : 0;
+    if (blurRamp <= 0.02) useBlur = false;
+    const blurMotion = useBlur && blurRamp < 1 ? { ...motion, open: motion.open * blurRamp } : motion;
+    const effTravel = travel * blurRamp;
     const useSlotBlur = useBlur && (useChartBlur || useFastBlur);
     const useCaptureSharp = !!(
       !useBlur && args.captureSharp && !isEuclid && (G.chartId === 0 || G.chartId === 2)
@@ -2202,10 +2217,10 @@ export function createChainGL(overlayCanvas) {
           scalePx: chartRpx,
           dstW: wPx,
           dstH: hPx,
-          motion,
+          motion: blurMotion,
         });
       } else {
-        info = applyFastBlur({ isEuclid, G, gW: W, gH: H, scalePx: chartRpx, dstW: wPx, dstH: hPx, motion, travelPx: travel });
+        info = applyFastBlur({ isEuclid, G, gW: W, gH: H, scalePx: chartRpx, dstW: wPx, dstH: hPx, dpr, motion: blurMotion, travelPx: effTravel });
         if (!isEuclid && (G.chartId === 0 || G.chartId === 2) && activeChartSlot && activeChartSlot.sharpTex) {
           savedAnchor = true;
         }
@@ -2214,12 +2229,13 @@ export function createChainGL(overlayCanvas) {
       lastBlurPasses = info && info.passes ? info.passes : (motion.passes === 1 ? 1 : 2);
       lastBlurJitter = !!(info && info.jitter);
       lastBlurTaps = info && info.taps ? info.taps : (motion.taps || 12);
+      lastBlurEffectiveTaps = info && info.effective ? info.effective : lastBlurTaps;
     } else if (useCaptureSharp && activeChartSlot && activeChartSlot.sharpTex) {
       const s = activeChartSlot;
       const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;
       runPass(s.sharpTex, null, wPx, hPx, {
         G, gW: W, gH: H, motion: null, tau0: 0, tau1: 0, taps: 1,
-        srcFlipY: 0, srcLinear: s.sharpSrgb ? 1 : 0, dstLinear: 0,
+        srcFlipY: 0, srcLinear: s.sharpSrgb ? 1 : 0, dstLinear: 0, dpr,
         reprojPsu: [1, 0, 0, 0], srcRect: [G.cx, H - G.cy, G.Rpx, 1],
       });
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -2408,7 +2424,8 @@ export function createChainGL(overlayCanvas) {
       : (isEuclid
         ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx)
         : psuMaxTravel(motion.X, motion.open) * scalePx);
-    if (rawTravel < 0.35) return false;
+    const minTravel = Number.isFinite(opts.travelPx) ? 0.01 : 0.75;
+    if (rawTravel < minTravel) return false;
     const travel = !isEuclid && G.chartId === 1
       ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open))
       : rawTravel;
@@ -2436,7 +2453,7 @@ export function createChainGL(overlayCanvas) {
     if (plan.passes === 1) {
       runPass(srcTex, dstFbo || null, dstW, dstH, {
         G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: plan.openEff || motion.open, taps: plan.taps1,
-        srcFlipY, srcLinear, dstLinear, jit: plan.jitter, reprojPsu, srcRect,
+        srcFlipY, srcLinear, dstLinear, dpr, jit: plan.jitter, reprojPsu, srcRect,
       });
     } else {
       const tmp = opts.tmpFbo && opts.tmpTex
@@ -2446,21 +2463,21 @@ export function createChainGL(overlayCanvas) {
         const T = plan.tentT || motion.open;
         runPass(srcTex, tmp.fbo, tmp.w, tmp.h, {
           G, gW: W, gH: H, scalePx, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1,
-          srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, reprojPsu, srcRect,
+          srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, dpr, reprojPsu, srcRect,
         });
         runPass(tmp.tex, dstFbo || null, dstW, dstH, {
           G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: T, taps: plan.taps2,
-          srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear,
+          srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear, dpr,
         });
       } else {
         const half = motion.open / (2 * plan.taps1);
         runPass(srcTex, tmp.fbo, tmp.w, tmp.h, {
           G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: motion.open, taps: plan.taps1,
-          srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, reprojPsu, srcRect,
+          srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, dpr, reprojPsu, srcRect,
         });
         runPass(tmp.tex, dstFbo || null, dstW, dstH, {
           G, gW: W, gH: H, scalePx, motion, tau0: -half, tau1: half, taps: plan.taps2,
-          srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear,
+          srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear, dpr,
         });
       }
     }
@@ -2470,6 +2487,7 @@ export function createChainGL(overlayCanvas) {
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     const outTaps = plan.passes === 1 ? plan.taps1 : (plan.tent ? plan.taps2 : plan.taps1);
+    const outEffectiveTaps = plan.passes === 1 ? plan.taps1 : (plan.taps1 * plan.taps2);
     const outJitter = !!(plan.passes === 1 && plan.jitter);
     if (toScreen) {
       drewDefaultFboThisFrame = true;
@@ -2481,6 +2499,7 @@ export function createChainGL(overlayCanvas) {
       lastBlurPasses = plan.passes;
       lastBlurJitter = outJitter;
       lastBlurTaps = outTaps;
+      lastBlurEffectiveTaps = outEffectiveTaps;
       lastDrewCones = !!opts.drewCones;
       lastDrewLines = opts.drewLines !== false;
       lastDrewSegs = opts.drewSegs !== false;
@@ -2518,7 +2537,7 @@ export function createChainGL(overlayCanvas) {
     const rawTravel = kind === 'E'
       ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx)
       : psuMaxTravel(motion.X, motion.open) * scalePx;
-    if (rawTravel < 0.35) {
+    if (rawTravel < 0.75) {
       lastBlurActive = false;
       lastBlurTaps = 0;
       lastBlurPasses = 0;
@@ -2533,6 +2552,9 @@ export function createChainGL(overlayCanvas) {
     const travel = kind === 'H' && G.chartId === 1
       ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open))
       : rawTravel;
+    const ramp2d = blurOnsetRamp(travel);
+    const motion2d = ramp2d < 1 ? { ...motion, open: motion.open * ramp2d } : motion;
+    const effTravel2d = travel * ramp2d;
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
     if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
@@ -2559,7 +2581,7 @@ export function createChainGL(overlayCanvas) {
         lastDrsScale = 1.0;
         return false;
       }
-      info = applyFastBlur({ isEuclid: kind === 'E', G, gW: W, gH: H, scalePx: kind === 'E' ? scaleE : G.Rpx, dstW: wPx, dstH: hPx, motion, travelPx: travel });
+      info = applyFastBlur({ isEuclid: kind === 'E', G, gW: W, gH: H, scalePx: kind === 'E' ? scaleE : G.Rpx, dstW: wPx, dstH: hPx, dpr, motion: motion2d, travelPx: effTravel2d });
     } else {
       if (!flowBlur.uploadCanvas(sourceCanvas)) {
         lastBlurActive = false;
@@ -2583,7 +2605,7 @@ export function createChainGL(overlayCanvas) {
         scalePx: kind === 'E' ? scaleE : G.Rpx,
         dstW: wPx,
         dstH: hPx,
-        motion,
+        motion: motion2d,
       });
     }
     lastArgs = null;
@@ -2591,6 +2613,7 @@ export function createChainGL(overlayCanvas) {
     lastBlurPasses = info && info.passes ? info.passes : (motion.passes === 1 ? 1 : 2);
     lastBlurJitter = !!(info && info.jitter);
     lastBlurTaps = info && info.taps ? info.taps : (motion.taps || 12);
+    lastBlurEffectiveTaps = info && info.effective ? info.effective : lastBlurTaps;
     lastDrewCones = true;
     lastDrewLines = false;
     lastDrewSegs = false;
@@ -2614,10 +2637,11 @@ export function createChainGL(overlayCanvas) {
       if (wPx >= 2 && hPx >= 2) ensureDrsPools(wPx, hPx, dpr);
       return true;
     },
-    getBlurTarget(wPx, hPx, drsTier = 0, dpr = poolDpr) {
+    getBlurTarget(wPx, hPx, drsTier = 0, dpr = poolDpr, travelPx = 0) {
       if (!ready || lost || !(wPx >= 2 && hPx >= 2)) return null;
       ensureDrsPools(wPx, hPx, dpr);
-      const tierIdx = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0;
+      const fastSwipe = drsTier === 0 && travelPx >= (isTouchDevice ? 18 : 32);
+      const tierIdx = drsTier >= 2 ? 2 : (drsTier >= 1 || fastSwipe) ? 1 : 0;
       return chartSlots[tierIdx] || chartSlots[0] || null;
     },
     renderToFbo,
@@ -2625,6 +2649,7 @@ export function createChainGL(overlayCanvas) {
     blurInfo: () => ({
       blurActive: lastBlurActive,
       blurTaps: lastBlurTaps,
+      effectiveTaps: lastBlurEffectiveTaps,
       blurPasses: lastBlurPasses,
       blurJitter: lastBlurActive && lastBlurPasses === 1 && lastBlurJitter,
       marksInTex: lastMarksInTex,
@@ -2689,20 +2714,23 @@ export function createChainGL(overlayCanvas) {
       const travel = useBlur ? psuMaxTravel(motion.X, motion.open) * G.Rpx : 0;
       gpuTimer.beginFrame(true);
       try {
-        if (useBlur && travel >= 0.35) {
+        if (useBlur && travel >= 0.75) {
+          const rRamp = blurOnsetRamp(travel);
+          const rMotion = rRamp < 1 ? { ...motion, open: motion.open * rRamp } : motion;
           const info = applyFastBlur({
-            isEuclid: false, G, gW: W, gH: H, scalePx: G.Rpx, dstW: wPx, dstH: hPx, motion, travelPx: travel, reprojPsu, srcRect,
+            isEuclid: false, G, gW: W, gH: H, scalePx: G.Rpx, dstW: wPx, dstH: hPx, dpr, motion: rMotion, travelPx: travel * rRamp, reprojPsu, srcRect,
           });
           if (!info) return false;
           lastBlurActive = true;
           lastBlurPasses = info.passes || (motion.passes === 1 ? 1 : 2);
           lastBlurJitter = !!info.jitter;
           lastBlurTaps = info.taps || (motion.taps || 12);
+          lastBlurEffectiveTaps = info.effective || lastBlurTaps;
         } else {
           const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;
           runPass(sharpAnchorSlot.sharpTex, null, wPx, hPx, {
             G, gW: W, gH: H, motion: null, tau0: 0, tau1: 0, taps: 1,
-            srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: sharpAnchorSlot.sharpSrgb ? 1 : 0, dstLinear: 0,
+            srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: sharpAnchorSlot.sharpSrgb ? 1 : 0, dstLinear: 0, dpr,
             reprojPsu, srcRect,
           });
           gl.bindVertexArray(null);
@@ -2771,6 +2799,7 @@ export function createChainGL(overlayCanvas) {
       lastBlurActive = !!info.blurActive;
       lastBlurPasses = info.blurPasses || 0;
       lastBlurTaps = info.blurTaps || 0;
+      lastBlurEffectiveTaps = info.effectiveTaps || lastBlurTaps;
       lastBlurJitter = !!info.blurJitter;
       lastMarksInTex = info.marksInTex !== false;
       lastDrewCones = true;

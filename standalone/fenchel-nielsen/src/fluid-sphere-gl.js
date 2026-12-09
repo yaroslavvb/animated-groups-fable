@@ -141,9 +141,9 @@ function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
     return { n1, n2: n1 + 1 };
   }
   let n1 = 5;
-  if (travelPx >= 18) n1 = 11;
-  else if (travelPx >= 9) n1 = 9;
-  else if (travelPx >= 4) n1 = 7;
+  if (travelPx >= 18) n1 = 9;
+  else if (travelPx >= 9) n1 = 8;
+  else if (travelPx >= 4) n1 = 6;
   return { n1, n2: n1 + 1 };
 }
 
@@ -168,6 +168,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   let perfHooks = perf || null;
   let lastFbo = null;
+  let lastBlurStats = null;
 
   const splatQBuf = new Float32Array(MAX_SPHERE_BATCH_COPIES * 3);
   const splatV3Buf = new Float32Array(MAX_SPHERE_BATCH_COPIES * 3);
@@ -1481,7 +1482,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         && tierNow >= 1 && pressureIters === undefined) {
         iters = Math.min(iters, tierNow >= 2 ? 6 : 8);
       }
-      const advMode = (dyeAdvect === 'semilag' || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
+      const advMode = (dyeAdvect === 'semilag' || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
       const useFold = groupSize > 1 ? 1 : 0;
       const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;
 
@@ -1689,6 +1690,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const Vt = [V[0], V[3], V[6], V[1], V[4], V[7], V[2], V[5], V[8]];
 
       // Coprime 2-pass SO(3) tent shutter on Globe/Stereo (30..132 effective moments, 0 multi-imprint banding)
+      lastBlurStats = null;
       if (nTaps > 1 && open > 0 && before && before.view && (Gs.chartId === 0 || Gs.chartId === 1)) {
         const B = before.view;
         const Bt = [B[0], B[3], B[6], B[1], B[4], B[7], B[2], B[5], B[8]];
@@ -1702,7 +1704,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const travelPx = th * spScale * tentT;
         const plan = chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1);
         const rMax = Gs.chartId === 0 ? 1.35 : 2.0;
-        const tmpSide = isPhone ? 512 : Math.min(2048, Math.max(1024, Math.round(2 * Rpx * curDpr * rMax)));
+        const tmpSide = isPhone ? 512 : 1024;
         if (plan && sLen > 1e-6 && ensureTentResources(tmpSide)) {
           const ux = sx / sLen, uy = sy / sLen, uz = sz / sLen;
           const dt1 = tentT / plan.n1;
@@ -1761,8 +1763,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, null);
           lastFbo = null;
+          lastBlurStats = { n1: plan.n1, n2: plan.n2, total: plan.n1 + plan.n2, effective: plan.effective, passes: 2, jitter: false, tentTravel: travelPx };
           return true;
         }
+      }
+      if (nTaps > 1 && open > 0 && before) {
+        lastBlurStats = { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true };
       }
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
@@ -1826,6 +1832,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       lastFbo = null;
       return true;
     },
+
+    lastBlurStats: () => lastBlurStats,
 
     destroy() {
       const delCube = (c) => {

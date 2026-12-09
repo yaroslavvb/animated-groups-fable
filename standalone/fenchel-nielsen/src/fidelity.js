@@ -543,8 +543,10 @@ export function createFidelityTracker({
       );
 
     const isUhPlane = Boolean(opts?.isUhPlane || meta?.isUhPlane);
+    const shutterActive = Boolean(meta?.shuttering);
     if (
-      isUhPlane
+      !shutterActive
+      && isUhPlane
       && Number.isFinite(st.botSharpness)
       && Number.isFinite(st.topBlurRatio)
       && st.botSharpness >= 0.05
@@ -561,13 +563,14 @@ export function createFidelityTracker({
           source: opts.source || source,
         });
       }
-    } else {
+    } else if (!shutterActive) {
       uhpTopBlurStreak = 0;
     }
 
     const gradeDisagrees = grade === 'sharp' || simMismatch || physMismatch;
     const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < 0.52;
-    const globalSharpnessThreshold = (simMismatch || physMismatch) ? 0.55 : 0.45;
+    const nativeFluidSharp = isFluidSrc && physPpt !== null && physPpt <= 1.05 && !physMismatch;
+    const globalSharpnessThreshold = nativeFluidSharp ? 0.34 : ((simMismatch || physMismatch) ? 0.55 : 0.45);
     const lowLap = Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.28;
     const minMeanEdge = (physMismatch || (isSphereSrcNow && (simMismatch || (simPpt !== null && simPpt > 3.0))))
       ? 0.022
@@ -575,7 +578,8 @@ export function createFidelityTracker({
     const globalBlurry = st.meanEdge >= minMeanEdge && (st.imgSharpness < globalSharpnessThreshold || lowLap);
 
     if (
-      !meta?.isHyperbolicDisc
+      !shutterActive
+      && !meta?.isHyperbolicDisc
       && !isLightSparseGround
       && st.lumaStd >= 0.04
       && gradeDisagrees
@@ -619,7 +623,7 @@ export function createFidelityTracker({
       } else if (!(simMismatch || physMismatch || childBlurMismatch || fluidEmpiricalBlur) && uhpTopBlurStreak < 3) {
         empiricalBlurGrade = null;
       }
-    } else {
+    } else if (!shutterActive) {
       centerBlurStreak = 0;
       if (!centerPixelated && !globalBlurry && st.lumaStd >= 0.04 && uhpTopBlurStreak < 3) {
         empiricalBlurGrade = null;
@@ -719,8 +723,9 @@ export function createFidelityTracker({
     const prevRenderPath = String(prevApp.renderPath || '');
     const renderPathChanged = Boolean(curRenderPath && prevRenderPath && curRenderPath !== prevRenderPath);
     const hintStr = String(meta?.causeHint || pendingHint || '');
+    const hasRealHint = Boolean(hintStr && hintStr !== 'visual-jump');
     const isQualityHint = QUALITY_HINT_RE.test(hintStr);
-    const hasFluidHint = Boolean(hintStr)
+    const hasFluidHint = hasRealHint
       || Boolean(meta?.restSnap)
       || Boolean(meta?.motionOnset)
       || Boolean(meta?.blurChanged)
@@ -737,7 +742,10 @@ export function createFidelityTracker({
       || (Array.isArray(meta?.discMask) && meta.discMask[0] > 0 && meta.discMask[1] > 0)
     );
 
-    const abruptBlankPop = prevApp.lumaStd >= 0.05 && st.lumaStd < 0.015;
+    const abruptBlankPop = prevApp.lumaStd >= 0.05
+      && st.lumaStd < 0.015
+      && (!isFluid || !meta?.zooming)
+      && (st.blackFrac >= 0.88 || (st.flatFrac >= 0.96 && (st.lumaMean < 0.04 || st.lumaMean > 0.96)) || (st.lumaMean < 0.02 && prevApp.lumaMean >= 0.08));
     const partialBlankPop = !hasDiscMask
       && Number.isFinite(prevApp.botBlackFrac)
       && Number.isFinite(st.botBlackFrac)
@@ -828,7 +836,8 @@ export function createFidelityTracker({
       prevApp = curApp;
       return;
     } else {
-      if (!isFluid && (hasFg || hasInk)) {
+      const allowScaleAppearancePop = !meta?.zooming || renderPathChanged || Boolean(meta?.drsChanged);
+      if (!isFluid && allowScaleAppearancePop && (hasFg || hasInk)) {
         const denseFullBleed = srcName === 'pebbles' || ((prevApp.fgCov ?? 0) >= 0.85 && (st.fgCov ?? 0) >= 0.85);
         if (!denseFullBleed || (Math.abs(dFg) >= 0.12 && Math.abs(dSat) >= 0.04)) {
           let rFg = 0;
@@ -858,7 +867,7 @@ export function createFidelityTracker({
         }
       }
 
-      if (!isFluid && (hasSat || hasOpp)) {
+      if (!isFluid && allowScaleAppearancePop && (hasSat || hasOpp)) {
         let rSat = 0;
         const minRelSat = pathOrSnap ? 0.15 : 0.18;
         if (hasSat) {
@@ -866,9 +875,12 @@ export function createFidelityTracker({
           const relSat = Math.abs(dSat) / Math.max(0.06, prevApp.satMean);
           rSat = Math.min(Math.abs(dSat) / minAbsSat, relSat / minRelSat);
         }
-        const minOpp = pathOrSnap ? 0.022 : 0.032;
+        const movingPanChroma = Boolean(meta?.moving && Number.isFinite(meta?.stepPx) && meta.stepPx >= 2);
+        const minOpp = movingPanChroma ? 0.065 : (pathOrSnap ? 0.022 : 0.032);
         const rOpp = hasOpp ? dOpp / minOpp : 0;
-        const allowBlkChroma = !meta?.moving || pathOrSnap || (Number.isFinite(meta?.stepPx) && meta.stepPx < 3);
+        const allowBlkChroma = !meta?.moving
+          || (Number.isFinite(meta?.stepPx) && meta.stepPx < 0.05 && !meta?.sliding)
+          || (!Number.isFinite(meta?.stepPx) && Boolean(pathOrSnap));
         const minBlkChroma = pathOrSnap ? 0.06 : 0.095;
         const rBlkChroma = (allowBlkChroma && blkChromaDelta > 0 && blkColorDelta >= minBlkChroma)
           ? blkChromaDelta / minBlkChroma
@@ -885,27 +897,29 @@ export function createFidelityTracker({
         }
       }
 
-      if (hasDiscMask && hasRim && (!isFluid || !meta?.zooming) && (st.rimContrast >= 0.03 || prevApp.rimContrast >= 0.03 || (hasOuterRim && (st.outerRimContrast >= 0.03 || prevApp.outerRimContrast >= 0.03)))) {
-        const minRelRimSat = pathOrSnap ? 0.15 : 0.20;
+      const rimVisible = !(Array.isArray(meta?.discMask) && (meta.discMask[0] >= 0.49 || meta.discMask[1] >= 0.49));
+      if (hasDiscMask && rimVisible && hasRim && !meta?.zooming && (st.rimContrast >= 0.03 || prevApp.rimContrast >= 0.03 || (hasOuterRim && (st.outerRimContrast >= 0.03 || prevApp.outerRimContrast >= 0.03)))) {
+        const fluidMovingAdvect = isFluid && !hasFluidHint && meta?.moving;
+        const minRelRimSat = pathOrSnap ? 0.15 : (fluidMovingAdvect ? 0.45 : 0.20);
         const relRimSat = Math.abs(dRimSat) / Math.max(0.05, prevApp.rimSat);
-        const rRimSat = Math.min(Math.abs(dRimSat) / 0.022, relRimSat / minRelRimSat);
+        const rRimSat = Math.min(Math.abs(dRimSat) / (fluidMovingAdvect ? 0.050 : 0.022), relRimSat / minRelRimSat);
 
-        const minRelRimC = pathOrSnap ? 0.15 : 0.18;
+        const minRelRimC = pathOrSnap ? 0.15 : (fluidMovingAdvect ? 0.45 : 0.18);
         const relRimC = Math.abs(dRimC) / Math.max(0.05, prevApp.rimContrast);
         const rRimC = Math.min(
-          Math.abs(dRimC) / 0.018,
+          Math.abs(dRimC) / (fluidMovingAdvect ? 0.055 : 0.018),
           relRimC / minRelRimC,
-          Math.max(Math.abs(dRimL) / 0.015, Math.abs(dRimFg) / 0.06),
+          Math.max(Math.abs(dRimL) / (fluidMovingAdvect ? 0.050 : 0.015), Math.abs(dRimFg) / 0.06),
         );
 
         let rOuterRimC = 0;
-        const minRelOuterC = pathOrSnap ? 0.14 : 0.18;
+        const minRelOuterC = pathOrSnap ? 0.14 : (fluidMovingAdvect ? 0.45 : 0.18);
         if (hasOuterRim) {
           const relOuterC = Math.abs(dOuterRimC) / Math.max(0.04, prevApp.outerRimContrast);
           rOuterRimC = Math.min(
-            Math.abs(dOuterRimC) / (pathOrSnap ? 0.015 : 0.018),
+            Math.abs(dOuterRimC) / (pathOrSnap ? 0.015 : (fluidMovingAdvect ? 0.055 : 0.018)),
             relOuterC / minRelOuterC,
-            Math.max(Math.abs(dOuterRimL) / 0.012, Math.abs(dOuterRimSat) / 0.018),
+            Math.max(Math.abs(dOuterRimL) / (fluidMovingAdvect ? 0.050 : 0.012), Math.abs(dOuterRimSat) / (fluidMovingAdvect ? 0.050 : 0.018)),
           );
         }
 
@@ -925,7 +939,7 @@ export function createFidelityTracker({
         }
       }
 
-      if (!isFluid) {
+      if (!isFluid && allowScaleAppearancePop) {
         const hasAux = Math.abs(dFg) >= 0.05 || Math.abs(dSat) >= 0.02 || pathOrSnap;
         const rLuma = Math.max(
           Math.abs(dL) / 0.045,
@@ -949,7 +963,7 @@ export function createFidelityTracker({
         consider('luma-pop', Math.abs(dL), 0.12, lumaSign, dL, dPrevL);
       }
 
-      if (!isFluid) {
+      if (!isFluid && allowScaleAppearancePop) {
         const relFine = Math.abs(dFine) / Math.max(0.04, prevApp.meanFine);
         const auxCtx = pathOrSnap || Boolean(meta?.zooming);
         const rSharp = Math.min(
@@ -1914,7 +1928,7 @@ export function createFidelityTracker({
             discMask: batchDiscMask,
             aspect: batchAspect,
             isHyperbolicDisc: batchIsHyperbolicDisc,
-          }, currIdx);
+          }, prevIdx);
         }
         batchCount = 0;
         batchSliding = false;
@@ -2353,7 +2367,7 @@ export function createFidelityTracker({
 
     if (!holding) {
       resetDragCadenceWindow();
-      if (zooming && !wheeling) {
+      if (zooming) {
         resetKinCadenceWindow();
         return { active: false, jerk: false, cv: 0, zeroFrac: 0, meanStepPx: 0, maxStepPx: 0, streak: 0 };
       }
@@ -2402,6 +2416,19 @@ export function createFidelityTracker({
       const prevStepForLog = prevKinStep;
 
       if (kinMode === 'wheel') {
+        let signFlips = 0;
+        let prevDir = 0;
+        const startIdx = (kinHead - kinCount + KIN_WIN) % KIN_WIN;
+        for (let i = 1; i < kinCount; i++) {
+          const prevV = kinSteps[(startIdx + i - 1) % KIN_WIN];
+          const curV = kinSteps[(startIdx + i) % KIN_WIN];
+          const diff = curV - prevV;
+          const dir = diff > 1.5 ? 1 : (diff < -1.5 ? -1 : 0);
+          if (dir !== 0) {
+            if (prevDir !== 0 && dir !== prevDir) signFlips += 1;
+            prevDir = dir;
+          }
+        }
         const zeroWheelStutter = kinCount >= 6
           && kMean >= 2.0
           && kZeroFrac >= 0.25
@@ -2410,7 +2437,8 @@ export function createFidelityTracker({
         const sawtoothStutter = kinCount >= 6
           && kMean >= 3.0
           && kCv >= 0.65
-          && kMax >= 12;
+          && kMax >= 12
+          && signFlips >= 3;
         const isWheelStutter = zeroWheelStutter || sawtoothStutter;
         if (isWheelStutter) {
           kinStreak += 1;

@@ -95,7 +95,7 @@ export function sphereDeltaOmega(prevView, curView, stepSec) {
  * Guarantees gcd(n1, n2) === 1 so Pass 1 ([-0.5T, +0.5T]) * Pass 2 ([0, T]) yields n1*n2 distinct moments.
  */
 export function chooseSphereBlurPlan(travelPx, { lowTier = false } = {}) {
-  if (!(travelPx >= 0.35)) return { passes: 0, n1: 0, n2: 0, effective: 1 };
+  if (!(travelPx >= 0.75)) return { passes: 0, n1: 0, n2: 0, effective: 1 };
   if (lowTier) {
     if (travelPx >= 14) return { passes: 2, n1: 7, n2: 8, effective: 56 };
     return { passes: 2, n1: 5, n2: 6, effective: 30 };
@@ -1783,8 +1783,13 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const chartTravel = chartId !== 0
       ? ((omega ? omega.radPerSec * tentT * G.originScale : 0) + ((chartId === 2 && peirceVel) ? Math.hypot(peirceVel[0], peirceVel[1]) * tentT * G.S : 0))
       : 0;
-    const wantChartBlur = chartId !== 0 && hasMotion && chartTravel >= 0.45;
+    const wantChartBlur = chartId !== 0 && hasMotion && chartTravel >= 0.75;
     const blurActiveNow = chartId === 0 ? globePlan.passes === 2 : wantChartBlur;
+    const blurTravel = chartId === 0 ? globeTravelPx : chartTravel;
+    const blurRamp = blurActiveNow
+      ? (blurTravel >= 2.5 ? 1 : (() => { const r = Math.min(1, Math.max(0, (blurTravel - 0.75) / 1.75)); return r * r * (3 - 2 * r); })())
+      : 0;
+    const effTentT = tentT * blurRamp;
     let marksInTex = o.marks !== false && blurActiveNow;
     let key = buildBakeKey(o, canonScene, faceSize, rBucket, marksInTex);
     const maxCache = isPhone ? 3 : 6;
@@ -1839,7 +1844,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
       if (plan.passes === 2) {
         const side = Math.min(maxTmpSide, Math.max(384, Math.round(2 * Rpx * dpr * rMax)));
         ensureTmpFbo(side);
-        const T = tentT;
+        const T = effTentT;
 
         const dt1 = T / plan.n1;
         const tau0_1 = -0.5 * T + 0.5 * dt1;
@@ -1988,15 +1993,15 @@ export function createSphereCubemapPass(gl, emptyVao) {
       gl.uniformMatrix3fv(chartBlurP.u.uViewT, false, viewTMat);
       gl.uniform3f(
         chartBlurP.u.uOmegaT,
-        omega ? omega.wx * tentT : 0,
-        omega ? omega.wy * tentT : 0,
-        omega ? omega.wz * tentT : 0,
+        omega ? omega.wx * effTentT : 0,
+        omega ? omega.wy * effTentT : 0,
+        omega ? omega.wz * effTentT : 0,
       );
       gl.uniform2f(chartBlurP.u.uPeircePan, G.ox, G.oy);
       gl.uniform2f(
         chartBlurP.u.uPeirceDelta,
-        peirceVel ? peirceVel[0] * tentT : 0,
-        peirceVel ? peirceVel[1] * tentT : 0,
+        peirceVel ? peirceVel[0] * effTentT : 0,
+        peirceVel ? peirceVel[1] * effTentT : 0,
       );
       gl.uniform1i(chartBlurP.u.uTaps, taps);
       gl.uniform1f(chartBlurP.u.uTurn, blurTurn);

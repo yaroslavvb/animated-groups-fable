@@ -422,10 +422,11 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
       const l = lumas[idx];
       const sat = sats[idx];
       const absDiff = Math.abs(l - bgL);
-      const isFg = absDiff > 0.08 || sat > 0.08;
+      const fgW = Math.max(0, Math.min(1, (Math.max(absDiff, sat) - 0.08) / 0.08));
+      const isFg = fgW > 0;
       if (isValid) {
         inkMassSum += absDiff;
-        if (isFg) fgCnt += 1;
+        fgCnt += fgW;
         if (inTop) {
           topBandCnt += 1;
           if (l < 0.03) topBlackCnt += 1;

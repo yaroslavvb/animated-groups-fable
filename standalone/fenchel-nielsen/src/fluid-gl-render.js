@@ -15,7 +15,8 @@ import {
   computeSphereChildPlan,
   computeViewportPptGrid,
 } from './fluid-quality.js';
-import { so21StepToPSU, genLog, psuMaxTravel } from '../../two-features-two-handles/src/motion-60hz.js';
+import { so21StepToPSU, genLog, psuMaxTravel, eLog, eMaxTravelPx, buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
+import { resolveBlurPlan } from './chain-gl-geom.js';
 import {
   applyMat3H,
   toColMajor3,
@@ -400,6 +401,7 @@ export function renderSphericalBranch(ctx, frame) {
     targetFbo,
     tier: tierR,
   });
+  ctx.lastFlowTaps = (ok && shut && typeof sg.lastBlurStats === 'function') ? sg.lastBlurStats() : null;
   const sphereZoomGL = ctx.sphereZoomGL;
   let sphereComposited = false;
   if (ok && sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && sphereZoomGL.blendWeight() > 0.002) {
@@ -739,63 +741,192 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const bt = invE[2] * Vi[2] + invE[3] * Vi[5];
   const skipSymFold = !!(flag('fluid.fusePasses') && !currentDomain.frieze);
   const displayEP = ctx.displayEP;
-  gl.useProgram(displayEP.prog);
-  setMeshUniforms(gl, displayEP.u, cx, cy, W, H, 0, 0, H);
-  bindEuclidChartUniforms(ctx, frame, displayEP.u);
-  gl.uniform1i(displayEP.u.uDye, ctx.shownDye().attach(0));
-  ctx.setDomainModeUniforms(displayEP.u, skipSymFold);
-  gl.uniform1i(displayEP.u.uDyeRes, DYE_RES);
-  gl.uniform2f(displayEP.u.uInvPxScale, invPxX, invPxY);
-  gl.uniform1f(displayEP.u.uDark, dark ? 1.0 : 0.0);
-  gl.uniform1i(displayEP.u.uFilter, shutFilter);
-  if (displayEP.u.uSimTime !== undefined && displayEP.u.uSimTime !== null) gl.uniform1f(displayEP.u.uSimTime, simTime);
-  gl.uniform1f(displayEP.u.uScaleE, scaleE);
-  gl.uniform4f(displayEP.u.uVi0, Vi[0], Vi[1], Vi[2], 0);
-  gl.uniform4f(displayEP.u.uVi1, Vi[3], Vi[4], Vi[5], 0);
-  gl.uniform1i(displayEP.u.uTaps, nTaps);
-  gl.uniform1f(displayEP.u.uOpen, shutOpen);
-  gl.uniform1f(displayEP.u.uTurn, turnVal);
-  if (displayEP.u.uScreenToUvX !== undefined && displayEP.u.uScreenToUvX !== null) {
-    gl.uniform3f(displayEP.u.uScreenToUvX, ax * sx, ay * sy, ax * ox + ay * oy + at);
-  }
-  if (displayEP.u.uScreenToUvY !== undefined && displayEP.u.uScreenToUvY !== null) {
-    gl.uniform3f(displayEP.u.uScreenToUvY, bx * sx, by * sy, bx * ox + by * oy + bt + (currentDomain.frieze ? 0.5 : 0.0));
-  }
-  if (shut) {
-    const Vp = before.Vi || Vi;
-    gl.uniform4f(displayEP.u.uVi0p, Vp[0], Vp[1], Vp[2], 0);
-    gl.uniform4f(displayEP.u.uVi1p, Vp[3], Vp[4], Vp[5], 0);
-    const axp = invE[0] * Vp[0] + invE[1] * Vp[3];
-    const ayp = invE[0] * Vp[1] + invE[1] * Vp[4];
-    const atp = invE[0] * Vp[2] + invE[1] * Vp[5];
-    const bxp = invE[2] * Vp[0] + invE[3] * Vp[3];
-    const byp = invE[2] * Vp[1] + invE[3] * Vp[4];
-    const btp = invE[2] * Vp[2] + invE[3] * Vp[5];
-    if (displayEP.u.uScreenToUvXp !== undefined && displayEP.u.uScreenToUvXp !== null) {
-      gl.uniform3f(displayEP.u.uScreenToUvXp, axp * sx, ayp * sy, axp * ox + ayp * oy + atp);
-    }
-    if (displayEP.u.uScreenToUvYp !== undefined && displayEP.u.uScreenToUvYp !== null) {
-      gl.uniform3f(displayEP.u.uScreenToUvYp, bxp * sx, byp * sy, bxp * ox + byp * oy + btp + (currentDomain.frieze ? 0.5 : 0.0));
+  const mainOutFbo = out.bloomActive ? out.bloomPassRef.sceneFbo().fbo : null;
+
+  let canFlowBlurE = false;
+  let flowXE = null;
+  let flowTravelE = 0;
+  let latticeE = null;
+  if (euclidChartId === 0 && shut && frame.useFastShutter && ctx.curShutScale >= 0.99 && before && before.Vi && picToDom && picToDom.Vi) {
+    const Vp = before.Vi;
+    const detV = Vi[0] * Vi[4] - Vi[1] * Vi[3];
+    if (Math.abs(detV) > 1e-12) {
+      const invD = 1 / detV;
+      const iv0 = Vi[4] * invD, iv1 = -Vi[1] * invD, iv2 = -(Vi[4] * Vi[2] - Vi[1] * Vi[5]) * invD;
+      const iv3 = -Vi[3] * invD, iv4 = Vi[0] * invD, iv5 = -(-Vi[3] * Vi[2] + Vi[0] * Vi[5]) * invD;
+      const c = iv0 * Vp[0] + iv1 * Vp[3];
+      const s = iv3 * Vp[0] + iv4 * Vp[3];
+      const tx = iv0 * Vp[2] + iv1 * Vp[5] + iv2;
+      const ty = iv3 * Vp[2] + iv4 * Vp[5] + iv5;
+      flowXE = eLog([c, s, tx, ty], 1.0);
+      flowTravelE = eMaxTravelPx(flowXE, shutOpen, W, H, cx, cy, scaleE);
+      if (flowTravelE >= 0.75 && ctx.ensureFlowPlaneFastP() && ctx.ensureShutFbos(wPx, hPx)) {
+        if (!currentDomain.rosette && currentDomain.e1) {
+          const e1 = currentDomain.e1, e2 = currentDomain.e2;
+          const v1 = [scaleE * (iv0 * e1[0] + iv1 * e1[1]), scaleE * (iv3 * e1[0] + iv4 * e1[1])];
+          const v2 = e2 ? [scaleE * (iv0 * e2[0] + iv1 * e2[1]), scaleE * (iv3 * e2[0] + iv4 * e2[1])] : null;
+          latticeE = buildPlaneLattice(v1, v2);
+        }
+        canFlowBlurE = true;
+      }
     }
   }
-  if (displayEP.u.uSkipSymFold !== undefined && displayEP.u.uSkipSymFold !== null) {
-    gl.uniform1i(displayEP.u.uSkipSymFold, skipSymFold ? 1 : 0);
+
+  const bindDisplayE = (tapsVal, openVal, turnArg) => {
+    gl.useProgram(displayEP.prog);
+    setMeshUniforms(gl, displayEP.u, cx, cy, W, H, 0, 0, H);
+    bindEuclidChartUniforms(ctx, frame, displayEP.u);
+    gl.uniform1i(displayEP.u.uDye, ctx.shownDye().attach(0));
+    ctx.setDomainModeUniforms(displayEP.u, skipSymFold);
+    gl.uniform1i(displayEP.u.uDyeRes, DYE_RES);
+    gl.uniform2f(displayEP.u.uInvPxScale, invPxX, invPxY);
+    gl.uniform1f(displayEP.u.uDark, dark ? 1.0 : 0.0);
+    gl.uniform1i(displayEP.u.uFilter, shutFilter);
+    if (displayEP.u.uSimTime !== undefined && displayEP.u.uSimTime !== null) gl.uniform1f(displayEP.u.uSimTime, simTime);
+    gl.uniform1f(displayEP.u.uScaleE, scaleE);
+    gl.uniform4f(displayEP.u.uVi0, Vi[0], Vi[1], Vi[2], 0);
+    gl.uniform4f(displayEP.u.uVi1, Vi[3], Vi[4], Vi[5], 0);
+    gl.uniform1i(displayEP.u.uTaps, tapsVal);
+    gl.uniform1f(displayEP.u.uOpen, openVal);
+    gl.uniform1f(displayEP.u.uTurn, turnArg);
+    if (displayEP.u.uScreenToUvX !== undefined && displayEP.u.uScreenToUvX !== null) {
+      gl.uniform3f(displayEP.u.uScreenToUvX, ax * sx, ay * sy, ax * ox + ay * oy + at);
+    }
+    if (displayEP.u.uScreenToUvY !== undefined && displayEP.u.uScreenToUvY !== null) {
+      gl.uniform3f(displayEP.u.uScreenToUvY, bx * sx, by * sy, bx * ox + by * oy + bt + (currentDomain.frieze ? 0.5 : 0.0));
+    }
+    if (tapsVal > 1) {
+      const Vp = before.Vi || Vi;
+      gl.uniform4f(displayEP.u.uVi0p, Vp[0], Vp[1], Vp[2], 0);
+      gl.uniform4f(displayEP.u.uVi1p, Vp[3], Vp[4], Vp[5], 0);
+      const axp = invE[0] * Vp[0] + invE[1] * Vp[3];
+      const ayp = invE[0] * Vp[1] + invE[1] * Vp[4];
+      const atp = invE[0] * Vp[2] + invE[1] * Vp[5];
+      const bxp = invE[2] * Vp[0] + invE[3] * Vp[3];
+      const byp = invE[2] * Vp[1] + invE[3] * Vp[4];
+      const btp = invE[2] * Vp[2] + invE[3] * Vp[5];
+      if (displayEP.u.uScreenToUvXp !== undefined && displayEP.u.uScreenToUvXp !== null) {
+        gl.uniform3f(displayEP.u.uScreenToUvXp, axp * sx, ayp * sy, axp * ox + ayp * oy + atp);
+      }
+      if (displayEP.u.uScreenToUvYp !== undefined && displayEP.u.uScreenToUvYp !== null) {
+        gl.uniform3f(displayEP.u.uScreenToUvYp, bxp * sx, byp * sy, bxp * ox + byp * oy + btp + (currentDomain.frieze ? 0.5 : 0.0));
+      }
+    }
+    if (displayEP.u.uSkipSymFold !== undefined && displayEP.u.uSkipSymFold !== null) {
+      gl.uniform1i(displayEP.u.uSkipSymFold, skipSymFold ? 1 : 0);
+    }
+    const zoomGL = ctx.zoomGL;
+    if (displayEP.u.uChildRect !== undefined && displayEP.u.uChildRect !== null) {
+      if (zoomChildOn && zoomGL && zoomGL.isActive()) {
+        const rc = zoomGL.rect();
+        gl.uniform1i(displayEP.u.uChildDye, zoomGL.dyeTex().attach(1));
+        gl.uniform4f(displayEP.u.uChildRect, rc.originX, rc.originY, rc.invSpan, zoomGL.blendWeight());
+        gl.uniform1f(displayEP.u.uChildDyeRes, zoomGL.dyeRes);
+      } else {
+        gl.uniform1i(displayEP.u.uChildDye, 0);
+        gl.uniform4f(displayEP.u.uChildRect, 0, 0, 0, 0);
+        gl.uniform1f(displayEP.u.uChildDyeRes, 0);
+      }
+    }
+    gl.bindVertexArray(ctx.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+
+  if (canFlowBlurE) {
+    const shutSharpFbo = ctx.shutSharpFbo;
+    const shutTmpFbo = ctx.shutTmpFbo;
+    const shutTmpSrgb = ctx.shutTmpSrgb;
+    const lowBlurE = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
+    const planE = resolveBlurPlan({
+      kind: 'E',
+      X: flowXE,
+      open: shutOpen,
+      frameT: 1.0,
+      lattice: latticeE,
+      tent: true,
+    }, flowTravelE, {
+      kTaps: lowBlurE ? 8 : 12,
+      kPasses: 2,
+      adaptive: true,
+      allowTent: true,
+      isTouch: isPhone || isTouch,
+    });
+    const T = planE.tentT || (shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen);
+    const n1 = planE.taps1;
+    const n2 = planE.taps2;
+    ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel: flowTravelE };
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
+    ctx.syncViewport(wPx, hPx);
+    if (currentDomain.frieze || currentDomain.rosette) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    bindDisplayE(0, 0, 0);
+    if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 1);
+
+    const fp = ctx.flowPlaneFastP;
+    const fu = fp.u;
+    const flowTapsBuf = ctx.flowTapsBuf;
+    const latMode = latticeE ? (latticeE.mode || 0) : 0;
+    const kx = flowXE.k || 0, br = flowXE.br || 0, bi = flowXE.bi || 0;
+    const pureTrans = Math.abs(kx) < 1e-6;
+    const runPlanePass = (srcTexObj, dstFboObj, tau0, tau1, taps, srcLin, dstLin) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dstFboObj);
+      gl.useProgram(fp.prog);
+      gl.bindVertexArray(ctx.emptyVao);
+      gl.uniform1i(fu.uSrc, srcTexObj.attach(0));
+      gl.uniform1f(fu.uSrcFlipY, 0.0);
+      gl.uniform1f(fu.uSrcLinear, srcLin ? 1.0 : 0.0);
+      gl.uniform1f(fu.uDstLinear, dstLin ? 1.0 : 0.0);
+      gl.uniform4f(fu.uRect, cx, H - cy, scaleE, latMode);
+      gl.uniform2f(fu.uCssSize, W, H);
+      gl.uniform2f(fu.uDstInv, 1 / wPx, 1 / hPx);
+      if (latticeE && latMode > 0) {
+        gl.uniform4f(fu.uLatE, latticeE.e1[0], latticeE.e1[1], latticeE.e2 ? latticeE.e2[0] : 0, latticeE.e2 ? latticeE.e2[1] : 0);
+        gl.uniform4f(fu.uLatInv, latticeE.inv ? latticeE.inv[0] : 0, latticeE.inv ? latticeE.inv[1] : 0, latticeE.inv ? latticeE.inv[2] : 0, latticeE.inv ? latticeE.inv[3] : 0);
+      } else {
+        gl.uniform4f(fu.uLatE, 0, 0, 0, 0);
+        gl.uniform4f(fu.uLatInv, 0, 0, 0, 0);
+      }
+      gl.uniform1i(fu.uTaps, taps);
+      gl.uniform2f(fu.uJit, 0, 0);
+      gl.uniform1i(fu.uPureTrans, pureTrans ? 1 : 0);
+      const dt = (tau1 - tau0) / taps;
+      if (pureTrans) {
+        gl.uniform4f(fu.uJitStep, dt * br * scaleE, dt * bi * scaleE, 0, 0);
+        for (let j = 0; j < taps; j++) {
+          const tau = tau0 + (j + 0.5) * dt;
+          const o4 = j * 4;
+          flowTapsBuf[o4] = 1; flowTapsBuf[o4 + 1] = 0;
+          flowTapsBuf[o4 + 2] = tau * br * scaleE;
+          flowTapsBuf[o4 + 3] = tau * bi * scaleE;
+        }
+      } else {
+        gl.uniform4f(fu.uJitStep, 2 * kx * dt, br, bi, dt);
+        for (let j = 0; j < taps; j++) {
+          const tau = tau0 + (j + 0.5) * dt;
+          const th = 2 * kx * tau;
+          const cc = Math.cos(th), ss = Math.sin(th);
+          const A = Math.abs(th) > 1e-4 ? ss / th : 1 - (th * th) / 6;
+          const B = Math.abs(th) > 1e-4 ? (1 - cc) / th : 0.5 * th;
+          const o4 = j * 4;
+          flowTapsBuf[o4] = cc; flowTapsBuf[o4 + 1] = ss;
+          flowTapsBuf[o4 + 2] = tau * (br * A - bi * B);
+          flowTapsBuf[o4 + 3] = tau * (br * B + bi * A);
+        }
+      }
+      gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    runPlanePass(shutSharpFbo, shutTmpFbo.fbo, -0.5 * T, 0.5 * T, n1, false, shutTmpSrgb);
+    runPlanePass(shutTmpFbo, mainOutFbo, 0, T, n2, shutTmpSrgb, false);
+    if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
+  } else {
+    ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;
+    bindDisplayE(nTaps, shutOpen, turnVal);
   }
   const zoomGL = ctx.zoomGL;
-  if (displayEP.u.uChildRect !== undefined && displayEP.u.uChildRect !== null) {
-    if (zoomChildOn && zoomGL && zoomGL.isActive()) {
-      const rc = zoomGL.rect();
-      gl.uniform1i(displayEP.u.uChildDye, zoomGL.dyeTex().attach(1));
-      gl.uniform4f(displayEP.u.uChildRect, rc.originX, rc.originY, rc.invSpan, zoomGL.blendWeight());
-      gl.uniform1f(displayEP.u.uChildDyeRes, zoomGL.dyeRes);
-    } else {
-      gl.uniform1i(displayEP.u.uChildDye, 0);
-      gl.uniform4f(displayEP.u.uChildRect, 0, 0, 0, 0);
-      gl.uniform1f(displayEP.u.uChildDyeRes, 0);
-    }
-  }
-  gl.bindVertexArray(ctx.emptyVao);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
   const eChildBlendRaw = (zoomChildOn && zoomGL && zoomGL.isActive()) ? zoomGL.blendWeight() : 0;
   const eChildActive = !!(zoomChildOn && zoomGL && zoomGL.isActive()
     && (prevRenderInfo.childActive ? eChildBlendRaw > 0.02 : eChildBlendRaw > 0.15));
@@ -1251,7 +1382,7 @@ export function renderHyperbolicShutterComposite(
     else if (tentTravel >= 9.5) n1 = lowBlur ? 5 : 11;
     else if (tentTravel >= 4) n1 = lowBlur ? 5 : 7;
     const n2 = n1 + 1;
-    ctx.lastFlowTaps = { n1, n2, total: n1 + n2, tentTravel };
+    ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel };
     const fp = ctx.flowFluidHP;
     const fu = fp.u;
     const isUhpF = G.chartId === 1;
@@ -1293,6 +1424,7 @@ export function renderHyperbolicShutterComposite(
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
   } else {
+    ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;
     const dispH = useFastShutter ? ctx.displayHFastP : ctx.ensureDisplayHP();
     gl.useProgram(dispH.prog);
     setMeshUniforms(gl, dispH.u, cx, cy, W, H, meshMode, meshR, meshYMax);
@@ -1383,7 +1515,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const uvCache = ctx.uvCache;
   if (!isUhp || meshYMax > 0) {
     const shownDyeFbo = ctx.shownDye();
-    const canMip = !!(shownDyeFbo && shownDyeFbo.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR);
+    const canMip = !!(shownDyeFbo && shownDyeFbo.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR && !hypChildOn && !(ctx.isPhone && ctx.activeMovingTouch) && frame.tierR < 2);
     let didMip = false;
     if (canMip) {
       gl.activeTexture(gl.TEXTURE0);

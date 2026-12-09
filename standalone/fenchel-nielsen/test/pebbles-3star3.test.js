@@ -273,7 +273,7 @@ test('domain-gl bake key reflects flipColor and source contracts across page.js,
   assert.ok(pageSrc.includes('getFramePhase:'));
   assert.ok(pageSrc.includes('fidelity.sampleDragCadence('));
   assert.ok(meterSrc.includes('FIDELITY_IDLE_POLL_MIN_MS'));
-  assert.ok(domainGlSrc.includes('chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr)'));
+  assert.ok(domainGlSrc.includes('chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr, travel)'));
   assert.ok(!chainGlSrc.includes('if (lastCollarRef !== collar || lastKind !== kind) {\n      recyclePolyCache();'));
 
   // Preserved verbatim source contracts

@@ -19,6 +19,7 @@ uniform vec2 uInvPxScale;
 uniform vec2 uCenter;
 uniform float uRpx;
 uniform float uDpr;
+uniform float uOpaqueRim;
 uniform vec3 uGround;
 uniform int uChart;
 uniform vec4 uUhp; // (y0, S, cosA, sinA)
@@ -30,6 +31,12 @@ void main() {
     return;
   }
   float d = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
+  if (uChart != 1 && uOpaqueRim > 0.5) {
+    float padRim = 4.0 / max(1.0, uDpr);
+    if (d > padRim) discard;
+    o = vec4(uGround, 1.0);
+    return;
+  }
   float cov = clamp(0.5 - d * uDpr, 0.0, 1.0);
   if (cov <= 0.002) discard;
   o = vec4(uGround * cov, cov);
@@ -1104,6 +1111,8 @@ uniform sampler2D uSrc;
 uniform float uSrcFlipY;
 uniform float uSrcLinear;
 uniform float uDstLinear;
+uniform float uApplyRim;
+uniform float uDpr;
 uniform int uChart;      // 1: UHP, 2: Klein
 uniform vec4 uRect;      // (cxL, gH - cyL, Rpx, 0) in Y-up CSS px
 uniform vec4 uSrcRect;   // optional anchor rect for reprojection: (srcCx, gH - srcCy, srcRpx, active)
@@ -1194,10 +1203,20 @@ void main() {
       return;
     } else {
       vec2 q = (cssPos - uRect.xy) / uRect.z;
+      float distRim = length(cssPos - uRect.xy) - uRect.z;
+      float rimCov = uApplyRim > 0.5 ? clamp(0.5 - distRim * max(1.0, uDpr), 0.0, 1.0) : 1.0;
+      if (uApplyRim > 0.5 && rimCov <= 0.002) {
+        o = vec4(0.0);
+        return;
+      }
       float r2 = dot(q, q);
       if (r2 >= 0.9999) {
-        o = uSrcRect.w > 0.5 ? vec4(0.0) : encodeOut(sampleLin(uv0));
-        return;
+        if (uApplyRim <= 0.5) {
+          o = uSrcRect.w > 0.5 ? vec4(0.0) : encodeOut(sampleLin(uv0));
+          return;
+        }
+        q *= inversesqrt(r2) * 0.999;
+        r2 = dot(q, q);
       }
       vec2 w = q / (1.0 + sqrt(max(0.0, 1.0 - r2)));
       if (uJit.x > 0.5) w = labApply(labExp((uLabSpan.y - uLabSpan.x) * ph * invN), w);
@@ -1210,12 +1229,14 @@ void main() {
         vec2 posj = srcCenter + ((2.0 * wj) / (1.0 + dot(wj, wj))) * srcR;
         acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
       }
-      o = encodeOut(acc * invN);
+      vec4 outCol = encodeOut(acc * invN);
+      o = uApplyRim > 0.5 ? vec4(outCol.rgb * rimCov, outCol.a * rimCov) : outCol;
       return;
     }
   }
 
   vec2 w;
+  float rimCovK = 1.0;
   if (uChart == 1) {
     vec2 uhp = (cssPos - vec2(uRect.x, uUhp.x)) / uUhp.y;
     if (uhp.y <= 0.0001) {
@@ -1227,10 +1248,20 @@ void main() {
     w = vec2(uUhp.z * wr.x + uUhp.w * wr.y, -uUhp.w * wr.x + uUhp.z * wr.y);
   } else {
     vec2 q = (cssPos - uRect.xy) / uRect.z;
+    float distRimK = length(cssPos - uRect.xy) - uRect.z;
+    rimCovK = uApplyRim > 0.5 ? clamp(0.5 - distRimK * max(1.0, uDpr), 0.0, 1.0) : 1.0;
+    if (uApplyRim > 0.5 && rimCovK <= 0.002) {
+      o = vec4(0.0);
+      return;
+    }
     float r2 = dot(q, q);
     if (r2 >= 0.9999) {
-      o = encodeOut(sampleLin(uv0));
-      return;
+      if (uApplyRim <= 0.5) {
+        o = encodeOut(sampleLin(uv0));
+        return;
+      }
+      q *= inversesqrt(r2) * 0.999;
+      r2 = dot(q, q);
     }
     w = q / (1.0 + sqrt(max(0.0, 1.0 - r2)));
   }
@@ -1253,7 +1284,8 @@ void main() {
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
+  vec4 finCol = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
+  o = (uApplyRim > 0.5 && uChart == 2) ? vec4(finCol.rgb * rimCovK, finCol.a * rimCovK) : finCol;
 }`;
 
 export const FLOW_DISC_FAST_FS = `#version 300 es
@@ -1263,6 +1295,8 @@ uniform sampler2D uSrc;
 uniform float uSrcFlipY;
 uniform float uSrcLinear;
 uniform float uDstLinear;
+uniform float uApplyRim;
+uniform float uDpr;
 uniform vec4 uRect;      // (cxL, gH - cyL, Rpx, 0) in Y-up CSS px
 uniform vec4 uSrcRect;   // optional anchor rect for reprojection: (srcCx, gH - srcCy, srcRpx, active)
 uniform vec2 uCssSize;   // (gW, gH) in CSS px
@@ -1296,10 +1330,20 @@ vec2 labApply(vec4 g, vec2 w) {
 void main() {
   vec2 uv0 = gl_FragCoord.xy * uDstInv;
   vec2 cssPos = uv0 * uCssSize;
-  vec2 w = (cssPos - uRect.xy) / uRect.z;
-  if (dot(w, w) >= 0.9999) {
-    o = uSrcRect.w > 0.5 ? vec4(0.0) : encodeOut(sampleLin(uv0));
+  float distRim = length(cssPos - uRect.xy) - uRect.z;
+  float rimCov = uApplyRim > 0.5 ? clamp(0.5 - distRim * max(1.0, uDpr), 0.0, 1.0) : 1.0;
+  if (uApplyRim > 0.5 && rimCov <= 0.002) {
+    o = vec4(0.0);
     return;
+  }
+  vec2 w = (cssPos - uRect.xy) / uRect.z;
+  float wR2 = dot(w, w);
+  if (wR2 >= 0.9999) {
+    if (uApplyRim <= 0.5) {
+      o = uSrcRect.w > 0.5 ? vec4(0.0) : encodeOut(sampleLin(uv0));
+      return;
+    }
+    w *= inversesqrt(wR2) * 0.999;
   }
   float invN = 1.0 / float(uTaps);
   if (uJit.x > 0.5) {
@@ -1315,7 +1359,8 @@ void main() {
     vec2 wj = labApply(uTapsMat[j], w);
     acc += sampleLin(clamp(uvOrigin + wj * uvScale, vec2(0.0), vec2(1.0)));
   }
-  o = encodeOut(acc * invN);
+  vec4 outCol = encodeOut(acc * invN);
+  o = uApplyRim > 0.5 ? vec4(outCol.rgb * rimCov, outCol.a * rimCov) : outCol;
 }`;
 
 export const FLOW_PLANE_FAST_FS = `#version 300 es

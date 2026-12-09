@@ -12,6 +12,7 @@ import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
+import { blurOnsetRamp } from './chain-gl-geom.js';
 import { rgbToLin } from './gl-math.js';
 
 const DOMAIN_SRGB_GLSL = `
@@ -77,6 +78,7 @@ uniform float uBakeSize;
 uniform float uBakeZoom;
 uniform float uBakeLinear;
 uniform float uDstLinear;
+uniform float uOpaqueRim;
 uniform vec3 uGroundLin;
 uniform vec3 uGroundSrgb;
 out vec4 o;
@@ -157,7 +159,20 @@ void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   float distRim = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
   float rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-  if (rimCov <= 0.002) discard;
+  if (uOpaqueRim > 0.5 && uChart != 1) {
+    float padRim = 4.0 / max(1.0, uDpr);
+    if (distRim > padRim) discard;
+    if (distRim > -0.5 / max(1.0, uDpr)) {
+      vec2 radial = pos - uCenter;
+      float rLen = length(radial);
+      if (rLen > 1e-5) {
+        pos = uCenter + radial * (max(1.0, uRpx - 0.5 / max(1.0, uDpr)) / rLen);
+      }
+    }
+    rimCov = 1.0;
+  } else if (rimCov <= 0.002) {
+    discard;
+  }
 
   vec3 qPic, dqDx, dqDy;
   screenToQPicWithDeriv(pos, uChart, uUhp, uCenter, uRpx, qPic, dqDx, dqDy);
@@ -200,7 +215,7 @@ void main() {
   } else if (uBakeLinear < 0.5 && uDstLinear > 0.5) {
     c.rgb = srgbToLin(c.rgb);
   }
-  o = vec4(c.rgb * rimCov, rimCov);
+  o = (uOpaqueRim > 0.5 && uChart != 1) ? vec4(c.rgb, 1.0) : vec4(c.rgb * rimCov, rimCov);
 }`;
 
 export const DOMAIN_E_FS = `#version 300 es
@@ -1209,9 +1224,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     return clamped;
   }
 
-  function applyAnisoParam(tex, entry) {
+  function applyAnisoParam(tex, entry, isTouch = false) {
     if (!anisoExt || !anisoExt.TEXTURE_MAX_ANISOTROPY_EXT) return;
-    const want = flag('domain.gl.aniso') ? maxAniso : 1;
+    const want = flag('domain.gl.aniso') ? (isTouch ? Math.min(4, maxAniso) : maxAniso) : 1;
     if (entry && entry.aniso === want) return;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, want);
@@ -1319,11 +1334,12 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   }
 
   function getOrBakeEntry(opts, domain, bakeSize) {
+    const isTouch = !!(opts && opts.isTouch);
     const bakeZoom = domain.kind === 'H' ? computeHypBakeZoom(domain) : 1.0;
     const key = buildDomainBakeKey(opts, domain, bakeSize, bakeZoom);
     const hit = cache.get(key);
     if (hit) {
-      applyAnisoParam(hit.tex, hit);
+      applyAnisoParam(hit.tex, hit, isTouch);
       return { entry: hit, cacheHit: true };
     }
     if (!chainGL || typeof chainGL.renderToFbo !== 'function') return null;
@@ -1367,7 +1383,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
     gl.bindTexture(gl.TEXTURE_2D, entry.tex);
     gl.generateMipmap(gl.TEXTURE_2D);
-    applyAnisoParam(entry.tex, entry);
+    applyAnisoParam(entry.tex, entry, isTouch);
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     cache.put(key, entry);
@@ -1480,14 +1496,18 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       if (domain.kind === 'E') {
         if (Ge.chartId === 0) {
           travel = eMaxTravelPx(motion.X, motion.open, W, H, Ge.cx, Ge.cy, scaleE);
-          useBlur = travel >= 0.35;
+          useBlur = travel >= 0.75;
         }
       } else {
         const rawT = psuMaxTravel(motion.X, motion.open) * (G.chartId === 1 ? G.S : G.Rpx);
         travel = G.chartId === 1 ? Math.max(rawT, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawT;
-        useBlur = travel >= 0.35;
+        useBlur = travel >= 0.75;
       }
     }
+    const blurRamp = useBlur ? blurOnsetRamp(travel) : 0;
+    if (blurRamp <= 0.02) useBlur = false;
+    const blurMotion = useBlur && blurRamp < 1 ? { ...motion, open: motion.open * blurRamp } : motion;
+    const effTravel = travel * blurRamp;
 
     const bakeSize = resolvedBakeSize(opts);
     const baked = getOrBakeEntry(opts, domain, bakeSize);
@@ -1503,7 +1523,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
     if (useBlur) {
       if (typeof chainGL.getBlurTarget === 'function') {
-        sharpSlot = chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr);
+        sharpSlot = chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr, travel);
       }
       if (!sharpSlot) {
         sharpSlot = ensureFallbackBlurSlot(wPx, hPx);
@@ -1640,7 +1660,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         Rpx: G.Rpx,
         scaleE,
         zoom: G.zoom,
-        motion,
+        motion: blurMotion,
         srcFlipY: 0,
         srcLinear: sharpSlot.sharpSrgb ? 1 : 0,
         dstLinear: 0,
@@ -1649,7 +1669,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         tmpW: sharpSlot.w,
         tmpH: sharpSlot.h,
         tmpLinear: sharpSlot.tmpSrgb ? 1 : 0,
-        travelPx: travel,
+        travelPx: effTravel,
         activate: true,
         drsScale,
         pxPerCss: fboDpr,
@@ -1666,6 +1686,10 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         blurJitter = !!bRes.jitter;
       } else {
         // Fallback: blit sharpSlot to screen if blur unexpectedly skipped
+        if (gl.canvas && (gl.canvas.width !== wPx || gl.canvas.height !== hPx)) {
+          gl.canvas.width = wPx;
+          gl.canvas.height = hPx;
+        }
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sharpSlot.sharpFbo);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
         gl.viewport(0, 0, wPx, hPx);

@@ -1759,7 +1759,7 @@ vec4 sampleDyeChild(sampler2D tex, vec2 uv, float res, int filt, float mag) {
     vec4 nbMin = min(t2, min(min(t0, t4), min(t1, t3)));
     vec4 nbMax = max(t2, max(max(t0, t4), max(t1, t3)));
     vec4 nbAvg = 0.25 * (t0 + t1 + t3 + t4);
-    resCol = clamp(resCol + (0.42 * mag) * (t2 - nbAvg), nbMin, nbMax);
+    resCol = clamp(resCol + (0.14 * mag) * (t2 - nbAvg), nbMin, nbMax);
   }
   return clamp(resCol, vec4(0.0), vec4(1.0));
 }

@@ -292,6 +292,8 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
       const activeLevels = Number.isFinite(levels)
         ? Math.max(2, Math.min(4, Math.round(levels)))
         : (mAlpha > 0.35 ? 2 : 4);
+      const startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0;
+      const endIdx = Math.min(4, startIdx + activeLevels);
 
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.BLEND);
@@ -299,18 +301,18 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
       gl.disable(gl.CULL_FACE);
       gl.bindVertexArray(vao);
 
-      // 1. Prefilter scene -> mip[0]
+      // 1. Prefilter scene -> mips[startIdx]
       gl.useProgram(prefilterP.prog);
       gl.uniform1i(prefilterP.u.uScene, bindUnit(scene.tex, 0));
-      gl.uniform2f(prefilterP.u.uTexelSize, 1 / mips[0].w, 1 / mips[0].h);
+      gl.uniform2f(prefilterP.u.uTexelSize, 1 / mips[startIdx].w, 1 / mips[startIdx].h);
       gl.uniform1f(prefilterP.u.uDark, isDark);
       gl.uniform1f(prefilterP.u.uThreshold, 0.34);
       gl.uniform1f(prefilterP.u.uKnee, 0.25);
-      drawPass(mips[0].fbo, mips[0].w, mips[0].h);
+      drawPass(mips[startIdx].fbo, mips[startIdx].w, mips[startIdx].h);
 
-      // 2. Downsample mip[0] -> ... -> mip[activeLevels - 1]
+      // 2. Downsample mips[startIdx] -> ... -> mips[endIdx - 1]
       gl.useProgram(downsampleP.prog);
-      for (let i = 1; i < activeLevels; i++) {
+      for (let i = startIdx + 1; i < endIdx; i++) {
         const src = mips[i - 1];
         const dst = mips[i];
         gl.uniform1i(downsampleP.u.uTex, bindUnit(src.tex, 0));
@@ -319,12 +321,12 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
         drawPass(dst.fbo, dst.w, dst.h);
       }
 
-      // 3. Tent upsample mip[activeLevels - 1] -> ... -> mip[0] (0.5/0.5 blend avoids RGBA8 clamping)
+      // 3. Tent upsample mips[endIdx - 1] -> ... -> mips[startIdx] (0.5/0.5 blend avoids RGBA8 clamping)
       gl.enable(gl.BLEND);
       gl.blendColor(0.5, 0.5, 0.5, 0.5);
       gl.blendFunc(gl.CONSTANT_COLOR, gl.CONSTANT_COLOR);
       gl.useProgram(upsampleP.prog);
-      for (let i = activeLevels - 1; i >= 1; i--) {
+      for (let i = endIdx - 1; i >= startIdx + 1; i--) {
         const src = mips[i];
         const dst = mips[i - 1];
         gl.uniform1i(upsampleP.u.uTex, bindUnit(src.tex, 0));
@@ -334,11 +336,11 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, per
       }
       gl.disable(gl.BLEND);
 
-      // 4. Composite scene + mip[0] -> targetFbo (default null), smoothly attenuating during fast motion
+      // 4. Composite scene + mips[startIdx] -> targetFbo (default null), smoothly attenuating during fast motion
       const intensity = (dark ? 0.36 : 0.10) * scale * (1 - 0.65 * mAlpha);
       gl.useProgram(compositeP.prog);
       gl.uniform1i(compositeP.u.uScene, bindUnit(scene.tex, 0));
-      gl.uniform1i(compositeP.u.uBloom, bindUnit(mips[0].tex, 1));
+      gl.uniform1i(compositeP.u.uBloom, bindUnit(mips[startIdx].tex, 1));
       gl.uniform2f(compositeP.u.uTexelSize, 1 / outW, 1 / outH);
       gl.uniform1f(compositeP.u.uDark, isDark);
       gl.uniform1f(compositeP.u.uIntensity, intensity);
