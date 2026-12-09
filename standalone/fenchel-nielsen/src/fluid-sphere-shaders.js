@@ -2,20 +2,14 @@
 // display, and 2-pass SO(3) tent-shutter shader sources & MRT builders for fluid-sphere-gl.js.
 
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL } from './sphere-chart.js';
+import { QUAD_VS } from './gl-utils.js';
 
 export const MAX_SPHERE_SPLAT_COPIES = 12;
 export const MAX_SPHERE_SPLAT_BATCH = 8;
 export const MAX_SPHERE_BATCH_COPIES = 64;
 export const MAX_SPHERE_GROUP = 512;
 
-export const QUAD_VS = `#version 300 es
-precision highp float;
-precision highp int;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
+export { QUAD_VS };
 
 export const SPHERE_DISPLAY_VS = `#version 300 es
 precision highp float;

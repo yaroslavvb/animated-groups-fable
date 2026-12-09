@@ -1,11 +1,17 @@
 // fluid-sparks-gl.js — GPU spark & floating speck pool, advection/drawing, and domain remap helpers for fluid-gl.js.
 
 import {
+  QUAD_VS,
+  compileProgramBatch as glCompileProgramBatch,
+  createFbo,
+  createDoubleFbo,
+  deleteFbo,
+} from './gl-utils.js';
+import {
   MAX_FLUID_WALLS,
   SPARK_N,
   SPARK_EMITTERS,
   SPECK_N,
-  QUAD_VS,
 } from './fluid-shaders-sim.js';
 import {
   SPARK_UPDATE_FS,
@@ -357,13 +363,14 @@ export function createSparkSystem(deps) {
     return n;
   }
 
-  function initPrograms(rgba32fNearestCap, compileProgramBatch) {
+  function initPrograms(rgba32fNearestCap, compileProgramBatch = null) {
     sparkOk = false;
     sparkLit = false;
     sparkUpdateP = sparkDrawP = sparkFadeP = sparkLitP = null;
     if (rgba32fNearestCap) {
+      const batchCompile = compileProgramBatch || ((specs) => glCompileProgramBatch(deps.getGl(), specs));
       try {
-        [sparkUpdateP, sparkDrawP, sparkFadeP, sparkLitP] = compileProgramBatch([
+        [sparkUpdateP, sparkDrawP, sparkFadeP, sparkLitP] = batchCompile([
           [QUAD_VS, SPARK_UPDATE_FS],
           [SPARK_DRAW_VS, SPARK_DRAW_FS],
           [QUAD_VS, SPARK_FADE_FS],
@@ -381,9 +388,9 @@ export function createSparkSystem(deps) {
     sparkStateFbo = sparkInkFbo = litFbo = null;
     if (!sparkOk) return;
     try {
-      sparkStateFbo = deps.createDoubleFbo(SPARK_ROW, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
-      sparkInkFbo = deps.createFbo(dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
-      litFbo = deps.createFbo(dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+      sparkStateFbo = createDoubleFbo(gl, SPARK_ROW, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+      sparkInkFbo = createFbo(gl, dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+      litFbo = createFbo(gl, dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
       kill();
     } catch {
       sparkOk = false;
@@ -396,11 +403,11 @@ export function createSparkSystem(deps) {
     const oldSparkInk = (canKeep && sparkOk && sparkInkFbo && sparkGlowUntil > 0) ? sparkInkFbo : null;
     if (!sparkOk) return oldSparkInk;
     try {
-      if (litFbo) { gl.deleteFramebuffer(litFbo.fbo); gl.deleteTexture(litFbo.tex); }
-      if (sparkInkFbo && sparkInkFbo !== oldSparkInk) { gl.deleteFramebuffer(sparkInkFbo.fbo); gl.deleteTexture(sparkInkFbo.tex); }
+      deleteFbo(gl, litFbo);
+      if (sparkInkFbo && sparkInkFbo !== oldSparkInk) deleteFbo(gl, sparkInkFbo);
       sparkInkFbo = litFbo = null;
-      sparkInkFbo = deps.createFbo(dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
-      litFbo = deps.createFbo(dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+      sparkInkFbo = createFbo(gl, dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+      litFbo = createFbo(gl, dyeRes, dyeRes, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
       if (!canKeep) kill();
       else sparkLit = false;
     } catch {
@@ -416,10 +423,7 @@ export function createSparkSystem(deps) {
       gl.uniform1i(remapP.u.uSrc, oldSparkInk.attach(0));
       deps.blit(sparkInkFbo.fbo, dyeRes, dyeRes);
     }
-    if (oldSparkInk) {
-      gl.deleteFramebuffer(oldSparkInk.fbo);
-      gl.deleteTexture(oldSparkInk.tex);
-    }
+    deleteFbo(gl, oldSparkInk);
   }
 
   function remapH(oldDomain, newDomain, remapM, mat3Scratch) {

@@ -8,6 +8,14 @@ import { defineFlag, flag } from './flags.js';
 import { defineKnob } from './knobs.js';
 import { toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
+import {
+  QUAD_VS,
+  compileProgramWithUniforms,
+  createFbo as glCreateFbo,
+  createDoubleFbo as glCreateDoubleFbo,
+  deleteFbo,
+  deleteDoubleFbo,
+} from './gl-utils.js';
 
 defineFlag('fluid.batchSplat', true, { desc: 'Batch multi-jet velocity and dye splats into 1 vel + 1 dye pass with fused symmetry sync' });
 defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
@@ -30,15 +38,6 @@ export const CUSP_Y_COUPLE_HI = 1.75;
 export const CUSP_S_MIN = Math.log(CUSP_Y_MIN); // -0.22314...
 export const CUSP_S_MAX = 6.60;                 // y = e^6.60 ~= 735
 export const CUSP_S_COUPLE_HI = 0.56;           // y ~= 1.75 (display blends over s in [0.60, 0.95])
-
-const QUAD_VS = `#version 300 es
-precision highp float;
-precision highp int;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
 
 const WALL_UBO_GLSL = `
 layout(std140) uniform WallBlock {
@@ -916,91 +915,11 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
   let perfHooks = perf || null;
   let lastFbo = null;
 
-  function compileProgram(vsSrc, fsSrc, usesWallUbo = false) {
-    const prog = gl.createProgram();
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    gl.shaderSource(vs, vsSrc);
-    gl.compileShader(vs);
-    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(vs) || 'cusp vs compile error';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    gl.shaderSource(fs, fsSrc);
-    gl.compileShader(fs);
-    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(fs) || 'cusp fs compile error';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const msg = gl.getProgramInfoLog(prog) || 'cusp link error';
-      gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    if (usesWallUbo) {
-      const idx = gl.getUniformBlockIndex(prog, 'WallBlock');
-      if (idx !== gl.INVALID_INDEX && idx !== undefined) gl.uniformBlockBinding(prog, idx, 0);
-    }
-    const u = {};
-    const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (!info) continue;
-      const base = info.name.replace(/\[0\]$/, '');
-      u[base] = gl.getUniformLocation(prog, info.name);
-      if (info.name !== base) u[info.name] = u[base];
-    }
-    return { prog, u };
-  }
-
-  function createFbo(w, h, fmt, filterOverride = null) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    const filt = filterOverride ?? fmt.filter;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, fmt.internal, w, h, 0, fmt.format, fmt.type, null);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return {
-      tex,
-      fbo,
-      w,
-      h,
-      attach(unit) {
-        gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        return unit;
-      },
-    };
-  }
-
-  function createDoubleFbo(w, h, fmt) {
-    let a = createFbo(w, h, fmt);
-    let b = createFbo(w, h, fmt);
-    return {
-      w,
-      h,
-      get read() { return a; },
-      get write() { return b; },
-      swap() { const t = a; a = b; b = t; },
-    };
-  }
+  const compileProgram = (vsSrc, fsSrc, usesWallUbo = false) => compileProgramWithUniforms(gl, vsSrc, fsSrc, usesWallUbo);
+  const createFbo = (w, h, fmt, filterOverride = null) =>
+    glCreateFbo(gl, w, h, fmt.internal, fmt.format, fmt.type, filterOverride ?? fmt.filter, [gl.REPEAT, gl.CLAMP_TO_EDGE]);
+  const createDoubleFbo = (w, h, fmt) =>
+    glCreateDoubleFbo(gl, w, h, fmt.internal, fmt.format, fmt.type, fmt.filter, [gl.REPEAT, gl.CLAMP_TO_EDGE]);
 
   const bakeCoupleP = compileProgram(QUAD_VS, CUSP_BAKE_COUPLE_FS, true);
   const coupleVelP = compileProgram(QUAD_VS, CUSP_COUPLE_VEL_FS);
@@ -1675,21 +1594,16 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
     },
 
     dispose() {
-      const delFbo = (f) => {
-        if (!f) return;
-        gl.deleteFramebuffer(f.fbo);
-        gl.deleteTexture(f.tex);
-      };
-      delFbo(curlFbo);
-      delFbo(divFbo);
-      delFbo(dyeTmpFbo);
+      deleteFbo(gl, curlFbo);
+      deleteFbo(gl, divFbo);
+      deleteFbo(gl, dyeTmpFbo);
       for (let i = 0; i < slots.length; i++) {
         const sl = slots[i];
-        delFbo(sl.vel.read); delFbo(sl.vel.write);
-        delFbo(sl.dye.read); delFbo(sl.dye.write);
-        delFbo(sl.pressure.read); delFbo(sl.pressure.write);
-        delFbo(sl.coupleVelLut);
-        delFbo(sl.coupleDyeLut);
+        deleteDoubleFbo(gl, sl.vel);
+        deleteDoubleFbo(gl, sl.dye);
+        deleteDoubleFbo(gl, sl.pressure);
+        deleteFbo(gl, sl.coupleVelLut);
+        deleteFbo(gl, sl.coupleDyeLut);
       }
       slots.length = 0;
       activeSlots = [];
