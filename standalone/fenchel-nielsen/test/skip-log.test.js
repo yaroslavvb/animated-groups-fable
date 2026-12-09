@@ -2073,3 +2073,299 @@ test('skip-log: a page that is refused its session store (the read of `sessionSt
     if (had) Object.defineProperty(globalThis, 'sessionStorage', had); else delete globalThis.sessionStorage;
   }
 });
+
+test('skip-log: in-session flushes use fetch (keepalive+cors) while hidden/pagehide prefer sendBeacon', async () => {
+  const storage = makeMemoryStorage();
+  let clock = 10_000;
+  let syncState = { frames: 60, skips: 1, fps: 59, clockHz: 60, by: 'handover', handoverMs: 8.5, slowFrames: 1, events: [] };
+  const fetchCalls = [];
+  const beaconCalls = [];
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    search: '?skiplog=https://fn-telemetry.mathornament.workers.dev/api/ingest',
+    batchDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
+    fetch: async (url, opts) => {
+      fetchCalls.push({ url, opts });
+      return {
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        body: { cancel: async () => {} },
+      };
+    },
+    sendBeacon: (url, blob) => {
+      beaconCalls.push({ url, blob });
+      return true;
+    },
+  });
+
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(beaconCalls.length, 0);
+  assert.equal(fetchCalls[0].opts.method, 'POST');
+  assert.equal(fetchCalls[0].opts.mode, 'cors');
+  assert.equal(fetchCalls[0].opts.keepalive, true);
+  assert.equal(fetchCalls[0].opts.headers['Content-Type'], 'text/plain;charset=UTF-8');
+  assert.equal(logger.getTransportState().lastStatus, 200);
+  assert.equal(logger.getTransportState().circuitOpen, false);
+
+  clock += 1000;
+  syncState = { ...syncState, frames: 120, skips: 2 };
+  logger.flush('pagehide');
+  assert.equal(beaconCalls.length, 1);
+  assert.equal(fetchCalls.length, 1);
+  logger.close();
+});
+
+test('skip-log: 429 Retry-After and 500 trigger exponential backoff, drop intermediate episodes, and recover on 200 OK', async () => {
+  const storage = makeMemoryStorage();
+  let clock = 100_000;
+  let syncState = { frames: 60, skips: 1, fps: 59, clockHz: 60, by: 'handover', handoverMs: 8.5, slowFrames: 1, events: [] };
+  const responses = [
+    { ok: false, status: 429, headers: new Map([['retry-after', '120']]) },
+    { ok: false, status: 503, headers: new Map() },
+    { ok: true, status: 200, headers: new Map() },
+  ];
+  let fetchCount = 0;
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    random: () => 0.5, // jitter factor 1.0
+    search: '?skiplog=https://fn-telemetry.mathornament.workers.dev/api/ingest',
+    batchDelayMs: 0,
+    backoffBaseMs: 60_000,
+    backoffMaxMs: 1_800_000,
+    maxConsecutiveFailures: 3,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
+    fetch: async () => responses[fetchCount++],
+    sendBeacon: () => true,
+  });
+
+  // 1st attempt -> 429 with Retry-After: 120 (120s > 60s base)
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCount, 1);
+  let ts = logger.getTransportState();
+  assert.equal(ts.consecutiveFailures, 1);
+  assert.equal(ts.circuitOpen, false);
+  assert.equal(ts.backoffUntil, clock + 120_000);
+
+  // During backoff, episodes are dropped without hitting network
+  clock += 60_000;
+  syncState = { ...syncState, frames: 120, skips: 2 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCount, 1);
+  assert.equal(logger.getTransportState().droppedCount, 1);
+
+  // Past 120s -> 2nd attempt -> 503 (3^1 * 60s = 180s backoff)
+  clock += 65_000;
+  syncState = { ...syncState, frames: 180, skips: 3 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCount, 2);
+  ts = logger.getTransportState();
+  assert.equal(ts.consecutiveFailures, 2);
+  assert.equal(ts.backoffUntil, clock + 180_000);
+
+  // Past 180s -> 3rd attempt -> 200 OK recovers cleanly
+  clock += 181_000;
+  syncState = { ...syncState, frames: 240, skips: 4 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCount, 3);
+  ts = logger.getTransportState();
+  assert.equal(ts.consecutiveFailures, 0);
+  assert.equal(ts.circuitOpen, false);
+  assert.equal(ts.lastStatus, 200);
+  assert.equal(ts.lastError, '');
+  logger.close();
+});
+
+test('skip-log: 3 consecutive failures open circuit breaker permanently for session (including pagehide), local ring buffer unaffected', async () => {
+  const storage = makeMemoryStorage();
+  let clock = 50_000;
+  let syncState = { frames: 60, skips: 1, fps: 59, clockHz: 60, by: 'handover', handoverMs: 8.5, slowFrames: 1, events: [] };
+  let fetchCalls = 0;
+  let beaconCalls = 0;
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    random: () => 0,
+    search: '?skiplog=https://fn-telemetry.mathornament.workers.dev/api/ingest',
+    batchDelayMs: 0,
+    backoffBaseMs: 1000,
+    maxConsecutiveFailures: 3,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
+    fetch: async () => {
+      fetchCalls += 1;
+      return { ok: false, status: 500, headers: new Map() };
+    },
+    sendBeacon: () => {
+      beaconCalls += 1;
+      return true;
+    },
+  });
+
+  for (let i = 1; i <= 3; i++) {
+    clock += 100_000;
+    syncState = { ...syncState, frames: i * 60, skips: i };
+    logger.flush('burst');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.equal(fetchCalls, 3);
+  assert.equal(logger.getTransportState().circuitOpen, true);
+  assert.equal(logger.getTransportState().lastStatus, 500);
+
+  // Subsequent flushes (including pagehide & marker) drop silently, local list still works
+  clock += 1_000_000;
+  syncState = { ...syncState, frames: 240, skips: 4 };
+  const ep4 = logger.flush('burst');
+  clock += 1000;
+  syncState = { ...syncState, frames: 300, skips: 5 };
+  const ep5 = logger.flush('pagehide');
+  assert.ok(ep4 && ep5);
+  assert.equal(logger.list().length, 5);
+  assert.equal(fetchCalls, 3);
+  assert.equal(beaconCalls, 0);
+  logger.close();
+});
+
+test('skip-log: permanent 403/404 opens circuit immediately; 413 drops only oversized payload', async () => {
+  const storage = makeMemoryStorage();
+  let clock = 10_000;
+  let syncState = { frames: 60, skips: 1, fps: 59, clockHz: 60, by: 'handover', handoverMs: 8.5, slowFrames: 1, events: [] };
+  let mode = 413;
+  let calls = 0;
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    search: '?skiplog=https://fn-telemetry.mathornament.workers.dev/api/ingest',
+    batchDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
+    fetch: async () => {
+      calls += 1;
+      return { ok: false, status: mode, headers: new Map() };
+    },
+    sendBeacon: () => true,
+  });
+
+  // 413 drops only the oversized batch without tripping circuit breaker or backoff
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 1);
+  assert.equal(logger.getTransportState().circuitOpen, false);
+  assert.equal(logger.getTransportState().consecutiveFailures, 0);
+  assert.equal(logger.getTransportState().lastStatus, 413);
+  assert.equal(logger.getTransportState().droppedCount, 1);
+
+  // 404 opens circuit immediately on first failure
+  mode = 404;
+  clock += 1000;
+  syncState = { ...syncState, frames: 120, skips: 2 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 2);
+  assert.equal(logger.getTransportState().circuitOpen, true);
+  assert.equal(logger.getTransportState().lastError, 'http-404');
+
+  clock += 1000;
+  syncState = { ...syncState, frames: 180, skips: 3 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 2);
+  logger.close();
+});
+
+test('skip-log: stalled fetch aborts on timeout, caps inFlight=1, setEndpoint resets circuit, X-Telemetry-Sample: 0 disables sends', async () => {
+  const storage = makeMemoryStorage();
+  let clock = 10_000;
+  let syncState = { frames: 60, skips: 1, fps: 59, clockHz: 60, by: 'handover', handoverMs: 8.5, slowFrames: 1, events: [] };
+  let fetchMode = 'hang';
+  let calls = 0;
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    random: () => 0.5,
+    search: '?skiplog=https://fn-telemetry.mathornament.workers.dev/api/ingest',
+    batchDelayMs: 0,
+    requestTimeoutMs: 25,
+    backoffBaseMs: 5000,
+    maxConsecutiveFailures: 2,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
+    fetch: (url, opts) => {
+      calls += 1;
+      if (fetchMode === 'hang') {
+        return new Promise((resolve, reject) => {
+          opts.signal.addEventListener('abort', () => {
+            const err = new Error('Aborted');
+            err.name = 'AbortError';
+            reject(err);
+          }, { once: true });
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Map([['x-telemetry-sample', '0']]),
+      });
+    },
+    sendBeacon: () => true,
+  });
+
+  // Start stalled request; concurrent 2nd flush drops cleanly due to inFlight === 1
+  logger.flush('burst');
+  assert.equal(logger.getTransportState().inFlight, 1);
+  clock += 10;
+  syncState = { ...syncState, frames: 120, skips: 2 };
+  logger.flush('burst');
+  assert.equal(calls, 1);
+  assert.equal(logger.getTransportState().droppedCount, 1);
+
+  // Wait for abort timeout -> records 'timeout' failure cleanly
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(logger.getTransportState().inFlight, 0);
+  assert.equal(logger.getTransportState().lastError, 'timeout');
+  assert.equal(logger.getTransportState().consecutiveFailures, 1);
+
+  // 2nd timeout trips circuitOpen (maxConsecutiveFailures=2)
+  clock += 20_000;
+  syncState = { ...syncState, frames: 180, skips: 3 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(logger.getTransportState().circuitOpen, true);
+
+  // setEndpoint resets circuit breaker; server responds with X-Telemetry-Sample: 0
+  fetchMode = 'sample0';
+  logger.setEndpoint('https://fn-telemetry.mathornament.workers.dev/api/ingest');
+  assert.equal(logger.getTransportState().circuitOpen, false);
+  assert.equal(logger.getTransportState().consecutiveFailures, 0);
+
+  clock += 1000;
+  syncState = { ...syncState, frames: 240, skips: 4 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 3);
+  assert.equal(logger.getTransportState().sampleRate, 0);
+  assert.equal(logger.getTransportState().circuitOpen, true);
+
+  clock += 1000;
+  syncState = { ...syncState, frames: 300, skips: 5 };
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 3);
+  logger.close();
+});

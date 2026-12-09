@@ -144,6 +144,13 @@ export function createSkipLogger(deps = {}) {
     getLastActivityAt: () => lastActivityAt,
     isPaused: () => paused,
     customSend: deps.send,
+    fetchFn: deps.fetch,
+    sendBeaconFn: deps.sendBeacon,
+    random: deps.random,
+    requestTimeoutMs: deps.requestTimeoutMs,
+    backoffBaseMs: deps.backoffBaseMs,
+    backoffMaxMs: deps.backoffMaxMs,
+    maxConsecutiveFailures: deps.maxConsecutiveFailures,
   });
 
   let deviceId = safeStorageGet(storage, SKIP_LOG_DEVICE_ID_KEY);
@@ -1203,7 +1210,9 @@ export function createSkipLogger(deps = {}) {
       || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && elapsedForVisit >= 1200);
 
     if (!hasAnyIssueOrSwipe && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace))) {
-      if (reason === 'hidden' || reason === 'pagehide' || reason === 'idle-sleep') transport.flushSendQueue();
+      if (reason === 'hidden' || reason === 'pagehide' || reason === 'idle-sleep') {
+        transport.flushSendQueue({ preferBeacon: reason === 'hidden' || reason === 'pagehide' });
+      }
       return null;
     }
 
@@ -2122,6 +2131,7 @@ export function createSkipLogger(deps = {}) {
     setEndpoint: transport.setEndpoint,
     getEndpoint: transport.getEndpoint,
     hasExplicitEndpointParam: transport.hasExplicitEndpointParam,
+    getTransportState: transport.getTransportState,
     setPaused: (v) => { paused = !!v; },
     isPaused: () => paused,
     setDeviceName,
@@ -2159,6 +2169,7 @@ export function createSkipLogger(deps = {}) {
       clear,
       setEndpoint: transport.setEndpoint,
       getEndpoint: transport.getEndpoint,
+      getTransportState: transport.getTransportState,
       setPaused: (v) => { paused = !!v; },
       isPaused: () => paused,
       setDeviceName,

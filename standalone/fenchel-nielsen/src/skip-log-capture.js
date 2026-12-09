@@ -40,6 +40,13 @@ export function createTelemetryTransport({
   getLastActivityAt = () => Date.now(),
   isPaused = () => false,
   customSend = null,
+  fetchFn = null,
+  sendBeaconFn = null,
+  random = Math.random,
+  requestTimeoutMs = 8000,
+  backoffBaseMs = 60000,
+  backoffMaxMs = 1800000,
+  maxConsecutiveFailures = 3,
 } = {}) {
   let endpoint = '';
   const paramEp = parseSkipLogParam(searchStr, hashStr);
@@ -78,6 +85,108 @@ export function createTelemetryTransport({
   let persistDirty = false;
   const sendQueue = [];
   let sendQueueBytes = 0;
+
+  let consecutiveFailures = 0;
+  let backoffUntil = 0;
+  let circuitOpen = false;
+  let inFlight = 0;
+  let droppedCount = 0;
+  let sampleRate = 1;
+  let lastStatus = 0;
+  let lastError = '';
+
+  function resetTransportHealth() {
+    consecutiveFailures = 0;
+    backoffUntil = 0;
+    circuitOpen = false;
+    sampleRate = 1;
+    lastStatus = 0;
+    lastError = '';
+  }
+
+  function clearSendQueue() {
+    if (batchTimer !== null) {
+      clearTimeout(batchTimer);
+      batchTimer = null;
+    }
+    sendQueue.length = 0;
+    sendQueueBytes = 0;
+  }
+
+  function isTransportBlocked() {
+    return !endpoint || isPaused() || circuitOpen || now() < backoffUntil;
+  }
+
+  function readHeader(res, name) {
+    try {
+      const hdrs = res && res.headers;
+      if (!hdrs) return '';
+      if (typeof hdrs.get === 'function') {
+        let val = hdrs.get(name);
+        if (val === null || val === undefined) {
+          const lower = name.toLowerCase();
+          if (lower !== name) val = hdrs.get(lower);
+        }
+        return val === null || val === undefined ? '' : String(val);
+      }
+      if (typeof hdrs === 'object') {
+        const lower = name.toLowerCase();
+        for (const [k, v] of Object.entries(hdrs)) {
+          if (k.toLowerCase() === lower && v !== null && v !== undefined) return String(v);
+        }
+      }
+    } catch { /* ignore */ }
+    return '';
+  }
+
+  function parseRetryAfterMs(raw) {
+    if (!raw || typeof raw !== 'string') return 0;
+    const trimmed = raw.trim();
+    if (!trimmed) return 0;
+    const minClamp = Math.min(30000, backoffMaxMs);
+    let ms = 0;
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      ms = Number(trimmed) * 1000;
+    } else {
+      const parsedDate = Date.parse(trimmed);
+      if (Number.isFinite(parsedDate)) {
+        ms = parsedDate - now();
+      }
+    }
+    if (!Number.isFinite(ms) || ms <= 0) return 0;
+    return Math.min(backoffMaxMs, Math.max(minClamp, Math.round(ms)));
+  }
+
+  function recordSuccess(status, retryAfterMs, nextSampleRate) {
+    consecutiveFailures = 0;
+    lastStatus = status;
+    lastError = '';
+    if (Number.isFinite(nextSampleRate) && nextSampleRate >= 0 && nextSampleRate <= 1) {
+      sampleRate = nextSampleRate;
+      if (sampleRate === 0) {
+        circuitOpen = true;
+        clearSendQueue();
+      }
+    }
+    if (retryAfterMs > 0) {
+      backoffUntil = Math.max(backoffUntil, now() + retryAfterMs);
+    }
+  }
+
+  function recordFailure(status, retryAfterMs, errCode, permanent = false) {
+    lastStatus = status;
+    lastError = errCode;
+    clearSendQueue();
+    if (permanent || ++consecutiveFailures >= maxConsecutiveFailures) {
+      circuitOpen = true;
+      return;
+    }
+    const base = backoffBaseMs * Math.pow(3, consecutiveFailures - 1);
+    const randVal = Math.min(1, Math.max(0, Number(random()) || 0));
+    const jittered = Math.round(base * (0.8 + 0.4 * randVal));
+    const delay = Math.min(backoffMaxMs, Math.max(jittered, retryAfterMs || 0));
+    backoffUntil = now() + Math.max(0, delay);
+  }
 
   function loadStoredReports() {
     const raw = safeStorageGet(storage, SKIP_LOG_STORAGE_KEY);
@@ -125,32 +234,110 @@ export function createTelemetryTransport({
     if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
   }
 
-  function dispatchPayload(body, entryOrBatch) {
-    if (!endpoint || isPaused()) return;
+  function dispatchPayload(body, entryOrBatch, { preferBeacon = false } = {}) {
+    if (isTransportBlocked()) {
+      droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1;
+      return;
+    }
     if (typeof customSend === 'function') {
       try { customSend(endpoint, body, entryOrBatch); } catch { /* ignore */ }
       return;
     }
     try {
-      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const beaconFn = typeof sendBeaconFn === 'function'
+        ? sendBeaconFn
+        : (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+          ? (u, b) => navigator.sendBeacon(u, b)
+          : null);
+      const doFetch = typeof fetchFn === 'function'
+        ? fetchFn
+        : (typeof fetch === 'function' ? fetch : null);
+
+      const sendViaBeacon = () => {
+        if (!beaconFn) return false;
         const blob = typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body;
-        if (navigator.sendBeacon(endpoint, blob)) return;
-      }
-      if (typeof fetch === 'function') {
-        fetch(endpoint, {
+        return !!beaconFn(endpoint, blob);
+      };
+
+      if (preferBeacon && sendViaBeacon()) return;
+
+      if (doFetch) {
+        if (!preferBeacon && inFlight > 0) {
+          droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1;
+          return;
+        }
+        inFlight += 1;
+        let controller = null;
+        let timeoutTimer = null;
+        if (!preferBeacon && requestTimeoutMs > 0 && typeof AbortController === 'function') {
+          try {
+            controller = new AbortController();
+            timeoutTimer = setTimeout(() => {
+              try { controller.abort(); } catch { /* ignore */ }
+            }, requestTimeoutMs);
+            if (timeoutTimer && typeof timeoutTimer.unref === 'function') timeoutTimer.unref();
+          } catch {
+            controller = null;
+            timeoutTimer = null;
+          }
+        }
+        const fetchOpts = {
           method: 'POST',
           mode: 'cors',
           keepalive: true,
           headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
           body,
+          ...(controller ? { signal: controller.signal } : {}),
+        };
+        Promise.resolve(doFetch(endpoint, fetchOpts)).then((res) => {
+          if (timeoutTimer !== null) clearTimeout(timeoutTimer);
+          inFlight = Math.max(0, inFlight - 1);
+          if (!res) {
+            recordFailure(0, 0, 'empty-response', false);
+            return;
+          }
+          const status = Number(res.status) || 0;
+          const retryAfterMs = parseRetryAfterMs(readHeader(res, 'Retry-After'));
+          const sampleHdr = readHeader(res, 'X-Telemetry-Sample').trim();
+          const nextSampleRate = sampleHdr !== '' ? Number(sampleHdr) : NaN;
+          if (res.ok) {
+            recordSuccess(status, retryAfterMs, nextSampleRate);
+            try {
+              if (res.body && typeof res.body.cancel === 'function') {
+                res.body.cancel().catch(() => {});
+              }
+            } catch { /* ignore */ }
+            return;
+          }
+          if (status === 401 || status === 403 || status === 404 || status === 405 || status === 410) {
+            recordFailure(status, retryAfterMs, `http-${status}`, true);
+            return;
+          }
+          if (status === 413) {
+            lastStatus = 413;
+            lastError = 'http-413';
+            droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1;
+            return;
+          }
+          recordFailure(status, retryAfterMs, `http-${status}`, false);
+        }, (err) => {
+          if (timeoutTimer !== null) clearTimeout(timeoutTimer);
+          inFlight = Math.max(0, inFlight - 1);
+          const errCode = (err && err.name === 'AbortError') ? 'timeout' : 'network-error';
+          recordFailure(0, 0, errCode, false);
         }).catch(() => {});
+        return;
+      }
+
+      if (!preferBeacon) {
+        sendViaBeacon();
       }
     } catch {
       // Never disturb rendering if collector is offline
     }
   }
 
-  function flushSendQueue() {
+  function flushSendQueue({ preferBeacon = false } = {}) {
     if (batchTimer !== null) {
       clearTimeout(batchTimer);
       batchTimer = null;
@@ -158,17 +345,29 @@ export function createTelemetryTransport({
     if (sendQueue.length === 0) return;
     const batch = sendQueue.splice(0, sendQueue.length);
     sendQueueBytes = 0;
-    if (!endpoint || isPaused()) return;
+    if (isTransportBlocked() || (!preferBeacon && typeof customSend !== 'function' && inFlight > 0)) {
+      droppedCount += batch.length;
+      return;
+    }
     if (batch.length === 1) {
-      dispatchPayload(batch[0].json, batch[0].entry);
+      dispatchPayload(batch[0].json, batch[0].entry, { preferBeacon });
       return;
     }
     const payload = `{"episodes":[${batch.map((b) => b.json).join(',')}]}`;
-    dispatchPayload(payload, batch.map((b) => b.entry));
+    dispatchPayload(payload, batch.map((b) => b.entry), { preferBeacon });
   }
 
   function sendToCollector(entry, reason = 'auto') {
-    if (!endpoint || isPaused()) return;
+    if (isTransportBlocked()) {
+      droppedCount += 1;
+      clearSendQueue();
+      return;
+    }
+    if (reason !== 'marker' && sampleRate < 1 && random() >= sampleRate) {
+      droppedCount += 1;
+      return;
+    }
+    const preferBeacon = reason === 'hidden' || reason === 'pagehide';
     const body = JSON.stringify(entry);
     const immediate = batchDelayMs <= 0
       || reason === 'hidden'
@@ -180,27 +379,27 @@ export function createTelemetryTransport({
         if (sendQueueBytes + body.length + 32 <= batchMaxBytes) {
           sendQueue.push({ entry, json: body });
           sendQueueBytes += body.length + 1;
-          flushSendQueue();
+          flushSendQueue({ preferBeacon });
           return;
         }
-        flushSendQueue();
+        flushSendQueue({ preferBeacon });
       }
-      dispatchPayload(body, entry);
+      dispatchPayload(body, entry, { preferBeacon });
       return;
     }
     if (sendQueue.length > 0 && (sendQueueBytes + body.length + 32 > batchMaxBytes || sendQueue.length >= batchMaxItems)) {
-      flushSendQueue();
+      flushSendQueue({ preferBeacon: false });
     }
     sendQueue.push({ entry, json: body });
     sendQueueBytes += body.length + 1;
     if (sendQueue.length >= batchMaxItems || sendQueueBytes >= batchMaxBytes) {
-      flushSendQueue();
+      flushSendQueue({ preferBeacon: false });
       return;
     }
     if (batchTimer === null) {
       batchTimer = setTimeout(() => {
         batchTimer = null;
-        flushSendQueue();
+        flushSendQueue({ preferBeacon: false });
       }, batchDelayMs);
       if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
     }
@@ -209,6 +408,8 @@ export function createTelemetryTransport({
   function setEndpoint(url) {
     const raw = typeof url === 'string' ? url.trim() : '';
     const low = raw.toLowerCase();
+    resetTransportHealth();
+    clearSendQueue();
     if (!raw || low === 'off' || low === '0' || low === 'false' || low === 'none') {
       endpoint = '';
       safeStorageSet(storage, SKIP_LOG_ENDPOINT_KEY, null);
@@ -234,7 +435,7 @@ export function createTelemetryTransport({
   }
 
   function close() {
-    flushSendQueue();
+    flushSendQueue({ preferBeacon: true });
     clearPersistTimer();
   }
 
@@ -248,6 +449,17 @@ export function createTelemetryTransport({
     setEndpoint,
     getEndpoint: () => endpoint,
     hasExplicitEndpointParam: () => hasExplicitEndpointParam,
+    getTransportState: () => ({
+      endpoint,
+      circuitOpen,
+      consecutiveFailures,
+      backoffUntil,
+      inFlight,
+      droppedCount,
+      sampleRate,
+      lastStatus,
+      lastError,
+    }),
     close,
   };
 }
