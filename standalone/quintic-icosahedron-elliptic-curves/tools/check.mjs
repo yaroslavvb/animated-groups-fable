@@ -251,7 +251,7 @@ for (const screen of SCREENS) {
     const w1 = await fig('solve', (f) => f.w);
     ok('B can be dragged', cdist(w1, [0.5, 0]) > 0.2, String(w1));
     const rowsText = await W('solve').locator('[data-steps]').innerText();
-    ok('all five rows are filled', ['B =', 'j = 1728', 'ω₁', 'z = r(q)', 'balances'].every((s) => rowsText.includes(s)), rowsText.replace(/\s+/g, ' ').slice(0, 200));
+    ok('all five rows are filled', ['B =', 'j = 1728', 'ω₁', 'z = r(τ)', 'balances'].every((s) => rowsText.includes(s)), rowsText.replace(/\s+/g, ' ').slice(0, 200));
     await shot('solve', 'solve-after-drag');
   }
 

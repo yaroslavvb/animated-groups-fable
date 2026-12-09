@@ -194,6 +194,11 @@ export function draggable(handle, pane, { onGrab, onMove, onDrop }) {
   return { place(x, y) { handle.style.left = x + 'px'; handle.style.top = y + 'px'; }, get held() { return held; } };
 }
 
+// a piece of text that stays on one line: a cycle such as (1 4 3 5 2), a complex number, a name with its value
+export function nw(...parts) { const s = document.createElement('span'); s.className = 'nw'; s.append(...parts); return s; }
+// the same, with a gap after it: for two values side by side that may also sit one under the other
+export function nwGap(...parts) { const s = nw(...parts); s.classList.add('gap'); return s; }
+
 // a complex number as text
 export function cx(z, digits = 3) {
   const f = (v) => Math.abs(v).toFixed(digits), tiny = 0.5 * Math.pow(10, -digits);

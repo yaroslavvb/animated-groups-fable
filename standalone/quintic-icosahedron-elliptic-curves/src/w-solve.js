@@ -59,13 +59,15 @@ export function mount(root) {
 
   const v = (s) => el('span', { class: 'v' }, ...withPowers(s)), lab = (s) => el('span', { class: 'lab' }, ...withPowers(s));
   const put = (k, ...parts) => { vals[k].textContent = ''; vals[k].append(...parts); };
+  // a name and its value: kept on one line wherever a line is long enough for both
+  const pair = (name, value) => el('span', { class: 'pair' }, lab(name), v(value));
   function tell() {
-    put('1', lab('B = '), v(`(${cx(w, 3)}) / 1728`));
+    put('1', pair('B = ', `(${cx(w, 3)}) / 1728`));
     if (!out) return;
-    put('2', lab('j = 1728 + 1/B = '), v(cxSig(out.j, 5)), el('br'), lab('y² = 4x³ − g₂x − g₃ with g₂ = '), v(cxSig(out.g2, 4)), lab(', g₃ = '), v(cxSig(out.g3, 4)));
+    put('2', pair('j = 1728 + 1/B = ', cxSig(out.j, 5)), el('br'), lab('y² = 4x³ − g₂x − g₃ with '), pair('g₂ = ', cxSig(out.g2, 4)), lab(', '), pair('g₃ = ', cxSig(out.g3, 4)));
     const n1 = out.steps[0].length - 1, n2 = out.steps[1].length - 1, moved = dist(out.tauRaw, out.tau) > 1e-9;
-    put('3', lab('ω₁ = '), v(cxSig(out.w1, 4)), lab(', ω₂ = '), v(cxSig(out.w2, 4)), lab(` (${n1} and ${n2} steps of the mean)`), el('br'), lab('τ = ω₂/ω₁ = '), v(cx(out.tauRaw, 4)), ...(moved ? [lab(', moved by T and S to '), v(cx(out.tau, 4))] : []));
-    put('4', lab('q = e^2πiτ^ = '), v(cxSig(out.q, 3)), el('br'), lab('z = r(q) = '), v(cx(out.z, 5)));
+    put('3', pair('ω₁ = ', cxSig(out.w1, 4)), lab(', '), pair('ω₂ = ', cxSig(out.w2, 4)), lab(` (${n1} and ${n2} steps of the mean)`), el('br'), pair('τ = ω₂/ω₁ = ', cx(out.tauRaw, 4)), ...(moved ? [lab(', moved by T and S '), pair('to ', cx(out.tau, 4))] : []));
+    put('4', pair('q = e^2πiτ^ = ', cxSig(out.q, 3)), el('br'), pair('z = r(τ) = ', cx(out.z, 5)));
     const parts = out.x.map((x, i) => el('span', { class: 'xr' }, disc(i), v(cxSig(x, 4))));
     put('5', ...parts, el('br'), lab(out.residual > 0 ? `Put back into the equation, each one balances to ${Math.max(1, Math.min(16, Math.floor(-Math.log10(out.residual))))} digits.` : 'Put back into the equation, each one balances exactly.'));
   }

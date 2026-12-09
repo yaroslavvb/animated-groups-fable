@@ -114,3 +114,38 @@ test('tau from j by the mean has that j, for complex j', () => {
   }
   assert.ok(n > 1000);
 });
+
+test('the tau the mean returns is the ratio of the two periods it returns, and lies above the real line', () => {
+  let n = 0;
+  for (let t = 0; t < 3000; t++) {
+    const j = C.polar(Math.exp(rand() * 13 - 3), rand() * 2 * Math.PI);
+    if (C.dist(j, [1728, 0]) < 1) continue;
+    const got = A.tauOfJ(j), ratio = C.div(got.w2, got.w1);
+    assert.ok(got.tau[1] > 0);
+    assert.ok(C.dist(ratio, got.tau) <= 1e-12 * C.abs(got.tau), `j ${j}: tau ${got.tau}, w2/w1 ${ratio}`);
+    n++;
+  }
+  assert.ok(n > 2000);
+});
+
+test('three real roots: the periods are step 9\'s, w1 = pi / M(sqrt(e3 - e1), sqrt(e3 - e2)), w2 = pi i / M(sqrt(e3 - e1), sqrt(e2 - e1))', () => {
+  // j > 1728 is the curve of a positive B = w / 1728: its cubic has three real roots
+  for (let k = 1; k <= 400; k++) {
+    const w = k * 0.01, got = A.tauOfJ([1728 + 1728 / w, 0]);
+    assert.ok(got.e.every((x) => Math.abs(x[1]) < 1e-12), `a root is not real at w = ${w}`);
+    const e = got.e.map((x) => x[0]).sort((a, b) => a - b);
+    const w1 = Math.PI / A.agmReal(Math.sqrt(e[2] - e[0]), Math.sqrt(e[2] - e[1])).value;
+    const w2 = Math.PI / A.agmReal(Math.sqrt(e[2] - e[0]), Math.sqrt(e[1] - e[0])).value;
+    close(got.w1, [w1, 0], 1e-11 * w1, `w1 at w = ${w}`);
+    close(got.w2, [0, w2], 1e-11 * w2, `w2 at w = ${w}`);
+    close(got.tau, [0, w2 / w1], 1e-11, `tau at w = ${w}`);
+  }
+});
+
+test('only a positive B gives a curve with three real roots', () => {
+  const rootsOf = (w) => A.tauOfJ(C.add([1728, 0], C.inv(C.scale(w, 1 / 1728)))).e;
+  for (const w of [[0.03, 0], [0.5, 0], [7, 0]]) assert.ok(rootsOf(w).every((x) => Math.abs(x[1]) < 1e-12));
+  for (const w of [[-0.03, 0], [-0.5, 0], [-0.99, 0], [-1.01, 0], [-7, 0], [0.5, 0.01], [0.5, -0.4], [-0.5, 0.3], [0, 1], [0, -2]]) {
+    assert.ok(rootsOf(w).some((x) => Math.abs(x[1]) > 1e-6), `all three roots real at w = ${w}`);
+  }
+});

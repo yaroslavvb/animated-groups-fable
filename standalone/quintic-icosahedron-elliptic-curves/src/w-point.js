@@ -5,7 +5,7 @@ import { atPoint, toZ, CORNERS, EDGES, GROUP, PERMS, apply3, rotation, axisAngle
 import { homePoint, UNIT } from './math/quintic.js';
 import { vfe, OUT, hsl, RGB } from './math/fast.js';
 import { Plane, Sphere, facing } from './views.js';
-import { theme, animate, ease, draggable, discAt, words, cx, reducedMotion } from './ui.js';
+import { theme, animate, ease, draggable, discAt, words, cx, reducedMotion, nw, nwGap } from './ui.js';
 
 const LOG1728 = Math.log(1728);
 function shadeB(p, px, o) {
@@ -66,19 +66,21 @@ export function mount(root) {
       const [x, y] = pl.toPx(q);
       ctx.save(); ctx.strokeStyle = t.muted; ctx.globalAlpha = 0.8; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 2 * Math.PI); ctx.stroke(); ctx.restore();
       const out = Math.hypot(q[0], q[1]) || 1;
-      words(ctx, String(j + 1), x + (q[0] / out) * (r + 13), y - (q[1] / out) * (r + 13), { size: 11.5, color: t.muted, weight: 600 });
+      let lx = x + (q[0] / out) * (r + 13), ly = y - (q[1] / out) * (r + 13);
+      if (lx < 7 || ly < 8 || lx > pl.w - 7 || ly > pl.h - 8) { lx = x - (q[0] / out) * (r + 13); ly = y + (q[1] / out) * (r + 13); }   // no room outward: inward
+      words(ctx, String(j + 1), lx, ly, { size: 11.5, color: t.muted, weight: 600 });
     });
     here.x.forEach((x, i) => { const [px, py] = pl.toPx(x); discAt(ctx, px, py, i, r); });
   }
 
   function tell() {
     const w = [here.B[0] / UNIT, here.B[1] / UNIT], z = toZ(p);
-    const head = jumped ? `Same B, the same five roots, in a new order: ${jumped}.` : 'Each point gives five numbers in order: the roots of the quintic with this B.';
+    const head = jumped ? ['Same B, the same five roots, in a new order: ', nw(jumped), '.'] : ['Each point gives five numbers in order: the roots of the quintic with this B.'];
     say.innerHTML = '';
-    say.append(head, document.createElement('br'));
+    say.append(...head, document.createElement('br'));
     const fine = document.createElement('span');
     fine.className = 'fine';
-    fine.textContent = `z = ${cx(z, 3)}   ·   B = (${cx(w, 3)}) / 1728`;
+    fine.append(nwGap(`z = ${cx(z, 3)}`), ' ', nw(`B = (${cx(w, 3)}) / 1728`));
     say.append(fine);
   }
   const update = (quick) => { here = atPoint(p); if (quick) sphere.drawQuick(); else sphere.draw(); plane.draw(); tell(); };

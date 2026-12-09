@@ -88,7 +88,7 @@ export function mount(root) {
     const D = p[0] * q[1] - p[1] * q[0], d = det5(p, q), count = `From p round to q: ${String(D).replace('-', '−')} small cell${Math.abs(D) === 1 ? '' : 's'}`;
     if (d === 0) line('Not a basis: q is a multiple of p, and the two reach only five of the 25 points.');
     else if (d !== 1) line(`A basis, but not a primitive one. ${count}, which is ${d} more than a multiple of five, not 1.`);
-    else line(`A primitive basis. ${count}${D === 1 ? '' : ', one more than a multiple of five'}.`, 'Its point of the icosahedron is the large dot on the right; −p, −q give the same point.');
+    else line(`A primitive basis. ${count}${D === 1 ? '' : ', one more than a multiple of five'}.`, 'Its point of the icosahedron is the large dot on the ball; −p, −q give the same point.');
   }
 
   const plane = new Plane(cvT, { cx: (1 + TAU[0]) / 2, cy: TAU[1] / 2, half: 0.79, onDraw: drawT });

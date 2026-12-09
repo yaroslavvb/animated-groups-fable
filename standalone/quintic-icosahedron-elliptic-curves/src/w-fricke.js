@@ -6,7 +6,7 @@ import { CORNERS, EDGE_MIDS, FACE_MIDS, ALPHA, fromZ } from './math/ico.js';
 import { rr } from './math/modular.js';
 import { vfe, OUT } from './math/fast.js';
 import { Sphere, bring, facing } from './views.js';
-import { theme, onTheme, sharp, begin, animate, ease, draggable, words, markAt, cx, reducedMotion } from './ui.js';
+import { theme, onTheme, sharp, begin, animate, ease, draggable, words, markAt, cx, reducedMotion, nw, nwGap } from './ui.js';
 
 const SPAN = 5;                                          // the picture shows -2.5 < Re tau < 2.5: one full period of r
 const tonesOf = (t) => (t.dark ? [[52, 52, 62], [26, 26, 31], [38, 38, 45]] : [[214, 214, 223], [251, 251, 253], [232, 232, 238]]);
@@ -114,8 +114,8 @@ export function mount(root) {
     say.textContent = '';
     const fine = document.createElement('span');
     fine.className = 'fine';
-    fine.textContent = `τ = ${cx(tau, 3)}   ·   z = r(τ) = ${cx(rr(tau), 4)}`;
-    say.append(note || 'Every triangle on the left is carried onto one triangle of the icosahedron.', document.createElement('br'), fine);
+    fine.append(nwGap(`τ = ${cx(tau, 3)}`), ' ', nw(`z = r(τ) = ${cx(rr(tau), 4)}`));
+    say.append(note || 'Every triangle of the half-plane is carried onto one triangle of the icosahedron.', document.createElement('br'), fine);
   }
 
   const handle = draggable(handleEl, cvH.parentElement, {

@@ -64,9 +64,9 @@ orbifolds `23∞` and `235`, `E₈`, Doyle and McMullen, the author's worksheet)
 | 30, 20, 12 points over `j = 1728, 0, ∞`; `T` and `S` as the maps `z ↦ ζz` and `z ↦ (1 − φz)/(φ + z)`; `α` an edge middle, `β` a face middle | `test/quintic.test.js`, `test/icosahedron.test.js` |
 | Ramanujan's value at `e^(−2π)`; fraction = product; Duke's two equations; `r` unchanged by `Γ(5)`; `j(τ) = J(r(τ))`; `r(0) = 1/φ`, `r((7 + i)/5) = i`; `E₄³ − E₆² = 1728Δ`; `j = 1/q + 744 + 196884q + …` | `src/math/modular.js`; `test/modular.test.js` |
 | the truncated fraction gives `α` to 16 places at `q²` and 27 at `q³` | computed once to 60 digits (Python `decimal`), 8 Dec 2026: errors 1.2·10⁻¹⁷ and 1.5·10⁻²⁸ |
-| `M(1, √2)`, the lemniscate integral, the periods against the integral, `τ` from `j` by the complex mean | `src/math/agm.js`; `test/modular.test.js` |
-| the algorithm finds the five roots for `B` all over the plane, in an even order of Figure 1; at home its order is Figure 1's shuffled by (1 5 3); the order changes only across the negative real axis, by the shuffle of `T` between 0 and −1/1728 and of `S` beyond | `src/math/quintic.js` `solve`; `test/quintic.test.js` |
-| the slips in the printed article (the last fold) | each read on the page image (the Wayback copy of the PDF, 8 Dec 2026) and checked by computation: `test/icosahedron.test.js` ("the form E as the article prints it … does not satisfy the relation"), `test/modular.test.js`; `r(e^(πi/3))` is the mirror image of `β` |
+| `M(1, √2)`, the lemniscate integral, the periods against the integral, `τ` from `j` by the complex mean; the `τ` returned is the ratio of the two periods returned; for three real roots the two periods are step 9's formulas; only a positive `B` gives three real roots | `src/math/agm.js`; `test/modular.test.js` |
+| the algorithm finds the five roots for `B` all over the plane, in an even order of Figure 1; at home its order is Figure 1's shuffled by (1 5 3); the order changes only across the negative real axis, by the shuffle of `T` between 0 and −1/1728 and of `S` beyond; the point depends on `B` alone (any other `τ` of the torus is moved to the same `τ`); the `τ` the last figure shows is `ω₂/ω₁` all over its window | `src/math/quintic.js` `solve`; `test/quintic.test.js` |
+| the slips in the printed article (the last fold) | each read on the page image (the Wayback copy of the PDF, 8 Dec 2026) and checked by computation: `test/icosahedron.test.js` ("the form E as the article prints it … does not satisfy the relation"), `test/modular.test.js`; `r(e^(πi/3))` is the mirror image of `β`; `R_z` and `R_y` make 10 rotations, and the signs of formula (11) rename `O₂ ↔ O₅`, `O₃ ↔ O₄` (`test/icosahedron.test.js`) |
 | dates, names, quotations, the sources | a second agent on the web, 8 Dec 2026, 22 claims; see "Checked on the web" below |
 | every figure does what its caption says, on a desktop and a phone, light and dark | `tools/check.mjs`: 98 checks in headless Chrome |
 | nothing is cut on a narrow screen | `tools/fit.mjs`: formulas and tables at 13 widths from 1280 to 320 px |
@@ -77,7 +77,8 @@ Used as found: Kepler's *Mysterium Cosmographicum* is 1596 (the article's introd
 1596). Klein: the icosahedral solution in Math. Annalen 12 (1877), the link to modular functions in 14 (1878), the
 book in 1884. Kiepert's work is of 1878 (Crelle 87 is dated 1879). Ramanujan's first letter, 16 January 1913, has the
 value at `e^(−2π)`. Hardy's sentence is quoted exactly; he wrote it of three formulas, one of them from the second
-letter. Rogers 1894. Gauss's diary entry is of 30 May 1799; the English is Cox's. The "right choice" of square root in
+letter. Rogers 1894. Gauss's diary entry is of 30 May 1799; the English first used was Cox's, and since the independent review it is
+the article's own (its Figure 7). The "right choice" of square root in
 the complex mean is Cox's (1984); Cremona and Thongjunthug (2013) give the periods of any curve by it, so the page
 does not say they defined it. Doyle and McMullen: a tower of iterations, the icosahedral step a map of degree 11.
 Bessels' thesis: Theorem 6.4 takes a general quintic to the principal form and 6.6 the principal form to Brioschi's,
@@ -107,6 +108,54 @@ A read of the whole page against the article and the code, by the agent that wro
 - **`B = ∞`** is no longer called a place where roots coincide: there the equation is no quintic.
 - **The timeline's heading** said four centuries; 1545 to 2024 is nearly five.
 
+## Independent review (8 Dec 2026, by a second agent that had not seen the page being made)
+
+It read the page against the print of the article (250-dpi crops), Duke's survey, Cox's paper and Bessels' thesis,
+worked steps 1–5 again in exact arithmetic, and ran the page's own modules. Twelve findings, all worked in:
+
+- **1 (wrong). The last figure showed a `τ` that was not `ω₂/ω₁`.** `tauOfJ` turned the sign of `τ` when it fell below
+  the real line and still returned the unturned `ω₂`: 2,880 of 4,970 points of the figure's window, and on the positive
+  axis the sign of the `ω₂` shown was rounding noise. Now `−ω₂` is returned with the turned `τ`, and the three roots are
+  taken in a fixed order (rightmost, leftmost, middle), so for a positive `B` the two periods shown are step 9's own
+  formulas. Three unit tests hold it; with the defect put back, all three fail.
+- **2 (misleading). "Which of the 60 points comes out depends on which basis of periods the mean happens to give."**
+  It does not: `τ` is moved into the usual region first, so the point depends on `B` alone. The fold says so now, and
+  says what jumps on the dashed line: the moved `τ`, from one upright side of the region to the other, or from one half
+  of its lower arc to the other. A unit test: any other `τ` of the same torus is moved to the same `τ`.
+- **3 (misleading). Step 8's fine print** said the left picture repeats after 5 sideways. The pattern repeats at every
+  step; it is `z` that comes back after five. "Left" and "right" are gone: on a phone the panes are stacked.
+- **4 (misleading). "Theorem 3 (W. Duke, 2005)".** The article only cites the survey. Now "Theorem 3 of the article
+  (proved in W. Duke's survey, 2005)", and the paragraph after the figure gives the older credits, taken from the
+  survey: the second rule is in Ramanujan's second letter to Hardy, Watson published the first proof in 1929, and the
+  icosahedron behind such rules is Klein's theory of 1877–78. The timeline's lines for 1913 and 2005 follow.
+- **5–9 (unclear).** Said now in the visible text: what a number `τ` names (a torus with the basis `τ/5`, `1/5`) and
+  what `T` and `S` do to that basis (step 7); how `q^(1/5)` is read, and `j₅(τ) = r(τ)`, not `r(q)` (step 8 and the
+  last figure); which sense of turning counts as plus for a primitive basis (step 6); which curve has a given `j`,
+  what "moved by T and S" means, and why the two crosses (steps 10 and 1; each was only in a fold); and the torus's
+  symmetry as "each point P to −P", not `x ↦ −x`, since `x` is the curve's coordinate there.
+- **10 (nit). The fold of differences from the print** gained four lines: the cubic printed as `4x²` with a last factor
+  `(x₃)`; "generated by `R_z` and `R_y`" (those two make 10 rotations; a unit test); the signs of formula (11) against
+  the page's (a choice, which renames `O₂ ↔ O₅` and `O₃ ↔ O₄`; a unit test); and two in passages the page does not use
+  (`Z/4` for the square torus, the cusps as orbits of `Γ(5)`). "None touches its argument" became "none changes its
+  results".
+- **11 (nit). Phone layout.** A cycle such as (1 5)(3 4) no longer breaks across lines, nor does a number; in the last
+  figure a name stays on the line of its value; labels that were cut by a pane's edge or hidden under a handle moved
+  (steps 1, 3 and 4); the button "at e^(2πi/3)" says "Put τ at" itself.
+- **12 (nit). Wording.** The Sources line no longer says everything is from the article. Gauss's diary is quoted in the
+  article's translation (it was Cox's). The tile and the title of step 6's figure say "primitive". Only a positive `B`
+  gives a curve with three real roots (a unit test). Two of the three special tori have extra symmetry; the third is
+  the pinched one. `V`, `F`, `E` are named before the figure that uses them. The commutator is "round one loop, round
+  a second, back round the first, back round the second".
+
+What it checked and found right: steps 1–5 by exact computation (the relation with the page's `E`, the product
+formula, the discriminant, the pentagon limit and its numbering, the table of special values, the two loops and the 60
+shuffles); the counts 480, 120, 60 and 30, 20, 12; `α`, `β` and the values of `r`; both rules of Theorem 3 to 1e-16;
+"sixteen" and "twenty-seven" places; the mean, the integral and the period formulas; the roots against an ordinary
+solver at 6,060 values of `B`; the seven lines the fold of slips had, against the print; the seven sources.
+
+What it did not check: anything that needs a browser (the checks of `tools/check.mjs` cover that), and a few dates it
+took from the article or from memory (Cardano 1545, Ruffini 1799, Abel 1824, Arnold 1963).
+
 ## Layout
 
 - `src/index.html` is the page's text. Formulas are TeX, `\( \)` and `\[ \]`, typeset at build time by MathJax to SVG
@@ -129,7 +178,7 @@ A read of the whole page against the article and the code, by the agent that wro
 
 ```sh
 npm run build                                   # site/index.html and docs/quintic-icosahedron-elliptic-curves.html
-npm test                                        # 47 unit tests
+npm test                                        # 54 unit tests
 node tools/check.mjs --out /tmp/quintic-elliptic-shots   # 98 browser checks; section and figure screenshots in --out
 node tools/fit.mjs                              # does every formula and table fit, at 13 widths
 node tools/look.mjs --out /tmp/quintic-elliptic-look     # pictures only, for a person to look at (--dark, --only phone)

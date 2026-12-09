@@ -3,7 +3,7 @@
 
 import { CORNERS, EDGES, EDGE_MIDS, FACE_MIDS, toZ, fromZ } from './math/ico.js';
 import { Plane, Sphere, facing } from './views.js';
-import { theme, draggable, words, markAt, cx } from './ui.js';
+import { theme, draggable, words, markAt, cx, nw } from './ui.js';
 
 const KINDS = [['corner', CORNERS, 'A corner: V = 0 here.'], ['face', FACE_MIDS, 'The middle of a face: F = 0 here.'], ['edge', EDGE_MIDS, 'The middle of an edge: E = 0 here.']];
 const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -25,7 +25,7 @@ export function mount(root) {
     const z = toZ(p), where = p[2] > 1 - 1e-12 ? 'z = ∞' : `z = ${cx(z, 3)}`, s = special();
     say.textContent = '';
     say.append(s ? s.text : 'Drop the point on a mark to see which polynomial is zero there.', document.createElement('br'));
-    const fine = document.createElement('span'); fine.className = 'fine'; fine.textContent = where;
+    const fine = document.createElement('span'); fine.className = 'fine'; fine.append(nw(where));
     say.append(fine);
   }
   // on letting go near a mark, the point goes onto it
@@ -53,7 +53,7 @@ export function mount(root) {
     for (const [kind, list] of KINDS) for (const m of list) { const q = sp.project(m, VM); if (q.front) markAt(ctx, kind, q.x, q.y, s); }
     const n = sp.project([0, 0, 1], VM), so = sp.project([0, 0, -1], VM);
     if (n.front) words(ctx, '∞', n.x + 12, n.y - 9, { size: 15, halo: false });
-    if (so.front) words(ctx, '0', so.x + 11, so.y + 11, { size: 13, halo: false });
+    if (so.front) words(ctx, '0', so.x + 11, so.y + 11 > sp.w - 8 ? so.y - 12 : so.y + 11, { size: 13, halo: false });      // above the pole when there is no room under it
     const q = sp.project(p, VM);
     handleS.place(q.x, q.y); hS.classList.toggle('is-back', !q.front);
   }
@@ -73,7 +73,6 @@ export function mount(root) {
       ctx.stroke(); ctx.restore();
     }
     for (const [kind, list] of KINDS) for (const m of list) { if (m[2] > 0.999) continue; const [x, y] = pl.toPx(toZ(m)); if (x > -9 && y > -9 && x < pl.w + 9 && y < pl.h + 9) markAt(ctx, kind, x, y, s); }
-    words(ctx, '0', x0 + 10, y0 + 12, { size: 13 });
     // the point; when it is off the picture, the handle waits at the rim, hollow
     const z = p[2] > 1 - 1e-9 ? [1e6, 0] : toZ(p), raw = pl.toPx(z), m = 8;
     let hx = raw[0], hy = raw[1], off = false;
@@ -83,6 +82,10 @@ export function mount(root) {
       hx = x0 + dx * k; hy = y0 + dy * k;
     }
     handleZ.place(hx, hy); hZ.classList.toggle('is-back', off);
+    // the 0 of the plane, on the side of the origin away from the handle
+    const near = (x, y) => Math.hypot(hx - x, hy - y) < 26;
+    const spot = [[x0 + 10, y0 + 12], [x0 - 10, y0 + 12], [x0 - 10, y0 - 12], [x0 + 10, y0 - 12]].find(([x, y]) => !near(x, y)) || [x0 + 10, y0 + 12];
+    words(ctx, '0', spot[0], spot[1], { size: 13 });
   }
 
   const start = facing(p);

@@ -42,7 +42,11 @@ export function agm(a, b) {
 }
 
 export function periods(g2, g3) {
-  const e = polyRoots([neg(g3), neg(g2), [0, 0], [4, 0]]);
+  // the three roots: the one furthest right first, the one furthest left second, the middle one last. For three real
+  // roots e1 < e2 < e3 that is e3, e1, e2, and the first two periods are then, up to sign, the two of step 9:
+  //     pi / M(sqrt(e3 - e1), sqrt(e3 - e2))      and      pi i / M(sqrt(e3 - e1), sqrt(e2 - e1))
+  const r = polyRoots([neg(g3), neg(g2), [0, 0], [4, 0]]).sort((a, b) => (b[0] - a[0]) || (b[1] - a[1]));
+  const e = [r[0], r[2], r[1]];
   const one = (i, j, k) => {
     const a0 = sqrt(sub(e[i], e[j]));
     let b0 = sqrt(sub(e[i], e[k]));
@@ -58,7 +62,9 @@ export function periods(g2, g3) {
 export function tauOfJ(j) {
   const k = div(j, sub(j, [1728, 0])), g2 = scale(k, 3), g3 = neg(k);
   const per = periods(g2, g3);
-  let tau = div(per.w[1], per.w[0]);
-  if (tau[1] < 0) tau = neg(tau);
-  return { g2, g3, e: per.e, w1: per.w[0], w2: per.w[1], w3: per.w[2], steps: per.steps, tau };
+  // tau = w2 / w1 has to lie above the real line; when it does not, -w2 is taken for w2 (as good a period), so that
+  // the tau returned is always the ratio of the two periods returned
+  let w2 = per.w[1], tau = div(w2, per.w[0]);
+  if (tau[1] < 0) { tau = neg(tau); w2 = neg(w2); }
+  return { g2, g3, e: per.e, w1: per.w[0], w2, w3: per.w[2], steps: per.steps, tau };
 }

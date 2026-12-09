@@ -3,7 +3,7 @@
 import { Dance, loopSigma, loopGamma } from './math/quintic.js';
 import { cycleText } from './math/ico.js';
 import { Plane } from './views.js';
-import { PAINTS, theme, animate, ease, placesRow, draggable, discAt, words, crossAt, reducedMotion } from './ui.js';
+import { PAINTS, theme, animate, ease, placesRow, draggable, discAt, words, crossAt, reducedMotion, nw } from './ui.js';
 
 const sample = (path, n = 240) => Array.from({ length: n + 1 }, (_x, k) => path(k / n));
 
@@ -38,8 +38,10 @@ export function mount(root) {
     if (bTrail.length > 1) pl.path(ctx, bTrail, { color: t.ink, width: 2, alpha: 0.55 });
     const p0 = pl.toPx([0, 0]), p1 = pl.toPx([-1, 0]), h = pl.toPx(d.home);
     crossAt(ctx, p0[0], p0[1], 5, t.ink); crossAt(ctx, p1[0], p1[1], 5, t.ink);
-    words(ctx, '0', p0[0] + 11, p0[1] + 13, { size: 13 });
-    words(ctx, '−1/1728', p1[0], p1[1] + 17, { size: 12.5 });
+    // on a small pane the handle at home covers the place right of 0, and the loop gamma runs just under -1/1728
+    const small = pl.w < 230;
+    words(ctx, '0', small ? p0[0] - 8 : p0[0] + 11, p0[1] + 13, { size: 13 });
+    words(ctx, '−1/1728', p1[0], small ? p1[1] - 15 : p1[1] + 17, { size: 12.5 });
     ctx.save(); ctx.strokeStyle = t.muted; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(h[0], h[1], 15, 0, 2 * Math.PI); ctx.stroke(); ctx.restore();
     if (!d.atHome) words(ctx, 'home', h[0], h[1] + 26, { size: 12, color: t.muted });
     const w = pl.toPx(d.w);
@@ -74,7 +76,10 @@ export function mount(root) {
     places.show(d.shuffle, !d.atHome);
     if (!d.atHome) { say.textContent = 'B is away from home, and the roots are on the move.'; return; }
     const c = cycleText(d.shuffle);
-    say.textContent = c === 'no change' ? 'B is home, and every root is in its own place.' : `B is home again, but the roots have traded places: ${c}.`;
+    if (c === 'no change') { say.textContent = 'B is home, and every root is in its own place.'; return; }
+    const line = document.createElement('span');                 // one child: the paragraph is a flex box
+    line.append('B is home again, but the roots have traded places: ', nw(c), '.');
+    say.replaceChildren(line);
   }
 
   function settle() {

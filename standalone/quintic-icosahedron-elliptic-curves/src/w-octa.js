@@ -3,7 +3,7 @@
 
 import { CORNERS, EDGES, FACES, FACE_MIDS, EDGE_MIDS, OCTA, OCTA_OF_EDGE, GROUP, PERMS, ID3, mul3, apply3, rotation, cycleText, indexOfRotation } from './math/ico.js';
 import { Sphere } from './views.js';
-import { PAINTS, theme, animate, ease, placesRow, discAt, reducedMotion } from './ui.js';
+import { PAINTS, theme, animate, ease, placesRow, discAt, reducedMotion, nw } from './ui.js';
 
 // the true middles of the flat edges, and the two faces at each edge
 const MIDS = EDGES.map(([i, j]) => [(CORNERS[i][0] + CORNERS[j][0]) / 2, (CORNERS[i][1] + CORNERS[j][1]) / 2, (CORNERS[i][2] + CORNERS[j][2]) / 2]);
@@ -86,7 +86,10 @@ export function mount(root) {
     const perm = PERMS[gi];
     places.show(perm, moving);
     const c = cycleText(perm);
-    say.textContent = moving ? 'The solid turns onto itself…' : c === 'no change' ? 'Every octahedron is where it started.' : `The octahedra have traded places: ${c}.`;
+    if (moving || c === 'no change') { say.textContent = moving ? 'The solid turns onto itself…' : 'Every octahedron is where it started.'; return; }
+    const line = document.createElement('span');                 // one child: the paragraph is a flex box
+    line.append('The octahedra have traded places: ', nw(c), '.');
+    say.replaceChildren(line);
     met.textContent = `${seen.size} of 60`;
   }
 

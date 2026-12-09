@@ -214,3 +214,30 @@ test('at B = -1/1728 three roots meet, at x = -1/24: P, P\' and P\'\' vanish the
   const third = C.add(C.scale(C.mul(x, x), 60), C.scale(B, 60));                   // P''' = 60 x^2 + 60 B, not zero: three roots, not four
   assert.ok(C.abs(third) > 0.05);
 });
+
+test('the last figure: the tau it shows is the ratio of the two periods it shows, all over its window', () => {
+  let n = 0;
+  for (let re = -2.28; re <= 1.28; re += 0.04) for (let im = -1.78; im <= 1.78; im += 0.04) {
+    const w = [re, im];
+    if (Math.hypot(w[0], w[1]) < 0.06 || Math.hypot(w[0] + 1, w[1]) < 0.035) continue;
+    const s = Q.solve(C.scale(w, Q.UNIT)), ratio = C.div(s.w2, s.w1);
+    assert.ok(s.tauRaw[1] > 0, `tau below the real line at w = ${w}`);
+    assert.ok(C.dist(ratio, s.tauRaw) <= 1e-12 * C.abs(s.tauRaw), `w = ${w}: tau ${s.tauRaw}, w2/w1 ${ratio}`);
+    n++;
+  }
+  assert.ok(n > 7000);
+});
+
+test('the point depends on B alone: any other tau of the same torus is moved to the same tau', () => {
+  const T = mod.moveT, S = mod.moveS;
+  const others = [(t) => T(t), (t) => S(t), (t) => S(T(T(t))), (t) => T(S(T(S(T(t))))), (t) => S(T(S(S(T(T(T(t)))))))];
+  let n = 0;
+  for (let t = 0; t < 700; t++) {
+    const w = C.polar(Math.exp((rand() * 2 - 1) * Math.log(40)), rand() * 2 * Math.PI);
+    if (C.dist(w, [-1, 0]) < 0.02 || (w[0] < 0 && Math.abs(w[1]) < 0.02 * Math.abs(w[0]))) continue;      // keep off the cut
+    const s = Q.solve(C.scale(w, Q.UNIT));
+    for (const g of others) assert.ok(C.dist(mod.reduce(g(s.tauRaw)).tau, s.tau) < 1e-9, `w = ${w}`);
+    n++;
+  }
+  assert.ok(n > 500);
+});

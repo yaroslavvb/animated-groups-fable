@@ -157,3 +157,32 @@ test('Theorem 1 at a general point: its sixty turns give sixty different lists o
     assert.ok(lists[a].some((xi, i) => C.dist(xi, lists[b][i]) > 1e-6), `turns ${a} and ${b} give one list`);
   }
 });
+
+test('R_z and the half-turn about the y-axis make only 10 of the 60 rotations; R_z and R_alpha make all 60', () => {
+  const Ry = ico.rotation([0, 1, 0], Math.PI);
+  assert.ok(ico.indexOfRotation(Ry) >= 0, 'the half-turn about the y-axis is one of the 60');
+  // as a map of z it is z -> -1/z: the article's lift u -> v, v -> -u
+  for (let n = 0; n < 20; n++) {
+    const z = rnd(), w = C.neg(C.inv(z));
+    close(ico.toZ(ico.apply3(Ry, ico.fromZ(z))), w, 1e-9 * (1 + C.abs(w) ** 2));
+  }
+  const same = (A, B) => A.every((row, i) => row.every((x, j) => Math.abs(x - B[i][j]) < 1e-7));
+  const made = (gens) => {
+    const el = [ico.ID3];
+    for (let i = 0; i < el.length; i++) for (const g of gens) { const m = ico.mul3(g, el[i]); if (!el.some((e) => same(e, m))) el.push(m); }
+    return el.length;
+  };
+  assert.equal(made([ico.R_Z, Ry]), 10);
+  assert.equal(made([ico.R_Z, ico.R_ALPHA]), 60);
+});
+
+test('the octahedral forms numbered with the signs of the article\'s formula (11) are the page\'s with O2, O5 and O3, O4 renamed: an even reshuffle', () => {
+  for (let n = 0; n < 20; n++) {
+    const u = rnd(), v = rnd(), mine = ico.octaForms(u, v);
+    // the article: O_{k+1}(u, v) = O_1(e^{-pi i k/5} u, e^{pi i k/5} v); O_1 is the page's first form
+    const theirs = [0, 1, 2, 3, 4].map((k) => { const w = C.polar(1, -Math.PI * k / 5); return ico.octaForms(C.mul(w, u), C.mul(C.conj(w), v))[0]; });
+    const size = Math.max(...mine.map(C.abs));
+    [0, 4, 3, 2, 1].forEach((m, k) => close(theirs[k], mine[m], 1e-10 * size));
+  }
+  assert.equal(ico.sign([0, 4, 3, 2, 1]), 1);
+});
