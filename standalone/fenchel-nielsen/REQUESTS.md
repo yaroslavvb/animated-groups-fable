@@ -4132,3 +4132,24 @@ The question mark is kept.
 refactor left a name unimported, until 10:23 on Spacesheep and 10:33 on GitHub Pages. His note came at 10:28.
 
 → **Not built here:** the report of a press that goes nowhere. It is the page's telemetry, the other session's.
+
+## Wed 9 Dec 2026, 11:32, his note with the page open: the mouse is simultaneously zoom and turn
+
+(Session `cca6d512`, on the Intel. A spoken note; Chrome on the laptop, a mouse, the disc of `3333` in the Jets.
+Taken up at his ask of that morning, "Address the UI issues brought up in the recent voice notes." README: "A
+mouse's wheel that zoomed and turned at once".)
+
+> Feedback from Finchel Nielsen on my laptop using with the mouse. The mouse is simultaneously zoom and turn. It
+> should only-- the mouse wheel, the mouse wheel should only do the turn
+
+→ **Built** (Wed 9 Dec 2026). The wheel zoomed about the point under the pointer, and to keep that point there the
+page slid the pattern: on a disc that shows as the whole pattern rolling while it zooms (by 3.6 across one zoom
+out, with the pointer where his was). A mouse's wheel now zooms the discs of the hyperbolic plane and the sphere
+about the middle, and slides nothing.
+
+→ **His to judge, and a question for him:** his last words are "the mouse wheel should only do the turn". I took
+the note to mean that the wheel should do one thing, and kept the zoom he asked for on Mon 7 Dec. If he wants the
+wheel to slide or to turn the picture instead, that is the other reading. A pinch on a trackpad still keeps the
+point under the pointer; a flat pattern still zooms about the pointer.
+
+→ **Not tried:** a real mouse.

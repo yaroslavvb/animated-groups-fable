@@ -559,6 +559,55 @@ test('a slide\'s coast is no zoom and no turn under a key that comes down after 
   }
 });
 
+test('a mouse\'s wheel zooms the discs of the hyperbolic plane and the sphere about the middle; a flat picture, the half-plane and Peirce\'s chart about the pointer; fingers pinch about the pointer everywhere', () => {
+  // (a mouse's notch as Chrome on a Mac tells of it: 4 px, and one notch in the old count; the pointer off the middle)
+  const notch = (more = {}) => ({ clientX: 290, clientY: 340, deltaMode: 0, deltaX: 0, deltaY: -4.000244140625, wheelDeltaX: 0, wheelDeltaY: 120, timeStamp: 1000, preventDefault() { this.prevented = true; }, ...more });
+  const run = (setup, e) => {
+    const rig = makeGestureRig(setup.opts || {});
+    if (setup.sphereChart) rig.D.sphereChart = setup.sphereChart;
+    assert.equal(rig.D.wheel(e), true);
+    assert.equal(e.prevented, true);
+    for (let i = 1; i <= 60; i++) rig.D.step(1000 + i * 16, 16);
+    assert.ok(rig.zooms.length > 0, `${setup.name}: it zooms`);
+    const total = rig.zooms.reduce((p, z) => p * z.factor, 1);
+    return { at: [rig.zooms[0].x, rig.zooms[0].y], same: rig.zooms.every((z) => z.x === rig.zooms[0].x && z.y === rig.zooms[0].y), total, pans: rig.pans.length, turns: rig.turns.length };
+  };
+  const MIDDLE = [200, 200], POINTER = [280, 320];                       // (the rig's box begins at 10, 20)
+  for (const [setup, want] of [
+    [{ name: 'the disc', opts: { kind: 'H' } }, MIDDLE],
+    [{ name: 'Klein\'s disc', opts: { kind: 'H', chart: 'klein' } }, MIDDLE],
+    [{ name: 'the half-plane', opts: { kind: 'H', chart: 'uhp' } }, POINTER],
+    [{ name: 'the globe', opts: { kind: 'S' } }, MIDDLE],
+    [{ name: 'the sphere laid flat', opts: { kind: 'S' }, sphereChart: 'stereo' }, MIDDLE],
+    [{ name: 'Peirce\'s chart', opts: { kind: 'S' }, sphereChart: 'peirce' }, POINTER],
+    [{ name: 'a flat pattern', opts: { kind: 'E' } }, POINTER],
+  ]) {
+    const m = run(setup, notch());
+    assert.deepEqual(m.at, want, `${setup.name}: a mouse's notch zooms about ${want === MIDDLE ? 'the middle' : 'the pointer'}`);
+    assert.ok(m.same && Math.abs(m.total - Math.exp(0.14)) < 1e-6 && m.pans === 0 && m.turns === 0, `${setup.name}: one notch, a zoom of e^0.14 and nothing else (${m.total}, ${m.pans} slides)`);
+    // (a pinch, which Chrome tells of with Control set and the same whole notch, keeps the point under the pointer)
+    const pinch = run(setup, notch({ ctrlKey: true, deltaY: -6 }));
+    assert.deepEqual(pinch.at, POINTER, `${setup.name}: a pinch zooms about the pointer`);
+    // (and so do two fingers that slide with a key held)
+    const keyed = run(setup, notch({ altKey: true, deltaY: -24, wheelDeltaY: 72 }));
+    assert.deepEqual(keyed.at, POINTER, `${setup.name}: two fingers with a key zoom about the pointer`);
+  }
+});
+
+test('the picture stopped in the middle of a coast: what is left of the coast still makes no zoom under a key', () => {
+  const ev = (t, dy, more = {}) => ({ clientX: 210, clientY: 220, deltaMode: 0, deltaX: 0, deltaY: dy, wheelDeltaX: 0, wheelDeltaY: -3 * dy, timeStamp: t, preventDefault() { this.prevented = true; }, ...more });
+  const rig = makeGestureRig({ kind: 'E' });
+  let t = 1000;
+  for (let i = 0; i < 12; i++, t += 16) rig.D.wheel(ev(t, 24));
+  for (let i = 1; i <= 4; i++) rig.D.step(t + i * 16, 16);
+  rig.D.stop();
+  const pansWere = rig.pans.length;
+  for (let i = 0; i < 20; i++, t += 16) { const e = ev(t, 12, { ctrlKey: true }); assert.equal(rig.D.wheel(e), true); assert.equal(e.prevented, true); }
+  for (let i = 1; i <= 60; i++) rig.D.step(t + i * 16, 16);
+  assert.equal(rig.zooms.length, 0, 'no zoom');
+  assert.ok(rig.pans.length > pansWere, 'the coast slides the picture on');
+});
+
 test('B kind supports touch pinch, Safari gesture zoom, and wheel zoom without pan, turn, or tap', () => {
   const rig = makeGestureRig({ kind: 'B' });
   const { canvas, D, zooms, pans, turns, taps } = rig;

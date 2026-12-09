@@ -13518,6 +13518,10 @@ the pattern's ran against its unit tests, the same eight and the old slack put b
 stream above is made up from what the source and the documentation say. WebKit on the M5 would be told the same
 made-up events. `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live** (Wed 9 Dec 2026): `1dad3cc1`, and the page built again with the commit's name in it, `f0040156`.
+Spacesheep has that page from 12:20, read back and the same to the character. GitHub Pages did not take it: see
+"Pages fell behind", at the end of the next section.
+
 ## A key on a slide's coast; the scissors and the rail under Unfold; eighteen cone points (Wed 9 Dec 2026)
 
 Four of his notes of that morning: the first on the laptop, in Chrome, with the Surface of `2222` in front; the
@@ -13628,8 +13632,86 @@ as Chrome's source says it tells of them; in Safari a pinch is a gesture event a
 pinch is a wheel with Control and no old count, which goes by the key seen. His phone in hand: the touch screen is
 made up in Chrome on the mini at his phone's size. `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live** (Wed 9 Dec 2026): `2b7086fd`, and the page built again with the commit's name in it, `ea1d0d28`, the two
+pushed together at 12:58 so that Pages has one deploy to make and not two. Spacesheep has that page from 12:58,
+read back and the same to the character.
+
+**Pages fell behind.** From 12:17 to 13:15 four deploys in a row ended the same way: of `1dad3cc1`, of `f0040156`
+twice (the second time asked for by hand), and of the other session's merge `2aff6463`. Each time the site was
+uploaded, GitHub's Pages said `syncing_files` for ten minutes, and the deploy action gave up ("Timeout reached,
+aborting!"). GitHub Pages stayed at the build of 11:44 (`a2b0dbf`) while Spacesheep had every change. The site is
+768 MB, and one deploy that morning had already taken thirteen minutes in all. The deploy step now has thirty
+minutes in place of the action's ten (`.github/workflows/pages.yml`, pushed with the next section's change).
+
+## A mouse's wheel that zoomed and turned at once (Wed 9 Dec 2026)
+
+His note of 11:32, spoken with the page open in Chrome on the laptop, a mouse in hand, the disc of `3333` in the
+Jets in front:
+
+> Feedback from Finchel Nielsen on my laptop using with the mouse. The mouse is simultaneously zoom and turn. It
+> should only-- the mouse wheel, the mouse wheel should only do the turn
+
+**What happened.** The page's own record of that minute has his wheel read as a mouse's and zooming every time:
+twelve bursts in twelve seconds, between a zoom of 7.1 and one of 0.43, with the pointer about a fifth of the pane
+under the middle. Since Mon 7 Dec a mouse's wheel zooms about the point under the pointer: the page changes the
+zoom, then slides the pattern so that the point is under the pointer again. On a flat pattern the two together are
+a zoom about the pointer and nothing else is seen. On a disc of the hyperbolic plane the disc itself stays in the
+middle of the pane, so the slide is seen as what it is: the whole pattern rolls across the disc while it zooms.
+Measured on his surface, with the pointer where his was (lengths in the hyperbolic plane's own unit):
+
+| a mouse's wheel | the zoom | the pattern slid, before | now |
+|---|---|---|---|
+| in, six fast notches | 1 to 2.32 | 0.57 | 0 |
+| out again, six | 2.32 to 1 | 0.57 | 0 |
+| out, six more | 1 to 0.43 | 3.57 | 0 |
+| in, four | 0.43 to 0.76 | 2.90 | 0 |
+
+Klein's disc: 0.28, 0.28, 2.58 and 2.18. The globe of `∗532`, in radians: 0.24, 0.24, 0.56 and 0.42.
+
+**Now** a mouse's wheel zooms the discs of the hyperbolic plane (Poincaré's and Klein's) and the sphere (the globe,
+and the sphere laid flat) about the middle of the picture, where nothing has to slide: the wheel zooms, and does
+nothing else. To look closer at a place, drag it to the middle and turn the wheel. Left as they were:
+
+- a flat pattern, the half-plane and Peirce's chart, where a zoom about the pointer is no more than that (the
+  half-plane's slide is 0.03 for the first row of the table);
+- fingers: a pinch on a trackpad or on the glass keeps the point between the fingers, and so still rolls a disc's
+  pattern a little as it zooms.
+
+**How I read his words.** Taken to the letter, "the mouse wheel should only do the turn" asks for a wheel that
+slides the pattern and does not zoom. On Mon 7 Dec, 10:14, he asked for the opposite ("If I'm using the mouse, the
+mouse button should zoom in and out. Right now it's scrolling up and down in the pattern view"); a mouse has no
+other way to zoom; and a drag already slides. So I took the note for its first sentence: the wheel did two things
+at once, and now does one, the zoom. If he meant the other, it is a short change: the list below says so.
+
+**Also in this change.** A picture that is stopped (by a press, by a new surface) no longer ends a wheel's stream:
+a coast that still comes after the stop is the same coast, and a key that is down by then makes no zoom of it.
+That was the line the last change's wrong versions showed to have no test and no reason.
+
+**Checked** in Chrome on the mini. The note's own section, alone: 8 of 8. On the disc where he was, on Klein's disc and on the globe
+of `∗532`, with the pointer where his was, six notches in and twelve out, past the least zoom, leave the pattern
+where it was to the last digit and its place in the address unchanged; a pinch at the same pointer still slides it
+(by 2.56, 2.40 and 0.28); the flat `442` still zooms about the pointer. The table's numbers are from the same
+notches in a window of 1722 by 1382, as his was. The whole suite ran once, ten at a time, on the tree that ships,
+which has the other session's commit of 13:01 under it (`b1ff18b7`): **2065 of 2112**, unit tests 1282 of 1282
+(16 checks do not apply on the mini). The 47 are the same 47 by name as before the change. The Jets were seen lit
+in real time on the merged build before the run.
+
+**Wrong versions:** fifteen, all refused. Ten ran against the unit tests: the wheel about the pointer everywhere, as before; about the
+middle everywhere; fingers about the middle too; the half-plane, and Peirce's chart, about the middle; the discs
+alone, and the sphere alone; Klein's disc left out; the sphere laid flat left out; a stop ending the stream, as it
+did. Five were built and run in the browser: the first three of those, the sphere left to the pointer, and Klein's
+disc left out.
+
+**Not tried:** a real mouse. The notches are made up as Chrome on a Mac tells of them (4 px, 40 px when sped up,
+120 in the old count either way). Safari, Firefox. `npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- A mouse's wheel that zoomed and turned at once (Wed 9 Dec 2026): his note is read as "the wheel should only
+  zoom", though its last words are "should only do the turn"; on the discs and the sphere the wheel zooms about
+  the middle, so a place is looked at closer by dragging it to the middle first; a pinch still keeps the pointer's
+  point there, and so still rolls the pattern; a flat pattern, the half-plane and Peirce's chart still zoom about
+  the pointer.
 - A key on a slide's coast; the scissors and the rail under Unfold; eighteen cone points (Wed 9 Dec 2026): a key
   pressed in the middle of a slide waits for a rest of 220 ms before it counts, so Control pressed while the
   fingers still slide does not zoom until they stop and begin again; a key let go ends its zoom and the rest of

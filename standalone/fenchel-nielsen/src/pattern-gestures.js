@@ -844,6 +844,8 @@ export function attachPatternGestures(
     if (!wheeling) { wheeling = true; wPrev = 0; onMotion(); }
   };
   /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
+  // (D.stop does not end a wheel's stream: a coast that still comes after the picture was stopped, by a press or by
+  //  a new surface, is the same coast, and a key that is down by then should make no zoom of it either)
   const wheelOf = createWheelKind(), wheelRoute = createWheelRoute();
   D.wheelKind = () => lastWheelKind;
   let lastWheelKind = '';
@@ -906,7 +908,16 @@ export function attachPatternGestures(
       noteWheelGap(when);
       const isPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
       const dLogZ = mouse ? wheelZoom(ev) : isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
-      const [ax, ay] = D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
+      // His note of Wed 9 Dec 2026, 11:32, on the laptop with a mouse, the disc of 3333 in front: "The mouse is
+      // simultaneously zoom and turn." A zoom about the point under the pointer keeps that point where it is by
+      // sliding the pattern under it. On a flat picture the two together are a zoom about the pointer and no more.
+      // On a disc of the hyperbolic plane, and on the sphere, the picture's frame stays in the middle of the pane,
+      // so the slide shows as itself: the whole pattern rolls while it zooms (by 3.6 across one zoom out from 1 to
+      // 0.43 with the pointer where his was, a fifth of the pane under the middle; the README has the table). So a
+      // mouse's wheel zooms those about the middle, where nothing has to slide. Fingers keep the point between them
+      // as they did: a pinch on a trackpad, which holds the pointer still, and on the glass.
+      const rolls = mouse && ((D.kind === 'H' && D.chart !== 'uhp') || (D.kind === 'S' && D.sphereChart !== 'peirce'));
+      const [ax, ay] = !rolls && D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
       run = null;
       queueZoom(dLogZ, ax, ay, smoothMouse || wheelStepped);
       return true;
@@ -1401,7 +1412,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; wheelRoute.stop(); lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });
