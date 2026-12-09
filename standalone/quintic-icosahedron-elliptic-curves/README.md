@@ -58,6 +58,7 @@ orbifolds `23∞` and `235`, `E₈`, Doyle and McMullen, the author's worksheet)
 | the solid, its 60 rotations, the five octahedra; rotations shuffle them in 60 different ways, all even | `src/math/ico.js`; `test/icosahedron.test.js` |
 | `V`, `F`, `E`: zeros, invariance, `E² + F³ = 1728V⁵`; the corners as numbers | `test/icosahedron.test.js` (numerically, with the two generators taken in SU(2)) |
 | `∏(X − O_i) = X⁵ − 10VX³ + 45V²X − E`; `x_i = −(V²/E)O_i` are the roots of `P_B` with `B = −V⁵/E²`; turning the point shuffles the five numbers as it shuffles the octahedra | `test/icosahedron.test.js` |
+| Theorem 1 where it is delicate: the twelve corners all give (0, 0, 0, 0, 0); the twenty face middles give twenty different lists, each with −1/24 three times; the sixty turns of a general point give sixty different lists | `test/icosahedron.test.js` ("Theorem 1 at the special points", "… at a general point") |
 | `B` is 0, −1/1728, ∞ at corners, face middles, edge middles; `J = F³/V⁵ = 1728 + 1/B`; σ lifts to a fifth of a turn about a corner, γ to a third about a face | `test/icosahedron.test.js`, `test/quintic.test.js` |
 | 480 bases, 120 primitive, 60 up to sign; a primitive basis and its negative give one rotation; the figure's rule `basis ↦ rotation(r(τ))` | `src/math/torsion.js`; `test/quintic.test.js` |
 | 30, 20, 12 points over `j = 1728, 0, ∞`; `T` and `S` as the maps `z ↦ ζz` and `z ↦ (1 − φz)/(φ + z)`; `α` an edge middle, `β` a face middle | `test/quintic.test.js`, `test/icosahedron.test.js` |
@@ -82,6 +83,30 @@ does not say they defined it. Doyle and McMullen: a tower of iterations, the ico
 Bessels' thesis: Theorem 6.4 takes a general quintic to the principal form and 6.6 the principal form to Brioschi's,
 one square root each. Not used: the article's footnote that Klein missed Brioschi's form.
 
+## Second read (8 Dec 2026, after the first version was live)
+
+A read of the whole page against the article and the code, by the agent that wrote it. What it changed:
+
+- **The last step overstated.** It said no root beyond square roots is taken. The mean needs the three roots of the
+  curve's cubic, so a cubic is solved on the way (Cardano's formula would do; the page uses its numerical solver, and
+  the fold says so), and `q = e^(2πiτ)` is an exponential. The paragraph now says what stands in for the missing radical:
+  the mean, the exponential and the fraction.
+- **"The same wherever B is"** was wrong about the order of the roots: the last figure's own fine print says the order
+  changes across the dashed line. Now: "always one of the 60 even orders of step 4".
+- **Theorem 1 at the corners.** The article's theorem leaves out the edge middles only. At the twelve corners `B = 0`
+  and all five roots are 0, so twelve points share one answer; the page says so under the theorem and in the last fold.
+  Three unit tests hold it (corners, face middles, a general point).
+- **"Every equation of degree five"** in step 1 became "almost every", as the fold below it and the article say (the
+  change to Brioschi's form works outside a set of measure zero).
+- **The first sentence** said an equation of degree five has no formula; it is the formula for all of them that does
+  not exist.
+- **Words said at first use:** "points of order n" (step 6), and a lattice "scaled and turned" where it said "a
+  scaling" (step 7).
+- **`r(0)`** in a fold could be read as `q = 0`; it now says "at τ = 0, where q = 1". "The oldest continued fraction"
+  became "the simplest".
+- **`B = ∞`** is no longer called a place where roots coincide: there the equation is no quintic.
+- **The timeline's heading** said four centuries; 1545 to 2024 is nearly five.
+
 ## Layout
 
 - `src/index.html` is the page's text. Formulas are TeX, `\( \)` and `\[ \]`, typeset at build time by MathJax to SVG
@@ -104,7 +129,7 @@ one square root each. Not used: the article's footnote that Klein missed Briosch
 
 ```sh
 npm run build                                   # site/index.html and docs/quintic-icosahedron-elliptic-curves.html
-npm test                                        # 44 unit tests
+npm test                                        # 47 unit tests
 node tools/check.mjs --out /tmp/quintic-elliptic-shots   # 98 browser checks; section and figure screenshots in --out
 node tools/fit.mjs                              # does every formula and table fit, at 13 widths
 node tools/look.mjs --out /tmp/quintic-elliptic-look     # pictures only, for a person to look at (--dark, --only phone)

@@ -15,7 +15,7 @@
 <header class="top" data-ss-id="top">
   <p class="eyebrow" data-ss-id="eyebrow"><a href="https://spacesheep.dev/@yaroslavvb/animated-groups-fable-hub">Animated Groups Fable Hub</a> · a walk through one article</p>
   <h1 data-ss-id="title">The quintic, the icosahedron and elliptic curves</h1>
-  <p class="lede" data-ss-id="lede">An equation of degree five has no formula with radicals. There is still an exact recipe for its roots, and it passes through an icosahedron and a doughnut. This page follows Bruce Bartlett's telling of it, with every picture made to be moved.</p>
+  <p class="lede" data-ss-id="lede">For equations of degree five there is no formula with radicals. There is still an exact recipe for the roots, and it passes through an icosahedron and a doughnut. This page follows Bruce Bartlett's telling of it, with every picture made to be moved.</p>
   <p class="after" data-ss-id="after">After <a href="https://doi.org/10.1090/noti2923">B. Bartlett, <i>The Quintic, the Icosahedron, and Elliptic Curves</i></a>, Notices of the AMS 71 (4), April 2024. The mathematics and its order are his; the words and the figures here are new.</p>
 </header>
 
@@ -28,7 +28,7 @@
 
 <section data-ss-id="s-dance" data-ss-section>
 <h2 data-ss-id="h-dance"><span class="n">1</span>The roots dance</h2>
-<p data-ss-id="dance-1">Every equation of degree five can be brought, with nothing worse than square roots, to a form with a single number \(B\) in it. It is called Brioschi's form:</p>
+<p data-ss-id="dance-1">Almost every equation of degree five can be brought, with nothing worse than square roots, to a form with a single number \(B\) in it. It is called Brioschi's form:</p>
 <div class="eq" data-ss-id="dance-eq">\[ P_B(x) \;=\; x^5 + 10B\,x^3 + 45B^2\,x + B^2 . \]</div>
 <p data-ss-id="dance-2">Move \(B\), and the five roots move. Take \(B\) round a loop and back home: the equation is the same as before, so the roots sit on the same five places. But not always each on its own.</p>
 
@@ -183,7 +183,7 @@ E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
   <p class="label">Theorem 1 of the article</p>
   <p>Sending \(z\) to \(\bigl(x_1(z),\dots,x_5(z)\bigr)\) matches the points of the sphere, edge middles left out, one-to-one with the <em>evenly ordered</em> roots of Brioschi quintics. Turning the point by a rotation reorders the five roots by the shuffle that rotation makes of the octahedra.</p>
 </div>
-<p data-ss-id="point-3">“Evenly ordered” means: the numbering of step 1 at home, carried along as \(B\) moves, or any even reshuffle of it. The figure starts on the one point whose five numbers are step 1's picture exactly.</p>
+<p data-ss-id="point-3">“Evenly ordered” means: the numbering of step 1 at home, carried along as \(B\) moves, or any even reshuffle of it. The figure starts on the one point whose five numbers are step 1's picture exactly. The match fails only at the twelve corners: there \(B = 0\) and all five roots are 0, so twelve points share one answer.</p>
 <p data-ss-id="point-4">So to solve \(P_B\) it is enough to find <em>one</em> point \(z\) with \(B(z) = B\). On its face that is worse than before: an equation of degree 60 in \(z\). The doughnut is what makes it easy.</p>
 <details class="more" data-ss-id="point-more">
   <summary>The five octahedral forms</summary>
@@ -215,7 +215,7 @@ E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
 
 <section data-ss-id="s-torus" data-ss-section>
 <h2 data-ss-id="h-torus"><span class="n">6</span>Enter the doughnut</h2>
-<p data-ss-id="torus-1">Solving by radicals means being allowed to divide the circle: the \(n\)-th roots of 1 are the \(n\) points of order \(n\) on it. The nineteenth century found a second kind of object whose points can be added and divided, the <b>elliptic curve</b>: the solutions of \(y^2 = 4x^3 - g_2x - g_3\). As a shape it is a torus: the plane rolled up along a lattice, \(\mathbb{C}/(\mathbb{Z}\tau + \mathbb{Z})\), for a complex number \(\tau\) in the upper half-plane, above the real line. It has not five but 25 points of order five, a 5-by-5 grid.</p>
+<p data-ss-id="torus-1">Solving by radicals means being allowed to divide the circle: the \(n\)-th roots of 1 are the \(n\) points of the circle that come back to 1 when multiplied by themselves \(n\) times, its <b>points of order \(n\)</b>. The nineteenth century found a second kind of object whose points can be added and divided, the <b>elliptic curve</b>: the solutions of \(y^2 = 4x^3 - g_2x - g_3\). As a shape it is a torus: the plane rolled up along a lattice, \(\mathbb{C}/(\mathbb{Z}\tau + \mathbb{Z})\), for a complex number \(\tau\) in the upper half-plane, above the real line. It has not five but 25 points of order five, the points that come back to 0 when added to themselves five times: a 5-by-5 grid.</p>
 <p data-ss-id="torus-2">Hermite (1858) and Kiepert (1878) wrote the roots of the quintic through this division of a torus into fifths, and Klein, in 1877 and 1878, found the icosahedron in it. The article's version needs one notion. A <b>basis</b> is a pair \(p, q\) of the 25 points from which all the others can be reached. It is <b>primitive</b> when the parallelogram on \(p\) and \(q\) covers, counted with its sense of turning, one small cell of the grid, or 6, or 11 …: one more than a multiple of five.</p>
 
 <div class="widget" data-widget="torsion" data-ss-id="w-torsion">
@@ -239,7 +239,7 @@ E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
 
 <section data-ss-id="s-cover" data-ss-section>
 <h2 data-ss-id="h-cover"><span class="n">7</span>The same sixty, again</h2>
-<p data-ss-id="cover-1">Two tori are the same curve when their lattices differ by a scaling, and the number \(j(\tau)\) tells them apart: one torus for each value of \(j\). So the set of all tori is itself a sphere, the sphere of \(j\). Over each \(j\) sit the 60 primitive bases of that torus. Except over three values, where the torus has extra symmetry and bases get identified:</p>
+<p data-ss-id="cover-1">Two tori are the same curve when one lattice is the other scaled and turned, and the number \(j(\tau)\) tells them apart: one torus for each value of \(j\). So the set of all tori is itself a sphere, the sphere of \(j\). Over each \(j\) sit the 60 primitive bases of that torus. Except over three values, where the torus has extra symmetry and bases get identified:</p>
 <div class="table-wrap" data-ss-id="cover-table"><table class="grid">
   <thead><tr><th>The torus</th><th>\(\tau\)</th><th>\(j\)</th><th class="n">Bases left</th><th>They are the</th></tr></thead>
   <tbody>
@@ -309,8 +309,8 @@ E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
   <div class="in">
     <p>Because \(r\) turns \(T\) and \(S\) into rotations, its value is known wherever the half-plane has a special point: those go to the 12 + 20 + 30 = 62 special points of the icosahedron. Two examples from the article:</p>
     <ul>
-      <li>\(r(0) = R_\alpha(0) = 1/\varphi\): the fraction at \(q = 1\) is \(\cfrac{1}{1 + \cfrac{1}{1 + \cdots}} = \dfrac{\sqrt5 - 1}{2}\), the oldest continued fraction there is.</li>
-      <li>\(r\!\left(\dfrac{7 + i}{5}\right) = i\), an edge middle on the equator of the sphere.</li>
+      <li>At \(\tau = 0\), where \(q = 1\): \(r = R_\alpha(0) = 1/\varphi\). The fraction is then \(\cfrac{1}{1 + \cfrac{1}{1 + \cdots}} = \dfrac{\sqrt5 - 1}{2}\), the simplest continued fraction there is.</li>
+      <li>At \(\tau = \dfrac{7 + i}{5}\): \(r = i\), an edge middle on the equator of the sphere.</li>
     </ul>
     <p>The same fraction as a product: \(r = q^{1/5}\displaystyle\prod_{n \ge 1} \frac{(1 - q^{5n-1})(1 - q^{5n-4})}{(1 - q^{5n-2})(1 - q^{5n-3})}\). The page computes with this form.</p>
   </div>
@@ -373,13 +373,13 @@ E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
   <p class="fineprint">Discs: the roots from the algorithm. Rings: the roots from an ordinary numerical solver. Take <i>B</i> across the dashed line and the numbers on the discs trade places: the recipe has landed on another of the 60 points over <i>B</i>. The roots themselves do not jump.</p>
 </div>
 
-<p data-ss-id="solve-2">Nowhere is a fifth root taken, or any root beyond square roots. What replaces radicals is one infinite fraction and one mean, both of which converge in a handful of steps. And the roots arrive already in order: an even ordering, the same wherever \(B\) is.</p>
+<p data-ss-id="solve-2">Nowhere is a fifth root taken. One cubic is solved on the way, for the three roots \(e_1, e_2, e_3\) of the curve, and Cardano's formula does that. What stands in for the missing radical is Gauss's mean, the exponential \(q = e^{2\pi i\tau}\) and Ramanujan's fraction; the mean and the fraction are good to full precision in a handful of steps. And the roots arrive already in order: always one of the 60 even orders of step 4.</p>
 <details class="more" data-ss-id="solve-more">
   <summary>Why this curve, and which point</summary>
   <div class="in">
-    <p>Theorem 2 says \(J(j_5(\tau)) = j(\tau)\), and step 7 gave \(J = 1728 + 1/B\). So a torus with \(j = 1728 + 1/B\) is sent by \(r\) to a point \(z\) with \(B(z) = B\): one of the 60. The curve with \(g_2 = \dfrac{3j}{j - 1728}\) and \(g_3 = \dfrac{-j}{j - 1728}\) has that \(j\), because \(j = \dfrac{1728\,g_2^3}{g_2^3 - 27g_3^2}\).</p>
+    <p>Theorem 2 says \(J(j_5(\tau)) = j(\tau)\), and step 7 gave \(J = 1728 + 1/B\). So a torus with \(j = 1728 + 1/B\) is sent by \(r\) to a point \(z\) with \(B(z) = B\): one of the 60. The curve with \(g_2 = \dfrac{3j}{j - 1728}\) and \(g_3 = \dfrac{-j}{j - 1728}\) has that \(j\), because \(j = \dfrac{1728\,g_2^3}{g_2^3 - 27g_3^2}\). The mean of step 9 needs the three roots of the curve's cubic; the page finds them with its numerical solver, and Cardano's formula would do as well.</p>
     <p>Which of the 60 points comes out depends on which basis of periods the mean happens to give. Any of them is a right answer: they are the same five roots in the 60 even orders. At home the recipe's order is step 1's shuffled by (1 5 3). The basis changes only when \(B\) crosses the dashed line, the negative real numbers: between the two crosses the order then changes by a ring of five, the move \(T\), and left of \(-1/1728\) by two swaps, the move \(S\). Before using the fraction the page moves \(\tau\) by \(T\) and \(S\) into the usual region \(|\mathrm{Re}\,\tau| \le \tfrac12\), \(|\tau| \ge 1\), where \(q\) is tiny and the fraction converges at once.</p>
-    <p>The three places where the recipe has nothing to say are the three special values of step 5: \(B = 0\), \(B = -1/1728\) and \(B = \infty\), where roots coincide.</p>
+    <p>The three places where the recipe has nothing to say are the three special values of step 5: \(B = 0\) and \(B = -1/1728\), where roots coincide, and \(B = \infty\), which is no quintic at all.</p>
   </div>
 </details>
 </section>
@@ -397,7 +397,7 @@ E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
 </section>
 
 <section data-ss-id="s-history" data-ss-section>
-<h2 data-ss-id="h-history">Four centuries, in order</h2>
+<h2 data-ss-id="h-history">Nearly five centuries, in order</h2>
 <ol class="timeline" data-ss-id="timeline">
   <li><span class="yr">1545</span>Cardano prints the formulas for degree three and, by his student Ferrari, degree four.</li>
   <li><span class="yr">1596</span>Kepler nests the five regular solids to space the planets; the article shows his drawing beside the octahedra of step 2.</li>
@@ -435,7 +435,8 @@ E &= (u^{30} + v^{30}) + 522\,(u^{25}v^5 - u^5v^{25})\\
       <li>The relation of modular forms is \(E_4^3 - E_6^2 = 1728\Delta\) (printed with the two terms swapped).</li>
       <li>\(j(\tau) = \dfrac1q + 744 + 196884\,q + \cdots\) (printed: \(196884\,q^2\)); and in step 2 of the algorithm \(j = \dfrac{1728\,g_2^3}{g_2^3 - 27g_3^2}\) (printed without the 1728).</li>
       <li>\(T\) matches the rotation by \(2\pi/5\) (once printed as \(\pi/5\)). The three values of \(j_5\) are at \(i\infty\), \(i\) and \(e^{2\pi i/3}\), with \(j_5(i\infty) = 0\), as the text says (formula (18) prints \(\infty\), and formula (20) prints \(e^{\pi i/3}\), whose value is the mirror image of \(\beta\)).</li>
-      <li>\(r(0) = 1/\varphi = \tfrac{\sqrt5 - 1}{2}\) (printed: \(\tfrac{1 + \sqrt5}{2}\)).</li>
+      <li>At \(\tau = 0\) the fraction is \(1/\varphi = \tfrac{\sqrt5 - 1}{2}\) (printed: \(\tfrac{1 + \sqrt5}{2}\)).</li>
+      <li>Theorem 1 leaves out the edge middles. The twelve corners are an exception too: all twelve give the five roots \((0, 0, 0, 0, 0)\).</li>
     </ul>
   </div>
 </details>

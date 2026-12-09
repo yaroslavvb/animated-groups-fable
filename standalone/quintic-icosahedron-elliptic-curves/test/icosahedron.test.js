@@ -131,3 +131,29 @@ test('alpha is an edge middle and beta a face middle, as the article gives them'
   assert.ok(ico.FACE_MIDS.some((p) => C.dist(ico.toZ(p), ico.BETA_Z) < 1e-12));
   assert.ok(Math.abs(ico.ALPHA_Z - 0.2840790438404122) < 1e-15);
 });
+
+test('Theorem 1 at the special points: the twelve corners all give (0, 0, 0, 0, 0)', () => {
+  for (const p of ico.CORNERS) {
+    const { x, B } = ico.atPoint(p);
+    assert.ok(C.abs(B) < 1e-12, 'B is not 0 at a corner');
+    for (const xi of x) assert.ok(C.abs(xi) < 1e-12, 'a root is not 0 at a corner: ' + xi);
+  }
+});
+
+test('Theorem 1 at the special points: the twenty face middles give twenty different lists, each with -1/24 three times', () => {
+  const lists = ico.FACE_MIDS.map((p) => ico.atPoint(p).x);
+  for (const x of lists) assert.equal(x.filter((xi) => C.dist(xi, [-1 / 24, 0]) < 1e-9).length, 3, 'not three roots at -1/24: ' + x);
+  for (let a = 0; a < lists.length; a++) for (let b = a + 1; b < lists.length; b++) {
+    assert.ok(lists[a].some((xi, i) => C.dist(xi, lists[b][i]) > 1e-3), `face middles ${a} and ${b} give one list`);
+  }
+});
+
+test('Theorem 1 at a general point: its sixty turns give sixty different lists of the same five numbers', () => {
+  const p = ico.fromZ([0.31, 0.17]);
+  const lists = ico.GROUP.elems.map((g) => ico.atPoint(ico.apply3(g, p)).x);
+  const sorted = (x) => x.map((z) => z.map((c) => c.toFixed(9)).join(',')).sort().join(' ');
+  for (const x of lists) assert.equal(sorted(x), sorted(lists[0]), 'a turn changed the set of five numbers');
+  for (let a = 0; a < 60; a++) for (let b = a + 1; b < 60; b++) {
+    assert.ok(lists[a].some((xi, i) => C.dist(xi, lists[b][i]) > 1e-6), `turns ${a} and ${b} give one list`);
+  }
+});
