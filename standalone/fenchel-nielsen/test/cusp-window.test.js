@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  CUSP_DISPLAY_GLSL, HYP_CHILD_SAMPLE_GLSL, DISPLAY_H_FS, DISPLAY_H_FAST_FS, DISPLAY_CACHED_H_FS, DISPLAY_FS,
+  CUSP_DISPLAY_GLSL, HYP_CHILD_SAMPLE_GLSL, DISPLAY_H_FS, DISPLAY_H_FAST_FS, DISPLAY_CACHED_H_FS,
 } from '../src/fluid-shaders-display.js';
 import { isPureCuspWell } from '../src/fluid-gl-cusps.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
@@ -91,12 +91,6 @@ test('the share is the blend\'s own weight: nothing of the window is lost below 
   // (and the numbers in the shader are those of the blend: one place for each)
   assert.equal((CUSP_DISPLAY_GLSL.match(/smoothstep\(0\.60, 0\.95, bestS\)/g) || []).length, 1);
   assert.match(CUSP_DISPLAY_GLSL, /if \(bestC < 0 \|\| bestS <= 0\.60\) return base;/);
-});
-
-test('the displays without a zoom window of this kind carry the count and nothing reads it', () => {
-  // (the first display shader has the cusp blend for its hyperbolic branch and no window of the hyperbolic kind)
-  assert.ok(DISPLAY_FS.includes('float cuspInkShare()'));
-  assert.ok(!DISPLAY_FS.includes('applyHypChild('));
 });
 
 // -- the window stands in for the disc's grid: neither takes a well's ink far up a cusp

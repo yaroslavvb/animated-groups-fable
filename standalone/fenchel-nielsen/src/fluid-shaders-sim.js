@@ -1,5 +1,8 @@
 // fluid-shaders-sim.js — GLSL ES 3.00 simulation shaders & shared math snippets for fluid-gl.js.
 
+import { QUAD_VS } from './gl-utils.js';
+export { QUAD_VS };
+
 export const MAX_FLUID_WALLS = 48;
 export const MAX_SPLAT_COPIES = 12;
 export const MAX_BATCH_COPIES = 80;
@@ -8,15 +11,6 @@ export const MAX_BATCH_JETS = 12;
 export const SPARK_N = 512;
 export const SPARK_EMITTERS = 40;
 export const SPECK_N = 48;
-
-export const QUAD_VS = `#version 300 es
-precision highp float;
-precision highp int;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
 
 // A rosette's fluid (fluid-domain.js: a group that keeps one point of the plane and has no translation; his ask of
 // Sat 5 Dec 2026) lives on ONE square of the plane, its point in the middle. It has no torus to go round: what flows
@@ -75,49 +69,14 @@ float lamH(vec2 uv, vec2 domCenter, vec2 domHalf) {
   return 2.0 / (1.0 - r2);
 }`;
 
-export const OCT_GLSL = `
-vec2 octEncode(vec3 p) {
-  float s = abs(p.x) + abs(p.y) + abs(p.z);
-  vec2 u = p.xy / max(1e-6, s);
-  if (p.z < 0.0) {
-    u = vec2((1.0 - abs(u.y)) * (u.x >= 0.0 ? 1.0 : -1.0),
-             (1.0 - abs(u.x)) * (u.y >= 0.0 ? 1.0 : -1.0));
+const SAMPLE_IDX_GLSL = `
+ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
+  if (mode == 1) {
+    int x = c.x - res * int(floor(float(c.x) / float(res)));
+    int y = frieze != 0 ? clamp(c.y, 0, res - 1) : (c.y - res * int(floor(float(c.y) / float(res))));
+    return ivec2(x, y);
   }
-  return 0.5 * u + 0.5;
-}
-vec3 octDecode(vec2 uv) {
-  vec2 f = uv * 2.0 - 1.0;
-  vec3 p = vec3(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
-  float t = max(-p.z, 0.0);
-  p.x += (p.x >= 0.0 ? -t : t);
-  p.y += (p.y >= 0.0 ? -t : t);
-  return normalize(p);
-}
-vec2 octWrapUV(vec2 uv) {
-  if (uv.x < 0.0) { uv.x = -uv.x; uv.y = 1.0 - uv.y; }
-  else if (uv.x > 1.0) { uv.x = 2.0 - uv.x; uv.y = 1.0 - uv.y; }
-  if (uv.y < 0.0) { uv.y = -uv.y; uv.x = 1.0 - uv.x; }
-  else if (uv.y > 1.0) { uv.y = 2.0 - uv.y; uv.x = 1.0 - uv.x; }
-  return clamp(uv, 0.0, 1.0);
-}
-void octBasis(vec3 p, out vec3 e1, out vec3 e2) {
-  float d = max(1e-4, 1.0 + p.z);
-  e1 = vec3(1.0 - (p.x * p.x) / d, -(p.x * p.y) / d, -p.x);
-  e2 = vec3(-(p.x * p.y) / d, 1.0 - (p.y * p.y) / d, -p.y);
-}
-mat2 octDiffInv(vec2 uv, float h, vec3 e1, vec3 e2, out vec2 uvL, out vec2 uvR, out vec2 uvB, out vec2 uvT, out float dsAvg) {
-  uvL = octWrapUV(uv - vec2(h, 0.0));
-  uvR = octWrapUV(uv + vec2(h, 0.0));
-  uvB = octWrapUV(uv - vec2(0.0, h));
-  uvT = octWrapUV(uv + vec2(0.0, h));
-  vec3 d1v = octDecode(uvR) - octDecode(uvL);
-  vec3 d2v = octDecode(uvT) - octDecode(uvB);
-  dsAvg = 0.25 * (length(d1v) + length(d2v));
-  vec2 d1 = vec2(dot(d1v, e1), dot(d1v, e2));
-  vec2 d2 = vec2(dot(d2v, e1), dot(d2v, e2));
-  float detD = d1.x * d2.y - d1.y * d2.x;
-  float invDet = abs(detD) > 1e-8 ? 1.0 / detD : 0.0;
-  return mat2(d2.y * invDet, -d2.x * invDet, -d1.y * invDet, d1.x * invDet);
+  return clamp(c, ivec2(0), ivec2(res - 1));
 }`;
 
 export const WALL_UBO_GLSL = `
@@ -268,7 +227,6 @@ precision highp int;
 ` + WALL_UBO_GLSL + `
 uniform sampler2D uSrc;
 uniform sampler2D uOldFoldDye;
-uniform int uUseOldFold;
 uniform float uOldInradiusCosh;
 uniform int uWallCount;
 uniform int uMaxFoldSteps;
@@ -365,7 +323,7 @@ void main() {
   vec3 qNew = fromDisc(zNew);
   vec3 q = uRemapM * qNew;
   q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
-  if (uIsVel == 0 && uUseOldFold != 0) {
+  if (uIsVel == 0) {
     if (q.z <= uOldInradiusCosh) {
       vec2 uvOld = zToUv(toDisc(q), uOldDomCenter, uOldDomHalf);
       o = sampleDyeCrispClamp(uSrc, uvOld, float(uRes));
@@ -429,7 +387,6 @@ export const SPLAT_VEL_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uTarget;
-uniform sampler2D uFoldSim;
 uniform int uMode;
 uniform int uRes;
 uniform vec2 uDomCenter;
@@ -438,7 +395,6 @@ uniform vec2 uE1;
 uniform vec2 uE2;
 uniform vec3 uSplatQ[12];
 uniform vec2 uSplatV[12];
-uniform vec3 uSplatV3[12];
 uniform int uSplatCount;
 uniform float uSplatRadius;
 uniform vec2 uSplatUV;
@@ -450,17 +406,14 @@ uniform vec4 uSymA[12];
 uniform int uFrieze;
 uniform float uStripHalf;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + `
 void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec2 vel = texture(uTarget, uv).xy;
   float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
   float texSize = uMode == 1
     ? max(length(uE1), length(uE2)) / float(uRes)
-    : uMode == 2
-      ? 2.0 / float(uRes)
-      : (2.0 * avgH / float(uRes)) * lamH(uv, uDomCenter, uDomHalf);
+    : (2.0 * avgH / float(uRes)) * lamH(uv, uDomCenter, uDomHalf);
   float rEff = max(uSplatRadius, 1.15 * texSize);
   float r2Inv = 1.0 / max(1e-6, rEff * rEff);
   if (uMode == 1) {
@@ -482,28 +435,6 @@ void main() {
     }
     if (uFrieze != 0) {
       vel *= smoothstep(0.0, 0.08, uv.y) * smoothstep(1.0, 0.92, uv.y);
-    }
-  } else if (uMode == 2) {
-    vec4 f = texelFetch(uFoldSim, ij, 0);
-    if (f.x > -1.5) {
-      bool isFolded = dot(f.zw, f.zw) >= 0.25;
-      vec2 uvDom = isFolded ? vec2(abs(f.x), f.y) : uv;
-      vec3 q = octDecode(uvDom);
-      vec3 e1q, e2q;
-      octBasis(q, e1q, e2q);
-      vec2 vAddQ = vec2(0.0);
-      for (int i = 0; i < 12; i++) {
-        if (i >= uSplatCount) break;
-        vec3 d = q - uSplatQ[i];
-        float w = exp(-dot(d, d) * r2Inv);
-        vec3 vk = uSplatV3[i];
-        vAddQ += w * vec2(dot(vk, e1q), dot(vk, e2q));
-      }
-      if (isFolded) {
-        float sigma = f.x < 0.0 ? -1.0 : 1.0;
-        vAddQ = vec2(f.z * vAddQ.x + f.w * vAddQ.y, sigma * (-f.w * vAddQ.x + f.z * vAddQ.y));
-      }
-      vel += vAddQ;
     }
   } else {
     vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
@@ -527,7 +458,6 @@ export const SPLAT_DYE_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uTarget;
-uniform sampler2D uFoldDye;
 uniform int uMode;
 uniform int uRes;
 uniform vec2 uDomCenter;
@@ -546,7 +476,7 @@ uniform vec2 uSymT[12];
 uniform int uFrieze;
 uniform float uStripHalf;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + `
 // How much ink a splat lays x radii-squared from its middle. A brush stroke and a jet: a bell, which has no edge. A
 // well of the Jets print (uSplatHard): a disc that ends at its radius; a bell's skirt, laid again and again on fluid
 // that stands still, would spread without end.
@@ -554,15 +484,12 @@ float splatW(float x) {
   return uSplatHard > 0.5 ? 1.0 - smoothstep(0.42, 1.0, x) : exp(-x);
 }
 void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec4 cur = texture(uTarget, uv);
   float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
   float texSize = uMode == 1
     ? max(length(uE1), length(uE2)) / float(uRes)
-    : uMode == 2
-      ? 2.0 / float(uRes)
-      : (2.0 * avgH / float(uRes)) * lamH(uv, uDomCenter, uDomHalf);
+    : (2.0 * avgH / float(uRes)) * lamH(uv, uDomCenter, uDomHalf);
   float rEff = max(uSplatRadius, 0.85 * texSize);
   float r2Inv = 1.0 / max(1e-6, rEff * rEff);
   float wSum = 0.0;
@@ -584,16 +511,6 @@ void main() {
     if (uFrieze != 0) {
       wSum *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
     }
-  } else if (uMode == 2) {
-    vec4 f = texelFetch(uFoldDye, ij, 0);
-    vec2 uvDom = f.z > 0.5 ? uv : f.xy;
-    vec3 q = octDecode(uvDom);
-    for (int i = 0; i < 12; i++) {
-      if (i >= uSplatCount) break;
-      vec3 d = q - uSplatQ[i];
-      wSum += splatW(dot(d, d) * r2Inv);
-    }
-    wSum = min(1.2, wSum);
   } else {
     vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
     if (dot(z, z) < 0.996) {
@@ -640,7 +557,7 @@ uniform vec2 uE2;
 uniform int uFrieze;
 uniform float uStripHalf;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -688,35 +605,8 @@ void main() {
     o = vec4(0.0, 0.0, 0.0, 1.0);
     return;
   }
-  bool isFolded = (uFuseSync != 0 || uMode == 2) && dot(f.zw, f.zw) >= 0.25;
+  bool isFolded = uFuseSync != 0 && dot(f.zw, f.zw) >= 0.25;
   vec2 uvDom = isFolded ? vec2(abs(f.x), f.y) : uv;
-  if (uMode == 2) {
-    vec2 vel = isFolded ? texture(uTarget, uvDom).xy : texelFetch(uTarget, ij, 0).xy;
-    float minR = 1.15 * (2.0 / float(uRes));
-    vec3 q = octDecode(uvDom);
-    vec3 e1q, e2q;
-    octBasis(q, e1q, e2q);
-    for (int i = 0; i < 64; i++) {
-      if (i >= uBatchCount) break;
-      vec4 bq = uBatchQ[i];
-      float rEff = max(bq.w, minR);
-      vec3 d = q - bq.xyz;
-      float arg = dot(d, d) / max(1e-6, rEff * rEff);
-      if (arg < 14.0) {
-        float w = exp(-arg);
-        vec3 vk = uBatchV[i].xyz;
-        vel += w * vec2(dot(vk, e1q), dot(vk, e2q));
-      }
-    }
-    float sp = length(vel);
-    if (sp > 28.0) vel *= 28.0 / sp;
-    if (isFolded) {
-      float sigma = f.x < 0.0 ? -1.0 : 1.0;
-      vel = vec2(f.z * vel.x + f.w * vel.y, sigma * (-f.w * vel.x + f.z * vel.y));
-    }
-    o = vec4(vel, 0.0, 1.0);
-    return;
-  }
   vec2 vel = isFolded ? texture(uTarget, uvDom).xy : texelFetch(uTarget, ij, 0).xy;
   vec2 z = uvToZ(uvDom, uDomCenter, uDomHalf);
   if (dot(z, z) < 0.996) {
@@ -761,7 +651,7 @@ uniform vec2 uE2;
 uniform int uFrieze;
 uniform float uStripHalf;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + `
 float batchSplatW(float arg, float hard) {
   if (hard > 0.5) return arg < 1.0 ? (1.0 - smoothstep(0.42, 1.0, arg)) : 0.0;
   return arg < 14.0 ? exp(-arg) : 0.0;
@@ -812,37 +702,9 @@ void main() {
     return;
   }
   vec4 f = texelFetch(uFoldDye, ij, 0);
-  bool isInterior = f.z > 0.5 || (uFuseSync == 0 && uMode == 0);
+  bool isInterior = f.z > 0.5 || uFuseSync == 0;
   vec2 uvDom = isInterior ? uv : f.xy;
   vec4 cur = isInterior ? texelFetch(uTarget, ij, 0) : texture(uTarget, uvDom);
-  if (uMode == 2) {
-    float minR = 0.85 * (2.0 / float(uRes));
-    vec3 q = octDecode(uvDom);
-    for (int j = 0; j < 12; j++) {
-      if (j >= uJetCount) break;
-      vec4 jr = uJetRange[j];
-      int iStart = int(jr.x + 0.5);
-      int iEnd = int(jr.y + 0.5);
-      float rEff = max(jr.w, minR);
-      float r2Inv = 1.0 / max(1e-6, rEff * rEff);
-      float isHard = uJetColor[j].w;
-      float wSum = 0.0;
-      for (int i = iStart; i < iEnd && i < 64; i++) {
-        vec3 d = q - uBatchQ[i].xyz;
-        float arg = dot(d, d) * r2Inv;
-        wSum += batchSplatW(arg, isHard);
-      }
-      if (wSum > 1e-5) {
-        wSum = min(1.2, wSum);
-        float alpha = clamp(1.0 - exp(-wSum * (isHard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
-        vec3 srcRgb = clamp(uJetColor[j].rgb, 0.0, 1.0) * alpha;
-        cur.rgb = clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0);
-        cur.a = clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0);
-      }
-    }
-    o = cur;
-    return;
-  }
   vec2 z = uvToZ(uvDom, uDomCenter, uDomHalf);
   if (dot(z, z) < 0.996) {
     float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
@@ -999,7 +861,7 @@ uniform vec2 uDomCenter;
 uniform vec2 uDomHalf;
 uniform vec4 uInv;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + `
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   float h = 1.0 / float(uRes);
@@ -1014,20 +876,6 @@ void main() {
     float dvy_dx = uInv.x * dvdu.y + uInv.z * dvdv.y;
     float dvx_dy = uInv.y * dvdu.x + uInv.w * dvdv.x;
     curl = dvy_dx - dvx_dy;
-  } else if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec3 e1, e2;
-    octBasis(p, e1, e2);
-    vec2 uvL, uvR, uvB, uvT;
-    float dsAvg;
-    mat2 Dinv = octDiffInv(uv, h, e1, e2, uvL, uvR, uvB, uvT, dsAvg);
-    vec2 vL = texture(uVelocity, uvL).xy;
-    vec2 vR = texture(uVelocity, uvR).xy;
-    vec2 vB = texture(uVelocity, uvB).xy;
-    vec2 vT = texture(uVelocity, uvT).xy;
-    vec2 g1 = Dinv * vec2(vR.x - vL.x, vT.x - vB.x);
-    vec2 g2 = Dinv * vec2(vR.y - vL.y, vT.y - vB.y);
-    curl = (g2.x - g1.y) * max(1e-4, dsAvg);
   } else {
     vec2 vL = texture(uVelocity, uv - vec2(h, 0.0)).xy;
     vec2 vR = texture(uVelocity, uv + vec2(h, 0.0)).xy;
@@ -1063,7 +911,6 @@ uniform float uCurlStrength;
 uniform float uVelSmooth;
 uniform float uDt;
 out vec4 o;
-` + OCT_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1090,18 +937,6 @@ void main() {
     float cT = abs(texture(uCurl, uv + vec2(0.0, h)).x);
     vec2 g = 0.5 * vec2(cR - cL, cT - cB);
     grad = vec2(uInv.x * g.x + uInv.z * g.y, uInv.y * g.x + uInv.w * g.y);
-  } else if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec3 e1, e2;
-    octBasis(p, e1, e2);
-    vec2 uvL, uvR, uvB, uvT;
-    float dsAvg;
-    mat2 Dinv = octDiffInv(uv, h, e1, e2, uvL, uvR, uvB, uvT, dsAvg);
-    float cL = abs(texture(uCurl, uvL).x);
-    float cR = abs(texture(uCurl, uvR).x);
-    float cB = abs(texture(uCurl, uvB).x);
-    float cT = abs(texture(uCurl, uvT).x);
-    grad = Dinv * vec2(cR - cL, cT - cB);
   } else {
     float cL = abs(texture(uCurl, uv - vec2(h, 0.0)).x);
     float cR = abs(texture(uCurl, uv + vec2(h, 0.0)).x);
@@ -1141,7 +976,7 @@ uniform vec2 uDomCenter;
 uniform vec2 uDomHalf;
 uniform vec4 uInv;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + `
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   float h = 1.0 / float(uRes);
@@ -1156,20 +991,6 @@ void main() {
     float vBv = uInv.z * vB.x + uInv.w * vB.y;
     float vTv = uInv.z * vT.x + uInv.w * vT.y;
     div = 0.5 * ((uR - uL) + (vTv - vBv));
-  } else if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec3 e1, e2;
-    octBasis(p, e1, e2);
-    vec2 uvL, uvR, uvB, uvT;
-    float dsAvg;
-    mat2 Dinv = octDiffInv(uv, h, e1, e2, uvL, uvR, uvB, uvT, dsAvg);
-    vec2 vL = texture(uVelocity, uvL).xy;
-    vec2 vR = texture(uVelocity, uvR).xy;
-    vec2 vB = texture(uVelocity, uvB).xy;
-    vec2 vT = texture(uVelocity, uvT).xy;
-    vec2 g1 = Dinv * vec2(vR.x - vL.x, vT.x - vB.x);
-    vec2 g2 = Dinv * vec2(vR.y - vL.y, vT.y - vB.y);
-    div = g1.x + g2.y;
   } else {
     vec2 vL = texture(uVelocity, uv - vec2(h, 0.0)).xy;
     vec2 vR = texture(uVelocity, uv + vec2(h, 0.0)).xy;
@@ -1214,7 +1035,6 @@ uniform float uPrevScale;
 uniform vec2 uDomHalf;
 uniform vec3 uGinv;
 out vec4 o;
-` + OCT_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1255,28 +1075,6 @@ void main() {
     return;
   }
   float div = texelFetch(uDivergence, ij, 0).x;
-  if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec2 uvL = octWrapUV(uv - vec2(h, 0.0));
-    vec2 uvR = octWrapUV(uv + vec2(h, 0.0));
-    vec2 uvB = octWrapUV(uv - vec2(0.0, h));
-    vec2 uvT = octWrapUV(uv + vec2(0.0, h));
-    vec3 dL = octDecode(uvL) - p;
-    vec3 dR = octDecode(uvR) - p;
-    vec3 dB = octDecode(uvB) - p;
-    vec3 dT = octDecode(uvT) - p;
-    float wL = 1.0 / max(1e-6, dot(dL, dL));
-    float wR = 1.0 / max(1e-6, dot(dR, dR));
-    float wB = 1.0 / max(1e-6, dot(dB, dB));
-    float wT = 1.0 / max(1e-6, dot(dT, dT));
-    float pL = texture(uPressure, uvL).x;
-    float pR = texture(uPressure, uvR).x;
-    float pB = texture(uPressure, uvB).x;
-    float pT = texture(uPressure, uvT).x;
-    float pOut = (uPrevScale * (wL * pL + wR * pR + wB * pB + wT * pT) - div) / max(1e-6, wL + wR + wB + wT);
-    o = vec4(pOut, 0.0, 0.0, 1.0);
-    return;
-  }
   float pL = texture(uPressure, uv - vec2(h, 0.0)).x;
   float pR = texture(uPressure, uv + vec2(h, 0.0)).x;
   float pB = texture(uPressure, uv - vec2(0.0, h)).x;
@@ -1304,7 +1102,7 @@ uniform vec2 uDomCenter;
 uniform vec2 uDomHalf;
 uniform vec4 uInv;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1330,18 +1128,6 @@ void main() {
     float pT = texture(uPressure, uv + vec2(0.0, h)).x;
     vec2 grad = 0.5 * vec2(pR - pL, pT - pB);
     vel -= vec2(uInv.x * grad.x + uInv.z * grad.y, uInv.y * grad.x + uInv.w * grad.y);
-  } else if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec3 e1, e2;
-    octBasis(p, e1, e2);
-    vec2 uvL, uvR, uvB, uvT;
-    float dsAvg;
-    mat2 Dinv = octDiffInv(uv, h, e1, e2, uvL, uvR, uvB, uvT, dsAvg);
-    float pL = texture(uPressure, uvL).x;
-    float pR = texture(uPressure, uvR).x;
-    float pB = texture(uPressure, uvB).x;
-    float pT = texture(uPressure, uvT).x;
-    vel -= Dinv * vec2(pR - pL, pT - pB);
   } else {
     float pL = texture(uPressure, uv - vec2(h, 0.0)).x;
     float pR = texture(uPressure, uv + vec2(h, 0.0)).x;
@@ -1377,7 +1163,7 @@ uniform int uFrieze;
 uniform float uDt;
 uniform float uDissip;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
+` + HYP_GLSL + ROSETTE_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1405,29 +1191,6 @@ void main() {
       outV *= smoothstep(0.0, 0.08, uv.y) * smoothstep(1.0, 0.92, uv.y);
     }
     if (uFuseSync != 0 && uRosette.x > 0.0) outV *= rosetteFlow(gl_FragCoord.xy / float(uRes));
-  } else if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec3 e1, e2;
-    octBasis(p, e1, e2);
-    vec3 v3 = vel.x * e1 + vel.y * e2;
-    float spd = length(v3);
-    float ang = uDt * spd;
-    outV = vel;
-    if (ang > 1e-6) {
-      vec3 dir = v3 / spd;
-      float ca = cos(ang), sa = sin(ang);
-      vec3 pPrev = normalize(ca * p - sa * dir);
-      vec2 uvPrev = octEncode(pPrev);
-      vec2 vPrev = texture(uVelocity, uvPrev).xy;
-      vec3 e1p, e2p;
-      octBasis(pPrev, e1p, e2p);
-      vec3 w3 = vPrev.x * e1p + vPrev.y * e2p;
-      vec3 n = cross(p, dir);
-      vec3 tPrev = sa * p + ca * dir;
-      vec3 wAtP = dot(w3, n) * n + dot(w3, tPrev) * dir;
-      outV = vec2(dot(wAtP, e1), dot(wAtP, e2));
-    }
-    outV *= uDissip;
   } else {
     float lC = lamH(uv, uDomCenter, uDomHalf);
     vec2 uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
@@ -1463,22 +1226,7 @@ uniform float uSeepCap;
 uniform int uSeepReach;
 uniform int uHasFunnel;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
-ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
-  if (mode == 1) {
-    int x = c.x - res * int(floor(float(c.x) / float(res)));
-    int y = frieze != 0 ? clamp(c.y, 0, res - 1) : (c.y - res * int(floor(float(c.y) / float(res))));
-    return ivec2(x, y);
-  }
-  if (mode == 2) {
-    if (c.x < 0) { c.x = -1 - c.x; c.y = res - 1 - c.y; }
-    else if (c.x >= res) { c.x = 2 * res - 1 - c.x; c.y = res - 1 - c.y; }
-    if (c.y < 0) { c.y = -1 - c.y; c.x = res - 1 - c.x; }
-    else if (c.y >= res) { c.y = 2 * res - 1 - c.y; c.x = res - 1 - c.x; }
-    return clamp(c, ivec2(0), ivec2(res - 1));
-  }
-  return clamp(c, ivec2(0), ivec2(res - 1));
-}
+` + HYP_GLSL + ROSETTE_GLSL + SAMPLE_IDX_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1498,15 +1246,6 @@ void main() {
     vec2 vUv = vec2(uInv.x * vel.x + uInv.y * vel.y, uInv.z * vel.x + uInv.w * vel.y);
     uvPrev = uv - uDt * vUv;
     if (uFrieze != 0) uvPrev.y = clamp(uvPrev.y, 0.001, 0.999);
-  } else if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec3 e1, e2;
-    octBasis(p, e1, e2);
-    vec3 v3 = vel.x * e1 + vel.y * e2;
-    float spd = length(v3);
-    float ang = uDt * spd;
-    vec3 pPrev = ang > 1e-6 ? normalize(cos(ang) * p - sin(ang) * (v3 / spd)) : p;
-    uvPrev = octEncode(pPrev);
   } else {
     float lC = lamH(uv, uDomCenter, uDomHalf);
     uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
@@ -1571,22 +1310,7 @@ uniform float uSeepCap;
 uniform int uSeepReach;
 uniform int uHasFunnel;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
-ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
-  if (mode == 1) {
-    int x = c.x - res * int(floor(float(c.x) / float(res)));
-    int y = frieze != 0 ? clamp(c.y, 0, res - 1) : (c.y - res * int(floor(float(c.y) / float(res))));
-    return ivec2(x, y);
-  }
-  if (mode == 2) {
-    if (c.x < 0) { c.x = -1 - c.x; c.y = res - 1 - c.y; }
-    else if (c.x >= res) { c.x = 2 * res - 1 - c.x; c.y = res - 1 - c.y; }
-    if (c.y < 0) { c.y = -1 - c.y; c.x = res - 1 - c.x; }
-    else if (c.y >= res) { c.y = 2 * res - 1 - c.y; c.x = res - 1 - c.x; }
-    return clamp(c, ivec2(0), ivec2(res - 1));
-  }
-  return clamp(c, ivec2(0), ivec2(res - 1));
-}
+` + HYP_GLSL + ROSETTE_GLSL + SAMPLE_IDX_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1610,22 +1334,6 @@ void main() {
     if (uFrieze != 0) {
       uvBack.y = clamp(uvBack.y, 0.001, 0.999);
       uvFwd.y = clamp(uvFwd.y, 0.001, 0.999);
-    }
-  } else if (uMode == 2) {
-    vec3 p = octDecode(uv);
-    vec3 e1, e2;
-    octBasis(p, e1, e2);
-    vec3 v3 = vel.x * e1 + vel.y * e2;
-    float spd = length(v3);
-    float ang = uDt * spd;
-    if (ang > 1e-6) {
-      vec3 dir = v3 / spd;
-      float ca = cos(ang), sa = sin(ang);
-      uvBack = octEncode(normalize(ca * p - sa * dir));
-      uvFwd = octEncode(normalize(ca * p + sa * dir));
-    } else {
-      uvBack = uv;
-      uvFwd = uv;
     }
   } else {
     float lC = lamH(uv, uDomCenter, uDomHalf);
@@ -1705,21 +1413,7 @@ uniform float uRate;
 uniform float uCap;
 uniform int uReach;
 out vec4 o;
-ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
-  if (mode == 1) {
-    int x = c.x - res * int(floor(float(c.x) / float(res)));
-    int y = frieze != 0 ? clamp(c.y, 0, res - 1) : (c.y - res * int(floor(float(c.y) / float(res))));
-    return ivec2(x, y);
-  }
-  if (mode == 2) {
-    if (c.x < 0) { c.x = -1 - c.x; c.y = res - 1 - c.y; }
-    else if (c.x >= res) { c.x = 2 * res - 1 - c.x; c.y = res - 1 - c.y; }
-    if (c.y < 0) { c.y = -1 - c.y; c.x = res - 1 - c.x; }
-    else if (c.y >= res) { c.y = 2 * res - 1 - c.y; c.x = res - 1 - c.x; }
-    return clamp(c, ivec2(0), ivec2(res - 1));
-  }
-  return clamp(c, ivec2(0), ivec2(res - 1));
-}
+` + SAMPLE_IDX_GLSL + `
 vec4 tap(ivec2 c) {
   return texelFetch(uDye, sampleIdx(c, uMode, uFrieze, uRes), 0);
 }

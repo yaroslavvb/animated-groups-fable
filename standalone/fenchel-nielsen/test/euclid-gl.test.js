@@ -187,10 +187,9 @@ function createMockCanvasEnv(gl) {
   return { overlayCanvas, createdCanvas };
 }
 
-test('DISPLAY_E_FS, DISPLAY_FS, and DOMAIN_E_FS declare Euclidean chart uniforms and paths', () => {
+test('DISPLAY_E_FS and DOMAIN_E_FS declare Euclidean chart uniforms and paths', () => {
   for (const [label, src] of [
     ['DISPLAY_E_FS', FLUID_SHADERS.DISPLAY_E_FS],
-    ['DISPLAY_FS', FLUID_SHADERS.DISPLAY_FS],
   ]) {
     for (const sym of [
       'uniform int uEuclidChart;',
@@ -306,7 +305,7 @@ test('createDomainGLPass renders wallpapers on proj and riemann, sets uRiemannT 
   pass.destroy();
 });
 
-test('createFluidGL binds Euclidean chart uniforms across all 5 charts in both fastDisplay and fallback paths', () => {
+test('createFluidGL binds Euclidean chart uniforms across all 5 charts', () => {
   resetFlags();
   const gl = createTrackingGL();
   const { overlayCanvas, createdCanvas } = createMockCanvasEnv(gl);
@@ -323,40 +322,38 @@ test('createFluidGL binds Euclidean chart uniforms across all 5 charts in both f
       { sig: '5.', chart: 'logpolar', id: 4, subtype: 'rosette' },
     ];
 
-    for (const fast of [true, false]) {
-      setFlags({ 'fluid.fastDisplay': fast, 'fluid.bloom': false });
-      for (const c of cases) {
-        const m = makeModel(parseSignature(c.sig));
-        const dom = buildFluidDomain(m);
-        const pic = picToDomMatrix(m, dom);
-        const rv = spinRiemannView(defaultRiemannView(c.subtype), 0.3);
-        const rvPrev = defaultRiemannView(c.subtype);
-        fluid.setDomain(dom, { preserve: false });
-        fluid.step(1 / 60);
-        gl._resetLog();
-        const ok = fluid.render({
-          W: 800,
-          H: 600,
-          dpr: 2,
-          chart: c.chart,
-          picToDom: pic,
-          dark: true,
-          kind: 'E',
-          subtype: c.subtype,
-          riemannView: rv,
-          lpPanY: 0.4,
-          before: { kind: 'E', Vi: pic.Vi, riemannView: rvPrev, lpPanY: 0.1 },
-          open: 1,
-          taps: 4,
-        });
-        assert.equal(ok, true, `${c.sig} ${c.chart} fast=${fast}`);
-        assert.deepEqual(gl._lastUniform('uEuclidChart'), [c.id], `${c.sig} ${c.chart} fast=${fast} id`);
-        assert.ok(gl._clearCalls() >= 1, `${c.sig} ${c.chart} fast=${fast} clears framebuffer`);
-        if (c.chart === 'logpolar') {
-          const lpPrev = gl._lastUniform('uLpPanYPrev')[0];
-          const Ge = euclidChartGeom('logpolar', 800, 600, { subtype: 'rosette', lpPanY: 0.4 });
-          assert.ok(Math.abs(lpPrev - (Ge.lpLogR0 + 0.1)) < 1e-5);
-        }
+    setFlags({ 'fluid.bloom': false });
+    for (const c of cases) {
+      const m = makeModel(parseSignature(c.sig));
+      const dom = buildFluidDomain(m);
+      const pic = picToDomMatrix(m, dom);
+      const rv = spinRiemannView(defaultRiemannView(c.subtype), 0.3);
+      const rvPrev = defaultRiemannView(c.subtype);
+      fluid.setDomain(dom, { preserve: false });
+      fluid.step(1 / 60);
+      gl._resetLog();
+      const ok = fluid.render({
+        W: 800,
+        H: 600,
+        dpr: 2,
+        chart: c.chart,
+        picToDom: pic,
+        dark: true,
+        kind: 'E',
+        subtype: c.subtype,
+        riemannView: rv,
+        lpPanY: 0.4,
+        before: { kind: 'E', Vi: pic.Vi, riemannView: rvPrev, lpPanY: 0.1 },
+        open: 1,
+        taps: 4,
+      });
+      assert.equal(ok, true, `${c.sig} ${c.chart}`);
+      assert.deepEqual(gl._lastUniform('uEuclidChart'), [c.id], `${c.sig} ${c.chart} id`);
+      assert.ok(gl._clearCalls() >= 1, `${c.sig} ${c.chart} clears framebuffer`);
+      if (c.chart === 'logpolar') {
+        const lpPrev = gl._lastUniform('uLpPanYPrev')[0];
+        const Ge = euclidChartGeom('logpolar', 800, 600, { subtype: 'rosette', lpPanY: 0.4 });
+        assert.ok(Math.abs(lpPrev - (Ge.lpLogR0 + 0.1)) < 1e-5);
       }
     }
   } finally {

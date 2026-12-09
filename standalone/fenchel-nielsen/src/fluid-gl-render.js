@@ -1,9 +1,9 @@
 // fluid-gl-render.js — Focused render-pass helpers for fluid-gl.js:
 // spherical cubemap branch, Euclidean display branch, hyperbolic display / static-UV /
-// Lie-group 2-pass tent shutter composite, legacy display fallback, and render telemetry.
+// Lie-group 2-pass tent shutter composite, and render telemetry.
 
 import { unproject as unprojectHyp } from './chart.js';
-import { sphereChartGeom, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { sphereChartGeom } from './sphere-chart.js';
 import { defaultRiemannView, clampLpPanY, unprojectEuclid, euclidScaleAt } from './euclid-chart.js';
 import { flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
@@ -497,110 +497,6 @@ export function renderSphericalBranch(ctx, frame) {
   return ok;
 }
 
-export function renderLegacyDisplayBranch(ctx, frame) {
-  const {
-    W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, G, euclidChartId,
-    picToDom, dark, before, useBilinear, kindNow, shut, nTaps, shutOpen, turnVal, cuspCadenceR,
-  } = frame;
-  const gl = ctx.gl;
-  const currentDomain = ctx.currentDomain;
-  const cuspGL = ctx.cuspGL;
-  const hasCusps = kindNow === 'H' && !!(cuspGL && cuspGL.count() > 0);
-
-  ctx.lastSceneTex = null;
-  ctx.ensureDisplayP();
-  const displayP = ctx.displayP;
-  const bp = (frame.bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
-  const bloomActive = !!(bp && bp.beginScene(wPx, hPx));
-  if (!bloomActive) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    ctx.syncViewport(wPx, hPx);
-  } else {
-    ctx.setVp(0, 0);
-  }
-  if (kindNow === 'E' && (currentDomain.frieze || euclidChartId !== 0)) {
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-  gl.useProgram(displayP.prog);
-  gl.uniform1i(displayP.u.uDye, ctx.shownDye().attach(0));
-  ctx.setDomainModeUniforms(displayP.u);
-  gl.uniform1i(displayP.u.uDyeRes, ctx.DYE_RES);
-  gl.uniform1i(displayP.u.uChart, G.chartId);
-  gl.uniform4f(displayP.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
-  gl.uniform2f(displayP.u.uCenter, cx, cy);
-  gl.uniform1f(displayP.u.uRpx, Rpx);
-  gl.uniform1f(displayP.u.uDpr, curDpr);
-  gl.uniform2f(displayP.u.uSize, W, H);
-  gl.uniform2f(displayP.u.uInvPxScale, W / wPx, H / hPx);
-  gl.uniform1f(displayP.u.uDark, dark ? 1.0 : 0.0);
-  if (displayP.u.uFilter !== undefined && displayP.u.uFilter !== null) {
-    gl.uniform1i(displayP.u.uFilter, useBilinear);
-  }
-  gl.uniform1i(displayP.u.uTaps, nTaps);
-  gl.uniform1f(displayP.u.uOpen, shutOpen);
-  gl.uniform1f(displayP.u.uTurn, turnVal);
-
-  if (kindNow === 'E') {
-    const Vi = (picToDom && picToDom.Vi) || IDENTITY_MAT3;
-    bindEuclidChartUniforms(ctx, frame, displayP.u);
-    gl.uniform1f(displayP.u.uScaleE, scaleE);
-    gl.uniform4f(displayP.u.uVi0, Vi[0], Vi[1], Vi[2], 0);
-    gl.uniform4f(displayP.u.uVi1, Vi[3], Vi[4], Vi[5], 0);
-    if (shut) {
-      const Vp = before.Vi || Vi;
-      gl.uniform4f(displayP.u.uVi0p, Vp[0], Vp[1], Vp[2], 0);
-      gl.uniform4f(displayP.u.uVi1p, Vp[3], Vp[4], Vp[5], 0);
-    }
-  } else if (kindNow === 'S') {
-    const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
-    const V = (picToDom && picToDom.view) || IDENTITY_MAT3;
-    const Vt = [V[0], V[3], V[6], V[1], V[4], V[7], V[2], V[5], V[8]];
-    gl.uniform1i(displayP.u.uSphereChart, Gs.chartId);
-    gl.uniform1f(displayP.u.uSphereScale, Gs.S);
-    gl.uniform2f(displayP.u.uPeircePan, Gs.ox, Gs.oy);
-    gl.uniformMatrix3fv(displayP.u.uPicToDom, false, toColMajor3(Vt, ctx.mat3Scratch));
-    if (shut) {
-      const B = before.view;
-      gl.uniformMatrix3fv(displayP.u.uPicToDomPrev, false, toColMajor3([B[0], B[3], B[6], B[1], B[4], B[7], B[2], B[5], B[8]], ctx.mat3Scratch));
-      const bp = before.peircePan || [Gs.ox, Gs.oy];
-      let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
-      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
-      gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox + dux, Gs.oy + duy);
-    } else {
-      gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox, Gs.oy);
-    }
-  } else {
-    const M = (picToDom && picToDom.M) || IDENTITY_MAT3;
-    const wallCount = Math.min(MAX_FLUID_WALLS, currentDomain.walls ? currentDomain.walls.length : 0);
-    gl.uniformMatrix3fv(displayP.u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
-    if (shut) gl.uniformMatrix3fv(displayP.u.uPicToDomPrev, false, toColMajor3(before.M, ctx.mat3Scratch));
-    gl.uniform1i(displayP.u.uWallCount, wallCount);
-    gl.uniform1i(displayP.u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
-  }
-
-  if (kindNow === 'H' && hasCusps && cuspCadenceR === 'zoom') {
-    const M = (picToDom && picToDom.M) || IDENTITY_MAT3;
-    updateCuspVisibility(ctx.cuspState, currentDomain, G, cx, cy, Rpx, W, H, M, ctx.inradiusCosh, ctx.MAX_FOLD_STEPS, frame.activeMovingTouch ? 9 : 15);
-  }
-  const showCuspsFallback = hasCusps && cuspCadenceR !== 'off' && (cuspCadenceR !== 'zoom' || anyCuspZoomed(ctx.cuspState, cuspGL.count()));
-  bindCuspDisplay(gl, cuspGL, displayP.u, hasCusps, showCuspsFallback);
-
-  gl.bindVertexArray(ctx.emptyVao);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  if (bloomActive) {
-    bp.endAndComposite({ dark, wPx, hPx });
-    ctx.setVp(0, 0);
-    ctx.lastSceneTex = bp.sceneTex();
-  }
-  gl.bindVertexArray(null);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  ctx.setLastWritten(null, false);
-  return true;
-}
-
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -1031,57 +927,6 @@ export function renderEuclideanBranch(ctx, frame, out) {
   out.fidelityWorstPpt = fidelityGridE.worstPpt;
   out.fidelityPpt = fidelityGridE.worstPpt;
   out.fidelityParentWorstPpt = parentGridE.worstPpt;
-}
-
-export function renderLegacySphereFastBranch(ctx, frame) {
-  const {
-    W, H, wPx, hPx, cx, cy, Rpx, curDpr, chart, zoom, picToDom, dark, before,
-    shut, nTaps, shutOpen, turnVal, shutFilter,
-  } = frame;
-  const gl = ctx.gl;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  ctx.syncViewport(wPx, hPx);
-  const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
-  if (Gs.chartId === 0) {
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-  const V = (picToDom && picToDom.view) || IDENTITY_MAT3;
-  ctx.mat3Scratch.set(V);
-  const meshR = (Rpx + 3.0 / curDpr) / COS_PI_12;
-  ctx.ensureDisplaySP();
-  const displaySP = ctx.displaySP;
-  gl.useProgram(displaySP.prog);
-  setMeshUniforms(gl, displaySP.u, cx, cy, W, H, Gs.chartId === 0 ? 1 : 0, meshR, H);
-  gl.uniform1i(displaySP.u.uDye, ctx.dyeFbo.read.attach(0));
-  gl.uniform1i(displaySP.u.uDyeRes, ctx.DYE_RES);
-  gl.uniform1i(displaySP.u.uSphereChart, Gs.chartId);
-  gl.uniform1f(displaySP.u.uSphereScale, Gs.S);
-  gl.uniform2f(displaySP.u.uPeircePan, Gs.ox, Gs.oy);
-  gl.uniform1f(displaySP.u.uRpx, Rpx);
-  gl.uniform1f(displaySP.u.uDpr, curDpr);
-  gl.uniform2f(displaySP.u.uInvPxScale, W / wPx, H / hPx);
-  gl.uniformMatrix3fv(displaySP.u.uPicToDom, false, ctx.mat3Scratch);
-  gl.uniform1i(displaySP.u.uTaps, nTaps);
-  gl.uniform1f(displaySP.u.uOpen, shutOpen);
-  gl.uniform1f(displaySP.u.uTurn, turnVal);
-  if (shut) {
-    ctx.mat3Scratch.set(before.view);
-    gl.uniformMatrix3fv(displaySP.u.uPicToDomPrev, false, ctx.mat3Scratch);
-    const bp = before.peircePan || [Gs.ox, Gs.oy];
-    let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
-    if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-    if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
-    gl.uniform2f(displaySP.u.uPeircePanPrev, Gs.ox + dux, Gs.oy + duy);
-  } else {
-    gl.uniform2f(displaySP.u.uPeircePanPrev, Gs.ox, Gs.oy);
-  }
-  gl.uniform1f(displaySP.u.uDark, dark ? 1.0 : 0.0);
-  gl.uniform1i(displaySP.u.uFilter, shutFilter);
-  if (displaySP.u.uMsCascade !== undefined && displaySP.u.uMsCascade !== null) gl.uniform1f(displaySP.u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
-  if (displaySP.u.uSimTime !== undefined && displaySP.u.uSimTime !== null) gl.uniform1f(displaySP.u.uSimTime, ctx.simTime);
-  gl.bindVertexArray(ctx.emptyVao);
-  gl.drawArrays(gl.TRIANGLES, 0, Gs.chartId === 0 ? 30 : 3);
 }
 
 function syncHyperbolicChild(ctx, frame, M, lowTierH) {
@@ -1719,7 +1564,7 @@ export function finishTwoDRender(ctx, frame, out) {
       ctx.warmLazyProgramsStep();
       const shutSharpFbo = ctx.shutSharpFbo;
       const shutTmpFbo = ctx.shutTmpFbo;
-      if (ctx.renderCount >= 8 && kindNow !== 'S' && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx || shutSharpFbo.h < hPx)) {
+      if (ctx.renderCount >= 8 && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx || shutSharpFbo.h < hPx)) {
         ctx.ensureShutFbos(Math.max(64, wPx), Math.max(64, hPx));
       }
     }

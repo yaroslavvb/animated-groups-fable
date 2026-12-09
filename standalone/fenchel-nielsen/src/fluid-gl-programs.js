@@ -1,4 +1,4 @@
-// fluid-gl-programs.js — Device detection, pure matrix/flow/octahedral math helpers,
+// fluid-gl-programs.js — Device detection, pure matrix/flow math helpers,
 // and WebGL2 program staging/compilation & FBO creation utilities for fluid-gl.js.
 
 import { toColMajor3, det3 } from './gl-math.js';
@@ -48,47 +48,6 @@ export function applyMat3H(M, p) {
   ];
 }
 
-export function jsOctEncode(p) {
-  const s = Math.abs(p[0]) + Math.abs(p[1]) + Math.abs(p[2]);
-  const invS = 1 / Math.max(1e-6, s);
-  let ux = p[0] * invS;
-  let uy = p[1] * invS;
-  if (p[2] < 0) {
-    const nx = (1 - Math.abs(uy)) * (ux >= 0 ? 1 : -1);
-    const ny = (1 - Math.abs(ux)) * (uy >= 0 ? 1 : -1);
-    ux = nx;
-    uy = ny;
-  }
-  return [0.5 * ux + 0.5, 0.5 * uy + 0.5];
-}
-
-export function jsOctDecode(u, v) {
-  const fx = u * 2 - 1;
-  const fy = v * 2 - 1;
-  let x = fx;
-  let y = fy;
-  const z = 1 - Math.abs(fx) - Math.abs(fy);
-  if (z < 0) {
-    const t = -z;
-    x += x >= 0 ? -t : t;
-    y += y >= 0 ? -t : t;
-  }
-  const invLen = 1 / Math.max(1e-12, Math.hypot(x, y, z));
-  return [x * invLen, y * invLen, z * invLen];
-}
-
-export function jsOctBasis(p) {
-  const d = Math.max(1e-4, 1 + p[2]);
-  let e1x = 1 - (p[0] * p[0]) / d, e1y = -(p[0] * p[1]) / d, e1z = -p[0];
-  let e2x = -(p[0] * p[1]) / d, e2y = 1 - (p[1] * p[1]) / d, e2z = -p[1];
-  const l1 = Math.hypot(e1x, e1y, e1z) || 1;
-  const l2 = Math.hypot(e2x, e2y, e2z) || 1;
-  return [
-    [e1x / l1, e1y / l1, e1z / l1],
-    [e2x / l2, e2y / l2, e2z / l2],
-  ];
-}
-
 export const DEFAULT_E_SYMS = [
   { M: [1, 0, 0, 1], t: [0, 0], A: [1, 0, 0, 1], det: 1 },
   { M: [-1, 0, 0, -1], t: [0, 0], A: [-1, 0, 0, -1], det: 1 },
@@ -115,7 +74,17 @@ export function buildFallbackBurst(domain) {
     const p0raw = domain.p0 || [0.17, 0.31, 0.935];
     const p0Len = Math.hypot(p0raw[0], p0raw[1], p0raw[2]) || 1;
     const p0 = [p0raw[0] / p0Len, p0raw[1] / p0Len, p0raw[2] / p0Len];
-    const [e1, e2] = jsOctBasis(p0);
+    const ref = Math.abs(p0[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const r1x = ref[1] * p0[2] - ref[2] * p0[1];
+    const r1y = ref[2] * p0[0] - ref[0] * p0[2];
+    const r1z = ref[0] * p0[1] - ref[1] * p0[0];
+    const l1 = Math.hypot(r1x, r1y, r1z) || 1;
+    const e1 = [r1x / l1, r1y / l1, r1z / l1];
+    const e2 = [
+      p0[1] * e1[2] - p0[2] * e1[1],
+      p0[2] * e1[0] - p0[0] * e1[2],
+      p0[0] * e1[1] - p0[1] * e1[0],
+    ];
     const rad = Math.min(0.28, r * 1.9);
     const ca = Math.cos(rad), sa = Math.sin(rad);
     const out = [];

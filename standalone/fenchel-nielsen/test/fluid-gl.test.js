@@ -56,7 +56,7 @@ test('module exports expected constants, factory, and shader registry', () => {
 
 test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/UBO', () => {
   const shaderEntries = Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string');
-  assert.equal(shaderEntries.length, 28);
+  assert.equal(shaderEntries.length, 26);
 
   for (const [name, src] of shaderEntries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
@@ -79,7 +79,7 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
     }
   }
 
-  for (const name of ['BAKE_FOLD_LUT_FS', 'REMAP_FS', 'DISPLAY_FS', 'DISPLAY_H_FS', 'DISPLAY_H_FAST_FS', 'BAKE_DISPLAY_UV_FS']) {
+  for (const name of ['BAKE_FOLD_LUT_FS', 'REMAP_FS', 'DISPLAY_H_FS', 'DISPLAY_H_FAST_FS', 'BAKE_DISPLAY_UV_FS']) {
     const src = FLUID_SHADERS[name];
     assert.ok(src.includes('layout(std140) uniform WallBlock'), `${name}: missing WallBlock std140 UBO`);
     assert.ok(src.includes('vec4 uWallW[48];'), `${name}: missing uWallW[48]`);
@@ -110,15 +110,19 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
 
   assert.ok(FLUID_SHADERS.MACCORMACK_DYE_FS.includes('uniform sampler2D uDyeHat;'));
   assert.ok(FLUID_SHADERS.MACCORMACK_DYE_FS.includes('clamp(phiCorr, cMin, cMax)'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform mat3 uPicToDom;'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform int uChart;'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform vec4 uUhp;'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform float uDark;'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform int uDyeRes;'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform vec2 uDomCenter;'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform vec2 uDomHalf;'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('sampleDyeCrisp'));
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('dFdx(') && FLUID_SHADERS.DISPLAY_FS.includes('dFdy('));
+  for (const name of ['DISPLAY_H_FS', 'DISPLAY_H_FAST_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('uniform mat3 uPicToDom;'));
+    assert.ok(src.includes('uniform int uChart;'));
+    assert.ok(src.includes('uniform vec4 uUhp;'));
+    assert.ok(src.includes('uniform float uDark;'));
+    assert.ok(src.includes('uniform int uDyeRes;'));
+    assert.ok(src.includes('uniform vec2 uDomCenter;'));
+    assert.ok(src.includes('uniform vec2 uDomHalf;'));
+    assert.ok(src.includes('sampleDyeClamped'));
+    assert.ok(src.includes('dFdx(') && src.includes('dFdy('));
+    assert.ok(src.includes('dye.rgb / inkAmt'), `${name} must unpremultiply ink color`);
+  }
   assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('uniform vec3 uGinv;'));
   assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('uniform vec2 uDomHalf;'));
   assert.ok(FLUID_SHADERS.BAKE_FOLD_LUT_FS.includes('r2Raw >= 0.94 || onBorder'));
@@ -137,25 +141,17 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
     assert.ok(src.includes('uniform vec4 uSymA[12];'), `${name}: missing uSymA[12]`);
     assert.ok(src.includes('uniform int uFrieze;'), `${name}: missing uFrieze`);
   }
-  for (const name of ['SPLAT_DYE_FS', 'SYNC_DYE_FS', 'DISPLAY_FS']) {
+  for (const name of ['SPLAT_DYE_FS', 'SYNC_DYE_FS', 'DISPLAY_E_FS']) {
     const src = FLUID_SHADERS[name];
     assert.ok(src.includes('uniform int uSymCount;'), `${name}: missing uSymCount`);
     assert.ok(src.includes('uniform vec4 uSymM[12];'), `${name}: missing uSymM[12]`);
     assert.ok(src.includes('uniform vec2 uSymT[12];'), `${name}: missing uSymT[12]`);
     assert.ok(src.includes('uniform int uFrieze;'), `${name}: missing uFrieze`);
   }
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform float uStripHalf;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('uniform float uStripHalf;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('sampleDyeE'));
+  assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('dye.rgb / inkAmt'), 'DISPLAY_E_FS must unpremultiply ink color');
 
-  // Spherical octahedral grid & tangent transport hooks (uMode == 2)
-  assert.ok(FLUID_SHADERS.SPLAT_VEL_FS.includes('uniform vec3 uSplatV3[12];'));
-  for (const name of [
-    'SPLAT_VEL_FS', 'SPLAT_DYE_FS',
-    'CURL_FS', 'VORTICITY_FS', 'DIVERGENCE_FS', 'PRESSURE_FS',
-    'GRAD_SUB_FS', 'ADVECT_VEL_FS', 'ADVECT_DYE_FS', 'MACCORMACK_DYE_FS', 'DISPLAY_FS',
-  ]) {
-    assert.ok(FLUID_SHADERS[name].includes('octEncode('), `${name}: missing octEncode`);
-    assert.ok(FLUID_SHADERS[name].includes('uMode == 2'), `${name}: missing uMode == 2`);
-  }
   for (const name of ['SYNC_VEL_FS', 'SYNC_DYE_FS']) {
     assert.ok(FLUID_SHADERS[name].includes('uFold'), `${name}: missing fold LUT`);
   }
@@ -163,8 +159,6 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
   // Premultiplied RGBA source-over dye splatting (prevents additive blowout & preserves dark ink)
   assert.ok(!FLUID_SHADERS.SPLAT_DYE_FS.includes('col + wSum * uSplatColor'), 'SPLAT_DYE_FS must not use additive blending');
   assert.ok(FLUID_SHADERS.SPLAT_DYE_FS.includes('1.0 - alpha'), 'SPLAT_DYE_FS must blend source-over');
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('vec4 sampleDyeCrisp'), 'DISPLAY_FS must sample RGBA premultiplied dye');
-  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('dye.rgb / inkAmt'), 'DISPLAY_FS must unpremultiply ink color');
   assert.ok(FLUID_SHADERS.ADVECT_DYE_FS.includes('vec4 outC = uDissip'), 'ADVECT_DYE_FS must preserve alpha');
   assert.ok(FLUID_SHADERS.MACCORMACK_DYE_FS.includes('vec4 outC = uDissip'), 'MACCORMACK_DYE_FS must preserve alpha');
 });
@@ -177,7 +171,7 @@ test('the Jets print\'s two ways of laying ink: a well is a disc with an edge, a
   assert.ok(seep.includes('float need = uCap - cur.a;') && seep.includes('if (need <= 0.0) { o = cur; return; }'), 'what holds ink enough is left as it is');
   assert.ok(seep.includes('float add = min(need, uRate * a);'), 'no more than is wanting, and no faster than the ink round it allows');
   assert.ok(seep.includes('cur + add * vec4(sum.rgb / sum.a, 1.0)'), 'the new ink goes under the old, in the colour of the ink round it');
-  for (const mode of ['mode == 1', 'mode == 2']) assert.ok(seep.includes(mode), `the seep reads across the edge of the grid (${mode})`);
+  assert.ok(seep.includes('mode == 1'), 'the seep reads across the edge of the grid (mode == 1)');
 });
 
 test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
@@ -687,7 +681,7 @@ test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hy
 
     // fastDisplay uses 12-gon chord mesh (30 verts), UHP quad (6 verts), and caches static uvDom right on frame 1 of a fresh domain!
     // Isolate fastDisplay draw count by disabling hypZoom (which now legitimately activates on UHP top at 800x600).
-    setFlags({ 'fluid.fastDisplay': true, 'fluid.bloom': false, 'fluid.hypZoom': false });
+    setFlags({ 'fluid.bloom': false, 'fluid.hypZoom': false });
     const p2d = picToDomMatrix(m, dom);
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
@@ -1000,7 +994,7 @@ test('fast-path parity: batched wells (inkOnly), fused seep, sphere dyeRes doubl
       endSpan: () => {},
       addCount: (k, n) => { if (k === 'fboPasses') passes += n; },
     });
-    setFlags({ 'fluid.batchSplat': true, 'fluid.fusePasses': true, 'fluid.fastDisplay': true });
+    setFlags({ 'fluid.batchSplat': true, 'fluid.fusePasses': true });
     f.setTuning({ velFade: 0.992, dyeFade: 1, curl: 6, seep: 0 });
     f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [0, 0] }], color: [1, 0, 0], radius: 0.06, dyeRadius: 0.06, inkOnly: true });
     passes = 0;
@@ -1093,7 +1087,7 @@ test('fastShutter uses zero-array DISPLAY_H_FAST_FS, bilinear shutter sampling, 
     const pH = { kind: 'H', M: I, flip: false };
 
     // Rest frame -> Catmull-Rom (uFilter = 0)
-    setFlags({ 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+    setFlags({ 'fluid.fastShutter': true });
     filterCalls.length = 0;
     f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false });
     assert.equal(filterCalls[filterCalls.length - 1], 0, 'rest frame keeps Catmull-Rom (uFilter=0)');
@@ -1842,7 +1836,7 @@ test('FLOW_FLUID_H_FS tentTravel >= 60 selects 41-tap coprime pair (20 + 21) on 
   try {
     resetFlags();
     clearForcedKnobs();
-    setFlags({ 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+    setFlags({ 'fluid.fastShutter': true });
     const f = createFluidGL(env.overlayCanvas);
     f.setVisible(true);
     const m = makeModel(parseSignature('*238'));
@@ -1929,7 +1923,7 @@ test('movingTouch adaptive Jets mode scales shutScale to 0.75 and cuspCadence to
     clearForcedKnobs();
     defineKnob('fluid.cuspCadence', ['auto', 'half', 'zoom', 'off'], 'auto');
     setKnob('fluid.cuspCadence', 'auto');
-    setFlags({ 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+    setFlags({ 'fluid.fastShutter': true });
 
     const f = createFluidGL(env.overlayCanvas);
     f.setVisible(true);
@@ -2215,12 +2209,12 @@ test('P0-A3/A4/A5: one-time sRGB FBO probe, parallel idle lazy shader warmup, an
     assert.equal(drawsByTag.get('PRESSURE_FS'), 5, 'Tier 1 retains pressure cap');
     assert.equal(drawsByTag.get('MACCORMACK_DYE_FS') || 0, 0, 'Tier 1 retains semilag');
 
-    // Idle warmup queues remaining 8 fallback shaders via KHR_parallel_shader_compile without touching LINK_STATUS
+    // Idle warmup queues remaining 6 fallback shaders via KHR_parallel_shader_compile without touching LINK_STATUS
     for (let i = 0; i < 3; i++) f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
     const linksBeforeIdle = linkStatusCalls;
     const progsBeforeIdle = env.events.programsCompiled;
     f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
-    assert.equal(env.events.programsCompiled, progsBeforeIdle + 8, 'queues 8 fallback programs in parallel');
+    assert.equal(env.events.programsCompiled, progsBeforeIdle + 6, 'queues 6 fallback programs in parallel');
     assert.equal(linkStatusCalls, linksBeforeIdle, 'does not call LINK_STATUS while queued');
 
     // While COMPLETION_STATUS_KHR is false, subsequent idle frames never query LINK_STATUS
@@ -2232,11 +2226,11 @@ test('P0-A3/A4/A5: one-time sRGB FBO probe, parallel idle lazy shader warmup, an
     f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
     assert.equal(linkStatusCalls, linksBeforeIdle + 5, 'links 4 deferred bloom + 1 core/lazy program when ready');
     for (let i = 0; i < 9; i++) f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
-    assert.equal(linkStatusCalls, linksBeforeIdle + 14, 'finishes all 4 bloom + 2 deferred core + 8 lazy programs cleanly');
+    assert.equal(linkStatusCalls, linksBeforeIdle + 12, 'finishes all 4 bloom + 2 deferred core + 6 lazy programs cleanly');
 
-    // Turning off fastDisplay/fusePasses afterwards compiles 0 additional programs
+    // Turning off fusePasses/batchSplat afterwards compiles 0 additional programs
     const progsAfterWarm = env.events.programsCompiled;
-    setFlags({ 'fluid.fastDisplay': false, 'fluid.fusePasses': false, 'fluid.batchSplat': false });
+    setFlags({ 'fluid.fusePasses': false, 'fluid.batchSplat': false });
     f.step(1 / 60);
     f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
     assert.equal(env.events.programsCompiled, progsAfterWarm, 'fallback paths reuse warmed programs with 0 new compiles');
@@ -2357,7 +2351,7 @@ test('phone & mobile_mid temporal consistency: tier flips emit 0 quality-switch/
     globalThis.window = { innerWidth: 443, innerHeight: 848, matchMedia: () => ({ matches: true }) };
     resetFlags();
     clearForcedKnobs();
-    setFlags({ 'perf.governor': true, 'fluid.fastDisplay': true, 'fluid.fastShutter': true, 'fluid.hypZoom': true, 'fluid.sphereZoom': true, 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true });
+    setFlags({ 'perf.governor': true, 'fluid.fastShutter': true, 'fluid.hypZoom': true, 'fluid.sphereZoom': true, 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true });
 
     const f = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
     f.setVisible(true);
@@ -2552,7 +2546,7 @@ test('Spherical Peirce curDpr PPT activates sphereZoomGL at z=4..8, UHP top prob
   try {
     resetFlags();
     clearForcedKnobs();
-    setFlags({ 'perf.governor': true, 'fluid.sphereZoom': true, 'fluid.hypZoom': true, 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+    setFlags({ 'perf.governor': true, 'fluid.sphereZoom': true, 'fluid.hypZoom': true, 'fluid.fastShutter': true });
     const f = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
     f.setVisible(true);
 
@@ -2942,7 +2936,7 @@ test('Phase 2 B3: ff fluid domain bounds, conformal mip LOD in hyperbolic displa
     assert.ok(src.includes('sampleDyeClampedLod'), `${name} uses sampleDyeClampedLod`);
     assert.ok(src.includes('uniform float uUseMip'), `${name} declares uUseMip`);
   }
-  assert.equal(Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string').length, 28, 'export count of *_VS/*_FS shaders stays 28');
+  assert.equal(Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string').length, 26, 'export count of *_VS/*_FS shaders stays 26');
 });
 
 test('phone Klein upgrades dyeRes to 512 (*642 ppt<=1.1), E touch keeps shutScale=1.0, and fluidShutter recovers identity frameAccH / 233ms stalls / Klein 2x travel', () => {
