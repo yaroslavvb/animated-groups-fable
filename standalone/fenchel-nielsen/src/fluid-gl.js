@@ -196,6 +196,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // A fluid told nothing is multiscale, as it was made; the page says which it wants with every tuning, and opens at
   // one scale: fluid-quality.js, MULTISCALE_DEFAULT)
   let multiscale = TUNING.multiscale;
+  let dyeOnly = false;
   let seepRate = TUNING.seep, seepCap = TUNING.seepCap, seepReach = TUNING.seepReach;
   let stepCount = 0;
   let drsScale = 1.0;
@@ -294,6 +295,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       isPhone,
       gpuClass,
       multiscale,
+      dyeOnly,
       hypZoomActive: !!(hypZoomGL && hypZoomGL.isActive()),
       sphereZoomActive: !!(sphereZoomGL && sphereZoomGL.isActive()),
       bloomActive: !!flag('fluid.bloom'),
@@ -326,7 +328,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       isActive: () => false,
       setVisible: () => {},
       setDomain: (domain) => { currentDomain = domain || null; },
-      setTuning: () => ({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach, multiscale }),
+      setTuning: () => ({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach, multiscale, dyeOnly }),
       setSparkLook: () => ({ ...SPARK_LOOK }),
       setSpecks: () => ({ ...SPECK_LOOK, tint: [...SPECK_LOOK.tint] }),
       readSpecks: () => [],
@@ -442,6 +444,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let rgba32fNearestCap = false;
   let srgbFboCap = false;
   let glGpuClass = 'desktop_high';
+  let glMaxTextureSize = 0;
   let parallelExt = null;
   let hasParallelCompile = false;
   let lazyPending = [];
@@ -776,7 +779,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return baseSim;
   };
 
-  const wantAdaptiveDyeRes = (domain, chart = 'disc', zoom = 1, tier = lastRenderTier) => {
+  const wantAdaptiveDyeRes = (domain, chart = 'disc', zoom = 1, tier = lastRenderTier, dyeOnlyNow = dyeOnly) => {
     const stepRate = readKnob('fluid.stepRate');
     const govActive = flag('perf.governor') === true;
     const displayFilter = (govActive && stepRate !== 2) ? 'catmull' : readKnob('fluid.displayFilter');
@@ -788,6 +791,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       domHy,
       displayFilter,
       stepRate,
+      dyeOnly: dyeOnlyNow,
     });
     if (
       domain
@@ -888,6 +892,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const maxTextureSize = typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined
       ? (Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0)
       : 0;
+    glMaxTextureSize = maxTextureSize;
     if (!(opts && opts.gpuClass)) {
       gpuClass = classifyGpu(readGlRenderer(gl), { isPhone, isTouch, maxTextureSize }).gpuClass;
     }
@@ -1126,7 +1131,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   function ensureHypZoomGL({ staggered = false } = {}) {
     if (hypZoomGL || !gl || !ready || lost) return hypZoomGL;
     try {
-      const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? 1792 : undefined;
+      const wantDeskHypRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 2560) ? glMaxTextureSize : 2560;
+      const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? wantDeskHypRes : undefined;
       hypZoomGL = createFluidHypZoomGL(gl, {
         isPhone,
         dyeRes: childDyeRes,
@@ -1469,7 +1475,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     chart: 'disc', uhpAngle: 0, zoom: 1, G: null, Ge: null, euclidChartId: 0, subtypeE: null,
     picToDom: null, dark: false, before: null, useBilinear: 0, tierR: 0, activeDrs: 1,
     zooming: false, resized2D: false, kindNow: 'H', useFastShutter: true, tapCap: 8,
-    shut: false, nTaps: 0, shutOpen: 0, turnVal: 0, mAlphaR: 0, shutFilter: 0,
+    shut: false, nTaps: 0, shutOpen: 0, turnVal: 0, mAlphaR: 0, fastTouchShut: false, shutFilter: 0,
     bloomLevels: 3, cuspCadenceR: 'auto', baseShutScale: 1.0,
   };
   const renderOut = {
@@ -1537,6 +1543,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get seepCap() { return seepCap; },
     get seepReach() { return seepReach; },
     get multiscale() { return multiscale; },
+    get dyeOnly() { return dyeOnly; },
+    set dyeOnly(v) { dyeOnly = !!v; },
     get paintShine() { return paintShinePts; },
     get domCx() { return domCx; },
     get domCy() { return domCy; },
@@ -1827,7 +1835,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       seepCap = num(t && t.seepCap, TUNING.seepCap, 0, 1);
       seepReach = Math.round(num(t && t.seepReach, TUNING.seepReach, 1, 8));
       multiscale = (t && typeof t.multiscale === 'boolean') ? t.multiscale : (t == null ? TUNING.multiscale : multiscale);
-      const out = { velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach, multiscale };
+      dyeOnly = (t && typeof t.dyeOnly === 'boolean') ? t.dyeOnly : (t == null ? false : dyeOnly);
+      const out = { velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach, multiscale, dyeOnly };
       if (cuspGL) cuspGL.setTuning(out);
       if (zoomGL && typeof zoomGL.setTuning === 'function') zoomGL.setTuning(out);
       if (hypZoomGL && typeof hypZoomGL.setTuning === 'function') hypZoomGL.setTuning(out);
@@ -1971,6 +1980,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const euclidChartId = Ge ? Ge.chartId : 0;
 
         const zooming = !!args.zooming;
+        const dyeOnlyR = typeof args.dyeOnly === 'boolean' ? args.dyeOnly : dyeOnly;
+        if (typeof args.dyeOnly === 'boolean') dyeOnly = args.dyeOnly;
         let resized2D = false;
         if (currentDomain.kind !== 'S' && !ensure2DResources(currentDomain.kind)) return false;
         setPassState();
@@ -1978,7 +1989,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const prevSim = SIM_RES;
           const prevDye = DYE_RES;
           const wantSimRes = wantAdaptiveSimRes(currentDomain, chart);
-          let wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom, tierR);
+          let wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom, tierR, dyeOnlyR);
           const childActiveNow = !!(
             (currentDomain.kind === 'H' && hypZoomGL && hypZoomGL.isActive() && hypZoomGL.blendWeight() > 0.15)
             || (currentDomain.kind === 'E' && zoomGL && zoomGL.isActive() && zoomGL.blendWeight() > 0.15)
@@ -1999,12 +2010,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           }
         }
 
+        updateMovingTouchState(args);
+        const surrogateOnR = flag('fluid.motionSurrogate') !== false;
+        const playOrPaintR = !!(args.playing || args.painting);
+        const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
+        const fastTouchShut = !playOrPaintR && !isPhone && isTouch && (activeMovingTouch || mAlphaR >= 0.40);
+
         // The shutter: `before` is what picToDom was a frame ago (in this frame's copy of the domain), `open` the part
         // of the way back to it that the frame is exposed over, `taps` how many exposures are taken.
         const kindNow = currentDomain.kind;
         const useFastShutter = !!flag('fluid.fastShutter');
         const kShutterTaps = knobsGetter ? knobsGetter('fluid.shutterTaps') : undefined;
-        const tapCap = Number.isFinite(kShutterTaps) ? Math.max(0, Math.min(8, Math.round(kShutterTaps))) : 8;
+        const rawTapCap = Number.isFinite(kShutterTaps) ? Math.max(0, Math.min(8, Math.round(kShutterTaps))) : 8;
+        const tapCap = Math.min(rawTapCap, isPhone ? 4 : (fastTouchShut ? 6 : 8));
         const shut = !!(tapCap >= 2 && before && open > 0 && taps > 1 && picToDom
           && ((kindNow === 'E' && picToDom.Vi && (before.Vi || before.riemannView || Number.isFinite(before.lpPanY)))
             || (kindNow === 'S' && before.view && picToDom.view)
@@ -2024,10 +2042,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (shut) shutCount++;
         lastShut = shut ? { taps: nTaps, open: shutOpen } : null;
         lastFlowTaps = null;
-        updateMovingTouchState(args);
-        const surrogateOnR = flag('fluid.motionSurrogate') !== false;
-        const playOrPaintR = !!(args.playing || args.painting);
-        const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
         const tierBilinearShut = (tierR >= 2 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35))
           || (tierR === 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35));
         const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
@@ -2106,6 +2120,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.shutOpen = shutOpen;
         renderFrame.turnVal = turnVal;
         renderFrame.mAlphaR = mAlphaR;
+        renderFrame.fastTouchShut = fastTouchShut;
         renderFrame.shutFilter = shutFilter;
         renderFrame.bloomLevels = bloomLevels;
         renderFrame.cuspCadenceR = cuspCadenceR;

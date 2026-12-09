@@ -250,7 +250,7 @@ export function runSyncDye(ctx) {
   ctx.dyeFbo.swap();
 }
 
-export function applySplatPacket(ctx, pkt) {
+export function applySplatPacket(ctx, pkt, dyeOnly = false) {
   const currentDomain = ctx.currentDomain;
   if (!pkt || !currentDomain || pkt.kind !== currentDomain.kind) return;
   const gl = ctx.gl;
@@ -265,7 +265,7 @@ export function applySplatPacket(ctx, pkt) {
     const uv = pkt.uv || [0.5, 0.5];
     const v = pkt.v || [0, 0];
 
-    if (push) {
+    if (push && !dyeOnly) {
       gl.useProgram(splatVelP.prog);
       gl.uniform1i(splatVelP.u.uTarget, ctx.velFbo.read.attach(0));
       gl.uniform1i(splatVelP.u.uRes, ctx.SIM_RES);
@@ -304,7 +304,7 @@ export function applySplatPacket(ctx, pkt) {
     splatVBuf[i * 2 + 1] = cp.v[1];
   }
 
-  if (push) {
+  if (push && !dyeOnly) {
     gl.useProgram(splatVelP.prog);
     gl.uniform1i(splatVelP.u.uTarget, ctx.velFbo.read.attach(0));
     gl.uniform1i(splatVelP.u.uRes, ctx.SIM_RES);
@@ -330,7 +330,7 @@ export function applySplatPacket(ctx, pkt) {
   ctx.dyeFbo.swap();
 }
 
-export function applySplatBatch(ctx, queue, fuseSync) {
+export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false) {
   const currentDomain = ctx.currentDomain;
   if (!currentDomain || !queue || queue.length === 0) return false;
   const gl = ctx.gl;
@@ -349,7 +349,7 @@ export function applySplatBatch(ctx, queue, fuseSync) {
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, ctx.splatUbo);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 
-    if (hasPush) {
+    if (hasPush && !dyeOnly) {
       const batchSplatVelP = ctx.batchSplatVelP;
       gl.useProgram(batchSplatVelP.prog);
       gl.uniform1i(batchSplatVelP.u.uTarget, ctx.velFbo.read.attach(0));
@@ -395,7 +395,7 @@ export function applySplatBatch(ctx, queue, fuseSync) {
         hasPush = false;
       }
       const push = !pkt.inkOnly;
-      if (push) hasPush = true;
+      if (push && !dyeOnly) hasPush = true;
       const radius = pkt.radius || currentDomain.splatRadius || 0.14;
       const dyeRadius = pkt.dyeRadius || radius;
       const color = pkt.color || [0.3, 0.85, 0.8];
@@ -461,7 +461,7 @@ export function applySplatBatch(ctx, queue, fuseSync) {
       copyCount = 0;
       hasPush = false;
     }
-    if (push) hasPush = true;
+    if (push && !dyeOnly) hasPush = true;
     const color = pkt.color || [0.3, 0.85, 0.8];
     const startIdx = copyCount;
     for (let i = 0; i < count; i++) {
@@ -471,8 +471,8 @@ export function applySplatBatch(ctx, queue, fuseSync) {
       splatUboBuf[OFF_Q + o4 + 1] = cp.q[1];
       splatUboBuf[OFF_Q + o4 + 2] = cp.q[2];
       splatUboBuf[OFF_Q + o4 + 3] = radius;
-      splatUboBuf[OFF_V + o4] = push ? cp.v[0] : 0;
-      splatUboBuf[OFF_V + o4 + 1] = push ? cp.v[1] : 0;
+      splatUboBuf[OFF_V + o4] = (push && !dyeOnly) ? cp.v[0] : 0;
+      splatUboBuf[OFF_V + o4 + 1] = (push && !dyeOnly) ? cp.v[1] : 0;
       splatUboBuf[OFF_V + o4 + 2] = dyeRadius;
       splatUboBuf[OFF_V + o4 + 3] = 0;
       copyCount++;
@@ -583,7 +583,7 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
   }
   if (hadSplats) {
     if (sphereZoomGL && sphereZoomGL.isActive()) {
-      sphereZoomGL.applySplatBatch(splatQueue);
+      sphereZoomGL.applySplatBatch(splatQueue, { dyeOnly: state.dyeOnly });
     }
     splatQueue.length = 0;
     ctx.wake(18);
@@ -592,7 +592,8 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
     const sParentVelTex = typeof sg.velTex === 'function' ? sg.velTex() : null;
     const lastViewS = ctx.lastViewS;
-    if (lastViewS) {
+    if (lastViewS && !lastViewS.synced) {
+      lastViewS.synced = true;
       sphereZoomGL.syncWindow(ctx.currentDomain, {
         B: lastViewS.B,
         wantHalfR: lastViewS.wantHalfR,
@@ -603,13 +604,19 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
         simTime: ctx.simTime,
         dt,
         forceFadeOut: !!lastViewS.forceFadeOut,
+        suppress: !!lastViewS.suppress,
+        dyeOnly: state.dyeOnly,
       });
       const tr = typeof sphereZoomGL.didTransition === 'function' ? sphereZoomGL.didTransition() : null;
       if (tr) pendingTransitions.push(tr);
     }
+    const sphereSuppressed = !!((lastViewS && lastViewS.suppress)
+      || (typeof sphereZoomGL.isSuppressed === 'function' && sphereZoomGL.isSuppressed()));
     const sphereMustStep = typeof sphereZoomGL.needsStep === 'function' && sphereZoomGL.needsStep();
     const staggerSkipChild = sphereChildDeep && runParentSphereStep && !forceStep && !playOrPaint && !sphereMustStep;
-    if (staggerSkipChild) {
+    if (sphereSuppressed) {
+      sphereZoomGL.step({ suppress: true });
+    } else if (staggerSkipChild) {
       ctx.skippedSphereChildDt = Math.min(1 / 20, ctx.skippedSphereChildDt + dt);
     } else if (sphereZoomGL.isActive() && (!holdSphereChild || sphereMustStep || playOrPaint)) {
       const childItersS = Math.min(
@@ -631,6 +638,7 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
         parentSimRes: sg.simFaceRes,
         dyeAdvect: childAdvectS,
         pressureIters: childItersS,
+        dyeOnly: state.dyeOnly,
       });
       ctx.setVp(0, 0);
     }
@@ -647,7 +655,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const gl = ctx.gl;
   const currentDomain = ctx.currentDomain;
   const { isPhone, isTouch, splatQueue, pendingTransitions, perfHooks, cuspState, sparks } = ctx;
-  const { playOrPaint, surrogateOn, mAlpha, tierNow, forceStep } = state;
+  const { playOrPaint, surrogateOn, mAlpha, tierNow, forceStep, dyeOnly } = state;
   const gpuClassNow = (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass;
   const isTouchOrPhone = !playOrPaint && (isPhone || !!(stepOpts && stepOpts.movingTouch));
   const isZooming = !!(stepOpts && stepOpts.zooming);
@@ -692,6 +700,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
         parentDyeRes: ctx.DYE_RES,
         dyeAdvect: 'semilag',
         pressureIters: (gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
+        dyeOnly,
       });
       ctx.setVp(0, 0);
     }
@@ -790,16 +799,16 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     }
     try {
       if (useBatchSplat) {
-        applySplatBatch(ctx, splatQueue, useFuse);
+        applySplatBatch(ctx, splatQueue, useFuse, dyeOnly);
         if (!useFuse) {
-          runSyncVel(ctx);
+          if (!dyeOnly) runSyncVel(ctx);
           runSyncDye(ctx);
         }
       } else {
         for (let i = 0; i < splatQueue.length; i++) {
-          applySplatPacket(ctx, splatQueue[i]);
+          applySplatPacket(ctx, splatQueue[i], dyeOnly);
         }
-        runSyncVel(ctx);
+        if (!dyeOnly) runSyncVel(ctx);
         runSyncDye(ctx);
       }
       if (hasActiveCusps) {
@@ -819,6 +828,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       if (mode === 0 && hypZoomGL && hypZoomGL.isActive()) {
         hypZoomGL.applySplatBatch(splatQueue, {
           cusps: cuspGL && cuspGL.count() > 0 && Array.isArray(currentDomain.cusps) ? currentDomain.cusps : null,
+          dyeOnly,
         });
       }
       if (mode === 1 && zoomGL && zoomGL.isActive()) {
@@ -844,117 +854,123 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     simRes: SIM_RES,
   });
 
-  if (perfHooks) perfHooks.startSpan(ctx.spanPressure);
-  try {
-    const curlP = ctx.curlP;
-    gl.useProgram(curlP.prog);
-    gl.uniform1i(curlP.u.uVelocity, velFbo.read.attach(0));
-    gl.uniform1i(curlP.u.uRes, SIM_RES);
-    ctx.setDomainModeUniforms(curlP.u);
-    ctx.blit(ctx.curlFbo.fbo, SIM_RES, SIM_RES);
+  if (!dyeOnly) {
+    if (perfHooks) perfHooks.startSpan(ctx.spanPressure);
+    try {
+      const curlP = ctx.curlP;
+      gl.useProgram(curlP.prog);
+      gl.uniform1i(curlP.u.uVelocity, velFbo.read.attach(0));
+      gl.uniform1i(curlP.u.uRes, SIM_RES);
+      ctx.setDomainModeUniforms(curlP.u);
+      ctx.blit(ctx.curlFbo.fbo, SIM_RES, SIM_RES);
 
-    const vorticityP = ctx.vorticityP;
-    gl.useProgram(vorticityP.prog);
-    gl.uniform1i(vorticityP.u.uVelocity, velFbo.read.attach(0));
-    gl.uniform1i(vorticityP.u.uCurl, ctx.curlFbo.attach(1));
-    if (vorticityP.u.uFoldSim !== undefined && vorticityP.u.uFoldSim !== null) {
-      gl.uniform1i(vorticityP.u.uFoldSim, ctx.foldSimFbo.attach(2));
-    }
-    if (vorticityP.u.uFuseSync !== undefined && vorticityP.u.uFuseSync !== null) {
-      gl.uniform1i(vorticityP.u.uFuseSync, useFuse ? 1 : 0);
-    }
-    gl.uniform1i(vorticityP.u.uRes, SIM_RES);
-    ctx.setDomainModeUniforms(vorticityP.u);
-    gl.uniform1f(vorticityP.u.uCurlStrength, vt2D.curl);
-    if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
-      gl.uniform1f(vorticityP.u.uVelSmooth, vt2D.velSmooth);
-    }
-    gl.uniform1f(vorticityP.u.uDt, dt);
-    ctx.blit(velFbo.write.fbo, SIM_RES, SIM_RES);
-    velFbo.swap();
-
-    if (!useFuse) runSyncVel(ctx);
-
-    const divP = ctx.divP;
-    gl.useProgram(divP.prog);
-    gl.uniform1i(divP.u.uVelocity, velFbo.read.attach(0));
-    gl.uniform1i(divP.u.uRes, SIM_RES);
-    ctx.setDomainModeUniforms(divP.u);
-    ctx.blit(ctx.divFbo.fbo, SIM_RES, SIM_RES);
-
-    if (!useFuse) {
-      const clearP = ctx.ensureClearP();
-      gl.useProgram(clearP.prog);
-      gl.uniform1i(clearP.u.uPressure, pressureFbo.read.attach(0));
-      gl.uniform1i(clearP.u.uRes, SIM_RES);
-      gl.uniform1f(clearP.u.uValue, 0.8);
-      ctx.blit(pressureFbo.write.fbo, SIM_RES, SIM_RES);
-      pressureFbo.swap();
-    }
-
-    const pressureP = ctx.pressureP;
-    gl.useProgram(pressureP.prog);
-    gl.uniform1i(pressureP.u.uDivergence, ctx.divFbo.attach(1));
-    gl.uniform1i(pressureP.u.uFoldSim, ctx.foldSimFbo.attach(2));
-    if (pressureP.u.uFuseSync !== undefined && pressureP.u.uFuseSync !== null) {
-      gl.uniform1i(pressureP.u.uFuseSync, useFuse ? 1 : 0);
-    }
-    gl.uniform1i(pressureP.u.uRes, SIM_RES);
-    ctx.setDomainModeUniforms(pressureP.u);
-    for (let i = 0; i < pressureIters; i++) {
-      if (pressureP.u.uPrevScale !== undefined && pressureP.u.uPrevScale !== null) {
-        gl.uniform1f(pressureP.u.uPrevScale, (useFuse && i === 0) ? 0.8 : 1.0);
+      const vorticityP = ctx.vorticityP;
+      gl.useProgram(vorticityP.prog);
+      gl.uniform1i(vorticityP.u.uVelocity, velFbo.read.attach(0));
+      gl.uniform1i(vorticityP.u.uCurl, ctx.curlFbo.attach(1));
+      if (vorticityP.u.uFoldSim !== undefined && vorticityP.u.uFoldSim !== null) {
+        gl.uniform1i(vorticityP.u.uFoldSim, ctx.foldSimFbo.attach(2));
       }
-      gl.uniform1i(pressureP.u.uPressure, pressureFbo.read.attach(0));
-      ctx.blit(pressureFbo.write.fbo, SIM_RES, SIM_RES);
-      pressureFbo.swap();
-    }
+      if (vorticityP.u.uFuseSync !== undefined && vorticityP.u.uFuseSync !== null) {
+        gl.uniform1i(vorticityP.u.uFuseSync, useFuse ? 1 : 0);
+      }
+      gl.uniform1i(vorticityP.u.uRes, SIM_RES);
+      ctx.setDomainModeUniforms(vorticityP.u);
+      gl.uniform1f(vorticityP.u.uCurlStrength, vt2D.curl);
+      if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
+        gl.uniform1f(vorticityP.u.uVelSmooth, vt2D.velSmooth);
+      }
+      gl.uniform1f(vorticityP.u.uDt, dt);
+      ctx.blit(velFbo.write.fbo, SIM_RES, SIM_RES);
+      velFbo.swap();
 
-    const gradSubP = ctx.gradSubP;
-    gl.useProgram(gradSubP.prog);
-    gl.uniform1i(gradSubP.u.uPressure, pressureFbo.read.attach(0));
-    gl.uniform1i(gradSubP.u.uVelocity, velFbo.read.attach(1));
-    if (gradSubP.u.uFoldSim !== undefined && gradSubP.u.uFoldSim !== null) {
-      gl.uniform1i(gradSubP.u.uFoldSim, ctx.foldSimFbo.attach(2));
-    }
-    if (gradSubP.u.uFuseSync !== undefined && gradSubP.u.uFuseSync !== null) {
-      gl.uniform1i(gradSubP.u.uFuseSync, useFuse ? 1 : 0);
-    }
-    gl.uniform1i(gradSubP.u.uRes, SIM_RES);
-    ctx.setDomainModeUniforms(gradSubP.u);
-    ctx.blit(velFbo.write.fbo, SIM_RES, SIM_RES);
-    velFbo.swap();
+      if (!useFuse) runSyncVel(ctx);
 
-    if (!useFuse) runSyncVel(ctx);
-  } finally {
-    if (perfHooks) perfHooks.endSpan(ctx.spanPressure, ctx.finishFluidGl);
+      const divP = ctx.divP;
+      gl.useProgram(divP.prog);
+      gl.uniform1i(divP.u.uVelocity, velFbo.read.attach(0));
+      gl.uniform1i(divP.u.uRes, SIM_RES);
+      ctx.setDomainModeUniforms(divP.u);
+      ctx.blit(ctx.divFbo.fbo, SIM_RES, SIM_RES);
+
+      if (!useFuse) {
+        const clearP = ctx.ensureClearP();
+        gl.useProgram(clearP.prog);
+        gl.uniform1i(clearP.u.uPressure, pressureFbo.read.attach(0));
+        gl.uniform1i(clearP.u.uRes, SIM_RES);
+        gl.uniform1f(clearP.u.uValue, 0.8);
+        ctx.blit(pressureFbo.write.fbo, SIM_RES, SIM_RES);
+        pressureFbo.swap();
+      }
+
+      const pressureP = ctx.pressureP;
+      gl.useProgram(pressureP.prog);
+      gl.uniform1i(pressureP.u.uDivergence, ctx.divFbo.attach(1));
+      gl.uniform1i(pressureP.u.uFoldSim, ctx.foldSimFbo.attach(2));
+      if (pressureP.u.uFuseSync !== undefined && pressureP.u.uFuseSync !== null) {
+        gl.uniform1i(pressureP.u.uFuseSync, useFuse ? 1 : 0);
+      }
+      gl.uniform1i(pressureP.u.uRes, SIM_RES);
+      ctx.setDomainModeUniforms(pressureP.u);
+      for (let i = 0; i < pressureIters; i++) {
+        if (pressureP.u.uPrevScale !== undefined && pressureP.u.uPrevScale !== null) {
+          gl.uniform1f(pressureP.u.uPrevScale, (useFuse && i === 0) ? 0.8 : 1.0);
+        }
+        gl.uniform1i(pressureP.u.uPressure, pressureFbo.read.attach(0));
+        ctx.blit(pressureFbo.write.fbo, SIM_RES, SIM_RES);
+        pressureFbo.swap();
+      }
+
+      const gradSubP = ctx.gradSubP;
+      gl.useProgram(gradSubP.prog);
+      gl.uniform1i(gradSubP.u.uPressure, pressureFbo.read.attach(0));
+      gl.uniform1i(gradSubP.u.uVelocity, velFbo.read.attach(1));
+      if (gradSubP.u.uFoldSim !== undefined && gradSubP.u.uFoldSim !== null) {
+        gl.uniform1i(gradSubP.u.uFoldSim, ctx.foldSimFbo.attach(2));
+      }
+      if (gradSubP.u.uFuseSync !== undefined && gradSubP.u.uFuseSync !== null) {
+        gl.uniform1i(gradSubP.u.uFuseSync, useFuse ? 1 : 0);
+      }
+      gl.uniform1i(gradSubP.u.uRes, SIM_RES);
+      ctx.setDomainModeUniforms(gradSubP.u);
+      ctx.blit(velFbo.write.fbo, SIM_RES, SIM_RES);
+      velFbo.swap();
+
+      if (!useFuse) runSyncVel(ctx);
+    } finally {
+      if (perfHooks) perfHooks.endSpan(ctx.spanPressure, ctx.finishFluidGl);
+    }
   }
 
   if (perfHooks) perfHooks.startSpan(ctx.spanAdvect);
   try {
-    const velDissip = Math.pow(vt2D.velFade, effDt2D * 60.0);
-    const advectVelP = ctx.advectVelP;
-    gl.useProgram(advectVelP.prog);
-    gl.uniform1i(advectVelP.u.uVelocity, velFbo.read.attach(0));
-    if (advectVelP.u.uFoldSim !== undefined && advectVelP.u.uFoldSim !== null) {
-      gl.uniform1i(advectVelP.u.uFoldSim, ctx.foldSimFbo.attach(1));
-    }
-    if (advectVelP.u.uFuseSync !== undefined && advectVelP.u.uFuseSync !== null) {
-      gl.uniform1i(advectVelP.u.uFuseSync, useFuse ? 1 : 0);
-    }
-    gl.uniform1i(advectVelP.u.uRes, SIM_RES);
-    ctx.setDomainModeUniforms(advectVelP.u);
-    gl.uniform1f(advectVelP.u.uDt, effDt2D);
-    gl.uniform1f(advectVelP.u.uDissip, velDissip);
-    ctx.blit(velFbo.write.fbo, SIM_RES, SIM_RES);
-    velFbo.swap();
+    if (!dyeOnly) {
+      const velDissip = Math.pow(vt2D.velFade, effDt2D * 60.0);
+      const advectVelP = ctx.advectVelP;
+      gl.useProgram(advectVelP.prog);
+      gl.uniform1i(advectVelP.u.uVelocity, velFbo.read.attach(0));
+      if (advectVelP.u.uFoldSim !== undefined && advectVelP.u.uFoldSim !== null) {
+        gl.uniform1i(advectVelP.u.uFoldSim, ctx.foldSimFbo.attach(1));
+      }
+      if (advectVelP.u.uFuseSync !== undefined && advectVelP.u.uFuseSync !== null) {
+        gl.uniform1i(advectVelP.u.uFuseSync, useFuse ? 1 : 0);
+      }
+      gl.uniform1i(advectVelP.u.uRes, SIM_RES);
+      ctx.setDomainModeUniforms(advectVelP.u);
+      gl.uniform1f(advectVelP.u.uDt, effDt2D);
+      gl.uniform1f(advectVelP.u.uDissip, velDissip);
+      ctx.blit(velFbo.write.fbo, SIM_RES, SIM_RES);
+      velFbo.swap();
 
-    if (!useFuse) runSyncVel(ctx);
+      if (!useFuse) runSyncVel(ctx);
+    }
 
     const dyeDissip = Math.pow(ctx.dyeFade, effDt2D * 60.0);
-    const effSeep = (ctx.seepRate > 0 && ctx.seepCap > 0) ? (1.0 - Math.pow(1.0 - ctx.seepRate, effDt2D * 60.0)) : 0.0;
+    const effDyeAdvect = dyeOnly ? 'semilag' : dyeAdvect;
+    const dyeAdvectDt = dyeOnly ? 0.0 : effDt2D;
+    const effSeep = (!dyeOnly && ctx.seepRate > 0 && ctx.seepCap > 0) ? (1.0 - Math.pow(1.0 - ctx.seepRate, effDt2D * 60.0)) : 0.0;
     const reachScaled = Math.max(1, Math.round((ctx.seepReach * DYE_RES) / 512));
-    const fuseAdvectSeep = dyeAdvect === 'semilag' && useFuse;
+    const fuseAdvectSeep = effDyeAdvect === 'semilag' && useFuse;
 
     const advectDyeP = ctx.advectDyeP;
     gl.useProgram(advectDyeP.prog);
@@ -968,8 +984,8 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     }
     gl.uniform1i(advectDyeP.u.uRes, DYE_RES);
     ctx.setDomainModeUniforms(advectDyeP.u);
-    gl.uniform1f(advectDyeP.u.uDt, effDt2D);
-    gl.uniform1f(advectDyeP.u.uDissip, dyeAdvect === 'semilag' ? dyeDissip : 1.0);
+    gl.uniform1f(advectDyeP.u.uDt, dyeAdvectDt);
+    gl.uniform1f(advectDyeP.u.uDissip, effDyeAdvect === 'semilag' ? dyeDissip : 1.0);
     if (advectDyeP.u.uSeepRate !== undefined && advectDyeP.u.uSeepRate !== null) {
       gl.uniform1f(advectDyeP.u.uSeepRate, fuseAdvectSeep ? effSeep : 0.0);
       gl.uniform1f(advectDyeP.u.uSeepCap, ctx.seepCap);
@@ -977,7 +993,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     }
 
     const macCormackDyeP = ctx.macCormackDyeP;
-    if (dyeAdvect === 'semilag') {
+    if (effDyeAdvect === 'semilag') {
       ctx.blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
       dyeFbo.swap();
     } else if (useFuse) {
@@ -1068,7 +1084,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       const multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
         ? Math.min(cuspIters, isTouch ? 4 : 6)
         : cuspIters;
-      const cuspAdvect = (anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag';
+      const cuspAdvect = dyeOnly ? 'semilag' : ((anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag');
       cuspGL.step(effDt2D, velFbo.read, dyeFbo.read, DYE_RES, {
         useFuse,
         pressureIters: multiCuspIters,
@@ -1095,6 +1111,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
           simTime: ctx.simTime,
           dt: effDt2D,
           forceFadeOut: !!lastViewH.forceFadeOut,
+          dyeOnly,
         });
         const tr = typeof hypZoomGL.didTransition === 'function' ? hypZoomGL.didTransition() : null;
         if (tr) pendingTransitions.push(tr);
@@ -1117,8 +1134,9 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
           parentVelTex: velFbo.read,
           parentDyeTex: dyeFbo.read,
           parentDyeRes: DYE_RES,
-          dyeAdvect: (highMotion || isTouch || tierNow >= 1 || hypZoomGL.dyeRes >= 1536) ? 'semilag' : childDyeAdvect,
+          dyeAdvect: (dyeOnly || highMotion || isTouch || tierNow >= 1 || hypZoomGL.dyeRes >= 1536) ? 'semilag' : childDyeAdvect,
           pressureIters: Math.min(childIters2D, (isTouch && cuspCount >= 1) ? 4 : 5),
+          dyeOnly,
         });
         ctx.setVp(0, 0);
         ctx.setLastWritten(hypZoomGL.lastWrittenFbo() || dyeFbo.read.fbo, ctx.simIsFloat);
@@ -1155,7 +1173,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
           parentVelTex: velFbo.read,
           parentDyeTex: dyeFbo.read,
           parentDyeRes: DYE_RES,
-          dyeAdvect: (highMotion || isTouch || tierNow >= 1) ? 'semilag' : childDyeAdvect,
+          dyeAdvect: (dyeOnly || highMotion || isTouch || tierNow >= 1) ? 'semilag' : childDyeAdvect,
           pressureIters: childIters2D,
         });
         ctx.setVp(0, 0);
@@ -1179,6 +1197,7 @@ const stepStateScratch = {
   mAlpha: 0,
   tierNow: 0,
   forceStep: false,
+  dyeOnly: false,
 };
 
 export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
@@ -1196,6 +1215,8 @@ export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
     : 0;
   const tierNow = stepOpts && Number.isFinite(stepOpts.tier) ? Math.max(0, Math.round(stepOpts.tier)) : 0;
   const forceStep = !!(stepOpts && stepOpts.forceStep);
+  const dyeOnly = !!(stepOpts && stepOpts.dyeOnly !== undefined ? stepOpts.dyeOnly : ctx.dyeOnly);
+  if (stepOpts && typeof stepOpts.dyeOnly === 'boolean') ctx.dyeOnly = stepOpts.dyeOnly;
   ctx.lastStepDt = dt;
   ctx.simTime += dt;
 
@@ -1206,6 +1227,7 @@ export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
   stepStateScratch.mAlpha = mAlpha;
   stepStateScratch.tierNow = tierNow;
   stepStateScratch.forceStep = forceStep;
+  stepStateScratch.dyeOnly = dyeOnly;
 
   const ok = ctx.currentDomain.kind === 'S'
     ? stepSphereFrame(ctx, dt, stepOpts, stepStateScratch)

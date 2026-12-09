@@ -399,3 +399,51 @@ test('one scale: with multiscale off the sphere\'s window takes the parent\'s fl
   sz.dispose();
   resetFlags();
 });
+
+test('sphereZoomGL pole-drift deadband and fast-drag suppression skip redundant reprojection and step passes', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const d532 = buildFluidDomain(makeModel(parseSignature('532')));
+  const dyeCube = { tex: { id: 101 } }, velCube = { tex: { id: 102 } };
+
+  const rotZ = (a) => {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [c, -s, 0, s, c, 0, 0, 0, 1];
+  };
+  const rotY = (a) => {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [c, 0, s, 0, 1, 0, -s, 0, c];
+  };
+
+  // Cold init seeds vel+dye once (2 shift-init draws)
+  sz.syncWindow(d532, { B: rotZ(0), wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 0.1 });
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 2);
+
+  // Small pole drift (0.02 rad < 0.15 * 0.25 = 0.0375) AND arbitrary in-plane twist keep shift-init draws at 0
+  env.events.drawsByTag.set('SPHERE_ZOOM_SHIFT_INIT_FS', 0);
+  sz.syncWindow(d532, { B: rotZ(0.45), wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 1 / 60 });
+  sz.syncWindow(d532, { B: rotY(0.02), wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 1 / 60 });
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 0, 'twist and sub-deadband pole drift skip SPHERE_ZOOM_SHIFT_INIT_FS');
+
+  // Larger pole drift (> 0.15 * 0.25) reprojects cleanly when not suppressed
+  sz.syncWindow(d532, { B: rotY(0.06), wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 1 / 60 });
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 2, 'super-deadband pole drift reprojects');
+
+  // Fast drag suppression skips shift-init and GPU PDE step, then re-syncs cleanly when drag settles
+  env.events.drawsByTag.clear();
+  sz.syncWindow(d532, { B: rotY(0.25), wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 1 / 60, suppress: true });
+  assert.equal(sz.isSuppressed(), true);
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS') || 0, 0, 'suppressed drag skips reprojection');
+  assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: dyeCube, parentVelTex: velCube }), false, 'suppressed drag skips sphereZoomGL.step');
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_PRESSURE_FS') || 0, 0, 'suppressed step runs 0 pressure passes');
+
+  // Settle: suppress=false clears suppression and reprojects child window to settled basis
+  sz.syncWindow(d532, { B: rotY(0.25), wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 1 / 60, suppress: false });
+  assert.equal(sz.isSuppressed(), false);
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 2, 'settling re-syncs suppressed child window');
+  assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: dyeCube, parentVelTex: velCube }), true);
+  sz.dispose();
+  resetFlags();
+});

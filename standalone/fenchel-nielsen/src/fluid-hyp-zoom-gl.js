@@ -307,7 +307,6 @@ const HYP_ZOOM_VORTICITY_CASCADE_FS = buildZoomVorticityCascadeFS({
   mat3 Mfold;
   float detFold;
   float minD;
-  bool needCascade = uCascadeAmp > 0.0;
   foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, true, needCascade, q, Mfold, detFold, minD);
   vec2 zIn = toDisc(q);
   vec2 pUv = zToDomUv(zIn, uDomCenter, uDomHalf);
@@ -736,6 +735,7 @@ export function createFluidHypZoomGL(
     applySplatBatch(queue, opts = null) {
       if (!rt.isReady() || !st.active || !st.valid || !Array.isArray(queue) || queue.length === 0) return false;
       const cusps = opts && Array.isArray(opts.cusps) && opts.cusps.length > 0 ? opts.cusps : null;
+      const dyeOnly = !!(opts && opts.dyeOnly);
       if (!rt.ensureSplatProgs()) return false;
       rt.setPassState();
       const { vel, dye } = rt.getFbos();
@@ -747,7 +747,7 @@ export function createFluidHypZoomGL(
 
       const flushChunk = () => {
         if (pktCount <= 0 || copyCount <= 0) return;
-        if (hasPush && multiscale) {
+        if (hasPush && multiscale && !dyeOnly) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
           bindDomainUniforms(splatVelP.u, 1);
@@ -833,6 +833,7 @@ export function createFluidHypZoomGL(
     syncWindow(domain, {
       M = I3, C = I3, Cinv = null, wantHalfR = 0.5, zoom = 1, parentPpt = 0,
       parentVelTex, parentDyeTex, parentDyeRes = 512, simTime = 0, dt = 1 / 60, forceFadeOut = false,
+      dyeOnly = false,
     } = {}) {
       if (!flag('fluid.hypZoom') || !domain || domain.kind !== 'H' || !rt.pollReady()) {
         st.active = false; st.blendAlpha = 0; st.targetBlend = 0; st.detailTimer = 0;
@@ -896,7 +897,12 @@ export function createFluidHypZoomGL(
       if (needReproject && parentVelTex && parentDyeTex) {
         const { vel, dye, pressure } = rt.getFbos();
         rt.setPassState();
-        runShiftInit(vel, parentVelTex, SIM_RES, coldInit, true, parentDyeRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime);
+        if (!dyeOnly) {
+          runShiftInit(vel, parentVelTex, SIM_RES, coldInit, true, parentDyeRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime);
+        } else if (coldInit) {
+          rt.clearFbo(vel.read.fbo, SIM_RES);
+          rt.clearFbo(vel.write.fbo, SIM_RES);
+        }
         runShiftInit(dye, parentDyeTex, DYE_RES, coldInit, false, parentDyeRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime);
         if (coldInit) {
           rt.clearFbo(pressure.read.fbo, SIM_RES);
@@ -911,7 +917,7 @@ export function createFluidHypZoomGL(
     step({
       dt = 1 / 60, simTime = 0, velFade = 0.985, dyeFade = 0.9975, curlStrength = 28.0,
       viscosity = undefined, parentVelTex, parentDyeTex, parentDyeRes = 512,
-      dyeAdvect = 'maccormack', pressureIters = undefined,
+      dyeAdvect = 'maccormack', pressureIters = undefined, dyeOnly = false,
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0)) return false;
       st.needsStepAfterShift = false;
@@ -996,6 +1002,7 @@ export function createFluidHypZoomGL(
           gl.uniform1i(u.uParentDye, bindAnchorDye(3));
           gl.uniform1i(u.uRes, DYE_RES);
         },
+        dyeOnly,
       });
       return true;
     },

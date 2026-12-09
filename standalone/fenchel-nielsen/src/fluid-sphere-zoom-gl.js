@@ -4,7 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.js';
 import { sphereChartGeom, PEIRCE_GLSL } from './sphere-chart.js';
-import { toColMajor3, det3, maxAbsDiff3 } from './gl-math.js';
+import { toColMajor3, det3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
 import {
   QUAD_VS,
@@ -594,6 +594,7 @@ export function createFluidSphereZoomGL(
 
   const { st, methods } = createZoomState({ simRes: SIM_RES, dyeRes: DYE_RES, minDwellS: MIN_DWELL_S, detailTau: DETAIL_TAU, activeCutoff: 0.005 });
   let lastEffBlend = 0, curHalfR = 0, curB = I3.slice(), curGroupCount = 1, parentVelRes = 0;
+  let suppressedByMotion = false, needsResync = false;
   let multiscale = true;
   const ANCHOR_RATE = 2.6;
   const mat3Scratch = new Float32Array(9);
@@ -666,11 +667,15 @@ export function createFluidSphereZoomGL(
     targetDbl.swap();
   }
 
-  const baseMethods = methods(rt, () => { lastEffBlend = 0; curHalfR = 0; curB = I3.slice(); });
+  const baseMethods = methods(rt, () => {
+    lastEffBlend = 0; curHalfR = 0; curB = I3.slice();
+    suppressedByMotion = false; needsResync = false;
+  });
   return {
     ...baseMethods,
     pressureIters: PRESSURE_ITERS,
     isSplatReady: () => !!(splatVelP && splatDyeP),
+    isSuppressed: () => suppressedByMotion,
     setTuning(t = null) {
       baseMethods.setTuning(t);
       if (t) { if (typeof t.multiscale === 'boolean') multiscale = t.multiscale; }
@@ -684,8 +689,9 @@ export function createFluidSphereZoomGL(
       return ((2 * curHalfR) / DYE_RES) * (2 * originScale) * Math.max(0.5, dpr);
     },
 
-    applySplatBatch(queue) {
+    applySplatBatch(queue, opts = null) {
       if (!rt.isReady() || !st.active || !st.valid || !Array.isArray(queue) || queue.length === 0) return false;
+      const dyeOnly = !!(opts && opts.dyeOnly);
       if (!rt.ensureSplatProgs()) return false;
       rt.setPassState();
       const { vel, dye } = rt.getFbos();
@@ -697,7 +703,7 @@ export function createFluidSphereZoomGL(
 
       const flushChunk = () => {
         if (pktCount <= 0 || copyCount <= 0) return;
-        if (hasPush && multiscale) {
+        if (hasPush && multiscale && !dyeOnly) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
           gl.uniform1i(splatVelP.u.uRes, SIM_RES);
@@ -762,14 +768,18 @@ export function createFluidSphereZoomGL(
     syncWindow(domain, {
       B = I3, wantHalfR = 0.35, zoom = 1, parentPpt = 0,
       parentVelTex = null, parentDyeTex = null, simTime = 0, dt = 1 / 60, forceFadeOut = false,
+      suppress = false, dyeOnly = false,
     } = {}) {
       if (!flag('fluid.sphereZoom') || !domain || domain.kind !== 'S') {
         st.active = false; st.valid = false; st.blendAlpha = 0; lastEffBlend = 0;
+        suppressedByMotion = false; needsResync = false;
         st.targetBlend = 0; st.detailTimer = 0; st.stateAge = MIN_DWELL_S;
         return false;
       }
       if (!rt.pollReady()) {
-        st.active = false; st.blendAlpha = 0; lastEffBlend = 0; st.targetBlend = 0; st.detailTimer = 0;
+        st.active = false; st.blendAlpha = 0; lastEffBlend = 0;
+        suppressedByMotion = false; needsResync = false;
+        st.targetBlend = 0; st.detailTimer = 0;
         return false;
       }
 
@@ -785,7 +795,11 @@ export function createFluidSphereZoomGL(
         dt: safeDt, tau: SPHERE_ZOOM_TAU_S, minDwellS: MIN_DWELL_S, targetThreshold: 0.5, fadeCutoff: 0.005, fadeCompareInclusive: true, clearValidOnFadeOut: true,
       });
       if (gate !== 'active') {
-        if (gate === 'inactive') lastEffBlend = 0;
+        if (gate === 'inactive') {
+          lastEffBlend = 0;
+          suppressedByMotion = false;
+          needsResync = false;
+        }
         return gate === 'fading';
       }
 
@@ -796,10 +810,14 @@ export function createFluidSphereZoomGL(
       const coldInit = !sameDomain || !(curHalfR > 0);
       const wasActive = sameDomain && st.active;
       const octaveChanged = sameDomain && Math.abs(nextHalfR - curHalfR) > 1e-6;
-      const needReproject = coldInit || octaveChanged || maxAbsDiff3(curB, nextB) > 1e-6;
+      const poleDot = Math.max(-1, Math.min(1, curB[2] * nextB[2] + curB[5] * nextB[5] + curB[8] * nextB[8]));
+      const poleDrift = Math.acos(poleDot);
+      const poleDrifted = !coldInit && poleDrift > 0.15 * curHalfR;
+      const needReproject = coldInit || octaveChanged || needsResync || poleDrifted;
 
       if (coldInit) {
         st.blendAlpha = 0; lastEffBlend = 0; st.detailTimer = 0; st.stateAge = 0;
+        suppressedByMotion = false; needsResync = false;
       } else {
         if (!wasActive || st.targetBlend <= 0.5) st.stateAge = 0;
         if (octaveChanged && nextHalfR > curHalfR) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.60);
@@ -813,21 +831,40 @@ export function createFluidSphereZoomGL(
       const prevB = curB;
       const wasValid = st.valid;
       st.domainKey = domain.key;
-      curHalfR = nextHalfR; curB = nextB; st.active = true;
+      st.active = true;
 
-      if (!sameDomain) st.pendingTransition = { kind: 'init', prevSpan: wasValid ? 2 * prevHalfR : 0, newSpan: 2 * curHalfR, abrupt: false };
-      else if (octaveChanged) st.pendingTransition = { kind: 'octave', prevSpan: 2 * prevHalfR, newSpan: 2 * curHalfR, abrupt: false };
+      if (!sameDomain) st.pendingTransition = { kind: 'init', prevSpan: wasValid ? 2 * prevHalfR : 0, newSpan: 2 * nextHalfR, abrupt: false };
+      else if (octaveChanged && !suppress) st.pendingTransition = { kind: 'octave', prevSpan: 2 * prevHalfR, newSpan: 2 * nextHalfR, abrupt: false };
 
-      if (needReproject) {
-        const { vel, dye, pressure } = rt.getFbos();
-        rt.setPassState();
-        runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, coldInit, true, prevHalfR, nextHalfR, prevB, nextB, simTime);
-        runShiftInit(dye, parentDyeTex, parentVelTex, DYE_RES, coldInit, false, prevHalfR, nextHalfR, prevB, nextB, simTime);
-        if (coldInit) {
-          rt.clearFbo(pressure.read.fbo, SIM_RES);
-          rt.clearFbo(pressure.write.fbo, SIM_RES);
+      if (!coldInit && suppress) {
+        suppressedByMotion = true;
+        if (octaveChanged || poleDrifted) needsResync = true;
+        curHalfR = prevHalfR;
+        curB = prevB;
+      } else {
+        suppressedByMotion = false;
+        if (needReproject) {
+          curHalfR = nextHalfR;
+          curB = nextB;
+          const { vel, dye, pressure } = rt.getFbos();
+          rt.setPassState();
+          if (!dyeOnly) {
+            runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, coldInit, true, prevHalfR, nextHalfR, prevB, nextB, simTime);
+          } else if (coldInit) {
+            rt.clearFbo(vel.read.fbo, SIM_RES);
+            rt.clearFbo(vel.write.fbo, SIM_RES);
+          }
+          runShiftInit(dye, parentDyeTex, parentVelTex, DYE_RES, coldInit, false, prevHalfR, nextHalfR, prevB, nextB, simTime);
+          if (coldInit) {
+            rt.clearFbo(pressure.read.fbo, SIM_RES);
+            rt.clearFbo(pressure.write.fbo, SIM_RES);
+          }
+          needsResync = false;
+          st.needsStepAfterShift = true;
+        } else {
+          curHalfR = prevHalfR;
+          curB = prevB;
         }
-        st.needsStepAfterShift = true;
       }
       st.valid = true;
       return true;
@@ -836,7 +873,7 @@ export function createFluidSphereZoomGL(
     step({
       dt = 1 / 60, simTime = 0, velFade = 0.985, dyeFade = 0.9975, curlStrength = 28.0,
       viscosity = undefined, parentDyeTex = null, parentVelTex = null, parentSimRes = 0,
-      dyeAdvect = 'maccormack', pressureIters = undefined,
+      dyeAdvect = 'maccormack', pressureIters = undefined, dyeOnly = false, suppress = false,
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0)) return false;
       if (parentSimRes > 0) parentVelRes = parentSimRes;
@@ -850,8 +887,14 @@ export function createFluidSphereZoomGL(
         advanceBlend(st, safeDt, SPHERE_ZOOM_TAU_S, DETAIL_TAU, 0.5);
         if (st.targetBlend <= 0.001 && st.blendAlpha <= 0.005) {
           st.blendAlpha = 0; lastEffBlend = 0; st.active = false; st.valid = false; st.stateAge = 0;
+          suppressedByMotion = false; needsResync = false;
           return false;
         }
+      }
+      if (suppressedByMotion || suppress) {
+        suppressedByMotion = true;
+        needsResync = true;
+        return false;
       }
       rt.setPassState();
 
@@ -901,6 +944,7 @@ export function createFluidSphereZoomGL(
           gl.uniform1i(u.uRes, DYE_RES);
           gl.uniformMatrix3fv(u.uBNow, false, bNowCol);
         },
+        dyeOnly,
       });
       return true;
     },
@@ -924,7 +968,12 @@ export function createFluidSphereZoomGL(
         motionFade = Math.max(0, 1 - Math.min(1, (open - 1.35) / 0.45));
       }
       const effWeight = st.blendAlpha * motionFade;
-      if (effWeight <= 0.002) { lastEffBlend = 0; return false; }
+      if (effWeight <= 0.002) {
+        lastEffBlend = 0;
+        if (!activePlay && motionFade <= 0.01) suppressedByMotion = true;
+        return false;
+      }
+      suppressedByMotion = false;
 
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const V = (picToDom && picToDom.view) || I3;

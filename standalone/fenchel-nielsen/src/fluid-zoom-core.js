@@ -737,9 +737,9 @@ ${coordInit}
   float maxStep = max(0.45, length(vel) * 0.30);
   float cLen = length(confDelta);
   if (cLen > maxStep) confDelta *= maxStep / cLen;
+  bool needCascade = uCascadeAmp > 0.0;
 ${parentVelBlock}
-${lazyNeighbors ? `  bool needCascade = uCascadeAmp > 0.0;
-  vec2 vL = vec2(0.0), vR = vec2(0.0), vB = vec2(0.0), vT = vec2(0.0);
+${lazyNeighbors ? `  vec2 vL = vec2(0.0), vR = vec2(0.0), vB = vec2(0.0), vT = vec2(0.0);
   if (needCascade || uVelSmooth > 1e-4) {\n${readNbrs}\n  }
   vec2 cascadeDelta = vec2(0.0);
   if (needCascade) {` : `  vec2 vL, vR, vB, vT;\n${readNbrs}\n  vec2 cascadeDelta = vec2(0.0);`}
@@ -750,7 +750,7 @@ ${lazyNeighbors ? `  bool needCascade = uCascadeAmp > 0.0;
     float dyeGrad = 0.5 * (length(dR.rgb - dL.rgb) + length(dT.rgb - dB.rgb) + abs(dR.a - dL.a) + abs(dT.a - dB.a));
     float flowRef = ${flowRefExpr};
     float activity = max(smoothstep(0.012, 0.22, shear * 1.4 + dyeGrad * 1.3), 0.45 * smoothstep(0.03, 0.16, dC.a) * smoothstep(0.08, 0.85, flowRef));
-    if (activity > 0.005${lazyNeighbors ? '' : ' && uCascadeAmp > 0.0'} && flowRef > 0.04) {
+    if (activity > 0.005${lazyNeighbors ? '' : ' && needCascade'} && flowRef > 0.04) {
 ${cascadeBody}
       cascadeDelta = cn * (activity * uCascadeAmp * clamp(flowRef, 0.35, 3.2) * uDt);
       float cl = length(cascadeDelta);
@@ -771,81 +771,85 @@ export function runZoomPdeStep({
   gl, rt, progs, simRes, dyeRes, iters, dt, velDissip, dyeDissip, curlScale, vt,
   velLock, dyeLock, anchorRate, simTime, dyeAdvect, multiscale, useOneScaleVel, onOneScaleVel,
   bindExtent, bindAdvectVelExtent, bindVorticityExtra, bindPressureSize, onBeforeDyeAnchor,
-  bindDyeAdvectExtra, bindDyeMacCormackExtra,
+  bindDyeAdvectExtra, bindDyeMacCormackExtra, dyeOnly = false,
 }) {
   const { vel, dye, pressure, curlFbo, divFbo, dyeTmpFbo } = rt.getFbos();
   const invSim = 1 / simRes;
   const invDye = 1 / dyeRes;
   const { curlP, vorticityP, divP, pressureP, gradSubP, advectVelP, advectDyeP, macCormackDyeP } = progs;
 
-  if (!multiscale && useOneScaleVel) {
-    onOneScaleVel();
-  } else {
-    gl.useProgram(curlP.prog);
-    gl.uniform1i(curlP.u.uVelocity, vel.read.attach(0));
-    gl.uniform2f(curlP.u.uTexelSize, invSim, invSim);
-    bindExtent(curlP.u);
-    rt.blit(curlFbo.fbo, simRes);
+  if (!dyeOnly) {
+    if (!multiscale && useOneScaleVel) {
+      onOneScaleVel();
+    } else {
+      gl.useProgram(curlP.prog);
+      gl.uniform1i(curlP.u.uVelocity, vel.read.attach(0));
+      gl.uniform2f(curlP.u.uTexelSize, invSim, invSim);
+      bindExtent(curlP.u);
+      rt.blit(curlFbo.fbo, simRes);
 
-    gl.useProgram(vorticityP.prog);
-    gl.uniform1i(vorticityP.u.uVelocity, vel.read.attach(0));
-    gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
-    gl.uniform1i(vorticityP.u.uDye, dye.read.attach(2));
-    gl.uniform2f(vorticityP.u.uTexelSize, invSim, invSim);
-    gl.uniform2f(vorticityP.u.uDyeTexelSize, invDye, invDye);
-    gl.uniform1f(vorticityP.u.uDt, dt);
-    gl.uniform1f(vorticityP.u.uCurlStrength, vt.curl * curlScale);
-    gl.uniform1f(vorticityP.u.uCascadeAmp, vt.cascadeScale * curlScale);
-    setUniform1fIf(gl, vorticityP.u.uVelSmooth, vt.velSmooth);
-    setUniform1fIf(gl, vorticityP.u.uVelLock, velLock);
-    gl.uniform1f(vorticityP.u.uTime, simTime);
-    bindVorticityExtra(vorticityP.u);
-    rt.blit(vel.write.fbo, simRes);
-    vel.swap();
+      gl.useProgram(vorticityP.prog);
+      gl.uniform1i(vorticityP.u.uVelocity, vel.read.attach(0));
+      gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
+      gl.uniform1i(vorticityP.u.uDye, dye.read.attach(2));
+      gl.uniform2f(vorticityP.u.uTexelSize, invSim, invSim);
+      gl.uniform2f(vorticityP.u.uDyeTexelSize, invDye, invDye);
+      gl.uniform1f(vorticityP.u.uDt, dt);
+      gl.uniform1f(vorticityP.u.uCurlStrength, vt.curl * curlScale);
+      gl.uniform1f(vorticityP.u.uCascadeAmp, vt.cascadeScale * curlScale);
+      setUniform1fIf(gl, vorticityP.u.uVelSmooth, vt.velSmooth);
+      setUniform1fIf(gl, vorticityP.u.uVelLock, velLock);
+      gl.uniform1f(vorticityP.u.uTime, simTime);
+      bindVorticityExtra(vorticityP.u);
+      rt.blit(vel.write.fbo, simRes);
+      vel.swap();
 
-    gl.useProgram(divP.prog);
-    gl.uniform1i(divP.u.uVelocity, vel.read.attach(0));
-    gl.uniform2f(divP.u.uTexelSize, invSim, invSim);
-    bindExtent(divP.u);
-    rt.blit(divFbo.fbo, simRes);
+      gl.useProgram(divP.prog);
+      gl.uniform1i(divP.u.uVelocity, vel.read.attach(0));
+      gl.uniform2f(divP.u.uTexelSize, invSim, invSim);
+      bindExtent(divP.u);
+      rt.blit(divFbo.fbo, simRes);
 
-    gl.useProgram(pressureP.prog);
-    gl.uniform1i(pressureP.u.uDivergence, divFbo.attach(1));
-    gl.uniform2f(pressureP.u.uTexelSize, invSim, invSim);
-    bindPressureSize(pressureP.u, simRes);
-    for (let i = 0; i < iters; i++) {
-      gl.uniform1i(pressureP.u.uPressure, pressure.read.attach(0));
-      gl.uniform1f(pressureP.u.uWarmScale, i === 0 ? 0.8 : 1.0);
-      rt.blit(pressure.write.fbo, simRes);
-      pressure.swap();
+      gl.useProgram(pressureP.prog);
+      gl.uniform1i(pressureP.u.uDivergence, divFbo.attach(1));
+      gl.uniform2f(pressureP.u.uTexelSize, invSim, invSim);
+      bindPressureSize(pressureP.u, simRes);
+      for (let i = 0; i < iters; i++) {
+        gl.uniform1i(pressureP.u.uPressure, pressure.read.attach(0));
+        gl.uniform1f(pressureP.u.uWarmScale, i === 0 ? 0.8 : 1.0);
+        rt.blit(pressure.write.fbo, simRes);
+        pressure.swap();
+      }
+
+      gl.useProgram(gradSubP.prog);
+      gl.uniform1i(gradSubP.u.uPressure, pressure.read.attach(0));
+      gl.uniform1i(gradSubP.u.uVelocity, vel.read.attach(1));
+      gl.uniform2f(gradSubP.u.uTexelSize, invSim, invSim);
+      bindExtent(gradSubP.u);
+      rt.blit(vel.write.fbo, simRes);
+      vel.swap();
+
+      gl.useProgram(advectVelP.prog);
+      gl.uniform1i(advectVelP.u.uVelocity, vel.read.attach(0));
+      gl.uniform2f(advectVelP.u.uTexelSize, invSim, invSim);
+      gl.uniform1f(advectVelP.u.uDt, dt);
+      bindAdvectVelExtent(advectVelP.u);
+      gl.uniform1f(advectVelP.u.uDissip, velDissip);
+      rt.blit(vel.write.fbo, simRes);
+      vel.swap();
     }
-
-    gl.useProgram(gradSubP.prog);
-    gl.uniform1i(gradSubP.u.uPressure, pressure.read.attach(0));
-    gl.uniform1i(gradSubP.u.uVelocity, vel.read.attach(1));
-    gl.uniform2f(gradSubP.u.uTexelSize, invSim, invSim);
-    bindExtent(gradSubP.u);
-    rt.blit(vel.write.fbo, simRes);
-    vel.swap();
-
-    gl.useProgram(advectVelP.prog);
-    gl.uniform1i(advectVelP.u.uVelocity, vel.read.attach(0));
-    gl.uniform2f(advectVelP.u.uTexelSize, invSim, invSim);
-    gl.uniform1f(advectVelP.u.uDt, dt);
-    bindAdvectVelExtent(advectVelP.u);
-    gl.uniform1f(advectVelP.u.uDissip, velDissip);
-    rt.blit(vel.write.fbo, simRes);
-    vel.swap();
   }
 
   if (onBeforeDyeAnchor) onBeforeDyeAnchor();
 
-  if (dyeAdvect === 'semilag') {
+  const effDyeAdvect = dyeOnly ? 'semilag' : dyeAdvect;
+  const dyeDt = dyeOnly ? 0.0 : dt;
+  if (effDyeAdvect === 'semilag') {
     gl.useProgram(advectDyeP.prog);
     gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
     gl.uniform1i(advectDyeP.u.uDye, dye.read.attach(1));
     gl.uniform2f(advectDyeP.u.uTexelSize, invDye, invDye);
-    gl.uniform1f(advectDyeP.u.uDt, dt);
+    gl.uniform1f(advectDyeP.u.uDt, dyeDt);
     bindAdvectVelExtent(advectDyeP.u);
     gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
     gl.uniform1i(advectDyeP.u.uAnchorParent, 1);

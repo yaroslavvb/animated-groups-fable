@@ -156,3 +156,11 @@ test('resolveViscosityTuning preserves Dec 5 defaults at 0.5, keeps Jets cascade
   const fluidHigh = resolveViscosityTuning({ velFade: 0.985, curl: 28, viscosity: 1, simRes: 160 });
   assert.equal(fluidHigh.cascadeScale, 0);
 });
+
+test('wantAdaptiveDyeRes upgrades phone geodesics (dyeOnly) to 512 without raising desktop parent', () => {
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.9, 0.9] }, 'disc', 1, { isPhone: true, dyeOnly: false }), 256);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.9, 0.9] }, 'disc', 1, { isPhone: true, dyeOnly: true }), 512);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E' }, 'plane', 1, { isPhone: true, dyeOnly: false }), 384);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E' }, 'plane', 1, { isPhone: true, dyeOnly: true }), 512);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.5, 0.5] }, 'uhp', 1, { isPhone: false, dyeOnly: true }), 512);
+});

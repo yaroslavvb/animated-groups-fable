@@ -303,14 +303,21 @@ export function renderSphericalBranch(ctx, frame) {
       const szCur = ctx.sphereZoomGL;
       sphereChildOn = !!(szCur && szCur.isActive());
     } else {
+      const szg = ctx.sphereZoomGL || ctx.ensureSphereZoomGL({ staggered: isPhone || isTouch || ctx.hasParallelCompile });
+      const sSuppress = !activePlayOrPaint && (
+        frame.nTaps >= 8
+        || frame.mAlphaR >= 0.85
+        || !!(szg && typeof szg.isSuppressed === 'function' && szg.isSuppressed() && (frame.nTaps >= 6 || frame.mAlphaR > 0.45))
+      );
       ctx.lastViewS = {
         B: spPlan.B,
         wantHalfR: spPlan.wantHalfR,
         zoom,
         parentPpt: parentGridS.worstPpt,
         forceFadeOut: false,
+        suppress: sSuppress,
+        synced: false,
       };
-      const szg = ctx.sphereZoomGL || ctx.ensureSphereZoomGL({ staggered: isPhone || isTouch || ctx.hasParallelCompile });
       if (szg) {
         if (!szg.isReady()) {
           if (ctx.hasParallelCompile && !isPhone && !isTouch) szg.pollReady();
@@ -322,6 +329,7 @@ export function renderSphericalBranch(ctx, frame) {
           }
           const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
           const sParentVelTex = typeof sg.velTex === 'function' ? sg.velTex() : null;
+          ctx.lastViewS.synced = true;
           sphereChildOn = szg.syncWindow(currentDomain, {
             B: spPlan.B,
             wantHalfR: spPlan.wantHalfR,
@@ -331,6 +339,8 @@ export function renderSphericalBranch(ctx, frame) {
             parentDyeTex: sParentTex,
             simTime,
             dt: ctx.lastStepDt,
+            suppress: sSuppress,
+            dyeOnly: ctx.dyeOnly,
           });
           const tr = typeof szg.didTransition === 'function' ? szg.didTransition() : null;
           if (tr) pendingTransitions.push(tr);
@@ -362,6 +372,8 @@ export function renderSphericalBranch(ctx, frame) {
           zoom,
           parentPpt: parentGridS.worstPpt,
           forceFadeOut: true,
+          suppress: false,
+          synced: true,
         };
         sphereChildOn = existingSphereZoom.syncWindow(currentDomain, {
           B: spPlan.B,
@@ -373,6 +385,7 @@ export function renderSphericalBranch(ctx, frame) {
           simTime,
           dt: ctx.lastStepDt,
           forceFadeOut: true,
+          dyeOnly: ctx.dyeOnly,
         });
         const tr = typeof existingSphereZoom.didTransition === 'function' ? existingSphereZoom.didTransition() : null;
         if (tr) pendingTransitions.push(tr);
@@ -465,7 +478,7 @@ export function renderSphericalBranch(ctx, frame) {
     sphereChild: sChildActive
       ? {
           active: true,
-          B: lastViewS ? lastViewS.B : spPlan.B,
+          B: (typeof sphereZoomGL.basis === 'function' ? sphereZoomGL.basis() : null) || (lastViewS ? lastViewS.B : spPlan.B),
           halfR: sphereZoomGL.halfR(),
           dyeRes: sphereZoomGL.dyeRes,
           blendWeight: sChildBlendRaw,
@@ -812,8 +825,12 @@ export function renderEuclideanBranch(ctx, frame, out) {
         isTouch: isPhone || isTouch,
       });
       const T = planE.tentT || (shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen);
-      const n1 = planE.taps1;
-      const n2 = planE.taps2;
+      const n1 = isPhone
+        ? Math.max(2, Math.min(3, planE.taps1))
+        : (frame.fastTouchShut ? Math.max(2, Math.min(5, planE.taps1)) : planE.taps1);
+      const n2 = isPhone
+        ? Math.max(2, Math.min(4, planE.taps2))
+        : (frame.fastTouchShut ? Math.max(2, Math.min(6, planE.taps2)) : planE.taps2);
       ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel: flowTravelE };
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
@@ -879,7 +896,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
-      runPlanePass(shutSharpFbo, shutTmpFbo.fbo, -0.5 * T, 0.5 * T, n1, false, shutTmpSrgb);
+      runPlanePass(shutSharpFbo, shutTmpFbo.fbo, 0, T, n1, false, shutTmpSrgb);
       runPlanePass(shutTmpFbo, mainOutFbo, 0, T, n2, shutTmpSrgb, false);
       if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
     } else {
@@ -944,7 +961,8 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   if (G.chartId === 1) {
     const vBot = Math.max(0.04, (G.y0 - H) / Math.max(10, G.S));
     const vTop = Math.max(vBot + 0.25, (G.y0 - 4) / Math.max(10, G.S));
-    const vCenter = Math.max(1.0, Math.sqrt(vBot * vTop), (!isPhone && zoom <= 1.25 ? 0.76 : 0.72) * vTop);
+    const deskUhp1x = !isPhone && !isTouch && zoom <= 1.25;
+    const vCenter = Math.max(1.0, Math.sqrt(vBot * vTop), (deskUhp1x ? 1.0 : (!isPhone && zoom <= 1.25 ? 0.76 : 0.72)) * vTop);
     const C = hypMul(hypRot(-G.uhpAngle), hypTy(Math.log(vCenter)));
     const Cinv = hypInv(C);
     const extraMid = !isPhone && zoom <= 1.25;
@@ -1052,6 +1070,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
             parentDyeRes: DYE_RES,
             simTime,
             dt: ctx.lastStepDt,
+            dyeOnly: ctx.dyeOnly,
           });
           const tr = typeof hzg.didTransition === 'function' ? hzg.didTransition() : null;
           if (tr) pendingTransitions.push(tr);
@@ -1313,7 +1332,9 @@ export function renderHyperbolicShutterComposite(
     // 2. Coprime 2-pass exact Lie-group tent blur (PSU(1,1) Disc/Klein, PSL(2,R) UHP).
     const tentT = shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen;
     const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, shutOpen));
-    const n1 = Math.max(5, Math.min(lowBlur ? 13 : 20, Math.round(4 + (lowBlur ? 1.18 : 2.10) * Math.sqrt(Math.max(0, tentTravel)))));
+    const minPass1 = ctx.isPhone ? 2 : (frame.fastTouchShut ? 3 : 5);
+    const maxPass1 = ctx.isPhone ? 3 : (frame.fastTouchShut ? 5 : (lowBlur ? 13 : 20));
+    const n1 = Math.max(minPass1, Math.min(maxPass1, Math.round(4 + (lowBlur ? 1.18 : 2.10) * Math.sqrt(Math.max(0, tentTravel)))));
     const n2 = n1 + 1;
     ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel };
     const fp = ctx.flowFluidHP;
@@ -1332,14 +1353,14 @@ export function renderHyperbolicShutterComposite(
     gl.uniform1f(fu.uDpr, curDpr);
     gl.uniform1f(fu.uSrcFlipY, 0.0);
 
-    // Pass 1: [-0.5*T, +0.5*T] -> shutTmpFbo (at shutW x shutH)
+    // Pass 1: [0, T] -> shutTmpFbo (at shutW x shutH)
     gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
     gl.uniform1i(fu.uSrc, shutSharpFbo.attach(0));
     gl.uniform1f(fu.uSrcLinear, 0.0);
     gl.uniform1f(fu.uDstLinear, shutTmpSrgb ? 1.0 : 0.0);
     gl.uniform1f(fu.uApplyRim, 0.0);
     gl.uniform1i(fu.uTaps, n1);
-    fillFlowTapMatsH(flowTapsBuf, flowX, -0.5 * tentT, 0.5 * tentT, n1, isUhpF, G.cosA, G.sinA);
+    fillFlowTapMatsH(flowTapsBuf, flowX, 0, tentT, n1, isUhpF, G.cosA, G.sinA);
     gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
