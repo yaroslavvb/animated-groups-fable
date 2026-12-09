@@ -246,6 +246,8 @@ for (const screen of SCREENS) {
     }
     ok('the algorithm and the plain solver agree', !bad && worst < 1e-8, `${bad} worst ${worst}`);
     await fig('solve', (f) => { f.w = [0.5, 0]; });
+    // the figure is taller than a phone's screen: bring the handle itself on screen before taking hold of it
+    await W('solve').locator('[data-handle]').scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
     const h = await W('solve').locator('[data-handle]').boundingBox();
     await drag([h.x + h.width / 2, h.y + h.height / 2], [[h.x + h.width / 2 - 30, h.y + h.height / 2 - 40], [h.x + h.width / 2 - 70, h.y + h.height / 2 - 60]]);
     const w1 = await fig('solve', (f) => f.w);
