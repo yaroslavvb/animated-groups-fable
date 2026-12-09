@@ -83,6 +83,7 @@ export function wantAdaptiveDyeRes(domain, chart = 'disc', zoom = 1, opts = {}) 
   const fallbackHy = Number.isFinite(opts.domHy) ? opts.domHy : 0.96;
   const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(fallbackHx, fallbackHy);
   if (isPhone) {
+    if (opts.dyeOnly) return 512;
     if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.36) return 512;
     return (domain.kind === 'E' && !domain.frieze) ? 384 : dyeResFlat;
   }

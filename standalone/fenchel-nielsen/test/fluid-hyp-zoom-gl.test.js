@@ -6,6 +6,14 @@ import { buildFluidDomain } from '../src/fluid-domain.js';
 import { mdot, mul, rot, tx } from '../src/hyp.js';
 import { flag, setFlags, resetFlags } from '../src/flags.js';
 import {
+  SPHERE_ZOOM_SHADERS,
+  SPHERE_ZOOM_SPLAT_SHADERS,
+} from '../src/fluid-sphere-zoom-gl.js';
+import {
+  ZOOM_SHADERS,
+  ZOOM_SPLAT_SHADERS,
+} from '../src/fluid-zoom-gl.js';
+import {
   HYP_ZOOM_SHADERS,
   HYP_ZOOM_SPLAT_SHADERS,
   HYP_ZOOM_TAU_S,
@@ -613,4 +621,87 @@ test('createFluidHypZoomGL batches up to 48 copies / 12 packets per chunk (222f 
   hzAsync.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.2 });
   assert.equal(hzAsync.applySplatBatch([pkts[0]]), true);
   hzAsync.dispose();
+});
+
+test('all zoom GLSL shaders have zero duplicate uniform or main()-scope declarations (PowerVR redefinition regression)', () => {
+  const bundles = [
+    ['HYP_ZOOM_SHADERS', HYP_ZOOM_SHADERS],
+    ['HYP_ZOOM_SPLAT_SHADERS', HYP_ZOOM_SPLAT_SHADERS],
+    ['SPHERE_ZOOM_SHADERS', SPHERE_ZOOM_SHADERS],
+    ['SPHERE_ZOOM_SPLAT_SHADERS', SPHERE_ZOOM_SPLAT_SHADERS],
+    ['ZOOM_SHADERS', ZOOM_SHADERS],
+    ['ZOOM_SPLAT_SHADERS', ZOOM_SPLAT_SHADERS],
+  ];
+  for (const [bName, obj] of bundles) {
+    for (const [sName, src] of Object.entries(obj)) {
+      const tag = `${bName}.${sName}`;
+      // 1. Uniform uniqueness
+      const uniforms = new Set();
+      for (const m of src.matchAll(/\buniform\s+[A-Za-z0-9_]+\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[[^\]]*\])?\s*;/g)) {
+        assert.equal(uniforms.has(m[1]), false, `${tag}: duplicate uniform ${m[1]}`);
+        uniforms.add(m[1]);
+      }
+      // 2. Top-level variable declarations inside void main()
+      const mainIdx = src.indexOf('void main()');
+      if (mainIdx < 0) continue;
+      const bodyStart = src.indexOf('{', mainIdx);
+      let depth = 0;
+      let cur = '';
+      const mainDecls = new Set();
+      for (let i = bodyStart; i < src.length; i++) {
+        const ch = src[i];
+        if (ch === '{') {
+          depth++;
+          cur = '';
+          continue;
+        }
+        if (ch === '}') {
+          depth--;
+          cur = '';
+          if (depth === 0) break;
+          continue;
+        }
+        if (depth === 1) {
+          cur += ch;
+          if (ch === ';') {
+            const stmt = cur.replace(/\/\/[^\n]*/g, '').trim();
+            cur = '';
+            const dm = stmt.match(/^(?:bool|int|uint|float|vec[234]|ivec[234]|uvec[234]|mat[234])\s+([A-Za-z_][A-Za-z0-9_]*)\b/);
+            if (dm) {
+              assert.equal(mainDecls.has(dm[1]), false, `${tag}: duplicate top-level main() declaration ${dm[1]}`);
+              mainDecls.add(dm[1]);
+            }
+          }
+        }
+      }
+      const needCascadeMatches = src.match(/\bbool\s+needCascade\b/g) || [];
+      assert.ok(needCascadeMatches.length <= 1, `${tag}: expected <= 1 bool needCascade, saw ${needCascadeMatches.length}`);
+    }
+  }
+});
+
+test('hypZoomGL dyeOnly skips velocity splats and velocity/pressure PDE passes while fading dye', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d = buildFluidDomain(makeModel(parseSignature('oo')));
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1, dyeOnly: true });
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.2, dyeOnly: true });
+
+  env.events.drawsByTag.clear();
+  assert.equal(hz.applySplatBatch([{ kind: 'H', radius: 0.06, color: [0.3, 0.8, 0.9], copies: [{ q: [0, 0, 1], v: [2, 0] }] }], { dyeOnly: true }), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_VEL_FS') || 0, 0, 'dyeOnly skips velocity splats');
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_DYE_FS'), 1, 'dyeOnly still runs dye splat');
+
+  env.events.drawsByTag.clear();
+  assert.equal(hz.step({ dt: 1 / 60, velFade: 0.9, dyeFade: 0.9885, curlStrength: 0, viscosity: 0.5, parentVelTex: vel, parentDyeTex: dye, dyeOnly: true }), true);
+  for (const tag of ['HYP_ZOOM_CURL_FS', 'HYP_ZOOM_VORTICITY_CASCADE_FS', 'HYP_ZOOM_DIV_FS', 'HYP_ZOOM_PRESSURE_FS', 'HYP_ZOOM_GRAD_SUB_FS', 'HYP_ZOOM_ADVECT_VEL_FS']) {
+    assert.equal(env.events.drawsByTag.get(tag) || 0, 0, `dyeOnly skips ${tag}`);
+  }
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_DYE_FS'), 1, 'dyeOnly fades dye via HYP_ZOOM_ADVECT_DYE_FS');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_ADVECT_DYE_FS').uDt, 0, 'dyeOnly advects with uDt = 0');
+  hz.dispose();
+  resetFlags();
 });

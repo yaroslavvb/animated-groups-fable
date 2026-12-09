@@ -128,7 +128,7 @@ export const RAY_TUNE = {
 };
 
 /** The fluid stands still under the travellers: no eddies of its own, no seep, and the ink fades (half of it in a second). */
-export const RAY_ENGINE = { velFade: 0.9, dyeFade: 0.9885, curl: 0, viscosity: 0.5, seep: 0, seepCap: 0.1, seepReach: 2 };
+export const RAY_ENGINE = { velFade: 0.9, dyeFade: 0.9885, curl: 0, viscosity: 0.5, seep: 0, seepCap: 0.1, seepReach: 2, dyeOnly: true };
 
 /** One step along a frame's heading, in each geometry (a frame's columns: its heading, its left, its place). */
 const STEP = {

@@ -3041,3 +3041,183 @@ test('phone Klein upgrades dyeRes to 512 (*642 ppt<=1.1), E touch keeps shutScal
     env.restore();
   }
 });
+
+test('geodesics dyeOnly fast path skips velocity/pressure PDE passes and uses 512 dyeRes on phone', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const usedTags = [];
+  const uDtWrites = [];
+  const origShaderSource = env.gl.shaderSource;
+  const origAttachShader = env.gl.attachShader;
+  const origUseProg = env.gl.useProgram;
+  const origU1f = env.gl.uniform1f;
+  env.gl.shaderSource = (s, src) => {
+    origShaderSource(s, src);
+  };
+  env.gl.attachShader = (p, s) => {
+    origAttachShader(p, s);
+    if (s && s.type === env.gl.FRAGMENT_SHADER && s.src) p._fsSrc = s.src;
+  };
+  env.gl.useProgram = (p) => {
+    if (p && p._fsSrc) {
+      for (const [k, src] of Object.entries(FLUID_SHADERS)) {
+        if (src === p._fsSrc) { usedTags.push(k); break; }
+      }
+    }
+    origUseProg(p);
+  };
+  env.gl.uniform1f = (loc, v) => {
+    if (loc && loc.name === 'uDt') uDtWrites.push(v);
+    origU1f(loc, v);
+  };
+  try {
+    globalThis.screen = { width: 412, height: 915 };
+    globalThis.window = { innerWidth: 412, innerHeight: 915, matchMedia: () => ({ matches: true }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.batchSplat': true, 'fluid.fusePasses': true });
+
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    f.setVisible(true);
+    const dOO = buildFluidDomain(makeModel(parseSignature('oo')));
+    f.setTuning({ velFade: 0.9, dyeFade: 0.9885, curl: 0, viscosity: 0.5, seep: 0, dyeOnly: true });
+    f.setDomain(dOO, { preserve: false, burst: false });
+    f.render({ W: 412, H: 915, dpr: 2.5, chart: 'disc', picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1], flip: false }, dyeOnly: true });
+    assert.equal(f.stats().dyeRes, 512, 'phone geodesics oo|disc upgrades dyeRes from 256 to 512');
+    assert.equal(f.stats().dyeOnly, true);
+
+    usedTags.length = 0;
+    uDtWrites.length = 0;
+    f.queueSplat({ kind: 'H', inkOnly: true, radius: 0.06, color: [0.3, 0.8, 0.9], copies: [{ q: [0, 0, 1], v: [0, 0] }] });
+    f.step(1 / 60, { dyeOnly: true });
+
+    for (const skipTag of ['BATCH_SPLAT_VEL_FS', 'SPLAT_VEL_FS', 'CURL_FS', 'VORTICITY_FS', 'DIV_FS', 'PRESSURE_FS', 'GRAD_SUB_FS', 'ADVECT_VEL_FS']) {
+      assert.equal(usedTags.includes(skipTag), false, `dyeOnly skips ${skipTag}`);
+    }
+    assert.equal(usedTags.includes('BATCH_SPLAT_DYE_FS'), true, 'dyeOnly splats ink via BATCH_SPLAT_DYE_FS');
+    assert.equal(usedTags.includes('ADVECT_DYE_FS'), true, 'dyeOnly fades dye via ADVECT_DYE_FS');
+    assert.equal(uDtWrites.includes(0), true, 'dyeOnly passes uDt=0 to ADVECT_DYE_FS');
+
+    // Switching back to regular Jets (!dyeOnly) restores phone 256 dyeRes cleanly without crash
+    f.setTuning({ velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: 0.5, seep: 0.1, dyeOnly: false });
+    f.render({ W: 412, H: 915, dpr: 2.5, chart: 'disc', picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1], flip: false }, dyeOnly: false });
+    assert.equal(f.stats().dyeRes, 256, 'returning to jets restores 256 phone dyeRes');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), unidirectional [0,T]*[0,T] shutter, and sharp desktop 24oo|jets|uhp', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const capturedTapMats = [];
+  const origU4fv = env.gl.uniform4fv;
+  env.gl.uniform4fv = (loc, arr) => {
+    if (loc && loc.name === 'uTapsMat' && arr && arr.length >= 128) {
+      capturedTapMats.push(Float32Array.from(arr));
+    }
+    origU4fv(loc, arr);
+  };
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.fastShutter': true, 'fluid.hypZoom': true, 'perf.governor': true });
+    defineKnob('fluid.shutterTaps', [0, 2, 3, 4, 6, 8], 8);
+
+    // 1. Phone (isPhone: true): caps nTaps <= 4 across S/H/E even with fast spherical rotation, and H 2-pass taps <= (3,4)
+    globalThis.screen = { width: 448, height: 998 };
+    globalThis.window = { innerWidth: 448, innerHeight: 998, matchMedia: () => ({ matches: true }) };
+    const fPhone = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    fPhone.setVisible(true);
+
+    const mS = makeModel(parseSignature('532'));
+    fPhone.setDomain(buildFluidDomain(mS), { preserve: false, burst: false });
+    const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const angRot = 0.6;
+    const rotS = [Math.cos(angRot), 0, Math.sin(angRot), 0, 1, 0, -Math.sin(angRot), 0, Math.cos(angRot)];
+    fPhone.render({ W: 448, H: 998, dpr: 2.5, chart: 'globe', picToDom: { kind: 'S', view: rotS }, before: { kind: 'S', view: I3 }, open: 2.0, taps: 8 });
+    assert.ok(fPhone.stats().shut && fPhone.stats().shut.taps <= 4, `phone S clamps shut.taps <= 4 (got ${fPhone.stats().shut && fPhone.stats().shut.taps})`);
+
+    const mH = makeModel(parseSignature('3333'));
+    fPhone.setDomain(buildFluidDomain(mH), { preserve: false, burst: false });
+    const sh = Math.sinh(0.5), ch = Math.cosh(0.5);
+    const M1 = { kind: 'H', M: [ch, 0, sh, 0, 1, 0, sh, 0, ch], flip: false };
+    const M0 = { kind: 'H', M: I3, flip: false };
+    capturedTapMats.length = 0;
+    fPhone.render({ W: 448, H: 998, dpr: 2.5, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 8, movingTouch: true });
+    assert.ok(fPhone.stats().shut && fPhone.stats().shut.taps <= 4, `phone H clamps shut.taps <= 4 (got ${fPhone.stats().shut && fPhone.stats().shut.taps})`);
+    assert.ok(fPhone.stats().flowTaps && fPhone.stats().flowTaps.n1 <= 3 && fPhone.stats().flowTaps.n2 <= 4, `phone H 2-pass clamped to <= (3,4), got ${JSON.stringify(fPhone.stats().flowTaps)}`);
+    assert.equal(capturedTapMats.length, 2, 'H 2-pass writes 2 uTapsMat buffers');
+    for (let pass = 0; pass < 2; pass++) {
+      const n = pass === 0 ? fPhone.stats().flowTaps.n1 : fPhone.stats().flowTaps.n2;
+      for (let j = 0; j < n; j++) {
+        // With M0 = I and M1 = tx(-0.5) or +0.5, all Pass 1 and Pass 2 tap offsets share strict same sign (>= 0 tau, zero pre-echo)
+        const s0 = Math.sign(capturedTapMats[0][2]);
+        assert.equal(Math.sign(capturedTapMats[pass][j * 4 + 2]), s0, `H pass ${pass + 1} tap ${j} stays unidirectional (tau >= 0, zero forward pre-echo)`);
+      }
+    }
+
+    // Euclidean 2-pass unidirectional [0, T] * [0, T]
+    const mE = makeModel(parseSignature('442'));
+    fPhone.setDomain(buildFluidDomain(mE), { preserve: false, burst: false });
+    capturedTapMats.length = 0;
+    fPhone.render({
+      W: 448, H: 998, dpr: 2.5, chart: 'plane',
+      picToDom: { kind: 'E', Vi: [1, 0, 0.35, 0, 1, 0, 0, 0, 1] },
+      before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+      open: 2.0, taps: 8, movingTouch: true,
+    });
+    assert.ok(fPhone.stats().shut && fPhone.stats().shut.taps <= 4);
+    assert.equal(capturedTapMats.length, 2, 'E 2-pass writes 2 uTapsMat buffers');
+    for (let pass = 0; pass < 2; pass++) {
+      const n = pass === 0 ? fPhone.stats().flowTaps.n1 : fPhone.stats().flowTaps.n2;
+      const s0 = Math.sign(capturedTapMats[0][2]);
+      assert.ok(s0 !== 0);
+      for (let j = 0; j < n; j++) {
+        assert.equal(Math.sign(capturedTapMats[pass][j * 4 + 2]), s0, `E pass ${pass + 1} tap ${j} stays unidirectional (tau >= 0, zero forward pre-echo)`);
+      }
+    }
+
+    // 2. Tablet fast drag (isPhone: false, isTouch: true): clamps shut.taps <= 6 and H 2-pass <= (5,6)
+    globalThis.screen = { width: 1024, height: 1366 };
+    globalThis.window = { innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
+    const fTab = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high' });
+    fTab.setVisible(true);
+    fTab.setDomain(buildFluidDomain(mS), { preserve: false, burst: false });
+    fTab.render({ W: 1024, H: 1366, dpr: 2, chart: 'globe', picToDom: { kind: 'S', view: rotS }, before: { kind: 'S', view: I3 }, open: 2.0, taps: 8, movingTouch: true, motionAlpha: 0.7 });
+    assert.ok(fTab.stats().shut && fTab.stats().shut.taps <= 6, `tablet fast drag S clamps shut.taps <= 6 (got ${fTab.stats().shut && fTab.stats().shut.taps})`);
+    fTab.setDomain(buildFluidDomain(mH), { preserve: false, burst: false });
+    fTab.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 8, movingTouch: true, motionAlpha: 0.7 });
+    assert.ok(fTab.stats().flowTaps && fTab.stats().flowTaps.n1 <= 5 && fTab.stats().flowTaps.n2 <= 6, `tablet H fast drag 2-pass clamped to <= (5,6), got ${JSON.stringify(fTab.stats().flowTaps)}`);
+
+    // 3. Desktop 24oo|jets|uhp 1280x800@2x sharpness: worstPpt <= 1.80, blurry === false
+    globalThis.screen = { width: 1440, height: 900 };
+    globalThis.window = { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) };
+    const fDesk = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    fDesk.setVisible(true);
+    const m24i = makeModel(parseSignature('24i'));
+    const d24i = buildFluidDomain(m24i);
+    fDesk.setDomain(d24i, { preserve: false, burst: false });
+    const p24i = picToDomMatrix(m24i, d24i);
+    for (let i = 0; i < 75; i++) {
+      fDesk.step(1 / 60, { tier: 0 });
+      fDesk.render({ W: 1280, H: 800, dpr: 2, chart: 'uhp', zoom: 1.0, picToDom: p24i, tier: 0 });
+    }
+    const fm24 = fDesk.getFidelityMetrics();
+    assert.equal(fm24.childActive, true, '24oo|uhp activates hypZoomGL cleanly');
+    assert.ok(fm24.worstPpt <= 1.80, `24oo|jets|uhp 1280x800@2x worstPpt=${fm24.worstPpt} <= 1.80`);
+    assert.ok(fm24.centerPpt <= 1.0, `24oo|jets|uhp 1280x800@2x centerPpt=${fm24.centerPpt} <= 1.0`);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});

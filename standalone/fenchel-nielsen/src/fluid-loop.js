@@ -417,10 +417,10 @@ export function createFluidLoop(deps) {
     // (the Geodesics: a fluid that stands still, and one scale. Neither the Viscosity nor the Multiscale box is its.)
     ? { ...RAY_ENGINE, multiscale: false }
     : domain && (domain.rosette || domain.hasFunnel)
-    ? { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale, seep: 0 }
-    : { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale });
+    ? { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale, seep: 0, dyeOnly: false }
+    : { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale, dyeOnly: false });
   /** What the Fluid print is told beyond its own numbers: the two things the list of prints sets for every ink. */
-  const fluidTuning = () => ({ viscosity: jetsViscosity, multiscale: jetsMultiscale });
+  const fluidTuning = () => ({ viscosity: jetsViscosity, multiscale: jetsMultiscale, dyeOnly: false });
 
   /** Set normalized fluid/jets viscosity in [0, 1] (default 0.5). */
   function setViscosity(v) {
@@ -1093,6 +1093,7 @@ export function createFluidLoop(deps) {
     const swipeFast = !zooming && !playing && !painting && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));
 
     const sliderActive = !!(deferredDomainPending || stagedRebuild || (stepFrame - lastDomainKeyChangeFrame) <= 8);
+    const raysOn = isRays();
     const stepOpts = {
       movingTouch,
       playing,
@@ -1104,6 +1105,7 @@ export function createFluidLoop(deps) {
       px60,
       tier: tierNow,
       forceStep: knob('fluid.stepRate') === 2,
+      dyeOnly: raysOn,
     };
     const rate = knob('fluid.stepRate') === 2 ? 2 : 1;
     if (rate <= 1) {
@@ -1131,6 +1133,7 @@ export function createFluidLoop(deps) {
       painting,
       motionAlpha,
       tier: tierNow,
+      dyeOnly: raysOn,
       ...(shut || {}),
     }));
     pickStep(true, r2.width, r2.height);
@@ -1147,10 +1150,11 @@ export function createFluidLoop(deps) {
     if (fluidNeedsRender && fluidDomain) {
       const m = deps.getModel();
       const disc = deps.getDisc ? deps.getDisc() : null;
+      const raysOn = isRays();
       feedJets(1 / 60);
-      fluidGL.step(1 / 60);
+      fluidGL.step(1 / 60, { dyeOnly: raysOn });
       syncPaintShine(readRealNow());
-      fluidGL.render(buildRenderOpts(box.width, box.height, dpr, picToDomMatrix(m, fluidDomain), disc && Number.isFinite(disc.zoom) ? disc.zoom : 1, m, disc));
+      fluidGL.render(buildRenderOpts(box.width, box.height, dpr, picToDomMatrix(m, fluidDomain), disc && Number.isFinite(disc.zoom) ? disc.zoom : 1, m, disc, { dyeOnly: raysOn }));
       fluidNeedsRender = false;
     }
     fluidGL.redraw();
@@ -1639,9 +1643,10 @@ export function createFluidLoop(deps) {
   function jetsStep(n = 60, dt = 1 / 60) {
     ensureFluidDomain(true, null, { force: true });
     let k = 0;
+    const stepOpts = isRays() ? { dyeOnly: true } : undefined;
     for (; k < n && isJetsOn() && fluidGL.isActive(); k++) {
       feedJets(dt);
-      fluidGL.step(dt);
+      fluidGL.step(dt, stepOpts);
     }
     fluidNeedsRender = true;
     reqFrame('jets-step');
