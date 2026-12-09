@@ -21,11 +21,21 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
 import {
+  QUAD_VS,
+  stageProgramSpec,
+  finalizeStagedProgram,
+  cleanupStagedPrograms,
+  compileProgramBatch as glCompileProgramBatch,
+  compileProgramWithUniforms,
+  probeFormat,
+  createFbo,
+  deleteFbo,
+} from './gl-utils.js';
+import {
   MAX_SPHERE_SPLAT_COPIES,
   MAX_SPHERE_SPLAT_BATCH,
   MAX_SPHERE_BATCH_COPIES,
   MAX_SPHERE_GROUP,
-  QUAD_VS,
   SPHERE_DISPLAY_VS,
   buildFaceShader,
   BAKE_FOLD_SPEC,
@@ -180,78 +190,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
   }
 
-  function compileProgram(vsSrc, fsSrc) {
-    return compileProgramBatch([[vsSrc, fsSrc]])[0];
-  }
-
-  function stageProgramBatch(specs) {
-    return specs.map(([vsSrc, fsSrc]) => {
-      const prog = gl.createProgram();
-      const vs = gl.createShader(gl.VERTEX_SHADER);
-      const fs = gl.createShader(gl.FRAGMENT_SHADER);
-      gl.shaderSource(vs, vsSrc);
-      gl.compileShader(vs);
-      gl.shaderSource(fs, fsSrc);
-      gl.compileShader(fs);
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      return { prog, vs, fs };
-    });
-  }
-
-  function linkStagedItem(st) {
-    const { prog, vs, fs } = st;
-    const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
-    if (!linked) {
-      const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
-      const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
-      const msg = !vsOk ? (gl.getShaderInfoLog(vs) || 'sphere vs compile error')
-        : !fsOk ? (gl.getShaderInfoLog(fs) || 'sphere fs compile error')
-        : (gl.getProgramInfoLog(prog) || 'sphere link error');
-      throw new Error(msg);
-    }
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    st.vs = null;
-    st.fs = null;
-    const u = {};
-    const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (!info) continue;
-      const base = info.name.replace(/\[0\]$/, '');
-      u[base] = gl.getUniformLocation(prog, info.name);
-      if (info.name !== base) u[info.name] = u[base];
-    }
-    return { prog, u };
-  }
-
-  function cleanupStagedBatch(staged) {
-    if (!staged) return;
-    for (const st of staged) {
-      if (!st) continue;
-      if (st.vs) { try { gl.deleteShader(st.vs); } catch { /* ignore */ } }
-      if (st.fs) { try { gl.deleteShader(st.fs); } catch { /* ignore */ } }
-      if (st.prog) { try { gl.deleteProgram(st.prog); } catch { /* ignore */ } }
-    }
-  }
-
-  // 2-pass parallel batch compiler: submits all compileShader + attachShader + linkProgram calls before
-  // querying LINK_STATUS so ANGLE/Metal compiles all shaders concurrently across CPU cores.
-  function compileProgramBatch(specs) {
-    const staged = stageProgramBatch(specs);
-    const out = [];
-    try {
-      for (let s = 0; s < staged.length; s++) {
-        out.push(linkStagedItem(staged[s]));
-      }
-    } catch (err) {
-      cleanupStagedBatch(staged);
-      throw err;
-    }
-    return out;
-  }
+  const compileProgram = (vsSrc, fsSrc) => compileProgramWithUniforms(gl, vsSrc, fsSrc);
+  const stageProgramBatch = (specs) => specs.map((spec) => stageProgramSpec(gl, spec));
+  const linkStagedItem = (st) => finalizeStagedProgram(gl, st);
+  const cleanupStagedBatch = (staged) => cleanupStagedPrograms(gl, staged);
+  const compileProgramBatch = (specs) => glCompileProgramBatch(gl, specs);
 
   function probeCubeFormat(internalFormat, format, type, filter) {
     const tex = gl.createTexture();
@@ -274,24 +217,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     return ok;
   }
 
-  function probe2DFormat(internalFormat, format, type, filter) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, 4, 4, 0, format, type, null);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.deleteFramebuffer(fbo);
-    gl.deleteTexture(tex);
-    return ok;
-  }
+  const probe2DFormat = (internalFormat, format, type, filter) => probeFormat(gl, internalFormat, format, type, filter);
 
   function probeCubeMrt(facesPerPass, fmt) {
     const tex = gl.createTexture();
@@ -517,33 +443,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   function createFace2DFbos(res, fmt) {
     const faces = new Array(6);
-    gl.clearColor(0, 0, 0, 0);
-    gl.viewport(0, 0, res, res);
     for (let face = 0; face < 6; face++) {
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, fmt.internal, res, res, 0, fmt.format, fmt.type, null);
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      faces[face] = {
-        tex,
-        fbo,
-        res,
-        attach(unit) {
-          gl.activeTexture(gl.TEXTURE0 + unit);
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          return unit;
-        },
-      };
+      const f = createFbo(gl, res, res, fmt.internal, fmt.format, fmt.type, gl.NEAREST);
+      f.res = res;
+      faces[face] = f;
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
     return faces;
   }
 
@@ -851,33 +755,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   function ensureTentFbo(tmpSide) {
     if (!tentTmpFbo || tentTmpFbo.res !== tmpSide) {
-      if (tentTmpFbo) {
-        gl.deleteFramebuffer(tentTmpFbo.fbo);
-        gl.deleteTexture(tentTmpFbo.tex);
-        tentTmpFbo = null;
-      }
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, vecFmt.internal, tmpSide, tmpSide, 0, vecFmt.format, vecFmt.type, null);
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.bindTexture(gl.TEXTURE_2D, null);
-      tentTmpFbo = {
-        fbo,
-        tex,
-        res: tmpSide,
-        attach(unit) {
-          gl.activeTexture(gl.TEXTURE0 + unit);
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          return unit;
-        },
-      };
+      deleteFbo(gl, tentTmpFbo);
+      tentTmpFbo = createFbo(gl, tmpSide, tmpSide, vecFmt.internal, vecFmt.format, vecFmt.type, gl.LINEAR);
+      tentTmpFbo.res = tmpSide;
     }
     return tentTmpFbo;
   }
@@ -1895,7 +1775,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       if (tentPending) { cleanupStagedBatch(tentPending); tentPending = null; }
       if (tentPass1P) { gl.deleteProgram(tentPass1P.prog); tentPass1P = null; }
       if (tentPass2P) { gl.deleteProgram(tentPass2P.prog); tentPass2P = null; }
-      if (tentTmpFbo) { gl.deleteFramebuffer(tentTmpFbo.fbo); gl.deleteTexture(tentTmpFbo.tex); tentTmpFbo = null; }
+      if (tentTmpFbo) { deleteFbo(gl, tentTmpFbo); tentTmpFbo = null; }
       if (peirceLut) { peirceLut.dispose(); peirceLut = null; }
     },
   };

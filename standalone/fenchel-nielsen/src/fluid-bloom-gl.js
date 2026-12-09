@@ -3,18 +3,18 @@
 // and premultiplied scene.a alpha across composite.
 
 import { defineFlag, flag } from './flags.js';
+import {
+  QUAD_VS,
+  stageProgramSpec,
+  finalizeStagedProgram,
+  cleanupStagedPrograms,
+  createFbo,
+  deleteFbo,
+} from './gl-utils.js';
 
 export const BLOOM_FLAG = defineFlag('fluid.bloom', true, {
   desc: 'Subtle Pavel Dobryakov-style mip bloom glow for fluid Jets & Fluid prints',
 });
-
-const QUAD_VS = `#version 300 es
-precision highp float;
-precision highp int;
-void main() {
-  vec2 p = vec2((gl_VertexID & 1) << 2, (gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(p, 0.0, 1.0);
-}`;
 
 const BLOOM_PREFILTER_FS = `#version 300 es
 precision highp float;
@@ -197,55 +197,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
   const parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
   const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
 
-  function stageProgram(fsSrc) {
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    gl.shaderSource(vs, QUAD_VS);
-    gl.compileShader(vs);
-    gl.shaderSource(fs, fsSrc);
-    gl.compileShader(fs);
-    const prog = gl.createProgram();
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    return { prog, vs, fs };
-  }
-
-  function finalizeProgram(st) {
-    const { prog, vs, fs } = st;
-    const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
-    if (!linked) {
-      const vsLog = !gl.getShaderParameter(vs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(vs) : '';
-      const fsLog = !gl.getShaderParameter(fs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(fs) : '';
-      const pLog = gl.getProgramInfoLog(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
-      gl.deleteProgram(prog);
-      throw new Error(`fluid-bloom-gl link failed: ${vsLog || fsLog || pLog}`);
-    }
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    st.vs = null;
-    st.fs = null;
-    const u = Object.create(null);
-    const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (!info) continue;
-      u[info.name] = gl.getUniformLocation(prog, info.name);
-    }
-    return { prog, u };
-  }
-
-  function cleanupPending(list) {
-    if (!list) return;
-    for (const st of list) {
-      if (!st) continue;
-      if (st.vs) { try { gl.deleteShader(st.vs); } catch { /* ignore */ } }
-      if (st.fs) { try { gl.deleteShader(st.fs); } catch { /* ignore */ } }
-      if (st.prog) { try { gl.deleteProgram(st.prog); } catch { /* ignore */ } }
-    }
-  }
+  const stageProgram = (fsSrc) => stageProgramSpec(gl, [QUAD_VS, fsSrc, { label: 'fluid-bloom-gl link failed' }]);
 
   let prefilterP = null;
   let downsampleP = null;
@@ -263,7 +215,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
     ];
   } catch {
     failed = true;
-    cleanupPending(pendingPrograms);
+    cleanupStagedPrograms(gl, pendingPrograms);
     pendingPrograms = null;
   }
 
@@ -278,7 +230,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       }
     }
     try {
-      const finalized = pendingPrograms.map(finalizeProgram);
+      const finalized = pendingPrograms.map((st) => finalizeStagedProgram(gl, st));
       pendingPrograms = null;
       [prefilterP, downsampleP, upsampleP, compositeP] = finalized;
       allPrograms = finalized;
@@ -286,7 +238,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       return true;
     } catch {
       failed = true;
-      cleanupPending(pendingPrograms);
+      cleanupStagedPrograms(gl, pendingPrograms);
       pendingPrograms = null;
       for (const p of allPrograms) {
         try { gl.deleteProgram(p.prog); } catch { /* ignore */ }
@@ -298,38 +250,15 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
 
   if (!hasParallelCompile && !failed) pollReady();
 
-  function createRgba8Fbo(w, h) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return { fbo, tex, w, h };
-  }
-
-  function deleteFbo(entry) {
-    if (!entry) return;
-    gl.deleteFramebuffer(entry.fbo);
-    gl.deleteTexture(entry.tex);
-  }
+  const createRgba8Fbo = (w, h) => createFbo(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
 
   let scene = null;
   let mips = [];
 
   function ensureFbos(wPx, hPx) {
     if (scene && scene.w === wPx && scene.h === hPx && mips.length === 4) return true;
-    deleteFbo(scene);
-    for (const m of mips) deleteFbo(m);
+    deleteFbo(gl, scene);
+    for (const m of mips) deleteFbo(gl, m);
     scene = createRgba8Fbo(wPx, hPx);
     const sizes = computeBloomMipSizes(wPx, hPx, isPhone, isTouch);
     mips = sizes.map((s) => createRgba8Fbo(s.w, s.h));
@@ -480,7 +409,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
     },
 
     dispose() {
-      cleanupPending(pendingPrograms);
+      cleanupStagedPrograms(gl, pendingPrograms);
       pendingPrograms = null;
       ready = false;
       for (const p of allPrograms) {
@@ -488,9 +417,9 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       }
       allPrograms = [];
       prefilterP = downsampleP = upsampleP = compositeP = null;
-      deleteFbo(scene);
+      deleteFbo(gl, scene);
       scene = null;
-      for (const m of mips) deleteFbo(m);
+      for (const m of mips) deleteFbo(gl, m);
       mips = [];
       if (ownsVao && vao && typeof gl.deleteVertexArray === 'function') {
         gl.deleteVertexArray(vao);
