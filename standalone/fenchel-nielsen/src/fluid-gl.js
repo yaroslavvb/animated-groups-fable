@@ -3607,8 +3607,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           && (wPx * hPx > 2.2e6
             || currentDomain.kind === 'S'
             || (cuspGL && cuspGL.count() > 0 && lastCuspCadence !== 'off')
-            || (hypZoomGL && hypZoomGL.isActive())
-            || (zoomGL && zoomGL.isActive())
             || tierR >= 1);
         let bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > 6.0e6)
           ? 0
