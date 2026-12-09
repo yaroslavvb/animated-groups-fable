@@ -14,7 +14,7 @@ import { scene, playableNearH, pick, setSceneDefer } from './pattern.js';
 import { CELL_PRINTS } from './prints.js';
 import { sizesFor, cornerSizes, placesFor, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { MOTIFS, isMotif } from './motifs.js';
-import { build, planCut, planJoin, retarget, layoutToken, layoutFrom } from './figure.js';
+import { build, planCut, planJoin, retarget, layoutToken, layoutFrom, pose } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';

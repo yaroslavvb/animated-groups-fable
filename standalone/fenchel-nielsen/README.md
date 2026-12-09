@@ -13090,6 +13090,38 @@ far up is the other session's question and his.
 
 **Live** with the Geodesics, 01:24 to 01:27 (above).
 
+## Unfold did not open (Wed 9 Dec 2026, 02:16 to 10:25)
+
+Not asked for: found by a whole run of main's own tree, made before his notes of Tue 8 and Wed 9 Dec were begun.
+From main's `888abda5` (02:16, another session's: `page.js` taken apart into `page-*.js` modules) the Unfold key
+did nothing, on every surface that has one, on GitHub Pages and on Spacesheep both. A press threw
+`ReferenceError: pose is not defined`: `page.js` still calls `pose(...)` to hand the Surface's figure to the view,
+and the import of `pose` had gone to `page-loop.js` with the loop.
+
+**The fix.** The name is imported again (`src/page.js`). The same fault was then looked for everywhere: a type
+checker read the page's and the worker's modules, and only its findings of a name that is declared nowhere were
+kept:
+
+    npx -p typescript tsc --allowJs --checkJs --noEmit --target es2022 --module esnext \
+      --moduleResolution bundler --skipLibCheck --lib es2023,dom,dom.iterable src/page.js | grep -E "TS2304|TS2552"
+
+It found one more. `src/chain-gl.js` has used `NONE`, the empty list of collars, without declaring it since
+`bb9b92ef` (Sun 6 Dec); that throws for a caller of `renderToFbo` that gives no collars. Declared. What is left of
+its findings is `scheduler` and `window`, which the browser has and the code asks for with `typeof` first.
+
+**Checked** in Chrome on the mini. The four sections on Unfold: 67 of 68 (on main's tree nine of their checks
+failed or threw). The one left says that `2*22` gives way to its folded surface by a fade; since `909702a4` it has
+a leg of its own, for his note of Tue 8 Dec, 13:57, and the sentence is that note's to change. Units 1250 of 1250.
+
+**Main's own failures**, for whoever compares a run with them: at `41771e15` the whole run on the mini passed 1955
+of 2007 (52 failed, 16 n/a). Nine were Unfold's. Of the rest: thirteen spell out the title's row, which has a
+question mark since `94e768eb`; four are the Weave's colours on `∗2223`, `∗22222` and `∗3333`; four count the
+commas' curves and find none (the commas are drawn: seen); six are slides and a played turn that do not end on
+the picture they began as; six are the Jets' (a well a point, no bare ground, a stroke's colour, far up a cusp);
+two the marks' second press; two the shapes of the marks; and one each a pencil that rests, the Rings of `237`,
+the blur's tiers on the iPad's screen, the gray of `∗642` in the half-plane by night, the scissors pressed on the
+Surface tab, and a phone on its side. None of them was looked into here beyond a still of the Commas.
+
 ## Choices of mine he has not judged
 
 - Geodesics (Wed 9 Dec 2026): the idea (straight lines from the features); the name and its place at the foot of

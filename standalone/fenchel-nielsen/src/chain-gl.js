@@ -90,6 +90,9 @@ export {
   tierScaleOf,
 };
 
+// (no collars given: a list that is empty, and the same one every time)
+const NONE = Object.freeze([]);
+
 defineFlag('sphere.gl', true, { desc: 'Hardware WebGL2 spherical cubemap renderer with exact SO(3) coprime 2-pass tent motion blur' });
 defineFlag('weave.gl', true, { desc: 'Native WebGL2 analytic plain Weave renderer during motion' });
 defineFlag('commas.gl', true, { desc: 'Native WebGL2 instanced smooth Commas renderer during motion' });
