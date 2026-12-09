@@ -50,7 +50,7 @@ hyperbolic space above and below it.
 | `src/print.js` | the print |
 | `src/main.js` | the page: the pure half (scene, lines, marks, the URL) and `start()` |
 | `src/page.template.html`, `src/page.css` | the one-pane shell; `page.css` is what it adds to The Folding's `../src/styles.css` |
-| `test/` | node:test, 86 tests |
+| `test/` | node:test, 104 tests (`polygons.test.js`: the 18 of "Any doubled cell" below) |
 | `dev/browser-check.mjs` | the built page in a real Chrome with real clicks and drags, 36 checks |
 | `dev/grow-print.mjs`, `dev/tiles-svg.mjs` | the search that grew the print's commas; the tiles as SVG |
 
@@ -60,7 +60,7 @@ From The Folding, unchanged: the renderer (`../src/render3d.js`), the scrubber (
 ```
 cd standalone/the-folding
 node hyperbolic/build.mjs                      # -> hyperbolic/dist/index.html (about 146 kB, 54 kB gzipped)
-node --test 'hyperbolic/test/*.test.js'        # 86 tests, about 6 s
+node --test 'hyperbolic/test/*.test.js'        # 104 tests, about 8 s
 node hyperbolic/dev/browser-check.mjs          # 36 checks in Chrome, about 2 minutes
 node tools/shot.mjs --page hyperbolic/dist/index.html --steps steps.json --w 1280 --h 720   # pictures
 ```
@@ -80,6 +80,41 @@ scp ~/drive.unsynced/artifacts/the-folding-hyperbolic/the-folding-hyperbolic.htm
 
 To tell which build is live: `spacesheep read the-folding-hyperbolic -o <dir>` and compare its `<script>` with the
 build's (the served shell differs by the service's `data-ss-id` marks; the script and the stylesheet are identical).
+
+## Any doubled cell (Tue 8 Dec 2026)
+
+For the Fenchel–Nielsen page's Unfold on a hyperbolic surface (his ask of that day, there:
+`standalone/fenchel-nielsen/README.md`, "Unfold on a hyperbolic surface"; that page bundles these modules through
+its `src/unfold-hyp.js`). The modules made four orbifolds. They now make any orbifold that is a kaleidoscope's
+cell doubled, and this page is as it was: its four orbifolds are the same objects, build the same tiles, and its
+86 tests and 36 browser checks pass unchanged.
+
+- `kaleido.js`, `tangentialPolygon(orders)`: the polygon with the angles $\pi/m_i$ in order whose sides all touch
+  one circle about the origin. Three angles have one triangle; from four on the angles leave the shape free, and
+  this is the roundest. The circle's radius $r$ solves
+  $\sum_i \arcsin\!\big(\cos\tfrac{\pi}{2m_i} / \cosh r\big) = \pi$.
+- `mesh.js`, `fineCell`: a cell of five corners or more has a fine triangulation too, a fan about the middle whose
+  rings crowd toward the sides. Triangles and quadrilaterals keep theirs.
+- `orbifolds.js`, `defFor({ cones, corners })`: the definition by signature. One of `ORBIFOLDS` where it is one of
+  them; else a sphere with cone points (every side glued), a kaleidoscope (none), or cone points inside one mirror
+  whose corners lie evenly about a line through the cone points (the sides on the line glued, the rest the
+  mirror; a corner the line ends on has half its angle in the cell). `null` for anything else, and for a cell
+  whose farthest corner is more than `RHO_MOST` = 2.6 from its middle.
+- `kaleido.js`, `makeKaleidoscope(poly, { tight })`: with `tight` the search for cells looks $\rho$ beyond a disc
+  (a cell lies within $\rho$ of its middle) and not a cell's diameter, the tile's search starts from what the
+  seed's own distance to the corners asks (`domain.js`), the last four searches are kept, and a search stops with
+  an error at `CELLS_MOST`. The four orbifolds are made without it.
+- `print.js`, `bakePrint`: a tile whose print square reaches out by the rim is baked from the copies near the
+  tile alone (`BOX_WHOLE`); a smaller square whole, as before.
+
+**Why the bound.** The search finds a cell by a product of reflections, as many as sixty round a corner of a high
+order. Each factor is large there and the product is not, so rounding is carried forward. From a reach of about
+2.95 (`2 2 2 30`) one cell found by two ways lay a millionth of its distance apart, was taken for two, and the two
+for four, without end. Up to 2.86 no cell was found twice in any polygon tried. A print that needed the copies out
+to the rim ran out of memory the same way, by their number alone.
+
+**Not done here:** none of the new orbifolds is on this page (its list is still four); none has a grown print
+(`print.js` gives it one comma in the middle of its cell; `dev/grow-print.mjs` would grow one).
 
 ## Not built
 

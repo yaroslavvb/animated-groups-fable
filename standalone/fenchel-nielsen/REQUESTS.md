@@ -3845,3 +3845,38 @@ own grid, soft at 3 times beside the window's sharp ink.
 it in at no zoom (a matter of speed; his word of 4 Dec, "Don't optimize things for now").
 
 → **Not tried:** his screen: every picture is the mini's headless Chrome.
+
+## Tue 8 Dec 2026, 13:54, his note typed in the session: Unfold for hyperbolic surfaces
+
+(Session `11c0ea7a`, on the Intel. Typed, while the Jets at one scale were being made. README, "Unfold on a
+hyperbolic surface".)
+
+> After the turbulence part is done, can you follow along with a kind suggestion we had a meeting today and get
+> unfolding animations? Get the unfolding for the hyperbolic surfaces, so follow what I've done with folding and
+> also get some of the hyperbolic surfaces in the mix and get the— get the similar unfolding functionality
+> implemented for them.
+
+(The suggestion, at that day's symmetry meeting, was Chaim's: the unfolding the page shows for a flat surface makes
+sense for a hyperbolic one too, as an envelope of two hyperbolic pieces.)
+
+→ **Built** (the same evening). The Unfold key of the Surface's box stands on a hyperbolic surface that is a
+kaleidoscope's cell doubled: a sphere with cone points (`237`, `2223`, `3333`, `22222`: a pillow of two hyperbolic
+polygons), a kaleidoscope (`∗237`, `∗2223`), cone points inside one mirror (`3∗4`, `23∗`, `2∗23`). The journey is
+the flat one's, in the same box with the same keys: the page's figure becomes the sheet, the flaps open by rigid
+motions of hyperbolic space, the tile lies flat in the Poincaré disc, and its copies make the pattern out to the
+disc's rim. 23 of the book's hyperbolic surfaces have the key.
+
+→ **How:** The Folding: hyperbolic's own modules, which had four orbifolds and now make any such surface (a
+polygon with given angles whose sides touch one circle; a mesh for five corners and more; the definitions by
+signature). `src/unfold-hyp.js` makes a scene in the shape of the flat Unfold's, and `src/unfold.js` plays it.
+
+→ **His to judge:** the shape is the roundest the angles allow, not the one the Length and Twist cards have set;
+one tile for each surface (the envelope); the four orbifolds of The Folding: hyperbolic keep their grown prints
+and every other surface has one comma in its cell; a pouch's first leg is a fade; the eye backs away fast as the
+first copies are made; the note's words.
+
+→ **Not built:** a surface with a cusp, a handle, a cross-cap, a funnel or two mirrors, and a mirror whose corners
+lie evenly about no line (`2∗234`); a cell that reaches more than 2.6 from its middle (`2 3 m` from 51, `2 2 2 m`
+from 21); the new surfaces on The Folding: hyperbolic's own page; a grown print for each.
+
+→ **Not tried:** his screen, his iPad, his phone: every picture is the mini's headless Chrome.

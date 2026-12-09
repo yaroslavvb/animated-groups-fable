@@ -354,10 +354,10 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
 
   const api = {
     /**
-     * Open on a flat surface. key: as The Folding writes it ('2222', '*632' ...); at: where on the journey to open,
-     * standing still (0 the page's figure, the tile in the middle, 1 the pattern; null: on the figure, which then
-     * unfolds by itself); from: the element the keyboard goes back to. false when the surface is not one of the
-     * seventeen.
+     * Open on a surface. key: a flat one as The Folding writes it ('2222', '*632' ...), a hyperbolic one by
+     * unfold-hyp.js's key ('h:2.3.7'); at: where on the journey to open, standing still (0 the page's figure, the
+     * tile in the middle, 1 the pattern; null: on the figure, which then unfolds by itself); from: the element the
+     * keyboard goes back to. false when the surface has no unfolding.
      */
     open(key, { at = null, from = null } = {}) {
       const next = scene && id === key ? scene : buildUnfold(key);
@@ -377,6 +377,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       timeline.setStops(L.stops);
       els.scrub.style.setProperty('--a', String(lay.a));
       els.root.dataset.fold = scene.group.fold;
+      els.root.dataset.geo = scene.hyp ? 'h' : 'e';                          // (the note's words: a flat surface, or a hyperbolic one)
       els.root.dataset.lead = place ? place.kind : 'none';
       els.range.setAttribute('aria-label', 'From the surface, through its flat tile, to the pattern');
       els.root.hidden = false; open = true;

@@ -32,10 +32,15 @@
 //     view shows them through the Surface's camera.
 // The Folding's default print (Paisley) stays: it is what shows the pattern's symmetry at the end.
 //
+// Since Tue 8 Dec 2026 a hyperbolic surface that is a kaleidoscope's cell doubled (a sphere with cone points, a
+// kaleidoscope, cone points inside one mirror) unfolds too: unfold-hyp.js makes its scene from The Folding:
+// hyperbolic, in this file's shape, and this file plays it (the first leg, the look, the layout, the eye), handing
+// over to that file where the plane's own modules are asked (the fold, the copies, their lines and words).
+//
 // Pure: no DOM, no WebGL (test/unfold.test.js runs it in node).
 //
 //   UNFOLD_IDS                    the seventeen flat surfaces, as The Folding writes them ('o', '2222', '*632' ...)
-//   canUnfold(id)                 is it one of them?
+//   canUnfold(id)                 is it one of them, or a hyperbolic surface's key (unfold-hyp.js: 'h:2.3.7')?
 //   buildUnfold(id)            -> a scene: everything that does not depend on the time (null for another surface)
 //   mapUnfold(scene, t)           t = 1 the surface, t = 0 the flat tile: fills scene.pos, the lines, the marks
 //   unfoldLines(scene, k, look)   the lines for the renderer; unfoldMarkers(scene, k, look) the cone points
@@ -64,6 +69,9 @@ import { replicationPlan, planCaption } from '../../the-folding/src/replicate.js
 import { buildTiling3D, mapTiling3D, copyPlace, placePoint } from '../../the-folding/src/tiling3d.js';
 import { journeyLayout, journeyStops } from '../../the-folding/src/journey.js';
 import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BACK, PRINT_OPACITY, SURFACE_FRONT, SURFACE_BACK, SURFACE_OPACITY } from '../../the-folding/src/palette.js';
+// (a hyperbolic surface's scene is made and moved by unfold-hyp.js, from The Folding: hyperbolic; it has this file's
+// shape of scene, with `hyp` set, and the functions below that cannot play it as it is hand it over at their doors)
+import { canUnfoldHyp, buildUnfoldHyp, mapUnfoldHyp, tilingOfHyp, mapTilingHyp, tilingLinesHyp, wordsAtHyp, frameOverPatternHyp } from './unfold-hyp.js';
 
 export { journeyOf, stateOf, stopOf, nextTarget, segmentSeconds, normalizeState, AT_STOP } from '../../the-folding/src/journey.js';
 
@@ -72,7 +80,7 @@ const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 /** The seventeen, in The Folding's order. */
 export const UNFOLD_IDS = Object.freeze(GROUPS.map((g) => g.id));
-export const canUnfold = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(BY_ID, id);
+export const canUnfold = (id) => typeof id === 'string' && (Object.prototype.hasOwnProperty.call(BY_ID, id) || canUnfoldHyp(id));
 
 // ---- as The Folding's app.js draws (its constants, by their names there) -------------------------------------------
 export const WIDTHS = Object.freeze({ edge: 4.5, crease: 1.6, axis: 2.2, cut: 1.9, copy: 1.1, copyMoving: 2.6, copyMirror: 2.2 });
@@ -162,6 +170,14 @@ function coneClasses(group, cones) {
  */
 export function buildUnfold(id, { pattern = DEFAULT_PATTERN } = {}) {
   if (!canUnfold(id)) return null;
+  if (canUnfoldHyp(id)) {
+    // (a hyperbolic surface: unfold-hyp.js makes the scene; it is left closed, as the view opens on it)
+    const sc = buildUnfoldHyp(id);
+    if (!sc) return null;
+    mapUnfold(sc, 1);
+    sc.seenTop = seenTop(sc);
+    return sc;
+  }
   const group = BY_ID[id];
   const p = (group.presets && group.presets[0]) || { seed: group.center };
   const ok = (a) => a && a.length >= 2 && Number.isFinite(+a[0]) && Number.isFinite(+a[1]);
@@ -308,6 +324,7 @@ function toPolylines(v) {
  * fold gives as not a number stays at its flat place and is counted in scene.nonFinite.
  */
 export function mapUnfold(scene, t) {
+  if (scene.hyp) return mapUnfoldHyp(scene, t);
   t = clamp01(t);
   const F = scene.fold.at(t), out = [0, 0, 0];
   const { M, n, pos } = scene, xy = M.xy, cellOf = M.cell;
@@ -463,7 +480,7 @@ export function paperOf(scene, t = 1, look = null, tone = 1) {
     return {
       key: 'print|' + scene.id + '|' + m.toFixed(4),
       style: {
-        print: printUniforms(scene.print), opacity: PRINT_OPACITY,
+        print: scene.printU || printUniforms(scene.print), opacity: PRINT_OPACITY,
         printFront: [mix(PRINT_FRONT_RGB[0], PRINT_BACK_RGB[0]), mix(PRINT_FRONT_RGB[1], PRINT_BACK_RGB[1])],
         printBack: [mix(PRINT_BACK_RGB[0], PRINT_FRONT_RGB[0]), mix(PRINT_BACK_RGB[1], PRINT_FRONT_RGB[1])],
       },
@@ -480,6 +497,7 @@ export function paperOf(scene, t = 1, look = null, tone = 1) {
  */
 export function tilingOf(scene) {
   if (scene.tiling) return scene.tiling;
+  if (scene.hyp) return tilingOfHyp(scene);
   const { group, domain } = scene;
   const seedA = domain.seedActual || (domain.warp && typeof domain.warp.fwd === 'function' ? domain.warp.fwd(domain.seed[0], domain.seed[1]) : domain.seed);
   let reach = 0;
@@ -495,6 +513,7 @@ export function tilingOf(scene) {
 
 /** The pattern at u (0 the tile alone, 1 every copy made); the tile's own lines and marks are the flat scene's. */
 export function mapTiling(scene, u) {
+  if (scene.hyp) return mapTilingHyp(scene, u);
   const T = tilingOf(scene);
   if (scene.t !== 0) mapUnfold(scene, 0);
   mapTiling3D(T, clamp01(u));
@@ -508,6 +527,7 @@ export function mapTiling(scene, u) {
  * tile's own bold edges.
  */
 export function tilingLines(scene, u, k = 1, look = DAY_LOOK) {
+  if (scene.hyp) return tilingLinesHyp(scene, u, k, look);
   const T = tilingOf(scene), lines = [], thin = Math.max(k, 0.85), ink = look.ink;
   const ca = creaseAlpha(scene, 0) * (1 - smooth(u / CREASE_GONE));
   if (ca > 0.004) for (const c of scene.creases) lines.push({ points: c.out, color: CREASE_RGB, width: WIDTHS.crease * thin, alpha: ca, dashed: true, xray: 0.5 });
@@ -623,6 +643,7 @@ function foldWords(fold, t, short) {
  */
 export function wordsAt(scene, st, short = false) {
   if (!scene || !st) return '';
+  if (scene.hyp) return wordsAtHyp(scene, st);
   if (st.t > 0) return foldWords(scene.fold, st.t, short);
   if (st.tile > 1e-4 && st.tile < 1 - 1e-4) { const plan = tilingOf(scene).plan; return planCaption(plan, clamp01(st.tile) * plan.T, short); }
   return foldWords(scene.fold, 0, short);
@@ -1172,6 +1193,7 @@ export function eyeOverPattern(scene, place, pad = 1) {
 }
 /** frameFor over the pattern at u (0 the tile alone, 1 every copy made): { c, r } in the world's measure. */
 export function frameOverPattern(scene, place, pad, u) {
+  if (scene.hyp) return frameOverPatternHyp(scene, place, pad, u, frameIn);
   const E = eyeOverPattern(scene, place, pad), x = clamp01(u) * EYE_STEPS, i = Math.min(EYE_STEPS - 1, Math.floor(x));
   const g = E.g[i] + (E.g[i + 1] - E.g[i]) * (x - i);
   if (!(g > 0)) return E.F0.home ? { c: place.home.c.slice(), r: place.home.r } : { c: place.toWorld(E.F0.c), r: E.F0.r * E.k * place.sc };

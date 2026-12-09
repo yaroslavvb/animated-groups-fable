@@ -67,9 +67,15 @@ export function buildDomain(O, seed) {
   if (!(O.clearance(p) > 1e-6)) throw new Error(`${O.id}: the seed lies on a mirror or a cone point of the group`);
   // The neighbours: every g p with g in G within `reach`. A neighbour farther than twice the tile's own reach from p
   // cannot cut it, so the tile is final once reach >= 2 max dist(p, vertex); start small and grow until then.
-  let reach = 2.1 * K.diam, V = null, L = null, near = null;
+  // (A kaleidoscope that keeps its search tight, K.tight: the tile of a seed lies within twice the seed's distance to
+  // the farthest point of its cell, so the neighbours that can cut it are within four times that; and a cell's middle
+  // is as far from the seed's copy in it as the seed is from T's middle. For a seed on the middle that is no slack
+  // at all. Without this a large cell's search ran to millions of cells.)
+  const off = dist(p, [0, 0, 1]);
+  let reach = K.tight ? 2.05 * Math.max(...K.verts.map((v) => dist(p, v))) : 2.1 * K.margin, V = null, L = null, near = null;
+  const slack = K.tight ? off + 1e-9 : K.margin;
   for (let round = 0; round < 8; round++) {
-    const cells = K.cellsNear(p, reach + K.diam).filter((c) => c.word.length > 0 && O.inG(c));
+    const cells = K.cellsNear(p, reach + slack).filter((c) => c.word.length > 0 && O.inG(c));
     near = [];
     for (const c of cells) {
       const q = onSheet(apply(c.M, p)), d = dist(p, q);
@@ -134,7 +140,7 @@ export function buildDomain(O, seed) {
  */
 export function tilePoints(D) {
   const O = D.O, K = O.K, out = [], seen = [];
-  const cells = K.cellsNear(D.centre, D.radius + K.diam);
+  const cells = K.cellsNear(D.centre, D.radius + K.margin);
   for (const c of cells) {
     for (let i = 0; i < K.k; i++) {
       const f = O.features[i];

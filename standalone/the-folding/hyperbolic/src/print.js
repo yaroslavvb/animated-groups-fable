@@ -124,8 +124,11 @@ function discsOf(O) {
 /**
  * The round discs of the print near a square of the paper. box = [x0, y0, side]; pad: how far beyond it a disc still
  * counts. -> Float64Array of (x, y, r) triples.
+ *   near   { centre: [x, y, w], radius }: only the copies within this hyperbolic disc are looked at (a large tile's
+ *          square reaches the rim of the Poincaré disc, where the copies are without number, and the tile reads none
+ *          of them: bakePrint)
  */
-export function printDiscs(O, box, pad = 0, own = null) {
+export function printDiscs(O, box, pad = 0, own = null, near = null) {
   const K = O.K, marks = own ? own.map((m) => commaDiscs(m)) : discsOf(O), out = [];
   const cx = box[0] + box[2] / 2, cy = box[1] + box[2] / 2, half = box[2] / 2 + pad;
   // how far the square reaches: the hyperbolic distance from its middle to its farthest corner (kept inside the disc)
@@ -139,7 +142,7 @@ export function printDiscs(O, box, pad = 0, own = null) {
   // every mark lies within `far` of the kaleidoscope's middle (the origin), and a cell is named by where it takes it
   let far = 0;
   for (const discs of marks) for (const d of discs) far = Math.max(far, Math.acosh(Math.max(1, d.c[2])) + d.R);
-  const cells = K.cellsNear(mid, reach + far + 1e-6).filter((c) => O.inG(c));
+  const cells = (near ? K.cellsNear(near.centre, near.radius + far + 1e-6) : K.cellsNear(mid, reach + far + 1e-6)).filter((c) => O.inG(c));
   for (const cell of cells) {
     for (const discs of marks) for (const d of discs) {
       const c = apply(cell.M, d.c), w = c[2] > 1 ? c[2] : 1, dc = Math.acosh(w), a = Math.tanh((dc - d.R) / 2), b = Math.tanh((dc + d.R) / 2);
@@ -169,6 +172,8 @@ export function printBox(D, margin = 0.09) {
 
 /** How many texels the texture's field reaches from an outline before it saturates. */
 export const RANGE_TEXELS = 6;
+/** A print's square whose corners lie within this of the middle of the Poincaré disc is baked whole. */
+export const BOX_WHOLE = 0.9;
 
 /**
  * The print of the orbifold for the tile D, as the renderer's shape print: a signed-distance texture over printBox(D).
@@ -176,7 +181,16 @@ export const RANGE_TEXELS = 6;
  */
 export function bakePrint(O, D, opts = {}) {
   const size = opts.size || 512, box = printBox(D, opts.margin ?? 0.09), side = box[2], texel = side / size, range = RANGE_TEXELS * texel;
-  const discs = printDiscs(O, box, range, opts.marks || null), nd = discs.length / 3;
+  // A large tile (a pillow with five cone points, say): its square reaches out to the rim, and the copies near the
+  // rim are without number. The texture is read on the tile alone, so there only the copies that come within the
+  // field's reach of the tile are baked. (A small tile's square is baked whole, as it always was.)
+  const corner = Math.hypot(Math.abs(box[0] + side / 2) + side / 2, Math.abs(box[1] + side / 2) + side / 2);
+  let near = null;
+  if (corner > BOX_WHOLE) {
+    const rt = Math.tanh((Math.acosh(Math.max(1, D.centre[2])) + D.radius) / 2);
+    near = { centre: D.centre, radius: D.radius + 2 * (Math.atanh(Math.min(0.99995, rt + range)) - Math.atanh(rt)) };
+  }
+  const discs = printDiscs(O, box, range, opts.marks || null, near), nd = discs.length / 3;
   // a grid of buckets: the discs that can be within `range` of a point of the bucket
   const G = 48, cell = side / G, hd = (cell * Math.SQRT2) / 2, start = new Int32Array(G * G + 1), count = new Int32Array(G * G);
   const span = (k) => {

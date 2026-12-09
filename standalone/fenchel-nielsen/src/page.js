@@ -45,6 +45,7 @@ import { patchOf, linkOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
 import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
+import { hypUnfoldKey } from './unfold-hyp.js';
 import { markUnits, marked, isRingOrder } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SWIPE } from './famous.js';
@@ -1314,10 +1315,19 @@ if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => { if (zipView && zipV
 // in the same view, so maybe it would nicely transform from, uh, the sphere to the pillow and then do the cut and
 // then do the tiling") the view plays in the Surface's own box, on the figure that is there and through its camera
 // (unfoldview.js): the stage lends it the figure, its camera and its colours, and holds the frame the view asks for.
+// Since his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperbolic surfaces ... get some of the
+// hyperbolic surfaces in the mix") the key stands on a hyperbolic surface too where The Folding: hyperbolic can make
+// it: a sphere with cone points (a pillow of two hyperbolic polygons), a kaleidoscope, cone points inside one mirror
+// (unfold-hyp.js says which, by the signature).
 const unfOpenBtn = $('unf-open');
-/** The flat surface that is up, as The Folding writes it ('2222', 'o', '*632' ...); null for any other surface. */
+/**
+ * The surface that is up, as Unfold names it: a flat one as The Folding writes it ('2222', 'o', '*632' ...), a
+ * hyperbolic one by unfold-hyp.js's key ('h:2.3.7', 'h:3*4'); null for a surface that has no Unfold.
+ */
 function unfoldKey() {
-  if (!m || m.kind !== 'E') return null;
+  if (!m) return null;
+  if (m.kind === 'H') { const hk = hypUnfoldKey(sigOf(m)); return hk && canUnfold(hk) ? hk : null; }
+  if (m.kind !== 'E') return null;
   const key = !m.euclid ? '2222' : m.st && !m.st.frieze && !m.st.rosette ? m.st.key : null;
   return key && canUnfold(key) ? key : null;
 }
@@ -4198,7 +4208,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // should just not [show] that button". An address that opens the view on such a surface still opens it.)
   try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
   syncZipKey();
-  if (unfOpenBtn) unfOpenBtn.hidden = !unfoldKey();                      // (Unfold: on the seventeen flat surfaces)
+  if (unfOpenBtn) unfOpenBtn.hidden = !unfoldKey();                      // (Unfold: on the seventeen flat surfaces, and on the hyperbolic ones unfold-hyp.js can make)
   // (the weave is told apart by the point features it parts: the cone points and the cusps, by number. And where the
   // surface is a polygon of mirrors, with cone points inside it or with none (model.js, mirrorDouble), by its corners
   // after them: his note of Fri 4 Dec 2026 on ∗2223, "if I turn on the weave, the weave is quite boring. Everything
@@ -4280,7 +4290,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (Zip it up: open where the address says, and shut on a surface that an address brings without it. A view shut
   // here writes no address: the lines below do, when the other view has had its turn.)
   if (look && look.zip !== null) zipUp(look.zip, true); else if (zipView && zipView.isOpen()) hushed(() => zipView.close({ focus: false }));
-  // (Unfold likewise: an address opens it where it says, standing still; a surface that is not flat has none)
+  // (Unfold likewise: an address opens it where it says, standing still; a surface with no Unfold has none)
   if (!(look && look.unf !== null && unfoldUp(look.unf, true)) && unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false }));
   if (keepGo && m.kind !== 'B' && shown2() && !decomposing && !still) {
     playCtrl.setPausedForBad(false);

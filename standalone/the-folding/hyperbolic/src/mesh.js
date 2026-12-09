@@ -56,7 +56,23 @@ export function fineCell(K, density) {
       if ((i < N / 2) === (j < N / 2)) { tri.push([id(i, j), id(i + 1, j), id(i + 1, j + 1)]); tri.push([id(i, j), id(i + 1, j + 1), id(i, j + 1)]); }
       else { tri.push([id(i, j), id(i + 1, j), id(i, j + 1)]); tri.push([id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]); }
     }
-  } else throw new Error('mesh: only triangles and quadrilaterals have a fine triangulation yet');
+  } else {
+    // Five corners or more: a fan about the middle of T's largest disc. Ring j of the N has j steps along each side;
+    // the rings crowd toward the sides (where the puffed sheet has its square-root profile) and the steps toward the
+    // corners. A side's points are the same from either end, so a cell and its mirror image match along it.
+    const k = K.k, c = toKlein(K.inCentre);
+    const out = (j) => 1 - (1 - j / N) ** 2, along = (x) => (1 - Math.cos(Math.PI * x)) / 2;
+    const id = (j, i, m) => (j === 0 ? 0 : 1 + (k * j * (j - 1)) / 2 + ((i * j + m) % (k * j)));
+    P.push([c[0], c[1]]);
+    for (let j = 1; j <= N; j++) for (let i = 0; i < k; i++) for (let m = 0; m < j; m++) {
+      const s = along(m / j), a = V[i], b = V[(i + 1) % k], r = out(j);
+      P.push([c[0] + r * (a[0] + s * (b[0] - a[0]) - c[0]), c[1] + r * (a[1] + s * (b[1] - a[1]) - c[1])]);
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < k; i++) for (let m = 0; m <= j; m++) {
+      tri.push([id(j, i, m), id(j + 1, i, m), id(j + 1, i, m + 1)]);
+      if (m < j) tri.push([id(j, i, m), id(j + 1, i, m + 1), id(j, i, m + 1)]);
+    }
+  }
   // make every triangle counter-clockwise
   for (const t of tri) {
     const a = P[t[0]], b = P[t[1]], c = P[t[2]];
@@ -101,7 +117,7 @@ export function buildMesh(O, D, opts = {}) {
   const K = O.K, density = opts.density || 22, fine = fineCell(K, density);
   const tileHalves = D.edges.map((e) => halfOf(e.normal));
   // ---- the pieces --------------------------------------------------------------------------------------------------
-  const cells = K.cellsNear(D.centre, D.radius + K.diam), pieces = [], index = new PointIndex();
+  const cells = K.cellsNear(D.centre, D.radius + K.margin), pieces = [], index = new PointIndex();
   const byMid = new Map();
   for (const c of cells) {
     const normals = K.normals.map((n) => apply(c.M, n)), halves = normals.map(halfOf);

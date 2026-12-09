@@ -4,6 +4,9 @@
 //   trianglePolygon(a, b, c)        T with the angles π/a, π/b, π/c at its vertices 0, 1, 2
 //   lambertPolygon(m)               the quadrilateral with right angles at its vertices 0, 1, 3 and π/m at vertex 2,
 //                                   the one with a mirror symmetry (its two sides at vertex 0 are equally long)
+//   tangentialPolygon(orders)       the polygon with the angles π/orders[i] in that order whose sides all touch one
+//                                   circle (three corners or more: with four or more the angles leave the shape free,
+//                                   and this is the roundest of them)
 //   makeKaleidoscope(poly, opts)    -> K: T moved so that a chosen point of it is the origin, with its mirrors
 //   K.fold(p)                       the point of T in the orbit of p, and the cell p lies in
 //   K.cellsNear(centre, radius)     the cells whose middle is within `radius` of `centre`
@@ -31,6 +34,35 @@ export function lambertPolygon(m) {
   // right angles at 0, 1, 3; at vertex 2 the angle phi with cos phi = sinh a · sinh b; the symmetric one: a = b
   const s = Math.sqrt(Math.cos(PI / m)), ch = Math.sqrt(1 + s * s);
   return { normals: [[0, 1, 0], [-ch, 0, -s], [0, -ch, -s], [1, 0, 0]], orders: [2, 2, m, 2] };
+}
+
+/**
+ * The polygon with the angles π/orders[i] at its vertices 0, 1, … in order, whose sides all touch one circle about the
+ * origin. There is exactly one such polygon for angles that a hyperbolic polygon can have.
+ *
+ * A corner of the angle 2a whose two sides touch the circle of radius r sees its two points of touch from the middle
+ * under the angle 2 phi, sin phi = cos a / cosh r (the right triangle of the middle, the corner and a point of touch).
+ * Round the circle the angles 2 phi make a full turn: that fixes r. Side i touches the circle in the direction psi_i,
+ * and psi_i = psi_(i−1) + 2 phi_i; vertex 0 lies along +x.
+ */
+export function tangentialPolygon(orders) {
+  const k = orders.length;
+  if (k < 3) throw new Error('a polygon has three corners at least');
+  for (const m of orders) if (!(Number.isFinite(m) && m >= 2)) throw new Error(`a corner of the order ${m}: not a kaleidoscope's`);
+  const half = orders.map((m) => PI / (2 * m));
+  const turn = (r) => { const ch = Math.cosh(r); let s = 0; for (const a of half) s += Math.asin(Math.min(1, Math.cos(a) / ch)); return s; };
+  if (!(turn(0) > PI + 1e-9)) throw new Error(`the polygon ${orders.join(' ')} is not hyperbolic`);
+  let lo = 0, hi = 1;
+  while (turn(hi) > PI) hi *= 2;
+  for (let it = 0; it < 90; it++) { const mid = (lo + hi) / 2; if (turn(mid) > PI) lo = mid; else hi = mid; }
+  const r = (lo + hi) / 2, ch = Math.cosh(r), sh = Math.sinh(r);
+  const normals = [];
+  let psi = Math.asin(Math.min(1, Math.cos(half[0]) / ch));
+  for (let i = 0; i < k; i++) {
+    if (i > 0) psi += 2 * Math.asin(Math.min(1, Math.cos(half[i]) / ch));
+    normals.push([-ch * Math.cos(psi), -ch * Math.sin(psi), -sh]);
+  }
+  return { normals, orders: orders.slice(), inradius: r };
 }
 
 /** The vertices of a polygon given by its sides' inward normals: vertex i is where side i − 1 and side i meet. */
@@ -88,12 +120,21 @@ export class PointIndex {
   }
 }
 
+/** The most cells a kaleidoscope with a tight search looks through (see makeKaleidoscope, `tight`). */
+export const CELLS_MOST = 120000;
+
 /**
  * The kaleidoscope of a polygon.
  *   opts.centre   (normals, verts) -> the point of T to put at the origin (default: the middle of its vertices)
  *   opts.turn     radians: T is turned by this about the origin afterwards
- * -> K = { k, normals, verts, orders, refl: [the reflection in side i], centre: [0, 0, 1], diam, inradius, area,
- *          fold(p), cellsNear(centre, radius), cellOf(M) }
+ *   opts.tight    the search for cells keeps to what it needs (see `margin`); without it, to what it always kept to
+ * -> K = { k, normals, verts, orders, refl: [the reflection in side i], centre: [0, 0, 1], diam, rho, margin, inradius,
+ *          area, fold(p), cellsNear(centre, radius), cellOf(M) }
+ *      rho      how far a point of T can be from T's middle (the origin): to its farthest corner
+ *      margin   how far beyond a disc the search for the cells in it looks, and how much a caller adds to a disc
+ *               about some point of a cell to be sure of the cell's middle. rho is enough for both (a cell lies
+ *               within rho of its middle). The four orbifolds the page was made with keep T's diameter, which is
+ *               more, so that nothing of them changes; for a large polygon the difference is ten thousand cells.
  */
 export function makeKaleidoscope(poly, opts = {}) {
   const k = poly.normals.length;
@@ -106,8 +147,10 @@ export function makeKaleidoscope(poly, opts = {}) {
     if (form(verts[j], normals[i]) < -1e-9) throw new Error('kaleido: the polygon is not convex, or its sides are not in counter-clockwise order');
   }
   const refl = normals.map((n) => reflection(n));
-  let diam = 0;
+  let diam = 0, rho = 0;
   for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) diam = Math.max(diam, dist(verts[i], verts[j]));
+  for (let i = 0; i < k; i++) rho = Math.max(rho, dist([0, 0, 1], verts[i]));
+  const tight = !!opts.tight, margin = tight ? rho : diam;
   // the largest disc in T: a few steps of climbing the smallest distance to a side, from the middle
   let best = middle(verts), inr = Math.min(...normals.map((n) => Math.asinh(form(best, n))));
   for (let it = 0, step = 0.25 * diam; it < 60; it++, step *= 0.8) {
@@ -142,9 +185,24 @@ export function makeKaleidoscope(poly, opts = {}) {
    * nearest first after it. The search walks from cell to cell inside the disc, starting at T when T is in reach and
    * else at the cell that holds `centre` (so a cell's word is a word for it, not always a shortest one).
    */
+  // (the last few searches are kept: the meshes of a tile's ladder all ask for the same disc)
+  const kept = [];
   function cellsNear(centre, radius) {
+    if (tight) {
+      for (const k of kept) if (k.r === radius && k.c[0] === centre[0] && k.c[1] === centre[1] && k.c[2] === centre[2]) return k.out;
+      const out = search(centre, radius);
+      kept.push({ c: [centre[0], centre[1], centre[2]], r: radius, out });
+      if (kept.length > 4) kept.shift();
+      return out;
+    }
+    return search(centre, radius);
+  }
+  function search(centre, radius) {
     const index = new PointIndex(), cells = [], mid = [0, 0, 1];
-    const reach = radius + diam + 1e-9;
+    // (a tight search stops at CELLS_MOST: far out a cell can be found twice, each copy then finds its neighbours
+    // again, and the search would not end. No cell the page makes comes near it: orbifolds.js, RHO_MOST)
+    const most = tight ? CELLS_MOST : Infinity;
+    const reach = radius + margin + 1e-9;
     let start = { M: ident(), flip: 0, word: [], mid: [0, 0, 1] };
     if (dist(mid, centre) > reach) { const f = fold(centre); start = { M: f.M, flip: f.flip, word: f.word, mid: onSheet(apply(f.M, mid)) }; }
     index.add(start.mid); cells.push(start);
@@ -156,6 +214,7 @@ export function makeKaleidoscope(poly, opts = {}) {
         if (index.find(m) >= 0) continue;
         index.add(m);
         cells.push({ M, flip: cell.flip ^ 1, word: cell.word.concat(i), mid: m });
+        if (cells.length > most) throw new Error(`kaleido: more than ${most} cells within ${radius.toFixed(2)}: the polygon reaches too far for this search`);
       }
     }
     const out = cells.filter((c) => dist(c.mid, centre) <= radius + 1e-9);
@@ -164,5 +223,5 @@ export function makeKaleidoscope(poly, opts = {}) {
     return first >= 0 ? [out[first], ...rest] : rest;
   }
 
-  return { k, normals, verts, orders: poly.orders.slice(), refl, centre: [0, 0, 1], inCentre: best, inradius: inr, diam, area, fold, cellsNear };
+  return { k, normals, verts, orders: poly.orders.slice(), refl, centre: [0, 0, 1], inCentre: best, inradius: inr, diam, rho, margin, tight, area, fold, cellsNear };
 }

@@ -12708,8 +12708,128 @@ build's byte for byte. In the viewer's frame, on his view of `24∞`, a window i
 middle is flat at one scale, 15 multiscale (read on the other session's `17eaaaf8`, which went out on top of this
 five minutes later); on Pages, 19 and 15.
 
+## Unfold on a hyperbolic surface (Tue 8 Dec 2026)
+
+His note of Tue 8 Dec 2026, 13:54, typed in the session:
+
+> After the turbulence part is done, can you follow along with a kind suggestion we had a meeting today and get
+> unfolding animations? Get the unfolding for the hyperbolic surfaces, so follow what I've done with folding and
+> also get some of the hyperbolic surfaces in the mix and get the— get the similar unfolding functionality
+> implemented for them.
+
+The suggestion, at that day's symmetry meeting, was Chaim's: the unfolding the page shows for a flat surface makes
+sense for a hyperbolic one too, as an envelope of two hyperbolic pieces.
+
+**What is built.** The Unfold key of the Surface's box stands on a hyperbolic surface too, where the surface is a
+kaleidoscope's cell doubled, and the journey is the flat one's: the page's own figure, the sheet it is folded
+from, the tile laid out, the pattern.
+
+| the surface | examples | how it is made of a cell $T$ | the first leg |
+| --- | --- | --- | --- |
+| a sphere with cone points | `237`, `2223`, `3333`, `22222` | every side of $T$ glued: a pillow, front and back | the ball with spikes becomes the pillow |
+| a kaleidoscope | `∗237`, `∗2223`, `∗3333` | no side glued: the tile is the surface | the plate of mirrors becomes the tile |
+| cone points inside one mirror | `3∗4`, `23∗`, `2∗23`, `33∗22` | the sides on a mirror line of the surface glued, the rest the mirror | the figure fades into the pouch |
+
+- *The sheet* is two copies of $T$, a polygon of the hyperbolic plane with the angle $\pi/m$ at a cone point of
+  order $m$. Its tile is the envelope: $T$ with a flap over each glued side. The flaps turn about the sides by
+  rigid motions of hyperbolic space, shown in the Poincaré ball, until they lie over $T$; then the sheet is puffed.
+- *The tile lies flat* in the ball's middle disc, which is the Poincaré disc, and its copies are made by the
+  group's own motions (a turn about a cone point, a turn over a mirror under the paper) out to the disc's rim: 133
+  copies for `3333`, 585 for `2223`, 4151 for `237`. The rim is drawn as the pattern nears it.
+- *The look* is the flat Unfold's: the figure's teal outside and sand inside, the seams in the page's seam colours,
+  a mirror in the page's red, the page's own marks on the cone points and corners in their features' colours, the
+  strip at the foot with its rail and its two keys. The question mark's note speaks of a sheet of the hyperbolic
+  plane and of the Poincaré disc.
+- Of the hyperbolic surfaces in the book, 23 have the key: `237` `238` `245` `433` `2,3,13` `2,3,30` `2223` `3333`
+  `22222` `222222`, `∗237` `∗238` `∗239` `∗245` `∗452` `∗552` `∗642` `∗3333` `∗22222`, `3∗4` `4∗3` `2∗32` `333∗`.
+  The other 38 have a cusp, a funnel, a handle, a cross-cap or more than one mirror.
+
+**Which surfaces, exactly** (`standalone/the-folding/hyperbolic/src/orbifolds.js`, `defFor`). No cusp, handle,
+cross-cap or funnel, and at most one mirror. A sphere needs three cone points or more; a kaleidoscope three
+corners or more. With cone points inside a mirror, the surface must have a mirror line of its own through all
+its cone points: the line's two ends lie on the mirror, each on a corner (the cell has half its angle there) or
+between two corners (a right angle), and the corners off the line come in pairs. So `2∗23` and `33∗22` unfold and
+`2∗234` does not. A cell whose farthest corner is more than 2.6 from its middle is not made (`RHO_MOST`, and
+"Found on the way" for why): that leaves out `2 3 m` from $m = 51$, `2 2 2 m` from $m = 21$, `2 2 2 2 m` from
+$m = 13$. Every such surface in the book is well inside it (`2,3,30` is at 2.07).
+
+**The shape.** The angles of $T$ leave its shape free from four corners on. The one made is the polygon whose
+sides all touch one circle (`kaleido.js`, `tangentialPolygon`): the radius $r$ of the circle is fixed by
+$\sum_i \arcsin\!\big(\cos\tfrac{\pi}{2m_i} / \cosh r\big) = \pi$. The tile's seed stands on the circle's middle,
+so the flaps meet point on point. It is not the shape the Length and Twist cards have set, as on a flat surface.
+
+**How it is made.**
+
+- *The Folding: hyperbolic* (`standalone/the-folding/hyperbolic/src`) had four orbifolds. It now makes any of the
+  above: `tangentialPolygon`; a fine triangulation for a cell of five corners or more (`mesh.js`, a fan about the
+  middle); `defFor`, which returns the page's own four where the signature is one of them, with their tiles and
+  their grown prints; a search for cells that keeps to what it needs (`kaleido.js`, `margin`); and a print baked
+  from the copies near the tile where the tile is large (`print.js`). Its own page is unchanged: its four
+  orbifolds build the same tiles, and its 86 tests and 36 browser checks pass as before.
+- *`src/unfold-hyp.js`* makes a scene in the shape of `src/unfold.js`'s (the same fields by the same names), so
+  the view and most of `unfold.js` play it as they play a flat one: the first leg, the page's look, the layout of
+  the rail, the frame. `unfold.js` hands over at six doors: `mapUnfold`, `tilingOf`, `mapTiling`, `tilingLines`,
+  `wordsAt`, `frameOverPattern`. A surface's key is `h:` and its orders (`h:2.3.7`, `h:3*4`, `h:*2.3.7`).
+- *The eye over the pattern* is a function of the rail alone, as on a flat surface: along one line of nested
+  spheres from the tile's frame to the whole disc's, never nearer than what has to be held. What has to be held
+  is worked out from the disc each copy lies in, without the mesh.
+- The page's file is 70 kB larger (3537 kB, 1200 kB gzipped).
+
+**Found on the way.**
+
+- *A print that ran out of memory.* A large tile's print is baked over a square that reaches the rim of the
+  Poincaré disc, and the copies near the rim are without number: `222222` took four gigabytes and did not end. The
+  texture is read on the tile alone, so for such a square only the copies within the field's reach of the tile
+  are baked (39 ms). The four orbifolds' squares are small and are baked whole, as they were.
+- *A search that looked too far.* The search for the cells in a disc looked a cell's diameter beyond it; a cell
+  lies within its reach $\rho$ of its middle, about half that. For the new polygons the search keeps to $\rho$.
+- *The eye leapt as the first copy stirred.* Measured by discs, the tile alone already asked for a wider frame
+  than its own, since the disc that holds a tile is wider than the tile. What the discs ask is now counted from
+  what the tile's own asks.
+- *A cell found twice.* The search finds a cell by a product of reflections, as many as sixty round a corner of a
+  high order. Each factor is large there and the product is not, so rounding is carried forward: from a reach of
+  about 2.95 (`2 2 2 30`) one cell found by two ways lay a millionth of its distance apart, was taken for two, and
+  the two for four, without end (`2 2 2 41`: two gigabytes). Up to 2.86 no cell was found twice in any polygon
+  tried, so the bound is 2.6, and a tight search stops with an error at 120,000 cells whatever it is given.
+
+**Choices of mine he has not judged.**
+
+- *The roundest shape*, not the surface as the Length and Twist cards have it.
+- *One tile for each surface*, the envelope about the middle of the cell. The Folding: hyperbolic has three tiles
+  for `237` and `2223`; here only the first.
+- *The print.* The four orbifolds The Folding: hyperbolic had keep their grown commas. Every other surface has one
+  comma in the middle of its cell, which is plain beside them.
+- *The first leg of a pouch is a fade*, as for nine of the flat surfaces: the page's figure of `3∗4` is a plate
+  with a cone point, and the sheet is not laid on it point for point.
+- *The eye backs away fast at first.* The first copies are as large as the tile, and the frame holds everything
+  that is shown: on `237` it grows by a twentieth at each four-hundredth of the rail just after the tile.
+- *The pattern goes out to the rim*: thousands of copies on a small tile (`∗237`: 8274), as on The Folding:
+  hyperbolic.
+- The words of the note for a hyperbolic surface.
+
+**Not built.**
+
+- A surface with a cusp, a handle, a cross-cap, a funnel or two mirrors, and a mirror whose corners lie evenly
+  about no line.
+- The surface at the shape the cards have set; other tiles and other prints; a motion for a pouch's first leg.
+- The new surfaces on The Folding: hyperbolic's own page, whose list is still its four.
+- A grown print for each new surface (`dev/grow-print.mjs` grows one in a few minutes each).
+
+**Checks.** `node --test`: `test/unfold-hyp.test.js`, eight tests (the key; the scene's shape; the fold from the
+flat tile to the closed surface, with the sheet over its one cell and its seams shut; the sheet's colours and
+print; the pattern, its layout, lines and words; the disc that holds the pattern against the mesh's own; the
+first leg on the page's figures; the frame from the figure to the whole disc, with no jump and no step back).
+In `standalone/the-folding`: `hyperbolic/test/polygons.test.js`, eighteen tests (the polygon, the fan, the search,
+the definitions, and for thirteen new orbifolds the tile, the mesh, the fold, the pattern and the print), 104 in
+all. `tools/check.mjs`: a new section of 11 checks (eight surfaces from the figure to the pattern in a browser;
+the key pressed on `2223`; a flat surface's note as it was), and the list of surfaces with no key in the flat
+Unfold's section has `o33`, `23∞` and `23f` where it had `237` and `2223`.
+
 ## Choices of mine he has not judged
 
+- Unfold on a hyperbolic surface (Tue 8 Dec 2026): the roundest shape, not the cards'; one tile, the envelope; one
+  comma in the cell where The Folding: hyperbolic had grown no print; a pouch's first leg a fade; the eye fast at
+  first; the pattern out to the rim; the note's words. The list is in that section.
 - Up a cusp the zoom window stands aside (Tue 8 Dec 2026): both modes are changed, though his still was of one
   scale; up a cusp a zoom shows the cusp's own grid, soft at 3 times beside the window's sharp ink; in the display's
   blend the window shows by what is left of the disc's grid's share. The list is in that section.
@@ -13136,6 +13256,10 @@ five minutes later); on Pages, 19 and 15.
 
 ## Not built
 
+- Of Unfold on a hyperbolic surface (Tue 8 Dec 2026): a cusp, a handle, a cross-cap, a funnel, two mirrors, or a
+  mirror whose corners lie evenly about no line; a cell reaching more than 2.6 from its middle; the surface at the
+  cards' shape, other tiles and prints; the new surfaces on The Folding: hyperbolic's own page. The list is in
+  that section.
 - Of the cusp and the zoom window (Tue 8 Dec 2026): the window still runs while all it could show lies under a
   cusp, and a cusp in sight still brings it in at no zoom (a matter of speed, left at his word of 4 Dec); a window
   for the cusp's own solver. The list is in that section.
@@ -13144,7 +13268,8 @@ five minutes later); on Pages, 19 and 15.
   are not drawn while a window is in use, in either mode. The list is in that section.
 - Of Unfold and Zip it up in the Surface's box (Sun 6 Dec 2026): more surfaces with an Unfold (a rosette's cone
   is the nearest; what it would take is written there); a seat turned over for an eye that has turned the figure
-  round; a motion for the torus. The list is in that section.
+  round; a motion for the torus. The list is in that section. (Since Tue 8 Dec 2026 the hyperbolic pillows,
+  kaleidoscopes and pouches have an Unfold: "Unfold on a hyperbolic surface".)
 - A zoom's run after a pinch on a trackpad (Sun 6 Dec 2026): the browser sends that pinch as steps of the wheel,
   with no letting go to read.
 - A twist of two fingers on a trackpad in Chrome on a Mac (Sun 6 Dec 2026): the browser tells a page nothing of
