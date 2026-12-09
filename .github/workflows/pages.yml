@@ -43,6 +43,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
+      # GitHub took longer than the action's own ten minutes to take the site in (768 MB) four times in a row on
+      # Wed 9 Dec 2026, 12:17 to 13:15 ("Current status: syncing_files" ... "Timeout reached, aborting!"), and Pages
+      # stayed at the build of 11:44 while main moved on. Thirty minutes.
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          timeout: 1800000
