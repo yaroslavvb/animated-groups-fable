@@ -618,7 +618,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         c2RimKey = '';
         let patScale = 1.0;
         const ringCanBlur = !!(D.euclidChart === 'ring' && !isFluid && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
-        const ringTravelOk = ringCanBlur && eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35;
+        const ringTravelOk = ringCanBlur && eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5;
         if (ringTravelOk) {
           const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
           const pool = patPools[patTier];
@@ -706,8 +706,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const commasAtRest = !!flag('commas.glRest');
         const willMotionBlurCommas = !commasAtRest && !!(o.motion && o.motion.open > 0) && (
           o.kind === 'E'
-            ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
-            : psuMaxTravel(o.motion.X, o.motion.open) * (isUhp ? G.S : Rpx) >= 0.35
+            ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5
+            : psuMaxTravel(o.motion.X, o.motion.open) * (isUhp ? G.S : Rpx) >= 1.5
         );
         glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !selC.size && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);
         if (glChain || glWeave || glCommas) {
@@ -867,8 +867,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const chartScale = isUhp ? G.S : Rpx;
     const wants2DBlur = !isFluid && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
       o.kind === 'E'
-        ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
-        : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 0.35
+        ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5
+        : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 1.5
     );
     if (!usedGL && !wants2DBlur) {
       lastRenderPath = '2d';

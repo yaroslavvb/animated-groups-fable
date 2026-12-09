@@ -848,18 +848,18 @@ export function createChainGL(overlayCanvas) {
     if (plan.tent) {
       const T = plan.tentT || open;
       runChartBlurPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
+        G, gW, gH, motion, tau0: 0, tau1: T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runChartBlurPass(s.tmpTex, null, dstW, dstH, {
         G, gW, gH, motion, tau0: 0, tau1: T, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     } else {
-      const half = open / (2 * plan.taps1);
+      const pad = Math.min(open * 0.5, open / Math.max(2, plan.taps1));
       runChartBlurPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
+        G, gW, gH, motion, tau0: 0, tau1: open - pad, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runChartBlurPass(s.tmpTex, null, dstW, dstH, {
-        G, gW, gH, motion, tau0: -half, tau1: half, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
+        G, gW, gH, motion, tau0: 0, tau1: pad, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     }
     gl.bindVertexArray(null);
@@ -888,18 +888,18 @@ export function createChainGL(overlayCanvas) {
     if (plan.tent) {
       const T = plan.tentT || open;
       runPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, scalePx, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
+        G, gW, gH, scalePx, motion, tau0: 0, tau1: T, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runPass(s.tmpTex, null, dstW, dstH, {
         G, gW, gH, scalePx, motion, tau0: 0, tau1: T, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     } else {
-      const half = open / (2 * plan.taps1);
+      const pad = Math.min(open * 0.5, open / Math.max(2, plan.taps1));
       runPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-        G, gW, gH, scalePx, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
+        G, gW, gH, scalePx, motion, tau0: 0, tau1: open - pad, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0, dpr, reprojPsu, srcRect,
       });
       runPass(s.tmpTex, null, dstW, dstH, {
-        G, gW, gH, scalePx, motion, tau0: -half, tau1: half, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
+        G, gW, gH, scalePx, motion, tau0: 0, tau1: pad, taps: plan.taps2, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0, dpr,
       });
     }
     gl.bindVertexArray(null);
@@ -1776,7 +1776,7 @@ export function createChainGL(overlayCanvas) {
     const rawTravel = motion && motion.open > 0
       ? (isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scaleE) : psuMaxTravel(motion.X, motion.open) * chartScale)
       : 0;
-    let useBlur = !!(motion && motion.open > 0 && blurCapable && rawTravel >= 0.75);
+    let useBlur = !!(motion && motion.open > 0 && blurCapable && rawTravel >= 1.5);
     const travel = useBlur && !isEuclid && G.chartId === 1
       ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open))
       : rawTravel;
@@ -2106,7 +2106,7 @@ export function createChainGL(overlayCanvas) {
       : (isEuclid
         ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx)
         : psuMaxTravel(motion.X, motion.open) * scalePx);
-    const minTravel = Number.isFinite(opts.travelPx) ? 0.01 : 0.75;
+    const minTravel = Number.isFinite(opts.travelPx) ? 0.01 : 1.5;
     if (rawTravel < minTravel) return false;
     const travel = !isEuclid && G.chartId === 1
       ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open))
@@ -2144,7 +2144,7 @@ export function createChainGL(overlayCanvas) {
       if (plan.tent) {
         const T = plan.tentT || motion.open;
         runPass(srcTex, tmp.fbo, tmp.w, tmp.h, {
-          G, gW: W, gH: H, scalePx, motion, tau0: -0.5 * T, tau1: 0.5 * T, taps: plan.taps1,
+          G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: T, taps: plan.taps1,
           srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, dpr, reprojPsu, srcRect,
         });
         runPass(tmp.tex, dstFbo || null, dstW, dstH, {
@@ -2152,13 +2152,13 @@ export function createChainGL(overlayCanvas) {
           srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear, dpr,
         });
       } else {
-        const half = motion.open / (2 * plan.taps1);
+        const pad = Math.min(motion.open * 0.5, motion.open / Math.max(2, plan.taps1));
         runPass(srcTex, tmp.fbo, tmp.w, tmp.h, {
-          G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: motion.open, taps: plan.taps1,
+          G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: motion.open - pad, taps: plan.taps1,
           srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, dpr, reprojPsu, srcRect,
         });
         runPass(tmp.tex, dstFbo || null, dstW, dstH, {
-          G, gW: W, gH: H, scalePx, motion, tau0: -half, tau1: half, taps: plan.taps2,
+          G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: pad, taps: plan.taps2,
           srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear, dpr,
         });
       }
@@ -2229,7 +2229,7 @@ export function createChainGL(overlayCanvas) {
     const rawTravel = kind === 'E'
       ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx)
       : psuMaxTravel(motion.X, motion.open) * scalePx;
-    if (rawTravel < 0.75) {
+    if (rawTravel < 1.5) {
       lastBlurActive = false;
       lastBlurTaps = 0;
       lastBlurEffectiveTaps = 0;
@@ -2429,7 +2429,7 @@ export function createChainGL(overlayCanvas) {
       const travel = useBlur ? psuMaxTravel(motion.X, motion.open) * G.Rpx : 0;
       gpuTimer.beginFrame(true);
       try {
-        if (useBlur && travel >= 0.75) {
+        if (useBlur && travel >= 1.5) {
           const rRamp = blurOnsetRamp(travel);
           const rMotion = rRamp < 1 ? { ...motion, open: motion.open * rRamp } : motion;
           const info = applyFastBlur({

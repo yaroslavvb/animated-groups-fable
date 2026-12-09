@@ -35,14 +35,15 @@ export function resolveBlurPlan(motion, travelPx, {
     }
     const cap = Math.max(4, Math.min(12, Math.min(kTaps, motion.taps || 8)));
     const taps = (adaptive && effTravel > 0) ? Math.max(4, Math.min(cap, Math.ceil(effTravel * 1.1))) : cap;
-    return { passes: 1, taps1: taps, taps2: 0, jitter: motion.jitter !== false, tent: false, openEff };
+    const jitter = motion.jitter !== false && (!adaptive || (effTravel >= 4.0 && effTravel / taps >= 0.75));
+    return { passes: 1, taps1: taps, taps2: 0, jitter, tent: false, openEff };
   }
   const baseCap = Math.max(4, Math.min(16, Math.min(kTaps, motion.taps || (open > 1.5 * frameT ? 12 : 12))));
   const useTent = !!(motion.tent && allowTent);
   if (useTent) {
-    // Coprime 2-pass convolution: Pass 1 [-0.5*T, +0.5*T] (n1) * Pass 2 [0, T] (n2 = n1 + 1)
-    // Under default shutter=2, open = 2*frameT so T = 0.5*open = 1 frameT -> total tent support is 2*T = open
-    // with FWHM = 1 frameT (exact partition of unity across consecutive 60 Hz frames, zero multi-imprint ghosting!).
+    // Coprime 2-pass unidirectional trailing convolution: Pass 1 [0, T] (n1) * Pass 2 [0, T] (n2 = n1 + 1).
+    // Since exp(+tau * X) samples the trailing wake for tau >= 0 (and negative tau would pre-echo ahead),
+    // both passes stay strictly non-negative over [0, T] -> total support [0, 2*T] = [0, open] under shutter=2.
     let tentT = open > 1.25 * frameT ? 0.5 * open : open;
     let tentTravel = travelPx * (tentT / Math.max(1e-6, open));
     if (minLatPx > 4 && tentTravel > 0.48 * minLatPx) {
@@ -436,14 +437,14 @@ export const PX_PER_CSS_MIN = 1.0;
 /** The blur's own scale on a canvas of wPx by hPx device pixels: its longer side is BLUR_MAX_SIDE at most. */
 export const blurCapOf = (wPx, hPx) => Math.min(1, BLUR_MAX_SIDE / Math.max(1, wPx, hPx));
 
-/** Tier-0 blur-FBO scale cap: keeps desktop/Retina blur near native density (<= 0.14 delta from 1.0) while Tiers 1-2 fall back to BLUR_MAX_SIDE. */
+/** Tier-0 blur-FBO scale cap: keeps desktop/iPad Retina blur at native 1.0× up to 4096 px so sharp/blur paths match thickness and luminance. */
 export const tier0BlurCapOf = (wPx, hPx) => {
   const maxSide = Math.max(1, wPx, hPx);
-  if (maxSide <= 2400) return 1.0;
-  return Math.min(1, Math.max(BLUR_MAX_SIDE, Math.min(2800, Math.round(0.86 * maxSide))) / maxSide);
+  if (maxSide <= 4096) return 1.0;
+  return Math.min(1, Math.max(BLUR_MAX_SIDE, Math.min(4096, Math.round(0.86 * maxSide))) / maxSide);
 };
 
-export function blurOnsetRamp(travelPx, minPx = 0.75, spanPx = 1.75) {
+export function blurOnsetRamp(travelPx, minPx = 1.5, spanPx = 1.75) {
   if (!(travelPx >= minPx)) return 0;
   const r = Math.min(1, Math.max(0, (travelPx - minPx) / spanPx));
   return r * r * (3 - 2 * r);
