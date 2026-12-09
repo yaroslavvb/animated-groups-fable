@@ -382,6 +382,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       els.range.setAttribute('aria-label', 'From the surface, through its flat tile, to the pattern');
       els.root.hidden = false; open = true;
       if (els.host) els.host.dataset.guest = 'unf';
+      if (els.bar) els.bar.dataset.guest = 'unf';                             // (the bar under the picture: its scissors stand aside, page.css)
       if (els.key) els.key.setAttribute('aria-pressed', 'true');
       padFull = 0;
       R.resize();
@@ -412,6 +413,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       if (onIdle) onIdle();
       open = false;
       if (els.host && els.host.dataset.guest === 'unf') delete els.host.dataset.guest;
+      if (els.bar && els.bar.dataset.guest === 'unf') delete els.bar.dataset.guest;
       if (els.key) els.key.setAttribute('aria-pressed', 'false');
       giveBack(now);
       shownFrame = null;

@@ -4050,3 +4050,85 @@ narrowed). The glass, which he says is right, is not touched.
 pinch and of a twist (its public source; README). The figure's speed is the other session's.
 
 → **Not tried:** Safari itself. The events are made up, in Chrome and in the unit tests.
+
+## Wed 9 Dec 2026, 10:31, his note with the page open: Control pressed after I let go of the trackpad zooms in rapidly
+
+(Session `cca6d512`, on the Intel. A spoken note; Chrome on the laptop, the Surface of `2222` in front. Taken up at
+his ask of that morning, "Address the UI issues brought up in the recent voice notes." README: "A key on a slide's
+coast; the scissors and the rail under Unfold; eighteen cone points".)
+
+> Feedback to Finchel Nielsen. When I'm s-- Uh, I can spin it, and, uh, when I release, um, the trackpad on my
+> laptop and I press down Control, it, uh, zooms in rapidly, even though I'm not holding, I'm not touching the
+> trackpad anymore. So the... It needs to be changed not to register. The, the zoom must only happen when I'm
+> holding, when I'm touching the trackpad. If I'm not touching, the Control should not zoom it in.
+
+→ **Built** (Wed 9 Dec 2026). After the fingers leave, the trackpad's slide goes on coming for a moment, and the
+page read each of those events by the keys down as it came. Now a slide stays a slide to the end of its coast,
+whatever key comes down, on the Surface's figure and on the pattern (Control, Alt, Cmd, Z, and Shift, which
+turns the pattern). A key held as the fingers come down zooms as before, and a pinch zooms as before.
+
+→ **His to judge:** a key pressed while the fingers are still sliding does not count until they have rested for a
+fifth of a second and begun again; a key let go in the middle of a zoom ends it, and what is left of that slide
+moves nothing.
+
+→ **Not tried:** a real trackpad. The streams are made up as Chrome's source says it tells a page of them.
+
+## Wed 9 Dec 2026, 11:54, his note with the page open: with the tiling and folding, the cutting thing should be off
+
+(Session `cca6d512`. A spoken note, on the phone. Same README section.)
+
+> Feedback for Finchel Nielsen. When I'm doing the tiling and folding, the cutting thing should be turned off
+
+→ **Built** (Wed 9 Dec 2026). The scissors were put away by Unfold already; their key stayed in the bar under the
+picture, right under the rail, and a press on it shut Unfold and began a cut. The key is now away while Unfold is
+open, and back when it is shut.
+
+→ **His to judge:** I took "the cutting thing" for the scissors' key. It stays in the bar under Zip it up.
+
+## Wed 9 Dec 2026, 12:00, his note with the page open: the unfolding's slider is too narrow, I rotate the shape instead
+
+(Session `cca6d512`. A spoken note, on the phone, 443 by 755. Same README section.)
+
+> Feedback from Vincent Nielsen. Uh, in the unfolding view, when I try to, uh, go from surface to pattern, the
+> slider is too narrow. Sometimes I start rotating the shape instead. It should be made wider
+
+→ **Built** (Wed 9 Dec 2026). On a touch screen the rail takes a finger from 20 px above its box, down to the
+picture's edge and across its ends, and its thumb is 20 px across (16 with a mouse). The zipper's rail has the
+same reach. What is drawn has not moved.
+
+→ **His to judge:** the reach is 20 px of the figure, for fingers only; the rail is not drawn taller.
+
+→ **Not tried:** his phone in hand (a touch screen made up at its size, in Chrome on the mini).
+
+## Wed 9 Dec 2026, 12:02, his note with the page open: on the large orbifold the sphere disappeared, I just see the cones
+
+(Session `cca6d512`. A spoken note, on the phone, `666666666666666666` on the Surface. Same README section.)
+
+> Feedback from Hencho Nielsen. I just tried the large orbifold and in the surface view, uh, the sphere
+> disappeared. I just see the cones
+
+→ **Built** (Wed 9 Dec 2026). The page has sixteen colours for features; the seventeenth had none, and the
+figure's body stopped being built on it, at every frame, on any surface of more than sixteen features, since
+Fri 4 Dec (`d57441e1`). The colours now go round again, and a feature with no colour would be drawn in ink.
+
+→ **His to judge:** past sixteen features two features share a colour.
+
+## Wed 9 Dec 2026, 10:28, his two notes with the page open: the generators' button gone; Unfold does nothing on 2222
+
+(Session `cca6d512`. Spoken notes. Both were answered by changes already on their way when he spoke.)
+
+> Feedback to Fenchill Nielsen. I want the generator button gone. Um, it's just the, it's just the G button
+> shortcut on, um, computer, but I don't want it in the UI. Also, that question mark... Never mind. Can keep the
+> question mark for now
+
+→ **Built** (Wed 9 Dec 2026, live from 11:22, `6376aab6`). README, "The letter G, the zipper's key, the views as a list".
+The question mark is kept.
+
+> Feedback to Fenchil Nielsen. I just clicked on an unfold button, and it, uh, it doesn't do anything for the two,
+> two, two, two. Um, I want to instrument it so that clicks that fail to go anywhere is reported in the telemetry,
+> but also fix it.
+
+→ **Mended** (Wed 9 Dec 2026, `df5e44a5`): Unfold did nothing on any surface from 02:16 that night, when the
+refactor left a name unimported, until 10:23 on Spacesheep and 10:33 on GitHub Pages. His note came at 10:28.
+
+→ **Not built here:** the report of a press that goes nowhere. It is the page's telemetry, the other session's.

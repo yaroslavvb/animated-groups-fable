@@ -888,6 +888,12 @@ html.no-topline .fps-row { display: none; }
    by its own key, which stays where it is.) */
 #stage3[data-guest="unf"] > .btn-zip { display: none; }
 #stage3[data-guest="unf"] .jbar { left: 8px; }
+/* (And the scissors' key stands aside in the bar under the picture: his note of Wed 9 Dec 2026, 11:54, "When I'm
+   doing the tiling and folding, the cutting thing should be turned off". The scissors themselves are off there
+   already (Unfold puts them away as it opens); what was left was their key, an inch under the strip's rail, where a
+   finger that slipped off the rail shut Unfold and began a cut. The bar is told which view the box holds, as the box
+   is (unfoldview.js). The key is back the moment Unfold is shut.) */
+.win-bar[data-guest="unf"] > .btn-scissors { display: none; }
 /* (the key of the view that is open: the page's look for a key whose thing is up, as the bar's keys have it) */
 .btn-zip[aria-pressed="true"], .btn-unf[aria-pressed="true"] { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--ground); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
@@ -1365,6 +1371,17 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .jscrub > input[type="range"]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb); border: 2px solid var(--ground); border-radius: 50%; background: var(--accent); }
 .jscrub > input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
 .jscrub > input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* (A finger takes the rail from further off, and its thumb is larger: his note of Wed 9 Dec 2026, 12:00, on the
+   phone, "in the unfolding view, when I try to ... go from surface to pattern, the slider is too narrow. Sometimes I
+   start rotating the shape instead. It should be made wider". The rail's box is 36 px high with the stops' names in
+   its upper third, so a finger that aimed at a name and came down a little high was on the figure, and turned it.
+   Where a finger may be the pointer, the box that takes it reaches 20 px up over the figure, down to the picture's
+   edge, and across the rail's own padding; nothing is drawn there. The Zip it up strip has the same rail, and the
+   same reach. A mouse's box is as it was.) */
+@media (any-pointer: coarse) {
+  .jbar { --thumb: 20px; }
+  .jscrub::before { content: ""; position: absolute; left: -8px; right: -8px; top: -20px; bottom: -8px; }
+}
 /* (a narrow strip: the middle name goes first, then all three: the keys say which way each goes) */
 @container jbar (max-width: 289px) { .jticks > i[data-main="mid"]::after { content: none; } }
 @container jbar (max-width: 229px) { .jticks > i[data-main]::after { content: none; } .jscrub { --rail-y: 18px; } .jcount { display: none; } }

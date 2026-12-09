@@ -475,6 +475,90 @@ test('wheel zoom supports ctrl/alt/meta/isWheelZoomKey with trackpad pinch vs mo
   }
 });
 
+// His note of Wed 9 Dec 2026, 10:31: "when I release ... the trackpad on my laptop and I press down Control, it, uh,
+// zooms in rapidly, even though ... I'm not touching the trackpad anymore". Two fingers as Chrome and Safari tell of
+// them (three to the pixel in the old count), each event saying when it was; Chrome's pinch has a whole notch.
+test('a slide\'s coast is no zoom and no turn under a key that comes down after the fingers have left; a key let go ends its zoom; a pinch still zooms', () => {
+  const ev = (t, dy, more = {}) => ({ clientX: 210, clientY: 220, deltaMode: 0, deltaX: 0, deltaY: dy, wheelDeltaX: 0, wheelDeltaY: -3 * dy, timeStamp: t, preventDefault() { this.prevented = true; }, ...more });
+  const play = (D, from, n) => { for (let i = 1; i <= n; i++) D.step(from + i * 16, 16); };
+  // (a slide of twelve events, then its coast of forty, smaller and smaller)
+  const coast = (i) => Math.max(1, Math.round(24 * Math.exp(-i / 12)));
+  for (const key of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }, { shiftKey: true }]) {
+    const name = Object.keys(key)[0];
+    const plain = makeGestureRig({ kind: 'E' }), keyed = makeGestureRig({ kind: 'E' });
+    for (const [rig, held] of [[plain, {}], [keyed, key]]) {
+      let t = 1000;
+      for (let i = 0; i < 12; i++, t += 16) assert.equal(rig.D.wheel(ev(t, 24)), true);
+      for (let i = 0; i < 40; i++, t += 16) { const e = ev(t, coast(i), held); assert.equal(rig.D.wheel(e), true); assert.equal(e.prevented, true, `${name}: the page is kept from the event`); }
+      play(rig.D, t, 60);
+    }
+    assert.equal(keyed.zooms.length, 0, `${name}: no zoom`);
+    assert.equal(keyed.turns.length, 0, `${name}: no turn`);
+    assert.ok(plain.pans.length > 20 && keyed.pans.length === plain.pans.length, `${name}: as many moves as with no key (${keyed.pans.length}, ${plain.pans.length})`);
+    const way = (rig) => rig.pans.reduce((a, q) => a + (q.to[1] - q.from[1]), 0);
+    assert.ok(Math.abs(way(keyed) - way(plain)) < 1e-9 && Math.abs(way(plain)) > 1, `${name}: and the same way gone (${way(keyed)}, ${way(plain)})`);
+  }
+  // the Z key, which the page watches for itself
+  {
+    let z = false;
+    const rig = makeGestureRig({ kind: 'E', get wheelZoomKey() { return z; } });
+    let t = 1000;
+    for (let i = 0; i < 12; i++, t += 16) rig.D.wheel(ev(t, 24));
+    z = true;
+    for (let i = 0; i < 40; i++, t += 16) rig.D.wheel(ev(t, coast(i)));
+    play(rig.D, t, 60);
+    assert.equal(rig.zooms.length, 0, 'Z: no zoom');
+    assert.ok(rig.pans.length > 20, 'Z: the slide goes on');
+  }
+  // after a rest the key counts: two fingers with Control held from their first event zoom, as they did
+  {
+    const rig = makeGestureRig({ kind: 'E' });
+    let t = 1000;
+    for (let i = 0; i < 12; i++, t += 16) rig.D.wheel(ev(t, 24));
+    t += 400;
+    for (let i = 0; i < 6; i++, t += 16) rig.D.wheel(ev(t, -60, { ctrlKey: true }));
+    play(rig.D, t, 60);
+    const total = rig.zooms.reduce((p, q) => p * q.factor, 1);
+    assert.ok(Math.abs(total - Math.exp(6 * 0.15)) < 1e-3, `a zoom of six events at 60 px (${total})`);
+  }
+  // the key let go while its zoom runs: what is left of the stream moves nothing, and the page is still kept from it
+  {
+    const rig = makeGestureRig({ kind: 'E' });
+    let t = 1000;
+    for (let i = 0; i < 6; i++, t += 16) rig.D.wheel(ev(t, -60, { ctrlKey: true }));
+    play(rig.D, t, 60);
+    const zoomsWere = rig.zooms.length, pansWere = rig.pans.length;
+    assert.ok(zoomsWere > 0, 'the zoom ran');
+    // (the stream goes on, an event every 16 ms by the events' own times: the frames above are the rig's)
+    for (let i = 0; i < 30; i++, t += 16) { const e = ev(t, 40); assert.equal(rig.D.wheel(e), true); assert.equal(e.prevented, true); }
+    play(rig.D, t + 2000, 60);
+    assert.equal(rig.zooms.length, zoomsWere, 'no more zoom');
+    assert.equal(rig.pans.length, pansWere, 'and no slide at the zoom\'s speed');
+  }
+  // a pinch in the midst of a slide zooms (Chrome's: a whole notch in the old count), and the slide goes on
+  {
+    const rig = makeGestureRig({ kind: 'E' });
+    let t = 1000;
+    for (let i = 0; i < 6; i++, t += 16) rig.D.wheel(ev(t, 24));
+    for (let i = 0; i < 6; i++, t += 16) { rig.D.wheel(ev(t, -4, { ctrlKey: true, wheelDeltaY: 120 })); rig.D.wheel(ev(t + 1, 24)); }
+    play(rig.D, t, 60);
+    const total = rig.zooms.reduce((p, q) => p * q.factor, 1);
+    assert.ok(Math.abs(total - Math.exp(6 * 0.04)) < 1e-3, `the pinch's six events zoom (${total})`);
+    assert.ok(rig.pans.length > 10, 'and the slide slid');
+  }
+  // off the picture, a slide that goes on under Control moves nothing and is kept from the browser (which would zoom the page)
+  {
+    const rig = makeGestureRig({ kind: 'H', toPoint: (x, y) => (Math.hypot(x - 200, y - 200) < 80 ? { z: [0, 0], p: [0, 0, 1] } : null) });
+    let t = 1000;
+    for (let i = 0; i < 6; i++, t += 16) rig.D.wheel(ev(t, 24));
+    const e = { ...ev(t, 20, { ctrlKey: true }), clientX: 30, clientY: 40 };
+    assert.equal(rig.D.wheel(e), true);
+    assert.equal(e.prevented, true);
+    const out = { ...ev(t + 16, 20), clientX: 30, clientY: 40 };
+    assert.equal(rig.D.wheel(out), false, 'with no key, off the picture, the page scrolls as it did');
+  }
+});
+
 test('B kind supports touch pinch, Safari gesture zoom, and wheel zoom without pan, turn, or tap', () => {
   const rig = makeGestureRig({ kind: 'B' });
   const { canvas, D, zooms, pans, turns, taps } = rig;

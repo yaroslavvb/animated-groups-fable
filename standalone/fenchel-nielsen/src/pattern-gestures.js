@@ -4,6 +4,7 @@
 import { dist } from './hyp.js';
 import { releaseKeep, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
+import { createWheelRoute, wheelIsPinch } from './wheel-route.js';
 
 /**
  * Wire pointer, wheel, inertia, two-finger pinch/rotate, and Safari gesture listeners onto `canvas` and `D`.
@@ -843,7 +844,7 @@ export function attachPatternGestures(
     if (!wheeling) { wheeling = true; wPrev = 0; onMotion(); }
   };
   /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
-  const wheelOf = createWheelKind();
+  const wheelOf = createWheelKind(), wheelRoute = createWheelRoute();
   D.wheelKind = () => lastWheelKind;
   let lastWheelKind = '';
   D.wheel = (ev) => {
@@ -851,6 +852,19 @@ export function attachPatternGestures(
     // (a mouse's wheel, or two fingers on a trackpad: every event is read, so that a swipe is one stream)
     lastWheelKind = wheelOf.kind(ev);
     const x = ev.clientX - r.left, y = ev.clientY - r.top;
+    // A slide of two fingers does what it began as, to the end of its coast (wheel-route.js; his note of Wed 9 Dec
+    // 2026, 10:31: "when I release ... the trackpad on my laptop and I press down Control, it, uh, zooms in rapidly
+    // ... If I'm not touching, the Control should not zoom it in"): a key that comes down part-way makes no zoom, and
+    // no turn, of what is left of it, and a key let go ends the zoom or the turn it began. A pinch, and a mouse's
+    // notch, are no part of a slide: each does what it asks as it comes.
+    const keyed = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
+    const want = ev.shiftKey && !keyed ? 'turn' : (lastWheelKind === 'mouse' && !ev.shiftKey) || keyed ? 'zoom' : 'slide';
+    const does = lastWheelKind === 'mouse' || wheelIsPinch(ev) ? want : wheelRoute.of(want, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
+    if (does === 'none') {
+      if (x < 0 || x > r.width || y < 0 || y > r.height) return false;
+      ev.preventDefault();
+      return true;
+    }
     // Shift held and two fingers sliding (or a wheel): a TURN of the picture about the point under the pointer.
     // His note, Fri 4 Dec 2026, 23:02: "My two fingers rotation is still not working on my M5 Chrome. Ideally, I
     // want to be able to rotate the pattern". Chrome on a Mac tells a page nothing of two fingers that turn about
@@ -859,7 +873,7 @@ export function attachPatternGestures(
     // quarter turn); fingers going right, or down, turn it clockwise. With Shift a browser may tell of an up and
     // down slide as a sideways one, so the larger of the two is taken. The turn is made once a frame with the
     // trackpad twist's (stepGesture), and ends as that does once no more comes for SHIFT_REST ms.
-    if (ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey()) {
+    if (does === 'turn') {
       // (x, y: by the rect read at this handler's top, as the twist's are; a second reading is of another kind)
       if (x < 0 || x > r.width || y < 0 || y > r.height) return false;
       ev.preventDefault();
@@ -877,10 +891,9 @@ export function attachPatternGestures(
     // it's scrolling up and down in the pattern view, but it should zoom in and out instead." So a mouse's wheel
     // zooms with no key held, about the point under the pointer, a notch at a time (wheel-kind.js tells it from two
     // fingers on a trackpad, which slide the picture as before).
-    const mouse = lastWheelKind === 'mouse' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey && !isWheelZoomKey();
+    const mouse = lastWheelKind === 'mouse' && !keyed && !ev.shiftKey;
     const smoothMouse = lastWheelKind === 'mouse' && !ev.ctrlKey;
-    const wantZoom = mouse || !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
-    if (wantZoom) {
+    if (does === 'zoom') {
       const box = Number.isFinite(r.width) && Number.isFinite(r.height) ? r : getRect();
       const bx = ev.clientX - box.left, by = ev.clientY - box.top;
       const inBox = bx >= 0 && bx <= box.width && by >= 0 && by <= box.height;
@@ -899,7 +912,9 @@ export function attachPatternGestures(
       return true;
     }
     const at = D.toPoint(x, y);
-    if (!at) return false;
+    // (a slide that goes on under a key that came down part-way: off the picture it moves nothing, and is still
+    //  kept from the browser, which would zoom the page for a wheel with Control)
+    if (!at) { if (!keyed && !ev.shiftKey) return false; if (x < 0 || x > r.width || y < 0 || y > r.height) return false; ev.preventDefault(); return true; }
     ev.preventDefault();
     const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = D.lockY ? 0 : Math.max(-2000, Math.min(2000, ev.deltaY * unit));
     if (!dx && !dy) return true;
@@ -1386,7 +1401,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; wheelRoute.stop(); lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });

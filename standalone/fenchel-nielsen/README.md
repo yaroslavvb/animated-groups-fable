@@ -13518,8 +13518,124 @@ the pattern's ran against its unit tests, the same eight and the old slack put b
 stream above is made up from what the source and the documentation say. WebKit on the M5 would be told the same
 made-up events. `npm run test:120hz`, skipped at his word of 3 Dec.
 
+## A key on a slide's coast; the scissors and the rail under Unfold; eighteen cone points (Wed 9 Dec 2026)
+
+Four of his notes of that morning: the first on the laptop, in Chrome, with the Surface of `2222` in front; the
+other three on the phone.
+
+### Control pressed after the fingers have left
+
+> Feedback to Finchel Nielsen. When I'm s-- Uh, I can spin it, and, uh, when I release, um, the trackpad on my
+> laptop and I press down Control, it, uh, zooms in rapidly, even though I'm not holding, I'm not touching the
+> trackpad anymore. So the... It needs to be changed not to register. The, the zoom must only happen when I'm
+> holding, when I'm touching the trackpad. If I'm not touching, the Control should not zoom it in.
+
+(10:31.) **What happened.** After two fingers leave a trackpad, macOS goes on sending their slide for a second or
+so, dying away: the coast. Each of those events carries whatever keys are down as it comes. The page read every
+event by its own keys, so Control pressed during the coast made a zoom of what was left of a spin, and a coast of
+a few hundred pixels is a zoom of several times.
+
+**Now** what a slide of two fingers does is settled where it begins (`wheel-route.js`, used by the figure in
+`gl3.js` and by the pattern in `pattern-gestures.js`). Events less than 220 ms apart are one stream.
+
+- A stream that began as a slide stays a slide whatever keys come down: the figure turns on, the pattern slides on.
+- A key held as the fingers come down, after a rest, does what it did: Control, Alt, Cmd or Z zoom, Shift turns the
+  pattern.
+- A key let go part-way ends its zoom or its turn, and what is left of that stream moves nothing. It would
+  otherwise slide the picture at a zoom's speed.
+- A pinch zooms as it comes, in the middle of a slide too. Chrome tells a page of a trackpad's pinch as a wheel
+  event with Control set that nobody pressed, and the event itself tells it from a slide that carries a real
+  Control: the old count (`wheelDeltaY`) of a pinch is one whole notch, 120, whatever its size, and a slide's is
+  three to the pixel the other way (Chromium, `components/input/touchpad_pinch_event_queue.cc`; `wheel-kind.js`
+  for the slide). Where an event does not tell (no old count), the page goes by whether it has seen the Control
+  key go down.
+- A mouse's wheel is no part of this: each notch does what it asks.
+
+### The scissors under Unfold
+
+> Feedback for Finchel Nielsen. When I'm doing the tiling and folding, the cutting thing should be turned off
+
+(11:54, the phone.) The scissors themselves were off under Unfold already: opening Unfold puts them away, and has
+since the view came into the Surface's box. What was left was their key, in the bar right under the picture and
+its rail, where a thumb that slips off the rail lands on it; pressed, it shut Unfold and began a cut. **Now** the
+key is away from the bar while Unfold is open, and back when Unfold is shut. I took "the cutting thing" for that
+key. If he meant something else, it is not done.
+
+### The rail takes a finger from further off
+
+> Feedback from Vincent Nielsen. Uh, in the unfolding view, when I try to, uh, go from surface to pattern, the
+> slider is too narrow. Sometimes I start rotating the shape instead. It should be made wider
+
+(12:00, the phone, 443 by 755.) The rail's box is 36 px high, with its line 25 px down, under the names of its
+stops. A finger that came down just above the box was on the figure, and turned it. **Now**, where a finger may be
+the pointer (`any-pointer: coarse`), the rail takes a touch from 20 px above its box, down to the picture's edge
+(8 px), and across its own padding at the two ends, and its thumb is 20 px across where a mouse's is 16. What is
+drawn is where it was, and a mouse's rail is as it was. The zipper's rail is the same kind of rail and has the same
+reach.
+
+### Eighteen cone points
+
+> Feedback from Hencho Nielsen. I just tried the large orbifold and in the surface view, uh, the sphere
+> disappeared. I just see the cones
+
+(12:02, the phone, `666666666666666666`.) The page has sixteen colours for a surface's features, and the figure
+looked the seventeenth up past the end of the list. It got nothing for a colour, and the builder of the body's
+mesh stopped on that, at every frame; the cones' marks are drawn another way, and stayed. It had been so for any
+surface of more than sixteen features since the palette became a list of sixteen (`d57441e1`, Fri 4 Dec). **Now**
+the colours go round again, as the pattern's always have (the seventeenth has the first's), and a feature with no
+colour would be drawn in ink instead of stopping the figure.
+
+**Checked** in Chrome on the mini. The notes' own section, alone: 21 of 21.
+
+| | before | now |
+|---|---|---|
+| the figure: a slide of 240 px and its coast of 297, Control down on the coast | zoomed | turned 2.417, as with no key (2.417); zoom 1.000 |
+| the same with Alt, with Cmd | zoomed | turned 2.417; zoom 1.000 |
+| Control held as the fingers come down, four events of 40 px | zoom 1.492 | zoom 1.492 |
+| Control let go while its zoom runs | the rest turned the figure | zoom ends; turned 0 |
+| a pinch in the middle of a slide | zoomed | zoomed (by 1.334), and the slide turned it 0.540 |
+| the pattern (`442`): Control, or Shift, down on a slide's coast | zoomed, or turned | comes to rest where it does with no key (to 1e-6) |
+| a phone, Unfold open: the scissors' key | in the bar | away; back when Unfold is shut |
+| a finger down 12 px above the rail, going right | turned the figure | the rail goes from 0.500 to 0.825; the figure stays |
+| a finger down 60 px above the rail | turned the figure | turns the figure |
+| `666666666666666666` on the Surface | cones only | the body and eighteen cones; 100 % of the box's middle drawn |
+
+Every made-up wheel event was kept from the browser (38 of 38 each time), so Control with a slide never zooms the
+page itself. The whole suite ran once, ten at a time, on the tree that ships: **2056 of 2103**, unit tests 1280 of
+1280 (17 checks do not apply on the mini). The 47 are, name for name, the 47 of the run before this change: 44 of
+main's from before today and the three that came with this morning's commits. The check of the colours was added
+after that run and ran with its section.
+
+Two older checks changed with it. The one of Mon 7 Dec, 19:46, made its pinch up with a slide's old count; it now
+makes it as Chrome does. The one of Sun 6 Dec, 17:23, pressed the scissors' key with Unfold open; it now sees that
+the key is away, and puts the scissors on as an address does, which still shuts Unfold.
+
+**Wrong versions:** thirty-four, thirty-three refused. Sixteen were built and run in the browser against the notes' section, all
+refused: on the figure, and on the pattern, each event read by its own keys as before; what is left after a key
+is let go turning the figure; the rule holding nothing; a slide's coast stopped dead under a key; a zoom going on
+after its key; every event beginning anew, and none ever; a slide that carries Control taken for a pinch; the
+scissors' key left in the bar; the bar not told that Unfold opened, or that it shut; the thumb left at 16 px; the
+reach 4 px; the reach given to no screen; the palette not wrapped (the figure is then still drawn whole, in ink,
+which shows the second guard at work). Eighteen ran against the unit tests, seventeen refused: the pinch not
+known by its notch; a slide of exactly 40 px; a wheel that counts in lines; the key's word always taken, and
+never; a slide straight across; the rest ten times as long, and none; the pattern's own handling of what is left
+of a stream, and of a slide off the picture. The one not refused took out the line that ends a stream when the
+picture is stopped. No test needs that line, and on reflection neither does the page: a coast that still comes
+after a stop should not let a key in either. It goes out with the next change.
+
+**Not tried:** a trackpad under real fingers. Nothing here can make one coast, and every stream above is made up
+as Chrome's source says it tells of them; in Safari a pinch is a gesture event and not a wheel, and in Firefox a
+pinch is a wheel with Control and no old count, which goes by the key seen. His phone in hand: the touch screen is
+made up in Chrome on the mini at his phone's size. `npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- A key on a slide's coast; the scissors and the rail under Unfold; eighteen cone points (Wed 9 Dec 2026): a key
+  pressed in the middle of a slide waits for a rest of 220 ms before it counts, so Control pressed while the
+  fingers still slide does not zoom until they stop and begin again; a key let go ends its zoom and the rest of
+  that stream moves nothing, rather than sliding on; the scissors' key hides under Unfold and not under Zip it up;
+  the rail's wider reach is for fingers only and takes 20 px of the figure above it; past sixteen features the
+  colours repeat.
 - A pinch and a twist at once, in Safari (Wed 9 Dec 2026): the page's own slack between the two on a trackpad is
   taken out whole, not made narrower, so fingers that part a little while they turn now zoom a little too; the
   glass keeps its slack; at a seam the nearer of the two readings is taken.
