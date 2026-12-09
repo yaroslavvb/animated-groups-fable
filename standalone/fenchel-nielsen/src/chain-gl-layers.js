@@ -1,5 +1,5 @@
 // chain-gl-layers.js — Focused WebGL2 scene-layer render helpers for chain-gl
-// (ground, Euclidean open tint, hyperbolic funnels, commas, plain/Kagome weave,
+import { isOutlineOnlyCollar } from './prints.js';
 // chainmail ribbons/dots, funnel cuffs, geodesic lines/cusps, and cone/corner marks).
 
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
@@ -184,8 +184,17 @@ export function drawFunnelTintLayer(ctx, frame) {
 
 // ---- 4. Native WebGL2 smooth Commas (instanced triangulated comma pinwheels with 1-px AA fringe) ----
 
+function setFadeZUniform(gl, uFadeZ, isEuclid, G, sceneR, open = false) {
+  if (uFadeZ === undefined || uFadeZ === null) return;
+  if (!isEuclid && G.chartId !== 1 && sceneR > 2.5 && !open) {
+    gl.uniform2f(uFadeZ, Math.cosh(sceneR - 0.65), Math.cosh(sceneR - 0.03));
+  } else {
+    gl.uniform2f(uFadeZ, 0.0, 0.0);
+  }
+}
+
 export function drawCommasLayer(ctx, frame) {
-  const { commas, n, rimByF, byF, isEuclid, isDisc, isUhp, scaleE, G, W, H, colors, sharpLinear, edgeRgb, chartRpx, fboDpr } = frame;
+  const { commas, n, rimByF, byF, isEuclid, isDisc, isUhp, scaleE, G, W, H, colors, sharpLinear, edgeRgb, chartRpx, fboDpr, sceneR } = frame;
   if (!commas || !commas.polys) return;
   const { gl, commaP, instVbo, loInstVbo, _p3 } = ctx;
 
@@ -245,6 +254,7 @@ export function drawCommasLayer(ctx, frame) {
     gl.uniform1f(commaP.u.uRpx, chartRpx);
     gl.uniform1f(commaP.u.uDpr, fboDpr);
     ctx.setChartUniforms(commaP.u, G, isEuclid);
+    setFadeZUniform(gl, commaP.u.uFadeZ, isEuclid, G, sceneR, false);
     if (loCount) { gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loCount * 9)); }
     if (hiCount) { gl.bindBuffer(gl.ARRAY_BUFFER, instVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, hiCount * 9)); }
     if (underEntry && underEntry.hi) {
@@ -340,7 +350,7 @@ function packWeaveLines(ctx, frame, ls, maxMul, skipHyp = null) {
 
 function bindWeaveProg(ctx, frame) {
   const { gl, weaveP, weaveVao } = ctx;
-  const { W, H, G, chartRpx, fboDpr, isEuclid } = frame;
+  const { W, H, G, chartRpx, fboDpr, isEuclid, sceneR } = frame;
   gl.useProgram(weaveP.prog);
   gl.bindVertexArray(weaveVao);
   gl.uniform2f(weaveP.u.uSize, W, H);
@@ -348,6 +358,7 @@ function bindWeaveProg(ctx, frame) {
   gl.uniform1f(weaveP.u.uRpx, chartRpx);
   gl.uniform1f(weaveP.u.uDpr, fboDpr);
   ctx.setChartUniforms(weaveP.u, G, isEuclid);
+  setFadeZUniform(gl, weaveP.u.uFadeZ, isEuclid, G, sceneR, false);
 }
 
 export function drawPlainWeaveLayer(ctx, frame) {
@@ -845,6 +856,7 @@ export function drawKagomeWeaveLayer(ctx, frame) {
     gl.uniform1f(kagomePolyP.u.uRpx, chartRpx);
     gl.uniform1f(kagomePolyP.u.uDpr, fboDpr);
     ctx.setChartUniforms(kagomePolyP.u, G, isEuclid);
+    setFadeZUniform(gl, kagomePolyP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
     for (let di = 0; di < ranges.length; di++) {
       const [firstV, countV, col] = ranges[di];
       gl.uniform4f(kagomePolyP.u.uColor, col[0], col[1], col[2], 1.0);
@@ -897,13 +909,7 @@ function drawRibbonBatchPass(ctx, frame, poly, entry, geom, instCount, vbo, byte
   gl.uniform1f(progObj.u.uRib2, (poly.rib || ribbon) * 2);
   gl.uniform1f(progObj.u.uWmax, ctx.ribbonWmax(poly, zWmax));
   ctx.setChartUniforms(progObj.u, G, isEuclid);
-  if (progObj.u.uFadeZ !== undefined && progObj.u.uFadeZ !== null) {
-    if (!isEuclid && G.chartId !== 1 && sceneR > 2.5 && !poly.open) {
-      gl.uniform2f(progObj.u.uFadeZ, Math.cosh(sceneR - 0.65), Math.cosh(sceneR - 0.03));
-    } else {
-      gl.uniform2f(progObj.u.uFadeZ, 0.0, 0.0);
-    }
-  }
+  setFadeZUniform(gl, progObj.u.uFadeZ, isEuclid, G, sceneR, !!poly.open);
   if (entry.collapsed) {
     gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
   } else if (progObj.u.uCenterPt !== undefined && progObj.u.uCenterPt !== null) {
@@ -929,6 +935,7 @@ function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalA
   gl.uniform1f(commaP.u.uRpx, chartRpx);
   gl.uniform1f(commaP.u.uDpr, fboDpr);
   ctx.setChartUniforms(commaP.u, G, isEuclid);
+  setFadeZUniform(gl, commaP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
   gl.uniform4f(commaP.u.uColor, colLin[0], colLin[1], colLin[2], 1.0);
   for (let fi = 0; fi < fillStrands.length; fi++) {
     const { entry, cullReach } = fillStrands[fi];
@@ -1150,7 +1157,7 @@ export function drawRibbonsLayer(ctx, frame) {
         }
         if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
         runRibbonPassList(ctx, frame, batchList, 'mail', 1.1, 0.34, bLin[0], bLin[1], bLin[2], 1.0, 1);
-        runRibbonPassList(ctx, frame, batchList, 'edge', 0.0, 0.0, bLin[0], bLin[1], bLin[2], 1.0, 3);
+        runRibbonPassList(ctx, frame, batchList, 'edge', 0.0, 0.0, bLin[0], bLin[1], bLin[2], got.outlineOnly ? 0.42 : 1.0, 3);
         runRibbonPassList(ctx, frame, batchList, 'mail', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 2);
         runRibbonPassList(ctx, frame, batchList, 'plain', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 0);
       };
@@ -1491,6 +1498,7 @@ export function drawLinesAndIdealLayer(ctx, frame) {
     gl.uniform1f(lineP.u.uDpr, fboDpr);
     if (lineP.u.uArcStrip) gl.uniform1f(lineP.u.uArcStrip, useArcStrip ? 1.0 : 0.0);
     ctx.setChartUniforms(lineP.u, G, isEuclid);
+    setFadeZUniform(gl, lineP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, useArcStrip ? LINE_STRIP_VERTS : 4, lineCount);
   }
 
@@ -1544,6 +1552,7 @@ export function drawLinesAndIdealLayer(ctx, frame) {
       gl.uniform1f(coneP.u.uDpr, fboDpr);
       if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 0.0);
       ctx.setChartUniforms(coneP.u, G, false);
+      setFadeZUniform(gl, coneP.u.uFadeZ, false, G, frame.sceneR, false);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cnt);
     }
   }
@@ -1645,6 +1654,7 @@ export function drawConesLayer(ctx, frame) {
     gl.uniform1f(coneP.u.uDpr, fboDpr);
     if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
     ctx.setChartUniforms(coneP.u, G, isEuclid);
+    setFadeZUniform(gl, coneP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
   return true;
@@ -1747,11 +1757,13 @@ export function renderSceneContent(ctx, params) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+  const outlineFirst = isOutlineOnlyCollar(frame.collar);
   drawEuclidOpenTintLayer(ctx, frame);
   const funnelCount = drawFunnelTintLayer(ctx, frame);
+  if (outlineFirst) drawRibbonsLayer(ctx, frame);
   drawCommasLayer(ctx, frame);
   drawWeaveLayer(ctx, frame);
-  drawRibbonsLayer(ctx, frame);
+  if (!outlineFirst) drawRibbonsLayer(ctx, frame);
   drawFunnelCuffsLayer(ctx, frame, funnelCount);
   drawLinesAndIdealLayer(ctx, frame);
   const drewCones = drawConesLayer(ctx, frame);

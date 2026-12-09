@@ -198,7 +198,7 @@ export function computePerceptualGhosting({
   if (blurActive && effTaps >= 2) {
     const tapGap = step / Math.max(1, effTaps);
     const coverage = 1 - clampVal((tapGap - 1.5) / 1.5, 0, 1);
-    const idealAtten = 1 / (1 + 0.30 * Math.min(effTaps, 16));
+    const idealAtten = 1 / (1 + 0.30 * Math.min(effTaps, 48));
     shutterAtten = 1 - coverage * (1 - idealAtten);
     if (isSinglePassJitter) {
       shutterAtten = Math.max(shutterAtten, 0.55);
@@ -857,7 +857,7 @@ export function computeCameraFidelityMotion({
       const dTh = Ge.ringKappa > 0 ? txE / Ge.ringKappa : 0;
       dx = 0;
       dy = 0;
-      rotRad = dTh;
+      rotRad = -dTh;
       flowPx = Math.abs(dTh) * Ge.ringMid;
     } else if (frameAccE) {
       const txE = frameAccE[2] || 0;

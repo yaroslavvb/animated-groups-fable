@@ -46,12 +46,13 @@ const SMALL = 800;      // the longest side of a moment drawn small, px
 // surface given where it lies (uBall.w = 0: aPos, aNrm)
 const HULL_VS = `#version 300 es
 precision highp float;
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
-uniform mat4 uVP; uniform mat4 uVPs; uniform vec4 uBall; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uHalf;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=4) in vec3 aPrevPos;
+uniform mat4 uVP; uniform mat4 uVPs; uniform vec4 uBall; uniform vec4 uPrevBall; uniform int uUsePrev; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uHalf;
 out vec2 vD;
 void main() {
   vec3 n = uBall.w > 0.0 ? aPos : aNrm, world = uBall.w > 0.0 ? uBall.xyz + uBall.w * aPos : aPos;
-  vec4 a = uVP * vec4(world, 1.0), b = uVPs * vec4(world, 1.0);
+  vec3 prevWorld = uUsePrev == 0 ? world : (uBall.w > 0.0 ? uPrevBall.xyz + uPrevBall.w * aPos : aPrevPos);
+  vec4 a = uVP * vec4(world, 1.0), b = uVPs * vec4(prevWorld, 1.0);
   vD = (a.xy / a.w - b.xy / b.w) * uHalf;
   // (which way the surface faces on the screen: against its motion, it is on the side being left)
   gl_Position = dot(vec2(dot(n, uRight), dot(n, uUp)), vD) < 0.0 ? b : a;
@@ -317,7 +318,7 @@ export function createBlur3(gl, compile, opts = {}) {
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
   };
-  B.hull = (cam, VPs) => {
+  B.hull = (cam, VPs, usePrev = false) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, wayFbo);
     gl.viewport(0, 0, sw, sh);
     // (nothing drawn: no way gone. 32768 in each pair of bytes)
@@ -326,6 +327,8 @@ export function createBlur3(gl, compile, opts = {}) {
     const u = B.prog.u;
     gl.useProgram(B.prog.p);
     gl.uniformMatrix4fv(u.uVP, false, cam.VP); gl.uniformMatrix4fv(u.uVPs, false, VPs);
+    gl.uniform1i(u.uUsePrev, usePrev ? 1 : 0);
+    gl.uniform4f(u.uPrevBall, 0, 0, 0, 0);
     gl.uniform3fv(u.uRight, cam.r); gl.uniform3fv(u.uUp, cam.u); gl.uniform2f(u.uHalf, B.w / 2, B.h / 2);
     if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
   };

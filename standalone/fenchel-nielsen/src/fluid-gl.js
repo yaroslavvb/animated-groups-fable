@@ -206,6 +206,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let gpuClass = opts && opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high');
   let lastRenderTier = 0;
   let emaFrameMs = 16.67;
+  let paintShinePts = [];
   const splatQueue = [];
   const pendingParentSphereSplats = [];
   let skippedSphereChildDt = 0;
@@ -593,6 +594,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let lastStepPerfNow = 0;
   let slowStreak = 0;
   let fastStreak = 0;
+  let fastTouchDragActive = false;
   let currentWrapS = 0;
   let currentWrapT = 0;
 
@@ -989,7 +991,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const stepRate = readKnob('fluid.stepRate');
     const govActive = flag('perf.governor') === true;
     const displayFilter = (govActive && stepRate !== 2) ? 'catmull' : readKnob('fluid.displayFilter');
-    return wantAdaptiveSimResCfg(domain, chart, {
+    const baseSim = wantAdaptiveSimResCfg(domain, chart, {
       baseSimRes: BASE_SIM_RES,
       isPhone,
       domHx,
@@ -997,6 +999,17 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       displayFilter,
       stepRate,
     });
+    if (
+      domain && domain.kind === 'E' && !domain.frieze && chart === 'plane'
+      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
+      && lastRenderTier === 0 && displayFilter !== 'bilinear' && stepRate !== 2
+    ) {
+      const eMax = domain.e1 && domain.e2
+        ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
+        : 0;
+      if (eMax >= 3.5 || Math.min(lastCanvasW, lastCanvasH) >= 950) return Math.max(224, baseSim);
+    }
+    return baseSim;
   };
 
   const wantAdaptiveDyeRes = (domain, chart = 'disc', zoom = 1, tier = lastRenderTier) => {
@@ -1038,6 +1051,16 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       && displayFilter !== 'bilinear' && stepRate !== 2
     ) {
       return Math.max(512, base);
+    }
+    if (
+      domain && domain.kind === 'E' && !domain.frieze && chart === 'plane'
+      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
+      && tier <= 1 && displayFilter !== 'bilinear' && stepRate !== 2
+    ) {
+      const eMax = domain.e1 && domain.e2
+        ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
+        : 0;
+      if (eMax >= 3.5 || Math.min(lastCanvasW, lastCanvasH) >= 950) return Math.max(1024, base);
     }
     return base;
   };
@@ -1460,7 +1483,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   function ensureBloomPass() {
     if (bloomPass || !gl || !ready || lost) return bloomPass;
     try {
-      bloomPass = createFluidBloomPass(gl, emptyVao, { isPhone, perf: perfHooks });
+      bloomPass = createFluidBloomPass(gl, emptyVao, { isPhone, isTouch, perf: perfHooks });
     } catch {
       bloomPass = null;
     }
@@ -1503,6 +1526,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     try {
       cuspGL = createFluidCuspGL(gl, {
         isPhone,
+        gpuClass: glGpuClass,
         velFmt: velFmtNow,
         dyeFmt: dyeFmtNow,
         scalarFmt: scalarFmtNow,
@@ -2042,6 +2066,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (u.uMode !== undefined && u.uMode !== null) gl.uniform1i(u.uMode, mode);
     if (u.uDomCenter !== undefined && u.uDomCenter !== null) gl.uniform2f(u.uDomCenter, domCx, domCy);
     if (u.uDomHalf !== undefined && u.uDomHalf !== null) gl.uniform2f(u.uDomHalf, domHx, domHy);
+    if (u.uHasFunnel !== undefined && u.uHasFunnel !== null) {
+      gl.uniform1i(u.uHasFunnel, mode === 0 && currentDomain && currentDomain.hasFunnel ? 1 : 0);
+    }
+    if (u.uMsCascade !== undefined && u.uMsCascade !== null) {
+      gl.uniform1f(u.uMsCascade, multiscale ? 1.0 : 0.0);
+    }
     if (u.uRosette !== undefined && u.uRosette !== null) {
       // (a rosette: where its fluid ends and where its ink begins to thin, as radii in the measure of its square,
       // whose half side is 0.5; and how much ink goes in a step at the end. 0 0 0 on every other domain.)
@@ -2482,6 +2512,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get simTime() { return simTime; },
     get SIM_RES() { return SIM_RES; },
     get DYE_RES() { return DYE_RES; },
+    get multiscale() { return multiscale; },
+    get paintShine() { return paintShinePts; },
     get domCx() { return domCx; },
     get domCy() { return domCy; },
     get domHx() { return domHx; },
@@ -2557,6 +2589,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     isActive: () => active && ready && !lost,
     setPerf: bindPerf,
     setKnobGetter(fn) { knobsGetter = typeof fn === 'function' ? fn : null; },
+    setPaintShine(pts) { paintShinePts = Array.isArray(pts) ? pts : []; },
     finishGl: finishFluidGl,
 
     setVisible(on) {
@@ -2664,7 +2697,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         currentDomain = domain;
         syncDomainCache(domain);
         const sg = ensureSphereGL();
-        const lowTier = readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && readKnob('fluid.displayFilter') === 'bilinear');
+        const lowTier = readKnob('fluid.stepRate') === 2 || readKnob('fluid.displayFilter') === 'bilinear';
         if (sg) sg.setDomain(domain, { preserve: canPreserveS, lowTier });
         curVpW = 0;
         curVpH = 0;
@@ -2970,7 +3003,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
       const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
       const px60 = hasPx60 ? stepOpts.px60 : 0;
-      const fastTouchDrag = !hasPx60 || px60 >= 5.5;
+      const movingTouchNow = !!(stepOpts && stepOpts.movingTouch);
+      if (!(movingTouchNow || swipeFast)) {
+        fastTouchDragActive = false;
+      } else if (!hasPx60 || px60 >= 5.5) {
+        fastTouchDragActive = true;
+      } else if (px60 <= 3.8) {
+        fastTouchDragActive = false;
+      }
+      const fastTouchDrag = !hasPx60 || fastTouchDragActive;
       const swipeSurrogateOn = flag('fluid.swipeSurrogate') !== false && surrogateOn && !isZooming && !playOrPaint;
       const swipeSurrogateActive = swipeSurrogateOn && (
         (!disableTier0Surrogate && fastTouchDrag && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18)))
@@ -3042,8 +3083,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
       const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
       const cuspCount = cuspGL ? cuspGL.count() : 0;
+      const wallCount2D = currentDomain && currentDomain.walls ? currentDomain.walls.length : 0;
       const activeZoomChild = (hypZoomGL && hypZoomGL.isActive()) || (zoomGL && zoomGL.isActive());
-      if (unforcedIters2D && gpuClassNow === 'tablet_high' && (cuspCount >= 1 || DYE_RES >= 1024 || SIM_RES >= 224)) {
+      if (unforcedIters2D && gpuClassNow === 'tablet_high' && (cuspCount >= 1 || wallCount2D >= 10 || DYE_RES >= 1024 || SIM_RES >= 224)) {
         pressureIters = Math.min(pressureIters, 10);
       }
       if (unforcedIters2D && gpuClassNow === 'desktop_high' && cuspCount >= 2 && (SIM_RES >= 224 || DYE_RES >= 1024)) {
@@ -3384,7 +3426,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           lastWrittenIsFloat = simIsFloat;
         }
         if (mode === 0 && hypZoomGL && hypZoomGL.isActive()) {
-          if (lastViewH) {
+          if (lastViewH && !lastViewH.synced) {
+            lastViewH.synced = true;
             hypZoomGL.syncWindow(currentDomain, {
               M: lastViewH.M,
               C: lastViewH.C,
@@ -3402,8 +3445,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             const tr = typeof hypZoomGL.didTransition === 'function' ? hypZoomGL.didTransition() : null;
             if (tr) pendingTransitions.push(tr);
           }
+          let cuspFullCov = false;
+          if (hasActiveCusps && anyCuspZoomedState(cuspState, cuspCount) && cuspState.visCov60) {
+            for (let ci = 0; ci < Math.min(4, cuspCount); ci++) {
+              if (cuspState.visCov60[ci] >= 0.95) { cuspFullCov = true; break; }
+            }
+          }
           const hypMustStep = typeof hypZoomGL.needsStep === 'function' && hypZoomGL.needsStep();
-          if (hypZoomGL.isActive() && (!holdChildPde || hypMustStep || playOrPaint)) {
+          if (hypZoomGL.isActive() && !cuspFullCov && (!holdChildPde || hypMustStep || playOrPaint)) {
             hypZoomGL.step({
               dt: effDt2D,
               simTime,
@@ -3424,7 +3473,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           }
         }
         if (mode === 1 && zoomGL && zoomGL.isActive()) {
-          if (lastViewE) {
+          if (lastViewE && !lastViewE.synced) {
+            lastViewE.synced = true;
             zoomGL.syncWindow(currentDomain, {
               camX: lastViewE.camX,
               camY: lastViewE.camY,
@@ -3551,7 +3601,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             (currentDomain.kind === 'H' && hypZoomGL && hypZoomGL.isActive() && hypZoomGL.blendWeight() > 0.15)
             || (currentDomain.kind === 'E' && zoomGL && zoomGL.isActive() && zoomGL.blendWeight() > 0.15)
           );
-          if (childActiveNow && zoom < 2.2 && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
+          if (childActiveNow && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
             wantDyeRes = DYE_RES;
           }
           let resized = false;
@@ -3598,7 +3648,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
         const tierBilinearShut = (tierR >= 2 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35))
           || (tierR === 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35));
-        const shutFilter = (useBilinear || (shut && useFastShutter && (tierBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
+        const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
+        const shutFilter = (useBilinear || wideTabletUhpShut || (shut && useFastShutter && (tierBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
         const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
           && ((cuspGL && cuspGL.count() > 0 && lastCuspCadence !== 'off')
             || currentDomain.kind === 'S'
@@ -3616,9 +3667,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const cuspCadenceR = readCuspCadence(args);
         lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;
-        if (activeMovingTouch && currentDomain.kind === 'H') {
+        if (wideTabletUhpShut) {
+          const diff = 0.72 - curShutScale;
+          curShutScale = Math.abs(diff) <= 0.02 ? 0.72 : curShutScale + 0.35 * diff;
+        } else if (activeMovingTouch && currentDomain.kind === 'H') {
           if (!isPhone) {
-            curShutScale = 0.75;
+            curShutScale = tierR >= 1 ? 0.75 : 1.0;
           } else {
             const phoneTarget = mAlphaR <= 0.15 ? 1.0 : Math.max(0.67, 1.0 - 0.33 * Math.min(1, (mAlphaR - 0.15) / 0.55));
             const diff = phoneTarget - curShutScale;

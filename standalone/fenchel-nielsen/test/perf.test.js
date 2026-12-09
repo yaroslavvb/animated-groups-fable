@@ -311,6 +311,7 @@ test('canonical traces cover all Priority 1 Jets and Priority 2 scenarios', () =
     'len-222f-surface', 'rest-idle',
     'jets-237-fast', 'jets-star238-fast', 'jets-star288-fast', 'jets-star23i-drag',
     'voronoi-star238-wheel', 'voronoi-237-drag', 'voronoi-star23i-drag', 'pebbles-4star2-scroll',
+    'jets-333star-pan', 'jets-22star-inf-uhp', 'jets-star23inf-disc', 'jets-star225-sphere', 'twist-slider-3333',
   ];
   for (const id of required) {
     assert.ok(TRACE_BY_ID.has(id), `missing trace ${id}`);
@@ -319,8 +320,8 @@ test('canonical traces cover all Priority 1 Jets and Priority 2 scenarios', () =
     assert.ok(tr.hash && tr.hash.includes('k='));
   }
   assert.equal(TRACES.length, required.length);
-  assert.equal(resolveTraces('jets').length, 17);
-  assert.equal(resolveTraces('all').length, 37);
+  assert.equal(resolveTraces('jets').length, 21);
+  assert.equal(resolveTraces('all').length, 42);
   assert.deepEqual(resolveTraces('jets-3333-play,len-3333-short').map((t) => t.id), ['jets-3333-play', 'len-3333-short']);
   assert.throws(() => resolveTraces('does-not-exist-xyz'), /Unknown trace/);
 });

@@ -350,14 +350,14 @@ test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/kn
     assert.ok((env.events.drawsByTag.get('CUSP_SPLAT_DYE_FS') || 0) <= 1, 'batched cusp splats collapse to <=1 dye pass');
     assert.ok(fboPasses > 30, `perfHooks must include cusp FBO passes, got ${fboPasses}`);
 
-    // Unfused fallback restores explicit sync & seep passes
+    // Unfused fallback restores explicit vel/dye sync passes and keeps cusp seep disabled
     setFlags({ 'fluid.fusePasses': false });
     try {
       env.events.drawsByTag.clear();
       assert.equal(f.step(1 / 60), true);
       assert.ok((env.events.drawsByTag.get('CUSP_SYNC_VEL_FS') || 0) >= 4);
       assert.ok((env.events.drawsByTag.get('CUSP_SYNC_DYE_FS') || 0) >= 1);
-      assert.equal(env.events.drawsByTag.get('CUSP_SEEP_DYE_FS'), 1);
+      assert.equal(env.events.drawsByTag.get('CUSP_SEEP_DYE_FS') || 0, 0);
     } finally {
       setFlags({ 'fluid.fusePasses': true });
     }

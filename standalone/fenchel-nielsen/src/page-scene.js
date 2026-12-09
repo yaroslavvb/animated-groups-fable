@@ -2,7 +2,7 @@
 
 import { encode, cutsOf, COLORS } from './model.js';
 import { collars, rims, scene, ribOf } from './pattern.js';
-import { printOf } from './prints.js';
+import { printOf, voronoiOutlineOf } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, rightRun, KAGOME } from './weaving.js';
 import { framesOf, commasEuclid } from './commas.js';
@@ -39,7 +39,9 @@ const hyp0 = (W) => W.kind === 'H' && W.lmin > 0;
 
 export function looseWeave(m) {
   const all = weave(m, null, { ...WEAVE, ...WEAVE_LOOSE });
-  if (!(all.lmin > 0) || m.kind !== 'H' || Object.keys(m.st.cuts).length) return all;
+  const cutsLen = Object.keys(m.st.cuts || {}).length;
+  const onePants = !!(m.st && m.st.pants && m.st.pants.length === 1);
+  if (!(all.lmin > 0) || m.kind !== 'H' || (cutsLen > 0 && !onePants)) return all;
   const longer = (c, W) => c.len / W.lmin > 1 + 1e-6;
   if (all.classes.some((c, k) => longer(c, all) && bandOf(all, k).half >= LOOSE_SEEN * (all.W0 || WEAVE.W0))) return all;
   const wide = weave(m, null, { ...WEAVE, ...LOOSE_WIDE });
@@ -98,7 +100,19 @@ export function createSceneHelper(deps) {
       loose: false,
       through: (c) => throughOf(m, c),
       plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined,
-      own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; },
+      own: (c) => {
+        const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null;
+        if (!q) return null;
+        if (q.open || q.mir !== undefined || q.crown !== undefined) {
+          const x = featAt.get('c' + c.cut);
+          if (x) return x.color;
+        }
+        if (q.arc !== undefined) {
+          const fLen = deps.getFeats().length;
+          return COLORS[(fLen + q.arc) % COLORS.length];
+        }
+        return null;
+      },
       wit,
       lit: lit && lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null,
       hasHandles: !!(m.st && m.st.H > 0),
@@ -182,11 +196,14 @@ export function createSceneHelper(deps) {
     const now = performance.now(), key = encode(m);
     let W = wv.W;
     if (!W || wv.at !== key) {
-      W = weave(m, W, WEAVE);
+      const hasFunnel = m.kind === 'H' && ((m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0);
+      const weaveOpts = hasFunnel ? { ...WEAVE, CUT: 2.35, FADE0: 1.55 } : WEAVE;
+      W = weave(m, W, weaveOpts);
       if (W.fresh) {
         wv.memo = new Map(); wv.born = new Map(); wv.loose = false;
         // (a surface of three features has no simple closed geodesic: its shortest closed geodesics are shown instead)
-        if (m.kind === 'H' && !m.st.elementary && !(W.lmin > 0)) { const all = looseWeave(m); if (all.lmin > 0) { W = all; wv.loose = true; } }
+        const needLoose = m.kind === 'H' && !m.st.elementary && (!(W.lmin > 0) || (m.st.pants && m.st.pants.length === 1 && W.classes.length <= 1));
+        if (needLoose) { const all = looseWeave(m); if (all.lmin > 0) { W = all; wv.loose = true; } }
       }
       wv.W = W; wv.at = key;
     }
@@ -269,15 +286,17 @@ export function createSceneHelper(deps) {
     const print = deps.getPrint();
     const feats = deps.getFeats();
     if (m.kind === 'B') return [];
-    const kind = deps.fluidy() ? 'chain' : print.kind;
+    const kind = opts.outlines ? 'outlines' : (deps.fluidy() ? 'chain' : print.kind);
     if (m.kind === 'S') {
+      if (kind === 'outlines') return voronoiOutlineOf(m, print.theta);
       if (kind !== 'chain') return printOf(m, print.theta, kind);
       return collars(m, undefined, null, opts);
     }
-    if (m.kind === 'E') { if (kind !== 'chain') return printOf(m, print.theta, kind); const got = collars(m, undefined, print.theta, opts); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
+    if (m.kind === 'E') { if (kind === 'outlines') return voronoiOutlineOf(m, print.theta); if (kind !== 'chain') return printOf(m, print.theta, kind); const got = collars(m, undefined, print.theta, opts); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
     const starts = {};
     for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
     // (another print of the same cells: a list of strands for every feature)
+    if (kind === 'outlines') { const made = voronoiOutlineOf(m, starts); const out = feats.map((x) => made[x.key] || null); out.outlineOnly = true; return out; }
     if (kind !== 'chain') { const made = printOf(m, starts, kind); return feats.map((x) => made[x.key] || null); }
     const got = rims(m, starts, undefined, opts);
     // (a ribbon is no wider than the gap its rim has to its neighbours': pattern.js, ribOf. A rim that is a point, a
@@ -334,9 +353,9 @@ export function createSceneHelper(deps) {
       const hasArcs = m.kind === 'H' && cutsOf(m).some((c) => c.arc !== undefined);
       rBase = Math.min(rBase, hasArcs ? 3.8 : 3.4);
     } else if (sliding && (!disc.chainGL() || lodGov.jsEma >= 6 || (governor && governor.tier >= 2))) {
-      // Only trim scene radius during slider drag on slow/low-tier/2D paths so fast WebGL2 Voronoi/chainmail
-      // never drops outer rings when grabbing a Twist or Length slider.
-      rBase = Math.min(rBase, 5.0);
+      // Only trim scene radius during slider drag on slow/low-tier/2D paths using a smooth asymptotic cap
+      // so fast WebGL2 Voronoi/chainmail never pops outer rings when grabbing a Twist or Length slider.
+      rBase = rBase <= 4.6 ? rBase : 4.6 + 0.65 * Math.tanh((rBase - 4.6) / 0.65);
     }
     const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 4.5 && lodGov.lod >= 0.25 && lodGov.hasDir;
     let dirCull = null;

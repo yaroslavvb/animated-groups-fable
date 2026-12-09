@@ -210,6 +210,18 @@ describe('motion-60hz: URL config parsing and 60 Hz refresh-counted pacer', () =
     assert.equal(p60.snapshot().hz, 60);
     assert.equal(p60.snapshot().div, 1);
     assert.equal(d60, 30);
+
+    // auto120 stays on 60 Hz grid until setAuto120Ready(true), then unlocks native 120 Hz on >= 100 Hz panels
+    const pAuto = createMotionPacer({ rate: 'auto120', shutter: 2, gate: 0 });
+    t = 1000;
+    for (let i = 0; i < 30; i++) { pAuto.step(t, { policy: 'step' }); t += 1000 / 120; }
+    assert.equal(pAuto.snapshot().rate, 'auto120');
+    assert.equal(pAuto.snapshot().div, 2);
+    pAuto.setAuto120Ready(true);
+    assert.equal(pAuto.snapshot().div, 1);
+    assert.equal(pAuto.snapshot().drawHz, 120);
+    pAuto.setAuto120Ready(false);
+    assert.equal(pAuto.snapshot().div, 2);
   });
 
   it('policy=step never jumps on a late turn; policy=catch stretches shutter over > 2-frame gaps', () => {

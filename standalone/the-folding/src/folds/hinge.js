@@ -665,7 +665,9 @@ export function refineBoundary(domain, mesh, step) {
     if (!(i >= 0 && i < H) || m < 1 || !E[i]) return b;
     const r = E[i].partner >= 0 && E[i].partner < i ? E[i].partner : i;          // the pair's first edge sets the count
     const len = Math.hypot(poly[(r + 1) % H][0] - poly[r][0], poly[(r + 1) % H][1] - poly[r][1]);
-    const k = Math.min(8, Math.ceil(len / m / step - 1e-6));
+    const isMirror = E[i].kind === 'mirror';
+    const edgeStep = isMirror ? step * 0.1 : step;
+    const k = Math.min(isMirror ? 36 : 8, Math.ceil(len / m / edgeStep - 1e-6));
     if (!(k > 1)) return b;
     changed = true;
     const M = m * k, pts = new Float32Array(2 * (M + 1)), cells = new Uint16Array(M + 1);

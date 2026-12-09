@@ -309,11 +309,7 @@ void main() {
     float margin = 1.5 / float(max(1, uRes));
     if (prevUv.x > margin && prevUv.x < 1.0 - margin && prevUv.y > margin && prevUv.y < 1.0 - margin) {
       if (uIsVel == 0) {
-        if (abs(uHalfR - uPrevHalfR) < 1e-4) {
-          o = clamp(textureLod(uSelf, prevUv, 0.0), vec4(0.0), vec4(1.0));
-        } else {
-          o = sampleDyeCrisp(uSelf, prevUv, float(uRes), 0.45);
-        }
+        o = sampleDyeCrisp(uSelf, prevUv, float(uRes), abs(uHalfR - uPrevHalfR) < 1e-4 ? 0.25 : 0.45);
         return;
       }
       vec2 vPrev = textureLod(uSelf, prevUv, 0.0).xy;
@@ -659,8 +655,8 @@ void main() {
     );
     cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
-    cur = mix(cur, parentCol, wEdge * 0.55);
+    float wEdge = 1.0 - smoothstep(0.0, 0.025, edgeDist);
+    cur = mix(cur, parentCol, wEdge * 0.25);
   }
   o = cur;
 }`;
@@ -730,8 +726,8 @@ void main() {
   );
   cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
   float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-  float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
-  cur = mix(cur, parentCol, wEdge * 0.55);
+  float wEdge = 1.0 - smoothstep(0.0, 0.025, edgeDist);
+  cur = mix(cur, parentCol, wEdge * 0.25);
   o = cur;
 }`;
 
@@ -1105,6 +1101,7 @@ export function createFluidHypZoomGL(
   let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null, parentDyeAnchorFbo = null, splatTmpFbo = null;
   let wallTex = null;
   const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  const anchorRes = isPhone ? SIM_RES : Math.min(512, DYE_RES);
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
 
   function createWallTex() {
@@ -1151,7 +1148,7 @@ export function createFluidHypZoomGL(
       curlFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
       divFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
       dyeTmpFbo = createFbo(DYE_RES, dyeFmt);
-      parentDyeAnchorFbo = createFbo(SIM_RES, dyeFmt);
+      parentDyeAnchorFbo = createFbo(anchorRes, dyeFmt);
       if (DYE_RES > 1024 && !splatTmpFbo) splatTmpFbo = createFbo(512, dyeFmt, gl.LINEAR);
       wallTex = createWallTex();
       fboWarmStep = 4;
@@ -1848,9 +1845,10 @@ void main() {
       const shiftM = coldInit ? I3.slice() : findBestShift(curM, nextM);
       const shiftDet = hypDet(shiftM) < 0 ? -1 : 1;
       const octaveChanged = preserveFamily && Math.abs(nextHalfR - curHalfR) > 1e-6;
+      const shiftEps = Math.max(1e-4, 0.5 * curHalfR / Math.max(64, DYE_RES));
       const needReproject = coldInit
         || octaveChanged
-        || maxAbsDiff3(shiftM, I3) > 1e-6;
+        || maxAbsDiff3(shiftM, I3) > shiftEps;
 
       if (coldInit) {
         blendAlpha = 0;
@@ -2050,7 +2048,7 @@ void main() {
         gl.uniform1i(shiftInitP.u.uSelf, dye.read.attach(0));
         gl.uniform1i(shiftInitP.u.uParent, bindTex(parentDyeTex, 1));
         bindDomainUniforms(shiftInitP.u, 2);
-        gl.uniform1i(shiftInitP.u.uRes, SIM_RES);
+        gl.uniform1i(shiftInitP.u.uRes, anchorRes);
         gl.uniform1i(shiftInitP.u.uForceInit, 1);
         gl.uniform1i(shiftInitP.u.uIsVel, 0);
         gl.uniform1f(shiftInitP.u.uParentRes, parentDyeRes);
@@ -2065,7 +2063,7 @@ void main() {
         if (shiftInitP.u.uParentCrisp !== undefined && shiftInitP.u.uParentCrisp !== null) gl.uniform1f(shiftInitP.u.uParentCrisp, parentCrispNow());
         if (shiftInitP.u.uVelBox !== undefined && shiftInitP.u.uVelBox !== null) gl.uniform1f(shiftInitP.u.uVelBox, 0);
         gl.uniform1f(shiftInitP.u.uTime, simTime);
-        blit(parentDyeAnchorFbo.fbo, SIM_RES);
+        blit(parentDyeAnchorFbo.fbo, anchorRes);
       }
       const bindAnchorDye = (unit) => (parentDyeAnchorFbo ? parentDyeAnchorFbo.attach(unit) : bindTex(parentDyeTex, unit));
       if (dyeAdvect === 'semilag') {

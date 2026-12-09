@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   classifyGpu,
+  detectGovernorDevice,
   parseTierConfig,
   readGlRenderer,
   tierPreset,
@@ -1306,4 +1307,21 @@ test('A1: M-series iPad (Apple GPU + highResTablet/16384) classifies as tablet_h
   } finally {
     gov.dispose();
   }
+});
+
+test('S17: iPadOS Safari with Magic Keyboard (coarse=false, Macintosh UA, maxTouchPoints>1) detects tablet_high', () => {
+  const dev = detectGovernorDevice({
+    matchMedia: () => ({ matches: false }),
+    innerWidth: 1366,
+    innerHeight: 950,
+    devicePixelRatio: 2,
+    navigator: {
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15',
+      maxTouchPoints: 5,
+    },
+  });
+  assert.equal(dev.isPhone, false);
+  assert.equal(dev.isTouch, true);
+  assert.equal(dev.highResTablet, true);
+  assert.equal(classifyGpu('Apple GPU', dev).gpuClass, 'tablet_high');
 });

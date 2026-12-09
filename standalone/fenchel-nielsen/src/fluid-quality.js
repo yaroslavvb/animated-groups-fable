@@ -45,6 +45,7 @@ export function wantAdaptiveSimRes(domain, chart = 'disc', opts = {}) {
     return isPhone ? 160 : 256;
   }
   if (domain.kind === 'E' && isEuclid3ViewChart(chart)) {
+    if (chart === 'riemann') return isPhone ? 160 : 256;
     return isPhone ? 160 : 224;
   }
   const dh = domain.domHalf;

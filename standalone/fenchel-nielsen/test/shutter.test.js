@@ -437,7 +437,7 @@ test('fluid-loop stepAndRender(stepSec, pace, frameMotion) eliminates apart drop
       assert.equal(fl.fluidShutter().apart, 0);
       assert.equal(fl.fluidShutter().shut, 8);
       assert.equal(st.movingTouch, true);
-      assert.equal(st.shutScale, 0.75);
+      assert.equal(st.shutScale, 1.0);
       assert.equal(st.cuspCadence, 'half');
 
       // Backward-compatible 2-arg call restores rest state cleanly

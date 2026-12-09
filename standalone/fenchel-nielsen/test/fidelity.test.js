@@ -820,6 +820,25 @@ test('computeCameraFidelityMotion computes accurate shiftUv and speedPx across E
   assert.ok(lpRes.shiftUv[1] < 0);
   assert.ok(lpRes.speedPx > 10);
 
+  // Euclidean ring rotation (+txE rotates CW -> negative rotRad; -txE rotates CCW -> positive rotRad)
+  const ringCw = computeCameraFidelityMotion({
+    kind: 'E',
+    chart: 'ring',
+    W: 800,
+    H: 600,
+    frameAccE: [1, 0, 0.4, 0],
+  });
+  const ringCcw = computeCameraFidelityMotion({
+    kind: 'E',
+    chart: 'ring',
+    W: 800,
+    H: 600,
+    frameAccE: [1, 0, -0.4, 0],
+  });
+  assert.ok(ringCw.rotRad < 0, `ring +txE CW rotation rotRad=${ringCw.rotRad} < 0`);
+  assert.ok(ringCw.speedPx > 0);
+  assert.ok(ringCcw.rotRad > 0, `ring -txE CCW rotation rotRad=${ringCcw.rotRad} > 0`);
+
   // Euclidean Riemann sphere drag
   const thR = 0.06;
   const riemannRes = computeCameraFidelityMotion({

@@ -97,7 +97,21 @@ html.no-topline .fps-row { display: none; }
    Dec 2026, 20:13: "I don't need the light-dark [key]. I've been going on dark, so it can go away"; "Toy does nothing,
    so you can remove that". (A pair of scissors and a "?" stood here too on Thu 3 Dec, for a day.) The page is dark or
    light as the device is. */
+.top { position: relative; }
 .top h1 { margin: 0; font-size: clamp(22px, 3.2vw, 28px); line-height: 1.15; font-weight: 680; letter-spacing: -0.015em; }
+.page-help-btn { position: relative; flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.62; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.page-help-btn::after { content: ""; position: absolute; inset: -9px; }
+.page-help-btn[aria-expanded="true"], .page-help-btn:active { opacity: 1; color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .page-help-btn:hover { opacity: 1; color: var(--ink); } }
+.page-help-pop {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 35; width: min(380px, 100%);
+  padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 10px;
+  background: var(--ground); color: var(--ink); font-size: 14px; line-height: 1.48;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.16);
+}
+.page-help-pop p { margin: 0; }
+.page-help-pop code { font-size: 0.92em; padding: 1px 4px; border-radius: 4px; background: var(--card); }
+.page-help-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
 .link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
 /* which surface */

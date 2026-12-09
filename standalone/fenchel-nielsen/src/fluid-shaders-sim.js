@@ -2,7 +2,7 @@
 
 export const MAX_FLUID_WALLS = 48;
 export const MAX_SPLAT_COPIES = 12;
-export const MAX_BATCH_COPIES = 64;
+export const MAX_BATCH_COPIES = 80;
 export const MAX_BATCH_JETS = 12;
 
 export const SPARK_N = 512;
@@ -1461,6 +1461,7 @@ uniform float uDissip;
 uniform float uSeepRate;
 uniform float uSeepCap;
 uniform int uSeepReach;
+uniform int uHasFunnel;
 out vec4 o;
 ` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
 ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
@@ -1482,9 +1483,11 @@ void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
   ivec2 seepIj = ij;
+  bool isHome = true;
   if (uFuseSync != 0) {
     vec4 fDye = texelFetch(uFoldDye, ij, 0);
     if (fDye.z <= 0.5) {
+      isHome = false;
       uv = fDye.xy;
       seepIj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
     }
@@ -1534,6 +1537,16 @@ void main() {
     outC *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
   }
   if (uMode == 1 && uFuseSync != 0 && uRosette.x > 0.0) outC *= rosetteInk(gl_FragCoord.xy / float(uRes));
+  if (uMode == 0 && uHasFunnel != 0) {
+    vec2 zF = uvToZ(uv, uDomCenter, uDomHalf);
+    float r2F = dot(zF, zF);
+    float fMask = smoothstep(0.935, 0.84, r2F);
+    if (isHome) {
+      float bEdge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+      fMask *= smoothstep(0.002, 0.025, bEdge);
+    }
+    outC *= fMask;
+  }
   o = outC;
 }`;
 
@@ -1556,6 +1569,7 @@ uniform float uDissip;
 uniform float uSeepRate;
 uniform float uSeepCap;
 uniform int uSeepReach;
+uniform int uHasFunnel;
 out vec4 o;
 ` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
 ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
@@ -1577,9 +1591,11 @@ void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
   ivec2 seepIj = ij;
+  bool isHome = true;
   if (uFuseSync != 0) {
     vec4 fDye = texelFetch(uFoldDye, ij, 0);
     if (fDye.z <= 0.5) {
+      isHome = false;
       uv = fDye.xy;
       seepIj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
     }
@@ -1658,6 +1674,16 @@ void main() {
     outC *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
   }
   if (uMode == 1 && uFuseSync != 0 && uRosette.x > 0.0) outC *= rosetteInk(gl_FragCoord.xy / float(uRes));
+  if (uMode == 0 && uHasFunnel != 0) {
+    vec2 zF = uvToZ(uv, uDomCenter, uDomHalf);
+    float r2F = dot(zF, zF);
+    float fMask = smoothstep(0.935, 0.84, r2F);
+    if (isHome) {
+      float bEdge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+      fMask *= smoothstep(0.002, 0.025, bEdge);
+    }
+    outC *= fMask;
+  }
   o = outC;
 }`;
 

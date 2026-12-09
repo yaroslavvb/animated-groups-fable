@@ -88,7 +88,7 @@ export function psuTravel(X, tau, w) {
   return Math.hypot((nr * dr + ni * di) / d2 - u, (ni * dr - nr * di) / d2 - v);
 }
 
-const PROBE_DISC_PTS = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9], [0.5, 0.5]];
+const PROBE_DISC_PTS = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9], [0.96, 0], [-0.96, 0], [0, 0.96], [0, -0.96], [0.5, 0.5], [0.68, 0.68], [-0.68, 0.68], [0.68, -0.68], [-0.68, -0.68]];
 
 /** Max screen travel (in disc-radius units) across the Poincaré disc over duration tau. */
 export function psuMaxTravel(X, tau) {
@@ -226,6 +226,7 @@ export function parseMotionConfig(search = '', hash = '') {
     const rate = q.get('mrate') || (allowShort ? q.get('rate') : null);
     if (rate === '60' || rate === '60hz' || rate === 'base') cfg.rate = '60hz';
     else if (rate === 'native' || rate === 'full' || rate === '120' || rate === '120hz') cfg.rate = 'native';
+    else if (rate === 'auto120' || rate === 'auto') cfg.rate = 'auto120';
     const blur = q.get('mblur') ?? (allowShort ? q.get('blur') : null);
     if (blur !== null && blur !== '') {
       const v = Number(blur);
@@ -247,7 +248,8 @@ export function parseMotionConfig(search = '', hash = '') {
  * (div = max(1, round(hz / 60)): every 2nd refresh on 120 Hz, every refresh on 60 Hz).
  */
 export function createMotionPacer(initialCfg = {}) {
-  let rate = initialCfg.rate === 'native' ? 'native' : '60hz';
+  let rate = initialCfg.rate === 'native' ? 'native' : (initialCfg.rate === 'auto120' ? 'auto120' : '60hz');
+  let auto120Ready = false;
   let shutter = Number.isFinite(initialCfg.shutter) ? Math.max(0, Math.min(2, initialCfg.shutter)) : 2;
   let gate = Number.isFinite(initialCfg.gate) ? Math.max(0, Math.min(24, initialCfg.gate)) : 0;
 
@@ -268,7 +270,7 @@ export function createMotionPacer(initialCfg = {}) {
 
   // Every how-manyth refresh is drawn: the most that still gives 60 frames a second or more (1 at 60, 72, 75, 90 and
   // 100 Hz; 2 at 120, 144 and 165; 3 at 180 and 200; 4 at 240). On the four rates known before, as before.
-  const baseDiv = () => (rate === 'native' ? 1 : Math.max(1, Math.floor(hz / 60 + 0.02)));
+  const baseDiv = () => ((rate === 'native' || (rate === 'auto120' && auto120Ready && hz >= 100)) ? 1 : Math.max(1, Math.floor(hz / 60 + 0.02)));
   const gridIdx = (t, div) => Math.floor(t / div);
 
   function observeTs(ts) {
@@ -354,7 +356,7 @@ export function createMotionPacer(initialCfg = {}) {
     const div = baseDiv();
     const frameT = (div * nominalMs) / 1000;
     let due = !started || gridIdx(tick, div) > gridIdx(lastDrawTick, div);
-    if (rate === '60hz' && started && !force && lastDrawTs > 0 && Number.isFinite(ts) && ts > 0) {
+    if (div >= 2 && started && !force && lastDrawTs > 0 && Number.isFinite(ts) && ts > 0) {
       const elapsed = ts - lastDrawTs;
       const targetMs = div * nominalMs;
       if (div >= 2) {
@@ -475,12 +477,17 @@ export function createMotionPacer(initialCfg = {}) {
     setConfig(next = {}) {
       if (next.rate === '60hz' || next.rate === '60' || next.rate === 'base') rate = '60hz';
       else if (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz') rate = 'native';
+      else if (next.rate === 'auto120' || next.rate === 'auto') rate = 'auto120';
       if (Number.isFinite(next.shutter)) shutter = Math.max(0, Math.min(2, next.shutter));
       if (Number.isFinite(next.gate)) gate = Math.max(0, Math.min(24, next.gate));
       resetCadence();
     },
+    setAuto120Ready(v) {
+      auto120Ready = !!v;
+    },
     snapshot: () => ({
       rate,
+      auto120Ready,
       shutter,
       gate,
       hz,

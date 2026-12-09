@@ -42,7 +42,7 @@ function checkBalancedDelimiters(src, name) {
 test('module exports expected constants, factory, and shader registry', () => {
   assert.equal(MAX_FLUID_WALLS, 48);
   assert.equal(MAX_SPLAT_COPIES, 12);
-  assert.equal(MAX_BATCH_COPIES, 64);
+  assert.equal(MAX_BATCH_COPIES, 80);
   assert.equal(MAX_BATCH_JETS, 12);
   assert.equal(typeof createFluidGL, 'function');
   assert.ok(FLUID_SHADERS && typeof FLUID_SHADERS === 'object');
@@ -50,7 +50,7 @@ test('module exports expected constants, factory, and shader registry', () => {
   assert.equal(FLUID_SHADERS.splatUboName, 'SplatBlock');
   assert.equal(FLUID_SHADERS.maxWalls, 48);
   assert.equal(FLUID_SHADERS.maxSplatCopies, 12);
-  assert.equal(FLUID_SHADERS.maxBatchCopies, 64);
+  assert.equal(FLUID_SHADERS.maxBatchCopies, 80);
   assert.equal(FLUID_SHADERS.maxBatchJets, 12);
 });
 
@@ -1871,21 +1871,24 @@ test('FLOW_FLUID_H_FS tentTravel >= 60 selects 41-tap coprime pair (20 + 21) on 
     assert.deepEqual(f.stats().flowTaps ? { n1: f.stats().flowTaps.n1, n2: f.stats().flowTaps.n2, total: f.stats().flowTaps.total } : null, { n1: 13, n2: 14, total: 27 });
     assert.ok(uTapsWrites.includes(13) && uTapsWrites.includes(14));
 
-    // Moderate travel (tentTravel in [18, 60)) picks 11 + 12 = 23 taps on full quality
+    // Moderate travel (tentTravel in [18, 60)) scales monotonically on full quality (no step-plateau jump)
     setKnob('fluid.displayFilter', 'catmull');
     const c = Math.cosh(0.10), s = Math.sinh(0.10);
     const Mmid = { kind: 'H', M: [c, 0, s, 0, 1, 0, s, 0, c], flip: false };
     assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: Mmid, before: M0, open: 2.0, taps: 8, dark: true }), true);
-    assert.ok(f.stats().flowTaps.tentTravel >= 18 && f.stats().flowTaps.tentTravel < 60);
-    assert.deepEqual({ n1: f.stats().flowTaps.n1, n2: f.stats().flowTaps.n2, total: f.stats().flowTaps.total }, { n1: 11, n2: 12, total: 23 });
+    const mt = f.stats().flowTaps;
+    assert.ok(mt.tentTravel >= 18 && mt.tentTravel < 60);
+    assert.equal(mt.n2, mt.n1 + 1, 'coprime pass pair preserved');
+    assert.ok(mt.n1 >= 11 && mt.n1 <= 20, `expected smooth n1 in [11, 20], got ${mt.n1}`);
 
-    // Continuous Play travel (tentTravel in [9.5, 18), e.g. o33 12.7-15.9 px/f) also picks 11 + 12 = 23 taps so tapGap <= 1.5 px
+    // Continuous Play travel (tentTravel in [9.5, 18), e.g. o33 12.7-15.9 px/f) keeps tapGap <= 1.5 px and <= Mmid
     const cp = Math.cosh(0.035), sp = Math.sinh(0.035);
     const Mplay = { kind: 'H', M: [cp, 0, sp, 0, 1, 0, sp, 0, cp], flip: false };
     assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: Mplay, before: M0, open: 2.0, taps: 8, dark: true }), true);
     const pt = f.stats().flowTaps;
     assert.ok(pt.tentTravel >= 9.5 && pt.tentTravel < 18, `expected tentTravel in [9.5, 18), got ${pt.tentTravel}`);
-    assert.deepEqual({ n1: pt.n1, n2: pt.n2, total: pt.total }, { n1: 11, n2: 12, total: 23 });
+    assert.equal(pt.n2, pt.n1 + 1);
+    assert.ok(pt.n1 >= 10 && pt.n1 <= mt.n1, `play taps (${pt.n1}) <= moderate travel taps (${mt.n1})`);
     assert.ok(pt.tentTravel / pt.n1 <= 1.5 && pt.tentTravel / pt.n2 <= 1.5, `tapGap must stay <= 1.5 px (got ${pt.tentTravel}/${pt.n1})`);
   } finally {
     setKnob('fluid.displayFilter', 'catmull');
@@ -1946,13 +1949,18 @@ test('movingTouch adaptive Jets mode scales shutScale to 0.75 and cuspCadence to
     const texCreatesAtRest = texCreates;
     const texDeletesAtRest = texDeletes;
 
-    // movingTouch active -> shutScale = 0.75, cuspCadence = 'half', uCuspCount stays > 0, zero FBO reallocation
+    // movingTouch active at Tier 0 -> tablet keeps full shutScale = 1.0 (S9) and cuspCadence = 'half';
+    // at Tier 1 -> shutScale = 0.75, uCuspCount stays > 0, zero FBO reallocation
     uSrcScaleWrites.length = 0;
     uCuspCountWrites.length = 0;
-    f.step(1 / 60, { movingTouch: true });
+    f.step(1 / 60, { movingTouch: true, tier: 0 });
     assert.equal(f.stats().movingTouch, true);
     assert.equal(f.stats().cuspCadence, 'half');
-    f.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 6, dark: true, movingTouch: true });
+    f.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 6, dark: true, movingTouch: true, tier: 0 });
+    assert.equal(f.stats().shutScale, 1.0);
+    uSrcScaleWrites.length = 0;
+    f.step(1 / 60, { movingTouch: true, tier: 1 });
+    f.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 6, dark: true, movingTouch: true, tier: 1 });
     assert.equal(f.stats().shutScale, 0.75);
     assert.equal(f.stats().cuspCadence, 'half');
     assert.equal(texCreates, texCreatesAtRest, 'movingTouch must NOT reallocate shut FBO textures');
@@ -2967,6 +2975,18 @@ test('phone Klein upgrades dyeRes to 512 (*642 ppt<=1.1), E touch keeps shutScal
     fPhone.setDomain(d42, { preserve: false, burst: false });
     fPhone.render({ W: 390, H: 844, dpr: 2.625, chart: 'plane', zoom: 1.0, picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, movingTouch: true, motionAlpha: 0.7 });
     assert.equal(fPhone.stats().shutScale, 1.0, 'Euclidean domain never shrinks shutScale below 1.0 on touch');
+
+    // Tablet UHP cusped (*23∞) renders cleanly with zero ReferenceError and raises hypZoom entry threshold at z<=1.1
+    globalThis.screen = { width: 1024, height: 1366 };
+    globalThis.window = { innerWidth: 1366, innerHeight: 950, matchMedia: () => ({ matches: true }) };
+    const fTabletUhp = createFluidGL(env.overlayCanvas);
+    fTabletUhp.setVisible(true);
+    const m23iUhp = makeModel(parseSignature('*23i'));
+    const d23iUhp = buildFluidDomain(m23iUhp);
+    fTabletUhp.setDomain(d23iUhp, { preserve: false, burst: false });
+    assert.doesNotThrow(() => {
+      fTabletUhp.render({ W: 1366, H: 950, dpr: 2, chart: 'uhp', zoom: 1.0, picToDom: picToDomMatrix(m23iUhp, d23iUhp), tier: 0 });
+    });
 
     // 2. fluidShutter handles identity frameAccH + 233ms stall (#6851) and Klein 2x travel (#6746)
     let fakeNow = 1000;

@@ -376,22 +376,8 @@ void main() {
       float xs = uSplatXS[i].x;
       float ss = uSplatXS[i].y;
       float ds = s - ss;
-      if (deepKind > 0.5) {
-        // Organic periodic (or mirror-symmetric) wave on deep cusp wells so turbulent eddies
-        // carve living plumes through the cusp instead of stamping a rigid static circular bullseye
-        // inside a dark ring (Hi-Q 2026-12-05 17:02, 26∞ Poincaré disc).
-        float tx = 6.28318530718 * x;
-        float wave = uIdeal != 0
-          ? 0.36 * cos(tx) * cos(1.05 * uTime) + 0.20 * cos(2.0 * tx) * sin(1.55 * uTime + 0.6)
-          : 0.38 * sin(tx + 1.05 * uTime) + 0.22 * sin(2.0 * tx - 1.60 * uTime + 0.9);
-        ds += wave;
-      }
-      float dsEff = deepKind > 1.5 ? min(0.0, ds) : ds;
-      float dyTerm = 2.0 * max(0.0, cosh(dsEff) - 1.0);
-      if (deepKind > 0.5) {
-        float arg = dyTerm * r2Inv;
-        if (arg < cut) wSum += splatW(arg, isHard);
-      } else if (dyTerm * r2Inv < cut) {
+      float dyTerm = 2.0 * max(0.0, cosh(ds) - 1.0);
+      if (dyTerm * r2Inv < cut) {
         float eSum = exp(-(s + ss));
         float dx0 = fract(x - xs + 0.5) - 0.5;
         for (int m = -2; m <= 2; m++) {
@@ -411,9 +397,8 @@ void main() {
     }
     if (wSum > 1e-5) {
       wSum = min(1.2, wSum);
-      float deepFill = deepKind > 0.5 ? max(0.10, 1.0 - 0.90 * cur.a) : 1.0;
-      float rate = deepKind > 0.5 ? mix(0.028, 0.075, smoothstep(1.4, 2.6, s)) * deepFill : (isHard > 0.5 ? 0.14 : 1.5);
-      float alpha = clamp(1.0 - exp(-wSum * rate), 0.0, 1.0);
+      float rate = isHard > 0.5 ? 0.14 : 1.5;
+      float alpha = clamp((1.0 - exp(-wSum * rate)) * smoothstep(uSRange.y, uSRange.y - 0.65, s), 0.0, 1.0);
       vec3 srcRgb = clamp(uPktColor[p], 0.0, 1.0) * alpha;
       cur = vec4(
         clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0),
@@ -649,41 +634,12 @@ void main() {
   o = vec4(outV, 0.0, 1.0);
 }`;
 
-// Exact area-preserving, x-periodic (and mirror-symmetric about x = 0, 0.5 when uIdeal != 0)
-// hyperbolic cusp eddy streamfunction in (x, s = ln y) across both the cusp throat and deep tip.
-// Eliminates the dead empty black ring at s in [0.6, 1.5] and frozen deep green bullseye on cusped
-// orbifolds such as 26∞ in the Poincaré disc by swirling throat plumes and deep dye together.
+// Sample only the real coupled hyperbolic Navier-Stokes velocity field (zero synthetic turbulence deep in the cusp).
 const CUSP_EDDY_GLSL = `
-float cuspPsi(float x, float s, float t, int ideal) {
-  float m = smoothstep(0.18, 0.62, s) * smoothstep(6.15, 5.35, s);
-  if (m <= 0.0) return 0.0;
-  float tx = 6.28318530718 * x;
-  float psi;
-  if (ideal != 0) {
-    // Odd in x about x = 0 and x = 0.5 => dx/dt = dPsi/ds is odd (zero mirror flux), ds/dt = -dPsi/dx is even.
-    // Balanced (k_x, k_s) wavenumbers create round curling vortices instead of radial spokes.
-    psi = 0.095 * sin(tx) * cos(4.6 * s - 1.35 * t)
-        + 0.052 * sin(2.0 * tx) * cos(8.2 * s + 1.95 * t + 0.7)
-        + 0.028 * sin(3.0 * tx) * cos(12.4 * s - 2.60 * t + 1.9);
-  } else {
-    // Differential azimuthal shear (pure dx/dt twist) + balanced swirling modes:
-    // wraps plumes into living turbulent spirals all the way into the cusp tip.
-    psi = 0.220 * cos(2.4 * s - 0.85 * t)
-        + 0.105 * sin(tx + 4.8 * s - 1.40 * t)
-        + 0.058 * sin(2.0 * tx - 8.4 * s + 2.05 * t + 0.8)
-        + 0.032 * sin(3.0 * tx + 12.6 * s - 2.70 * t + 2.1);
-  }
-  return m * psi;
-}
 vec2 cuspStepVel(float x, float s, float y) {
-  vec2 vGrid = y < uYRange.y
-    ? texture(uVelocity, vec2(x, clamp((y - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999))).xy
-    : vec2(0.0);
-  float ex = 0.002;
-  float es = 0.004;
-  float dPsiDs = (cuspPsi(x, s + es, uTime, uIdeal) - cuspPsi(x, s - es, uTime, uIdeal)) / (2.0 * es);
-  float dPsiDx = (cuspPsi(x + ex, s, uTime, uIdeal) - cuspPsi(x - ex, s, uTime, uIdeal)) / (2.0 * ex);
-  return vec2(y * vGrid.x + dPsiDs, vGrid.y - dPsiDx);
+  if (y >= uYRange.y) return vec2(0.0);
+  vec2 vGrid = texture(uVelocity, vec2(x, clamp((y - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999))).xy;
+  return vec2(y * vGrid.x, vGrid.y);
 }
 `;
 
@@ -748,7 +704,7 @@ void main() {
       }
     }
   }
-  o = cur;
+  o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);
 }`;
 
 const CUSP_MACCORMACK_DYE_FS = `#version 300 es
@@ -833,7 +789,7 @@ void main() {
       }
     }
   }
-  o = cur;
+  o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);
 }`;
 
 const CUSP_SEEP_DYE_FS = `#version 300 es
@@ -949,12 +905,12 @@ function wrapDist(a, b) {
 /**
  * Create the conformal cusp fluid solver sharing `gl`, `emptyVao`, and `wallUbo` with `fluid-gl.js`.
  */
-export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarFmt, lutFmt, emptyVao, maxFoldSteps = 40, perf = null }) {
+export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, dyeFmt, scalarFmt, lutFmt, emptyVao, maxFoldSteps = 40, perf = null }) {
   // Isotropic velocity grid: dx = 1/SIM_W === (Y_MAX - Y_MIN)/SIM_H = dy
   const SIM_W = isPhone ? 32 : 64;
   const SIM_H = isPhone ? 128 : 256;
-  const DYE_W = isPhone ? 128 : 256;
-  const DYE_H = isPhone ? 256 : 512;
+  const DYE_W = isPhone ? 128 : (gpuClass === 'desktop_high' ? 512 : 256);
+  const DYE_H = isPhone ? 256 : (gpuClass === 'desktop_high' ? 1024 : 512);
   const PRESSURE_ITERS = isPhone ? 6 : 8;
 
   let perfHooks = perf || null;
@@ -1587,7 +1543,8 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
 
         if (doDye) {
           const dyeDissip = Math.pow(dyeFade, dtDye * 60.0);
-          const seepRateStep = seepRate > 0 && seepCap > 0 ? 1.0 - Math.pow(1.0 - seepRate, dtDye * 60.0) : 0;
+          // Cusps represent infinite ends: never seep dye upward where velocity is zero.
+          const seepRateStep = 0.0;
 
           // 5. Couple bottom collar dye from Poincaré body
           gl.useProgram(coupleDyeP.prog);

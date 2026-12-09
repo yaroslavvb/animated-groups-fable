@@ -32,6 +32,9 @@ vec3 linToSrgb(vec3 c) {
 export const DOMAIN_MAX_WALLS = MAX_FLUID_WALLS;
 export const DOMAIN_CACHE_SLOTS = 8;
 export const DOMAIN_MAX_FOLD_STEPS = 56;
+export function foldStepsForWalls(wallCount) {
+  return wallCount <= 4 ? 32 : wallCount <= 8 ? 44 : DOMAIN_MAX_FOLD_STEPS;
+}
 export const DOMAIN_ANISO_MAX = 8;
 
 defineFlag('domain.gl', true, { desc: 'GPU Dirichlet fundamental-domain folding + mipmapped atlas renderer' });
@@ -831,9 +834,6 @@ export function canRenderDomainGL(opts, { gl = null, chainGL = null, domain = nu
   if (!dom || dom.kind !== opts.kind) return false;
 
   if (opts.kind === 'H') {
-    // Upper half-plane shrinks Poincaré-baked hairline mirror/separator lines below <0.1 px near the foot,
-    // darkening mipmaps vs analytical 1-px vector lines (e.g. *642 night check); keep analytical chainGL + uhpCull there.
-    if (opts.chart === 'uhp' && opts.marks !== false) return false;
     if (!Array.isArray(dom.walls) || dom.walls.length === 0 || dom.walls.length > MAX_FLUID_WALLS) return false;
     if (!opts.picToDom && !opts.model) return false;
     if (!opts.canonicalOpts && !opts.getCanonicalOpts && !opts.model) return false;
@@ -1334,9 +1334,12 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   }
 
   function getOrBakeEntry(opts, domain, bakeSize) {
-    const isTouch = !!(opts && opts.isTouch);
+    const bakeInputOpts = (domain.kind === 'H' && opts && opts.chart === 'uhp' && opts.marks !== false)
+      ? { ...opts, marks: false }
+      : opts;
+    const isTouch = !!(bakeInputOpts && bakeInputOpts.isTouch);
     const bakeZoom = domain.kind === 'H' ? computeHypBakeZoom(domain) : 1.0;
-    const key = buildDomainBakeKey(opts, domain, bakeSize, bakeZoom);
+    const key = buildDomainBakeKey(bakeInputOpts, domain, bakeSize, bakeZoom);
     const hit = cache.get(key);
     if (hit) {
       applyAnisoParam(hit.tex, hit, isTouch);
@@ -1348,27 +1351,27 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     entry.bakeZoom = bakeZoom;
 
     let bakeOpts;
-    if (opts.canonicalOpts) {
+    if (bakeInputOpts.canonicalOpts) {
       bakeOpts = {
         W: bakeSize, H: bakeSize, dpr: 1,
         cx: 0.5 * bakeSize, cy: 0.5 * bakeSize, Rpx: 0.5 * bakeSize,
         chart: 'disc', uhpAngle: 0, zoom: 1,
-        ...opts.canonicalOpts,
+        ...bakeInputOpts.canonicalOpts,
         srgb: entry.isSrgb,
       };
-      if (domain.kind === 'E' && !opts.canonicalOpts.scaleE) {
+      if (domain.kind === 'E' && !bakeInputOpts.canonicalOpts.scaleE) {
         bakeOpts.scaleE = computeEuclidBakeMetrics(domain, bakeSize).bakeScaleE;
       }
-    } else if (typeof opts.getCanonicalOpts === 'function') {
+    } else if (typeof bakeInputOpts.getCanonicalOpts === 'function') {
       bakeOpts = {
         W: bakeSize, H: bakeSize, dpr: 1,
         cx: 0.5 * bakeSize, cy: 0.5 * bakeSize, Rpx: 0.5 * bakeSize,
         chart: 'disc', uhpAngle: 0, zoom: 1,
-        ...opts.getCanonicalOpts(domain, bakeSize, entry.isSrgb, bakeZoom),
+        ...bakeInputOpts.getCanonicalOpts(domain, bakeSize, entry.isSrgb, bakeZoom),
         srgb: entry.isSrgb,
       };
     } else {
-      bakeOpts = buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, entry.isSrgb, bakeZoom);
+      bakeOpts = buildCanonicalBakeOptsFromModel(bakeInputOpts, domain, bakeSize, entry.isSrgb, bakeZoom);
     }
 
     if (domain.kind === 'E') {
@@ -1637,7 +1640,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform2f(u.uInvPxScale, invPxScaleX, invPxScaleY);
       gl.uniformMatrix3fv(u.uPicToDom, false, mat3Buf);
       gl.uniform1i(u.uWallCount, wallCount);
-      gl.uniform1i(u.uMaxFoldSteps, DOMAIN_MAX_FOLD_STEPS);
+      gl.uniform1i(u.uMaxFoldSteps, foldStepsForWalls(wallCount));
       gl.uniform1f(u.uInradiusCosh, inradiusCosh);
       gl.uniform1f(u.uBakeSize, entry.size);
       gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
@@ -1714,6 +1717,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       if (chainGL && typeof chainGL.endGpuFrame === 'function') chainGL.endGpuFrame();
     }
 
+    const marksBaked = opts.marks !== false && !(domain.kind === 'H' && G.chartId === 1);
     return {
       rendered: true,
       kind: domain.kind,
@@ -1727,11 +1731,11 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       effectiveTaps,
       blurJitter,
       jitter: blurJitter,
-      drewCones: true,
-      drewLines: true,
-      drewSegs: true,
-      drewIdeal: domain.kind === 'H',
-      drewOverlay: true,
+      drewCones: marksBaked,
+      drewLines: marksBaked,
+      drewSegs: marksBaked,
+      drewIdeal: domain.kind === 'H' && marksBaked,
+      drewOverlay: marksBaked,
       drsScale,
       pxPerCss: fboDpr,
     };
@@ -1770,7 +1774,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       mat3Buf.set([1, 0, 0, 0, 1, 0, 0, 0, 1]);
       gl.uniformMatrix3fv(u.uPicToDom, false, mat3Buf);
       gl.uniform1i(u.uWallCount, wallCount);
-      gl.uniform1i(u.uMaxFoldSteps, DOMAIN_MAX_FOLD_STEPS);
+      gl.uniform1i(u.uMaxFoldSteps, foldStepsForWalls(wallCount));
       gl.uniform1f(u.uInradiusCosh, inradiusCosh);
       gl.uniform1f(u.uBakeSize, entry.size);
       gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);

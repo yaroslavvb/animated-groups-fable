@@ -2022,9 +2022,11 @@ export function createDiscPaint2D() {
 
     const funnelArt = paintFunnels(ctx, p);
     paintFriezeTint(ctx, p);
+    const outlineFirst = !!(o.collar && (o.collar.outlineOnly || (Array.isArray(o.collar) && o.collar.some((c) => c && c.outlineOnly))));
+    if (outlineFirst) paintCollars(ctx, p);
     paintCommas(ctx, p);
     paintWeave(ctx, p);
-    paintCollars(ctx, p);
+    if (!outlineFirst) paintCollars(ctx, p);
     paintCones(ctx, p);
     paintFunnelCuffs(ctx, p, funnelArt);
     paintLinesAndRungs(ctx, p);

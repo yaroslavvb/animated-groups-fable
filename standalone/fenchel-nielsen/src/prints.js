@@ -28,7 +28,8 @@ import { areaOf } from './tree.js';
 import { AREA } from './flat.js';
 import { COLORS } from './signature.js';
 import { modelOfEuclid, rippleStepEuclid } from './euclidean.js';
-import { rippleStepSphere } from './sphere.js';
+import { rippleStepSphere, sceneSphere } from './sphere.js';
+import { det } from '../../classification-of-surfaces/src/sym/geom.js';
 
 /** How far a pebble comes towards its cell's walls (1: all the way; the mail goes 1.08 of it). */
 export const PEBBLE = 0.9;
@@ -98,6 +99,41 @@ function pebbleOf(info) {
     Object.assign(body, { open: false, look: 'fill', h, half: info.open ? m : 0, ...seam }),
     Object.assign(rim, { open: info.open, look: 'edge', h, i0: info.i0, rib: 0.014, wmax: 1.5, ...seam }),
   ], info.reach(top));
+}
+
+function cellOutlineOf(info) {
+  const top = most(info.rs), m = info.open ? info.n + 1 : info.n, rim = new Array(m);
+  for (let k = 0; k < m; k++) rim[k] = info.pt(k, info.rs[k % info.n]);
+  const h = info.gap(Math.max(0.15, top));
+  const seam = info.open ? { prev: info.pt(-1, info.rs[info.n - 1]), next: info.pt(info.n + 1, info.rs[1 % info.n]) } : {};
+  return Object.assign([
+    Object.assign(rim, { open: info.open, look: 'edge', h, i0: info.i0, rib: 0.011, wmax: 1.25, ...seam }),
+  ], { strands: true, reach: info.reach(top), outlineOnly: true });
+}
+
+export function isOutlineOnlyCollar(collar) {
+  if (!collar || !collar.length) return false;
+  if (collar.outlineOnly) return true;
+  for (let i = 0; i < collar.length; i++) {
+    const c = collar[i];
+    if (!c) continue;
+    if (c.outlineOnly) return true;
+    const strands = c.strands ? c : [c];
+    for (let j = 0; j < strands.length; j++) {
+      if (strands[j] && strands[j].look === 'edge' && strands.length === 1) return true;
+    }
+  }
+  return false;
+}
+
+export function voronoiOutlineOf(model, starts) {
+  if (!model || model.kind === 'B') return [];
+  if (model.kind === 'E' && model.euclid && model.st && model.st.rosette) return [];
+  const raw = model.kind === 'H'
+    ? rims(model, starts, 1, { own: 1, make: cellOutlineOf })
+    : collars(model, 1, starts, { own: 1, make: cellOutlineOf });
+  if (Array.isArray(raw)) raw.outlineOnly = true;
+  return raw;
 }
 
 /**
@@ -234,6 +270,48 @@ function tagEuclidPebbleFlipColors(model, out) {
   }
 }
 
+function hasAdjacentFlippedSphereSite(sc, f) {
+  const cones = sc && sc.cones;
+  if (!cones || !cones.length) return false;
+  for (let i = 0; i < cones.length; i++) {
+    const a = cones[i];
+    if (!a || a.f !== f || a.corner || !a.p || !a.T || det(a.T) < 0) continue;
+    for (let j = 0; j < cones.length; j++) {
+      const b = cones[j];
+      if (!b || b === a || b.f !== f || b.corner || !b.p || !b.T || det(b.T) >= 0) continue;
+      const mx = a.p[0] + b.p[0], my = a.p[1] + b.p[1], mz = a.p[2] + b.p[2];
+      const ml = Math.hypot(mx, my, mz);
+      if (ml < 1e-6) continue;
+      const ux = mx / ml, uy = my / ml, uz = mz / ml;
+      const dMid = ux * a.p[0] + uy * a.p[1] + uz * a.p[2];
+      let blocked = false;
+      for (let k = 0; k < cones.length; k++) {
+        const c = cones[k];
+        if (!c || c === a || c === b || !c.p) continue;
+        if (ux * c.p[0] + uy * c.p[1] + uz * c.p[2] > dMid + 1e-4) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) return true;
+    }
+  }
+  return false;
+}
+
+function tagSpherePebbleFlipColors(model, out) {
+  const sc = sceneSphere({ ...model.st, view: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
+  let nextSlot = out.length;
+  for (let f = 0; f < out.length; f++) {
+    const entry = out[f];
+    if (!entry) continue;
+    if (hasAdjacentFlippedSphereSite(sc, f)) {
+      entry.flipColor = COLORS[nextSlot % COLORS.length];
+      nextSlot++;
+    }
+  }
+}
+
 export function printOf(model, starts, kind) {
   if (model.kind === 'B') return [];
   const run = (overlap, opts) => (model.kind === 'H' ? rims(model, starts, overlap, opts) : collars(model, overlap, starts, opts));
@@ -242,6 +320,8 @@ export function printOf(model, starts, kind) {
     const out = run(PEBBLE, { own: PEBBLE, make: pebbleOf });
     if (model.kind === 'E' && model.euclid && Array.isArray(out)) {
       tagEuclidPebbleFlipColors(model, out);
+    } else if (model.kind === 'S' && Array.isArray(out)) {
+      tagSpherePebbleFlipColors(model, out);
     }
     return out;
   }

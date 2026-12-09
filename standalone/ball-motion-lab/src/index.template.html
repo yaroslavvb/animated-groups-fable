@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ball Motion Lab — Motion Blur &amp; Realistic Scrolling</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Ball Motion Lab</h1>
+      <p>Interactive motion-blur &amp; ghosting probe: see how sample-and-hold persistence, frame rate, shutter angle, and filter design govern crispness during scrolling.</p>
+    </header>
+
+    <section class="stage-card">
+      <canvas id="lab-canvas" width="900" height="320"></canvas>
+      <div class="readout" id="readout"></div>
+    </section>
+
+    <section class="controls" aria-label="Motion parameters">
+      <label class="ctrl">
+        <span>Speed <strong id="v-speed">900 px/s</strong></span>
+        <input id="c-speed" type="range" min="120" max="2400" step="30" value="900">
+      </label>
+      <label class="ctrl">
+        <span>Frame Pacing <strong id="v-rate">60 Hz</strong></span>
+        <select id="c-rate">
+          <option value="60" selected>60 Hz (every 2nd @ 120 Hz)</option>
+          <option value="120">Native 120 Hz</option>
+        </select>
+      </label>
+      <label class="ctrl">
+        <span>Shutter Exposure <strong id="v-shutter">1.0 frame (360°)</strong></span>
+        <input id="c-shutter" type="range" min="0" max="2" step="0.1" value="1">
+      </label>
+      <label class="ctrl">
+        <span>Filter Design <strong id="v-filter">2-Pass Tent</strong></span>
+        <select id="c-filter">
+          <option value="none">None (Sharp Sample-and-Hold)</option>
+          <option value="box1">1-Pass Uniform Box</option>
+          <option value="jitter1">1-Pass Blue-Noise Jittered</option>
+          <option value="tent2" selected>2-Pass Coprime Tent (N × (N+1))</option>
+        </select>
+      </label>
+      <label class="ctrl">
+        <span>Taps Per Pass <strong id="v-taps">12 taps</strong></span>
+        <input id="c-taps" type="range" min="4" max="20" step="1" value="12">
+      </label>
+      <label class="ctrl">
+        <span>Edge Contrast <strong id="v-contrast">0.95</strong></span>
+        <input id="c-contrast" type="range" min="0.2" max="1.0" step="0.05" value="0.95">
+      </label>
+    </section>
+
+    <article class="essay">
+      <h2>The Science of Realistic Scrolling</h2>
+      <p><strong>Why unblurred panning looks double:</strong> Modern OLED and LCD screens are <em>sample-and-hold</em> displays. When a dark stripe or sharp sphere moves by 15 pixels every 16.67 ms (60 Hz), your eye smoothly tracks its expected trajectory across the frame period while the lit pixels stay frozen on the glass. Relative to the retina, the edge sweeps backward by one full step per frame (MPRT persistence), creating multiple crisp after-images once the per-frame step exceeds roughly 2 arcminutes (the Watson <em>Window of Visibility</em>).</p>
+      <p><strong>Uniform taps vs. coprime two-pass tent blur:</strong> Averaging 8 equally spaced snapshots produces 8 faint discrete ribbons (strobe/comb ghosting) whenever tap spacing exceeds 1.5 px. Using two separable passes with coprime counts <code>N</code> and <code>N + 1</code> (for example 12 and 13) convolves two uniform intervals into a continuous triangular <em>tent</em> kernel with <code>N × (N + 1) = 156</code> effective moments—eliminating ribbon banding in linear light at only <code>2N + 1</code> texture reads.</p>
+      <p><strong>Why blue-noise per-pixel jitter helps on 1-pass budgets:</strong> When mobile thermal or fill-rate constraints allow only a single pass, dithering each pixel's shutter phase with screen-space IGN/blue-noise replaces coherent double lines with fine spatiotemporal grain that vanishes in smooth pursuit.</p>
+      <p><strong>What 120 Hz actually buys:</strong> Doubling draw cadence from 60 Hz to 120 Hz cuts the per-frame jump <code>stepPx</code> in half, shrinking both sample-and-hold persistence blur and required shutter tap counts even at identical physical scroll velocity (deg/s).</p>
+    </article>
+  </main>
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>

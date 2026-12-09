@@ -166,7 +166,7 @@ export const TUNE = {
   lean: 0.25,     // where in its wedge a corner's nozzle stands: this part of the way from one mirror to the other
   slant: 0.2,     // how far a corner's nozzle is turned from straight out of the corner, into the wedge (radians)
   spin: 1,        // whether a cone point's nozzle stands off the lines that join the point to its neighbours
-  deep: 4,        // how many wells stand up a cusp, one above another
+  deep: 0,        // cusps fade naturally before infinity: zero synthetic deep wells up the cusp
   bore: 0.6,      // how wide each is (the surface's units: a cusp is the same on every surface)
   brim: 6,        // and where the lowest of them begins: where the cusp is this many nozzle radii round
   out: 1,         // whether a funnel has a second jet, out along its flare
@@ -1515,7 +1515,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
     const wph = flashing ? wellPhase(wl.index, t) : 0;
     if (flashing && wph >= WELL_ON) continue;
     const R = wl.radius * (0.2 + 0.8 * live), color = wellColor(wl, t);
-    if (hot > 0) { const w = hot * 0.9 * (1 - wph / WELL_ON); color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w; }
+    if (hot > 0) { const hotScale = wl.deep > 0 ? 0.25 : 1; const w = hot * hotScale * 0.9 * (1 - wph / WELL_ON); color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w; }
     if (set.kind === 'E') out.push({ kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true });
     else if (set.kind === 'H') out.push({ kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 });
     else out.push({ kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true });

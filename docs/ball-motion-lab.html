@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ball Motion Lab — Motion Blur &amp; Realistic Scrolling</title>
+  <style>:root{--bg: #f4f9f7;--fg: #182321;--muted: #526360;--card: #ffffff;--line: #d4e2de;--accent: #0f766e;--warn: #b45309;--bad: #b91c1c}@media(prefers-color-scheme:dark){:root{--bg: #0c1312;--fg: #e7f0ee;--muted: #93a7a3;--card: #131e1c;--line: #233532;--accent: #2dd4bf;--warn: #f59e0b;--bad: #f87171}}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.5}main{max-width:940px;margin:0 auto;padding:20px 16px 48px}header h1{margin:0 0 6px;font-size:clamp(22px,4vw,30px)}header p{margin:0 0 16px;color:var(--muted)}.stage-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:16px}#lab-canvas{display:block;width:100%;height:auto;border-radius:10px;background:#0d1615}.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:10px}.stat{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.stat .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.stat .val{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.grade-none{color:var(--accent)}.grade-mild{color:#0284c7}.grade-moderate{color:var(--warn)}.grade-severe{color:var(--bad)}.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:20px}label.ctrl{display:flex;flex-direction:column;gap:4px;font-size:13px}label.ctrl span{display:flex;justify-content:space-between;color:var(--muted)}label.ctrl strong{color:var(--fg);font-variant-numeric:tabular-nums}input[type=range],select{width:100%;accent-color:var(--accent)}select{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.essay{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}.essay h2{margin-top:0;font-size:19px}.essay p{margin:10px 0;color:var(--fg)}.essay code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}</style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Ball Motion Lab</h1>
+      <p>Interactive motion-blur &amp; ghosting probe: see how sample-and-hold persistence, frame rate, shutter angle, and filter design govern crispness during scrolling.</p>
+    </header>
+
+    <section class="stage-card">
+      <canvas id="lab-canvas" width="900" height="320"></canvas>
+      <div class="readout" id="readout"></div>
+    </section>
+
+    <section class="controls" aria-label="Motion parameters">
+      <label class="ctrl">
+        <span>Speed <strong id="v-speed">900 px/s</strong></span>
+        <input id="c-speed" type="range" min="120" max="2400" step="30" value="900">
+      </label>
+      <label class="ctrl">
+        <span>Frame Pacing <strong id="v-rate">60 Hz</strong></span>
+        <select id="c-rate">
+          <option value="60" selected>60 Hz (every 2nd @ 120 Hz)</option>
+          <option value="120">Native 120 Hz</option>
+        </select>
+      </label>
+      <label class="ctrl">
+        <span>Shutter Exposure <strong id="v-shutter">1.0 frame (360°)</strong></span>
+        <input id="c-shutter" type="range" min="0" max="2" step="0.1" value="1">
+      </label>
+      <label class="ctrl">
+        <span>Filter Design <strong id="v-filter">2-Pass Tent</strong></span>
+        <select id="c-filter">
+          <option value="none">None (Sharp Sample-and-Hold)</option>
+          <option value="box1">1-Pass Uniform Box</option>
+          <option value="jitter1">1-Pass Blue-Noise Jittered</option>
+          <option value="tent2" selected>2-Pass Coprime Tent (N × (N+1))</option>
+        </select>
+      </label>
+      <label class="ctrl">
+        <span>Taps Per Pass <strong id="v-taps">12 taps</strong></span>
+        <input id="c-taps" type="range" min="4" max="20" step="1" value="12">
+      </label>
+      <label class="ctrl">
+        <span>Edge Contrast <strong id="v-contrast">0.95</strong></span>
+        <input id="c-contrast" type="range" min="0.2" max="1.0" step="0.05" value="0.95">
+      </label>
+    </section>
+
+    <article class="essay">
+      <h2>The Science of Realistic Scrolling</h2>
+      <p><strong>Why unblurred panning looks double:</strong> Modern OLED and LCD screens are <em>sample-and-hold</em> displays. When a dark stripe or sharp sphere moves by 15 pixels every 16.67 ms (60 Hz), your eye smoothly tracks its expected trajectory across the frame period while the lit pixels stay frozen on the glass. Relative to the retina, the edge sweeps backward by one full step per frame (MPRT persistence), creating multiple crisp after-images once the per-frame step exceeds roughly 2 arcminutes (the Watson <em>Window of Visibility</em>).</p>
+      <p><strong>Uniform taps vs. coprime two-pass tent blur:</strong> Averaging 8 equally spaced snapshots produces 8 faint discrete ribbons (strobe/comb ghosting) whenever tap spacing exceeds 1.5 px. Using two separable passes with coprime counts <code>N</code> and <code>N + 1</code> (for example 12 and 13) convolves two uniform intervals into a continuous triangular <em>tent</em> kernel with <code>N × (N + 1) = 156</code> effective moments—eliminating ribbon banding in linear light at only <code>2N + 1</code> texture reads.</p>
+      <p><strong>Why blue-noise per-pixel jitter helps on 1-pass budgets:</strong> When mobile thermal or fill-rate constraints allow only a single pass, dithering each pixel's shutter phase with screen-space IGN/blue-noise replaces coherent double lines with fine spatiotemporal grain that vanishes in smooth pursuit.</p>
+      <p><strong>What 120 Hz actually buys:</strong> Doubling draw cadence from 60 Hz to 120 Hz cuts the per-frame jump <code>stepPx</code> in half, shrinking both sample-and-hold persistence blur and required shutter tap counts even at identical physical scroll velocity (deg/s).</p>
+    </article>
+  </main>
+  <script>(()=>{var f=(t,e,d)=>t<e?e:t>d?d:t;function C({speedPxPerSec:t=900,drawHz:e=60,shutterFrames:d=1,filterMode:c="tent2",tapsPerPass:l=12,edgeContrast:h=.9}={}){let s=Math.max(20,Number(e)||60),r=1/s,n=Math.max(0,Number(t)||0)*r,M=f(Number(d)||0,0,2),S=n*M,i=1,u=0,g=!1;if(c==="none"||M<=.01)i=1,u=0;else if(c==="box1")u=1,i=Math.max(2,Math.round(l));else if(c==="jitter1")u=1,i=Math.max(2,Math.round(l)),g=!0;else{u=2;let x=Math.max(3,Math.round(l));i=x*(x+1)}let m=45,y=f((n-1.5)/7.5,0,1),z=y*y*(3-2*y),p=1;if(u>0&&i>=2){let x=Math.max(n,S)/i,B=1-f((x-1.5)/1.5,0,1),E=1/(1+.3*Math.min(i,48));p=1-B*(1-E),u===1&&g&&(p=Math.max(p,.55))}let I=Math.pow(60/s,.65),b=f(.35+.85*f(h,0,1),.35,1.2),v=0;if(u>0&&n>=6&&s<=65&&h>=.75){let x=i>=1?Math.max(n,S)/i:n,B=u===1?.85:1.5,E=u===1?1.2:1,G=f((x-B)/E,0,1)*.45,k=u>=2?f((x-1)/.5,0,1):1,W=.28*(60/s)*f((n-11)/8,0,1)*k;v=G+W}let P=f(z*p*I*b+v,0,2),A=P>=.7?"severe":P>=.4?"moderate":P>=.15?"mild":"none";return{stepPx:n,openSpan:S,drawHz:s,velDegPerSec:t/m,effectiveTaps:i,passes:u,jitter:g,shutterAtten:p,combTerm:v,score:P,grade:A}}function N({filterMode:t="tent2",tapsPerPass:e=12,pixelHash:d=.5}={}){let c=Math.max(2,Math.min(32,Math.round(e)));if(t==="none")return[0];if(t==="box1"||t==="jitter1"){let s=t==="jitter1"?f(d,0,.999):.5,r=[];for(let n=0;n<c;n++)r.push((n+s)/c);return r}let l=c+1,h=[];for(let s=0;s<c;s++){let r=(s+.5)/c-.5;for(let n=0;n<l;n++){let M=(n+.5)/l;h.push(.5*(r+.5)+.5*M)}}return h}var $=document.getElementById("lab-canvas"),a=$.getContext("2d"),D=document.getElementById("readout"),o={speed:document.getElementById("c-speed"),rate:document.getElementById("c-rate"),shutter:document.getElementById("c-shutter"),filter:document.getElementById("c-filter"),taps:document.getElementById("c-taps"),contrast:document.getElementById("c-contrast"),vSpeed:document.getElementById("v-speed"),vRate:document.getElementById("v-rate"),vShutter:document.getElementById("v-shutter"),vFilter:document.getElementById("v-filter"),vTaps:document.getElementById("v-taps"),vContrast:document.getElementById("v-contrast")};function T(){return{speedPxPerSec:Number(o.speed.value),drawHz:Number(o.rate.value),shutterFrames:Number(o.shutter.value),filterMode:o.filter.value,tapsPerPass:Number(o.taps.value),edgeContrast:Number(o.contrast.value)}}function R(t,e){o.vSpeed.textContent=`${t.speedPxPerSec} px/s (${e.velDegPerSec.toFixed(1)}\xB0/s)`,o.vRate.textContent=`${t.drawHz} Hz`,o.vShutter.textContent=`${t.shutterFrames.toFixed(1)}f (${Math.round(t.shutterFrames*360)}\xB0)`,o.vFilter.textContent=o.filter.options[o.filter.selectedIndex].text.split(" ")[0],o.vTaps.textContent=`${t.tapsPerPass} (${e.effectiveTaps} eff)`,o.vContrast.textContent=t.edgeContrast.toFixed(2),D.innerHTML=[["Step / Frame",`${e.stepPx.toFixed(1)} px`,""],["Shutter Span",`${e.openSpan.toFixed(1)} px`,""],["Effective Taps",`${e.effectiveTaps} (${e.passes}p)`,""],["Ghost Score",`${e.score.toFixed(2)}`,`grade-${e.grade}`],["Grade",e.grade.toUpperCase(),`grade-${e.grade}`]].map(([d,c,l])=>`<div class="stat"><div class="lbl">${d}</div><div class="val ${l}">${c}</div></div>`).join("")}function L(t,e,d,c,l,h){a.setTransform(h,0,0,h,0,0);let s=22,r=Math.round(s+(245-s)*e.edgeContrast);a.fillStyle=`rgb(${s}, ${s+8}, ${s+7})`,a.fillRect(0,0,c,l),a.strokeStyle="rgba(255,255,255,0.08)",a.lineWidth=1,a.beginPath();for(let m=40;m<c;m+=40)a.moveTo(m,0),a.lineTo(m,l);a.stroke();let n=N({filterMode:e.filterMode,tapsPerPass:e.tapsPerPass,pixelHash:.37}),M=d.openSpan,S=1/Math.max(1,n.length),i=Math.round(l*.4),u=Math.round(l*.72),g=c+140;for(let m=0;m<n.length;m++){let y=n[m],p=((t-y*M)%g+g)%g-70,I=Math.min(1,S*1.45);a.save(),a.globalAlpha=n.length===1?1:I;let b=a.createRadialGradient(p-10,i-12,4,p,i,34);b.addColorStop(0,`rgb(${r},${r},${r})`),b.addColorStop(.55,`rgb(${Math.round(r*.45)}, ${Math.round(r*.85)}, ${Math.round(r*.78)})`),b.addColorStop(1,"rgb(20, 74, 68)"),a.fillStyle=b,a.beginPath(),a.arc(p,i,32,0,Math.PI*2),a.fill(),a.fillStyle=`rgba(255, 255, 255, ${.9*e.edgeContrast})`,a.fillRect(p-2,i-28,4,56),a.fillStyle=`rgb(${r}, ${r}, ${r})`;for(let v=-2;v<=2;v++)a.fillRect(p+v*14-1.5,u-22,3,44);a.restore()}}var H=120,F=0,w=0;function O(){let t=Math.min(2,window.devicePixelRatio||1),e=Math.max(300,Math.round($.clientWidth||900)),d=300;return($.width!==Math.round(e*t)||$.height!==Math.round(d*t))&&($.width=Math.round(e*t),$.height=Math.round(d*t)),{cssW:e,cssH:d,dpr:t}}function j(t){requestAnimationFrame(j);let e=T(),d=1e3/e.drawHz-1.2;if(w&&t-w<d)return;let c=F?Math.min(.1,(t-F)/1e3):1/e.drawHz;F=t,w=t,H+=e.speedPxPerSec*c;let l=C(e),{cssW:h,cssH:s,dpr:r}=O();L(H,e,l,h,s,r),R(e,l)}for(let t of[o.speed,o.rate,o.shutter,o.filter,o.taps,o.contrast])t.addEventListener("input",()=>{let e=T();R(e,C(e))});{let t=T();R(t,C(t)),requestAnimationFrame(j)}})();</script>
+</body>
+</html>

@@ -255,7 +255,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
 
     const cfg = baseGetConfig() || { rate: '60hz', shutter: 2, gate: 0 };
     const effHz = overrideHz;
-    const effDiv = cfg.rate === 'native' ? 1 : overrideDiv;
+    const effDiv = cfg.rate === 'native' ? 1 : (cfg.rate === 'auto120' && typeof pacer.div === 'function' ? pacer.div() : overrideDiv);
     const effNominalMs = 1000 / effHz;
     const targetMs = effDiv * effNominalMs;
     const frameT = targetMs / 1000;
@@ -421,7 +421,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
   if (baseSetConfig) {
     pacer.setConfig = (next = {}) => {
       resetOverrideCadence();
-      if (next && (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz')) {
+      if (next && (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz' || next.rate === 'auto120' || next.rate === 'auto')) {
         overrideActive = false;
         overrideHz = 60;
         overrideDiv = 1;

@@ -314,8 +314,16 @@ uniform float uDpr;
 uniform int uChart;
 uniform vec4 uUhp;
 uniform float uClipRim;
+uniform vec2 uFadeZ;
 
 out vec4 o;
+float hypEdgeFade() {
+  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
+  float r2 = min(dot(dd, dd), 0.999999);
+  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
+  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
+}
 // How far a pixel is outside the mark's shape (px; less than 0 inside): the shapes of marks.js, markShape. A dot;
 // a lens between two parabolas (order 2); a regular polygon with a corner along the mark's angle.
 float outside(vec2 p) {
@@ -350,7 +358,7 @@ void main() {
     float sCov = clamp(0.5 - (abs(dist - vRad) - 0.5 * vStrokeW) * uDpr, 0.0, 1.0) * vStroke.a;
     outC = vec4(vStroke.rgb * sCov, sCov) + outC * (1.0 - sCov);
   }
-  outC *= rimCov;
+  outC *= rimCov * hypEdgeFade();
   if (outC.a <= 0.002) discard;
   o = outC;
 }`;
@@ -482,9 +490,17 @@ uniform float uRpx;
 uniform float uDpr;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform vec2 uFadeZ;
 
 out vec4 o;
 ` + FUNNEL_DIST_GLSL + `
+float hypEdgeFade() {
+  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
+  float r2 = min(dot(dd, dd), 0.999999);
+  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
+  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
+}
 void main() {
   float rimCov = uChart == 1
     ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
@@ -505,7 +521,7 @@ void main() {
       outC = vec4(vCol.rgb * la, la) + outC * (1.0 - la);
     }
   }
-  outC *= rimCov;
+  outC *= rimCov * hypEdgeFade();
   if (outC.a <= 0.002) discard;
   o = outC;
 }`;
@@ -525,9 +541,17 @@ uniform float uDpr;
 uniform vec4 uHiCol;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform vec2 uFadeZ;
 
 out vec4 o;
 ` + FUNNEL_DIST_GLSL + `
+float hypEdgeFade() {
+  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
+  float r2 = min(dot(dd, dd), 0.999999);
+  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
+  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
+}
 void main() {
   float rimCov = uChart == 1
     ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
@@ -542,7 +566,7 @@ void main() {
   }
   float cuffCov = clamp(0.5 - (d0Px - 0.8) * uDpr, 0.0, 1.0);
   outC = vec4(vCol.rgb * cuffCov, cuffCov) + outC * (1.0 - cuffCov);
-  outC *= rimCov;
+  outC *= rimCov * hypEdgeFade();
   if (outC.a <= 0.002) discard;
   o = outC;
 }`;
@@ -756,9 +780,17 @@ uniform float uRpx;
 uniform float uDpr;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform vec2 uFadeZ;
 
 out vec4 o;
 ` + FUNNEL_DIST_GLSL + `
+float hypEdgeFade() {
+  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
+  float r2 = min(dot(dd, dd), 0.999999);
+  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
+  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
+}
 void main() {
   float rimCov = (uChart == 3 || vDash.w < 0.5)
     ? 1.0
@@ -827,7 +859,7 @@ void main() {
     vec2 dp = vCssPos - vTip1.xy;
     fade = min(fade, clamp((dot(dp, dp) - vTip1.z) * vTip1.w, vTipLeast.y, 1.0));
   }
-  float a = cov * rimCov * fade * vColor.a;
+  float a = cov * rimCov * fade * vColor.a * hypEdgeFade();
   if (a <= 0.002) discard;
   o = vec4(vColor.rgb * a, a);
 }`;
@@ -958,9 +990,17 @@ uniform float uDpr;
 uniform vec4 uColor;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform vec2 uFadeZ;
 
 out vec4 o;
 ` + FUNNEL_DIST_GLSL + `
+float hypEdgeFade() {
+  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
+  float r2 = min(dot(dd, dd), 0.999999);
+  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
+  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
+}
 void main() {
   float rimCov = uChart == 3
     ? 1.0
@@ -985,7 +1025,7 @@ void main() {
     sd = min(funnelDist(vUv, vN, -vSh), funnelDist(vUv, -vN, -vSh)) * scalePx;
   }
   float cov = clamp(0.5 + sd * uDpr, 0.0, 1.0);
-  float a = cov * rimCov * uColor.a;
+  float a = cov * rimCov * uColor.a * hypEdgeFade();
   if (a <= 0.002) discard;
   o = vec4(uColor.rgb * a, a);
 }`;
@@ -1039,15 +1079,23 @@ uniform float uDpr;
 uniform vec4 uColor;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform vec2 uFadeZ;
 
 out vec4 o;
+float hypEdgeFade() {
+  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
+  float r2 = min(dot(dd, dd), 0.999999);
+  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
+  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
+}
 void main() {
   float rimCov = uChart == 3
     ? 1.0
     : (uChart == 1
       ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
       : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0));
-  float a = vAlpha * rimCov * uColor.a;
+  float a = vAlpha * rimCov * uColor.a * hypEdgeFade();
   if (a <= 0.002) discard;
   o = vec4(uColor.rgb * a, a);
 }`;
@@ -1079,15 +1127,23 @@ uniform float uDpr;
 uniform vec4 uColor;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform vec2 uFadeZ;
 
 out vec4 o;
+float hypEdgeFade() {
+  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
+  float r2 = min(dot(dd, dd), 0.999999);
+  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
+  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
+}
 void main() {
   float rimCov = uChart == 3
     ? 1.0
     : (uChart == 1
       ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
       : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0));
-  float a = vAlpha * rimCov * uColor.a;
+  float a = vAlpha * rimCov * uColor.a * hypEdgeFade();
   if (a <= 0.002) discard;
   o = vec4(uColor.rgb * a, a);
 }`;
@@ -1338,10 +1394,14 @@ void main() {
   }
   vec2 w = (cssPos - uRect.xy) / uRect.z;
   float wR2 = dot(w, w);
+  float rimAlpha = 1.0;
   if (wR2 >= 0.9999) {
     if (uApplyRim <= 0.5) {
-      o = uSrcRect.w > 0.5 ? vec4(0.0) : encodeOut(sampleLin(uv0));
-      return;
+      if (wR2 >= 1.04) {
+        o = uSrcRect.w > 0.5 ? vec4(0.0) : encodeOut(sampleLin(uv0));
+        return;
+      }
+      rimAlpha = 1.0 - smoothstep(0.9999, 1.04, wR2);
     }
     w *= inversesqrt(wR2) * 0.999;
   }
@@ -1359,7 +1419,10 @@ void main() {
     vec2 wj = labApply(uTapsMat[j], w);
     acc += sampleLin(clamp(uvOrigin + wj * uvScale, vec2(0.0), vec2(1.0)));
   }
-  vec4 outCol = encodeOut(acc * invN);
+  vec4 blurLin = acc * invN;
+  vec4 outCol = (uApplyRim <= 0.5 && rimAlpha < 0.999)
+    ? encodeOut(mix(uSrcRect.w > 0.5 ? vec4(0.0) : sampleLin(uv0), blurLin, rimAlpha))
+    : encodeOut(blurLin);
   o = uApplyRim > 0.5 ? vec4(outCol.rgb * rimCov, outCol.a * rimCov) : outCol;
 }`;
 

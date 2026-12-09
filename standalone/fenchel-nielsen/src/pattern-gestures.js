@@ -1054,13 +1054,18 @@ export function attachPatternGestures(
         const sd = Math.hypot(sx, sy);
         if (sd > 12) { sx *= 12 / sd; sy *= 12 / sd; }
         if (sx || sy) {
+          let blocked = false;
           if (D.chart === 'uhp') {
-            onPan([0, 1], [sx, Math.exp(sy)], false, true);
+            blocked = onPan([0, 1], [sx, Math.exp(sy)], false, true) === false;
           } else {
             const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
             for (let i = 0; i < parts; i++) {
-              onPan([0, 0], fingerAt([sx / parts, sy / parts]), i + 1 < parts, true);
+              if (onPan([0, 0], fingerAt([sx / parts, sy / parts]), i + 1 < parts, true) === false) blocked = true;
             }
+          }
+          if (blocked) {
+            run.vx *= 0.25; run.vy *= 0.25;
+            if (Math.hypot(run.vx, run.vy) < RUN_END * 4) { run = null; onPanEnd(); return false; }
           }
         }
       } else if (D.kind === 'S' || (D.kind === 'E' && D.euclidChart === 'riemann')) {

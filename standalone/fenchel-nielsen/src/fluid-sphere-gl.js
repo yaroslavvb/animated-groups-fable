@@ -1392,8 +1392,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       // so spherical turbulence fidelity matches *432 and *237 while keeping bare sphere / lowTier at base res.
       const G = Array.isArray(domain.group) ? domain.group.length : 1;
       const hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high';
+      const hiTabSim = !lowTier && !isPhone && glGpuClass === 'tablet_high';
       const wantSimRes = !lowTier && G >= 24
-        ? (isPhone ? 96 : (hiDesk ? 208 : 160))
+        ? (isPhone ? 96 : (hiDesk ? 208 : (hiTabSim && G >= 60 ? 144 : 160)))
         : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 160 : 128)) : BASE_SIM_RES);
       if (wantSimRes !== SIM_RES) {
         setSimRes(wantSimRes);
@@ -1482,7 +1483,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const fuse = useFuse !== undefined ? !!useFuse : flag('fluid.fusePasses') !== false;
       let iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
       if (surrogateActive && pressureIters === undefined) iters = Math.min(iters, 6);
-      if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+      if ((gpuClassNow === 'tablet_high' || gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
         && tierNow >= 1 && pressureIters === undefined) {
         iters = Math.min(iters, tierNow >= 2 ? 6 : 8);
       }
@@ -1681,7 +1682,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
       const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
-      const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) <= 1;
+      const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) === 0 && G < 60;
       const wantDyeRes = ((hiDesk || hiTablet) && Gs.chartId !== 2 && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
       if (wantDyeRes !== DYE_RES) {
         setDyeRes(wantDyeRes, true);

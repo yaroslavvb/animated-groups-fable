@@ -860,6 +860,7 @@ export function createEuclidDrawer() {
     }
 
     // ---- 3. Commas / Scrolls / Pinwheels / Drops ----
+    const paintCommasEuclid = () => {
     if (!isFluid && !overlayOnly && o.commas && o.commas.polys) {
       const minDimEu = Math.max(1, Math.min(G.W || (2 * cx), G.H || (2 * cy)));
       const trackSpan = (xs, ys, count) => {
@@ -1049,8 +1050,10 @@ export function createEuclidDrawer() {
         }
       }
     }
+    };
 
     // ---- 4. Collars / Pebbles / Rings / Ripples ----
+    const paintCollarsEuclid = () => {
     const bucketStep = fastLod ? 4 : 6, invLn2 = bucketStep / Math.LN2;
     const kMinMail = 1.0;
     if (!isFluid && !overlayOnly && !over && o.collar && o.collar.length) {
@@ -1285,6 +1288,10 @@ export function createEuclidDrawer() {
         for (const p of plains.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
       }
     }
+    };
+    const outlineFirstE = !!(o.collar && (o.collar.outlineOnly || (Array.isArray(o.collar) && o.collar.some((c) => c && c.outlineOnly))));
+    if (outlineFirstE) { paintCollarsEuclid(); paintCommasEuclid(); }
+    else { paintCommasEuclid(); paintCollarsEuclid(); }
 
     // ---- 5. Subtle 3D Riemann limb gradient (non-fluid only) ----
     if (chartId === 2 && !isFluid && !overlayOnly && !over) {

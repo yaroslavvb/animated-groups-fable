@@ -453,30 +453,74 @@ export function createSpherePainter() {
       }
       if (!anyFront) return false;
       if (fillMode) {
-        // Sutherland-Hodgman clip against z >= 0 (keeps polygon closed along the limb)
+        // Sutherland-Hodgman clip against z >= 0, preserving exact circular limb arcs when crossing z = 0
         const clipped = [];
         for (let i = 0; i < m; i++) {
           const a = w[i], b = w[(i + 1) % m];
           const inA = a[2] >= 0, inB = b[2] >= 0;
-          if (inA) clipped.push(a);
+          if (inA) clipped.push({ p: a, idx: i, limbEnter: false });
           if (inA !== inB) {
             const t = a[2] / (a[2] - b[2]);
             const ix = a[0] + t * (b[0] - a[0]), iy = a[1] + t * (b[1] - a[1]);
             const l = Math.hypot(ix, iy) || 1;
-            clipped.push([ix / l, iy / l, 0]);
+            clipped.push({ p: [ix / l, iy / l, 0], idx: i, limbEnter: !inA && inB });
           }
         }
         if (clipped.length < 3) return false;
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let i = 0; i < clipped.length; i++) {
-          const px = cx + Rpx * clipped[i][0], py = cy - Rpx * clipped[i][1];
+          const cur = clipped[i], prev = clipped[(i + clipped.length - 1) % clipped.length];
+          const px = cx + Rpx * cur.p[0], py = cy - Rpx * cur.p[1];
           if (trackCommaSpan && Number.isFinite(px) && Number.isFinite(py)) {
             if (px < minX) minX = px;
             if (px > maxX) maxX = px;
             if (py < minY) minY = py;
             if (py > maxY) maxY = py;
           }
-          if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+          if (i === 0) {
+            path.moveTo(px, py);
+          } else if (cur.limbEnter && Math.abs(prev.p[2]) < 1e-6 && Math.abs(cur.p[2]) < 1e-6) {
+            const angA = Math.atan2(-prev.p[1], prev.p[0]);
+            const angB = Math.atan2(-cur.p[1], cur.p[0]);
+            let d = angB - angA;
+            while (d > Math.PI) d -= TAU;
+            while (d <= -Math.PI) d += TAU;
+            let ccw = d < 0;
+            // Verify arc orientation using the midpoint of skipped behind-limb vertices when available
+            let mx = 0, my = 0;
+            for (let k = (prev.idx + 1) % m; k !== (cur.idx + 1) % m; k = (k + 1) % m) {
+              mx += w[k][0]; my += w[k][1];
+            }
+            if (mx * mx + my * my > 1e-10) {
+              const angM = Math.atan2(-my, mx);
+              const ccwSpan = ((angA - angB) % TAU + TAU) % TAU;
+              const midFromA = ((angA - angM) % TAU + TAU) % TAU;
+              ccw = midFromA <= ccwSpan + 1e-4;
+            }
+            path.arc(cx, cy, Rpx, angA, angB, ccw);
+          } else {
+            path.lineTo(px, py);
+          }
+        }
+        const first = clipped[0], last = clipped[clipped.length - 1];
+        if (first.limbEnter && Math.abs(last.p[2]) < 1e-6 && Math.abs(first.p[2]) < 1e-6) {
+          const angA = Math.atan2(-last.p[1], last.p[0]);
+          const angB = Math.atan2(-first.p[1], first.p[0]);
+          let d = angB - angA;
+          while (d > Math.PI) d -= TAU;
+          while (d <= -Math.PI) d += TAU;
+          let ccw = d < 0;
+          let mx = 0, my = 0;
+          for (let k = (last.idx + 1) % m; k !== (first.idx + 1) % m; k = (k + 1) % m) {
+            mx += w[k][0]; my += w[k][1];
+          }
+          if (mx * mx + my * my > 1e-10) {
+            const angM = Math.atan2(-my, mx);
+            const ccwSpan = ((angA - angB) % TAU + TAU) % TAU;
+            const midFromA = ((angA - angM) % TAU + TAU) % TAU;
+            ccw = midFromA <= ccwSpan + 1e-4;
+          }
+          path.arc(cx, cy, Rpx, angA, angB, ccw);
         }
         if (trackCommaSpan && commaStats && maxX >= minX && maxY >= minY) {
           const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
@@ -629,7 +673,8 @@ export function createSpherePainter() {
       }
     }
 
-    // 2. Spherical commas
+    // 2 & 3. Spherical commas and collars (outline-only collars paint underneath commas)
+    const paintSphereCommas2D = () => {
     if (!isFluid && o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
       const byCol = new Map();
       const roundS2 = (path, pts, M) => {
@@ -665,8 +710,10 @@ export function createSpherePainter() {
       }
       for (const [col, path] of byCol) { ctx.fillStyle = col; ctx.fill(path); }
     }
+    };
 
     // 3. Spherical collars / pebbles / rings / ripples
+    const paintSphereCollars2D = () => {
     if (!isFluid && o.collar && o.collar.length) {
       for (let f = nS - 1; f >= 0; f--) {
         const got = o.collar[f];
@@ -675,20 +722,33 @@ export function createSpherePainter() {
         const at = scS && scS.rims && scS.rims.length ? byFS[f].concat(scS.rims.filter((r) => r.f === f)) : byFS[f];
         if (!at.length) continue;
         const col = o.colors[f] || '#0072B2';
+        const flipCol = got.flipColor || null;
+        const detFlip = flipCol ? at.map((c) => !!(c.T && (
+          c.T[0] * (c.T[4] * c.T[8] - c.T[5] * c.T[7])
+          - c.T[1] * (c.T[3] * c.T[8] - c.T[5] * c.T[6])
+          + c.T[2] * (c.T[3] * c.T[7] - c.T[4] * c.T[6])
+        ) < 0)) : null;
         const mailP = new Path2D(), edgeP = new Path2D(), plainP = new Path2D(), fillP = new Path2D();
-        let hasMail = false, hasEdge = false, hasPlain = false, hasFill = false;
+        const edgeFlipP = flipCol ? new Path2D() : null, fillFlipP = flipCol ? new Path2D() : null;
+        let hasMail = false, hasEdge = false, hasPlain = false, hasFill = false, hasEdgeFlip = false, hasFillFlip = false;
         let mailW = 3, edgeW = 1.1, plainW = 1.6;
         for (const poly of strands) {
           if (!poly || poly.length < 2) continue;
           const open = !!poly.open, look = poly.look || 'mail';
           const rib = poly.rib || RIB_S, wmax = collarWmax(poly);
           const wPx = Math.max(0.9, Math.min(wmax, rib * 2 * Rpx));
-          for (const c of at) {
+          for (let ci = 0; ci < at.length; ci++) {
+            const c = at[ci];
+            const flipped = !!(detFlip && detFlip[ci]);
             if (look === 'fill') {
-              if (traceS2(fillP, poly, c.T, !open, true)) hasFill = true;
+              if (traceS2(flipped ? fillFlipP : fillP, poly, c.T, !open, true)) {
+                if (flipped) hasFillFlip = true; else hasFill = true;
+              }
             } else if (look === 'edge') {
               edgeW = Math.max(EDGE_MIN, Math.min(wmax, wPx));
-              if (traceS2(edgeP, poly, c.T, !open, false)) hasEdge = true;
+              if (traceS2(flipped ? edgeFlipP : edgeP, poly, c.T, !open, false)) {
+                if (flipped) hasEdgeFlip = true; else hasEdge = true;
+              }
             } else if (look === 'plain') {
               plainW = Math.max(0.8, Math.min(wmax, wPx));
               if (traceS2(plainP, poly, c.T, !open, false)) hasPlain = true;
@@ -704,6 +764,7 @@ export function createSpherePainter() {
           if (hasPlain) { ctx.lineWidth = plainW + 4; ctx.stroke(plainP); }
         }
         if (hasFill) { ctx.fillStyle = col; ctx.fill(fillP); }
+        if (hasFillFlip) { ctx.fillStyle = flipCol; ctx.fill(fillFlipP); }
         if (hasMail) {
           ctx.strokeStyle = mixHex(col, edge, 0.62);
           ctx.lineWidth = mailW + Math.max(1.1, mailW * 0.34);
@@ -713,9 +774,14 @@ export function createSpherePainter() {
           ctx.stroke(mailP);
         }
         if (hasEdge) { ctx.strokeStyle = mixHex(col, edge, 0.62); ctx.lineWidth = edgeW; ctx.stroke(edgeP); }
+        if (hasEdgeFlip) { ctx.strokeStyle = mixHex(flipCol, edge, 0.62); ctx.lineWidth = edgeW; ctx.stroke(edgeFlipP); }
         if (hasPlain) { ctx.strokeStyle = col; ctx.lineWidth = plainW; ctx.stroke(plainP); }
       }
     }
+    };
+    const outlineFirstS = !!(o.collar && (o.collar.outlineOnly || (Array.isArray(o.collar) && o.collar.some((c) => c && c.outlineOnly))));
+    if (outlineFirstS) { paintSphereCollars2D(); paintSphereCommas2D(); }
+    else { paintSphereCommas2D(); paintSphereCollars2D(); }
 
     // 4. Spherical mirror arcs & antipodal glides
     const mInkS = o.mirrorInk || mirrorInk(dark, isFluid);

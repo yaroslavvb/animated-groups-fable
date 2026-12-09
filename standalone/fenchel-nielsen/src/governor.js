@@ -68,6 +68,10 @@ function readLocationPart(part) {
 /** Detect coarse/phone/high-res-tablet device characteristics matching fluid-gl.js. Safe in plain Node. */
 export function detectGovernorDevice(win, gl) {
   const w = win !== undefined ? win : (typeof window !== 'undefined' ? window : undefined);
+  const nav = w && w.navigator ? w.navigator : (typeof navigator !== 'undefined' ? navigator : null);
+  const ua = nav && typeof nav.userAgent === 'string' ? nav.userAgent : '';
+  const maxTouchPoints = nav && Number.isFinite(nav.maxTouchPoints) ? Number(nav.maxTouchPoints) : 0;
+  const ipadOs = /\biPad\b/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1);
   const coarse = !!w
     && typeof w.matchMedia === 'function'
     && w.matchMedia('(pointer: coarse)').matches;
@@ -79,14 +83,14 @@ export function detectGovernorDevice(win, gl) {
     ? Math.min(w.innerWidth || 9999, w.innerHeight || 9999)
     : 9999;
   const smallViewport = minViewport <= 500;
-  const isPhone = smallScreen || (coarse && smallViewport);
-  const isTouch = coarse || isPhone;
+  const isPhone = smallScreen || (coarse && !ipadOs && smallViewport);
+  const isTouch = coarse || isPhone || ipadOs;
   const dpr = (w && Number(w.devicePixelRatio)) || 1;
   let maxTextureSize = 0;
   if (gl && typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
     try { maxTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0; } catch { maxTextureSize = 0; }
   }
-  const highResTablet = !isPhone && isTouch && ((minScreen >= 820 && dpr >= 2) || maxTextureSize >= 16384);
+  const highResTablet = !isPhone && isTouch && (ipadOs || (minScreen >= 820 && dpr >= 2) || maxTextureSize >= 16384);
   return { isPhone, isTouch, maxTextureSize, highResTablet };
 }
 

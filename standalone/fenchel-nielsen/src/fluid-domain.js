@@ -749,7 +749,8 @@ export function buildFluidDomain(model) {
       for (const e of els) { addWall(e.g); addWall(inv(e.g)); }
     }
     walls.sort((a, b) => a.w[2] - b.w[2]);
-    const trimmed = walls.slice(0, MAX_FLUID_WALLS);
+    if (walls.length > MAX_FLUID_WALLS) return null;
+    const trimmed = walls;
     if (!trimmed.length) return null;
 
     let rMaxP = 0;
@@ -824,6 +825,7 @@ export function buildFluidDomain(model) {
       domCenter,
       domHalf,
       hasIdeal: true,
+      hasFunnel: true,
       cusps: [],
       splatRadius: Math.max(0.075, Math.min((rMaxP > 0.70 || trimmed.length >= 16) ? 0.15 : 0.22, 0.115 * Math.sqrt(2.5 / Math.PI))),
     };
@@ -1223,7 +1225,10 @@ export function buildFluidDomain(model) {
           }
           if (prevSig !== null && ownerSig === prevSig) break;
         }
-      } else if (reach >= 6.8 && prevSig !== null && ownerSig === prevSig && ((st.F || 0) > 0 || rimEdges === 0)) {
+      } else if (
+        (ownArea !== null && (st.F || 0) === 0 && reach >= 5.2 && prevSig !== null && ownerSig === prevSig && rimEdges === 0)
+        || (reach >= 6.8 && prevSig !== null && ownerSig === prevSig && ((st.F || 0) > 0 || rimEdges === 0))
+      ) {
         break;
       }
 
@@ -1272,7 +1277,8 @@ export function buildFluidDomain(model) {
   }
 
   selected.sort((a, b) => a.w[2] - b.w[2]);
-  const walls = selected.slice(0, MAX_FLUID_WALLS);
+  if (selected.length > MAX_FLUID_WALLS) return null;
+  const walls = selected;
   if (!walls.length) return null;
 
   let rimEdges = 0;
@@ -1369,6 +1375,7 @@ export function buildFluidDomain(model) {
     domCenter,
     domHalf,
     hasIdeal,
+    hasFunnel: (st.F || 0) > 0 || (st.halfFunnels || 0) > 0,
     cusps: [],
     splatRadius,
     area: ownArea === null ? surfArea : ownArea,

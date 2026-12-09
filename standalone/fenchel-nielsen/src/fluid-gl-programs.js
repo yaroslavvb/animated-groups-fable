@@ -184,7 +184,7 @@ export function fillFlowTapMatsH(outBuf, X, tau0, tau1, taps, isUhp, cosA, sinA)
   }
 }
 
-const uhpProbeScratch = new Float64Array(8);
+const uhpProbeScratch = new Float64Array(12);
 
 export function uhpFlowTravelPx(G, W, H, X, open) {
   const k = X.k || 0, br = X.br || 0, bi = X.bi || 0;
@@ -202,8 +202,10 @@ export function uhpFlowTravelPx(G, W, H, X, open) {
   uhpProbeScratch[2] = 0;             uhpProbeScratch[3] = 0.9 * vTop;
   uhpProbeScratch[4] = -0.85 * uSpan; uhpProbeScratch[5] = 0.85 * vTop;
   uhpProbeScratch[6] = 0.85 * uSpan;  uhpProbeScratch[7] = 0.85 * vTop;
+  uhpProbeScratch[8] = -0.96 * uSpan; uhpProbeScratch[9] = 0.95 * vTop;
+  uhpProbeScratch[10] = 0.96 * uSpan; uhpProbeScratch[11] = 0.95 * vTop;
   let best = 0;
-  for (let i = 0; i < 8; i += 2) {
+  for (let i = 0; i < 12; i += 2) {
     const u = uhpProbeScratch[i], v = uhpProbeScratch[i + 1];
     const dr = m2 * u + m3, di = m2 * v, den = dr * dr + di * di;
     if (!(den > 1e-12)) continue;

@@ -70,6 +70,7 @@ export const FOLD_TYPES = Object.keys(MAKERS);
 /** Options for buildMesh(group, domain, options) that suit this group's fold ({} = the defaults of mesh.js). */
 export function foldMeshOptions(group) {
   if (group.fold === 'disc') return { density: DISC_DENSITY };
+  if (group.id === '22*') return { density: 52 };
   return ROLLS.has(group.fold) ? { density: rollDensity(group) } : {};
 }
 

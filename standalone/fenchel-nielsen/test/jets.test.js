@@ -565,28 +565,14 @@ test('no well on a point out by the rim, where the grid cannot show it: 234567 w
   assert.ok(steps > 15 && left > 10 && kept > 40, `${steps} steps, ${left} wells left out, ${kept} laid`);
 });
 
-test('a cusp has wells one above another, in its ink\'s two tones in turn', () => {
+test('a cusp has throat jets aimed into it and no synthetic deep wells flooding to infinity', () => {
   for (const [sig, kind, n] of [['23i', 'cusp', 1], ['22*i', 'ideal-corner', 1], ['fii', 'cusp', 2]]) {
     const { set } = of(sig);
-    const stacks = new Map();
-    for (const w of set.wells) if (w.deep) stacks.set(w.key, [...(stacks.get(w.key) || []), w]);
-    assert.equal(stacks.size, n, `${sig}: ${n} cusp${n > 1 ? 's' : ''} with wells`);
-    for (const [key, ws] of stacks) {
-      assert.ok(key.startsWith(kind + ':'), `${sig}: ${key}`);
-      assert.equal(ws.length, TUNE.deep, `${sig}: ${key} has ${ws.length} wells`);
-      const up = set.jets.find((j) => keyOf(j) === key && j.up);
-      assert.ok(up, `${sig}: ${key} has a jet that blows up the cusp`);
-      // how far up each is from that jet, by their nearest copies: one bore and a half from one to the next
-      const far = ws.map((w) => Math.min(...w.copies.flatMap((c) => up.copies.map((k) => dH(c.q, k.q)))));
-      ws.forEach((w, k) => {
-        assert.equal(w.radius, TUNE.bore, `${sig}: ${w.name}`);
-        assert.equal(w.tone, k % 2, `${sig}: ${w.name} is in tone ${w.tone}`);
-        assert.equal(w.ink, up.ink, `${sig}: ${w.name} is in its cusp's ink`);
-        if (k > 0) assert.ok(Math.abs(far[k] - far[k - 1] - 1.5 * TUNE.bore) < 1e-6, `${sig}: ${w.name} stands ${(far[k] - far[k - 1]).toFixed(4)} above the one before`);
-      });
-      // (the lowest begins above where a stream turns back: where the cusp is TUNE.brim nozzle radii round)
-      assert.ok(far[0] > TUNE.bore, `${sig}: the lowest well of ${key} is ${far[0].toFixed(2)} above the jet`);
-    }
+    const deep = set.wells.filter((w) => w.deep > 0);
+    assert.equal(deep.length, 0, `${sig}: no synthetic deep wells past the cusp mouth`);
+    const ups = new Map();
+    for (const j of set.jets) if (j.up && j.kind === kind) ups.set(keyOf(j), j);
+    assert.equal(ups.size, n, `${sig}: ${n} ${kind}${n > 1 ? 's' : ''} with throat jet`);
   }
 });
 

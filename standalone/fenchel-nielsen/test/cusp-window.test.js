@@ -129,18 +129,16 @@ test('a well\'s ink is the cusp\'s solver\'s alone when every copy of it stands 
   assert.equal(isPureCuspWell(well([E(3)]), [FAR, FAR, FAR, FAR, PLAIN], 1, 0.1), false, 'a fifth cusp has no solver to draw it');
 });
 
-test('on 24 with a cusp the Jets\' wells up the cusp are such packets, by the domain\'s own cusps', async () => {
+test('on 24 with a cusp the Jets emit throat jets without synthetic deep wells up to infinity', async () => {
   const { buildJets } = await import('../src/jets.js');
   const m = makeModel(parseSignature('24i')), d = buildFluidDomain(m);
   assert.ok(Array.isArray(d.cusps) && d.cusps.length === 1 && d.cusps[0].Finv.length === 9, 'the domain has its one cusp, with its chart');
   const set = buildJets(m, d);
   const deep = (set.wells || []).filter((w) => w.deep > 0);
-  assert.ok(deep.length >= 2, `wells stand up the cusp (${deep.length})`);
-  // (each as the fluid is handed it by jets.js: ink alone, its copies points of the hyperboloid)
-  const packets = deep.map((w) => ({ kind: 'H', copies: w.copies, color: [0.2, 0.7, 0.5], radius: w.radius, dyeRadius: w.radius, inkOnly: true, deep: w.deep || 0 }));
-  for (const pk of packets) assert.ok(pk.copies.length >= 1 && pk.copies.every((c) => c.q.length === 3), 'a well has its copies');
-  const pure = packets.filter((pk) => isPureCuspWell(pk, d.cusps, Math.min(12, pk.copies.length), pk.dyeRadius));
-  assert.ok(pure.length >= 1, `at least one of them is far enough up to be the cusp's solver's alone (${pure.length} of ${packets.length})`);
-  // (and no jet's packet is: a push is never left out)
+  assert.equal(deep.length, 0, 'cusps never inject synthetic deep wells past the mouth');
+  // Cusp display shaders fade cusp ink smoothly to zero before uCuspSRange.y rather than smearing to infinity.
+  assert.match(CUSP_DISPLAY_GLSL, /bestS < uCuspSRange\.y[\s\S]*smoothstep\(uCuspSRange\.y,\s*uCuspSRange\.y - 0\.65,\s*bestS\)/);
+  assert.match(DISPLAY_CACHED_H_FS, /bestS < uCuspSRange\.y[\s\S]*smoothstep\(uCuspSRange\.y,\s*uCuspSRange\.y - 0\.65,\s*bestS\)/);
+  // (and no jet's packet is a pure deep cusp well)
   for (const j of set.jets || []) assert.equal(isPureCuspWell({ kind: 'H', copies: j.copies || [], radius: j.radius }, d.cusps, Math.min(12, (j.copies || []).length), j.radius), false);
 });

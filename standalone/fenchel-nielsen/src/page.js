@@ -236,9 +236,9 @@ let moves = 0;                 // how many times the picture has been moved (a s
 const NAME_REST = 180;
 let movedAt = 0, restTimer = 0;
 const PAT_ZOOM_MIN = 0.35, PAT_ZOOM_MAX = 8.0, PAT_ZOOM_MAX_H = 32.0;
-const patZoomMax = (kind = (m ? m.kind : 'H')) => (kind === 'H' ? PAT_ZOOM_MAX_H : PAT_ZOOM_MAX);
+const patZoomMax = (kind = (m ? m.kind : 'H')) => (kind === 'H' ? PAT_ZOOM_MAX_H : (kind === 'E' && typeof activeEuclidChart === 'function' && activeEuclidChart() === 'ring' ? 3.2 : PAT_ZOOM_MAX));
 const clampPatZoom = (z, kind) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZOOM_MIN, Math.min(patZoomMax(kind), z)) : 1);
-let patZoom = 1, frameZoomChanged = false, zKeyHeld = false;
+let patZoom = 1, frameZoomChanged = false, frameZoomLogDelta = 0, zKeyHeld = false;
 const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
@@ -1460,7 +1460,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', (ev) => {
     activeAllPtrs.add(ev.pointerId);
     lastInputAt = performance.now();
-    if (ev.pointerType === 'touch') {
+    if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
       activeTouchPtrs.add(ev.pointerId);
       lastGestureTouch = true;
       governor.noteTouchActive(true);
@@ -1676,23 +1676,25 @@ function movePattern(from, to, batch = false, anew = false) {
   }
   if (chartKind === 'uhp') {
     const step = uhpBorelMotion(uhpAngle, from, railUhp(from, to));
-    if (step) moveStep(step, 0, batch);
-    return;
+    if (step) return moveStep(step, 0, batch);
+    return false;
   }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
-  if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return;   // (a point at or beyond the rim: no move)
+  if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return false;   // (a point at or beyond the rim: no move)
   // (a surface with an open funnel, aimed: the end the picture keeps stays where it is, see AIM)
   const about = aimedDisc(!(to[1] - from[1] > Math.abs(to[0] - from[0])));
   if (about !== null) {
     const along = railAlong(from, to, a, b);
     const step = along !== null ? uhpBorelMotion(0, [0, 1], [0, Math.exp(along)]) : aimedStep(a, b, about);
-    if (step) moveStep(step, 0, batch);
+    let moved = true;
+    if (step) moved = moveStep(step, 0, batch);
     home = ORIGIN.slice();
-    return;
+    return moved;
   }
   if (anew) home = a.slice();
-  moveStep(straightStep(home, a, b), 0, batch);
+  const moved = moveStep(straightStep(home, a, b), 0, batch);
   if (anew) home = ORIGIN.slice();
+  return moved;
 }
 /**
  * Turn the pattern by the angle a, counter-clockwise on the screen, about the point p of the picture: two fingers on
@@ -1805,7 +1807,7 @@ function turnPattern(p, a, free = false, own = false) {
  */
 function moveStep(step, halved = 0, batch = false, aiming = false) {
   const S = step && step.S;
-  if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return;
+  if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return false;
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
   const was = { view: m.st.view.slice(), root: m.st.root, home, gone, trip, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneBridge.B, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
@@ -1819,18 +1821,18 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   // couple of swipes, and everything disappeared", v=0_0_NaN_NaN in the address). So it re-stands as it goes, and
   // a move after which it cannot stand is not made.
   // (an open funnel is held as a cusp is: beyond its cuff there is no pattern, and the middle goes FUNNEL_DEPTH_MAX deep)
-  if (!standing()) back();
+  if (!standing()) { back(); return false; }
   else if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
     back();
     if (halved < 3) {
       if (step.part) {
         const rootPart = step.rootPart || step.part;
         const frac = (step.frac || 1) * 0.5;
-        moveStep({ S: rootPart(frac), part: rootPart, rootPart, frac }, halved + 1, batch);
-        return;
+        return moveStep({ S: rootPart(frac), part: rootPart, rootPart, frac }, halved + 1, batch);
       }
-      if (step.F) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
+      if (step.F) return moveStep(partStep(step, step.d / 2), halved + 1, batch);
     }
+    return false;
   } else {
     // (a slide that goes on rides along with a hand's step: play-controller.js, ride)
     if (playRide) playRide(S);
@@ -1849,6 +1851,7 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   if (!batch && !inTick) panePush(true);
   if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
   request();
+  return true;
 }
 /**
  * Is the picture still one the page can draw: its view a motion in numbers, and a tile of the pattern under its
@@ -1867,6 +1870,7 @@ function standing() {
 }
 function zoomPattern(factor, x = NaN, y = NaN) {
   if (!Number.isFinite(factor) || !(factor > 0)) return false;
+  const prevZoomForLog = patZoom;
   const nextZoom = Math.max(patZoomMin(), clampPatZoom(patZoom * factor));
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
   const isPlaying = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');
@@ -1917,7 +1921,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
     }
   }
-  if (inTick) frameZoomChanged = true;
+  if (inTick) { frameZoomChanged = true; frameZoomLogDelta += Math.log(nextZoom / Math.max(1e-6, prevZoomForLog)); }
   else { if (paneBridge.on) panePush(false); touch(); }
   if (isFluidBare() && bareFluidRimKey === bareFluidRimKeyFor()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
   movedAt = performance.now();
@@ -2556,9 +2560,11 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   ensureGeoFresh();
   const fluidOn = fluidy() && fluid.hasDomain();
   const effectiveStrands = strandy() || (fluidy() && !fluidOn);
-  const encKey = encode(m), key = (fluidy() && !fluidOn ? 'chain' : print.kind) + '|' + encKey, t0 = performance.now();
+  const outlineStrands = !effectiveStrands && figured(print.kind) && !fluidOn && m.kind !== 'B';
+  const wantCollar = effectiveStrands || outlineStrands;
+  const encKey = encode(m), key = (fluidy() && !fluidOn ? 'chain' : outlineStrands ? 'outlines' : print.kind) + '|' + encKey, t0 = performance.now();
   const sliding = !inLodStill && t0 < slideUntil;
-  const fastCollar = effectiveStrands && sliding;
+  const fastCollar = wantCollar && sliding;
   if (m.kind === 'B') {
     if (sub2El && sub2Text !== 'bad orbifold') { sub2Text = 'bad orbifold'; sub2El.textContent = sub2Text; }
     disc.kind = 'B';
@@ -2571,7 +2577,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     }
     return;
   }
-  const builtCollars = effectiveStrands && (key !== collarFor || collarFast !== fastCollar);
+  const builtCollars = wantCollar && (key !== collarFor || collarFast !== fastCollar);
   if (builtCollars) {
     perf.startSpan(spanCollars);
     try {
@@ -2581,11 +2587,11 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
         collarFast = false;
         times.collars = performance.now() - t0;
       } else {
-        collar = chainOf(fastCollar ? { fast: true } : {});
+        collar = chainOf({ ...(fastCollar ? { fast: true } : null), ...(outlineStrands ? { outlines: true } : null) });
         collarFor = key;
         collarFast = fastCollar;
         times.collars = performance.now() - t0;
-        if (fastCollar && m.kind === 'H' && (fluidy() ? 'chain' : print.kind) === 'chain' && flag('slider.worker')) {
+        if (fastCollar && !outlineStrands && m.kind === 'H' && (fluidy() ? 'chain' : print.kind) === 'chain' && flag('slider.worker')) {
           const starts = {};
           for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
           geoWorker.warmUp();
@@ -2596,7 +2602,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       perf.endSpan(spanCollars, NOOP_GPU);
     }
   } else times.collars = 0;
-  if (!effectiveStrands) collarFast = false;
+  if (!wantCollar) collarFast = false;
   disc.kind = m.kind;
   const subE = m.kind === 'E' ? (euclidSubtype(m) || 'wallpaper') : null;
   if (subE && disc.setEuclidSubtype) disc.setEuclidSubtype(subE);
@@ -2698,7 +2704,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
         kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
         sphereView: m.st.view, sphereCommas, sphereWeave,
         woven: print.kind === 'kagome',
-        collar: effectiveStrands ? collar : [],
+        collar: wantCollar ? collar : [],
         ribbon: ribOf(m),
         colors: feats.map((x) => x.color),
         orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
@@ -2754,7 +2760,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     sel: { cones: new Set(), cuts: new Set() },
     preview: null,
     names: null,
-    collar: effectiveStrands ? collar : [],
+    collar: wantCollar ? collar : [],
     ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
   } : null;
   const domainGLSupported = !!(domProbeOpts && disc.canUseDomainGL(domProbeOpts));
@@ -2951,7 +2957,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   const drawOptsBase = {
     kind: m.kind, chart: chartNow, uhpAngle, scene: sc, weave: wovenGroups, woven: print.kind === 'kagome',
     ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, lpPanY, cellScale: disc.cellScale } : null),
-    collar: effectiveStrands ? collar : [],
+    collar: wantCollar ? collar : [],
     levelGap: print.kind === 'ripples' ? rippleStep(m) : 0,
     commas: commasArg,
     colors: feats.map((x) => x.color).concat(extraCorners.map((_, k) => (crownOf(k) || { color: '#555' }).color)),
@@ -3619,6 +3625,7 @@ loop.registerStage('input.step', (ctx) => {
   pendingSlideDelta = 0;
   fstate.moved0 = moves;
   frameZoomChanged = false;
+  frameZoomLogDelta = 0;
   inTick = true;
   const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs), playing = stepPlay(t, dtMs);
   inTick = false;
@@ -3636,7 +3643,7 @@ loop.registerStage('input.step', (ctx) => {
     ))
   );
   const didMove = moves !== fstate.moved0 || Math.hypot(frameAccE[2], frameAccE[3]) > 1e-9 || sphereMoved;
-  const motion = didMove && !frameZoomChanged ? buildFrameMotion(p) : null;
+  const motion = didMove && (!frameZoomChanged || Math.abs(frameZoomLogDelta) < 0.05) ? buildFrameMotion(p) : null;
   if (didMove && p.stepSec > 1e-6) {
     let vNorm = 0;
     if (m.kind === 'S' && motion && motion.omega) {
@@ -4374,7 +4381,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   schedulePlayWarm(420);
 }
 // (the simplified page's four surfaces; the full page has none of these)
-for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
+for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => { try { load(makeModel(parseSignature(b.dataset.sig))); } catch { /* ignore invalid chip */ } });
 // (the toy: a tap on a card that shows only its number opens that card, and chooses nothing)
 $('cards').addEventListener('click', (ev) => {
   const card = toy && ev.target instanceof Element ? ev.target.closest('.card') : null;
@@ -4641,7 +4648,7 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
     $('custom-in').value = CARDS[id].sig;
     surfaceForBad();
   },
-  onTry: (text) => { const r = parseSignature(text); if (r && r.orders) load(makeModel(r)); },
+  onTry: (text) => { try { const r = parseSignature(text); if (r && r.orders) load(makeModel(r)); } catch { /* ignore invalid example */ } },
   onOpen: () => { closePrintMenu(false); closeViewsNote(false); hostFoot(); },
   onChange: () => {
     if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen()));
@@ -4802,10 +4809,16 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     fresh = false;
     setArmed(false);
     typeInfinity(field);
-    const r = parseSignature(field.value), pop = $('custom-pop');
-    if (r.orders) { typed = true; load(makeModel(r), { keepField: true }); return; }
-    field.dataset.on = '0';
-    pop.hidden = !r.error; pop.textContent = r.error || '';
+    const pop = $('custom-pop');
+    try {
+      const r = parseSignature(field.value);
+      if (r.orders) { typed = true; load(makeModel(r), { keepField: true }); return; }
+      field.dataset.on = '0';
+      pop.hidden = !r.error; pop.textContent = r.error || '';
+    } catch (err) {
+      field.dataset.on = '0';
+      if (pop) { pop.hidden = false; pop.textContent = err && err.message ? err.message : 'could not build this orbifold'; }
+    }
   });
   // (the press that enters the field also puts a caret where it points, after the field has the focus, and so undoes
   // the offer: it is made again once that press has been dealt with, and once more as the button comes up)
@@ -5178,8 +5191,10 @@ window.addEventListener('hashchange', () => {
   if (h === fullAddress()) return;
   const t = toyOf(location.hash);
   if (t !== null) { toyAsked = t; setToy(toyDue(), { quiet: true }); }
-  const d = decode(location.hash);
-  if (d) openLook(d, location.hash); else { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : m && m.kind === 'E' ? flatChartOf(location.hash, euclidSubtype(m) || 'wallpaper') : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
+  let d = null;
+  try { d = decode(location.hash); } catch { d = null; }
+  if (d) { try { openLook(d, location.hash); return; } catch { /* fall through */ } }
+  { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : m && m.kind === 'E' ? flatChartOf(location.hash, euclidSubtype(m) || 'wallpaper') : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => {
   if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp()) {
@@ -5276,8 +5291,29 @@ if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if
     if (printMenuOpen && !ev.target.closest('#print-menu') && !ev.target.closest('#print-pick')) closePrintMenu(false);
   }, true);
 }
+const helpBtn = $('page-help-btn'), helpPop = $('page-help-pop');
+function setPageHelp(on) {
+  if (!helpBtn || !helpPop) return;
+  const open = !!on;
+  helpPop.hidden = !open;
+  helpBtn.setAttribute('aria-expanded', String(open));
+}
+if (helpBtn && helpPop) {
+  helpBtn.addEventListener('click', () => setPageHelp(helpPop.hidden));
+  for (const btn of helpPop.querySelectorAll('[data-help-topic]')) {
+    btn.addEventListener('click', () => {
+      const topic = btn.getAttribute('data-help-topic');
+      setPageHelp(false);
+      if (about && topic) setInfo(true, false, topic);
+    });
+  }
+  document.addEventListener('pointerdown', (ev) => {
+    if (!helpPop.hidden && ev.target instanceof Element && !ev.target.closest('#page-help-pop') && !ev.target.closest('#page-help-btn')) setPageHelp(false);
+  }, true);
+  window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !helpPop.hidden) { setPageHelp(false); ev.preventDefault(); } });
+}
 if (decBtn) decBtn.addEventListener('click', () => setDecompose(!decomposing));
-if (infoBtn) infoBtn.addEventListener('click', () => setInfo(true));
+if (infoBtn) infoBtn.addEventListener('click', () => { setPageHelp(false); setInfo(true); });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Which picture is the main one (his ask, Wed 2 Dec 2026: "the Poincaré disk should be the main window, and I should
@@ -5349,7 +5385,13 @@ initScreenWatch();
 // (no address, or one that names no print: the page opens in the print it is at home in, the Jets; without WebGL2
 // no fluid runs, and it opens in the chainmail as it did)
 if (printWant === 'jets' && !chainGl) printWant = 'chain';
-{ const d = decode(location.hash); if (d) openLook(d, location.hash); else load(makeModel([3, 3, 3, 3])); }
+{
+  let d = null;
+  try { d = decode(location.hash); } catch { d = null; }
+  let loaded = false;
+  if (d) { try { openLook(d, location.hash); loaded = true; } catch { loaded = false; } }
+  if (!loaded) load(makeModel([3, 3, 3, 3]));
+}
 sizeLatencyCanvas();
 fitMain();
 theme();

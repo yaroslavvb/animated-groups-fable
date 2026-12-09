@@ -463,16 +463,19 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   const opaqueRimDisc = gl._stats().uniform1fCalls.filter(([name]) => name === 'uOpaqueRim').map(([, v]) => v);
   assert.equal(opaqueRimDisc[opaqueRimDisc.length - 1], 1, 'uOpaqueRim=1 on blurred Disc');
 
-  // UHP with marks uses analytical chainGL (preserves bright crowded foot lines), while UHP without marks uses domain-gl.
+  // UHP bakes pattern-only (leaving sharp analytical 2D vector marks to disc.js when marks=true) and hits cache when marks=false.
   const resUhpMarks = pass.render({
     kind: 'H', model: m, W: 800, H: 800, dpr: 2, chart: 'uhp', marks: true, dark: true, colors: ['#e06040', '#40a0e0', '#60c060'],
   });
-  assert.equal(resUhpMarks.rendered, false);
+  assert.equal(resUhpMarks.rendered, true);
+  assert.equal(resUhpMarks.drewCones, false, 'UHP defers cones to sharp vector overlay');
+  assert.equal(resUhpMarks.drewLines, false, 'UHP defers lines to sharp vector overlay');
   const resUhpNoMarks = pass.render({
     kind: 'H', model: m, W: 800, H: 800, dpr: 2, chart: 'uhp', marks: false, uhpAngle: 0.25, dark: true, colors: ['#e06040', '#40a0e0', '#60c060'],
     motion: { X: { k: 0, br: 1.5, bi: 0 }, open: 1 / 30, tent: true, taps: 12 },
   });
   assert.equal(resUhpNoMarks.rendered, true);
+  assert.equal(resUhpNoMarks.cacheHit, true, 'UHP pattern-only bake is reused across marks=true/false');
   const opaqueRimUhp = gl._stats().uniform1fCalls.filter(([name]) => name === 'uOpaqueRim').map(([, v]) => v);
   assert.equal(opaqueRimUhp[opaqueRimUhp.length - 1], 0, 'uOpaqueRim stays 0 on blurred UHP');
 
@@ -499,7 +502,7 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   const st = pass.cacheStats();
   assert.equal(st.size, 3);
   assert.equal(st.maxSlots, DOMAIN_CACHE_SLOTS);
-  assert.equal(st.hits, 2);
+  assert.equal(st.hits, 3);
 
   pass.destroy();
   assert.equal(gl._stats().deletedTextures.length, 3);

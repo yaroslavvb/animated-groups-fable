@@ -200,6 +200,40 @@ export function createFluidLoop(deps) {
   let fluidNeedsRender = true;
   let jetSet = null;
   let jetClock = 0;
+  const paintShines = new Map();
+  let shineListDirty = false;
+  const syncPaintShine = (now) => {
+    if (typeof fluidGL.setPaintShine !== 'function') return;
+    if (paintShines.size === 0 && !shineListDirty) return;
+    const out = [];
+    const disc = deps.getDisc ? deps.getDisc() : null;
+    const r = disc ? disc.rect() : null;
+    const W = r && r.width > 0 ? r.width : 1;
+    const H = r && r.height > 0 ? r.height : 1;
+    for (const [pid, s] of paintShines) {
+      const age = (now - s.t) * 0.001;
+      if (!(age >= 0 && age <= 0.45) || !(s.lx >= 0 && s.lx <= W && s.ly >= 0 && s.ly <= H)) {
+        paintShines.delete(pid);
+        shineListDirty = true;
+        continue;
+      }
+      const strength = s.strength * Math.exp(-age / 0.16);
+      if (strength < 0.04) { paintShines.delete(pid); shineListDirty = true; continue; }
+      out.push({ u: s.lx / W, v: 1 - s.ly / H, radUv: s.radUv, strength, r: s.rgb[0], g: s.rgb[1], b: s.rgb[2] });
+      shineListDirty = true;
+    }
+    if (out.length === 0) shineListDirty = false;
+    fluidGL.setPaintShine(out);
+  };
+  const notePaintShine = (pid, lx, ly, rgb, isTap = false) => {
+    if (!Array.isArray(rgb) || !Number.isFinite(lx) || !Number.isFinite(ly)) return;
+    const disc = deps.getDisc ? deps.getDisc() : null;
+    const r = disc ? disc.rect() : null;
+    const side = Math.min((r && r.width) || 600, (r && r.height) || 600);
+    const radUv = Math.max(0.025, Math.min(0.085, 22 / Math.max(120, side)));
+    paintShines.set(pid, { lx, ly, rgb, radUv, strength: isTap ? 1.25 : 1.05, t: readRealNow() });
+    shineListDirty = true;
+  };
 
   // Fluid shutter state (his note of Fri 4 Dec 2026: motion blur on scroll in Fluid & Jets)
   let fluidWas = null;
@@ -360,7 +394,7 @@ export function createFluidLoop(deps) {
    * ink has come, and its ink thins out towards the edge of its fluid. A seep would lay a dim floor all the way to
    * that edge and draw it as a line.
    */
-  const jetEngineFor = (domain) => (domain && domain.rosette
+  const jetEngineFor = (domain) => (domain && (domain.rosette || domain.hasFunnel)
     ? { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale, seep: 0 }
     : { ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale });
   /** What the Fluid print is told beyond its own numbers: the two things the list of prints sets for every ink. */
@@ -910,7 +944,16 @@ export function createFluidLoop(deps) {
     const gapScale = (exactStep === null && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;
     const open = Math.min(2.5, (p.openSec / p.stepSec) * gapScale);
     const chartScale = (pic.kind === 'H' && chartKind === 'klein') ? 2.0 : 1.0;
-    const px = (before.travel * chartScale * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
+    let px = 0;
+    if (pic.kind === 'E' && chartKind === 'ring') {
+      const Ge = disc && typeof disc.euclidGeom === 'function' ? disc.euclidGeom() : null;
+      const rk = Ge && Ge.ringKappa > 0 ? Ge.ringKappa : (8 / Math.PI);
+      const rMid = Ge && Ge.ringMid > 0 ? Ge.ringMid : (0.54 * ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H)));
+      const r1 = rMid * Math.exp(((fluidDomain && fluidDomain.stripHalf) || 1.5) / rk);
+      px = ((before.travel || 0) / rk) * r1 * open;
+    } else {
+      px = (before.travel * chartScale * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
+    }
     lastFramePx = open > 0 ? px / open : 0;
     const fastShut = !!flag('fluid.fastShutter');
     const holding = !!(frameMotion && frameMotion.holding);
@@ -1049,6 +1092,7 @@ export function createFluidLoop(deps) {
       }
     }
 
+    syncPaintShine(readRealNow());
     fluidGL.render({
       W: r2.width,
       H: r2.height,
@@ -1089,7 +1133,8 @@ export function createFluidLoop(deps) {
       const disc = deps.getDisc ? deps.getDisc() : null;
       feedJets(1 / 60);
       fluidGL.step(1 / 60);
-      fluidGL.render({
+      syncPaintShine(readRealNow());
+    fluidGL.render({
         W: box.width,
         H: box.height,
         dpr,
@@ -1248,7 +1293,7 @@ export function createFluidLoop(deps) {
       spd = Math.hypot(pk.copies[0].v[0], pk.copies[0].v[1]);
     }
     const r = pk.radius || (fluidDomain && fluidDomain.splatRadius) || 0.12;
-    const count = isTap ? 4 : Math.max(1, Math.min(4, Math.round(0.8 + splats.length * 0.55 + spd * 0.25)));
+    const count = isTap ? 5 : Math.max(2, Math.min(6, Math.round(1.1 + splats.length * 0.65 + spd * 0.3)));
     pk.sparks = count;
     pk.sparkFrom = slot;
     pk.sparkTint = tint;
@@ -1476,6 +1521,8 @@ export function createFluidLoop(deps) {
       h.t = tNow;
       h.lx = localXY[0];
       h.ly = localXY[1];
+      const entryNow = paintHue.get(pointerId);
+      if (entryNow && !(entryNow.dark && !entryNow.ink)) notePaintShine(pointerId, h.lx, h.ly, fluidStrokeRgb(entryNow, false), false);
     }
     if (flag('fluid.coalescePaint')) {
       const prev = pendingPaintMoves.get(pointerId);
@@ -1518,6 +1565,9 @@ export function createFluidLoop(deps) {
     if (!fluidDomain) return;
     const rgb = fluidStrokeRgb(entry, false);
     paintLast = rgb;
+    if (Array.isArray(screenXY) && Number.isFinite(screenXY[0]) && Number.isFinite(screenXY[1]) && !(entry && entry.dark && !entry.ink)) {
+      notePaintShine(pointerId, screenXY[0], screenXY[1], rgb, true);
+    }
     const disc = deps.getDisc();
     const pv = disc.paintView();
     let toPt = null;

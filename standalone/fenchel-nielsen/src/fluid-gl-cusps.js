@@ -44,6 +44,7 @@ export function createCuspState() {
     visMaxS: new Float32Array(4),
     visCov60: new Float32Array(4),
     visCov45: new Float32Array(4),
+    zoomed: [false, false, false, false],
     pacingScratch: [0, 1, 2, 3].map(() => ({
       stepVel: true,
       stepDye: true,
@@ -55,7 +56,7 @@ export function createCuspState() {
   };
 }
 
-export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inradiusCosh, maxFoldSteps) {
+export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inradiusCosh, maxFoldSteps, sampleN = 15) {
   const cusps = domain && domain.cusps;
   const nC = cusps ? Math.min(4, cusps.length) : 0;
   const { visMaxS, visCov60, visCov45 } = state;
@@ -71,7 +72,7 @@ export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inr
   const walls = domain.walls || [];
   const wallCount = Math.min(MAX_FLUID_WALLS, walls.length);
   const chartId = G.chartId;
-  const N = 15;
+  const N = Math.max(5, sampleN | 0);
   let validSamples = 0;
 
   for (let iy = 0; iy < N; iy++) {
@@ -212,14 +213,20 @@ export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovin
 }
 
 export function isCuspZoomed(state, ci) {
-  return state.visValid && state.visCov60[ci] >= 0.55 && state.visMaxS[ci] >= 3.2;
+  if (!state.visValid) return false;
+  const prev = !!(state.zoomed && state.zoomed[ci]);
+  const next = prev
+    ? (state.visCov60[ci] >= 0.40 && state.visMaxS[ci] >= 2.6)
+    : (state.visCov60[ci] >= 0.55 && state.visMaxS[ci] >= 3.2);
+  if (state.zoomed) state.zoomed[ci] = next;
+  return next;
 }
 
 export function anyCuspZoomed(state, cuspCount) {
   const nC = Math.min(4, cuspCount || 0);
   if (nC <= 0 || !state.visValid) return false;
   for (let ci = 0; ci < nC; ci++) {
-    if (state.visCov60[ci] >= 0.55 && state.visMaxS[ci] >= 3.2) return true;
+    if (isCuspZoomed(state, ci)) return true;
   }
   return false;
 }

@@ -29,6 +29,7 @@ import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { flag } from './flags.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
 import { createDiscPaint2D, computeMarkStatsFromArgs, COMMA_ROUND_PX, roundKeep, roundOutline, BAND_MIN } from './disc-paint-2d.js';
+import { isOutlineOnlyCollar } from './prints.js';
 
 export { COMMA_ROUND_PX, roundKeep, roundOutline };
 
@@ -88,7 +89,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         } else if (look === 'plain') {
           if (!allowRipples) return false;
         } else if (look === 'fill' || look === 'edge') {
-          if (!allowPebbles) return false;
+          if (!allowPebbles && !got.outlineOnly) return false;
         } else if (look !== 'mail') {
           return false;
         }
@@ -710,10 +711,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const allowRipplesGL = !!flag('ripples.gl') && (willMotionBlur || !!flag('ripples.glRest'));
         const allowPebblesGL = !!flag('pebbles.gl') && (willMotionBlur || !!flag('pebbles.glRest'));
         const glChain = !hasAnyWeave && canUseChainGL(o.collar, allowRipplesGL, allowPebblesGL);
+        const outlineOnly = isOutlineOnlyCollar(o.collar);
         const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl') && (willMotionBlur || !!flag('weave.glRest'));
         const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('kagome.gl') && (willMotionBlur || !!flag('kagome.glRest'));
         glWeave = glPlainWeave || glKagome;
-        glCommas = !glChain && !hasAnyWeave && hasAnyCommas && !hasAnyCollar && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
+        glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
         if (glChain || glWeave || glCommas) {
           usedGL = chainGL.render({
             ...commonGLOpts,

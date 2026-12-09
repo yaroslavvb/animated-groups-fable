@@ -7,6 +7,9 @@ export const MAX_CONES = 24;
 export const MAX_FEATURES = 24;
 /** Maximum corners (or half-funnels) on a single mirror boundary. */
 export const MAX_CORNERS = 16;
+/** Maximum corners across all mirrors combined, and max raw signature input length. */
+export const MAX_TOTAL_CORNERS = 24;
+export const MAX_INPUT_LEN = 96;
 
 /** Feature letters for cone points & cusps (first 8 identical to original 'PQRSTUVW'). */
 export const LETTERS = 'PQRSTUVWXYZABCDEFGHIJKLMNO';
@@ -89,6 +92,11 @@ export function rosetteSig(n, mirror) {
 
 /** A rosette read from typed text (already normalized: star glyphs are *), or null where the text is no rosette. */
 function parseRosette(norm) {
+  const mTooBig = /^(\*)?\s*(?:(\d{3,})|\((\d{3,})\)|\.(\d{3,}))\s*[.•∙●·]$/.exec(norm);
+  if (mTooBig) {
+    const big = mTooBig[2] || mTooBig[3] || mTooBig[4];
+    return { error: `rosette orders up to ${MAX_ORDER} at most on this page (got ${big})` };
+  }
   const m = /^(\*)?\s*(?:([1-9])|\((\d{1,2})\)|\.(\d{1,2}))?\s*[.•∙●·]$/.exec(norm);
   if (!m) return null;
   const n = m[2] ? Number(m[2]) : m[3] ? Number(m[3]) : m[4] ? Number(m[4]) : 1;
@@ -616,6 +624,9 @@ function normalizeText(text) {
 export function parseSignature(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return { error: '' };
+  if (raw.length > MAX_INPUT_LEN) {
+    return { error: `signature too long (${raw.length} chars; ${MAX_INPUT_LEN} at most)` };
+  }
   if (raw === '1') return { orders: [], handles: 0, mirrors: [], kind: 'S', trivial: true };
 
   const norm = normalizeText(raw);
@@ -744,6 +755,9 @@ export function parseSignature(text) {
 
   const [cn, cd] = costBig(draft);
   const totalCorners = mirrors.reduce((sum, cs) => sum + cs.length, 0);
+  if (totalCorners > MAX_TOTAL_CORNERS) {
+    return { error: `${MAX_TOTAL_CORNERS} corners at most across all mirrors on this page` };
+  }
 
   // Validate half-funnels: must have exact cost > 2 and >= 3 boundary pieces/cones
   if (halfFunnels > 0) {

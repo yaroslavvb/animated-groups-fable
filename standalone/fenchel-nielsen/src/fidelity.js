@@ -203,6 +203,7 @@ export function createFidelityTracker({
   let worstPpt = null;
   let curWorstPpt = null;
   let simPpt = null;
+  let canvasUpscale = 1;
   let hadValidPpt = false;
   let simRes = 0;
   let dyeRes = 0;
@@ -1702,8 +1703,8 @@ export function createFidelityTracker({
         ? (1.25 - 0.40 * shutterMix)
         : (1.05 - 0.50 * shutterMix);
       const slideMult = isQualityHint
-        ? (meta.sliding ? 1.8 : 1.0)
-        : (meta.sliding ? 2.75 : 1.0);
+        ? (meta.sliding ? 1.4 : 1.0)
+        : (meta.sliding ? 1.85 : 1.0);
       const shutterDenom = (isQualityHint ? 0.12 : 0.24) * shutterMix;
       const denom = isQualityHint
         ? (slideMult + 0.012 * Math.min(compSpeed, 25) + shutterDenom)
@@ -1775,6 +1776,7 @@ export function createFidelityTracker({
     ppt: rawPpt = null,
     worstPpt: rawWorstPpt = null,
     simPpt: rawSimPpt = null,
+    canvasUpscale: rawUpscale = 1,
     source: src = '',
     simRes: sRes = 0,
     dyeRes: dRes = 0,
@@ -1803,6 +1805,7 @@ export function createFidelityTracker({
     displayFilter = String(dFilter || '');
     bloomLevels = Number.isFinite(bLevels) && bLevels >= 0 ? Math.round(bLevels) : 0;
     simPpt = rawSimPpt !== null && Number.isFinite(rawSimPpt) && rawSimPpt > 0 ? rawSimPpt : null;
+    canvasUpscale = Number.isFinite(rawUpscale) && rawUpscale >= 1 ? rawUpscale : 1;
     childActive = Boolean(cActive);
     childSpan = Number.isFinite(cSpan) ? cSpan : 0;
     childBlend = Number.isFinite(cBlend) ? cBlend : 0;
@@ -2963,6 +2966,7 @@ export function createFidelityTracker({
       pptEma,
       worstPpt,
       simPpt,
+      canvasUpscale,
       simRes,
       dyeRes,
       drsScale,

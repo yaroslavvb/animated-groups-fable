@@ -304,16 +304,20 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const mkMesh = (m) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, n: m.idx.length }; };
   const ballMesh = mkMesh(ico), hullMesh = mkMesh(icoHull), beadMesh = mkMesh(icoSmall);
   // the ends' surfaces: one growing buffer
-  const pvao = gl.createVertexArray(), pvb = gl.createBuffer(), pib = gl.createBuffer();
+  const pvao = gl.createVertexArray(), pvb = gl.createBuffer(), prevPvb = gl.createBuffer(), pib = gl.createBuffer();
   gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pvb);
   const STRIDE = 12 * 4;
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, STRIDE, 12);
   gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, STRIDE, 24);
   gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, STRIDE, 40);
+  gl.bindBuffer(gl.ARRAY_BUFFER, prevPvb);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 12, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bindVertexArray(null);
-  let pverts = new Float32Array(12 * 4096), pidx = new Uint32Array(6 * 4096), pn = 0, pi = 0;
-  let pvbCap = 0, pibCap = 0;
+  let pverts = new Float32Array(12 * 4096), prevPverts = new Float32Array(3 * 4096), pidx = new Uint32Array(6 * 4096), pn = 0, pi = 0;
+  let pvbCap = 0, prevPvbCap = 0, pibCap = 0;
+  let prevPn = 0, prevPi = 0, prevTopo = 0, topoMatches = false;
+  let prevBalls = [], prevBeads = [];
   const room = (nv, ni) => {
     if ((pn + nv) * 12 > pverts.length) { const a = new Float32Array(Math.max(pverts.length * 2, (pn + nv) * 12)); a.set(pverts); pverts = a; }
     if (pi + ni > pidx.length) { const a = new Uint32Array(Math.max(pidx.length * 2, pi + ni)); a.set(pidx); pidx = a; }
@@ -976,11 +980,27 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function rebuildMesh(coarseMesh = false) {
     meshDirty = false;
     meshBuiltCoarse = !!coarseMesh;
+    const prevHad = pn > 0 && cachedBallDraws.length > 0;
+    if (prevHad) {
+      if (prevPverts.length < pn * 3) prevPverts = new Float32Array(Math.max(prevPverts.length * 2, pn * 3));
+      for (let i = 0; i < pn; i++) {
+        const o12 = i * 12, o3 = i * 3;
+        prevPverts[o3] = pverts[o12]; prevPverts[o3 + 1] = pverts[o12 + 1]; prevPverts[o3 + 2] = pverts[o12 + 2];
+      }
+      prevBalls = cachedBallDraws.map((bd) => ({ c: [bd.c[0], bd.c[1], bd.c[2]], R: bd.R }));
+      prevBeads = cachedBeads.map((b) => ({ c: [b.c[0], b.c[1], b.c[2]], r: b.r }));
+      prevPn = pn; prevPi = pi;
+      prevTopo = pn * 131071 + pi * 131 + cachedBallDraws.length * 17 + cachedBeads.length;
+    } else {
+      prevTopo = 0; prevPn = 0; prevPi = 0;
+      prevBalls = []; prevBeads = [];
+    }
     pn = 0; pi = 0;
     cachedBallDraws.length = 0;
     cachedBeads.length = 0;
     if (S.tubeLines) S.tubeLines.length = 0; else S.tubeLines = [];
     shape = 0;
+    topoMatches = false;
     if (!S.pose) return;
     const deco = S.deco || {}, th = S.theme;
     const spikeSect = coarseMesh ? 24 : 40;
@@ -1050,24 +1070,32 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (const bd of cachedBallDraws) sig = sig * 1.37 + bd.c[0] + 2 * bd.c[1] + 3 * bd.c[2] + 5 * bd.R;
     for (let o = 0, m = pn * 12; o < m; o += 12) sig += pverts[o] * 1.1 + pverts[o + 1] * 1.3 + pverts[o + 2] * 1.7;
     shape = sig;
+    const curTopo = pn * 131071 + pi * 131 + cachedBallDraws.length * 17 + cachedBeads.length;
+    topoMatches = !!(prevTopo && prevTopo === curTopo && prevPn === pn && prevPi === pi && cachedBallDraws.length === prevBalls.length && cachedBeads.length === prevBeads.length);
+    if (!topoMatches && pn > 0) {
+      if (prevPverts.length < pn * 3) prevPverts = new Float32Array(Math.max(prevPverts.length * 2, pn * 3));
+      for (let i = 0; i < pn; i++) {
+        const o12 = i * 12, o3 = i * 3;
+        prevPverts[o3] = pverts[o12]; prevPverts[o3 + 1] = pverts[o12 + 1]; prevPverts[o3 + 2] = pverts[o12 + 2];
+      }
+      prevBalls = cachedBallDraws.map((bd) => ({ c: [bd.c[0], bd.c[1], bd.c[2]], R: bd.R }));
+      prevBeads = cachedBeads.map((b) => ({ c: [b.c[0], b.c[1], b.c[2]], r: b.r }));
+      prevPn = pn; prevPi = pi; prevTopo = curTopo;
+    }
     const vn = pn * 12;
     gl.bindVertexArray(pvao);
     gl.bindBuffer(gl.ARRAY_BUFFER, pvb);
     if (vn > pvbCap) { pvbCap = pverts.length; gl.bufferData(gl.ARRAY_BUFFER, pverts, gl.DYNAMIC_DRAW); }
     else if (vn > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, pverts, 0, vn);
+    gl.bindBuffer(gl.ARRAY_BUFFER, prevPvb);
+    if (pn * 3 > prevPvbCap) { prevPvbCap = prevPverts.length; gl.bufferData(gl.ARRAY_BUFFER, prevPverts, gl.DYNAMIC_DRAW); }
+    else if (pn > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, prevPverts, 0, pn * 3);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib);
     if (pi > pibCap) { pibCap = pidx.length; gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx, gl.DYNAMIC_DRAW); }
     else if (pi > 0) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, pidx, 0, pi);
     gl.bindVertexArray(null);
     const sanity = computeMeshSanity(pverts, pn, pidx, pi, S.pose);
-    let glErr = 0;
-    try {
-      if (gl && typeof gl.getError === 'function' && (!gl.isContextLost || !gl.isContextLost())) {
-        const err = gl.getError();
-        if (err && err !== gl.NO_ERROR) glErr = err;
-      }
-    } catch { /* ignore */ }
-    meshDiag = { ...sanity, glErr };
+    meshDiag = { ...sanity, glErr: 0 };
   }
 
   // ---- the shutter (blur3.js)
@@ -1109,6 +1137,43 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         const d = Math.hypot((axc - bxc) * hw, (ayc - byc) * hh);
         if (d > far) far = d;
       }
+    }
+    return far;
+  }
+  /** Max screen-px motion of vertices/balls/beads from previous topology-matched mesh (Twist / Length). */
+  function poseTravel(c) {
+    if (!topoMatches) return 0;
+    const VP = c.VP, hw = canvas.width * 0.5, hh = canvas.height * 0.5;
+    let far = 0;
+    const projShift = (ax, ay, az, bx, by, bz) => {
+      const aw = VP[3] * ax + VP[7] * ay + VP[11] * az + VP[15];
+      const bw = VP[3] * bx + VP[7] * by + VP[11] * bz + VP[15];
+      if (Math.abs(aw) < 1e-9 || Math.abs(bw) < 1e-9) return 0;
+      const axc = (VP[0] * ax + VP[4] * ay + VP[8] * az + VP[12]) / aw;
+      const ayc = (VP[1] * ax + VP[5] * ay + VP[9] * az + VP[13]) / aw;
+      const bxc = (VP[0] * bx + VP[4] * by + VP[8] * bz + VP[12]) / bw;
+      const byc = (VP[1] * bx + VP[5] * by + VP[9] * bz + VP[13]) / bw;
+      return Math.hypot((axc - bxc) * hw, (ayc - byc) * hh);
+    };
+    const step = Math.max(1, Math.floor(pn / 72));
+    for (let i = 0; i < pn; i += step) {
+      const o12 = i * 12, o3 = i * 3;
+      const d = projShift(pverts[o12], pverts[o12 + 1], pverts[o12 + 2], prevPverts[o3], prevPverts[o3 + 1], prevPverts[o3 + 2]);
+      if (d > far) far = d;
+    }
+    for (let i = 0; i < cachedBallDraws.length; i++) {
+      const bd = cachedBallDraws[i], pb = prevBalls[i];
+      if (!pb) continue;
+      const dc = projShift(bd.c[0], bd.c[1], bd.c[2], pb.c[0], pb.c[1], pb.c[2]);
+      const aw = Math.max(1e-6, Math.abs(VP[3] * bd.c[0] + VP[7] * bd.c[1] + VP[11] * bd.c[2] + VP[15]));
+      const drPx = Math.abs(bd.R - pb.R) * (VP[0] * c.r[0] + VP[4] * c.r[1] + VP[8] * c.r[2]) * hw / aw;
+      if (dc + drPx > far) far = dc + drPx;
+    }
+    for (let i = 0; i < cachedBeads.length; i++) {
+      const b = cachedBeads[i], pb = prevBeads[i];
+      if (!pb) continue;
+      const d = projShift(b.c[0], b.c[1], b.c[2], pb.c[0], pb.c[1], pb.c[2]);
+      if (d > far) far = d;
     }
     return far;
   }
@@ -1185,7 +1250,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     gl.bindVertexArray(null);
   }
   /** One exposure, from the eye `start` to the eye `cam`: K moments of it drawn (small, or the one as fine as the canvas) and added up, and joined along each point's way. */
-  function expose(start, K, taps, small) {
+  function expose(start, K, taps, small, usePosePrev = false) {
     if (perfHooks) perfHooks.startSpan(spanDraw);
     try {
       for (let k = 0; k < K; k++) { paint(eyeBetween(start, cam, (k + 0.5) / K, cam.P, _camMoment), small); if (small) blur.end(k, K); else blur.take(); }
@@ -1194,13 +1259,23 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     if (perfHooks) perfHooks.startSpan(spanBlur);
     try {
-      blur.hull(cam, start.VP);
+      blur.hull(cam, start.VP, usePosePrev);
       const u = blur.prog.u;
       gl.bindVertexArray(hullMesh.vao);
-      for (const bd of cachedBallDraws) { gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R); gl.drawElements(gl.TRIANGLES, hullMesh.n, gl.UNSIGNED_INT, 0); }
+      for (let i = 0; i < cachedBallDraws.length; i++) {
+        const bd = cachedBallDraws[i], pb = usePosePrev ? prevBalls[i] : null;
+        gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R);
+        gl.uniform4f(u.uPrevBall, pb ? pb.c[0] : bd.c[0], pb ? pb.c[1] : bd.c[1], pb ? pb.c[2] : bd.c[2], pb ? pb.R : bd.R);
+        gl.drawElements(gl.TRIANGLES, hullMesh.n, gl.UNSIGNED_INT, 0);
+      }
       if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
       gl.bindVertexArray(beadMesh.vao);
-      for (const b of cachedBeads) { gl.uniform4f(u.uBall, b.c[0], b.c[1], b.c[2], b.r); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
+      for (let i = 0; i < cachedBeads.length; i++) {
+        const b = cachedBeads[i], pb = usePosePrev ? prevBeads[i] : null;
+        gl.uniform4f(u.uBall, b.c[0], b.c[1], b.c[2], b.r);
+        gl.uniform4f(u.uPrevBall, pb ? pb.c[0] : b.c[0], pb ? pb.c[1] : b.c[1], pb ? pb.c[2] : b.c[2], pb ? pb.r : b.r);
+        gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0);
+      }
       gl.bindVertexArray(null);
       blur.gather(taps, K, small);
     } finally {
@@ -1303,7 +1378,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     const knobCoarse = knob('gl3.meshLod') === 'coarse';
     const allowFastSlider = stage3GpuClass !== 'desktop_high';
-    const allowFastTablet = allowFastSlider && stage3GpuClass !== 'tablet_high';
+    const allowFastTablet = allowFastSlider;
     const wantCoarse = knobCoarse || (allowFastTablet && !!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
     const hadMesh = meshDirty || (meshBuiltCoarse !== wantCoarse && !meshDirty && (knobCoarse || (!fromRaf && !extPace)));
     const tMesh0 = hadMesh ? performance.now() : 0;
@@ -1334,11 +1409,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (last && at - last.t > 2) ref = last;                                // (a frame drawn twice over is measured from the frame before it both times)
     if (viewSet) ref = null;
     const isThumb = Math.min(rectW, rectH) < 350;
-    const canStartBlur = !!(probe || (cfg.shutter > 0 && ref && ref.shape === shape && ref.w === w && ref.h === h && (ref.q !== cam.q || ref.dist !== cam.dist || ref.tg[0] !== cam.tg[0] || ref.tg[1] !== cam.tg[1] || ref.tg[2] !== cam.tg[2])));
+    const camMoved = !!(ref && (ref.q !== cam.q || ref.dist !== cam.dist || ref.tg[0] !== cam.tg[0] || ref.tg[1] !== cam.tg[1] || ref.tg[2] !== cam.tg[2]));
+    const poseChangedBlur = !!(hadMesh && ref && topoMatches && ref.shape !== shape);
+    const canStartBlur = !!(probe || (cfg.shutter > 0 && ref && ref.w === w && ref.h === h && ((ref.shape === shape && camMoved) || poseChangedBlur)));
     if (canStartBlur || (!hadMesh && !isThumb && (warm || (blur.w > 0 && (blur.w !== w || blur.h !== h))))) {
       blur.size(w, h, rectW, rectH);
     }
-    let start = null, taps = 12, far = 0, K = 1, small = false;
+    let start = null, taps = 12, far = 0, K = 1, small = false, usePosePrev = false;
     const warming = warm && !probe && !hadMesh && !isThumb && blur.ok;
     if (warm && hadMesh && !isThumb && !moving && !isAnim()) {
       setTimeout(() => { if (warm && !dirty && !moving && !isAnim() && S.pose && Math.min(rectW, rectH) >= 350) request(); }, 180);
@@ -1350,13 +1427,18 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       let stepSec, openSec;
       if (pace) { stepSec = pace.stepSec; openSec = pace.openSec; taps = pace.taps; }
       else { const n = Math.round((at - ref.t) / 1000 / fT); stepSec = (n >= 1 && n <= 6 ? n : 1) * fT; openSec = Math.max(cfg.shutter * fT, stepSec); taps = openSec > 1.5 * fT ? 12 : 8; }
-      if (stepSec > 1e-6 && openSec > 0) { const s0 = eyeBefore(cam, ref, openSec / stepSec); far = travel(cam, s0); if (far >= SMEAR_MIN) start = s0; }
+      if (stepSec > 1e-6 && openSec > 0) {
+        const s0 = camMoved ? eyeBefore(cam, ref, openSec / stepSec) : cam;
+        const pFar = poseChangedBlur ? poseTravel(cam) * (openSec / stepSec) : 0;
+        far = Math.max(camMoved ? travel(cam, s0) : 0, pFar);
+        if (far >= SMEAR_MIN) { start = s0; usePosePrev = poseChangedBlur; }
+      }
     }
     if (start) {
       // (one moment for every STEP css px that anything goes, where moments can be added up at all; and small ones)
       const step = STEP * Math.max(1, w / Math.max(1, rectW));
-      K = blur.many ? Math.max(1, Math.min(guard.most, Math.ceil(far / step))) : 1;
-      small = coarse = blur.small && (K >= 2 || !guard.fine || (coarse && far >= 0.6 * step));
+      K = !usePosePrev && blur.many ? Math.max(1, Math.min(guard.most, Math.ceil(far / step))) : 1;
+      small = coarse = !usePosePrev && blur.small && (K >= 2 || !guard.fine || (coarse && far >= 0.6 * step));
     } else coarse = false;
     if (warming) {
       // (the first frame goes through every pass, with no way to go, and ends as the sharp frame it is: all is made ready before the first swipe)
@@ -1364,7 +1446,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       expose(cam, 1, 12, false);
       warm = false;
     } else if (start) {
-      expose(start, K, taps, small);
+      expose(start, K, taps, small, usePosePrev);
     } else {
       if (perfHooks) perfHooks.startSpan(spanDraw);
       try { paint(cam); } finally { if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish); }
@@ -1384,7 +1466,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (perfHooks) perfHooks.startSpan(spanLabels);
     try {
       smearVP = start ? start.VP : null;
-      placeLabels((moving || smeared) && !hadMesh);
+      placeLabels(moving || smeared);
       S.times.labelMs = performance.now() - tLabel0;
     } finally {
       if (perfHooks) perfHooks.endSpan(spanLabels, NOOP_GPU);

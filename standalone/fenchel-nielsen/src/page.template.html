@@ -22,6 +22,14 @@
         <button class="book-step" type="button" id="book-prev" aria-label="The famous orbifold before this one" title="The famous orbifold before this one (the left arrow key)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 3.5 5.25 8l4.5 4.5"/></svg></button>
         <button class="book-step" type="button" id="book-next" aria-label="The next famous orbifold" title="The next famous orbifold (the right arrow key)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 3.5 10.75 8l-4.5 4.5"/></svg></button>
       </span>
+      <button class="btn-icon page-help-btn" type="button" id="page-help-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="page-help-pop" aria-label="What is this page? Orbifold notation and pairs of pants" title="Help: orbifolds &amp; pants cuts"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 6.1a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9"/><path d="M8 12.7v.01"/></svg></button>
+    </div>
+    <div class="page-help-pop" id="page-help-pop" role="dialog" aria-label="About Fenchel–Nielsen coordinates" hidden>
+      <p><b>What you see.</b> Type any 2-orbifold signature (e.g. <code>237</code>, <code>o33</code>, <code>∗532</code>, <code>22∗∞</code>) or open the book beside it. Drag to move the pattern, pinch or scroll to zoom, and use <b>Cut</b> (scissors) to decompose a surface into pairs of pants and slide Length &amp; Twist.</p>
+      <div class="page-help-links">
+        <button class="link" type="button" data-help-topic="orbifold">Orbifold notation</button>
+        <button class="link" type="button" data-help-topic="pants">Pairs of pants</button>
+      </div>
     </div>
   </header>
 

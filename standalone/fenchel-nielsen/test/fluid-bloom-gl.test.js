@@ -51,6 +51,9 @@ test('computeBloomMipSizes builds 4 half-res mip levels and caps <= 256 on phone
   assert.equal(phone.length, 4);
   assert.ok(phone[0].w <= 256 && phone[0].h <= 256, `phone mip0 capped <= 256: ${JSON.stringify(phone[0])}`);
   assert.equal(phone[0].h, 256);
+  const tablet = computeBloomMipSizes(2732, 2048, false, true);
+  assert.equal(tablet[0].w, 512);
+  assert.ok(tablet[0].h <= 512, `tablet mip0 capped <= 512: ${JSON.stringify(tablet[0])}`);
 });
 
 function createMockBloomGL() {

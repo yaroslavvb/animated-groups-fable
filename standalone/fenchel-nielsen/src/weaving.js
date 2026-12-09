@@ -183,7 +183,8 @@ export function colorOf(part, nF, colors = PARTS) {
   const r = rankOf(part, nF);
   if (r === -1) return PLAIN;
   if (r >= 0) return PARTS[r % PARTS.length];
-  const m = part.mask, full = (1 << nF) - 1, lone = bits(m) === 1 ? m : bits(~m & full) === 1 ? ~m & full : 0;
+  const m = part.mask, full = (1 << nF) - 1;
+  const lone = part.on && bits(part.on) === 1 ? part.on : (bits(m) === 1 ? m : bits(~m & full) === 1 ? ~m & full : 0);
   return lone ? colors[Math.round(Math.log2(lone)) % colors.length] : ALONE;
 }
 

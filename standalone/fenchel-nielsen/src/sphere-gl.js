@@ -707,18 +707,23 @@ vec3 linToSrgb(vec3 c) {
   return mix(lo, hi, step(vec3(0.0031308), cl));
 }
 
-// Viewer-locked 3D globe highlight + limb rim darkening matching disc.js 2D radial gradients
+// Viewer-locked 3D globe highlight + Lambertian/Fresnel/specular shading (light + dark mode pebbles keep 3D relief)
 vec3 applyGlobeLighting(vec3 rgbLin, vec2 cssPos, vec2 center, float rpx, vec3 hiTintLin, float dark) {
-  vec2 hiCenter = center + vec2(-0.30 * rpx, 0.30 * rpx);
-  float dHi = clamp((length(cssPos - hiCenter) - 0.06 * rpx) / (0.98 * rpx), 0.0, 1.0);
-  float hiGain = (1.0 - dHi) * (1.0 - dHi);
-  vec3 lit = mix(rgbLin, max(rgbLin, hiTintLin), (dark > 0.5 ? 0.22 : 0.14) * hiGain);
-
+  vec2 q = (cssPos - center) / max(1.0, rpx);
+  float r2 = dot(q, q);
+  vec3 n = vec3(q.x, q.y, sqrt(max(0.0, 1.0 - min(1.0, r2))));
+  vec3 L = normalize(vec3(-0.42, 0.48, 0.77));
+  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+  float ndl = max(0.0, dot(n, L));
+  float diff = mix(dark > 0.5 ? 0.72 : 0.86, dark > 0.5 ? 1.18 : 1.08, ndl);
+  float fres = pow(max(0.0, 1.0 - n.z), 2.6);
+  float spec = pow(max(0.0, dot(n, H)), 26.0);
+  vec3 lit = rgbLin * diff + mix(rgbLin, hiTintLin, 0.35) * (dark > 0.5 ? 0.16 : 0.10) * spec;
   vec2 shCenter = center + vec2(-0.18 * rpx, 0.18 * rpx);
   float dSh = clamp((length(cssPos - shCenter) - 0.55 * rpx) / (0.45 * rpx), 0.0, 1.0);
   float rimAmt = dark > 0.5 ? 0.34 : 0.14;
-  lit *= (1.0 - rimAmt * dSh * dSh);
-  return lit;
+  lit *= (1.0 - rimAmt * dSh * dSh) * (1.0 - (dark > 0.5 ? 0.16 : 0.08) * fres);
+  return max(lit, vec3(0.0));
 }
 `;
 
@@ -1442,6 +1447,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
         if (!at.length) continue;
         const col = colors[f] || '#0072B2';
         const edgeCol = mixHex(col, edge, 0.62);
+        const flipCol = got.flipColor || null;
+        const flipEdgeCol = flipCol ? mixHex(flipCol, edge, 0.62) : null;
         const sel = selCS.has(f);
         const items = [];
         for (const poly of strands) {
@@ -1495,7 +1502,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
             items.push({ look, base, open, copyCenters, borderH, bodyH, hiH });
           }
         }
-        if (items.length) collarTiersPre.push({ f, at, col, edgeCol, sel, items });
+        if (items.length) collarTiersPre.push({ f, at, col, edgeCol, flipCol, flipEdgeCol, sel, outlineOnly: !!got.outlineOnly, items });
       }
     }
 
@@ -1599,98 +1606,118 @@ export function createSphereCubemapPass(gl, emptyVao) {
         }
       }
 
-      // 2. Spherical commas
-      if (o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
-        const byCol = new Map();
-        for (const p of o.sphereCommas.polys) {
-          if (dot3(p.center, face.F) < 0.15) continue;
-          const own = colors[p.colorIdx % Math.max(1, colors.length)] || '#0072B2', col = p.edge ? mixHex(own, edge, 0.62) : own;   // (edge: a figure's dark edge, painted first: sphere.js, commasSphere)
-          let path = byCol.get(col);
-          if (!path) byCol.set(col, (path = new Path2D()));
-          traceFacePoly(path, p.pts, null, face, S, true);
-        }
-        for (const [col, path] of byCol) {
-          ctx.fillStyle = col;
-          ctx.fill(path);
-        }
-      }
-
-      // 3. Spherical collars / pebbles / rings / ripples
-      for (let ti = 0; ti < collarTiersPre.length; ti++) {
-        const tier = collarTiersPre[ti];
-        const { at, col, edgeCol, sel, items } = tier;
-
-        if (sel) {
-          const hiP = new Path2D();
-          let hasHi = false;
-          for (let ii = 0; ii < items.length; ii++) {
-            const it = items[ii];
-            if (!(it.hiH > 0)) continue;
-            const b = it.base;
-            for (let ci = 0; ci < at.length; ci++) {
-              const cc = it.copyCenters[ci];
-              if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.hiH, face)) continue;
-              const m = loadRibbonWorld(b, at[ci].T);
-              if (traceLoadedRibbon(hiP, m, !it.open, it.hiH, face, S, it.open)) hasHi = true;
-            }
+      // 2 & 3. Spherical commas and collars (outline-only collars paint underneath commas)
+      const paintSphereCommasGL = () => {
+        if (o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
+          const byCol = new Map();
+          for (const p of o.sphereCommas.polys) {
+            if (dot3(p.center, face.F) < 0.15) continue;
+            const own = colors[p.colorIdx % Math.max(1, colors.length)] || '#0072B2', col = p.edge ? mixHex(own, edge, 0.62) : own;   // (edge: a figure's dark edge, painted first: sphere.js, commasSphere)
+            let path = byCol.get(col);
+            if (!path) byCol.set(col, (path = new Path2D()));
+            traceFacePoly(path, p.pts, null, face, S, true);
           }
-          if (hasHi) { ctx.fillStyle = hiStroke; ctx.fill(hiP); }
+          for (const [col, path] of byCol) {
+            ctx.fillStyle = col;
+            ctx.fill(path);
+          }
         }
+      };
 
-        for (let ii = 0; ii < items.length; ii++) {
-          const it = items[ii];
-          if (it.look === 'fill') {
-            const fillP = new Path2D();
-            let hasF = false;
-            for (let ci = 0; ci < at.length; ci++) {
-              const cc = it.copyCenters[ci];
-              if (!capHitsFace(cc[0], cc[1], cc[2], it.bAng, 0.02, face)) continue;
-              if (traceFacePoly(fillP, it.poly, at[ci].T, face, S, false)) hasF = true;
-            }
-            if (hasF) { ctx.fillStyle = col; ctx.fill(fillP); }
-          } else if (it.look === 'edge') {
-            const edgeP = new Path2D();
-            let hasE = false;
-            const b = it.base;
-            for (let ci = 0; ci < at.length; ci++) {
-              const cc = it.copyCenters[ci];
-              if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
-              const m = loadRibbonWorld(b, at[ci].T);
-              if (traceLoadedRibbon(edgeP, m, !it.open, it.borderH, face, S, it.open)) hasE = true;
-            }
-            if (hasE) { ctx.fillStyle = edgeCol; ctx.fill(edgeP); }
-          } else if (it.look === 'plain') {
-            const plainP = new Path2D();
-            let hasPl = false;
-            const b = it.base;
-            for (let ci = 0; ci < at.length; ci++) {
-              const cc = it.copyCenters[ci];
-              if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.bodyH, face)) continue;
-              const m = loadRibbonWorld(b, at[ci].T);
-              if (traceLoadedRibbon(plainP, m, !it.open, it.bodyH, face, S, it.open)) hasPl = true;
-            }
-            if (hasPl) { ctx.fillStyle = col; ctx.fill(plainP); }
-          } else {
-            // Mail: load transformed ribbon ONCE per visible copy and trace BOTH border + body!
-            const borderP = new Path2D(), bodyP = new Path2D();
-            let hasM = false;
-            const b = it.base;
-            for (let ci = 0; ci < at.length; ci++) {
-              const cc = it.copyCenters[ci];
-              if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
-              const m = loadRibbonWorld(b, at[ci].T);
-              if (traceLoadedRibbon(borderP, m, !it.open, it.borderH, face, S, it.open)) {
-                traceLoadedRibbon(bodyP, m, !it.open, it.bodyH, face, S, it.open);
-                hasM = true;
+      const paintSphereCollarsGL = () => {
+        for (let ti = 0; ti < collarTiersPre.length; ti++) {
+          const tier = collarTiersPre[ti];
+          const { at, col, edgeCol, flipCol, flipEdgeCol, sel, items } = tier;
+          const detFlip = flipCol ? at.map((c) => !!(c.T && (
+            c.T[0] * (c.T[4] * c.T[8] - c.T[5] * c.T[7])
+            - c.T[1] * (c.T[3] * c.T[8] - c.T[5] * c.T[6])
+            + c.T[2] * (c.T[3] * c.T[7] - c.T[4] * c.T[6])
+          ) < 0)) : null;
+
+          if (sel) {
+            const hiP = new Path2D();
+            let hasHi = false;
+            for (let ii = 0; ii < items.length; ii++) {
+              const it = items[ii];
+              if (!(it.hiH > 0)) continue;
+              const b = it.base;
+              for (let ci = 0; ci < at.length; ci++) {
+                const cc = it.copyCenters[ci];
+                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.hiH, face)) continue;
+                const m = loadRibbonWorld(b, at[ci].T);
+                if (traceLoadedRibbon(hiP, m, !it.open, it.hiH, face, S, it.open)) hasHi = true;
               }
             }
-            if (hasM) {
-              ctx.fillStyle = edgeCol; ctx.fill(borderP);
-              ctx.fillStyle = col; ctx.fill(bodyP);
+            if (hasHi) { ctx.fillStyle = hiStroke; ctx.fill(hiP); }
+          }
+
+          for (let ii = 0; ii < items.length; ii++) {
+            const it = items[ii];
+            if (it.look === 'fill') {
+              const fillP = new Path2D(), fillFlipP = flipCol ? new Path2D() : null;
+              let hasF = false, hasFF = false;
+              for (let ci = 0; ci < at.length; ci++) {
+                const cc = it.copyCenters[ci];
+                if (!capHitsFace(cc[0], cc[1], cc[2], it.bAng, 0.02, face)) continue;
+                const flipped = !!(detFlip && detFlip[ci]);
+                if (traceFacePoly(flipped ? fillFlipP : fillP, it.poly, at[ci].T, face, S, false)) {
+                  if (flipped) hasFF = true; else hasF = true;
+                }
+              }
+              if (hasF) { ctx.fillStyle = col; ctx.fill(fillP); }
+              if (hasFF) { ctx.fillStyle = flipCol; ctx.fill(fillFlipP); }
+            } else if (it.look === 'edge') {
+              const edgeP = new Path2D(), edgeFlipP = flipEdgeCol ? new Path2D() : null;
+              let hasE = false, hasEF = false;
+              const b = it.base;
+              for (let ci = 0; ci < at.length; ci++) {
+                const cc = it.copyCenters[ci];
+                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
+                const m = loadRibbonWorld(b, at[ci].T);
+                const flipped = !!(detFlip && detFlip[ci]);
+                if (traceLoadedRibbon(flipped ? edgeFlipP : edgeP, m, !it.open, it.borderH, face, S, it.open)) {
+                  if (flipped) hasEF = true; else hasE = true;
+                }
+              }
+              if (hasE) { ctx.fillStyle = edgeCol; ctx.fill(edgeP); }
+              if (hasEF) { ctx.fillStyle = flipEdgeCol; ctx.fill(edgeFlipP); }
+            } else if (it.look === 'plain') {
+              const plainP = new Path2D();
+              let hasPl = false;
+              const b = it.base;
+              for (let ci = 0; ci < at.length; ci++) {
+                const cc = it.copyCenters[ci];
+                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.bodyH, face)) continue;
+                const m = loadRibbonWorld(b, at[ci].T);
+                if (traceLoadedRibbon(plainP, m, !it.open, it.bodyH, face, S, it.open)) hasPl = true;
+              }
+              if (hasPl) { ctx.fillStyle = col; ctx.fill(plainP); }
+            } else {
+              // Mail: load transformed ribbon ONCE per visible copy and trace BOTH border + body!
+              const borderP = new Path2D(), bodyP = new Path2D();
+              let hasM = false;
+              const b = it.base;
+              for (let ci = 0; ci < at.length; ci++) {
+                const cc = it.copyCenters[ci];
+                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
+                const m = loadRibbonWorld(b, at[ci].T);
+                if (traceLoadedRibbon(borderP, m, !it.open, it.borderH, face, S, it.open)) {
+                  traceLoadedRibbon(bodyP, m, !it.open, it.bodyH, face, S, it.open);
+                  hasM = true;
+                }
+              }
+              if (hasM) {
+                ctx.fillStyle = edgeCol; ctx.fill(borderP);
+                ctx.fillStyle = col; ctx.fill(bodyP);
+              }
             }
           }
         }
-      }
+      };
+
+      const sphereOutlineFirst = collarTiersPre.some((t) => t.outlineOnly);
+      if (sphereOutlineFirst) { paintSphereCollarsGL(); paintSphereCommasGL(); }
+      else { paintSphereCommasGL(); paintSphereCollarsGL(); }
 
       // 4. Spherical dashed mirrors, antipodal glides, and cone/corner marks (only when motion blur is active)
       if (mirrorRibbonsPre.length) {
@@ -1733,8 +1760,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const colStr = Array.isArray(o.colors) ? o.colors.join(',') : '';
     const collarSig = o.collar ? o.collar.map((c) => {
       if (!c) return '0';
-      if (c.strands) return `s${c.length}:${c[0] && c[0].look || ''}:${c[0] && c[0].rib ? c[0].rib.toFixed(4) : ''}`;
-      return `p${c.length}:${c.look || ''}:${c.rib ? c.rib.toFixed(4) : ''}`;
+      const fSig = c.flipColor ? `:${c.flipColor}` : '';
+      if (c.strands) return `s${c.length}:${c[0] && c[0].look || ''}:${c[0] && c[0].rib ? c[0].rib.toFixed(4) : ''}${fSig}`;
+      return `p${c.length}:${c.look || ''}:${c.rib ? c.rib.toFixed(4) : ''}${fSig}`;
     }).join('|') : '';
     const weaveKey = o.sphereWeave ? `w${o.sphereWeave.bands ? o.sphereWeave.bands.length : 0}:${o.woven ? 1 : 0}` : '';
     const commaKey = o.sphereCommas ? `c${o.sphereCommas.count || 0}:${o.sphereCommas.size ? o.sphereCommas.size.toFixed(4) : ''}:${o.sphereCommas.key || ''}` : '';
