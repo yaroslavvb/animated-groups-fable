@@ -12692,7 +12692,7 @@ of 5 (94 in a hundred flat at one scale, 60 multiscale, 6 with the window off).
 
 The whole suite, on the mini. `node --test`, on top of main's `3b91f2a2`: 1205 of 1205 (`test/ahead.test.js`, a
 test of frame timing that this change does not touch, failed once in four runs). `tools/check.mjs` with ten
-browsers at once, on `1f8f0ab2` with the display's change: 2017 of 2030, and 17 more that the mini did not judge.
+browsers at once, on `1f8f0ab2` with the display's change: 2017 of 2030, and 16 more that the mini did not judge.
 Of the 13: four are main's known ones (the sparks' shapes, "quiet: at half strength", the half-plane's lead,
 `oo∗∗`'s blurred frame); three are the store's, above, and pass now; six passed when their sections were run again
 with four browsers at once (the turn of `5•`, the hard pinch, the commas of `3333`, the 3D figure of `22∞` under a
@@ -12826,7 +12826,7 @@ the key pressed on `2223`; a flat surface's note as it was), and the list of sur
 Unfold's section has `o33`, `23∞` and `23f` where it had `237` and `2223`.
 
 The whole suite, on the mini, on top of main's `b3a4f107`. `node --test`: 1223 of 1223. The Folding: hyperbolic:
-104 of 104, and its own 36 browser checks. `tools/check.mjs` with ten browsers at once: 2033 of 2040, and 17 more
+104 of 104, and its own 36 browser checks. `tools/check.mjs` with ten browsers at once: 2033 of 2040, and 16 more
 that the mini did not judge. Of the seven: three are main's old ones (the sparks' shapes, "quiet: at half
 strength", `oo∗∗`'s blurred frame); three fail the same way on main's own build of `b3a4f107` (a pencil that rests
 before it lets go; `237`'s thin ribbons; and in the flat Unfold's section `2∗22`, whose first leg has been a motion
