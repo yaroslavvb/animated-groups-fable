@@ -1609,6 +1609,33 @@ section('his notes of Wed 2 Dec 2026', async () => {
   g1 = await eye();
   ok(Math.abs(g1[4] - 0.8 * g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, 20 * DEG], 2e-3), 'a pinch and a twist made together, in two runs that overlap: each is followed, and nothing leaps', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(turnBy(g0, g1)[2] / DEG).toFixed(2)}° counter-clockwise)`);
   g0 = g1;
+  // His note of Tue 8 Dec 2026, 14:28, in Safari on the Mac: "I can rotate with fingers and I can zoom out, but there
+  // is no simultaneous zoom and rotation, so it should handle the same way as, uh, is done on the iPad". From Fri 4
+  // Dec each of the two was held back while the other was on, until it had gone 7° or 8 % by itself, on top of the
+  // trackpad's own slack: a twist of 5° in a pinch, or a pinch of 5 % in a twist, never came. Both now move the figure.
+  await gesture([['gesturestart', 1, 0], ['gesturechange', 0.95, 1], ['gesturechange', 0.9, 2.5], ['gesturechange', 0.85, 4], ['gesturechange', 0.8, 5], ['gestureend', 0.8, 5]]);
+  await settled(J);
+  g1 = await eye();
+  ok(Math.abs(g1[4] - 0.8 * g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, -5 * DEG], 2e-3), 'a pinch with a twist of 5° in it zooms the figure and turns it the 5° too (his note: "there is no simultaneous zoom and rotation"; a twist under 7° was not let in beside a pinch)', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
+  g0 = g1;
+  await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 8], ['gesturechange', 1.02, 16], ['gesturechange', 1.04, 24], ['gesturechange', 1.05, 30], ['gestureend', 1.05, 30]]);
+  await settled(J);
+  g1 = await eye();
+  ok(Math.abs(g1[4] - 1.05 * g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, -30 * DEG], 2e-3), 'and a twist with a pinch of 5 % in it turns the figure and zooms it the 5 % too (a pinch under 8 % was not let in beside a twist)', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
+  g0 = g1;
+  // (at a seam, the second run's start or the first one's end, Safari may count its two numbers on or begin them
+  //  again from rest: that part of WebKit is not public. The page reads the next number against both)
+  for (const [what, events, zoomBy, turned] of [
+    ['both numbers in every event, counted on across the seams', [['gesturestart', 1, 0], ['gesturechange', 0.95, 0], ['gesturechange', 0.9, 0], ['gesturestart', 0.9, 0], ['gesturechange', 0.9, -5], ['gesturechange', 0.85, -5], ['gesturechange', 0.85, -12], ['gesturechange', 0.8, -12], ['gestureend', 0.8, -12], ['gesturechange', 0.8, -20], ['gestureend', 0.8, -20]], 0.8, 20],
+    ['both numbers begun again from rest at the second start', [['gesturestart', 1, 0], ['gesturechange', 1.1, 0], ['gesturechange', 1.25, 0], ['gesturestart', 1, 0], ['gesturechange', 1, -5], ['gesturechange', 1.03, -5], ['gesturechange', 1.03, -12], ['gesturechange', 1.1, -12], ['gestureend', 1.1, -12], ['gesturechange', 1.1, -20], ['gestureend', 1.1, -20]], 1.25 * 1.1, 20],
+    ['and begun again from rest at the first end too', [['gesturestart', 1, 0], ['gesturechange', 0.9, 0], ['gesturechange', 0.8, 0], ['gesturestart', 1, 0], ['gesturechange', 1, -5], ['gesturechange', 0.97, -5], ['gesturechange', 0.97, -12], ['gestureend', 0.97, -12], ['gesturechange', 1, -4], ['gesturechange', 1, -8], ['gestureend', 1, -8]], 0.8 * 0.97, 20],
+  ]) {
+    await gesture(events);
+    await settled(J);
+    g1 = await eye();
+    ok(Math.abs(g1[4] - zoomBy * g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, turned * DEG], 2e-3), `a pinch and a twist made together, ${what}: each is followed, and nothing leaps`, `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, ${(zoomBy * g0[4]).toFixed(3)} wanted; turned ${(turnBy(g0, g1)[2] / DEG).toFixed(2)}° counter-clockwise, ${turned}° wanted)`);
+    g0 = g1;
+  }
   await J.mouse.move(fb.x + fb.width / 2, fb.y - 60); await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
   await gesture([['gesturechange', 1.6, 50], ['gesturechange', 1.6, 52], ['gestureend', 1.6, 52]]);
   await settled(J);
@@ -5857,6 +5884,23 @@ section('his notes of Fri 4 Dec 2026: hands', async () => {
         const again = off(loaded, afterCtrl);
         ok(/z=/.test(stAfterCtrl.address) && afterCtrl.length >= 4 && again < 1e-4 && Math.abs(stReload.zoom - stAfterCtrl.zoom) < 5e-3, `${what}: the address keeps both the turn and the zoom: opened from it, the picture stands as the fingers left it`, `(${again.toExponential(1)} off; zoom ${stReload.zoom.toFixed(3)} vs ${stAfterCtrl.zoom.toFixed(3)}; ${stAfterCtrl.address})`);
         await ac.close();
+        {
+          // His note of Tue 8 Dec 2026, 14:28, in Safari: "there is no simultaneous zoom and rotation". A pinch with a
+          // twist of 5° in it, and then a twist with a pinch of 5 % in it: the pattern is zoomed AND turned by both
+          // (from Fri 4 Dec a twist under 7° was not let in beside a pinch, nor a pinch under 8 % beside a twist).
+          const lim = flat ? 1e-6 : 1e-4;
+          const c0 = await conesOf(T, 9), z0 = (await state(T)).zoom;
+          const both = await trackpad(T, mid, [['gesturestart', 0, 1], ['gesturechange', -1.5, 0.95], ['gesturechange', -3, 0.9], ['gesturechange', -5, 0.85], ['gestureend', -5, 0.85]]);
+          await rest(T);
+          const c1 = await conesOf(T, 9), z1 = (await state(T)).zoom;
+          const o5 = off(c1, turnedBy(c0, 5 * Math.PI / 180));
+          ok(both.taken === both.of && Math.abs(z1 / z0 - 0.85) < 0.02 && o5 < lim && off(c1, c0) > 0.02, `${what}: a pinch with a twist of 5° in it (Safari's events) zooms the pattern out and turns it the 5° too, about the point under the pointer (his note: "there is no simultaneous zoom and rotation")`, `(zoom ${z0.toFixed(3)} → ${z1.toFixed(3)}, ${(0.85 * z0).toFixed(3)} wanted; ${o5.toExponential(1)} from the picture turned 5°, ${off(c1, c0).toFixed(3)} from where it stood)`);
+          const both2 = await trackpad(T, mid, [['gesturestart', 0, 1], ['gesturechange', -8, 1], ['gesturechange', -16, 1.02], ['gesturechange', -24, 1.04], ['gesturechange', -30, 1.05], ['gestureend', -30, 1.05]]);
+          await rest(T);
+          const c2 = await conesOf(T, 9), z2 = (await state(T)).zoom;
+          const o30 = off(c2, turnedBy(c1, A));
+          ok(both2.taken === both2.of && Math.abs(z2 / z1 - 1.05) < 0.01 && o30 < lim, `${what}: and a twist of 30° with a pinch of 5 % in it turns the pattern and zooms it in the 5 % too`, `(zoom ${z1.toFixed(3)} → ${z2.toFixed(3)}, ${(1.05 * z1).toFixed(3)} wanted; ${o30.toExponential(1)} from the picture turned 30°)`);
+        }
       }
       await tc.close();
     }

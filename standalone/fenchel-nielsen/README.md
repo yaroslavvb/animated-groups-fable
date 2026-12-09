@@ -13457,8 +13457,72 @@ phone on its side 26 of 26, the letter G 14 of 16. The two are main's own, both 
 `fn.marks()` says nothing after the marks were hidden and shown again, so the check that a hidden mark is no place
 to press finds no mark to try.
 
+## A pinch and a twist at once, in Safari (Wed 9 Dec 2026)
+
+His note of Tue 8 Dec 2026, 14:28, spoken with the page open in Safari on the Mac, the Surface of `∗∞∞` in front:
+
+> Feedback for Finchel Nielsen. Um, right now on a Safari, I can rotate with fingers and I can zoom out, but there
+> is no simultaneous zoom and rotation, so it should handle the same way as, uh, is done on the iPad
+
+**What kept them apart.** Safari tells a page of two fingers on a trackpad in gesture events of its own, with two
+numbers: how far the fingers have parted and how far they have turned. Since Fri 4 Dec (`9b5eca7c`, the other
+session's "Safari twist deadzone") the page let in the one that came first, and the other had to go 7° (a twist
+beside a pinch) or 8 % (a pinch beside a twist) by itself before it was let in beside it. That commit took his
+note of Fri 4 Dec, 09:06 ("when I'm twisting the handles in Safari, the surface visualizer changes scale") for
+fingers twisting; it was about the handles of the Twist sliders, and the frame that stands still under a Twist had
+answered it. A trackpad needs no such slack from the page: macOS sends a pinch or a twist only once it has made
+out that the fingers are making one. Held back twice, the one that came second seldom came at all.
+
+**Now** each moves the picture from its first event on, on the Surface's figure (`gl3.js`) and on the pattern
+(`pattern-gestures.js`): a pinch with a little twist in it zooms and turns, a twist with a little pinch in it turns
+and zooms. Fingers on the glass are as they were: there the page itself tells a pinch from a twist, and the iPad
+is the one he says is right.
+
+**What Safari sends is not all known, and the page does not lean on it.** WebKit's public source shows that macOS
+hands it a pinch and a twist as two runs of events, each with its own beginning and end, each event saying what it
+adds (`NativeWebGestureEventMac.mm`), and that the page's two numbers are counts kept in the page's own process
+(`EventHandler.h`: `m_gestureLastDiameter`, `m_gestureLastRotation`). The file that keeps the counts
+(`EventHandlerMacGesture.cpp`) is not public. So at a seam, where the second run begins or the first one ends with
+the fingers still down, Safari may count on from where the numbers stood or begin them again from rest, and the two
+ask for opposite readings: read the wrong way, the picture leaps back by the whole pinch or the whole twist. The
+page reads the next number against both, where its count stood and rest, and takes the nearer. Five made-up streams
+are in the tests: each run with the other's number at rest; both numbers in every event, counted on; begun again at
+the second start; begun again at the first end too; a twist first, and a pinch joining it.
+
+**One more thing the source shows, which this change does not mend.** While a page is busy, WebKit keeps one change
+event waiting and lets a newer one take its place, whichever of the two runs each belongs to
+(`WebPageProxy::handleGestureEvent`, `removeOldRedundantEvent`); what the dropped one would have added is lost,
+since the counts are made after that. Where the figure draws slowly (his note of 14:30 the same day, on the
+Surface: "the frame rate is quite low"), part of a pinch and of a twist is lost on the way to the page, and more
+when the two are made together. That is the figure's speed, the other session's work.
+
+**Checked** in Chrome on the mini, the events made up as Safari's are. The two sections (the figure's, of Wed 2
+Dec; the hands', of Fri 4 Dec), alone: 57 of 57. A pinch to 0.8 with a twist of 5° in it leaves the figure zoomed
+by 0.8 and turned 5.00°; a twist of 30° with a pinch of 5 % in it leaves it turned 30.00° and zoomed by 1.05; the
+pattern the same, on the chainmail in the disc and on `2222`, turned about the point under the pointer to 2e-8.
+The three streams with a seam leave the figure where they should (0.806, 1.109 and 0.860 of the zoom it had, 20°
+each time). The whole suite ran twice, ten at a time. Before main's nine commits of this morning (`9ad101f6` to
+`a1583694`) were merged under the change: 2036 of 2085, 1263 unit tests; the four failures new in that run pass
+when their sections run by themselves. After the merge, on the tree that ships: **2037 of 2084**, unit tests 1276
+of 1276 (17 checks do not apply on the mini). Of the 47: 44 are main's from before today (the 42 of its list, the
+marks' count, `2∗22`'s own leg into the unfolding), and three came with this morning's commits and fail on main's
+own tree without this change (the shutter on `632`'s slide that goes on, the one-pass blur's grain, the specks'
+grid after a zoom). The merge had one conflict, in the line that drops every move, and keeps both sides.
+
+**Wrong versions:** nineteen, all refused. Ten were built and run in the browser, eight of the figure's and two of
+the pattern's: a twist beside a pinch dropped; a pinch beside a twist dropped; a count never begun again at a seam,
+and always begun again (the pinch's, the twist's); a seam not seen at a run's end, and at a second start. Nine of
+the pattern's ran against its unit tests, the same eight and the old slack put back (7° beside a pinch).
+
+**Not tried:** Safari itself, with fingers on a trackpad. Nothing here can make a trackpad's gesture, and every
+stream above is made up from what the source and the documentation say. WebKit on the M5 would be told the same
+made-up events. `npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- A pinch and a twist at once, in Safari (Wed 9 Dec 2026): the page's own slack between the two on a trackpad is
+  taken out whole, not made narrower, so fingers that part a little while they turn now zoom a little too; the
+  glass keeps its slack; at a seam the nearer of the two readings is taken.
 - The letter G, the zipper's key, the views as a list (Wed 9 Dec 2026): a touch screen has no way to show or hide
   the marks but an address; G only while the pattern is in sight; the zipper's key hides under Unfold, and Unfold's
   does not hide under the zipper; the list only where the screen holds it with the whole picture, so an iPhone in

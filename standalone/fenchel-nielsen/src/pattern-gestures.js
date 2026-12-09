@@ -938,11 +938,17 @@ export function attachPatternGestures(
   // fingers on a touch screen are pointers, and their gesture events are let go.
   const DEG = Math.PI / 180, PINCH_LEAP = 0.35, TWIST_LEAP = 40;
   let shiftRest = 0;
-  const G_ZM_DEAD = 0.045, G_ZM_LOCKED = 0.08, G_RO_DEAD = 4, G_RO_LOCKED = 7;
-  const gest = { runs: 0, rot: 0, scale: 1, turn: 0, pendZm: 0, pendRo: 0, zmOn: false, roOn: false, x: 0, y: 0, made: false, over: false };
+  // A pinch and a twist made together both move the picture, each from its first event on (his note of Tue 8 Dec
+  // 2026, 14:28, in Safari on the Mac: "I can rotate with fingers and I can zoom out, but there is no simultaneous
+  // zoom and rotation, so it should handle the same way as, uh, is done on the iPad"). From Fri 4 Dec to then each
+  // was held back while the other was on, until it had gone 7 degrees or 8 % by itself; a trackpad needs no such
+  // slack from the page, since macOS sends a pinch or a twist only once it has made out that the fingers are making
+  // one. seamZm, seamRo: a second run has begun, or one of two has ended, with the fingers still on the pad; Safari
+  // may count its two numbers on from where they stood or begin them again from rest (that part of WebKit is not
+  // public), so the next number is read against both and the nearer is taken (gl3.js has the same, and the reasons).
+  const gest = { runs: 0, rot: 0, scale: 1, turn: 0, seamZm: false, seamRo: false, x: 0, y: 0, made: false, over: false };
   const gForget = () => {
-    gest.runs = 0; gest.rot = 0; gest.scale = 1;
-    gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false;
+    gest.runs = 0; gest.rot = 0; gest.scale = 1; gest.seamZm = false; gest.seamRo = false;
     if ((gest.made || gest.turn) && !gest.over) { gest.over = true; onMotion(); }
   };
   /** A gesture event of Safari's over the picture: true if it was taken (the page then keeps it from the pane). */
@@ -953,73 +959,37 @@ export function attachPatternGestures(
     ev.preventDefault();
     if (pts.size) return true;                                             // (fingers on the glass: the twin's)
     if (ev.type === 'gesturestart') {
-      if (gest.runs <= 0) {
-        gest.runs = 0; gest.rot = 0; gest.scale = 1;
-        gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false;
-      }
+      if (gest.runs <= 0) { gest.runs = 0; gest.rot = 0; gest.scale = 1; gest.seamZm = false; gest.seamRo = false; }
+      else { gest.seamZm = true; gest.seamRo = true; }
       gest.runs++;
       return true;
     }
     if (ev.type === 'gestureend') {
       gest.runs = Math.max(0, gest.runs - 1);
-      if (gest.runs <= 0) gForget();
+      if (gest.runs <= 0) gForget(); else { gest.seamZm = true; gest.seamRo = true; }
       return true;
     }
     const sc = Number.isFinite(ev.scale) && ev.scale > 0 && ev.scale !== 1 ? ev.scale : null;
     const ro = Number.isFinite(ev.rotation) && ev.rotation !== 0 ? ev.rotation : null;
     if (gest.runs <= 0) {
-      gest.runs = 1; gest.rot = ro || 0; gest.scale = sc || 1;
-      gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false;
+      gest.runs = 1; gest.rot = ro || 0; gest.scale = sc || 1; gest.seamZm = false; gest.seamRo = false;
       return true;
     }
     let dZm = 0, dRo = 0;
-    if (sc !== null) { const d = Math.log(sc / gest.scale); gest.scale = sc; if (Math.abs(d) < PINCH_LEAP) dZm = d; }
-    if (ro !== null) { const d = ro - gest.rot; gest.rot = ro; if (Math.abs(d) < TWIST_LEAP) dRo = d; }
+    if (sc !== null) {
+      if (gest.seamZm) { gest.seamZm = false; if (Math.abs(Math.log(sc)) < Math.abs(Math.log(sc / gest.scale))) gest.scale = 1; }
+      const d = Math.log(sc / gest.scale); gest.scale = sc; if (Math.abs(d) < PINCH_LEAP) dZm = d;
+    }
+    if (ro !== null) {
+      if (gest.seamRo) { gest.seamRo = false; if (Math.abs(ro) < Math.abs(ro - gest.rot)) gest.rot = 0; }
+      const d = ro - gest.rot; gest.rot = ro; if (Math.abs(d) < TWIST_LEAP) dRo = d;
+    }
     const atPt = D.toPoint(x, y);
     if (D.kind === 'B' || D.lockY || !atPt) dRo = 0;
-    const hasZm = dZm !== 0, hasRo = dRo !== 0;
-    const competingRo = gest.roOn || hasRo || Math.abs(gest.pendRo) > 1e-4;
-    const competingZm = gest.zmOn || hasZm || Math.abs(gest.pendZm) > 1e-4;
     const ax = atPt ? x : getCx(), ay = D.lockY ? getCy() : (atPt ? y : getCy());
     let any = false;
-    if (hasZm) {
-      if (gest.zmOn || !competingRo) {
-        gest.zmOn = true;
-        run = null;
-        queueZoom(gest.pendZm + dZm, ax, ay);
-        gest.pendZm = 0;
-        any = true;
-      } else {
-        gest.pendZm += dZm;
-        const thr = gest.roOn ? G_ZM_LOCKED : G_ZM_DEAD;
-        if (Math.abs(gest.pendZm) >= thr) {
-          gest.zmOn = true;
-          run = null;
-          queueZoom(gest.pendZm, ax, ay);
-          gest.pendZm = 0;
-          any = true;
-        }
-      }
-    }
-    if (hasRo) {
-      if (gest.roOn || !competingZm) {
-        gest.roOn = true;
-        gest.turn -= (gest.pendRo + dRo) * DEG;
-        gest.pendRo = 0;
-        gest.x = x; gest.y = y;
-        any = true;
-      } else {
-        gest.pendRo += dRo;
-        const thr = gest.zmOn ? G_RO_LOCKED : G_RO_DEAD;
-        if (Math.abs(gest.pendRo) >= thr) {
-          gest.roOn = true;
-          gest.turn -= gest.pendRo * DEG;
-          gest.pendRo = 0;
-          gest.x = x; gest.y = y;
-          any = true;
-        }
-      }
-    }
+    if (dZm) { run = null; queueZoom(dZm, ax, ay); any = true; }
+    if (dRo) { gest.turn -= dRo * DEG; gest.x = x; gest.y = y; any = true; }
     if (any) onMotion();
     return true;
   };
@@ -1416,7 +1386,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });

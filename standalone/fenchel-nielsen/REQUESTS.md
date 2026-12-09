@@ -4027,3 +4027,26 @@ the tick and the first line left out of the list; the form chosen as the drawer 
 → **Not built:** a phone on its side and the page on one screen (the scissors on) keep the strip.
 
 → **Not tried:** his phone in hand (it was not driven); Safari on an iPhone.
+
+## Tue 8 Dec 2026, 14:28, his note with the page open: in Safari a pinch and a twist do not act together
+
+(Session `cca6d512`, on the Intel. A spoken note; Safari on the Mac, the Surface in front. Taken up at his ask of
+Wed 9 Dec, "Address the UI issues brought up in the recent voice notes." README: "A pinch and a twist at once, in
+Safari".)
+
+> Feedback for Finchel Nielsen. Um, right now on a Safari, I can rotate with fingers and I can zoom out, but there
+> is no simultaneous zoom and rotation, so it should handle the same way as, uh, is done on the iPad
+
+→ **Built** (Wed 9 Dec 2026). Since Fri 4 Dec the page had held each of the two back while the other was on, until
+it had gone 7° or 8 % by itself, on top of the trackpad's own slack. That is gone, on the Surface's figure and on
+the pattern: each moves the picture from its first event. Where a second run of events begins or ends with the
+fingers still down, the page reads Safari's numbers both ways and takes the nearer, so nothing leaps whichever way
+Safari counts.
+
+→ **His to judge:** fingers that part a little while they turn now zoom a little too (the slack is taken out, not
+narrowed). The glass, which he says is right, is not touched.
+
+→ **Not mended here:** WebKit drops waiting gesture events while a page is busy, so a slow figure loses part of a
+pinch and of a twist (its public source; README). The figure's speed is the other session's.
+
+→ **Not tried:** Safari itself. The events are made up, in Chrome and in the unit tests.
