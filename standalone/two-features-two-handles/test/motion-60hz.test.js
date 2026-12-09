@@ -300,6 +300,59 @@ describe('motion-60hz: URL config parsing and 60 Hz refresh-counted pacer', () =
     t += 8.33;
     assert.equal(pacer.step(t, { policy: 'catch' }).draw, true);
   });
+
+  it('strict 60 Hz spacing guard prevents < 13 ms double-draws on Android 60 -> 120 -> 60 Hz transitions', () => {
+    const pacer = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    const T60 = 1000 / 60;
+    const T120 = 1000 / 120;
+    let t = 1000;
+    let lastDrawTs = 0;
+    let minGapMs = Infinity;
+    let doubleDraws = 0;
+
+    const advanceAndCheck = (ts) => {
+      const r = pacer.step(ts, { policy: 'catch' });
+      if (r.draw) {
+        if (lastDrawTs > 0) {
+          const gap = ts - lastDrawTs;
+          if (gap < minGapMs) minGapMs = gap;
+          if (gap < 13.0) doubleDraws++;
+        }
+        lastDrawTs = ts;
+      }
+      return r;
+    };
+
+    // Phase 1: Steady 60 Hz
+    for (let i = 0; i < 30; i++) {
+      advanceAndCheck(t);
+      t += T60;
+    }
+    // Phase 2: Immediate Android touchstart 120 Hz burst (starting at +8.333 ms on Beat 1!)
+    t = lastDrawTs;
+    for (let i = 0; i < 60; i++) {
+      t += T120;
+      const r = advanceAndCheck(t);
+      if (i === 0) assert.equal(r.draw, false, 'Beat 1 (+8.33 ms) of 60->120 burst must not double-draw');
+    }
+    // Phase 3: Return to 60 Hz
+    for (let i = 0; i < 30; i++) {
+      t += T60;
+      advanceAndCheck(t);
+    }
+
+    assert.equal(doubleDraws, 0, `expected zero < 13 ms double-draws, got ${doubleDraws} (minGap=${minGapMs.toFixed(2)} ms)`);
+    assert.ok(minGapMs >= 13.0, `expected min draw gap >= 13.0 ms, got ${minGapMs.toFixed(2)} ms`);
+
+    // Contrast: rate === 'native' draws every 120 Hz beat without 60 Hz spacing lock
+    const nativePacer = createMotionPacer({ rate: 'native', shutter: 2, gate: 0 });
+    let tn = 1000;
+    let nativeDraws = 0;
+    for (let i = 0; i < 20; i++, tn += T120) {
+      if (nativePacer.step(tn, { policy: 'catch' }).draw) nativeDraws++;
+    }
+    assert.equal(nativeDraws, 20);
+  });
 });
 
 // The one-pass blur (motion.passes === 1) takes each pixel's moments at places of its own: his note of Thu 3 Dec

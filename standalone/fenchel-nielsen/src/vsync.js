@@ -119,13 +119,15 @@ export const STEADY_SLOW_SHARE = 0.45;  // (absolute slow-frame ceiling: catches
  * so steady crawls where `usualMs` is itself elevated still record `slowFrames` and stage culprits in `cause`.
  * `maxClockHz`: optional upper ceiling for the measured frame-clock Hertz (defaults to 120 on iOS/iPadOS, Infinity elsewhere).
  */
-export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0, maxClockHz, onColdStartHitch = null } = {}) {
+export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0, maxClockHz, targetHz: targetHz0 = 0, onColdStartHitch = null } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
   const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
   const usualBuf = new Float64Array(90), usualSort = new Float64Array(90), latBuf = new Float64Array(64), latSort = new Float64Array(64);
   const active = new Set();
   const capHz = maxClockHz > 0 ? maxClockHz : defaultMaxClockHz();
+  let targetHz = Number.isFinite(targetHz0) && targetHz0 > 0 ? targetHz0 : 0;
+  let floorMs = targetHz > 0 ? 1000 / targetHz : 0;
   let serial = -1, lastT = 0, inStreak = false, hz = 60, div = 1;
   let clockT = 0, clockPrev = 0;                   // (the last two times the frame clock came and the page had nothing to draw: idle())
   let streakFrom = 0;                              // (the number of the first frame of the stretch of motion that is running, or of the first frame after a reset)
@@ -356,8 +358,13 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     shown++;
     if (pos[ib] <= GRACE_FRAMES) return;
     const dP = tPres[ib] - tPres[a % ring], over = dP - want;
-    if (dP <= 1) slip('lost', a, 1, { handMs: handMs[a % ring] });              // (two pictures at one refresh: the first was never seen)
-    else if (over > SHOWN_LATE_MS) slip('held', b, Math.max(1, Math.round(over / beat[ib])), { shownMs: over, handMs: handMs[ib] });
+    if (dP > BREAK_MS) return;
+    if (dP <= 1) {
+      if (floorMs > 0 && (tRaf[ib] - tRaf[a % ring]) < 0.75 * floorMs) return;
+      slip('lost', a, 1, { handMs: handMs[a % ring] });              // (two pictures at one refresh: the first was never seen)
+    } else if (over > SHOWN_LATE_MS) {
+      slip('held', b, Math.max(1, Math.round(over / Math.max(beat[ib], floorMs))), { shownMs: over, handMs: handMs[ib] });
+    }
   }
 
   /**
@@ -371,10 +378,11 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (t === lastT) return serial;
     recordCoarseSample(isIntMs(t));
     const T = 1000 / (displayHz > 0 ? displayHz : 60), d = Math.max(1, Math.round(everyNth || 1));
+    const effBeat = Math.max(floorMs, d * T);
     // (the last time the frame clock was seen before this frame: at the last frame drawn, or at a frame since in which
     // the page had nothing to draw)
     const seen = Math.max(lastT, clockT < t ? clockT : clockPrev), still = seen - lastT;
-    const dt = t - lastT, follows = inStreak && lastT > 0 && dt > 0 && dt <= BREAK_MS && still <= IDLE_KEEP * d * T;
+    const dt = t - lastT, follows = inStreak && lastT > 0 && dt > 0 && dt <= BREAK_MS && still <= IDLE_KEEP * effBeat;
     const before = serial >= 0 ? pos[serial % ring] : 0;
     serial++;
     const i = serial % ring;
@@ -384,15 +392,15 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     // (how long after the picture before it this one is due: the frames between in which the page had nothing to draw,
     // and one frame. A frame is d refreshes of the screen the pacer measured, or less where the frame clock itself
     // came sooner: Chrome on Android runs its frame clock at 60 Hz and, while a finger is down, at the panel's 120.)
-    due[i] = follows ? still + Math.min(d * T, t - seen) : 0;
+    due[i] = follows ? still + Math.max(floorMs, Math.min(d * T, t - seen)) : 0;
     notes.delete(serial - ring);
     hz = displayHz > 0 ? displayHz : 60; div = d;
     if (follows) {
       n++;
       const clockGap = t - seen;
-      const clockLimit = (d + (d > 1 ? 0.55 : 0.4)) * T + coarseTimerMs;
+      const clockLimit = Math.max(1.4 * floorMs, (d + (d > 1 ? 0.55 : 0.4)) * T) + coarseTimerMs;
       if (pos[i] > GRACE_FRAMES) {
-        if (clockGap >= clockLimit) slip('late', serial, Math.max(1, Math.round(clockGap / T) - d), { clockMs: clockGap, beatMs: d * T });
+        if (clockGap >= clockLimit) slip('late', serial, Math.max(1, Math.round(clockGap / Math.max(T, floorMs)) - (floorMs > d * T ? 1 : d)), { clockMs: clockGap, beatMs: effBeat });
       } else if (clockGap >= 45) {
         recordColdStartHitch({ at: t, frame: serial, pos: pos[i], kind: 'clock', clockMs: clockGap });
       }
@@ -578,22 +586,22 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
    */
   function handed(t, lateMs) {
     if (!(lateMs >= 0) || serial < 0 || !inStreak) return false;
-    const i = serial % ring, T = 1000 / hz, drawBeat = T * div;
-    if (!(t > tRaf[i]) || t - tRaf[i] > 1.6 * drawBeat) return false;    // (not the frame straight after the last drawing: at most one of the page's own frames later. The frame clock may run slower than the pacer has it: Chrome on Android, after a finger lifts)
-    if (div > 1 && handMs[i] >= 0 && lateMs <= 0.5 * drawBeat) return false; // (ignore duplicate empty-odd-beat handed() on paced 120 Hz div=2 unless a severe >0.5*drawBeat stall hits)
+    const i = serial % ring, T = 1000 / hz, drawBeat = T * div, effDrawBeat = Math.max(floorMs, drawBeat);
+    if (!(t > tRaf[i]) || t - tRaf[i] > 1.6 * effDrawBeat) return false;    // (not the frame straight after the last drawing: at most one of the page's own frames later. The frame clock may run slower than the pacer has it: Chrome on Android, after a finger lifts)
+    if ((div > 1 || floorMs > T) && handMs[i] >= 0 && lateMs <= 0.5 * effDrawBeat) return false; // (ignore duplicate empty-odd-beat handed() on paced 120 Hz div=2 unless a severe >0.5*effDrawBeat stall hits)
     answerBuf[answerHead] = lateMs; answerHead = (answerHead + 1) % answerBuf.length; if (answerN < answerBuf.length) answerN++;
     if (lateMs > answerWorst) answerWorst = lateMs;
     handMs[i] = lateMs;
     lastHanded = serial;
     recordCoarseSample(isIntMs(t) && isIntMs(lateMs));
-    // (too late for its refresh: a share of the page's paced draw beat T*div, plus 1 ms slack when timestamps are 1 ms integer-quantized)
-    const limit = LATE_SHARE * drawBeat + coarseTimerMs;
+    // (too late for its refresh: a share of the page's paced draw beat floored at targetHz, plus 1 ms slack when timestamps are 1 ms integer-quantized)
+    const limit = LATE_SHARE * effDrawBeat + coarseTimerMs;
     if (pos[i] <= GRACE_FRAMES) {
       if (lateMs >= 25) recordColdStartHitch({ at: t, frame: serial, pos: pos[i], kind: 'handed', handedMs: lateMs });
       return false;
     }
     if (lateMs <= limit) return false;
-    return slip('late', serial, Math.max(1, Math.round(lateMs / T)), { handedMs: lateMs });
+    return slip('late', serial, Math.max(1, Math.round(lateMs / Math.max(T, floorMs))), { handedMs: lateMs });
   }
   /**
    * Record a completed GPU timer query overrun when SurfaceFlinger `shown` times are unavailable (!trusted()).
@@ -602,6 +610,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
    */
   function noteGpuOverrun(t, gpuMs, budgetMs = 1000 / 60) {
     if (trusted() || !(gpuMs > 0) || !(budgetMs > 0) || serial < 0 || !inStreak) return false;
+    budgetMs = Math.max(floorMs, budgetMs);
     const i = serial % ring;
     if (pos[i] <= GRACE_FRAMES) { gpuOverrunStreak = 0; return false; }
     if (gpuMs <= budgetMs * 1.05) {
@@ -630,6 +639,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
    */
   function noteGpuQueue(t, inFlight, oldestAgeMs, budgetMs = 1000 / 60) {
     if (trusted() || !(inFlight >= 0) || !(oldestAgeMs >= 0) || !(budgetMs > 0) || serial < 0 || !inStreak) return false;
+    budgetMs = Math.max(floorMs, budgetMs);
     const i = serial % ring;
     if (pos[i] <= GRACE_FRAMES) { gpuQueueStreak = 0; return false; }
     if (inFlight < 1 || oldestAgeMs <= budgetMs * 1.15) {
@@ -690,7 +700,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     work[i] = w;
     if (w > worstWork) worstWork = w;
     let isSlow = false;
-    const beatBudget = beat[i] * div;
+    const beatBudget = Math.max(floorMs, beat[i] * div);
     if ((pos[i] <= GRACE_FRAMES || usualN < 20) && w >= 35) {
       const what = note ? String(note() || '') : '';
       recordColdStartHitch({ at: tRaf[i], frame: s, pos: pos[i], kind: 'work', workMs: w, cause: what });
@@ -726,6 +736,11 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   }
   /** The browser's own times for the frames are the count (true) or stand beside it (false). The page says which, and starts afresh. */
   function setTrust(v) { if (!!v !== trust) streakFrom = Math.max(0, serial); trust = !!v; }
+  /** Set target frame rate floor in Hz (e.g. 60 when locked to 60 Hz, 0 for native uncapped). */
+  function setTargetHz(hzNext) {
+    targetHz = Number.isFinite(hzNext) && hzNext > 0 ? hzNext : 0;
+    floorMs = targetHz > 0 ? 1000 / targetHz : 0;
+  }
   /**
    * The frames after number `since` that are still kept, oldest first, for a tool that holds the count against another
    * record of the screen (tools/sync-android.mjs): [number, the frame's time, how long after the picture before it
@@ -757,7 +772,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       screenSkips: trust ? 0 : inTime, lastSkipScreen,
       clockSkips,
       causes: { clock: clockSkips },
-      displayHz: hz, every: div, drawHz: hz / div,
+      displayHz: hz, every: div, drawHz: hz / div, targetHz,
       // (the screen's refresh rate by the frame clock's own beat, 0 until it has been measured: clock())
       clockHz: tickHz,
       // how a skip is known: by the browser's own time for every picture on the screen ("shown": where those times are
@@ -765,7 +780,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       by: byShown ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
       // frames drawn ahead: how long after a frame's time the picture was handed over (the usual, and the worst), and from when that is too late
       handoverMs: answerN ? { usual: answerUsualOf(), worst: answerWorst } : null,
-      lateAfterMs: LATE_SHARE * (1000 * div) / hz + coarseTimerMs,
+      lateAfterMs: LATE_SHARE * Math.max(floorMs, (1000 * div) / hz) + coarseTimerMs,
       coarseTimerMs,
       coldStartHitches,
       coldStartEvents: coldStartEvents.map((e) => ({ ...e })),
@@ -796,7 +811,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     }
     return { serial, frames, handoverMaxMs, workMaxMs };
   }
-  return { frame, idle, clock, /** The screen's refresh rate by the frame clock's beat; 0: not measured yet. */ clockHz: () => tickHz, rest, presented, handed, noteGpuOverrun, noteGpuQueue, screen, ended, reset, setTrust, trace, windowMax, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
+  return { frame, idle, clock, /** The screen's refresh rate by the frame clock's beat; 0: not measured yet. */ clockHz: () => tickHz, rest, presented, handed, noteGpuOverrun, noteGpuQueue, screen, ended, reset, setTrust, setTargetHz, trace, windowMax, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
 }
 
 const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;

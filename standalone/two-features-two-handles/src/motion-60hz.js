@@ -356,10 +356,13 @@ export function createMotionPacer(initialCfg = {}) {
     const div = baseDiv();
     const frameT = (div * nominalMs) / 1000;
     let due = !started || gridIdx(tick, div) > gridIdx(lastDrawTick, div);
-    if (div >= 2 && started && !force && lastDrawTs > 0 && Number.isFinite(ts) && ts > 0) {
+    const validTs = Number.isFinite(ts) && ts > 0;
+    if (!force && started && lastDrawTs > 0 && validTs) {
       const elapsed = ts - lastDrawTs;
       const targetMs = div * nominalMs;
-      if (div >= 2) {
+      if (rate === '60hz' && elapsed >= 0 && elapsed < targetMs * 0.78) {
+        due = false;
+      } else if (div >= 2) {
         if (elapsed >= targetMs * 0.85) due = true;
         else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
       } else if (subFrameBurst) {

@@ -1236,3 +1236,138 @@ test('noteGpuQueue records sustained or severe GPU queue backpressure and shares
   assert.equal(andMon.noteGpuQueue(ta - T, 4, 80.0, T), false);
   assert.equal(andMon.stats().skips, 0);
 });
+
+test('targetHz=60 skip-budget floor evaluates clock, handover, shown, and GPU skips against 60 Hz even under forced-120 Hz clocks', () => {
+  const T60 = 1000 / 60;
+  const T120 = 1000 / 120;
+  const up4 = (x) => 4 * Math.ceil(x / 4);
+
+  // 1. Handover & clock under forced-120 Hz transient (hz=120, div=1):
+  //    16.67 ms clock gaps and 4.2 ms handovers pass with 0 skips;
+  //    >= 25 ms clock gap and >= 6.0 ms handover still skip accurately.
+  {
+    const mon = createSyncMonitor({ targetHz: 60 });
+    assert.equal(mon.stats().targetHz, 60);
+    let t = 1000;
+    for (let i = 0; i < 12; i++, t += T60) {
+      mon.frame('pattern', t, 120, 1);
+      assert.equal(mon.handed(t + 4.2, 4.2), false, `frame ${i}: 4.2 ms handover at targetHz=60 must not skip`);
+    }
+    assert.equal(mon.stats().skips, 0);
+    assert.ok(Math.abs(mon.stats().lateAfterMs - 0.32 * T60) < 0.05, `expected lateAfterMs ~5.33 ms, got ${mon.stats().lateAfterMs}`);
+
+    // Genuine 60 Hz clock skip (>= 25 ms) reports accurately
+    t += 25.0 - T60;
+    mon.frame('pattern', t, 120, 1);
+    assert.equal(mon.stats().skips, 1, '25.0 ms clock gap at targetHz=60 must report skip');
+
+    // Advance past MERGE_FRAMES, then genuine >= 6.0 ms handover reports accurately
+    for (let i = 0; i < 6; i++) {
+      t += T60;
+      mon.frame('pattern', t, 120, 1);
+      mon.handed(t + 1.0, 1.0);
+    }
+    t += T60;
+    mon.frame('pattern', t, 120, 1);
+    assert.equal(mon.handed(t + 6.0, 6.0), true, '6.0 ms handover at targetHz=60 must skip');
+    assert.equal(mon.stats().skips, 2);
+  }
+
+  // 2. Android sync=shown with targetHz=60:
+  //    - 8.33 ms rAF frames presented at 60 Hz (16.67 ms apart) produce 0 shown-held skips
+  //    - Coalesced 8.33 ms double-submits landing on one scanout (dP <= 1) produce 0 shown-lost skips
+  //    - Tab sleep/wake gaps (dP > 1000 ms) are ignored
+  //    - Genuine 60 Hz held (>= 25 ms) and lost (16.67 ms spacing, dP <= 1) still report accurately
+  {
+    const mon = createSyncMonitor({ trust: true, targetHz: 60 });
+    let t = 1000;
+    const frames = [];
+    for (let i = 0; i < 20; i++) {
+      const s = mon.frame('pattern', t, 120, 1);
+      frames.push([s, t]);
+      t += i < 10 ? T120 : T60;
+    }
+    // Present the 8.33 ms frames at 60 Hz cadence (every pair coalesced onto one 16.67 ms scanout)
+    for (let i = 0; i < 10; i++) {
+      const scanout = 1000 + Math.floor(i / 2) * T60 + 70;
+      mon.presented(frames[i][0], up4(scanout));
+    }
+    // Present the 16.67 ms frames normally
+    for (let i = 10; i < 20; i++) {
+      mon.presented(frames[i][0], up4(frames[i][1] + 70));
+    }
+    assert.equal(mon.stats().skips, 0, `expected 0 skips for 8.33ms-coalesced & 16.67ms shown frames: ${JSON.stringify(mon.stats().events)}`);
+
+    // Sleep/wake dP > 1000 ms gap ignored without logging skip
+    const sSleepPre = mon.frame('pattern', t, 60, 1);
+    mon.presented(sSleepPre, up4(t + 70));
+    t += 50;
+    const sSleepPost = mon.frame('pattern', t, 60, 1);
+    t += 1500;
+    mon.presented(sSleepPost, up4(t + 70));
+    assert.equal(mon.stats().skips, 0, 'dP > 1000 ms sleep/wake gap must be ignored');
+
+    // Re-sync presentation baseline, then test genuine 60 Hz held (>= 25 ms)
+    t += T60;
+    for (let i = 0; i < 6; i++, t += T60) {
+      const s = mon.frame('pattern', t, 60, 1);
+      mon.presented(s, up4(t + 70));
+    }
+    const sHeld = mon.frame('pattern', t, 60, 1);
+    mon.presented(sHeld, up4(t + 70 + 10)); // ~26.7 ms after previous (due 16.67 -> over ~10 > 5 ms)
+    assert.equal(mon.stats().skips, 1, 'genuine 60 Hz >= 25 ms held must skip');
+
+    // Advance past MERGE_FRAMES, then test genuine 60 Hz lost (16.67 ms draw spacing, same scanout dP <= 1)
+    t += T60;
+    for (let i = 0; i < 6; i++, t += T60) {
+      const s = mon.frame('pattern', t, 60, 1);
+      mon.presented(s, up4(t + 70));
+    }
+    const sLostA = mon.frame('pattern', t, 60, 1);
+    t += T60;
+    const sLostB = mon.frame('pattern', t, 60, 1);
+    const samePres = up4(t + 70);
+    mon.presented(sLostA, samePres);
+    mon.presented(sLostB, samePres);
+    assert.equal(mon.stats().skips, 2, 'genuine 60 Hz 16.67 ms lost (dP <= 1) must skip');
+  }
+
+  // 3. GPU overrun & GPU queue under targetHz=60 (even if caller passes 8.33 ms budgetMs):
+  //    14 ms GPU work/queue passes with 0 skips; >= 20 ms sustained still skips; setTargetHz(0) restores native budget.
+  {
+    const mon = createSyncMonitor({ targetHz: 0 });
+    mon.setTargetHz(60);
+    let t = 1000;
+    for (let i = 0; i < 6; i++, t += T60) {
+      mon.frame('pattern', t, 120, 1);
+      mon.handed(t + 0.5, 0.5);
+    }
+    for (let i = 0; i < 4; i++, t += T60) {
+      mon.frame('pattern', t, 120, 1);
+      mon.handed(t + 0.5, 0.5);
+      assert.equal(mon.noteGpuOverrun(t, 14.0, T120), false, '14 ms GPU must pass under targetHz=60 even with 8.33 ms budget arg');
+      assert.equal(mon.noteGpuQueue(t, 1, 14.0, T120), false, '14 ms GPU queue must pass under targetHz=60');
+    }
+    assert.equal(mon.stats().skips, 0);
+
+    // Genuine >= 20 ms sustained GPU overrun skips on 2nd frame
+    mon.frame('pattern', t, 120, 1); mon.handed(t + 0.5, 0.5);
+    assert.equal(mon.noteGpuOverrun(t, 20.0, T120), false);
+    t += T60; mon.frame('pattern', t, 120, 1); mon.handed(t + 0.5, 0.5);
+    assert.equal(mon.noteGpuOverrun(t, 20.0, T120), true);
+    assert.equal(mon.stats().skips, 1);
+
+    // setTargetHz(0) restores native 8.33 ms budget
+    mon.setTargetHz(0);
+    assert.equal(mon.stats().targetHz, 0);
+    for (let i = 0; i < 6; i++) {
+      t += T120;
+      mon.frame('pattern', t, 120, 1);
+      mon.handed(t + 0.5, 0.5);
+      mon.noteGpuOverrun(t, 4.0, T120);
+    }
+    t += T120; mon.frame('pattern', t, 120, 1); mon.handed(t + 0.5, 0.5);
+    assert.equal(mon.noteGpuOverrun(t, 14.0, T120), true, '14 ms > 1.35*8.33 ms skips once setTargetHz(0) restores native budget');
+    assert.equal(mon.stats().skips, 2);
+  }
+});

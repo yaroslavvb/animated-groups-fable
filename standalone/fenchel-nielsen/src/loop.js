@@ -18,7 +18,7 @@ import { defineFlag, flag } from './flags.js';
 export const DEFAULT_SLACK_BUDGET_MS = 4.0;
 
 defineFlag('pacer.fastStepUp', true, {
-  desc: 'Immediately step pacer divider 1->2 on 3 consecutive high-Hz beats (60->120 Hz touch bursts) and release after 6 60-Hz beats',
+  desc: 'Immediately step pacer divider 1->2 on 3 consecutive high-Hz beats (60->120 Hz touch bursts) and release after 24 60-Hz beats',
 });
 
 const FAST_PACER_MARK = Symbol('fn.fastStepUpPacer');
@@ -27,7 +27,7 @@ const FAST_DT_MAX = 10.5;
 const SLOW_DT_MIN = 14.0;
 const SLOW_DT_MAX = 20.0;
 const FAST_LOCK_STREAK = 3;
-const SLOW_RELEASE_STREAK = 6;
+const SLOW_RELEASE_STREAK = 24;
 const FRESH_GAP_FRAMES = 6;
 const FAST_SNAP_HZ = [100, 120, 144];
 
@@ -219,7 +219,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     if (!overrideActive || isNativeRate()) {
       prevStepTs = validTs ? ts : prevStepTs;
       const res = baseStep(ts, opts);
-      if (res && validTs && (res.draw || releasedToBase)) { lastDrawTs = ts; drawStarted = true; }
+      if (res && validTs && res.draw) { lastDrawTs = ts; drawStarted = true; }
       return clampSnap(res);
     }
 
@@ -256,10 +256,14 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
         phaseAligned = true;
       }
     }
-    if (drawStarted && !force && !phaseAligned && lastDrawTs > 0 && validTs && effDiv >= 2) {
+    if (drawStarted && !force && lastDrawTs > 0 && validTs) {
       const elapsed = ts - lastDrawTs;
-      if (elapsed >= targetMs * 0.85) due = true;
-      else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
+      if (cfg.rate === '60hz' && elapsed >= 0 && elapsed < targetMs * 0.78) {
+        due = false;
+      } else if (!phaseAligned && effDiv >= 2) {
+        if (elapsed >= targetMs * 0.85) due = true;
+        else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
+      }
     }
 
     if (!due && !force) {
