@@ -251,7 +251,21 @@ const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under:
  * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics'];
+/**
+ * The Geodesics print (geodesics.js; his note of Tue 8 Dec 2026, 22:40: "come up with an idea for another interesting
+ * parameterized pattern. Like Voronoi. Maybe it's animated, like things traveling in a surface appropriate grid or
+ * something, add it to the list of patterns. The idea is to have something that lets me understand how the surface
+ * behaves"): from every special point travellers set out along straight lines. It is drawn by the Jets' fluid,
+ * standing still, and to the fluid's own code it IS the Jets with another programme (enginePrint, getProgramme):
+ * it has their ground, their windows and their pencil, and none of their settings. It comes up with the marks of
+ * the group on it, as every print but the Jets does (marksDefault).
+ */
+const isRaysPrint = (kind) => kind === 'geodesics';
+/** A print the Jets' engine draws: the Jets, and the Geodesics. */
+const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind);
+/** The print as the fluid's own code knows it. */
+const enginePrint = (kind) => (isRaysPrint(kind) ? 'jets' : kind);
 /**
  * The prints that put one figure round every feature (his note of Sat 5 Dec 2026, 22:23: "I wanna figure out some
  * other pattern to use instead of commas and make it a uniform setting across by defaults ... Make it in the style
@@ -337,7 +351,7 @@ function handFlat() {
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 /** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
-const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || kind === 'jets') || !rosetteFlows(model)));
+const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || jetsLike(kind)) || !rosetteFlows(model)));
 /**
  * The print the page opens in when no address names one, and the one a surface typed or picked comes up in
  * until he chooses another: the Jets (his note of Sat 5 Dec 2026, 16:31: "Make the jets the default view, so when I
@@ -359,11 +373,11 @@ const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
  * print made of cells or bands, and the print he wants comes back with the next surface that is no frieze.
  */
 let printWant = HOME_PRINT;
-const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && kind !== 'jets';
+const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind);
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
-const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && print.kind !== 'jets';
-/** The two prints the fluid simulation draws: Fluid (he paints) and Jets (the surface's own features stream, he only slides the picture). */
-const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
+const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind);
+/** The prints the fluid simulation draws: Fluid (he paints), Jets (the surface's own features stream, he only slides the picture) and Geodesics (travellers lay their threads in a fluid that stands still). */
+const fluidy = () => print.kind === 'fluid' || jetsLike(print.kind);
 // The marks of the group in the pattern: the points' marks (his "generators") and the mirrors' lines. A key beside the
 // prints' key turns them off and on (his note of Fri 4 Dec 2026, 14:45: "I should have an icon next to the patterns
 // icon that allow me to turn generators and mirrors on and off. And by default, when I switch to jets, that gets
@@ -378,6 +392,8 @@ const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
 // and the chainmail stands in. The page opens so, unless its address says; an address says marks=0 or marks=1 only
 // where they are not so.
 let marksHis = null;                                                       // (the marks as he left them: true or false; null until the page has opened)
+// (The Geodesics, which the Jets' fluid draws, are no Jets in this: they come up marked, as every print but the Jets
+// does. Their threads are lines, and the mirrors' lines are what they turn back from.)
 const marksDefault = () => !(print.kind === 'jets' && !!(fluid && fluid.hasDomain()));
 const marksOn = () => (marksHis === null ? marksDefault() : marksHis);
 /** Is the print one of bands along the closed geodesics (the Weave, or the Kagome weave)? */
@@ -620,7 +636,8 @@ fluid = createFluidLoop({
   fluidBtns: [$('draw-btn')].filter(Boolean),
   onJetsLook: () => { if (m) address(); markViewSwitch(); if (skipLog) { skipLog.onViewChange('jets-look'); skipLog.recordAction('jets-look'); } },
   getModel: () => m,
-  getPrintKind: () => print.kind,
+  getPrintKind: () => enginePrint(print.kind),
+  getProgramme: () => (isRaysPrint(print.kind) ? 'rays' : 'jets'),
   getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
@@ -3864,7 +3881,7 @@ function say(text = null, tone = '') {
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
     const kagomeState = sceneCtrl.getKagomeState();
-    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
+    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isRaysPrint(print.kind) ? 'Geodesics' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean'
         ? ' <i>(The weave’s bands crowd one another here.)</i>'
@@ -5058,7 +5075,7 @@ function setPrint(kind, exact = false) {
   listed(kind);
   syncPrintUI();
   collarFor = '';
-  const isNowFluid = fluid.applyOnPrintChange(kind, wasFluid);
+  const isNowFluid = fluid.applyOnPrintChange(enginePrint(kind), wasFluid);
   // (the Jets come up where they were not: bare, his word of 4 Dec. Every other print comes up as the key stands)
   if (!jetsWere && !marksDefault() && marksOn()) { marksHis = false; syncMarksUI(); scStale = true; }
   playCtrl.refreshSpeed();
@@ -5384,7 +5401,7 @@ initScreenWatch();
 { const on = () => setToy(toyDue(), { quiet: true }); if (phoneMq) { if (phoneMq.addEventListener) phoneMq.addEventListener('change', on); else if (phoneMq.addListener) phoneMq.addListener(on); } }
 // (no address, or one that names no print: the page opens in the print it is at home in, the Jets; without WebGL2
 // no fluid runs, and it opens in the chainmail as it did)
-if (printWant === 'jets' && !chainGl) printWant = 'chain';
+if (jetsLike(printWant) && !chainGl) printWant = 'chain';
 {
   let d = null;
   try { d = decode(location.hash); } catch { d = null; }

@@ -1,5 +1,5 @@
-// all-patterns-wired.test.js — verifies all 12 prints ('chain', 'commas', 'scrolls', 'pinwheels', 'drops', 'weave',
-// 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets') across ALL 99 geometric famous orbifolds, ALL 75 orbifolds linked from
+// all-patterns-wired.test.js — verifies all 13 prints ('chain', 'commas', 'scrolls', 'pinwheels', 'drops', 'weave',
+// 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets', 'geodesics') across ALL 99 geometric famous orbifolds, ALL 75 orbifolds linked from
 // docs/fenchel-nielsen-supported-surfaces.html, pure-boundary orbifolds (fff, ffff, ***, xxx, f*, fx, *|*|*),
 // and 22f, plus sphereGroup(st) and #print template options.
 import test from 'node:test';
@@ -19,12 +19,13 @@ import { MOTIFS } from '../src/motifs.js';
 import { sphereGroup, weaveSphere, defaultSphere, SPHERE_FAMILIES } from '../src/sphere.js';
 import { buildFluidDomain, domainShapeKey } from '../src/fluid-domain.js';
 import { buildJets, jetPackets, MAX_JETS } from '../src/jets.js';
+import { buildRays, rayPackets, stepRays, RAY_TUNE } from '../src/geodesics.js';
 import { keyOf } from '../src/tree.js';
 import { SOURCE } from '../tools/build-famous.mjs';
 
 const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
 
-const ALL_PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets'];
+const ALL_PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets', 'geodesics'];
 const PURE_BOUNDARY = ['fff', 'ffff', '***', 'xxx', 'f*', 'fx', 'ff', '*|*|*', 'ff*', 'f*x', '**x', '****', 'xxxx'];
 
 const finiteAll = (arr) => Array.isArray(arr) && arr.every((x) => Number.isFinite(x));
@@ -209,6 +210,22 @@ function checkAllPrintsForModel(m, label) {
     const flat = (x) => (Array.isArray(x) ? x.flatMap(flat) : x && typeof x === 'object' ? Object.values(x).flatMap(flat) : [x]);
     // (a well's packet says so with a flag: it lays ink and does not push)
     for (const pk of jetPackets(set, 3.3, 1 / 60)) assert.ok(flat(pk).every((x) => typeof x === 'string' || typeof x === 'boolean' || Number.isFinite(x)), `${label} [jets]: a finite packet`);
+
+    // 10. geodesics (Wed 9 Dec 2026): the same domain carries rays wherever it carries jets, their travellers go a
+    // finite way, and what they hand the fluid is finite ink, no more than its queue takes
+    const rays = buildRays(m, dom);
+    assert.equal(rays.kind, dom.kind, `${label} [geodesics]: the domain's geometry`);
+    assert.ok(rays.rays.length >= 1 && rays.unit > 0, `${label} [geodesics]: ${rays.rays.length} rays`);
+    for (const r of rays.rays) assert.ok(finiteAll(r.P) && finiteAll(r.T) && r.reach > 0 && Number.isFinite(r.reach), `${label} [geodesics]: a finite ray`);
+    let laid = 0;
+    for (let i = 0; i < 12; i++) {
+      stepRays(rays, 0.31, dom);
+      const pks = rayPackets(rays, dom);
+      assert.ok(pks.length <= RAY_TUNE.packets, `${label} [geodesics]: ${pks.length} packets`);
+      laid += pks.length;
+      for (const pk of pks) assert.ok(pk.inkOnly === true && flat(pk).every((x) => typeof x === 'string' || typeof x === 'boolean' || x === null || Number.isFinite(x)), `${label} [geodesics]: finite ink`);
+    }
+    assert.ok(laid > 0, `${label} [geodesics]: something is laid`);
   }
 }
 
@@ -267,7 +284,7 @@ test('all 75 orbifolds linked from docs/fenchel-nielsen-supported-surfaces.html 
   }
 });
 
-test('simple.template.html & page.template.html expose #print options compatible with all 9 PRINTS', () => {
+test('simple.template.html & page.template.html expose #print options compatible with all the PRINTS', () => {
   const simpleHtml = fs.readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
   const pageHtml = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
   for (const p of ALL_PRINTS) {
@@ -285,7 +302,9 @@ test('simple.template.html & page.template.html expose #print options compatible
   // comma, data-print="drops", keeps the name Commas; the old commas are shown where an address names them.)
   // (the Pinwheels left the list that afternoon, his note of 15:52: "Get rid of the pinwheels category. It's not
   // that informative". The print is still one of the page's: an address names it, and the sweep above draws it.)
-  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), and one entry for the two weaves');
+  // (the Geodesics came to the foot of the list on Wed 9 Dec 2026, his note of Tue 8 Dec, 22:40: "another interesting
+  // parameterized pattern ... add it to the list of patterns")
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'geodesics'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), and one entry for the two weaves');
   assert.ok(!/pinwheels/i.test(pageHtml), 'the Pinwheels are named nowhere in the template');
   assert.match(pageHtml, /data-print="drops"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Commas</, 'the entry of the comma with an edge is named Commas');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
@@ -293,7 +312,7 @@ test('simple.template.html & page.template.html expose #print options compatible
   assert.match(pageHtml, /class="print-opt"[^>]*data-print="jets"[^>]*aria-checked="true"/, 'and it is the Jets, what the page opens in');
   const pageJs = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
   assert.match(pageJs, /function listed\(kind\) \{\n  if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
-  assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets'\];/, 'and still knows the Fluid, and the old commas');
+  assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets', 'geodesics'\];/, 'and still knows the Fluid, and the old commas');
   assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind === 'commas' \? 'drops' : kind\);/, 'the Kagome weave is listed under the Weave, the old commas under the Commas');
   assert.match(pageJs, /const FIGURE_PRINT = MOTIFS\[0\];/, 'a frieze, and a rosette without a fluid, open in the first print of figures');
   assert.match(pageJs, /print\.kind !== 'commas' \|\| cusped\(m\.st\) \|\| funnelled\(m\.st\)\) \{ paneOff\(\); return null; \}/, 'only the old commas are handed to the pane of Two features, two handles: every print of figures is drawn by the page itself');

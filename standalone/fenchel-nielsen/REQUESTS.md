@@ -3895,3 +3895,39 @@ nothing, now opens at one scale.
 
 → This settles the first of the choices left to him in the afternoon's entry ("ticked by default, though the
 unticked picture is the cleaner one zoomed in").
+
+## Tue 8 Dec 2026, 22:40, his note typed in the session: another pattern, with things that travel in the surface's own grid
+
+(Session `11c0ea7a`, on the Intel. Typed a minute after the note on the default, while that was being built.
+README, "Geodesics: travellers that go straight".)
+
+> After that, come up with an idea for another interesting parameterized pattern. Like Voronoi. Maybe it's
+> animated, like things traveling in a surface appropriate grid or something, add it to the list of patterns. The
+> idea is to have something that lets me understand how the surface behaves.
+
+→ **Built** (that night; out on Wed 9 Dec 2026). A print named **Geodesics**, at the foot of the list of prints
+(`print=geodesics`). From every feature of the surface travellers set out along straight lines, all at one
+speed, and more after them at a steady beat; each lays a thread of ink in its feature's colour that fades in
+about a second. From a cone point or a corner they go evenly round it; from a line (a mirror, a crosscap, a
+cuff, a handle's waist) square to it and evenly along it, and along the line itself; from a cusp down from its
+point at infinity. So those of one start stand on circles about the points, on the curves beside the lines and
+on horocycles under the cusps, and two neighbouring points' circles meet on the Voronoi wall between them.
+
+→ **How:** `src/geodesics.js` works out where every traveller is; the Jets' fluid, standing still, draws them
+(to the fluid the print is the Jets with another programme). Every slider of every pre-coded surface is swept
+for leaps (`tools/geodesics-sweep.mjs`): 78 of 83 have none, and the five that have are surfaces of several
+handles.
+
+→ **His to judge:** the idea (straight lines from the features, not traffic between neighbours, not travellers
+that never end); the name and its place; a traveller's length by its feature's share of the pattern, and twice
+that radius; six round a point, five along a line, four across a cusp; a line travelled along as well; where a
+cusp's travellers begin; the marks on by default; threads that are ribbons under a zoom; the speed, the fade and
+the tones; the fans on the bare torus, the bare sphere and a rosette's dot.
+
+→ **Not built:** a setting of its own in the list; a handle's two combs read from each side's own seam (which
+would show a Twist as one sliding along the other); rays of their own for the bare torus and sphere; a frieze's
+mirror across its band; what goes out beyond the fluid's box on a surface of many features; the print on the 3D
+figure and in Unfold; threads that stay hairlines under a zoom.
+
+→ **Not tried:** his screen, his iPad, his phone: every picture is the mini's headless Chrome. The run at 120
+Hertz was left out, at his word of 3 Dec.
