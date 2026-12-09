@@ -14,44 +14,22 @@ import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } fro
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 import { blurOnsetRamp } from './chain-gl-geom.js';
 import { rgbToLin } from './gl-math.js';
-
-const DOMAIN_SRGB_GLSL = `
-vec3 srgbToLin(vec3 c) {
-  c = max(c, vec3(0.0));
-  vec3 lo = c / 12.92;
-  vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
-  return mix(hi, lo, lessThanEqual(c, vec3(0.04045)));
-}
-vec3 linToSrgb(vec3 c) {
-  c = max(c, vec3(0.0));
-  vec3 lo = 12.92 * c;
-  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
-  return clamp(mix(hi, lo, lessThanEqual(c, vec3(0.0031308))), 0.0, 1.0);
-}`;
+import { QUAD_VS, SRGB_GLSL, compileProgramWithUniforms, probeFormat } from './gl-utils.js';
 
 export const DOMAIN_MAX_WALLS = MAX_FLUID_WALLS;
 export const DOMAIN_CACHE_SLOTS = 8;
 export const DOMAIN_MAX_FOLD_STEPS = 56;
-export function foldStepsForWalls(wallCount) {
+function foldStepsForWalls(wallCount) {
   return wallCount <= 4 ? 32 : wallCount <= 8 ? 44 : DOMAIN_MAX_FOLD_STEPS;
 }
-export const DOMAIN_ANISO_MAX = 8;
+const DOMAIN_ANISO_MAX = 8;
 
 defineFlag('domain.gl', true, { desc: 'GPU Dirichlet fundamental-domain folding + mipmapped atlas renderer' });
 defineFlag('domain.gl.aniso', true, { desc: 'Use EXT_texture_filter_anisotropic (up to 8x) for fundamental-domain atlas sampling' });
 defineFlag('domain.gl.bakeSize', 2048, { type: 'number', min: 256, max: 2048, desc: 'Canonical fundamental-domain atlas resolution (px)' });
 
-const FULLSCREEN_VS = `#version 300 es
-precision highp float;
-precision highp int;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
-
-export const DOMAIN_H_VS = FULLSCREEN_VS;
-export const DOMAIN_E_VS = FULLSCREEN_VS;
+export const DOMAIN_H_VS = QUAD_VS;
+export const DOMAIN_E_VS = QUAD_VS;
 
 const WALL_UBO_GLSL = `
 layout(std140) uniform WallBlock {
@@ -85,7 +63,7 @@ uniform float uOpaqueRim;
 uniform vec3 uGroundLin;
 uniform vec3 uGroundSrgb;
 out vec4 o;
-` + DOMAIN_SRGB_GLSL + `
+` + SRGB_GLSL + `
 void screenToQPicWithDeriv(
   vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx,
   out vec3 qPic, out vec3 dqDx, out vec3 dqDy
@@ -246,7 +224,7 @@ uniform float uRpx;
 uniform float uDpr;
 uniform mat3 uRiemannT;
 out vec4 o;
-` + DOMAIN_SRGB_GLSL + `
+` + SRGB_GLSL + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   float rimCov = 1.0;
@@ -471,7 +449,7 @@ export class DomainBakeCache {
   }
 }
 
-export function computeHypBakeZoom(domain) {
+function computeHypBakeZoom(domain) {
   if (!domain || domain.kind !== 'H' || domain.hasIdeal) return 1.0;
   const r = domain.rBox;
   if (!(r > 0.1 && r < 0.88)) return 1.0;
@@ -1092,22 +1070,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   let srgbFboCap = null;
 
   function canRenderSrgbFbo() {
-    if (srgbFboCap !== null) return srgbFboCap;
-    const tex = gl.createTexture();
-    const fbo = gl.createFramebuffer();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    srgbFboCap = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.deleteFramebuffer(fbo);
-    gl.deleteTexture(tex);
+    if (srgbFboCap === null) srgbFboCap = probeFormat(gl, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE);
     return srgbFboCap;
   }
 
@@ -1123,48 +1086,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
   const compile = (vsSrc, fsSrc) => {
     totalCompiles += 1;
-    const prog = gl.createProgram();
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    gl.shaderSource(vs, vsSrc);
-    gl.compileShader(vs);
-    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(vs) || 'domain-gl vs compile failed';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    gl.shaderSource(fs, fsSrc);
-    gl.compileShader(fs);
-    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(fs) || 'domain-gl fs compile failed';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const msg = gl.getProgramInfoLog(prog) || 'domain-gl link failed';
-      gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    const u = {};
-    const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (info) {
-        const loc = gl.getUniformLocation(prog, info.name);
-        u[info.name] = loc;
-        if (info.name.endsWith('[0]')) u[info.name.slice(0, -3)] = loc;
-      }
-    }
-    const wbIdx = gl.getUniformBlockIndex(prog, 'WallBlock');
-    if (wbIdx !== gl.INVALID_INDEX && wbIdx !== -1) {
-      gl.uniformBlockBinding(prog, wbIdx, 0);
-    }
-    return { prog, u };
+    return compileProgramWithUniforms(gl, vsSrc, fsSrc, { wall: true, label: 'domain-gl' });
   };
 
   const deleteBakeEntry = (entry) => {

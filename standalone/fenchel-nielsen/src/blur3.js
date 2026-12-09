@@ -38,6 +38,8 @@
 // turn that keeps its frames and one that does not. Adding up K pictures needs a target finer than 8 bits (half
 // floats); where there is none, K stays 1.
 
+import { QUAD_VS, SRGB_GLSL as GL_SRGB_GLSL } from './gl-utils.js';
+
 const DMAX = 1024;      // the longest way told, px (a way is written in 16 bits to a side: 1/32 px)
 export const MOST = 6;  // the most moments drawn for one exposure
 const SMALL = 800;      // the longest side of a moment drawn small, px
@@ -64,17 +66,8 @@ void main() {
   vec2 u = floor(clamp(vD / ${DMAX}.0, -1.0, 1.0) * 32767.0 + 32768.5), hi = floor(u / 256.0), lo = u - hi * 256.0;
   o = vec4(hi.x, lo.x, hi.y, lo.y) / 255.0;
 }`;
-const FULL_VS = `#version 300 es
-void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
-const SRGB_GLSL = `
-vec3 srgbToLin(vec3 c) {
-  c = max(c, vec3(0.0));
-  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
-}
-vec3 linToSrgb(vec3 c) {
-  c = max(c, vec3(0.0));
-  return clamp(mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308))), 0.0, 1.0);
-}
+const FULL_VS = QUAD_VS;
+const SRGB_GLSL = `${GL_SRGB_GLSL}
 vec4 toLinPremul(vec4 t) {
   if (t.a <= 1e-4) return vec4(0.0, 0.0, 0.0, t.a);
   return vec4(srgbToLin(clamp(t.rgb / t.a, 0.0, 1.0)) * t.a, t.a);

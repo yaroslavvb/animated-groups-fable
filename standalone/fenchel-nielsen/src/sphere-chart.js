@@ -2,6 +2,7 @@
 // Coordinates:
 
 import { defineFlag, flag } from './flags.js';
+import { QUAD_VS, linkProgram } from './gl-utils.js';
 
 defineFlag('peirce.lut', true, { desc: 'Pre-baked 512x512 RGBA16F periodic lookup table for inverse Peirce Quincuncial projection' });
 //   View-space unit vectors p = [x, y, z] on S^2 have +z toward the viewer, +x right, +y up.
@@ -584,13 +585,7 @@ vec3 peirceToS2Fast(vec2 Z, sampler2D lut, int useLut) {
 }
 `;
 
-const PEIRCE_LUT_VS = `#version 300 es
-precision highp float;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
+const PEIRCE_LUT_VS = QUAD_VS;
 
 const PEIRCE_LUT_FS = `#version 300 es
 precision highp float;
@@ -679,23 +674,9 @@ export function createPeirceLut(gl, emptyVao = null) {
     return null;
   }
 
-  let vs = null;
-  let fs = null;
   let prog = null;
   try {
-    vs = gl.createShader(gl.VERTEX_SHADER);
-    fs = gl.createShader(gl.FRAGMENT_SHADER);
-    prog = gl.createProgram();
-    gl.shaderSource(vs, PEIRCE_LUT_VS);
-    gl.compileShader(vs);
-    gl.shaderSource(fs, PEIRCE_LUT_FS);
-    gl.compileShader(fs);
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(prog) || 'peirce LUT link error');
-    }
+    prog = linkProgram(gl, PEIRCE_LUT_VS, PEIRCE_LUT_FS, 'peirce LUT');
 
     gl.viewport(0, 0, PEIRCE_LUT_SIZE, PEIRCE_LUT_SIZE);
     gl.disable(gl.SCISSOR_TEST);
@@ -713,8 +694,6 @@ export function createPeirceLut(gl, emptyVao = null) {
     gl.useProgram(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    if (vs) gl.deleteShader(vs);
-    if (fs) gl.deleteShader(fs);
     if (prog) gl.deleteProgram(prog);
     gl.deleteFramebuffer(fbo);
     gl.deleteTexture(tex);
@@ -724,8 +703,6 @@ export function createPeirceLut(gl, emptyVao = null) {
   gl.useProgram(null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.bindTexture(gl.TEXTURE_2D, null);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
   gl.deleteProgram(prog);
   gl.deleteFramebuffer(fbo);
 

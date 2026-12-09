@@ -5,7 +5,6 @@ import { isOutlineOnlyCollar } from './prints.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
 import { projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
 import { discLine } from './arcs.js';
-import { flag } from './flags.js';
 import {
   rgbToLin,
   rgbaOverGroundToLin,
@@ -48,7 +47,7 @@ const toColor4Over = (rgba, sharpLinear, gRgb, gCol) => (
 
 // ---- 1. Ground ----
 
-export function drawGroundLayer(ctx, frame) {
+function drawGroundLayer(ctx, frame) {
   if (!frame.drawGround) return;
   const { gl, groundP, emptyVao } = ctx;
   const { W, H, targetW, targetH, G, chartRpx, fboDpr, gCol, isEuclid } = frame;
@@ -70,7 +69,7 @@ export function drawGroundLayer(ctx, frame) {
 
 // ---- 2. Euclidean open half-plane tint ----
 
-export function drawEuclidOpenTintLayer(ctx, frame) {
+function drawEuclidOpenTintLayer(ctx, frame) {
   const { isEuclid, lines, W, H, scaleE, G, dark, sharpLinear, gRgb, gCol } = frame;
   if (!isEuclid || !lines || !lines.length) return;
   const { gl, flatP, flatVbo, flatVao } = ctx;
@@ -193,7 +192,7 @@ function setFadeZUniform(gl, uFadeZ, isEuclid, G, sceneR, open = false) {
   }
 }
 
-export function drawCommasLayer(ctx, frame) {
+function drawCommasLayer(ctx, frame) {
   const { commas, n, rimByF, byF, isEuclid, isDisc, isUhp, scaleE, G, W, H, colors, sharpLinear, edgeRgb, chartRpx, fboDpr, sceneR } = frame;
   if (!commas || !commas.polys) return;
   const { gl, commaP, instVbo, loInstVbo, _p3 } = ctx;
@@ -361,7 +360,7 @@ function bindWeaveProg(ctx, frame) {
   setFadeZUniform(gl, weaveP.u.uFadeZ, isEuclid, G, sceneR, false);
 }
 
-export function drawPlainWeaveLayer(ctx, frame) {
+function drawPlainWeaveLayer(ctx, frame) {
   const { weave, isEuclid, scaleE, sharpLinear, edgeRgb, hiCol } = frame;
   const { gl, weaveP, weaveInstVbo } = ctx;
   const eRimAdd = isEuclid ? 0.55 / Math.max(1e-6, scaleE) : 0;
@@ -396,7 +395,7 @@ export function drawPlainWeaveLayer(ctx, frame) {
   }
 }
 
-export function drawKagomeWeaveLayer(ctx, frame) {
+function drawKagomeWeaveLayer(ctx, frame) {
   // ---- Native WebGL2 Kagome weave: analytic base pile via weaveP + AA cell/coat overlays via kagomePolyP ----
   const {
     weave, isEuclid, isUhp, isKlein, gap, scaleE, funnels, G, W, H,
@@ -887,7 +886,7 @@ export function drawKagomeWeaveLayer(ctx, frame) {
   }
 }
 
-export function drawWeaveLayer(ctx, frame) {
+function drawWeaveLayer(ctx, frame) {
   if (!frame.weave || !frame.weave.length) return;
   if (!frame.woven) drawPlainWeaveLayer(ctx, frame);
   else drawKagomeWeaveLayer(ctx, frame);
@@ -1096,7 +1095,7 @@ export function drawRibbonsLayer(ctx, frame) {
   const { gl, instVbo, loInstVbo, midInstVbo, tinyInstVbo, _strandCounts } = ctx;
   const cullPxMin = 0.9;
   const hiPxMin = 1.8 + 2.4 * lod;
-  const allowStripLod = !!flag('chain.stripLod') && !isEuclid && (useBlur || lod > 0);
+  const allowStripLod = !isEuclid && (useBlur || lod > 0);
   const activeStrands = ctx._activeStrands || (ctx._activeStrands = []);
   const fillStrands = ctx._fillStrands || (ctx._fillStrands = []);
   const batches = ctx._batches || (ctx._batches = []);
@@ -1269,7 +1268,7 @@ export function drawRibbonsLayer(ctx, frame) {
 
 // ---- 7. Open funnel cuffs (1.6 px line + yellow selection halo) over ribbons ----
 
-export function drawFunnelCuffsLayer(ctx, frame, funnelCount) {
+function drawFunnelCuffsLayer(ctx, frame, funnelCount) {
   if (!(funnelCount > 0)) return;
   const { gl, funnelCuffP, funnelVao } = ctx;
   const { W, H, G, fboDpr, hiCol } = frame;
@@ -1286,7 +1285,7 @@ export function drawFunnelCuffsLayer(ctx, frame, funnelCount) {
 
 // ---- 8. Analytic geodesic lines (mirrors, crosscaps, arcs, Euclidean glides/open), crown segments, and ideal cusp dots ----
 
-export function drawLinesAndIdealLayer(ctx, frame) {
+function drawLinesAndIdealLayer(ctx, frame) {
   if (!frame.drawLines) return;
   const {
     W, H, G, isEuclid, isUhp, isKlein, scaleE, chartScale, chartRpx, fboDpr,
@@ -1487,7 +1486,7 @@ export function drawLinesAndIdealLayer(ctx, frame) {
   }
 
   if (lineCount > 0) {
-    const useArcStrip = !isEuclid && !isKlein && !!flag('chain.arcStrip');
+    const useArcStrip = !isEuclid && !isKlein;
     gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.lineBuf.subarray(0, lineCount * LINE_FLOATS));
     gl.useProgram(lineP.prog);
@@ -1560,7 +1559,7 @@ export function drawLinesAndIdealLayer(ctx, frame) {
 
 // ---- 9. Cone-point & corner marks on top of mirrors/crown segs ----
 
-export function drawConesLayer(ctx, frame) {
+function drawConesLayer(ctx, frame) {
   const {
     drawCones, cones, inkRgb, inkLin, sharpLinear, gRgb, gCol, orders, frames,
     mark, markUnit, colors, isEuclid, isDisc, isUhp, scaleE, G, W, H, chartRpx, fboDpr, useCull,

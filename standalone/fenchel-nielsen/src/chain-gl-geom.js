@@ -69,10 +69,6 @@ export function resolveBlurPlan(motion, travelPx, {
   return { passes: 2, taps1, taps2, jitter: false, tent: false };
 }
 
-export function rgbaToLin(rgba) {
-  return [srgbChanToLin(rgba[0]), srgbChanToLin(rgba[1]), srgbChanToLin(rgba[2]), rgba[3]];
-}
-
 // Normalize a semi-transparent sRGB overlay color [r, g, b, a] for linear blending in an SRGB8_ALPHA8 target
 // over `gRgb` (sRGB) / `gLin` (linear) so the resulting encoded pixel matches rest 2D/RGBA8 sRGB compositing
 // (prevents generator marks, mirrors, and tints from jumping brighter during motion blur).
@@ -171,10 +167,10 @@ export function decimateClosedPoly(poly, step) {
 }
 
 // Smooth quadratic midpoint subdivision + ear-clipping triangulation + 1-px AA fringe for WebGL2 Commas.
-export const COMMA_ROUND_SHARP = (24 * Math.PI) / 180;
-export const COMMA_ROUND_TURN = (15 * Math.PI) / 180;
+const COMMA_ROUND_SHARP = (24 * Math.PI) / 180;
+const COMMA_ROUND_TURN = (15 * Math.PI) / 180;
 
-export function commaRoundKeep(poly, hyp) {
+function commaRoundKeep(poly, hyp) {
   const n = poly.length;
   const X = new Float64Array(n), Y = new Float64Array(n), out = [];
   for (let i = 0; i < n; i++) {
@@ -194,7 +190,7 @@ export function commaRoundKeep(poly, hyp) {
   return out.length >= 3 ? out : Array.from({ length: n }, (_, i) => i);
 }
 
-export function earClip2D(xs, ys) {
+function earClip2D(xs, ys) {
   const n = xs.length;
   if (n < 3) return [];
   const idx = [];

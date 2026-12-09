@@ -10,16 +10,11 @@
 //      polled with clientWaitSync(sync, 0, 0) (never blocking, never synchronous readPixels).
 
 import {
-  QUAD_VS,
-  DOWNSAMPLE_FS,
-  REDUCE_FS,
-  STATS_FS,
-  FIDELITY_SHADERS,
   clampVal,
   computePerceptualGhosting,
   analyzePixelGrid,
-  computeCameraFidelityMotion,
 } from './fidelity-math.js';
+import { createFidelityGL } from './fidelity-gl.js';
 
 export {
   FIDELITY_SHADERS,
@@ -27,10 +22,6 @@ export {
   analyzePixelGrid,
   computeCameraFidelityMotion,
 } from './fidelity-math.js';
-
-const DS_SIZE = 64;
-const BLK_SIZE = 4;
-const PBO_BYTES = BLK_SIZE * BLK_SIZE * 4; // 64 bytes
 
 const SHARP_MAX = 1.65;
 const SOFT_MAX = 2.60;
@@ -49,69 +40,6 @@ const CADENCE_MIN_WIN = 8;
 const CADENCE_STREAK_REQ = 10;
 const CADENCE_PAUSE_MS = 180;
 const CADENCE_ZERO_PX = 0.25;
-
-function compileShader(gl, type, src) {
-  const s = gl.createShader(type);
-  if (!s) return null;
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    gl.deleteShader(s);
-    return null;
-  }
-  return s;
-}
-
-function linkProgram(gl, vsSrc, fsSrc) {
-  const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc);
-  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
-  if (!vs || !fs) {
-    if (vs) gl.deleteShader(vs);
-    if (fs) gl.deleteShader(fs);
-    return null;
-  }
-  const prog = gl.createProgram();
-  if (!prog) {
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    return null;
-  }
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    gl.deleteProgram(prog);
-    return null;
-  }
-  return prog;
-}
-
-function makeTexFbo(gl, size) {
-  const tex = gl.createTexture();
-  if (!tex) return null;
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-
-  const fbo = gl.createFramebuffer();
-  if (!fbo) {
-    gl.deleteTexture(tex);
-    return null;
-  }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-    gl.deleteFramebuffer(fbo);
-    gl.deleteTexture(tex);
-    return null;
-  }
-  return { tex, fbo };
-}
 
 function gradeWithHysteresis(curGrade, v, hadValid) {
   if (!hadValid) {
@@ -132,38 +60,6 @@ function gradeWithHysteresis(curGrade, v, hadValid) {
   if (v <= SHARP_MAX - GRADE_HYST) return 'sharp';
   if (v <= SOFT_MAX - GRADE_HYST) return 'soft';
   return 'blurry';
-}
-
-function parseShiftUv(shiftUv) {
-  if (Array.isArray(shiftUv)) {
-    return [
-      Number.isFinite(shiftUv[0]) ? shiftUv[0] : 0,
-      Number.isFinite(shiftUv[1]) ? shiftUv[1] : 0,
-    ];
-  }
-  if (shiftUv && typeof shiftUv === 'object') {
-    return [
-      Number.isFinite(shiftUv.x) ? shiftUv.x : 0,
-      Number.isFinite(shiftUv.y) ? shiftUv.y : 0,
-    ];
-  }
-  return [0, 0];
-}
-
-function safeGetParam(gl, pname) {
-  try {
-    return gl.getParameter(pname);
-  } catch {
-    return undefined;
-  }
-}
-
-function safeIsEnabled(gl, cap) {
-  try {
-    return !!gl.isEnabled(cap);
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -349,59 +245,102 @@ export function createFidelityTracker({
   let pendingHintFrames = 0;
   const drsSnapTimes = [];
 
-  // GL state
-  let glCtx = null;
-  let failedGl = null;
-  let vao = null;
-  let ownsVao = false;
-  let gpuReady = false;
-  let dsProg = null;
-  let dsLocSrc = null;
-  let dsLocTexel = null;
-  let redProg = null;
-  let redLocCurr = null;
-  let redLocPrev = null;
-  let redLocShift = null;
-  let redLocZoom = null;
-  let redLocDiscMask = null;
-  let redLocRot = null;
-  let redLocAspect = null;
-  let statsProg = null;
-  let statsLocCurr = null;
-  const dsSlots = [null, null]; // { tex, fbo }
-  let redTarget = null; // { tex, fbo }
-  let statsTarget = null; // { tex, fbo }
-  const pbos = [null, null];
-  const syncs = [null, null];
-  const pboPending = [false, false];
-  const pboMeta = [null, null];
-  const pboSeq = [0, 0];
-  const statsPbos = [null, null];
-  const statsSyncs = [null, null];
-  const statsPending = [false, false];
-  const statsMeta = [null, null];
-  let statsWriteSlot = 0;
-  let nextPboSeq = 1;
-  let pboWriteSlot = 0;
-  let dsWriteSlot = 0;
-  let prevValid = false;
-  let hasMaxBlend = false;
-  let batchCount = 0;
-  let batchEpoch = 0;
-  let batchSpeedPx = 0;
-  let batchFlowPx = 0;
-  let batchZooming = false;
-  let batchMoving = false;
-  let batchSliding = false;
-  let batchShuttering = false;
-  let batchHint = '';
-  let batchPpt = null;
-  let batchDiscMask = null;
-  let batchAspect = 1;
-  let batchIsHyperbolicDisc = false;
-  let lastSampleAt = -Infinity;
-  const readBuf = new Uint8Array(PBO_BYTES);
-  const statsReadBuf = new Uint8Array(PBO_BYTES);
+  function onRedBytes(bytes, meta, nowT, ringSlot) {
+    readbacks += 1;
+
+    let sumL2 = 0;
+    let sumHF2 = 0;
+    let sumFine2 = 0;
+    let sumW = 0;
+    for (let i = 0; i < 16; i++) {
+      const off = i * 4;
+      const w = bytes[off + 3] / 255;
+      if (w <= 0) continue;
+      const bl = bytes[off] / 255;
+      const bhf = bytes[off + 1] / 255;
+      const bfine = bytes[off + 2] / 255;
+      sumL2 += w * bl * bl;
+      sumHF2 += w * bhf * bhf;
+      sumFine2 += w * bfine * bfine;
+      sumW += w;
+    }
+    const dL = sumW > 0 ? Math.sqrt(sumL2 / sumW) : 0;
+    const dHF = sumW > 0 ? Math.sqrt(sumHF2 / sumW) : 0;
+    const dFine = sumW > 0 ? Math.sqrt(sumFine2 / sumW) : 0;
+    const speed = Math.max(0, meta.speedPx || 0);
+    const compSpeed = meta.zooming
+      ? (Math.max(0, meta.flowPx ?? 0) + 0.12 * Math.max(0, speed - (meta.flowPx ?? 0)))
+      : speed;
+    const isQualityHint = QUALITY_HINT_RE.test(meta.causeHint || '');
+    const shutterMix = meta.shuttering
+      ? (isQualityHint ? 1 : (0.65 + 0.35 * clampVal((speed - 5) / 10, 0, 1)))
+      : 0;
+    const hfWeight = 1.1 - 0.45 * shutterMix;
+    const fineWeight = isQualityHint
+      ? (1.25 - 0.40 * shutterMix)
+      : (1.05 - 0.50 * shutterMix);
+    const slideMult = isQualityHint
+      ? (meta.sliding ? 1.4 : 1.0)
+      : (meta.sliding ? 1.85 : 1.0);
+    const shutterDenom = (isQualityHint ? 0.12 : 0.24) * shutterMix;
+    const denom = isQualityHint
+      ? (slideMult + 0.012 * Math.min(compSpeed, 25) + shutterDenom)
+      : (slideMult + 0.028 * compSpeed + shutterDenom);
+    const score = Math.max(dL * 2.2, dHF * hfWeight, dFine * fineWeight) / denom;
+    const thresh = isQualityHint
+      ? (meta.moving ? 0.14 : 0.12)
+      : (meta.moving ? 0.18 : 0.14);
+
+    lastScore = score;
+    if (score > maxScore) maxScore = score;
+    if (dL > maxDL) maxDL = dL;
+    if (dHF > maxDHF) maxDHF = dHF;
+    if (dFine > maxDFine) maxDFine = dFine;
+
+    const supByTime = nowT < suppressUntil;
+    const supByRefractory = !supByTime && (nowT - lastPopAt) < REFRACTORY_MS;
+    if (!supByTime && !supByRefractory && score > thresh) {
+      recordPop({
+        t: nowT,
+        kind: meta.causeHint || 'visual-jump',
+        score,
+        thresh,
+        dL,
+        dHF,
+        dFine,
+        speedPx: speed,
+        ppt: meta.ppt,
+      }, ringSlot);
+    } else if (score >= thresh * 0.55 || isQualityHint) {
+      pushNearMiss({
+        seq: ++nearSeq,
+        t: nowT,
+        kind: meta.causeHint || 'visual-jump',
+        score,
+        thresh,
+        dL,
+        dHF,
+        dFine,
+        speedPx: speed,
+        ppt: meta.ppt,
+        suppressed: supByTime || supByRefractory,
+        reason: supByTime ? 'suppress-window' : (supByRefractory ? 'refractory' : 'below-threshold'),
+      });
+    }
+  }
+
+  const glPipe = createFidelityGL({
+    useSpatialStats,
+    isQualityHint: (hint) => QUALITY_HINT_RE.test(hint || ''),
+    getEpoch: () => suppressEpoch,
+    getPpt: () => ppt,
+    onRedBytes,
+    onStatsBytes: (bytes, nowT, meta) => ingestSpatialStatsBytes(bytes, nowT, meta),
+  });
+
+  function attachGL(gl, emptyVao) {
+    return glPipe.attachGL(gl, emptyVao);
+  }
 
   function pushEvent(ev) {
     if (maxLog <= 0) return;
@@ -1425,353 +1364,6 @@ export function createFidelityTracker({
     return entry;
   }
 
-  function disposeGL() {
-    const g = glCtx;
-    if (g) {
-      for (let i = 0; i < 2; i++) {
-        if (syncs[i]) { try { g.deleteSync(syncs[i]); } catch {} syncs[i] = null; }
-        if (pbos[i]) { try { g.deleteBuffer(pbos[i]); } catch {} pbos[i] = null; }
-        if (statsSyncs[i]) { try { g.deleteSync(statsSyncs[i]); } catch {} statsSyncs[i] = null; }
-        if (statsPbos[i]) { try { g.deleteBuffer(statsPbos[i]); } catch {} statsPbos[i] = null; }
-        if (dsSlots[i]) {
-          try { g.deleteFramebuffer(dsSlots[i].fbo); } catch {}
-          try { g.deleteTexture(dsSlots[i].tex); } catch {}
-          dsSlots[i] = null;
-        }
-        pboPending[i] = false;
-        pboMeta[i] = null;
-        pboSeq[i] = 0;
-        statsPending[i] = false;
-        statsMeta[i] = null;
-      }
-      if (redTarget) {
-        try { g.deleteFramebuffer(redTarget.fbo); } catch {}
-        try { g.deleteTexture(redTarget.tex); } catch {}
-        redTarget = null;
-      }
-      if (statsTarget) {
-        try { g.deleteFramebuffer(statsTarget.fbo); } catch {}
-        try { g.deleteTexture(statsTarget.tex); } catch {}
-        statsTarget = null;
-      }
-      if (dsProg) { try { g.deleteProgram(dsProg); } catch {} dsProg = null; }
-      if (redProg) { try { g.deleteProgram(redProg); } catch {} redProg = null; }
-      if (statsProg) { try { g.deleteProgram(statsProg); } catch {} statsProg = null; }
-      if (ownsVao && vao) { try { g.deleteVertexArray(vao); } catch {} }
-    }
-    glCtx = null;
-    vao = null;
-    ownsVao = false;
-    gpuReady = false;
-    prevValid = false;
-    hasMaxBlend = false;
-    batchCount = 0;
-    batchEpoch = suppressEpoch;
-    batchSpeedPx = 0;
-    batchFlowPx = 0;
-    batchZooming = false;
-    batchMoving = false;
-    batchSliding = false;
-    batchShuttering = false;
-    batchHint = '';
-    batchPpt = null;
-    batchDiscMask = null;
-    batchAspect = 1;
-    batchIsHyperbolicDisc = false;
-    dsWriteSlot = 0;
-    pboWriteSlot = 0;
-    statsWriteSlot = 0;
-    dsLocSrc = null;
-    dsLocTexel = null;
-    redLocCurr = null;
-    redLocPrev = null;
-    redLocShift = null;
-    redLocZoom = null;
-    redLocDiscMask = null;
-    redLocRot = null;
-    redLocAspect = null;
-    statsLocCurr = null;
-  }
-
-  function attachGL(gl, emptyVao) {
-    if (gl && gl === failedGl) {
-      gpuReady = false;
-      return false;
-    }
-    if (gl !== failedGl) failedGl = null;
-    disposeGL();
-    if (
-      !gl
-      || typeof gl.createProgram !== 'function'
-      || typeof gl.createShader !== 'function'
-      || typeof gl.createFramebuffer !== 'function'
-      || typeof gl.createTexture !== 'function'
-      || typeof gl.createBuffer !== 'function'
-      || typeof gl.fenceSync !== 'function'
-      || typeof gl.clientWaitSync !== 'function'
-      || typeof gl.getBufferSubData !== 'function'
-      || !gl.PIXEL_PACK_BUFFER
-      || !gl.SYNC_GPU_COMMANDS_COMPLETE
-      || (typeof gl.isContextLost === 'function' && gl.isContextLost())
-    ) {
-      gpuReady = false;
-      return false;
-    }
-
-    const prevFbo = safeGetParam(gl, gl.FRAMEBUFFER_BINDING);
-    const prevTex = safeGetParam(gl, gl.TEXTURE_BINDING_2D);
-    const prevPbo = safeGetParam(gl, gl.PIXEL_PACK_BUFFER_BINDING);
-
-    glCtx = gl;
-    if (emptyVao) {
-      vao = emptyVao;
-      ownsVao = false;
-    } else if (typeof gl.createVertexArray === 'function') {
-      vao = gl.createVertexArray();
-      ownsVao = true;
-    }
-
-    try {
-      dsProg = linkProgram(gl, QUAD_VS, DOWNSAMPLE_FS);
-      redProg = linkProgram(gl, QUAD_VS, REDUCE_FS);
-      if (useSpatialStats) statsProg = linkProgram(gl, QUAD_VS, STATS_FS);
-      if (!dsProg || !redProg || (useSpatialStats && !statsProg) || !vao) {
-        failedGl = gl;
-        disposeGL();
-        return false;
-      }
-    } catch {
-      failedGl = gl;
-      disposeGL();
-      return false;
-    }
-
-    dsLocSrc = gl.getUniformLocation(dsProg, 'uSrc');
-    dsLocTexel = gl.getUniformLocation(dsProg, 'uTexel');
-    redLocCurr = gl.getUniformLocation(redProg, 'uCurr');
-    redLocPrev = gl.getUniformLocation(redProg, 'uPrev');
-    redLocShift = gl.getUniformLocation(redProg, 'uShiftUv');
-    redLocZoom = gl.getUniformLocation(redProg, 'uZoomRatio');
-    redLocDiscMask = gl.getUniformLocation(redProg, 'uDiscMask');
-    redLocRot = gl.getUniformLocation(redProg, 'uRotRad');
-    redLocAspect = gl.getUniformLocation(redProg, 'uAspect');
-    if (statsProg) statsLocCurr = gl.getUniformLocation(statsProg, 'uCurr');
-
-    dsSlots[0] = makeTexFbo(gl, DS_SIZE);
-    dsSlots[1] = makeTexFbo(gl, DS_SIZE);
-    redTarget = makeTexFbo(gl, BLK_SIZE);
-    if (statsProg) statsTarget = makeTexFbo(gl, BLK_SIZE);
-    if (!dsSlots[0] || !dsSlots[1] || !redTarget || (statsProg && !statsTarget)) {
-      disposeGL();
-      return false;
-    }
-
-    for (let i = 0; i < 2; i++) {
-      const buf = gl.createBuffer();
-      if (!buf) {
-        disposeGL();
-        return false;
-      }
-      pbos[i] = buf;
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, PBO_BYTES, gl.STREAM_READ);
-      pboPending[i] = false;
-      pboMeta[i] = null;
-      pboSeq[i] = 0;
-      syncs[i] = null;
-
-      if (statsProg) {
-        const sBuf = gl.createBuffer();
-        if (!sBuf) {
-          disposeGL();
-          return false;
-        }
-        statsPbos[i] = sBuf;
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sBuf);
-        gl.bufferData(gl.PIXEL_PACK_BUFFER, PBO_BYTES, gl.STREAM_READ);
-        statsPending[i] = false;
-        statsMeta[i] = null;
-        statsSyncs[i] = null;
-      }
-    }
-
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, prevPbo !== undefined ? prevPbo : null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo !== undefined ? prevFbo : null);
-    if (prevTex !== undefined) gl.bindTexture(gl.TEXTURE_2D, prevTex);
-
-    gpuReady = true;
-    prevValid = false;
-    hasMaxBlend = typeof gl.blendEquation === 'function' && typeof gl.blendFunc === 'function' && !!gl.MAX && !!gl.ONE;
-    batchCount = 0;
-    batchEpoch = suppressEpoch;
-    return true;
-  }
-
-  function submitStatsToPbo(g, currSlotIdx, meta) {
-    if (!statsProg || !statsTarget) return false;
-    const slot = statsWriteSlot;
-    if (statsPending[slot]) return false;
-    const src = dsSlots[currSlotIdx];
-    if (!src) return false;
-    g.bindFramebuffer(g.FRAMEBUFFER, statsTarget.fbo);
-    g.viewport(0, 0, BLK_SIZE, BLK_SIZE);
-    g.useProgram(statsProg);
-    g.activeTexture(g.TEXTURE0);
-    g.bindTexture(g.TEXTURE_2D, src.tex);
-    if (statsLocCurr !== null) g.uniform1i(statsLocCurr, 0);
-    g.bindVertexArray(vao);
-    g.drawArrays(g.TRIANGLES, 0, 3);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, statsPbos[slot]);
-    g.readPixels(0, 0, BLK_SIZE, BLK_SIZE, g.RGBA, g.UNSIGNED_BYTE, 0);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-    statsSyncs[slot] = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    statsPending[slot] = true;
-    statsMeta[slot] = meta;
-    statsWriteSlot = 1 - slot;
-    return true;
-  }
-
-  function submitRedToPbo(g, meta, statsCurrIdx = -1) {
-    const slot = pboWriteSlot;
-    if (pboPending[slot]) return false;
-    g.bindFramebuffer(g.FRAMEBUFFER, redTarget.fbo);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, pbos[slot]);
-    g.readPixels(0, 0, BLK_SIZE, BLK_SIZE, g.RGBA, g.UNSIGNED_BYTE, 0);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-    syncs[slot] = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (statsCurrIdx >= 0) submitStatsToPbo(g, statsCurrIdx, meta);
-    if (typeof g.flush === 'function') g.flush();
-    pboPending[slot] = true;
-    pboSeq[slot] = nextPboSeq++;
-    pboMeta[slot] = meta;
-    pboWriteSlot = 1 - slot;
-    return true;
-  }
-
-  function pollPendingPBOs(nowT, ringSlot) {
-    if (!gpuReady || !glCtx) return;
-    const g = glCtx;
-    // Poll in chronological submission order (oldest first)
-    const order = pboSeq[0] <= pboSeq[1] ? [0, 1] : [1, 0];
-    for (const slot of order) {
-      if (!pboPending[slot] || !syncs[slot]) continue;
-      const status = g.clientWaitSync(syncs[slot], 0, 0);
-      if (status === g.TIMEOUT_EXPIRED) continue;
-      g.deleteSync(syncs[slot]);
-      syncs[slot] = null;
-      pboPending[slot] = false;
-      const meta = pboMeta[slot];
-      pboMeta[slot] = null;
-      if (status !== g.ALREADY_SIGNALED && status !== g.CONDITION_SATISFIED) continue;
-      if (!meta || meta.epoch !== suppressEpoch) continue;
-
-      g.bindBuffer(g.PIXEL_PACK_BUFFER, pbos[slot]);
-      g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, readBuf);
-      g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-
-      readbacks += 1;
-
-      let sumL2 = 0;
-      let sumHF2 = 0;
-      let sumFine2 = 0;
-      let sumW = 0;
-      for (let i = 0; i < 16; i++) {
-        const off = i * 4;
-        const w = readBuf[off + 3] / 255;
-        if (w <= 0) continue;
-        const bl = readBuf[off] / 255;
-        const bhf = readBuf[off + 1] / 255;
-        const bfine = readBuf[off + 2] / 255;
-        sumL2 += w * bl * bl;
-        sumHF2 += w * bhf * bhf;
-        sumFine2 += w * bfine * bfine;
-        sumW += w;
-      }
-      const dL = sumW > 0 ? Math.sqrt(sumL2 / sumW) : 0;
-      const dHF = sumW > 0 ? Math.sqrt(sumHF2 / sumW) : 0;
-      const dFine = sumW > 0 ? Math.sqrt(sumFine2 / sumW) : 0;
-      const speed = Math.max(0, meta.speedPx || 0);
-      const compSpeed = meta.zooming
-        ? (Math.max(0, meta.flowPx ?? 0) + 0.12 * Math.max(0, speed - (meta.flowPx ?? 0)))
-        : speed;
-      const isQualityHint = QUALITY_HINT_RE.test(meta.causeHint || '');
-      const shutterMix = meta.shuttering
-        ? (isQualityHint ? 1 : (0.65 + 0.35 * clampVal((speed - 5) / 10, 0, 1)))
-        : 0;
-      const hfWeight = 1.1 - 0.45 * shutterMix;
-      const fineWeight = isQualityHint
-        ? (1.25 - 0.40 * shutterMix)
-        : (1.05 - 0.50 * shutterMix);
-      const slideMult = isQualityHint
-        ? (meta.sliding ? 1.4 : 1.0)
-        : (meta.sliding ? 1.85 : 1.0);
-      const shutterDenom = (isQualityHint ? 0.12 : 0.24) * shutterMix;
-      const denom = isQualityHint
-        ? (slideMult + 0.012 * Math.min(compSpeed, 25) + shutterDenom)
-        : (slideMult + 0.028 * compSpeed + shutterDenom);
-      const score = Math.max(dL * 2.2, dHF * hfWeight, dFine * fineWeight) / denom;
-      const thresh = isQualityHint
-        ? (meta.moving ? 0.14 : 0.12)
-        : (meta.moving ? 0.18 : 0.14);
-
-      lastScore = score;
-      if (score > maxScore) maxScore = score;
-      if (dL > maxDL) maxDL = dL;
-      if (dHF > maxDHF) maxDHF = dHF;
-      if (dFine > maxDFine) maxDFine = dFine;
-
-      const supByTime = nowT < suppressUntil;
-      const supByRefractory = !supByTime && (nowT - lastPopAt) < REFRACTORY_MS;
-      if (!supByTime && !supByRefractory && score > thresh) {
-        recordPop({
-          t: nowT,
-          kind: meta.causeHint || 'visual-jump',
-          score,
-          thresh,
-          dL,
-          dHF,
-          dFine,
-          speedPx: speed,
-          ppt: meta.ppt,
-        }, ringSlot);
-      } else if (score >= thresh * 0.55 || isQualityHint) {
-        pushNearMiss({
-          seq: ++nearSeq,
-          t: nowT,
-          kind: meta.causeHint || 'visual-jump',
-          score,
-          thresh,
-          dL,
-          dHF,
-          dFine,
-          speedPx: speed,
-          ppt: meta.ppt,
-          suppressed: supByTime || supByRefractory,
-          reason: supByTime ? 'suppress-window' : (supByRefractory ? 'refractory' : 'below-threshold'),
-        });
-      }
-    }
-
-    if (statsProg) {
-      for (let s = 0; s < 2; s++) {
-        if (!statsPending[s] || !statsSyncs[s]) continue;
-        const st = g.clientWaitSync(statsSyncs[s], 0, 0);
-        if (st === g.TIMEOUT_EXPIRED) continue;
-        g.deleteSync(statsSyncs[s]);
-        statsSyncs[s] = null;
-        statsPending[s] = false;
-        const meta = statsMeta[s];
-        statsMeta[s] = null;
-        if (st !== g.ALREADY_SIGNALED && st !== g.CONDITION_SATISFIED) continue;
-        if (!meta || meta.epoch !== suppressEpoch) continue;
-        g.bindBuffer(g.PIXEL_PACK_BUFFER, statsPbos[s]);
-        g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, statsReadBuf);
-        g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-        ingestSpatialStatsBytes(statsReadBuf, nowT, meta);
-      }
-    }
-  }
-
   function sampleMetrics({
     ppt: rawPpt = null,
     worstPpt: rawWorstPpt = null,
@@ -1831,251 +1423,19 @@ export function createFidelityTracker({
 
   function sampleFrame(srcTex, wPx, hPx, opts = {}) {
     const nowT = Number.isFinite(opts.t) ? opts.t : nowFn();
-    lastSampleAt = nowT;
     frameSerial += 1;
     const ringSlot = frameSerial % ringCap;
     recentPops -= frameRing[ringSlot];
     frameRing[ringSlot] = 0;
-
-    // 1. Poll any finished async PBOs synchronously unless caller defers readback outside draw-ahead.
-    const deferReadback = Boolean(opts.deferReadback);
-    if (!deferReadback) {
-      pollPendingPBOs(nowT, ringSlot);
-    }
 
     const activeHint = pendingHint || (opts.causeHint ? String(opts.causeHint) : '');
     if (pendingHintFrames > 0) {
       pendingHintFrames -= 1;
       if (pendingHintFrames === 0) pendingHint = '';
     }
+    if (opts.zooming && glPipe.isGpuReady()) lastZoomAt = nowT;
 
-    if (!gpuReady || !glCtx || !srcTex || !(wPx > 0) || !(hPx > 0)) return;
-    const g = glCtx;
-    if (typeof g.isContextLost === 'function' && g.isContextLost()) {
-      gpuReady = false;
-      return;
-    }
-
-    // Zero gl.getParameter / gl.isEnabled calls per frame (they trigger synchronous GetIntegerv WaitForCmd in Chrome).
-    g.disable(g.SCISSOR_TEST);
-    g.disable(g.BLEND);
-    g.disable(g.DEPTH_TEST);
-    g.disable(g.CULL_FACE);
-
-    g.bindVertexArray(vao);
-
-    // 2a. Pass A: 64x64 RGBA8 downsample (luma + Sobel edge + opponent chroma)
-    const currIdx = dsWriteSlot;
-    const prevIdx = 1 - currIdx;
-    const currTarget = dsSlots[currIdx];
-    const prevTarget = dsSlots[prevIdx];
-
-    g.bindFramebuffer(g.FRAMEBUFFER, currTarget.fbo);
-    g.viewport(0, 0, DS_SIZE, DS_SIZE);
-    g.useProgram(dsProg);
-    g.activeTexture(g.TEXTURE0);
-    g.bindTexture(g.TEXTURE_2D, srcTex);
-    g.uniform1i(dsLocSrc, 0);
-    g.uniform2f(dsLocTexel, 1 / wPx, 1 / hPx);
-    g.drawArrays(g.TRIANGLES, 0, 3);
-
-    // 2b. Pass B: 4x4 block reduction + async PBO readback when prev is valid.
-    // When deferReadback is true and gl.MAX blend is available, accumulate max residual across up to
-    // 4 consecutive frames in redTarget (always kicking PBO immediately on transition/causeHint).
-    let didMaxBlend = false;
-    if (opts.skipCompare) {
-      batchCount = 0;
-      batchSliding = false;
-      batchShuttering = false;
-      batchZooming = false;
-      batchFlowPx = 0;
-      batchHint = '';
-      batchDiscMask = null;
-      batchAspect = 1;
-      batchIsHyperbolicDisc = false;
-    } else if (prevValid && (deferReadback || !pboPending[pboWriteSlot])) {
-      const [sx, sy] = parseShiftUv(opts.shiftUv);
-      const zoomRatio = Number.isFinite(opts.zoomRatio) && opts.zoomRatio > 0.05 && opts.zoomRatio < 20
-        ? opts.zoomRatio
-        : 1.0;
-      const warpZoom = Number.isFinite(opts.warpZoom) && opts.warpZoom > 0.05 && opts.warpZoom < 20
-        ? opts.warpZoom
-        : zoomRatio;
-      const curSpeed = Number.isFinite(opts.speedPx) ? Math.max(0, opts.speedPx) : 0;
-      const curFlowPx = Number.isFinite(opts.flowPx) ? Math.max(0, opts.flowPx) : curSpeed;
-      const curZooming = Boolean(opts.zooming);
-      if (curZooming) lastZoomAt = nowT;
-      const curMoving = Boolean(opts.moving);
-      const curSliding = Boolean(opts.sliding);
-      const curShuttering = Boolean(opts.shuttering);
-      const maxBatchFrames = Number.isFinite(opts.maxBatchFrames)
-        ? Math.max(1, Math.min(32, Math.round(opts.maxBatchFrames)))
-        : 4;
-
-      if (deferReadback && batchCount > 0 && (
-        curMoving !== batchMoving
-        || curSliding !== batchSliding
-        || curShuttering !== batchShuttering
-        || curZooming !== batchZooming
-        || Math.abs(curSpeed - batchSpeedPx) > 12
-        || Boolean(activeHint)
-        || batchEpoch !== suppressEpoch
-      )) {
-        if (batchEpoch === suppressEpoch && !pboPending[pboWriteSlot]) {
-          submitRedToPbo(g, {
-            epoch: batchEpoch,
-            speedPx: batchSpeedPx,
-            flowPx: batchFlowPx,
-            zooming: batchZooming,
-            moving: batchMoving,
-            sliding: batchSliding,
-            shuttering: batchShuttering,
-            causeHint: batchHint || 'visual-jump',
-            ppt: batchPpt,
-            discMask: batchDiscMask,
-            aspect: batchAspect,
-            isHyperbolicDisc: batchIsHyperbolicDisc,
-          }, prevIdx);
-        }
-        batchCount = 0;
-        batchSliding = false;
-        batchShuttering = false;
-        batchZooming = false;
-        batchFlowPx = 0;
-        batchHint = '';
-        batchDiscMask = null;
-        batchAspect = 1;
-        batchIsHyperbolicDisc = false;
-      }
-
-      const accumIntoBatch = deferReadback && hasMaxBlend && batchCount > 0;
-      const curDiscMask = Array.isArray(opts.discMask) ? opts.discMask : null;
-      const curAspect = Number.isFinite(opts.aspect) && opts.aspect > 0 ? opts.aspect : wPx / Math.max(1, hPx);
-      const curIsHypDisc = Boolean(opts.isHyperbolicDisc);
-      if (deferReadback) {
-        if (accumIntoBatch) {
-          didMaxBlend = true;
-          g.enable(g.BLEND);
-          g.blendEquation(g.MAX);
-          g.blendFunc(g.ONE, g.ONE);
-          batchCount += 1;
-          batchSpeedPx = Math.max(batchSpeedPx, curSpeed);
-          batchFlowPx = Math.max(batchFlowPx, curFlowPx);
-          batchZooming = batchZooming || curZooming;
-          batchMoving = batchMoving || curMoving;
-          batchSliding = batchSliding || curSliding;
-          batchShuttering = batchShuttering || curShuttering;
-          if (activeHint && (!batchHint || QUALITY_HINT_RE.test(activeHint))) batchHint = activeHint;
-          batchPpt = ppt;
-          batchDiscMask = curDiscMask;
-          batchAspect = curAspect;
-          batchIsHyperbolicDisc = curIsHypDisc;
-        } else {
-          batchCount = 1;
-          batchEpoch = suppressEpoch;
-          batchSpeedPx = curSpeed;
-          batchFlowPx = curFlowPx;
-          batchZooming = curZooming;
-          batchMoving = curMoving;
-          batchSliding = curSliding;
-          batchShuttering = curShuttering;
-          batchHint = activeHint;
-          batchPpt = ppt;
-          batchDiscMask = curDiscMask;
-          batchAspect = curAspect;
-          batchIsHyperbolicDisc = curIsHypDisc;
-        }
-      }
-
-      g.bindFramebuffer(g.FRAMEBUFFER, redTarget.fbo);
-      g.viewport(0, 0, BLK_SIZE, BLK_SIZE);
-      g.useProgram(redProg);
-      g.activeTexture(g.TEXTURE0);
-      g.bindTexture(g.TEXTURE_2D, currTarget.tex);
-      g.uniform1i(redLocCurr, 0);
-      g.activeTexture(g.TEXTURE1);
-      g.bindTexture(g.TEXTURE_2D, prevTarget.tex);
-      g.uniform1i(redLocPrev, 1);
-      g.uniform2f(redLocShift, sx, sy);
-      g.uniform1f(redLocZoom, warpZoom);
-      if (redLocRot !== null) g.uniform1f(redLocRot, Number.isFinite(opts.rotRad) ? opts.rotRad : 0);
-      if (redLocAspect !== null) g.uniform1f(redLocAspect, Number.isFinite(opts.aspect) && opts.aspect > 0 ? opts.aspect : wPx / Math.max(1, hPx));
-      if (redLocDiscMask !== null && typeof g.uniform3f === 'function') {
-        const dm = Array.isArray(opts.discMask) ? opts.discMask : null;
-        g.uniform3f(
-          redLocDiscMask,
-          dm && Number.isFinite(dm[0]) ? dm[0] : 0,
-          dm && Number.isFinite(dm[1]) ? dm[1] : 0,
-          dm && Number.isFinite(dm[2]) ? dm[2] : 0
-        );
-      }
-      g.drawArrays(g.TRIANGLES, 0, 3);
-
-      if (didMaxBlend) {
-        g.disable(g.BLEND);
-        if (g.FUNC_ADD) g.blendEquation(g.FUNC_ADD);
-        if (g.ZERO !== undefined) g.blendFunc(g.ONE, g.ZERO);
-      }
-
-      if (!deferReadback) {
-        submitRedToPbo(g, {
-          epoch: suppressEpoch,
-          speedPx: curSpeed,
-          flowPx: curFlowPx,
-          zooming: curZooming,
-          moving: curMoving,
-          sliding: curSliding,
-          shuttering: curShuttering,
-          causeHint: activeHint || 'visual-jump',
-          ppt,
-          discMask: curDiscMask,
-          aspect: curAspect,
-          isHyperbolicDisc: curIsHypDisc,
-        }, currIdx);
-      } else {
-        const deferKick = Boolean(opts.deferKick);
-        const shouldKick = !hasMaxBlend
-          || (!deferKick && (batchCount >= maxBatchFrames || Boolean(activeHint)))
-          || Boolean(opts.flushReadback);
-        if (shouldKick && !pboPending[pboWriteSlot]) {
-          if (submitRedToPbo(g, {
-            epoch: batchEpoch,
-            speedPx: batchSpeedPx,
-            flowPx: batchFlowPx,
-            zooming: batchZooming,
-            moving: batchMoving,
-            sliding: batchSliding,
-            shuttering: batchShuttering,
-            causeHint: batchHint || 'visual-jump',
-            ppt: batchPpt,
-            discMask: batchDiscMask,
-            aspect: batchAspect,
-            isHyperbolicDisc: batchIsHyperbolicDisc,
-          }, currIdx)) {
-            batchCount = 0;
-            batchSliding = false;
-            batchShuttering = false;
-            batchZooming = false;
-            batchFlowPx = 0;
-            batchHint = '';
-            batchDiscMask = null;
-            batchAspect = 1;
-            batchIsHyperbolicDisc = false;
-          }
-        }
-      }
-    }
-
-    prevValid = true;
-    dsWriteSlot = prevIdx;
-
-    // Leave clean GL defaults without synchronous gl.getParameter() queries
-    g.viewport(0, 0, wPx, hPx);
-    g.activeTexture(g.TEXTURE0);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-    g.bindFramebuffer(g.FRAMEBUFFER, null);
-    g.bindVertexArray(null);
-    g.useProgram(null);
+    glPipe.sampleFrame(srcTex, wPx, hPx, opts, nowT, ringSlot, activeHint);
   }
 
   /**
@@ -2086,58 +1446,21 @@ export function createFidelityTracker({
   function pollReadback(nowT = nowFn(), opts = {}) {
     const t = Number.isFinite(nowT) ? nowT : nowFn();
     const popsBefore = pops;
-    pollPendingPBOs(t, frameSerial % ringCap);
-    if (
-      gpuReady
-      && glCtx
-      && batchCount > 0
-      && !pboPending[pboWriteSlot]
-      && (opts.flush || (opts.flushStale && t - lastSampleAt >= 32))
-    ) {
-      const g = glCtx;
-      if (!(typeof g.isContextLost === 'function' && g.isContextLost())) {
-        if (submitRedToPbo(g, {
-          epoch: batchEpoch,
-          speedPx: batchSpeedPx,
-          flowPx: batchFlowPx,
-          zooming: batchZooming,
-          moving: batchMoving,
-          sliding: batchSliding,
-          shuttering: batchShuttering,
-          causeHint: batchHint || 'visual-jump',
-          ppt: batchPpt,
-          discMask: batchDiscMask,
-          aspect: batchAspect,
-          isHyperbolicDisc: batchIsHyperbolicDisc,
-        }, 1 - dsWriteSlot)) {
-          batchCount = 0;
-          batchSliding = false;
-          batchShuttering = false;
-          batchZooming = false;
-          batchFlowPx = 0;
-          batchHint = '';
-          batchDiscMask = null;
-          batchAspect = 1;
-          batchIsHyperbolicDisc = false;
-        }
-        g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-        g.bindFramebuffer(g.FRAMEBUFFER, null);
-      }
-    }
+    glPipe.pollReadback(t, frameSerial % ringCap, opts);
     return {
-      pending: Boolean(pboPending[0] || pboPending[1] || statsPending[0] || statsPending[1] || batchCount > 0),
-      pboPending: Boolean(pboPending[0] || pboPending[1] || statsPending[0] || statsPending[1]),
+      pending: glPipe.hasPendingReadback(),
+      pboPending: glPipe.hasPendingPbo(),
       popsDelta: pops - popsBefore,
       pops,
     };
   }
 
   function hasPendingReadback() {
-    return Boolean(pboPending[0] || pboPending[1] || statsPending[0] || statsPending[1] || batchCount > 0);
+    return glPipe.hasPendingReadback();
   }
 
   function hasPendingPbo() {
-    return Boolean(pboPending[0] || pboPending[1] || statsPending[0] || statsPending[1]);
+    return glPipe.hasPendingPbo();
   }
 
   function sampleGhosting(opts = {}) {
@@ -2791,14 +2114,7 @@ export function createFidelityTracker({
     suppressUntil = Math.max(suppressUntil, t + dur);
     suppressEpoch += 1;
     keepBlankWatchActive = keepBlankWatch;
-    prevValid = false;
-    batchCount = 0;
-    batchEpoch = suppressEpoch;
-    batchSliding = false;
-    batchShuttering = false;
-    batchZooming = false;
-    batchFlowPx = 0;
-    batchHint = '';
+    glPipe.onSuppress(suppressEpoch);
     pendingHint = '';
     pendingHintFrames = 0;
     drsSnapTimes.length = 0;
@@ -3053,13 +2369,12 @@ export function createFidelityTracker({
         worstZeroFrac: +cadWorstZeroFrac.toFixed(3),
       },
       lastPopAt,
-      gpuReady,
+      gpuReady: glPipe.isGpuReady(),
     };
   }
 
   function detachGL() {
-    failedGl = null;
-    disposeGL();
+    glPipe.detachGL();
   }
 
   return {

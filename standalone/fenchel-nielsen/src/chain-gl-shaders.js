@@ -1,15 +1,9 @@
 // chain-gl-shaders.js — GLSL ES 3.00 shader sources for chain-gl WebGL2 renderer and Lie-group flow blur.
 
 import { SRGB_LINEAR_GLSL } from '../../two-features-two-handles/src/motion-60hz.js';
+import { QUAD_VS, HYP_EDGE_FADE_GLSL } from './gl-utils.js';
 
-export const GROUND_VS = `#version 300 es
-precision highp float;
-precision highp int;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
+export const GROUND_VS = QUAD_VS;
 
 export const GROUND_FS = `#version 300 es
 precision highp float;
@@ -317,13 +311,7 @@ uniform float uClipRim;
 uniform vec2 uFadeZ;
 
 out vec4 o;
-float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
-  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
-  float r2 = min(dot(dd, dd), 0.999999);
-  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
-  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
-}
+` + HYP_EDGE_FADE_GLSL + `
 // How far a pixel is outside the mark's shape (px; less than 0 inside): the shapes of marks.js, markShape. A dot;
 // a lens between two parabolas (order 2); a regular polygon with a corner along the mark's angle.
 float outside(vec2 p) {
@@ -493,14 +481,7 @@ uniform vec4 uUhp;
 uniform vec2 uFadeZ;
 
 out vec4 o;
-` + FUNNEL_DIST_GLSL + `
-float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
-  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
-  float r2 = min(dot(dd, dd), 0.999999);
-  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
-  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
-}
+` + FUNNEL_DIST_GLSL + HYP_EDGE_FADE_GLSL + `
 void main() {
   float rimCov = uChart == 1
     ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
@@ -544,14 +525,7 @@ uniform vec4 uUhp;
 uniform vec2 uFadeZ;
 
 out vec4 o;
-` + FUNNEL_DIST_GLSL + `
-float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
-  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
-  float r2 = min(dot(dd, dd), 0.999999);
-  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
-  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
-}
+` + FUNNEL_DIST_GLSL + HYP_EDGE_FADE_GLSL + `
 void main() {
   float rimCov = uChart == 1
     ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
@@ -783,14 +757,7 @@ uniform vec4 uUhp;
 uniform vec2 uFadeZ;
 
 out vec4 o;
-` + FUNNEL_DIST_GLSL + `
-float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
-  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
-  float r2 = min(dot(dd, dd), 0.999999);
-  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
-  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
-}
+` + FUNNEL_DIST_GLSL + HYP_EDGE_FADE_GLSL + `
 void main() {
   float rimCov = (uChart == 3 || vDash.w < 0.5)
     ? 1.0
@@ -993,14 +960,7 @@ uniform vec4 uUhp;
 uniform vec2 uFadeZ;
 
 out vec4 o;
-` + FUNNEL_DIST_GLSL + `
-float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
-  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
-  float r2 = min(dot(dd, dd), 0.999999);
-  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
-  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
-}
+` + FUNNEL_DIST_GLSL + HYP_EDGE_FADE_GLSL + `
 void main() {
   float rimCov = uChart == 3
     ? 1.0
@@ -1082,13 +1042,7 @@ uniform vec4 uUhp;
 uniform vec2 uFadeZ;
 
 out vec4 o;
-float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
-  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
-  float r2 = min(dot(dd, dd), 0.999999);
-  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
-  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
-}
+` + HYP_EDGE_FADE_GLSL + `
 void main() {
   float rimCov = uChart == 3
     ? 1.0
@@ -1130,13 +1084,7 @@ uniform vec4 uUhp;
 uniform vec2 uFadeZ;
 
 out vec4 o;
-float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
-  vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
-  float r2 = min(dot(dd, dd), 0.999999);
-  float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);
-  return 1.0 - smoothstep(uFadeZ.x, uFadeZ.y, z);
-}
+` + HYP_EDGE_FADE_GLSL + `
 void main() {
   float rimCov = uChart == 3
     ? 1.0
@@ -1149,14 +1097,7 @@ void main() {
 }`;
 
 // Chart-aware 2-pass exact Lie-group flow blur for UHP (uChart == 1) and Klein disc (uChart == 2).
-export const FLOW_CHART_VS = `#version 300 es
-precision highp float;
-precision highp int;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
+export const FLOW_CHART_VS = QUAD_VS;
 
 export const FLOW_MAX_TAPS = 44;
 

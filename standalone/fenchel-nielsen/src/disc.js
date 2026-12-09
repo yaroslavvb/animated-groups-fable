@@ -75,7 +75,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     return domainGLPass;
   };
-  const canUseChainGL = (collar, allowRipples = false, allowPebbles = false) => {
+  const canUseChainGL = (collar) => {
     if (!collar || !collar.length) return false;
     for (let i = 0; i < collar.length; i++) {
       const got = collar[i];
@@ -85,12 +85,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (!s) continue;
         const look = s.look || 'mail';
         if (s.level !== undefined) {
-          if (!allowRipples || (look !== 'plain' && look !== 'mail')) return false;
-        } else if (look === 'plain') {
-          if (!allowRipples) return false;
-        } else if (look === 'fill' || look === 'edge') {
-          if (!allowPebbles && !got.outlineOnly) return false;
-        } else if (look !== 'mail') {
+          if (look !== 'plain' && look !== 'mail') return false;
+        } else if (look !== 'plain' && look !== 'fill' && look !== 'edge' && look !== 'mail') {
           return false;
         }
       }
@@ -546,7 +542,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         markStats, commaStats,
       };
       let drewProjGL = false;
-      if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar, true, true)) && o.useDomainGL !== false) {
+      if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {
         ensureDomainGLPass();
         if (domainGLPass && domainGLPass.canRender && domainGLPass.render) {
           const domProbe = buildDomOpts(o, {
@@ -676,7 +672,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
       const hasAnyCollar = !!(o.collar && o.collar.length);
       ensureDomainGLPass();
-      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar, true, true)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
+      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
         const wPx = Math.max(2, Math.round(W * dpr));
         const hPx = Math.max(2, Math.round(H * dpr));
         if (chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
@@ -702,20 +698,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         lastDomainInfo = null;
       }
       if (!usedGL) {
-        const chartScaleGL = isUhp ? G.S : Rpx;
-        const willMotionBlur = !!(o.motion && o.motion.open > 0) && (
+        const glChain = !hasAnyWeave && canUseChainGL(o.collar);
+        const outlineOnly = isOutlineOnlyCollar(o.collar);
+        const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl');
+        const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas;
+        glWeave = glPlainWeave || glKagome;
+        const commasAtRest = !!flag('commas.glRest');
+        const willMotionBlurCommas = !commasAtRest && !!(o.motion && o.motion.open > 0) && (
           o.kind === 'E'
             ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
-            : psuMaxTravel(o.motion.X, o.motion.open) * chartScaleGL >= 0.35
+            : psuMaxTravel(o.motion.X, o.motion.open) * (isUhp ? G.S : Rpx) >= 0.35
         );
-        const allowRipplesGL = !!flag('ripples.gl') && (willMotionBlur || !!flag('ripples.glRest'));
-        const allowPebblesGL = !!flag('pebbles.gl') && (willMotionBlur || !!flag('pebbles.glRest'));
-        const glChain = !hasAnyWeave && canUseChainGL(o.collar, allowRipplesGL, allowPebblesGL);
-        const outlineOnly = isOutlineOnlyCollar(o.collar);
-        const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl') && (willMotionBlur || !!flag('weave.glRest'));
-        const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('kagome.gl') && (willMotionBlur || !!flag('kagome.glRest'));
-        glWeave = glPlainWeave || glKagome;
-        glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
+        glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !selC.size && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);
         if (glChain || glWeave || glCommas) {
           usedGL = chainGL.render({
             ...commonGLOpts,
@@ -970,7 +964,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!o || !domainGLPass || !domainGLPass.warm) return false;
     const hasAnyWeave = !!(o.weave && o.weave.length);
     const hasAnyCollar = !!(o.collar && o.collar.length);
-    if (hasAnyWeave || (hasAnyCollar && !canUseChainGL(o.collar, true, true))) return false;
+    if (hasAnyWeave || (hasAnyCollar && !canUseChainGL(o.collar))) return false;
     ensureSize();
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
     const domOpts = buildDomOpts(o, {

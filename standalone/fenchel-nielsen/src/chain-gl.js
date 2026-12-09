@@ -13,7 +13,8 @@ import { chartGeom } from './chart.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob } from './knobs.js';
 import { createSphereCubemapPass } from './sphere-gl.js';
-import { createGpuFenceTracker } from './gpu-monitor.js';
+import { createChainGpuTimer as createMonitorChainGpuTimer } from './gpu-monitor.js';
+import { compileProgramWithUniforms, probeFormat } from './gl-utils.js';
 import {
   GROUND_VS,
   GROUND_FS,
@@ -89,299 +90,20 @@ export {
   tierScaleOf,
 };
 
-defineFlag('blur.fast', true, { desc: 'CPU-precomputed tap transforms (PSL(2,R) UHP, PSU(1,1) Disc/Klein, SE(2) Plane) in flow blur' });
-defineFlag('blur.sharpSrgb', false, { desc: 'Render sharp blur FBOs directly into hardware SRGB8_ALPHA8 for single-tap linear decode' });
-defineFlag('blur.adaptiveTaps', true, { desc: 'Scale flow-blur pass tap counts to actual screen travel while keeping >= 1.5 samples/px' });
-defineFlag('blur.tent', true, { desc: 'Coprime 2-pass sinc^2 tent shutter ([-0.5T,+0.5T] * [0,T]) to eliminate bright-line multi-imprint ghosting' });
 defineFlag('sphere.gl', true, { desc: 'Hardware WebGL2 spherical cubemap renderer with exact SO(3) coprime 2-pass tent motion blur' });
-defineFlag('chain.cull', true, { desc: 'Exact scale-visibility and UHP viewport frustum culling for chainmail ribbons and cones' });
-defineFlag('chain.stripLod', true, { desc: 'Decimated ribbon strip meshes (tiny/mid/lo/hi) for small hyperbolic collars' });
-defineFlag('chain.arcStrip', true, { desc: 'Curved arc-hugging strips for hyperbolic geodesic lines instead of full AABB quads' });
 defineFlag('weave.gl', true, { desc: 'Native WebGL2 analytic plain Weave renderer during motion' });
-defineFlag('weave.glRest', true, { desc: 'Render plain Weave in WebGL2 at rest as well as in motion (unifies rest/scroll pipeline)' });
 defineFlag('commas.gl', true, { desc: 'Native WebGL2 instanced smooth Commas renderer during motion' });
 defineFlag('commas.glRest', true, { desc: 'Render Commas/Scrolls/Pinwheels in WebGL2 at rest as well as in motion' });
-defineFlag('ripples.gl', true, { desc: 'Native WebGL2 instanced Ripples renderer during motion' });
-defineFlag('ripples.glRest', true, { desc: 'Render Ripples in WebGL2 at rest as well as in motion' });
-defineFlag('pebbles.gl', true, { desc: 'Native WebGL2 instanced Pebbles renderer during motion' });
-defineFlag('pebbles.glRest', true, { desc: 'Render Pebbles in WebGL2 at rest as well as in motion' });
-defineFlag('kagome.gl', true, { desc: 'Native WebGL2 Kagome weave renderer during motion' });
-defineFlag('kagome.glRest', true, { desc: 'Render Kagome in WebGL2 at rest as well as in motion' });
 
 defineKnob('chain.blurTaps', [12, 8, 6], 12);
 defineKnob('chain.blurPasses', [2, 1], 2);
 
 /**
  * Lightweight async WebGL2 GPU timer + compile/FBO counter tracker for non-fluid WebGL2 renderers
- * (`chain-gl`, `domain-gl`, `sphere-gl`). Uses a 2-slot non-blocking `EXT_disjoint_timer_query_webgl2`
- * ring sampling 1 query every `everyNthMoving` (default 4) moving frames with zero GPU stall.
+ * (`chain-gl`, `domain-gl`, `sphere-gl`). Delegates to `gpu-monitor.js`'s `createChainGpuTimer`.
  */
-export function createChainGpuTimer(gl, { everyNthMoving = 4, ringSize = 2, historySize = 32, getDims = null, getMeta = null, now = undefined } = {}) {
-  const qSize = Math.max(1, ringSize | 0);
-  const hSize = Math.max(4, historySize | 0);
-  const stride = Math.max(1, everyNthMoving | 0);
-  const gpuQueries = new Array(qSize).fill(null);
-  const gpuQueryInFlight = new Array(qSize).fill(false);
-  const gpuMsRing = new Float64Array(hSize);
-  const gpuSortScratch = new Float64Array(hSize);
-  const gpuFence = createGpuFenceTracker(null, typeof now === 'function' ? { now } : undefined);
-  let timerExt = null;
-  let gpuQueryActive = false;
-  let gpuQueryWriteIdx = 0;
-  let gpuMsRingCount = 0;
-  let gpuMsRingHead = 0;
-  let lastGpuMs = 0;
-  let lastGpuMsP95 = 0;
-  let lastGpuMsMax = 0;
-  let gpuSampleSeq = 0;
-  let movingQueryTick = 0;
-  let gpuFrameDepth = 0;
-  let gpuBoundFbo = null;
-  let frameFboPasses = 0;
-  let frameDrawCalls = 0;
-  let frameCompiles = 0;
-  let frameFboAllocs = 0;
-  let totalCompilesCount = 0;
-  let totalFboAllocsCount = 0;
-
-  const scratch = {
-    source: 'chain-gl',
-    gpuMs: 0,
-    gpuMsP95: 0,
-    gpuMsMax: 0,
-    gpuSampleSeq: 0,
-    gpuInFlight: 0,
-    gpuQueueMs: 0,
-    gpuQueueMsMax: 0,
-    gpuFenceSeq: 0,
-    fboPasses: 0,
-    drawCalls: 0,
-    renderW: 0,
-    renderH: 0,
-    simRes: 0,
-    dyeRes: 0,
-    childActive: false,
-    childRes: 0,
-    cuspCount: 0,
-    bloomLevels: 0,
-    shutTaps: 0,
-    compiledThisFrame: 0,
-    fboAllocThisFrame: 0,
-    totalCompiles: 0,
-    totalFboAllocs: 0,
-  };
-
-  function installHooks(targetGl) {
-    if (!targetGl || targetGl.__fnChainMetricsHooked) return;
-    targetGl.__fnChainMetricsHooked = true;
-    gpuBoundFbo = null;
-    if (typeof targetGl.bindFramebuffer === 'function') {
-      const origBindFramebuffer = targetGl.bindFramebuffer;
-      targetGl.bindFramebuffer = function (target, framebuffer) {
-        if (target === targetGl.FRAMEBUFFER || target === targetGl.DRAW_FRAMEBUFFER) {
-          gpuBoundFbo = framebuffer || null;
-        }
-        return origBindFramebuffer.call(this, target, framebuffer);
-      };
-    }
-    for (const drawName of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
-      if (typeof targetGl[drawName] === 'function') {
-        const origDraw = targetGl[drawName];
-        targetGl[drawName] = function () {
-          frameDrawCalls++;
-          if (gpuBoundFbo !== null) frameFboPasses++;
-          return origDraw.apply(this, arguments);
-        };
-      }
-    }
-    if (typeof targetGl.linkProgram === 'function') {
-      const origLink = targetGl.linkProgram;
-      targetGl.linkProgram = function () {
-        frameCompiles++;
-        totalCompilesCount++;
-        return origLink.apply(this, arguments);
-      };
-    }
-    if (typeof targetGl.createFramebuffer === 'function') {
-      const origCreateFbo = targetGl.createFramebuffer;
-      targetGl.createFramebuffer = function () {
-        frameFboAllocs++;
-        totalFboAllocsCount++;
-        return origCreateFbo.apply(this, arguments);
-      };
-    }
-  }
-
-  function initTimer(targetGl) {
-    gpuFence.reinit(targetGl);
-    gpuQueryActive = false;
-    gpuQueryWriteIdx = 0;
-    gpuFrameDepth = 0;
-    for (let i = 0; i < qSize; i++) {
-      gpuQueries[i] = null;
-      gpuQueryInFlight[i] = false;
-    }
-    timerExt = targetGl && typeof targetGl.getExtension === 'function'
-      ? targetGl.getExtension('EXT_disjoint_timer_query_webgl2')
-      : null;
-    if (
-      timerExt
-      && typeof targetGl.createQuery === 'function'
-      && typeof targetGl.beginQuery === 'function'
-      && typeof targetGl.endQuery === 'function'
-      && typeof targetGl.getQueryParameter === 'function'
-      && typeof timerExt.TIME_ELAPSED_EXT === 'number'
-    ) {
-      try {
-        for (let i = 0; i < qSize; i++) gpuQueries[i] = targetGl.createQuery();
-      } catch {
-        timerExt = null;
-      }
-    } else {
-      timerExt = null;
-    }
-  }
-
-  function poll() {
-    if (!gl || !timerExt || !gl.QUERY_RESULT_AVAILABLE || !gl.QUERY_RESULT) return false;
-    const disjoint = typeof timerExt.GPU_DISJOINT_EXT === 'number'
-      ? !!gl.getParameter(timerExt.GPU_DISJOINT_EXT)
-      : false;
-    if (disjoint) {
-      for (let i = 0; i < qSize; i++) gpuQueryInFlight[i] = false;
-      return false;
-    }
-    let updated = false;
-    for (let i = 0; i < qSize; i++) {
-      if (!gpuQueryInFlight[i] || !gpuQueries[i]) continue;
-      const avail = gl.getQueryParameter(gpuQueries[i], gl.QUERY_RESULT_AVAILABLE);
-      if (!avail) continue;
-      const ns = gl.getQueryParameter(gpuQueries[i], gl.QUERY_RESULT);
-      gpuQueryInFlight[i] = false;
-      if (Number.isFinite(ns) && ns >= 0) {
-        const ms = ns * 1e-6;
-        if (ms <= 5000) {
-          lastGpuMs = ms;
-          gpuSampleSeq += 1;
-          gpuMsRing[gpuMsRingHead] = ms;
-          gpuMsRingHead = (gpuMsRingHead + 1) % hSize;
-          if (gpuMsRingCount < hSize) gpuMsRingCount++;
-          updated = true;
-        }
-      }
-    }
-    if (updated && gpuMsRingCount > 0) {
-      let mx = 0;
-      for (let k = 0; k < gpuMsRingCount; k++) {
-        const v = gpuMsRing[k];
-        gpuSortScratch[k] = v;
-        if (v > mx) mx = v;
-      }
-      for (let a = 1; a < gpuMsRingCount; a++) {
-        const key = gpuSortScratch[a];
-        let b = a - 1;
-        while (b >= 0 && gpuSortScratch[b] > key) {
-          gpuSortScratch[b + 1] = gpuSortScratch[b];
-          b--;
-        }
-        gpuSortScratch[b + 1] = key;
-      }
-      const p95Idx = Math.min(gpuMsRingCount - 1, Math.floor((gpuMsRingCount - 1) * 0.95));
-      lastGpuMsP95 = gpuSortScratch[p95Idx];
-      lastGpuMsMax = mx;
-    }
-    return updated;
-  }
-
-  function refreshScratch() {
-    const dims = typeof getDims === 'function' ? getDims() : null;
-    const meta = typeof getMeta === 'function' ? getMeta() : null;
-    const fst = gpuFence.stats();
-    scratch.gpuMs = +lastGpuMs.toFixed(3);
-    scratch.gpuMsP95 = +lastGpuMsP95.toFixed(3);
-    scratch.gpuMsMax = +lastGpuMsMax.toFixed(3);
-    scratch.gpuSampleSeq = gpuSampleSeq;
-    scratch.gpuInFlight = fst.inFlight;
-    scratch.gpuQueueMs = +fst.queueMs.toFixed(2);
-    scratch.gpuQueueMsMax = +fst.queueMsMax.toFixed(2);
-    scratch.gpuFenceSeq = fst.fenceSeq;
-    scratch.fboPasses = frameFboPasses;
-    scratch.drawCalls = frameDrawCalls;
-    scratch.renderW = dims && dims.w > 0 ? dims.w : 0;
-    scratch.renderH = dims && dims.h > 0 ? dims.h : 0;
-    scratch.dyeRes = meta && meta.dyeRes > 0 ? meta.dyeRes : 0;
-    scratch.shutTaps = meta && meta.shutTaps > 0 ? meta.shutTaps : 0;
-    scratch.compiledThisFrame = frameCompiles;
-    scratch.fboAllocThisFrame = frameFboAllocs;
-    scratch.totalCompiles = totalCompilesCount;
-    scratch.totalFboAllocs = totalFboAllocsCount;
-    return scratch;
-  }
-
-  function beginFrame(isMoving = false) {
-    if (gpuFrameDepth++ > 0) return false;
-    frameFboPasses = 0;
-    frameDrawCalls = 0;
-    frameCompiles = 0;
-    frameFboAllocs = 0;
-    poll();
-    gpuFence.poll();
-    if (isMoving) {
-      const sampleNow = (movingQueryTick % stride) === 0;
-      movingQueryTick += 1;
-      if (sampleNow && gl && timerExt && !gpuQueryActive && !gpuQueryInFlight[gpuQueryWriteIdx] && gpuQueries[gpuQueryWriteIdx]) {
-        try {
-          gl.beginQuery(timerExt.TIME_ELAPSED_EXT, gpuQueries[gpuQueryWriteIdx]);
-          gpuQueryActive = true;
-          return true;
-        } catch {
-          gpuQueryActive = false;
-        }
-      }
-    }
-    return false;
-  }
-
-  function endFrame() {
-    if (gpuFrameDepth <= 0) return scratch;
-    gpuFrameDepth -= 1;
-    if (gpuFrameDepth > 0) return scratch;
-    if (gl && timerExt && gpuQueryActive) {
-      try {
-        gl.endQuery(timerExt.TIME_ELAPSED_EXT);
-        gpuQueryInFlight[gpuQueryWriteIdx] = true;
-        gpuQueryWriteIdx = (gpuQueryWriteIdx + 1) % qSize;
-      } catch { /* ignore */ }
-      gpuQueryActive = false;
-    }
-    poll();
-    gpuFence.push();
-    return refreshScratch();
-  }
-
-  installHooks(gl);
-  initTimer(gl);
-
-  return {
-    beginFrame,
-    endFrame,
-    poll,
-    resetTimer: () => initTimer(gl),
-    onContextLost: () => {
-      gpuQueryActive = false;
-      gpuFrameDepth = 0;
-      for (let i = 0; i < qSize; i++) {
-        gpuQueries[i] = null;
-        gpuQueryInFlight[i] = false;
-      }
-      gpuFence.onContextLost();
-    },
-    getMetrics: () => {
-      poll();
-      return refreshScratch();
-    },
-    hasTimerExt: () => Boolean(timerExt),
-  };
+export function createChainGpuTimer(gl, opts = {}) {
+  return createMonitorChainGpuTimer(gl, opts);
 }
 
 export function createChainGL(overlayCanvas) {
@@ -645,50 +367,12 @@ export function createChainGL(overlayCanvas) {
     };
   }
 
-  function canRenderSrgbFbo() {
-    if (srgbFboCap !== null) return srgbFboCap;
-    const tex = gl.createTexture();
-    const fbo = gl.createFramebuffer();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    srgbFboCap = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.deleteFramebuffer(fbo);
-    gl.deleteTexture(tex);
+  const isSrgbFboSupported = () => {
+    if (srgbFboCap === null) srgbFboCap = probeFormat(gl, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE);
     return srgbFboCap;
-  }
-
-  const compile = (vsSrc, fsSrc) => {
-    const prog = gl.createProgram();
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    gl.shaderSource(vs, vsSrc); gl.compileShader(vs);
-    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vs) || 'vs');
-    gl.shaderSource(fs, fsSrc); gl.compileShader(fs);
-    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fs) || 'fs');
-    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'link');
-    gl.deleteShader(vs); gl.deleteShader(fs);
-    const u = {};
-    const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (info) {
-        const loc = gl.getUniformLocation(prog, info.name);
-        u[info.name] = loc;
-        if (info.name.endsWith('[0]')) u[info.name.slice(0, -3)] = loc;
-      }
-    }
-    return { prog, u };
   };
+
+  const compile = (vsSrc, fsSrc) => compileProgramWithUniforms(gl, vsSrc, fsSrc);
 
   let poolDpr = 1, blurScales = DRS_TIERS.slice(), sharpScales = DRS_TIERS.slice();
   let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, lineP, flatP, weaveP, commaP, kagomePolyP, flowChartP, flowDiscFastP, flowPlaneFastP;
@@ -706,7 +390,7 @@ export function createChainGL(overlayCanvas) {
   let chartSrcFlipped = false;
   let sharpAnchorSlot = null;
   let sharpAnchorMeta = null;
-  let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0, lastPreparedSharpSrgb = null;
+  let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurEffectiveTaps = 0, lastBlurPasses = 0, lastDrewCones = false, lastDrsScale = 1.0;
   let lastSphereFaceSize = 0;
   const gpuTimer = createChainGpuTimer(gl, {
@@ -837,21 +521,18 @@ export function createChainGL(overlayCanvas) {
     return tex;
   }
 
-  function ensureChartSlot(arr, idx, w, h, withTmp = true, sharpSrgb = false, attachSharpFbo = !sharpSrgb) {
+  function ensureChartSlot(arr, idx, w, h, withTmp = true, uploadSrgb = false) {
     const rw = Math.max(2, w | 0);
     const rh = Math.max(2, h | 0);
-    const wantSharpSrgb = !!sharpSrgb;
-    const wantAttach = !!attachSharpFbo;
+    const isUpload = !!uploadSrgb;
     let slot = arr[idx];
     if (!slot) {
       slot = {
-        sharpFbo: gl.createFramebuffer(),
+        sharpFbo: isUpload ? null : gl.createFramebuffer(),
         tmpFbo: withTmp ? gl.createFramebuffer() : null,
         sharpTex: null,
         tmpTex: null,
-        sharpSrgb: false,
-        sharpReqSrgb: false,
-        sharpAttached: false,
+        sharpSrgb: isUpload,
         tmpSrgb: false,
         w: 0,
         h: 0,
@@ -863,24 +544,19 @@ export function createChainGL(overlayCanvas) {
       && (!withTmp || slot.tmpTex)
       && slot.w === rw
       && slot.h === rh
-      && slot.sharpReqSrgb === wantSharpSrgb
-      && slot.sharpAttached === wantAttach
     ) return slot;
     if (slot.sharpTex) gl.deleteTexture(slot.sharpTex);
     if (slot.tmpTex) gl.deleteTexture(slot.tmpTex);
     slot.w = rw;
     slot.h = rh;
-    const useSharpSrgb = wantSharpSrgb && (!wantAttach || canRenderSrgbFbo());
-    slot.sharpReqSrgb = wantSharpSrgb;
-    slot.sharpAttached = wantAttach;
-    slot.sharpTex = makeChartTex(rw, rh, useSharpSrgb);
-    if (wantAttach) {
+    slot.sharpSrgb = isUpload;
+    slot.sharpTex = makeChartTex(rw, rh, isUpload);
+    if (!isUpload) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
     }
-    slot.sharpSrgb = useSharpSrgb;
     if (withTmp) {
-      const useTmpSrgb = canRenderSrgbFbo();
+      const useTmpSrgb = isSrgbFboSupported();
       slot.tmpTex = makeChartTex(rw, rh, useTmpSrgb);
       gl.bindFramebuffer(gl.FRAMEBUFFER, slot.tmpFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
@@ -894,12 +570,10 @@ export function createChainGL(overlayCanvas) {
 
   function ensureDrsPools(wPx, hPx, dpr = poolDpr) {
     if (wPx < 2 || hPx < 2) return;
-    const wantSharpSrgb = !!flag('blur.sharpSrgb');
-    if (lastPreparedW === wPx && lastPreparedH === hPx && lastPreparedDpr === dpr && lastPreparedSharpSrgb === wantSharpSrgb) return;
+    if (lastPreparedW === wPx && lastPreparedH === hPx && lastPreparedDpr === dpr) return;
     lastPreparedW = wPx;
     lastPreparedH = hPx;
     lastPreparedDpr = dpr;
-    lastPreparedSharpSrgb = wantSharpSrgb;
     sharpAnchorSlot = null;
     sharpAnchorMeta = null;
     poolDpr = dpr;
@@ -914,16 +588,16 @@ export function createChainGL(overlayCanvas) {
     }
     for (let i = 0; i < DRS_TIERS.length; i++) {
       const cap = i === 0 ? tier0Cap : blurCap;
-      ensureChartSlot(chartSlots, i, Math.round(wPx * cap * blurScales[i]), Math.round(hPx * cap * blurScales[i]), true, wantSharpSrgb, true);
+      ensureChartSlot(chartSlots, i, Math.round(wPx * cap * blurScales[i]), Math.round(hPx * cap * blurScales[i]), true, false);
       // (a tier that takes nothing off the picture needs no target of its own: the picture is drawn to the screen)
       if (i > 0 && sharpScales[i] < 1) {
-        ensureChartSlot(sharpDrsSlots, i, Math.round(wPx * sharpScales[i]), Math.round(hPx * sharpScales[i]), false, false, true);
+        ensureChartSlot(sharpDrsSlots, i, Math.round(wPx * sharpScales[i]), Math.round(hPx * sharpScales[i]), false, false);
       }
     }
   }
 
   function ensureChartTargets(w, h) {
-    activeChartSlot = ensureChartSlot(chartSlots, 0, w, h, true, !!flag('blur.sharpSrgb'), true);
+    activeChartSlot = ensureChartSlot(chartSlots, 0, w, h, true, false);
     return activeChartSlot;
   }
 
@@ -946,7 +620,7 @@ export function createChainGL(overlayCanvas) {
     const sh = Math.max(2, sourceCanvas.height | 0);
     let idx = chartUploadSlots.findIndex((s) => s && s.w === sw && s.h === sh);
     if (idx < 0) idx = chartUploadSlots.length < 4 ? chartUploadSlots.length : 0;
-    const s = ensureChartSlot(chartUploadSlots, idx, sw, sh, true, true, false);
+    const s = ensureChartSlot(chartUploadSlots, idx, sw, sh, true, true);
     activeChartSlot = s;
     chartSrcFlipped = true;
     gl.activeTexture(gl.TEXTURE0);
@@ -1019,7 +693,7 @@ export function createChainGL(overlayCanvas) {
     gl.uniform4f(u.uLabGate, gate, gate > 0 ? 2 * gate : 0, motion.frameT || (1 / 60), G.Rpx);
     gl.uniform1i(u.uTaps, taps);
     if (u.uJit) { if (jit) jitTurn = (jitTurn + 1) & 63; gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0); }
-    const useFast = !!flag('blur.fast') && gate <= 0 && u.uFast !== undefined && u.uTapsMat;
+    const useFast = gate <= 0 && u.uFast !== undefined && u.uTapsMat;
     if (u.uFast !== undefined && u.uFast !== null) gl.uniform1i(u.uFast, useFast ? 1 : 0);
     if (useFast) {
       fillHypTapMats(X, tau0, tau1, taps, jit, G.chartId === 1, G.cosA, G.sinA, reprojPsu);
@@ -1148,8 +822,8 @@ export function createChainGL(overlayCanvas) {
     return resolveBlurPlan(motion, travelPx, {
       kTaps: knob('chain.blurTaps') || 12,
       kPasses: knob('chain.blurPasses') || 2,
-      adaptive: !!flag('blur.adaptiveTaps') && travelPx > 0,
-      allowTent: !!flag('blur.tent'),
+      adaptive: travelPx > 0,
+      allowTent: true,
       isTouch: isTouchDevice,
     });
   }
@@ -1409,7 +1083,6 @@ export function createChainGL(overlayCanvas) {
     sharpAnchorMeta = null;
     lastPreparedW = 0;
     lastPreparedH = 0;
-    lastPreparedSharpSrgb = null;
     commaCache = new WeakMap();
     if (externalTmpSlot) {
       if (externalTmpSlot.tex) gl.deleteTexture(externalTmpSlot.tex);
@@ -1417,7 +1090,7 @@ export function createChainGL(overlayCanvas) {
       externalTmpSlot = null;
     }
     srgbFboCap = null;
-    canRenderSrgbFbo();
+    isSrgbFboSupported();
     syncLayerCtxResources();
     programsWarmed = false;
     prewarmPrograms();
@@ -2092,7 +1765,7 @@ export function createChainGL(overlayCanvas) {
 
     const tierIdx = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0;
     const chartScale = isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx);
-    const useFastBlur = !!flag('blur.fast') && (!motion || !(motion.gate > 0));
+    const useFastBlur = !motion || !(motion.gate > 0);
     const useChartBlur = !isEuclid && G.chartId !== 0;
     const blurCapable = useChartBlur
       ? !!flowChartP
@@ -2149,10 +1822,8 @@ export function createChainGL(overlayCanvas) {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
-    const sharpLinear = !!((useSlotBlur || useCaptureSharp) && activeChartSlot && activeChartSlot.sharpSrgb);
     const fboDpr = dpr * (targetW / wPx);
     const chartRpx = isEuclid ? scaleE : G.Rpx;
-    const useCull = !!flag('chain.cull');
     sceneParams.W = W;
     sceneParams.H = H;
     sceneParams.targetW = targetW;
@@ -2160,7 +1831,7 @@ export function createChainGL(overlayCanvas) {
     sceneParams.fboDpr = fboDpr;
     sceneParams.G = G;
     sceneParams.isEuclid = isEuclid;
-    sceneParams.sharpLinear = sharpLinear;
+    sceneParams.sharpLinear = false;
     sceneParams.ground = ground;
     sceneParams.edge = edge;
     sceneParams.dark = dark;
@@ -2198,7 +1869,7 @@ export function createChainGL(overlayCanvas) {
     sceneParams.drawGround = true;
     sceneParams.drawCones = true;
     sceneParams.drawLines = true;
-    sceneParams.useCull = useCull;
+    sceneParams.useCull = true;
     const sceneRes = renderSceneContent(layerCtx, sceneParams);
     lastDrewCones = sceneRes.drewCones;
     lastDrewLines = sceneRes.drewLines;
@@ -2237,7 +1908,7 @@ export function createChainGL(overlayCanvas) {
       const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;
       runPass(s.sharpTex, null, wPx, hPx, {
         G, gW: W, gH: H, motion: null, tau0: 0, tau1: 0, taps: 1,
-        srcFlipY: 0, srcLinear: s.sharpSrgb ? 1 : 0, dstLinear: 0, dpr,
+        srcFlipY: 0, srcLinear: 0, dstLinear: 0, dpr,
         reprojPsu: [1, 0, 0, 0], srcRect: [G.cx, H - G.cy, G.Rpx, 1],
       });
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -2296,7 +1967,7 @@ export function createChainGL(overlayCanvas) {
     if (externalTmpSlot.tex) gl.deleteTexture(externalTmpSlot.tex);
     externalTmpSlot.w = rw;
     externalTmpSlot.h = rh;
-    const useSrgb = canRenderSrgbFbo();
+    const useSrgb = isSrgbFboSupported();
     externalTmpSlot.tex = makeChartTex(rw, rh, useSrgb);
     gl.bindFramebuffer(gl.FRAMEBUFFER, externalTmpSlot.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, externalTmpSlot.tex, 0);
@@ -2397,7 +2068,7 @@ export function createChainGL(overlayCanvas) {
     sceneParams.drawGround = opts.drawGround !== false;
     sceneParams.drawCones = !!opts.drawCones;
     sceneParams.drawLines = opts.drawLines !== false;
-    sceneParams.useCull = opts.useCull !== false && !!flag('chain.cull');
+    sceneParams.useCull = opts.useCull !== false;
     renderSceneContent(layerCtx, sceneParams);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -2532,7 +2203,7 @@ export function createChainGL(overlayCanvas) {
     sharpAnchorSlot = null;
     sharpAnchorMeta = null;
     const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
-    const useFastBlur = !!flag('blur.fast') && (!motion || !(motion.gate > 0));
+    const useFastBlur = !motion || !(motion.gate > 0);
     const useChartBlur = kind === 'H' && G.chartId !== 0;
     const blurCapable = useChartBlur
       ? !!flowChartP
@@ -2771,7 +2442,7 @@ export function createChainGL(overlayCanvas) {
           const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;
           runPass(sharpAnchorSlot.sharpTex, null, wPx, hPx, {
             G, gW: W, gH: H, motion: null, tau0: 0, tau1: 0, taps: 1,
-            srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: sharpAnchorSlot.sharpSrgb ? 1 : 0, dstLinear: 0, dpr,
+            srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: 0, dstLinear: 0, dpr,
             reprojPsu, srcRect,
           });
           gl.bindVertexArray(null);

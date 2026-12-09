@@ -12,9 +12,6 @@ import { arcOn, traceDiscLine } from './arcs.js';
 import { projectInto, scaleMax, projectIdeal, markAngleChart } from './chart.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
-import { defineFlag, flag } from './flags.js';
-
-defineFlag('weave.lune2d', true, { desc: 'Use bounded circular lunes instead of two full circles for 2D plain Weave' });
 
 /** The curves drawn in an open funnel: how far beyond its cuff each runs. And how far beyond the cuff its name stands. */
 const FUNNEL_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3], FUNNEL_NAME_AT = 0.45;
@@ -591,7 +588,6 @@ export function createDiscPaint2D() {
       }
     };
     const inDisc = (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) < Rpx * Rpx, inUhp = (x, y) => y < G.y0;
-    const useLune2D = !!flag('weave.lune2d');
     const lay = (path, slow, l, half) => {
       if (o.kind !== 'H') { const q = band(l, half); if (q) slow.push(q); return; }
       if (isKlein) {
@@ -614,13 +610,8 @@ export function createDiscPaint2D() {
           const sx = G.cx + G.S * (nx / a);
           if (sx + rPx < -10 || sx - rPx > W + 10) return;
           const sy1 = G.y0 - G.S * (s / absA), sy2 = G.y0 + G.S * (s / absA);
-          if (useLune2D) {
-            const dy = sy1 - G.y0, dx = Math.sqrt(Math.max(0, rPx * rPx - dy * dy));
-            lune(path, sx, sy1, rPx, sx, sy2, rPx, sx - dx, G.y0, sx + dx, G.y0, inUhp);
-          } else {
-            path.moveTo(sx + rPx, sy1); path.arc(sx, sy1, rPx, 0, TAU, false);
-            path.moveTo(sx + rPx, sy2); path.arc(sx, sy2, rPx, 0, TAU, true);
-          }
+          const dy = sy1 - G.y0, dx = Math.sqrt(Math.max(0, rPx * rPx - dy * dy));
+          lune(path, sx, sy1, rPx, sx, sy2, rPx, sx - dx, G.y0, sx + dx, G.y0, inUhp);
           return;
         }
         const vTop = (G.y0 + 8) / G.S, N = 14;
@@ -641,14 +632,9 @@ export function createDiscPaint2D() {
       if (n[2] - s < 0.03) { const q = band(l, half); if (q) slow.push(q); return; }
       const u = 1 / (n[2] + s), w = 1 / (n[2] - s);
       const x1 = cx + Rpx * n[0] * u, y1 = cy - Rpx * n[1] * u, r1 = Rpx * ch * u, x2 = cx + Rpx * n[0] * w, y2 = cy - Rpx * n[1] * w, r2 = Rpx * ch * w;
-      if (useLune2D) {
-        const mm = Math.hypot(n[0], n[1]), e0 = n[0] / mm, e1 = n[1] / mm, k0 = n[2] / mm, k1 = 1 / mm;
-        const ax = k0 * e0 - k1 * e1, ay = k0 * e1 + k1 * e0, bx = k0 * e0 + k1 * e1, by = k0 * e1 - k1 * e0;
-        lune(path, x1, y1, r1, x2, y2, r2, cx + Rpx * ax, cy - Rpx * ay, cx + Rpx * bx, cy - Rpx * by, inDisc);
-      } else {
-        path.moveTo(x1 + r1, y1); path.arc(x1, y1, r1, 0, TAU, false);
-        path.moveTo(x2 + r2, y2); path.arc(x2, y2, r2, 0, TAU, true);
-      }
+      const mm = Math.hypot(n[0], n[1]), e0 = n[0] / mm, e1 = n[1] / mm, k0 = n[2] / mm, k1 = 1 / mm;
+      const ax = k0 * e0 - k1 * e1, ay = k0 * e1 + k1 * e0, bx = k0 * e0 + k1 * e1, by = k0 * e1 - k1 * e0;
+      lune(path, x1, y1, r1, x2, y2, r2, cx + Rpx * ax, cy - Rpx * ay, cx + Rpx * bx, cy - Rpx * by, inDisc);
     };
     const bandMinEff = BAND_MIN;
     // (a band too narrow to draw, or out of sight: left out)

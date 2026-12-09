@@ -15,6 +15,7 @@
 import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius, mirrorInk } from './marks.js';
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, sphereChartGeom } from './sphere-chart.js';
 import { parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
+import { QUAD_VS, SRGB_GLSL, compileProgramBatch } from './gl-utils.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -667,13 +668,7 @@ function drawFaceMark(ctx, c, ord, angRad, ink, ground, face, S) {
 
 // ---- WebGL2 Shaders ----
 
-const FULLSCREEN_VS = `#version 300 es
-precision highp float;
-void main() {
-  float x = float((gl_VertexID & 1) << 2) - 1.0;
-  float y = float((gl_VertexID & 2) << 1) - 1.0;
-  gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
+const FULLSCREEN_VS = QUAD_VS;
 
 // Tight circumscribed 12-gon bounding mesh for 3D Globe (skips all background pixels without discard!)
 // and fullscreen triangle when uMeshMode == 0 (Stereographic & Peirce Quincuncial).
@@ -700,12 +695,7 @@ void main() {
 }`;
 
 const GLOBE_SHADE_GLSL = `
-vec3 linToSrgb(vec3 c) {
-  vec3 cl = max(c, vec3(0.0));
-  vec3 lo = 12.92 * cl;
-  vec3 hi = 1.055 * pow(cl, vec3(1.0 / 2.4)) - 0.055;
-  return mix(lo, hi, step(vec3(0.0031308), cl));
-}
+${SRGB_GLSL}
 
 // Viewer-locked 3D globe highlight + Lambertian/Fresnel/specular shading (light + dark mode pebbles keep 3D relief)
 vec3 applyGlobeLighting(vec3 rgbLin, vec2 cssPos, vec2 center, float rpx, vec3 hiTintLin, float dark) {
@@ -847,11 +837,7 @@ uniform vec2 uDstInv;
 uniform float uDstSrgb;    // 1.0 when target is SRGB8_ALPHA8 (hardware encodes), 0.0 for RGBA8 fallback
 uniform float uRmax;       // stereographic half-width covered by tmpFbo (1.35 globe, 1.65 stereo)
 out vec4 o;
-
-vec3 linToSrgbP1(vec3 c) {
-  vec3 cl = max(c, vec3(0.0));
-  return mix(12.92 * cl, 1.055 * pow(cl, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), cl));
-}
+${SRGB_GLSL}
 
 void main() {
   vec2 uv = gl_FragCoord.xy * uDstInv;
@@ -869,7 +855,7 @@ void main() {
     q = uStepCan * q;
   }
   vec3 avg = acc / float(uTaps);
-  o = vec4(uDstSrgb > 0.5 ? avg : linToSrgbP1(avg), 1.0);
+  o = vec4(uDstSrgb > 0.5 ? avg : linToSrgb(avg), 1.0);
 }`;
 
 // Coprime 2-Pass Tent Blur — Pass 2: integrate Pass-1 stereographic FBO over [0, T] -> exact sinc^2 Tent shutter!
@@ -894,11 +880,6 @@ uniform vec3 uRimColLin;
 uniform float uInvSpan;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
-
-vec3 srgbToLinP2(vec3 c) {
-  vec3 cl = max(c, vec3(0.0));
-  return mix(cl / 12.92, pow((cl + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), cl));
-}
 
 void main() {
   vec2 cssPos = (gl_FragCoord.xy * uDstInv) * uCssSize;
@@ -925,7 +906,7 @@ void main() {
       vec2 uv = 0.5 + s * invSpan;
       if (uv.x >= 0.002 && uv.x <= 0.998 && uv.y >= 0.002 && uv.y <= 0.998) {
         vec3 tCol = texture(uTmp, uv).rgb;
-        acc += uSrcSrgb > 0.5 ? tCol : srgbToLinP2(tCol);
+        acc += uSrcSrgb > 0.5 ? tCol : srgbToLin(tCol);
       } else {
         acc += texture(uCube, uViewT * pj).rgb;
       }
@@ -1018,57 +999,8 @@ void main() {
 export function createSphereCubemapPass(gl, emptyVao) {
   if (!gl) return null;
 
-  // 2-pass parallel batch compiler: submits all compileShader + linkProgram calls before any blocking get*Parameter!
   function compileBatch(specs) {
-    const staged = specs.map(([vsSrc, fsSrc]) => {
-      const vs = gl.createShader(gl.VERTEX_SHADER);
-      gl.shaderSource(vs, vsSrc);
-      gl.compileShader(vs);
-      const fs = gl.createShader(gl.FRAGMENT_SHADER);
-      gl.shaderSource(fs, fsSrc);
-      gl.compileShader(fs);
-      const prog = gl.createProgram();
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      return { prog, vs, fs };
-    });
-
-    const out = [];
-    try {
-      for (let k = 0; k < staged.length; k++) {
-        const { prog, vs, fs } = staged[k];
-        const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
-        if (!linked) {
-          const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
-          const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
-          const msg = !vsOk ? ('sphere-gl VS: ' + gl.getShaderInfoLog(vs))
-            : !fsOk ? ('sphere-gl FS: ' + gl.getShaderInfoLog(fs))
-            : ('sphere-gl link: ' + gl.getProgramInfoLog(prog));
-          throw new Error(msg);
-        }
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-        staged[k].vs = null;
-        staged[k].fs = null;
-        const u = {};
-        const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-        for (let i = 0; i < n; i++) {
-          const info = gl.getActiveUniform(prog, i);
-          if (!info) continue;
-          u[info.name] = gl.getUniformLocation(prog, info.name);
-        }
-        out.push({ prog, u });
-      }
-    } catch (err) {
-      for (const s of staged) {
-        if (s.vs) gl.deleteShader(s.vs);
-        if (s.fs) gl.deleteShader(s.fs);
-        if (s.prog) gl.deleteProgram(s.prog);
-      }
-      throw err;
-    }
-    return out;
+    return compileProgramBatch(gl, specs.map(([vsSrc, fsSrc]) => [vsSrc, fsSrc, { label: 'sphere-gl' }]));
   }
 
   let restP, pass1P, pass2P;

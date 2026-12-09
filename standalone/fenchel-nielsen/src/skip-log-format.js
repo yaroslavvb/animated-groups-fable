@@ -13,20 +13,20 @@ export const SKIP_LOG_MAX_ENTRIES = 40;
 export const MAX_ACTIONS_PER_EPISODE = 16;
 export const MAX_TRACE_STEPS = 48;
 export const MAX_SWIPES_PER_EPISODE = 24;
-export const MAX_SKIP_EVENTS = 12;
-export const MAX_POP_EVENTS = 16;
-export const MAX_NEAR_MISS_POPS = 8;
+const MAX_SKIP_EVENTS = 12;
+const MAX_POP_EVENTS = 16;
+const MAX_NEAR_MISS_POPS = 8;
 export const MAX_TIER_EVENTS = 24;
-export const MAX_ANOMALIES = 16;
-export const MAX_SLOW_NOTES = 4;
-export const MAX_TOP_STAGES = 6;
-export const CADENCE_JERK_KINDS = new Set([
+const MAX_ANOMALIES = 16;
+const MAX_SLOW_NOTES = 4;
+const MAX_TOP_STAGES = 6;
+const CADENCE_JERK_KINDS = new Set([
   'drag-cadence-jerk',
   'wheel-cadence-jerk',
   'motion-cadence-jerk',
 ]);
 export const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
-export const GHOST_RANK = { none: 0, mild: 1, moderate: 2, severe: 3 };
+const GHOST_RANK = { none: 0, mild: 1, moderate: 2, severe: 3 };
 export const AUTO_HOST_RE = /^(yaroslavvb\.github\.io|(?:[a-z0-9-]+\.)?spacesheep\.(?:dev|app))$/i;
 
 export function safeStorageGet(storage, key) {
@@ -126,7 +126,7 @@ export function round3(v) {
   return Number.isFinite(v) ? +v.toFixed(3) : 0;
 }
 
-export function parseUserAgentInfo(ua = '', nav = null, hints = null) {
+function parseUserAgentInfo(ua = '', nav = null, hints = null) {
   const s = String(ua || '');
   const maxTouch = nav && Number.isFinite(nav.maxTouchPoints) ? nav.maxTouchPoints : 0;
   let os = '';
