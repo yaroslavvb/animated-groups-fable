@@ -12701,6 +12701,13 @@ one pop; it fails the same way on main's own build. With the window's wells and 
 `3b91f2a2`: the four sections this touches (the cusp, the Multiscale box, the Viscosity line, the refused store),
 36 of 36.
 
+**Live,** Tue 8 Dec 2026, 16:31 to 16:45, on GitHub Pages and on Spacesheep: `95d8cffc`, then `03bfe46e`, the same
+page built again so that its stamp names that commit. Against the Pages address the cusp's section, the Multiscale
+box's and the refused store's pass 22 of 22. On Spacesheep (version `827544c048f5`) the page's script is the
+build's byte for byte. In the viewer's frame, on his view of `24∞`, a window is in use and 16 in a hundred of the
+middle is flat at one scale, 15 multiscale (read on the other session's `17eaaaf8`, which went out on top of this
+five minutes later); on Pages, 19 and 15.
+
 ## Choices of mine he has not judged
 
 - Up a cusp the zoom window stands aside (Tue 8 Dec 2026): both modes are changed, though his still was of one
