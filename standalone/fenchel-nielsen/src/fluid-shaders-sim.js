@@ -614,12 +614,16 @@ void main() {
   o = vec4(clamp(nextRgb, 0.0, 1.0), clamp(nextA, 0.0, 1.0));
 }`;
 
+// (The block is as long as fluid-gl.js fills it: MAX_BATCH_COPIES places, then as many pushes, then MAX_BATCH_JETS
+// colours and ranges. The lengths are written from the constants, here and in the loops below. With the constant at
+// 80 and the lengths still spelled 64, the shader read its colours and ranges 16 places early and every batch laid
+// nothing: the Jets had no ink on a hyperbolic or a flat surface, from 94e768eb until this.)
 export const SPLAT_UBO_GLSL = `
 layout(std140) uniform SplatBlock {
-  vec4 uBatchQ[64];
-  vec4 uBatchV[64];
-  vec4 uJetColor[12];
-  vec4 uJetRange[12];
+  vec4 uBatchQ[${MAX_BATCH_COPIES}];
+  vec4 uBatchV[${MAX_BATCH_COPIES}];
+  vec4 uJetColor[${MAX_BATCH_JETS}];
+  vec4 uJetRange[${MAX_BATCH_JETS}];
 };`;
 
 export const BATCH_SPLAT_VEL_FS = `#version 300 es
@@ -658,7 +662,7 @@ void main() {
     vec2 vel = isFolded ? texture(uTarget, uvDom).xy : texelFetch(uTarget, ij, 0).xy;
     float texSize = max(length(uE1), length(uE2)) / float(uRes);
     float minR = 1.15 * texSize;
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < ${MAX_BATCH_COPIES}; i++) {
       if (i >= uBatchCount) break;
       vec4 bq = uBatchQ[i];
       float rEff = max(bq.z, minR);
@@ -696,7 +700,7 @@ void main() {
     vec3 q = octDecode(uvDom);
     vec3 e1q, e2q;
     octBasis(q, e1q, e2q);
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < ${MAX_BATCH_COPIES}; i++) {
       if (i >= uBatchCount) break;
       vec4 bq = uBatchQ[i];
       float rEff = max(bq.w, minR);
@@ -724,7 +728,7 @@ void main() {
     float texSize = (2.0 * avgH / float(uRes)) * lamH(uvDom, uDomCenter, uDomHalf);
     float minR = 1.15 * texSize;
     vec3 q = fromDisc(z);
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < ${MAX_BATCH_COPIES}; i++) {
       if (i >= uBatchCount) break;
       vec4 bq = uBatchQ[i];
       float rEff = max(bq.w, minR);
@@ -792,7 +796,7 @@ void main() {
       float r2Inv = 1.0 / max(1e-6, rEff * rEff);
       float isHard = uJetColor[j].w;
       float wSum = 0.0;
-      for (int i = iStart; i < iEnd && i < 64; i++) {
+      for (int i = iStart; i < iEnd && i < ${MAX_BATCH_COPIES}; i++) {
         vec2 duv = uvDom - uBatchQ[i].xy;
         duv.x -= floor(duv.x + 0.5);
         if (uFrieze == 0) duv.y -= floor(duv.y + 0.5);
@@ -827,7 +831,7 @@ void main() {
       float r2Inv = 1.0 / max(1e-6, rEff * rEff);
       float isHard = uJetColor[j].w;
       float wSum = 0.0;
-      for (int i = iStart; i < iEnd && i < 64; i++) {
+      for (int i = iStart; i < iEnd && i < ${MAX_BATCH_COPIES}; i++) {
         vec3 d = q - uBatchQ[i].xyz;
         float arg = dot(d, d) * r2Inv;
         wSum += batchSplatW(arg, isHard);
@@ -858,7 +862,7 @@ void main() {
       float r2Inv = 1.0 / max(1e-6, rEff * rEff);
       float isHard = uJetColor[j].w;
       float wSum = 0.0;
-      for (int i = iStart; i < iEnd && i < 64; i++) {
+      for (int i = iStart; i < iEnd && i < ${MAX_BATCH_COPIES}; i++) {
         vec3 qk = uBatchQ[i].xyz;
         float ch = q.z * qk.z - q.x * qk.x - q.y * qk.y;
         float arg = 2.0 * max(0.0, ch - 1.0) * r2Inv;

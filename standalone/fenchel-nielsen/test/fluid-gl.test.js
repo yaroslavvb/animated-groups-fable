@@ -92,10 +92,17 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
   for (const name of ['BATCH_SPLAT_VEL_FS', 'BATCH_SPLAT_DYE_FS']) {
     const src = FLUID_SHADERS[name];
     assert.ok(src.includes('layout(std140) uniform SplatBlock'), `${name}: missing SplatBlock std140 UBO`);
-    assert.ok(src.includes('vec4 uBatchQ[64];'), `${name}: missing uBatchQ[64]`);
-    assert.ok(src.includes('vec4 uBatchV[64];'), `${name}: missing uBatchV[64]`);
-    assert.ok(src.includes('vec4 uJetColor[12];'), `${name}: missing uJetColor[12]`);
-    assert.ok(src.includes('vec4 uJetRange[12];'), `${name}: missing uJetRange[12]`);
+    // (the block's lengths are the constants fluid-gl.js fills it by, and so are the loops that read it: with the
+    // constant at 80 and the shader's arrays at 64, as 94e768eb left them, the shader read its colours and ranges
+    // 16 places early and every batch laid nothing: no ink on a hyperbolic or a flat surface)
+    assert.ok(src.includes(`vec4 uBatchQ[${MAX_BATCH_COPIES}];`), `${name}: uBatchQ as long as MAX_BATCH_COPIES`);
+    assert.ok(src.includes(`vec4 uBatchV[${MAX_BATCH_COPIES}];`), `${name}: uBatchV as long as MAX_BATCH_COPIES`);
+    assert.ok(src.includes(`vec4 uJetColor[${MAX_BATCH_JETS}];`), `${name}: uJetColor as long as MAX_BATCH_JETS`);
+    assert.ok(src.includes(`vec4 uJetRange[${MAX_BATCH_JETS}];`), `${name}: uJetRange as long as MAX_BATCH_JETS`);
+    assert.doesNotMatch(src, /uBatch[QV]\[(?!80\])\d+\]/, `${name}: no other length written out`);
+    const loops = [...src.matchAll(/for \(int i = [^;]+; (?:i < iEnd && )?i < (\d+); i\+\+\)/g)].map((m) => Number(m[1]));
+    assert.ok(loops.length >= 3 && loops.every((n) => n === MAX_BATCH_COPIES), `${name}: every loop over the places goes to MAX_BATCH_COPIES (${loops.join(' ')})`);
+    assert.doesNotMatch(src, /\$\{/, `${name}: the lengths are filled in`);
   }
 
   for (const name of ['SPLAT_VEL_FS', 'SPLAT_DYE_FS']) {
