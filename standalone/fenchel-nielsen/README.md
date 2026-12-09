@@ -12604,8 +12604,108 @@ section pass 25 of 25, with 38 passes a frame at one scale against 51. On Spaces
 page's script is the build's byte for byte; in the viewer's frame an address with `multi=0` opens at one scale with
 the box unticked, and one without it multiscale with the box ticked.
 
+## Up a cusp the zoom window stands aside (Tue 8 Dec 2026)
+
+His note of Tue 8 Dec 2026, 15:43, typed in the session with a still of the page: `24∞` in the Jets, the
+Multiscale box unticked, the viscosity at 0.50, not zoomed, the picture slid far up the cusp.
+
+> something weird is happening with jets in this orbifold, maybe needs to be fixed
+
+**What the still shows.** The cusp fills the disc, and in it stand large flat discs of the cusp's green, one
+inside another, light and dark by turns, each with a hard edge and nothing moving in them. At the left the picture
+changes along a straight line to fine streaming lines.
+
+**The cause.** Three fluids draw a hyperbolic surface with a cusp.
+
+- *The disc's grid* (the parent, `src/fluid-gl.js`): the whole surface, in the disc. Up a cusp its cells are
+  stretched without end, so it is not shown there.
+- *The cusp's own solver* (`src/fluid-cusp-gl.js`): the cusp in its own chart, as fine far up as low down. The
+  display blends its ink in from $s = 0.60$ and shows nothing else from $s = 0.95$ ($s$ is the logarithm of the
+  height in the cusp's chart; the horocycle of length 1 is $s = 0$).
+- *The zoom window* (`src/fluid-hyp-zoom-gl.js`): a finer copy of the disc's grid over what is in sight. It comes
+  into use past a zoom of about 1.4, and at no zoom at all wherever the disc's grid would be coarse on the screen.
+  The measure of that (`computeViewportPptGrid`) knows nothing of cusps, so a cusp large in the picture brings the
+  window in.
+
+The window is fed by the disc's grid alone, and the display laid it over the whole of its square after the cusp's
+ink had been blended in: up a cusp it covered the cusp's own picture. What it had there was the cusp's wells (the
+Jets' discs of ink with an edge, one above another up the cusp, in alternate tones; `src/jets.js`, `deepWells`).
+The disc's grid leaves those out, since the cusp's solver draws them, but the window took every packet. At one
+scale the window's flow is the disc's grid's, which has next to none that far up, so they stood as laid. The
+straight line is the window's edge.
+
+It was so in both modes, and since before the Multiscale box: with eddies of its own the window showed the cusp
+dark and bare with one pale disc. And not only far up a cusp: wherever the window is in use at no zoom, a cusp in
+sight was a flat disc of one tone. In a window of 1100 by 820 px (two device pixels to the px) that is the first
+sight of `∞∞∞`, `o∞` and `∗∞∞∞`; at 1280 by 900, of `∞∞∞∞`.
+
+**What is built.**
+
+- *The display* (`src/fluid-shaders-display.js`). `blendCuspInkH` keeps count of how much of what it gave a pixel
+  is a cusp's own ink (`cuspInkShare`: the mean of its weights over the shutter's taps), and `applyHypChild` lays
+  the window on by one less that share. From $s = 0.95$ the window is not read at all. It holds in the three
+  hyperbolic displays (the one that folds each pixel, the fast one, the cached one), so in the disc, the half-plane
+  and the Klein disc, at rest and in motion, in both modes and in the Fluid print.
+- *The window's ink* (`src/fluid-gl-cusps.js`, `isPureCuspWell`; `src/fluid-hyp-zoom-gl.js`, `applySplatBatch`).
+  The rule by which the disc's grid leaves out a well far up a cusp is now a function, and the window is handed the
+  domain's cusps and leaves out the same wells. A window that stands in for the disc's grid has what the grid has;
+  otherwise a flow that comes down a cusp would carry ink into sight that the surface's own grid never had.
+
+**What it looks like.** Up the cusp the picture is the cusp's own: streams of ink in fine lines that draw together
+toward the cusp's point, the same with the window in use as without it, with no seam where the window ends. In the
+half-plane they are upright lines. Measured on the still's view by the new check (the middle fifth of the
+picture, the share of its pixels with no step of brightness to the next): 94 in a hundred flat at one scale and 60
+multiscale before, 5 and 6 now; with the window switched off, 6 before and 7 now.
+
+**Choices of mine he has not judged.**
+
+- *Both modes are changed*, though his still was of one scale: the flat discs were the window's in both.
+- *Up a cusp a zoom shows the cusp's own grid*, with no window over it: at 3 times its lines are soft where the
+  window's ink beside it is sharp. The cusp's solver would have to be made finer for more.
+- *The blend is the display's own* ($s$ from 0.60 to 0.95): in it the window shows by what is left of the disc's
+  grid's share.
+
+**Not built.**
+
+- The window still runs while all it could show lies under a cusp, and a cusp in sight still brings it in at no
+  zoom: the measure that brings it in does not know of cusps. That is a matter of speed, not of the picture (the
+  window costs 39 passes a frame at one scale and 54 multiscale on a hyperbolic surface), and his word of 4 Dec
+  stands ("Don't optimize things for now").
+- A window for the cusp's own solver.
+
+**Found on the way: the page did not start where its store is refused.** The whole check, run for this change,
+failed in the section of his note of Mon 7 Dec 2026, 21:16 ("a page that is refused every read of its two stores
+starts all the same"): started, no. Since `cec89c07` of that afternoon (the telemetry's first-touch and
+tab-return times) `src/skip-log.js` read `sessionStorage` as the logger was made, and in a frame that Chrome
+refuses its store that read throws, `typeof` and all. It is now read inside a `try`, and the logger goes without
+it there. `test/skip-log.test.js` has a test of it (a `sessionStorage` whose read throws), which fails on the code
+as it was; the check's section passes again.
+
+**Checks.** `node --test`: `test/cusp-window.test.js`, seven tests (the blend counts itself; the window is laid
+on by one less the share and not read where the share is whole; each of the three displays blends before it lays
+the window on, in every path; the share's arithmetic; which packets are a cusp's solver's alone, and that `24∞`'s
+wells are), and one more in `test/fluid-hyp-zoom-gl.test.js` (the window, told of the cusps, lays nothing of a
+high well, lays a low well and a jet as ever, and lays everything when told of none). `tools/check.mjs`: a new
+section of 5 checks on his view of `24∞`: at one scale a window is in use and the middle is not flat; with the
+window switched off it reads the same; multiscale the same. On the build before the change that section fails 3
+of 5 (94 in a hundred flat at one scale, 60 multiscale, 6 with the window off).
+
+The whole suite, on the mini. `node --test`, on top of main's `3b91f2a2`: 1205 of 1205 (`test/ahead.test.js`, a
+test of frame timing that this change does not touch, failed once in four runs). `tools/check.mjs` with ten
+browsers at once, on `1f8f0ab2` with the display's change: 2017 of 2030, and 17 more that the mini did not judge.
+Of the 13: four are main's known ones (the sparks' shapes, "quiet: at half strength", the half-plane's lead,
+`oo∗∗`'s blurred frame); three are the store's, above, and pass now; six passed when their sections were run again
+with four browsers at once (the turn of `5•`, the hard pinch, the commas of `3333`, the 3D figure of `22∞` under a
+mouse, the catalog's board, Peirce 532). In that second run "`4∗2` zoomed 1 to 6 times: 0 visual pops" failed with
+one pop; it fails the same way on main's own build. With the window's wells and the store's read in, on
+`3b91f2a2`: the four sections this touches (the cusp, the Multiscale box, the Viscosity line, the refused store),
+36 of 36.
+
 ## Choices of mine he has not judged
 
+- Up a cusp the zoom window stands aside (Tue 8 Dec 2026): both modes are changed, though his still was of one
+  scale; up a cusp a zoom shows the cusp's own grid, soft at 3 times beside the window's sharp ink; in the display's
+  blend the window shows by what is left of the disc's grid's share. The list is in that section.
 - One scale, the Multiscale box (Tue 8 Dec 2026): ticked as the page opens, at his word, though the unticked
   picture is the cleaner one zoomed in; the box above the Viscosity line; the word; a window is still made at one
   scale; nothing changes at 1 times; a jet's dark ink between flashes stays a clean thread; the list of prints is
@@ -13029,6 +13129,9 @@ the box unticked, and one without it multiscale with the box ticked.
 
 ## Not built
 
+- Of the cusp and the zoom window (Tue 8 Dec 2026): the window still runs while all it could show lies under a
+  cusp, and a cusp in sight still brings it in at no zoom (a matter of speed, left at his word of 4 Dec); a window
+  for the cusp's own solver. The list is in that section.
 - Of one scale (Tue 8 Dec 2026): ink made sharp again deep in a quiet place, away from any nozzle (both modes are
   soft there at 16 to 32 times); the ripple of the eddies' window on hyperbolic surfaces is not mended; the specks
   are not drawn while a window is in use, in either mode. The list is in that section.

@@ -527,3 +527,45 @@ test('one scale: with multiscale off the hyperbolic window takes the parent\'s f
   assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS').uParentCrisp, 0.45);
   hz.dispose();
 });
+
+test('the hyperbolic window leaves out a well\'s ink far up a cusp, as the disc\'s grid does, and takes everything else', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d = buildFluidDomain(makeModel(parseSignature('24i')));
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 });
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.2 });
+  assert.equal(hz.isActive(), true);
+  const draws = () => Object.fromEntries(env.events.drawsByTag);
+  const since = (a, b, tag) => (b[tag] || 0) - (a[tag] || 0);
+  // (a cusp whose chart is the plain one: a point at the height y of it has s = ln y)
+  const up = (y) => [0, (1 - y * y) / (2 * y), (1 + y * y) / (2 * y)];
+  const cusps = [{ Finv: [1, 0, 0, 0, 1, 0, 0, 0, 1] }];
+  const high = { kind: 'H', inkOnly: true, deep: 1, radius: 0.1, color: [0.2, 0.7, 0.5], copies: [{ q: up(Math.exp(2.5)) }, { q: up(Math.exp(4)) }] };
+  const low = { kind: 'H', inkOnly: true, deep: 1, radius: 0.1, color: [0.2, 0.7, 0.5], copies: [{ q: up(Math.exp(0.7)) }] };
+  const jet = { kind: 'H', radius: 0.06, color: [0.3, 0.8, 0.9], copies: [{ q: up(Math.exp(2.5)), v: [2, 0] }] };
+
+  // told of the cusps, it lays nothing of the high well
+  let a = draws();
+  assert.equal(hz.applySplatBatch([high], { cusps }), false, 'nothing was laid');
+  let b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 0);
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_VEL_FS'), 0);
+  // a well that reaches the blend, and a jet up the cusp, are laid as ever (the jet with its push)
+  a = draws();
+  assert.equal(hz.applySplatBatch([high, low, jet], { cusps }), true);
+  b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 1, 'one pass of ink for the two that are laid');
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_VEL_FS'), 1, 'and the jet\'s push');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SPLAT_DYE_FS').uPktCount, 2, 'two packets, not three');
+  // not told of any cusp (a surface whose cusps have no solver running), it lays the high well too
+  a = draws();
+  assert.equal(hz.applySplatBatch([high]), true);
+  assert.equal(hz.applySplatBatch([high], { cusps: null }), true);
+  assert.equal(hz.applySplatBatch([high], { cusps: [] }), true);
+  b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 3);
+  hz.dispose();
+});

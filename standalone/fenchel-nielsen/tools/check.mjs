@@ -17985,6 +17985,73 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 10);
 
+section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something weird is happening with jets in this orbifold"): up a cusp the zoom window stands aside for the cusp\'s own ink', async () => {
+  const err0 = errors.length;
+  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
+  // (24 with a cusp, the picture slid up the cusp as his still had it: its middle is far up the cusp, where the
+  // display shows the cusp's own solver's ink. The disc's grid is stretched there past what the display lets by, so a
+  // zoom window comes into use at no zoom at all; and the window knows nothing of a cusp)
+  const UP = 'k=24i&print=jets&v=0_-1.4906188808_2.4381262169_1.1367125746';
+  // (how flat the middle of the picture is: the share of its pixels with no step of brightness to the next one across
+  // or down, in a square a fifth of the picture's lesser side wide; its mean brightness; and what the fluid says)
+  const read = (pg) => pg.evaluate(() => {
+    const s = window.fn.shot(), w = s.w, h = s.data.length / 4 / w, d = s.data;
+    const L = (x, y) => { const i = 4 * (y * w + x); return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; };
+    const cx = Math.round(w / 2), cy = Math.round(h / 2), r = Math.round(0.1 * Math.min(w, h));
+    let flat = 0, n = 0, lum = 0;
+    for (let y = cy - r; y < cy + r; y++) for (let x = cx - r; x < cx + r; x++) {
+      const a = L(x, y);
+      if (Math.max(Math.abs(L(x + 1, y) - a), Math.abs(L(x, y + 1) - a)) < 1) flat++;
+      lum += a; n++;
+    }
+    const f = window.fn.fluid(), st = window.fn.state();
+    return { flat: flat / n, lum: lum / n, window: !!f.hypZoomActive, multi: f.multiscale, zoom: st.zoom, sig: st.sig, print: st.print };
+  });
+  // (the fluid run on for twelve seconds of its own time, the window given the time to come in, then two seconds more)
+  const run = async (pg) => {
+    for (let i = 0; i < 6; i++) { await pg.evaluate(() => window.fn.jetsStep(120)); await pg.waitForTimeout(60); }
+    await pg.waitForFunction(() => window.fn.fluid().hypZoomActive, null, { timeout: 8000 }).catch(() => null);
+    for (let i = 0; i < 2; i++) { await pg.evaluate(() => window.fn.jetsStep(60)); await pg.waitForTimeout(120); }
+    await waitFrames(pg, 3);
+    return read(pg);
+  };
+  const pc = (v) => Math.round(100 * v);
+  // (before the change the middle read 96 in a hundred flat at one scale and 81 multiscale: the cusp's wells as the
+  // window had them, discs of one tone with an edge; with the cusp's own ink it reads 13 or 14)
+  const FLAT = 0.5;
+
+  // -- at one scale, as his still was
+  const { ctx, page: A } = await open(desk, UP + '&multi=0', true, true);
+  await settled(A);
+  const a = await run(A);
+  ok(a.sig === '24∞' && a.print === 'jets' && a.multi === false && a.zoom === 1 && a.window && a.flat < FLAT && a.lum > 12,
+    '24 with a cusp in the Jets at one scale, the picture slid up the cusp and not zoomed: a zoom window is in use, and the middle of the picture, far up the cusp, is not flat discs of one tone: fewer than half of its pixels are without a step of brightness to the next (96 in a hundred were), and it is lit',
+    `(${a.sig}, zoom ${a.zoom}, multiscale ${a.multi}; a window in use: ${a.window}; flat ${pc(a.flat)} in a hundred of the middle; its mean brightness ${a.lum.toFixed(1)} of 255)`);
+
+  // -- the same with the window switched off: the picture of the cusp is the same kind of picture, so the window adds nothing there
+  await A.evaluate(() => window.fn.flags.set({ 'fluid.hypZoom': false }));
+  await A.waitForFunction(() => !window.fn.fluid().hypZoomActive, null, { timeout: 8000 }).catch(() => null);
+  await A.evaluate(() => window.fn.jetsStep(30)); await waitFrames(A, 3);
+  const off = await read(A);
+  ok(!off.window && off.flat < FLAT && Math.abs(off.flat - a.flat) < 0.12 && Math.abs(off.lum - a.lum) < 0.3 * Math.max(a.lum, off.lum),
+    'with the zoom window switched off the middle of the picture is as it was with it: as little of it flat, and as bright (up a cusp the window shows nothing of its own)',
+    `(without a window: flat ${pc(off.flat)} in a hundred, brightness ${off.lum.toFixed(1)}; with it: ${pc(a.flat)} and ${a.lum.toFixed(1)})`);
+  await A.evaluate(() => window.fn.flags.set({ 'fluid.hypZoom': true }));
+  await ctx.close();
+
+  // -- multiscale: the same picture of the cusp (there the window left the cusp dark and bare, 81 in a hundred of the middle flat)
+  {
+    const { ctx: c2, page: B } = await open(desk, UP, true, true);
+    await settled(B);
+    const b = await run(B);
+    ok(b.multi === true && b.window && b.flat < FLAT && b.lum > 12 && Math.abs(b.flat - a.flat) < 0.12,
+      'multiscale, the same view: a window in use, and the middle of the picture is the cusp\'s own ink too, as little of it flat as at one scale',
+      `(multiscale ${b.multi}; a window in use: ${b.window}; flat ${pc(b.flat)} in a hundred of the middle (at one scale ${pc(a.flat)}); brightness ${b.lum.toFixed(1)})`);
+    await c2.close();
+  }
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 6);
+
 section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, and its rim stays at the foot of the picture ("the bottom one third of the visualization window is just black, which is weird")', async () => {
   const err0 = errors.length;
   const his = { viewport: { width: 1728, height: 929 }, colorScheme: 'dark' };

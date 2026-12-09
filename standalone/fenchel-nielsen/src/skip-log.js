@@ -320,9 +320,11 @@ export function createSkipLogger(deps = {}) {
   let viscBatchTimer = null;
 
   const LAST_HIDDEN_KEY = 'fn.lastHidden';
-  const sStorage = deps.sessionStorage !== undefined
-    ? deps.sessionStorage
-    : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+  // (in a frame that Chrome refuses its store, the read of `sessionStorage` itself throws, `typeof` included: the
+  // page did not start there. tools/check.mjs, "a page that is refused every read of its two stores")
+  let sStorage = null;
+  if (deps.sessionStorage !== undefined) sStorage = deps.sessionStorage;
+  else { try { sStorage = typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { sStorage = null; } }
   let firstInteractionPending = true;
   let firstInteractionStartPerf = 0;
   let firstInteractionStartFrames = 0;

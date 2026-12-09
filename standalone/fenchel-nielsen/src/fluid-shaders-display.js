@@ -85,7 +85,16 @@ vec4 sampleCuspDye(int idx, vec2 uv) {
   if (idx == 2) return sampleDyeCrispRect(uCuspDye2, uv, uCuspDyeSize);
   return sampleDyeCrispRect(uCuspDye3, uv, uCuspDyeSize);
 }
+// How much of what blendCuspInkH has given this pixel is a cusp's own ink: its weights summed, and how many times it
+// was asked (once a tap of the shutter). The zoom window of the hyperbolic display stands aside by their mean
+// (applyHypChild): up a cusp the picture is the cusp's own solver's, which the window knows nothing of.
+float gCuspWSum = 0.0;
+float gCuspWCount = 0.0;
+float cuspInkShare() {
+  return gCuspWCount > 0.0 ? clamp(gCuspWSum / gCuspWCount, 0.0, 1.0) : 0.0;
+}
 vec4 blendCuspInkH(vec4 base, vec3 q) {
+  gCuspWCount += 1.0;
   if (uCuspCount <= 0) return base;
   int bestC = -1;
   float bestS = -1e9;
@@ -109,6 +118,7 @@ vec4 blendCuspInkH(vec4 base, vec3 q) {
   float v = clamp((bestS - uCuspSRange.x) / max(1e-5, uCuspSRange.y - uCuspSRange.x), epsY, 1.0 - epsY);
   vec4 cInk = sampleCuspDye(bestC, vec2(fract(bestX), v));
   float w = smoothstep(0.60, 0.95, bestS);
+  gCuspWSum += w;
   return mix(base, cInk, w);
 }`;
 
@@ -1156,6 +1166,12 @@ vec2 screenToZPicH(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx) {
 }
 vec4 applyHypChild(vec4 baseDye, vec2 pos, float mag) {
   if (uHypChildParams.y > 0.001 && uHypChildParams.x > 0.0 && uHypChildDyeRes > 1.0) {
+    // (up a cusp the base picture is the cusp's own solver's ink, and the window stands aside for it by as much as
+    // that ink was blended in. The window is fed by the disc's grid alone, which has no flow up a cusp and none of
+    // the cusp's ink: left over it, the cusp's wells stood as flat discs, one inside another, with a seam where the
+    // window ended. His note of Tue 8 Dec 2026, on 24 with a cusp.)
+    float keep = 1.0 - cuspInkShare();
+    if (keep <= 0.002) return baseDye;
     vec2 zChild = screenToZPicH(pos, uChart, uUhp, uCenter, uRpx);
     vec2 cUv = zChild * uHypChildParams.x + 0.5;
     float edgeMin = min(min(cUv.x, 1.0 - cUv.x), min(cUv.y, 1.0 - cUv.y));
@@ -1165,7 +1181,7 @@ vec4 applyHypChild(vec4 baseDye, vec2 pos, float mag) {
       float cMag = uFilter == 0 ? viewMagFromUv(cUv, uHypChildDyeRes) : 0.0;
       float cPpt = uFilter == 0 ? viewPptFromUv(cUv, uHypChildDyeRes) : 0.0;
       vec4 childCol = sampleDyeClamped(uHypChildDye, cUv, uHypChildDyeRes, uFilter, max(mag, cMag), cPpt, uSimTime);
-      return mix(baseDye, childCol, edge * uHypChildParams.y);
+      return mix(baseDye, childCol, edge * uHypChildParams.y * keep);
     }
   }
   return baseDye;
@@ -1606,6 +1622,8 @@ void main() {
     float vCusp = clamp((bestS - uCuspSRange.x) / max(1e-5, uCuspSRange.y - uCuspSRange.x), epsY, 1.0 - epsY);
     vec4 cInk = sampleCuspDye(cIdx, vec2(uCusp, vCusp));
     float w = smoothstep(0.60, 0.95, bestS);
+    gCuspWSum = w;
+    gCuspWCount = 1.0;
     if (w >= 0.9999) {
       dye = cInk;
     } else {

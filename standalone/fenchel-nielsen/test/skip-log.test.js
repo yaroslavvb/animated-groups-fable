@@ -2044,3 +2044,32 @@ test('skip-log: smooth Play emits 60s periodic heartbeats and backs off to 180s 
 
   logger.close();
 });
+
+test('skip-log: a page that is refused its session store (the read of `sessionStorage` itself throws) still gets its logger', () => {
+  // (Chrome in the frame of a page of no site: "Failed to read the 'sessionStorage' property from 'Window': Access is
+  // denied for this document", thrown by `typeof sessionStorage` too. Found Tue 8 Dec 2026: the page did not start.)
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('Access is denied for this document.'); } });
+  try {
+    assert.throws(() => typeof sessionStorage, /Access is denied/, 'the stand-in refuses as Chrome does');
+    let logger = null;
+    assert.doesNotThrow(() => {
+      logger = createSkipLogger({
+        storage: makeMemoryStorage(),
+        now: () => 1000,
+        search: '?skiplog=http://m5:31089/log',
+        hash: '',
+        flushDelayMs: 0,
+        attachLifecycle: false,
+        getSync: () => ({ skips: 0, fps: 60, clockHz: 60, by: 'handover', handoverMs: 0.7, slowFrames: 0, events: [] }),
+        getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: false, url: '#k=3333' }),
+        getDeviceClass: () => 'desktop',
+        getGpuRenderer: () => 'none',
+        send: () => {},
+      });
+    });
+    assert.equal(logger.getEndpoint(), 'http://m5:31089/log');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'sessionStorage', had); else delete globalThis.sessionStorage;
+  }
+});

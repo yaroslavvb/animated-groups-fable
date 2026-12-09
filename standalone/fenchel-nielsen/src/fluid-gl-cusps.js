@@ -3,6 +3,39 @@
 import { flag } from './flags.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
 
+/**
+ * Whether a packet is a well's ink far up a cusp, which the cusp's own solver alone draws: ink with no push, marked
+ * `deep`, and every one of its copies past where the display shows nothing but the cusp's ink (s less the ink's
+ * radius above 1.0; the display's blend of the disc's grid into the cusp's ink ends at s = 0.95). The disc's grid
+ * never shows such ink, so it does not take the packet; and nor does the zoom window that stands in for the disc's
+ * grid (fluid-hyp-zoom-gl.js), or a zoom near a cusp would have ink the surface's own grid has not.
+ *   cusps      the domain's cusps, each with `Finv` (a 3 by 3 matrix in rows: the cusp's own chart). The first four
+ *              have a solver.
+ *   count      how many of the packet's copies are laid; dyeRadius: the radius its ink is laid with
+ */
+export function isPureCuspWell(pkt, cusps, count, dyeRadius) {
+  if (!pkt || !pkt.inkOnly || !(pkt.deep > 0) || !Array.isArray(cusps) || cusps.length === 0) return false;
+  const copies = pkt.copies || [];
+  if (!(count > 0) || count > copies.length) return false;
+  const nC = Math.min(4, cusps.length);
+  const sCutoff = 1.0 + dyeRadius;
+  for (let i = 0; i < count; i++) {
+    const cq = copies[i].q;
+    let maxS = -1e9;
+    for (let ci = 0; ci < nC; ci++) {
+      const m = cusps[ci].Finv;
+      const den = (m[3] * cq[0] + m[4] * cq[1] + m[5] * cq[2])
+        + (m[6] * cq[0] + m[7] * cq[1] + m[8] * cq[2]);
+      if (den > 1e-6) {
+        const s = -Math.log(den);
+        if (s > maxS) maxS = s;
+      }
+    }
+    if (!(maxS > sCutoff)) return false;
+  }
+  return true;
+}
+
 export function createCuspState() {
   return {
     visValid: false,

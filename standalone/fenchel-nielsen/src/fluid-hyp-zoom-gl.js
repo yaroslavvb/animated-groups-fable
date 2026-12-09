@@ -21,6 +21,7 @@ import { defineFlag, flag } from './flags.js';
 import { apply, det as hypDet, inv as hypInv, mul as hypMul } from './hyp.js';
 import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
 import { resolveViscosityTuning, ONE_SCALE } from './fluid-quality.js';
+import { isPureCuspWell } from './fluid-gl-cusps.js';
 
 export const HYP_ZOOM_FLAG = defineFlag('fluid.hypZoom', true, {
   desc: 'Conformal Poincare-disc nested fine-scale Navier-Stokes solver for zoomed hyperbolic orbifolds',
@@ -1547,8 +1548,14 @@ export function createFluidHypZoomGL(
       needsStepAfterShift = false;
     },
 
-    applySplatBatch(queue) {
+    /**
+     * Lays the frame's packets (a jet's push and ink, a well's ink, the pencil's) in the window.
+     *   opts.cusps   the domain's cusps while they have a solver of their own: a well's ink far up one of them is
+     *                left out, as the disc's grid leaves it out (isPureCuspWell)
+     */
+    applySplatBatch(queue, opts = null) {
       if (!ready || !active || !valid || !Array.isArray(queue) || queue.length === 0) return false;
+      const cusps = opts && Array.isArray(opts.cusps) && opts.cusps.length > 0 ? opts.cusps : null;
       if (!ensureSplatProgs()) return false;
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.BLEND);
@@ -1604,11 +1611,12 @@ export function createFluidHypZoomGL(
         const copies = pkt.copies || [];
         const cnt = Math.min(12, copies.length);
         if (cnt === 0) continue;
+        const r = pkt.radius || 0.14;
+        const dr = pkt.dyeRadius || r;
+        if (cusps && isPureCuspWell(pkt, cusps, cnt, dr)) continue;
         if (pktCount >= 8 || copyCount + cnt > 24) flushChunk();
         const push = !pkt.inkOnly;
         if (push) hasPush = true;
-        const r = pkt.radius || 0.14;
-        const dr = pkt.dyeRadius || r;
         const col = pkt.color || [0.3, 0.85, 0.8];
         const start = copyCount;
         for (let i = 0; i < cnt; i++) {

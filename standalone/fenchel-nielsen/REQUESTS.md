@@ -3817,3 +3817,31 @@ phone; the box above the slider, not under it; the word; a window is still made 
 the ripple of the eddies' window is not mended; the specks are not drawn while a window is in use, in either mode.
 
 → **Not tried:** his phone, his iPad, his eyes on a screen in hand: every picture is the mini's headless Chrome.
+
+## Tue 8 Dec 2026, 15:43, his note typed in the session with a still: flat discs up the cusp of 24∞
+
+(Session `11c0ea7a`, on the Intel. Typed, with a still of the page: `24∞` in the Jets, Multiscale unticked,
+viscosity 0.50, the picture slid far up the cusp. README, "Up a cusp the zoom window stands aside".)
+
+> something weird is happening with jets in this orbifold, maybe needs to be fixed
+
+→ **What it was:** up the cusp, large flat discs of the cusp's green, one inside another, with a straight seam
+beside them. They were the zoom window's. The window is a finer copy of the disc's grid and knows nothing of a
+cusp; the display laid it over the cusp's own picture (the cusp has a solver of its own), and what it held there
+was the cusp's wells as they are laid, which nothing in the window stirs. It was so with the box ticked too (a
+dark bare cusp with one pale disc), and at first sight of `∞∞∞`, `o∞` and `∗∞∞∞` on a screen where the window
+is in use at no zoom.
+
+→ **Built** (the same afternoon). The display lays the window on by one less the share of a pixel that is the
+cusp's own ink: up a cusp the picture is the cusp's solver's, with the window in use as without it, in the disc,
+the half-plane and the Klein disc, at rest and in motion, in both modes. And the window leaves out the wells far
+up a cusp that the disc's grid leaves out. Up the cusp there are now fine streaming lines that draw together
+toward its point.
+
+→ **His to judge:** both modes are changed, though the still was of one scale; up a cusp a zoom shows the cusp's
+own grid, soft at 3 times beside the window's sharp ink.
+
+→ **Not built:** the window still runs while all it could show lies under a cusp, and a cusp in sight still brings
+it in at no zoom (a matter of speed; his word of 4 Dec, "Don't optimize things for now").
+
+→ **Not tried:** his screen: every picture is the mini's headless Chrome.

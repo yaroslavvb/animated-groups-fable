@@ -99,6 +99,7 @@ import {
   readCuspCadence as readCuspCadenceRaw,
   anyCuspZoomed as anyCuspZoomedState,
   buildCuspPacing as buildCuspPacingState,
+  isPureCuspWell,
 } from './fluid-gl-cusps.js';
 import {
   renderSphericalBranch,
@@ -2152,29 +2153,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const dyeRadius = pkt.dyeRadius || radius;
       // Deep cusp wells strictly inside the pure-cusp region (s - dyeRadius > 1.0 > CUSP_S_BLEND_HI=0.95)
       // are never visible on or coupled from the main disc grid; cuspGL renders them at full cusp resolution.
-      if (cuspsForCull && !push && pkt.deep > 0) {
-        const nC = Math.min(4, cuspsForCull.length);
-        const sCutoff = 1.0 + dyeRadius;
-        let allPureCusp = true;
-        for (let i = 0; i < count; i++) {
-          const cq = copies[i].q;
-          let maxS = -1e9;
-          for (let ci = 0; ci < nC; ci++) {
-            const m = cuspsForCull[ci].Finv;
-            const den = (m[3] * cq[0] + m[4] * cq[1] + m[5] * cq[2])
-              + (m[6] * cq[0] + m[7] * cq[1] + m[8] * cq[2]);
-            if (den > 1e-6) {
-              const s = -Math.log(den);
-              if (s > maxS) maxS = s;
-            }
-          }
-          if (!(maxS > sCutoff)) {
-            allPureCusp = false;
-            break;
-          }
-        }
-        if (allPureCusp) continue;
-      }
+      if (cuspsForCull && isPureCuspWell(pkt, cuspsForCull, count, dyeRadius)) continue;
       if (jetCount >= MAX_BATCH_JETS || copyCount + count > MAX_BATCH_COPIES) {
         flushChunk(jetCount, copyCount, hasPush);
         didAny = true;
@@ -2908,7 +2887,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             }
           }
           if (mode === 0 && hypZoomGL && hypZoomGL.isActive()) {
-            hypZoomGL.applySplatBatch(splatQueue);
+            // (the window stands in for the disc's grid: it leaves out the wells far up a cusp that the grid leaves out)
+            hypZoomGL.applySplatBatch(splatQueue, {
+              cusps: cuspGL && cuspGL.count() > 0 && Array.isArray(currentDomain.cusps) ? currentDomain.cusps : null,
+            });
           }
           if (mode === 1 && zoomGL && zoomGL.isActive()) {
             zoomGL.applySplatBatch(splatQueue);
