@@ -426,6 +426,20 @@ const pageFidelity = createPageFidelity({
   },
 });
 const { governor, fidelity, syncMon, screenLink, markViewSwitch, paintLatency, endStreak, sizeLatencyCanvas, paintAfterProbe } = pageFidelity;
+const syncTargetHzFromPacer = () => {
+  const cfg = motionPacer && motionPacer.getConfig ? motionPacer.getConfig() : null;
+  if (syncMon && typeof syncMon.setTargetHz === 'function') {
+    syncMon.setTargetHz(cfg && cfg.rate === 'native' ? 0 : 60);
+  }
+};
+syncTargetHzFromPacer();
+if (motionPacer && typeof motionPacer.setConfig === 'function') {
+  const origSetMotionConfig = motionPacer.setConfig.bind(motionPacer);
+  motionPacer.setConfig = (next = {}) => {
+    origSetMotionConfig(next);
+    syncTargetHzFromPacer();
+  };
+}
 paintAfterProbe();
 
 const initHref = typeof location !== 'undefined' ? location.href : '';

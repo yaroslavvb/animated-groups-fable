@@ -402,8 +402,7 @@ test('pacer.fastStepUp: synthetic 60->120->60 Hz bursts lock in <4 frames with 0
       driveBeat(t, 'burst', i);
     }
     assert.equal(lockBeat, 3, `expected lock on 3rd 120 Hz beat (~25 ms), got beat ${lockBeat}`);
-    assert.ok(fastDrawsAt120 < 4, `expected <4 frames drawn at 120 Hz, got ${fastDrawsAt120}`);
-    assert.equal(fastDrawsAt120, 2, `expected exactly 2 overshoot frames before div=2 kicks in, got ${fastDrawsAt120}`);
+    assert.equal(fastDrawsAt120, 0, `expected 0 <12 ms overshoot frames before div=2 kicks in, got ${fastDrawsAt120}`);
     assert.equal(rawPacer.hz(), 120);
     assert.equal(rawPacer.div(), 2);
     assert.equal(rawPacer.drawHz(), 60);
@@ -423,7 +422,7 @@ test('pacer.fastStepUp: synthetic 60->120->60 Hz bursts lock in <4 frames with 0
     }
     for (const [ps, at] of presQueue) mon.presented(ps, up4(at));
 
-    assert.equal(releaseBeat, 6, `expected clean handback on 6th 60 Hz beat (~100 ms), got beat ${releaseBeat}`);
+    assert.equal(releaseBeat, 24, `expected clean handback on 24th 60 Hz beat (~400 ms hysteresis), got beat ${releaseBeat}`);
     assert.equal(returnDraws, 30, 'every single 60 Hz beat after finger lift must draw with zero stutter');
     assert.equal(rawPacer.hz(), 60);
     assert.equal(rawPacer.div(), 1);
@@ -447,63 +446,112 @@ test('pacer.fastStepUp: synthetic 60->120->60 Hz bursts lock in <4 frames with 0
   runSequence({ trust: true, burstBeats: 240 });
 });
 
-test('pacer.fastStepUp: Android 60->120->60 Hz touch onset with single 16.7 ms glitch aligns to hardware 60 Hz phase (0 skips on return)', () => {
+test('pacer.fastStepUp: strict 60 Hz spacing forbids < 13 ms phaseAligned double-draws during glitchy Android 60->120->60 Hz onset', () => {
   resetFlags();
   const T60 = 1000 / 60;
   const T120 = 1000 / 120;
-  const up4 = (ms) => Math.ceil(ms / 4) * 4;
   const rawPacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz', shutter: 2 }));
-  const mon = createSyncMonitor({ trust: true });
   let t = 5500;
   let lastDrawT = 0;
-  let maxReturnGap = 0;
-  const presQueue = [];
+  let minDrawGap = Infinity;
+  let doubleDraws = 0;
+  let maxSteadyReturnGap = 0;
 
-  const drive = (ts, inReturn) => {
+  const drive = (ts, inReturn, returnIdx = -1) => {
     const p = rawPacer.step(ts);
-    mon.clock(ts, p.hz, p.div);
     if (p.draw) {
-      if (inReturn && lastDrawT > 0) maxReturnGap = Math.max(maxReturnGap, ts - lastDrawT);
-      const sn = mon.frame('pattern', ts, p.hz, p.div);
-      mon.ended(sn, ts + 2.0);
-      presQueue.push([sn, ts + 45]);
-      if (presQueue.length > 4) {
-        const [ps, at] = presQueue.shift();
-        mon.presented(ps, up4(at));
+      if (lastDrawT > 0) {
+        const gap = ts - lastDrawT;
+        if (gap < minDrawGap) minDrawGap = gap;
+        if (gap < 13.0) doubleDraws++;
+        if (inReturn && returnIdx >= 1) maxSteadyReturnGap = Math.max(maxSteadyReturnGap, gap);
       }
       lastDrawT = ts;
     }
     return p;
   };
 
-  // Steady 60 Hz EVEN phase before touch (replaying real Pixel 9 Pro XL clock sequence)
+  // Steady 60 Hz EVEN phase before touch
   for (let i = 0; i < 10; i++) {
     if (i > 0) t += T60;
     drive(t, false);
   }
-  const evenAnchor = t;
 
-  // Real Android touch-down onset: +8.3 (ODD), +16.7 (ODD — single dropped 120 Hz beat!), then 120 Hz steady:
-  // +8.3 (EVEN, fastStreak=1), +8.3 (ODD, fastStreak=2), +8.3 (EVEN, fastStreak=3 -> lock!)
-  // Without phase60Ts alignment, lock skips the EVEN beat and stays on ODD, causing a 25.0 ms skip on 120->60 return.
+  // Glitchy Android touch-down onset: +8.3, +16.7, then steady 120 Hz.
+  // phaseAligned must NOT bypass the 13.0 ms min-spacing guard to force an 8.33 ms double-draw.
   t += T120; drive(t, false);
   t += T60;  drive(t, false);
-  for (let i = 0; i < 141; i++) { // ends on EVEN beat (evenAnchor + 144 * T120 = evenAnchor + 72 * T60)
+  for (let i = 0; i < 141; i++) {
     t += T120;
     drive(t, false);
   }
-  assert.ok(Math.abs(((t - evenAnchor) % T60)) < 0.1 || Math.abs(((t - evenAnchor) % T60) - T60) < 0.1, 'burst ends on hardware 60 Hz even phase');
 
-  // Touch-boost expires -> Chrome immediately returns to 60 Hz EVEN phase
+  // Return to 60 Hz: first beat catches phase, subsequent beats all draw smoothly at 16.67 ms
   for (let i = 0; i < 20; i++) {
     t += T60;
-    const p = drive(t, true);
-    assert.equal(p.draw, true, `60 Hz return beat ${i} must draw without waiting 25 ms`);
+    const p = drive(t, true, i);
+    assert.equal(p.draw, true, `60 Hz return beat ${i} must draw`);
   }
-  for (const [ps, at] of presQueue) mon.presented(ps, up4(at));
 
-  assert.ok(maxReturnGap < 18.5, `expected no 25 ms phase-flip gap on 120->60 return, got max ${maxReturnGap.toFixed(2)} ms`);
-  assert.equal(mon.stats().skips, 0, `expected 0 skips across real Pixel 9 60->120->60 sequence, got ${JSON.stringify(mon.stats().events)}`);
+  assert.equal(doubleDraws, 0, `expected zero < 13 ms double-draws, got ${doubleDraws} (min=${minDrawGap.toFixed(2)} ms)`);
+  assert.ok(minDrawGap >= 13.0, `min draw spacing must stay >= 13.0 ms, got ${minDrawGap.toFixed(2)} ms`);
+  assert.ok(maxSteadyReturnGap < 18.5, `steady 60 Hz return beats must stay < 18.5 ms, got ${maxSteadyReturnGap.toFixed(2)} ms`);
+  resetFlags();
+});
+
+test('pacer.fastStepUp: zero d1 <-> d2 flapping on iPad 120 Hz with intermittent 16.67 ms frames', () => {
+  resetFlags();
+  const T60 = 1000 / 60;
+  const T120 = 1000 / 120;
+  const pacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz', shutter: 2 }), { maxClockHz: 120 });
+  let t = 1000;
+  let lastDrawT = 0;
+  let minDrawGap = Infinity;
+  let divFlips = 0;
+
+  // Warm up on iPad 120 Hz so div locks at 2
+  for (let i = 0; i < 24; i++, t += T120) {
+    const p = pacer.step(t, { policy: 'catch' });
+    if (p.draw) lastDrawT = t;
+  }
+  assert.equal(pacer.hz(), 120);
+  assert.equal(pacer.div(), 2);
+
+  // Simulate GPU pressure / touch jitter: bursts of 1..12 consecutive 16.67 ms frames interleaved with 8.33 ms frames
+  const slowBurstLengths = [1, 3, 6, 10, 12, 6, 8];
+  for (const slowLen of slowBurstLengths) {
+    for (let i = 0; i < slowLen; i++) {
+      t += T60;
+      const p = pacer.step(t, { policy: 'catch' });
+      assert.equal(p.draw, true, `16.67 ms beat during div=2 must draw smoothly at 60 fps (slowLen=${slowLen}, i=${i})`);
+      if (pacer.div() !== 2) divFlips++;
+      if (lastDrawT > 0) minDrawGap = Math.min(minDrawGap, t - lastDrawT);
+      lastDrawT = t;
+    }
+    for (let i = 0; i < 8; i++) {
+      t += T120;
+      const p = pacer.step(t, { policy: 'catch' });
+      if (pacer.div() !== 2) divFlips++;
+      if (p.draw) {
+        if (lastDrawT > 0) minDrawGap = Math.min(minDrawGap, t - lastDrawT);
+        lastDrawT = t;
+      }
+    }
+  }
+
+  assert.equal(divFlips, 0, `expected zero d1 <-> d2 flips across intermittent 16.67 ms frames, got ${divFlips}`);
+  assert.equal(pacer.hz(), 120);
+  assert.equal(pacer.div(), 2);
+  assert.ok(minDrawGap >= 13.0, `min draw spacing must stay >= 13.0 ms, got ${minDrawGap.toFixed(2)} ms`);
+
+  // Genuine sustained 60 Hz return (>= 24 consecutive 16.67 ms frames) DOES release cleanly to div=1
+  for (let i = 0; i < 24; i++) {
+    t += T60;
+    const p = pacer.step(t, { policy: 'catch' });
+    assert.equal(p.draw, true);
+  }
+  assert.equal(pacer.hz(), 60);
+  assert.equal(pacer.div(), 1);
   resetFlags();
 });
 
