@@ -88,6 +88,7 @@ export function installPageApi(deps) {
     setInfo,
     setTheme,
     setMarks,
+    setPrint,
     stepView,
     cutNow,
     joinNow,
@@ -119,7 +120,7 @@ export function installPageApi(deps) {
   const idleSleepCtrl = getIdleSleepCtrl();
   const { protoStats, lodGov, isFluidBare, draw2, shot, getFrameDrawCount, getBlurredDrawCount, getLastFrameBlurred, setInLodStill } = pageLoop;
   const { wv } = sceneCtrl;
-  const { getViscosity, setViscosity, getMultiscale, setMultiscale, setPrint, isPrintTuning, getListed } = printMenuUI;
+  const { getViscosity, setViscosity, getMultiscale, setMultiscale, isPrintTuning, getListed } = printMenuUI;
   const { famous, bookStep, bookGo, slidingStats } = catalogUI;
   const { isFull, setFull } = chromeUI;
   const { pathPop, shareLink } = pathUI;

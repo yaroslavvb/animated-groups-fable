@@ -533,10 +533,10 @@ void main() {
 
 export const SPLAT_UBO_GLSL = `
 layout(std140) uniform SplatBlock {
-  vec4 uBatchQ[64];
-  vec4 uBatchV[64];
-  vec4 uJetColor[12];
-  vec4 uJetRange[12];
+  vec4 uBatchQ[${MAX_BATCH_COPIES}];
+  vec4 uBatchV[${MAX_BATCH_COPIES}];
+  vec4 uJetColor[${MAX_BATCH_JETS}];
+  vec4 uJetRange[${MAX_BATCH_JETS}];
 };`;
 
 export const BATCH_SPLAT_VEL_FS = `#version 300 es
@@ -575,7 +575,7 @@ void main() {
     vec2 vel = isFolded ? texture(uTarget, uvDom).xy : texelFetch(uTarget, ij, 0).xy;
     float texSize = max(length(uE1), length(uE2)) / float(uRes);
     float minR = 1.15 * texSize;
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < ${MAX_BATCH_COPIES}; i++) {
       if (i >= uBatchCount) break;
       vec4 bq = uBatchQ[i];
       float rEff = max(bq.z, minR);
@@ -614,7 +614,7 @@ void main() {
     float texSize = (2.0 * avgH / float(uRes)) * lamH(uvDom, uDomCenter, uDomHalf);
     float minR = 1.15 * texSize;
     vec3 q = fromDisc(z);
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < ${MAX_BATCH_COPIES}; i++) {
       if (i >= uBatchCount) break;
       vec4 bq = uBatchQ[i];
       float rEff = max(bq.w, minR);
@@ -673,7 +673,7 @@ void main() {
     float texSize = max(length(uE1), length(uE2)) / float(uRes);
     float minR = 0.85 * texSize;
     float friezeMask = uFrieze != 0 ? (smoothstep(0.0, 0.05, uvDom.y) * smoothstep(1.0, 0.95, uvDom.y)) : 1.0;
-    for (int j = 0; j < 12; j++) {
+    for (int j = 0; j < ${MAX_BATCH_JETS}; j++) {
       if (j >= uJetCount) break;
       vec4 jr = uJetRange[j];
       int iStart = int(jr.x + 0.5);
@@ -682,7 +682,7 @@ void main() {
       float r2Inv = 1.0 / max(1e-6, rEff * rEff);
       float isHard = uJetColor[j].w;
       float wSum = 0.0;
-      for (int i = iStart; i < iEnd && i < 64; i++) {
+      for (int i = iStart; i < iEnd && i < ${MAX_BATCH_COPIES}; i++) {
         vec2 duv = uvDom - uBatchQ[i].xy;
         duv.x -= floor(duv.x + 0.5);
         if (uFrieze == 0) duv.y -= floor(duv.y + 0.5);
@@ -711,7 +711,7 @@ void main() {
     float texSize = (2.0 * avgH / float(uRes)) * lamH(uvDom, uDomCenter, uDomHalf);
     float minR = 0.85 * texSize;
     vec3 q = fromDisc(z);
-    for (int j = 0; j < 12; j++) {
+    for (int j = 0; j < ${MAX_BATCH_JETS}; j++) {
       if (j >= uJetCount) break;
       vec4 jr = uJetRange[j];
       int iStart = int(jr.x + 0.5);
@@ -720,7 +720,7 @@ void main() {
       float r2Inv = 1.0 / max(1e-6, rEff * rEff);
       float isHard = uJetColor[j].w;
       float wSum = 0.0;
-      for (int i = iStart; i < iEnd && i < 64; i++) {
+      for (int i = iStart; i < iEnd && i < ${MAX_BATCH_COPIES}; i++) {
         vec3 qk = uBatchQ[i].xyz;
         float ch = q.z * qk.z - q.x * qk.x - q.y * qk.y;
         float arg = 2.0 * max(0.0, ch - 1.0) * r2Inv;

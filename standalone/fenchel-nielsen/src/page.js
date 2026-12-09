@@ -12,7 +12,7 @@ import { getKnobs, onKnobsChange } from './knobs.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { scene, playableNearH, pick, setSceneDefer } from './pattern.js';
 import { CELL_PRINTS } from './prints.js';
-import { CORNER_SIZE, retie } from './commas.js';
+import { sizesFor, cornerSizes, placesFor, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { MOTIFS, isMotif } from './motifs.js';
 import { build, planCut, planJoin, retarget, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
@@ -1774,7 +1774,7 @@ installPageApi({
   getToy: () => toy, getDecomposing: () => decomposing, isDark, isShown2: shown2, isShown3: shown3,
   activeChart, figured, styleOf, figureTheta, marksOn, fullAddress, ensureGeoFresh, ensureLayoutFresh,
   getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, aim, aims, aimLook, playable, goOn, goLine,
-  choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, stepView, cutNow, joinNow, showCut,
+  choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
   request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps,
 });
