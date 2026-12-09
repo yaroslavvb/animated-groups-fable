@@ -790,19 +790,24 @@ export function buildFluidDomain(model) {
           includePt(kleinToPoincare([0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]));
         }
       }
+      if (!(rMaxP > 0)) {
+        const wZ0 = trimmed[0].w[2];
+        const waistP = wZ0 > 1.0001 ? Math.sqrt(Math.max(0, (wZ0 - 1) / (wZ0 + 1))) : 0.72;
+        rMaxP = Math.max(0.65, Math.min(0.92, waistP));
+      }
       const padX = Math.max(0.04, 0.07 * (maxX - minX));
       const padY = Math.max(0.04, 0.07 * (maxY - minY));
       const x0 = Math.max(-0.98, minX - padX);
       const x1 = Math.min(0.98, maxX + padX);
-      const y0 = Math.max(-0.98, minY - padY);
-      const y1 = Math.min(0.98, maxY + padY);
+      const y0 = Math.max(-0.88, minY - padY);
+      const y1 = Math.min(0.88, maxY + padY);
       let cx = 0.5 * (x0 + x1);
       let cy = 0.5 * (y0 + y1);
       let hx = Math.max(0.08, 0.5 * (x1 - x0));
-      let hy = Math.max(0.08, 0.5 * (y1 - y0));
+      let hy = Math.max(0.08, Math.min(0.88, 0.5 * (y1 - y0)));
       const MAX_BOX_ASPECT = 2.5;
       if (hy > MAX_BOX_ASPECT * hx) { hx = Math.min(0.98, hy / MAX_BOX_ASPECT); cx = Math.max(-0.98 + hx, Math.min(0.98 - hx, cx)); }
-      if (hx > MAX_BOX_ASPECT * hy) { hy = Math.min(0.98, hx / MAX_BOX_ASPECT); cy = Math.max(-0.98 + hy, Math.min(0.98 - hy, cy)); }
+      if (hx > MAX_BOX_ASPECT * hy) { hy = Math.min(0.88, hx / MAX_BOX_ASPECT); cy = Math.max(-0.88 + hy, Math.min(0.88 - hy, cy)); }
       domCenter = [cx, cy];
       domHalf = [hx, hy];
     }

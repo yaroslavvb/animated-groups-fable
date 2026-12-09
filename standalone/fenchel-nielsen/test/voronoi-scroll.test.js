@@ -18,24 +18,24 @@ test('resolveBlurPlan bounds 2D Euclidean tent span below lattice Nyquist collap
   assert.equal(p2222.tent, true);
   assert.ok(Math.abs(p2222.tentT - frameT) < 1e-12, 'moderate *2222 scroll keeps full 1-frame tentT');
 
-  // Fast diagonal fling on 442 (travelPx = 220 px -> 110 px/f) caps tentTravel at <= 0.22 * 176 + eps
+  // Fast diagonal fling on 442 (travelPx = 220 px -> 110 px/f) caps tentTravel at <= 0.48 * 176 + eps
   const p442Fling = resolveBlurPlan({ kind: 'E', open, frameT, tent: true, lattice: lat442 }, 220);
   assert.equal(p442Fling.tent, true);
-  assert.ok(220 * (p442Fling.tentT / open) <= 0.22 * 176 + 1e-6, '442 fling tent span capped cleanly');
+  assert.ok(220 * (p442Fling.tentT / open) <= 0.48 * 176 + 1e-6, '442 fling tent span capped cleanly');
   assert.ok(p442Fling.taps1 >= 11 && p442Fling.taps2 >= 12);
 
-  // Zoomed-out 442 scroll (travelPx = 100 px at zoom=0.5, lattice=88 px) caps tentTravel <= 0.22 * 88
+  // Zoomed-out 442 scroll (travelPx = 100 px at zoom=0.5, lattice=88 px) caps tentTravel <= 0.48 * 88
   const p442Z05 = resolveBlurPlan({ kind: 'E', open, frameT, tent: true, lattice: lat442Zoom05 }, 100);
-  assert.ok(100 * (p442Z05.tentT / open) <= 0.22 * 88 + 1e-6, '442 zoom=0.5 scroll capped cleanly');
+  assert.ok(100 * (p442Z05.tentT / open) <= 0.48 * 88 + 1e-6, '442 zoom=0.5 scroll capped cleanly');
 
-  // 4*2 fast scroll (lattice=124.6 px) caps tentTravel <= 0.22 * 124.6
+  // 4*2 fast scroll (lattice=124.6 px) caps tentTravel <= 0.48 * 124.6
   const p4s2 = resolveBlurPlan({ kind: 'E', open, frameT, tent: true, lattice: lat4s2 }, 156);
-  assert.ok(156 * (p4s2.tentT / open) <= 0.22 * 124.6 + 1e-6, '4*2 fast scroll capped cleanly');
+  assert.ok(156 * (p4s2.tentT / open) <= 0.48 * 124.6 + 1e-6, '4*2 fast scroll capped cleanly');
 
   // Low-tier 1-pass mode also caps openEff on periodic Euclidean lattices
   const p1 = resolveBlurPlan({ kind: 'E', open, frameT, passes: 1, lattice: lat4s2 }, 156);
   assert.equal(p1.passes, 1);
-  assert.ok(156 * (p1.openEff / open) <= 0.36 * 124.6 + 1e-6, '1-pass mode caps blur span on 4*2');
+  assert.ok(156 * (p1.openEff / open) <= 0.60 * 124.6 + 1e-6, '1-pass mode caps blur span on 4*2');
 
   // Hyperbolic / non-lattice motion is never capped by Euclidean lattice period
   const pH = resolveBlurPlan({ kind: 'H', open, frameT, tent: true, lattice: null }, 220);

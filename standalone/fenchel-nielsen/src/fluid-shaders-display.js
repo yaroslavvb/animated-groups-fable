@@ -1068,6 +1068,31 @@ vec4 sampleDyeClamped(sampler2D tex, vec2 uv, float res, int filt, float mag, fl
     }
   }
   return clamp(resCol, vec4(0.0), vec4(1.0));
+}
+float hypConformalLod(vec2 pos, int chart, vec4 uhp, vec2 center, float rpx, float dpr, vec2 uvDom, vec2 domCenter, vec2 domHalf, float res) {
+  float screenMetric;
+  if (chart == 1) {
+    screenMetric = 1.0 / max(1.0, uhp.x - pos.y);
+  } else {
+    vec2 p = (pos - center) / max(1.0, rpx);
+    float r2 = min(dot(p, p), 0.9995);
+    screenMetric = (chart == 2 ? 1.0 : 2.0) / (max(1e-3, 1.0 - r2) * max(1.0, rpx));
+  }
+  vec2 zDom = domCenter + (uvDom * 2.0 - 1.0) * domHalf;
+  float domScaleZ = 0.5 * max(1e-4, 1.0 - min(dot(zDom, zDom), 0.9995));
+  float texPerCss = screenMetric * domScaleZ * res / (2.0 * max(1e-3, min(domHalf.x, domHalf.y)));
+  float texPerPhys = texPerCss / max(1.0, dpr);
+  return texPerPhys > 1.0 ? clamp(log2(texPerPhys), 0.0, 5.5) : 0.0;
+}
+vec4 sampleDyeClampedLod(sampler2D tex, vec2 uv, float res, int filt, float mag, float ppt, float simTime, float lod, float useMip) {
+  if (useMip > 0.5 && lod > 0.15) {
+    float epsM = min(0.25, (0.5 * exp2(min(lod, 4.0))) / res);
+    vec4 mipCol = clamp(textureLod(tex, clamp(uv, vec2(epsM), vec2(1.0 - epsM)), lod), vec4(0.0), vec4(1.0));
+    if (lod >= 0.75 || filt == 1) return mipCol;
+    vec4 baseCol = sampleDyeClamped(tex, uv, res, filt, mag, ppt, simTime);
+    return mix(baseCol, mipCol, smoothstep(0.15, 0.75, lod));
+  }
+  return sampleDyeClamped(tex, uv, res, filt, mag, ppt, simTime);
 }`;
 
 export const FOLD_H_DISPLAY_GLSL = `
@@ -1214,6 +1239,7 @@ uniform vec2 uDomHalf;
 uniform int uDyeRes;
 uniform int uFilter;
 uniform float uSimTime;
+uniform float uUseMip;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + HYP_CHILD_UNIFORMS_GLSL + `
 out vec4 o;
 ` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + HYP_CHILD_SAMPLE_GLSL + `
@@ -1258,7 +1284,9 @@ void main() {
         if (best < 0) break;
         qs = overWallFast(qs, best);
       }
-      dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(qs), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), qs);
+      vec2 uvTap = zToUv(toDisc(qs), uDomCenter, uDomHalf);
+      float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+      dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qs);
     }
     dye /= float(taps);
     dye = applyHypChild(dye, pos, 0.0);
@@ -1267,7 +1295,8 @@ void main() {
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);
     float mag = uFilter == 0 ? viewMagFromUv(uvDom, float(uDyeRes)) : 0.0;
     float ppt = uFilter == 0 ? viewPptFromUv(uvDom, float(uDyeRes)) : 0.0;
-    dye = blendCuspInkH(sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime), q);
+    float lod = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvDom, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+    dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip), q);
     dye = applyHypChild(dye, pos, mag);
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
     o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag);
@@ -1303,6 +1332,7 @@ uniform vec2 uDomHalf;
 uniform int uDyeRes;
 uniform int uFilter;
 uniform float uSimTime;
+uniform float uUseMip;
 uniform float uOpaqueRim;
 uniform vec4 uFlowGen;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + HYP_CHILD_UNIFORMS_GLSL + `
@@ -1359,7 +1389,9 @@ void main() {
     }
     if (foldSteps >= uMaxFoldSteps) {
       // Non-converged deep rim/cusp speck: sample once rather than stalling the SIMD warp for taps x maxFoldSteps.
-      dye = blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), q);
+      vec2 uvOnce = zToUv(toDisc(q), uDomCenter, uDomHalf);
+      float lodOnce = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvOnce, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+      dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvOnce, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodOnce, uUseMip), q);
     } else {
       vec2 endXY = mix(q.xy, qp.xy, uOpen);
       qp = vec3(endXY, sqrt(1.0 + dot(endXY, endXY)));
@@ -1373,7 +1405,9 @@ void main() {
           vec3 v = mix(q, qp, a);
           float s = sqrt(max(1e-6, v.z * v.z - dot(v.xy, v.xy)));
           vec2 zTap = v.xy / (s + v.z);
-          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(zTap, uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), v / s);
+          vec2 uvTap = zToUv(zTap, uDomCenter, uDomHalf);
+          float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+          dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), v / s);
         }
       } else if (dot(uFlowGen.xyz, uFlowGen.xyz) > 1e-12) {
         // Exact PSU(1,1) flow evaluation in picture space so fast outer-rim blur follows curved equidistant arcs (never radial geodesics).
@@ -1392,7 +1426,9 @@ void main() {
             if (best < 0) break;
             qj = overWallFast(qj, best);
           }
-          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(qj), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), qj);
+          vec2 uvTap = zToUv(toDisc(qj), uDomCenter, uDomHalf);
+          float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+          dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qj);
         }
       } else {
         // Fallback incremental geodesic marching when no Lie generator is provided.
@@ -1416,7 +1452,9 @@ void main() {
             qp = vec3(pxy, sqrt(1.0 + dot(pxy, pxy)));
             subUsed++;
           }
-          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), q);
+          vec2 uvTap = zToUv(toDisc(q), uDomCenter, uDomHalf);
+          float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+          dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), q);
         }
       }
       dye *= invTaps;
@@ -1427,7 +1465,8 @@ void main() {
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);
     float mag = uFilter == 0 ? viewMagFromUv(uvDom, float(uDyeRes)) : 0.0;
     float ppt = uFilter == 0 ? viewPptFromUv(uvDom, float(uDyeRes)) : 0.0;
-    dye = blendCuspInkH(sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime), q);
+    float lod = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvDom, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+    dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip), q);
     dye = applyHypChild(dye, pos, mag);
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
     o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag);
@@ -1601,6 +1640,9 @@ uniform float uDark;
 uniform int uDyeRes;
 uniform int uFilter;
 uniform float uSimTime;
+uniform float uUseMip;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + HYP_CHILD_UNIFORMS_GLSL + `
 out vec4 o;
 ` + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + HYP_CHILD_SAMPLE_GLSL + `
@@ -1613,6 +1655,7 @@ void main() {
   vec4 uvRec = texelFetch(uDisplayUv, ivec2(gl_FragCoord.xy), 0);
   float mag = uFilter == 0 ? viewMagFromUv(uvRec.xy, float(uDyeRes)) : 0.0;
   float ppt = uFilter == 0 ? viewPptFromUv(uvRec.xy, float(uDyeRes)) : 0.0;
+  float lod = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvRec.xy, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
   vec4 dye;
   if (uCuspCount > 0 && uvRec.z >= 0.0) {
     int cIdx = clamp(int(floor(uvRec.z)), 0, 3);
@@ -1627,11 +1670,11 @@ void main() {
     if (w >= 0.9999) {
       dye = cInk;
     } else {
-      vec4 base = sampleDyeClamped(uDye, uvRec.xy, float(uDyeRes), uFilter, mag, ppt, uSimTime);
+      vec4 base = sampleDyeClampedLod(uDye, uvRec.xy, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip);
       dye = mix(base, cInk, w);
     }
   } else {
-    dye = sampleDyeClamped(uDye, uvRec.xy, float(uDyeRes), uFilter, mag, ppt, uSimTime);
+    dye = sampleDyeClampedLod(uDye, uvRec.xy, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip);
   }
   dye = applyHypChild(dye, pos, mag);
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);

@@ -617,9 +617,32 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (!drewProjGL) {
         lastDomainOpts = null;
         lastDomainInfo = null;
-        if (chainGL) chainGL.setVisible(false);
         lastRenderPath = '2d';
         c2RimKey = '';
+        let patScale = 1.0;
+        const ringCanBlur = !!(D.euclidChart === 'ring' && !isFluid && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
+        const ringTravelOk = ringCanBlur && eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35;
+        if (ringTravelOk) {
+          const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
+          const pool = patPools[patTier];
+          patScale = patDprOf(patTier, dpr, W, H) / Math.max(0.25, dpr || 1);
+          pat2d = pool.canvas;
+          pat2dCtx = pool.ctx;
+          const bw = pat2d.width, bh = pat2d.height;
+          pat2dCtx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
+          pat2dCtx.clearRect(0, 0, W, H);
+          drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: false, overlayOnly: false });
+          const blurredRing = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, patScale });
+          if (blurredRing) {
+            baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            baseCtx.clearRect(0, 0, W, H);
+            if (chainGL.setVisible) chainGL.setVisible(true);
+            lastRenderPath = '2d-blur';
+            lastPatScale = patScale;
+            return;
+          }
+        }
+        if (chainGL) chainGL.setVisible(false);
         lastPatScale = 1.0;
         baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         baseCtx.clearRect(0, 0, W, H);
@@ -932,7 +955,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   D.isDomainGLCrisp = (opts) => {
     ensureDomainGLPass();
-    return !!(domainGLPass && domainGLPass.isCrisp && domainGLPass.isCrisp(opts));
+    if (!domainGLPass || !domainGLPass.isCrisp || !opts) return false;
+    ensureSize();
+    return !!domainGLPass.isCrisp({
+      W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, uhpAngle: D.uhpAngle,
+      ...opts,
+    });
   };
   D.warmDomainGL = (o) => {
     ensureDomainGLPass();

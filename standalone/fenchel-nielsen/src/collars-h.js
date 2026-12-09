@@ -756,7 +756,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       const at = (u, r) => { const q = r - deep; return [Math.sinh(u) * Math.cosh(q), Math.sinh(q), Math.cosh(u) * Math.cosh(q)]; };
       const i0 = Math.ceil((-len / 2 - u0) / h - 1e-9);
       if (make) {
-        return make({ kind: 'band', key, n: N, open: true, rs, round: (a) => a, gap: (r) => h * Math.cosh(r - deep), reach: (r) => Math.abs(r - deep), i0, floor: 0, deep, pt: (k, r) => at(first + h * k, r) });
+        return make({ kind: 'band', key, n: N, open: true, rs, round: (a) => a, gap: (r) => h * Math.cosh(r - deep), reach: (r) => Math.abs(r - deep), i0, floor: deep, deep, pt: (k, r) => at(first + h * k, r) });
       }
       const pts = [];
       for (let k = 0; k <= N; k++) pts.push(at(first + h * k, rs[k % N]));

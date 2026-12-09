@@ -1169,7 +1169,8 @@ export function renderHyperbolicShutterComposite(
   mainOutFbo,
   hasCusps,
   showCusps,
-  hypChildOn
+  hypChildOn,
+  useMip = false
 ) {
   const {
     W, H, wPx, hPx, cx, cy, Rpx, curDpr, G, dark, before, tierR,
@@ -1232,6 +1233,7 @@ export function renderHyperbolicShutterComposite(
     gl.uniform2f(dispH.u.uDomHalf, ctx.domHx, ctx.domHy);
     gl.uniform1i(dispH.u.uDyeRes, DYE_RES);
     gl.uniform1i(dispH.u.uFilter, shutFilter);
+    if (dispH.u.uUseMip !== undefined && dispH.u.uUseMip !== null) gl.uniform1f(dispH.u.uUseMip, useMip ? 1.0 : 0.0);
     if (dispH.u.uOpaqueRim !== undefined && dispH.u.uOpaqueRim !== null) gl.uniform1f(dispH.u.uOpaqueRim, 1.0);
     if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) gl.uniform4f(dispH.u.uFlowGen, 0, 0, 0, 0);
     if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
@@ -1313,6 +1315,7 @@ export function renderHyperbolicShutterComposite(
     gl.uniform2f(dispH.u.uDomHalf, ctx.domHx, ctx.domHy);
     gl.uniform1i(dispH.u.uDyeRes, DYE_RES);
     gl.uniform1i(dispH.u.uFilter, shutFilter);
+    if (dispH.u.uUseMip !== undefined && dispH.u.uUseMip !== null) gl.uniform1f(dispH.u.uUseMip, useMip ? 1.0 : 0.0);
     if (dispH.u.uOpaqueRim !== undefined && dispH.u.uOpaqueRim !== null) gl.uniform1f(dispH.u.uOpaqueRim, 0.0);
     if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) {
       if (flowX) {
@@ -1379,44 +1382,66 @@ export function renderHyperbolicBranch(ctx, frame, out) {
 
   const uvCache = ctx.uvCache;
   if (!isUhp || meshYMax > 0) {
-    if (!shut && canCacheUv && uvCache.valid && uvCache.fbo && uvCache.fbo.isCusp === needCuspUv) {
-      const displayCachedHP = ctx.displayCachedHP;
-      gl.useProgram(displayCachedHP.prog);
-      setMeshUniforms(gl, displayCachedHP.u, cx, cy, W, H, meshMode, meshR, meshYMax);
-      gl.uniform1i(displayCachedHP.u.uDye, ctx.shownDye().attach(0));
-      if (needCuspUv) {
-        bindCuspDisplay(gl, cuspGL, displayCachedHP.u, hasCusps, true);
+    const shownDyeFbo = ctx.shownDye();
+    const canMip = !!(shownDyeFbo && shownDyeFbo.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR);
+    let didMip = false;
+    if (canMip) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, shownDyeFbo.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      didMip = true;
+    }
+    try {
+      if (!shut && canCacheUv && uvCache.valid && uvCache.fbo && uvCache.fbo.isCusp === needCuspUv) {
+        const displayCachedHP = ctx.displayCachedHP;
+        gl.useProgram(displayCachedHP.prog);
+        setMeshUniforms(gl, displayCachedHP.u, cx, cy, W, H, meshMode, meshR, meshYMax);
+        gl.uniform1i(displayCachedHP.u.uDye, shownDyeFbo.attach(0));
+        if (needCuspUv) {
+          bindCuspDisplay(gl, cuspGL, displayCachedHP.u, hasCusps, true);
+        } else {
+          bindCuspDisplay(gl, cuspGL, displayCachedHP.u, false, false);
+        }
+        bindHypChildDisplay(ctx, displayCachedHP.u, hypChildOn, 0, 0);
+        gl.uniform1i(displayCachedHP.u.uDisplayUv, uvCache.fbo.attach(5));
+        gl.uniform1i(displayCachedHP.u.uChart, G.chartId);
+        gl.uniform4f(displayCachedHP.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
+        gl.uniform1f(displayCachedHP.u.uRpx, Rpx);
+        gl.uniform1f(displayCachedHP.u.uDpr, curDpr);
+        gl.uniform2f(displayCachedHP.u.uInvPxScale, W / wPx, H / hPx);
+        gl.uniform1f(displayCachedHP.u.uDark, dark ? 1.0 : 0.0);
+        gl.uniform1i(displayCachedHP.u.uDyeRes, DYE_RES);
+        gl.uniform1i(displayCachedHP.u.uFilter, useBilinear);
+        if (displayCachedHP.u.uUseMip !== undefined && displayCachedHP.u.uUseMip !== null) gl.uniform1f(displayCachedHP.u.uUseMip, didMip ? 1.0 : 0.0);
+        if (displayCachedHP.u.uDomCenter !== undefined && displayCachedHP.u.uDomCenter !== null) gl.uniform2f(displayCachedHP.u.uDomCenter, ctx.domCx, ctx.domCy);
+        if (displayCachedHP.u.uDomHalf !== undefined && displayCachedHP.u.uDomHalf !== null) gl.uniform2f(displayCachedHP.u.uDomHalf, ctx.domHx, ctx.domHy);
+        if (displayCachedHP.u.uSimTime !== undefined && displayCachedHP.u.uSimTime !== null) gl.uniform1f(displayCachedHP.u.uSimTime, ctx.simTime);
+        gl.bindVertexArray(ctx.emptyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
       } else {
-        bindCuspDisplay(gl, cuspGL, displayCachedHP.u, false, false);
+        renderHyperbolicShutterComposite(
+          ctx,
+          frame,
+          M,
+          wallCount,
+          meshMode,
+          meshR,
+          meshYMax,
+          drawVerts,
+          mainOutFbo,
+          hasCusps,
+          showCusps,
+          hypChildOn,
+          didMip
+        );
       }
-      bindHypChildDisplay(ctx, displayCachedHP.u, hypChildOn, 0, 0);
-      gl.uniform1i(displayCachedHP.u.uDisplayUv, uvCache.fbo.attach(5));
-      gl.uniform1i(displayCachedHP.u.uChart, G.chartId);
-      gl.uniform4f(displayCachedHP.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
-      gl.uniform1f(displayCachedHP.u.uRpx, Rpx);
-      gl.uniform1f(displayCachedHP.u.uDpr, curDpr);
-      gl.uniform2f(displayCachedHP.u.uInvPxScale, W / wPx, H / hPx);
-      gl.uniform1f(displayCachedHP.u.uDark, dark ? 1.0 : 0.0);
-      gl.uniform1i(displayCachedHP.u.uDyeRes, DYE_RES);
-      gl.uniform1i(displayCachedHP.u.uFilter, useBilinear);
-      if (displayCachedHP.u.uSimTime !== undefined && displayCachedHP.u.uSimTime !== null) gl.uniform1f(displayCachedHP.u.uSimTime, ctx.simTime);
-      gl.bindVertexArray(ctx.emptyVao);
-      gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
-    } else {
-      renderHyperbolicShutterComposite(
-        ctx,
-        frame,
-        M,
-        wallCount,
-        meshMode,
-        meshR,
-        meshYMax,
-        drawVerts,
-        mainOutFbo,
-        hasCusps,
-        showCusps,
-        hypChildOn
-      );
+    } finally {
+      if (didMip) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, shownDyeFbo.tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      }
     }
   }
 

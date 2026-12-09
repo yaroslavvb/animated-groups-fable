@@ -11,6 +11,7 @@ import { createDiscPaint2D } from '../src/disc-paint-2d.js';
 import { drawRibbonsLayer } from '../src/chain-gl-layers.js';
 import { buildDomainBakeKey } from '../src/domain-gl.js';
 import { parseHexRgb } from '../src/chain-gl-geom.js';
+import { rims } from '../src/collars-h.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -290,5 +291,16 @@ test('domain-gl bake key reflects flipColor and source contracts across page.js,
     '(poly.wmax || 11) * zWmax',
   ]) {
     assert.ok(chainGlSrc.includes(s), `chain-gl.js preserves verbatim contract: ${s}`);
+  }
+});
+
+test('ff elementary band rims preserve floor === deep > 0 so pebbles keep separated strands', () => {
+  const m = makeModel(parseSignature('ff'));
+  const r = rims(m, { make: (spec) => spec });
+  const bands = Object.values(r || {}).filter((x) => x && x.kind === 'band');
+  assert.ok(bands.length > 0, 'ff produces elementary band rims');
+  for (const b of bands) {
+    assert.ok(b.deep > 0, `ff band deep > 0 (got ${b.deep})`);
+    assert.equal(b.floor, b.deep, 'ff band floor equals deep so pebbles separate around waist');
   }
 });

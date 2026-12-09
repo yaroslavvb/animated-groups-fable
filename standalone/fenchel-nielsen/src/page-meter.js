@@ -490,7 +490,7 @@ export function createPageMeter(deps) {
     }
     if (Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq > lastGpuFenceSeq) {
       lastGpuFenceSeq = gm.gpuFenceSeq;
-      if (syncMon.noteGpuQueue(now, gm.gpuInFlight, gm.gpuQueueMs, budgetMs)) added = true;
+      if (syncMon.noteGpuQueue(now, gm.gpuInFlight, gm.gpuQueueMs, Math.max(16.67, budgetMs))) added = true;
     }
     if (added) syncChanged();
     return added;

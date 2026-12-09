@@ -27,8 +27,8 @@ export function resolveBlurPlan(motion, travelPx, {
   if (onePass) {
     let openEff = open;
     let effTravel = travelPx;
-    if (minLatPx > 4 && effTravel > 0.36 * minLatPx) {
-      const cap = 0.36 * minLatPx;
+    if (minLatPx > 4 && effTravel > 0.60 * minLatPx) {
+      const cap = 0.60 * minLatPx;
       openEff = open * (cap / effTravel);
       effTravel = cap;
     }
@@ -44,8 +44,8 @@ export function resolveBlurPlan(motion, travelPx, {
     // with FWHM = 1 frameT (exact partition of unity across consecutive 60 Hz frames, zero multi-imprint ghosting!).
     let tentT = open > 1.25 * frameT ? 0.5 * open : open;
     let tentTravel = travelPx * (tentT / Math.max(1e-6, open));
-    if (minLatPx > 4 && tentTravel > 0.22 * minLatPx) {
-      const capTravel = 0.22 * minLatPx;
+    if (minLatPx > 4 && tentTravel > 0.48 * minLatPx) {
+      const capTravel = 0.48 * minLatPx;
       tentT *= capTravel / tentTravel;
       tentTravel = capTravel;
     }

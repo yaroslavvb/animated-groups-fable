@@ -214,3 +214,18 @@ test('stepZoom calibrates frameMs from rAF intervals when dtOverrideMs is omitte
   const expected60 = 0.1 * Math.pow(1 - Math.exp(-16.6667 / 24), 2);
   assert.ok(Math.abs(f1 - expected60) < 2e-3, `frame-1 log=${f1} should match 60Hz calibrated dt (~${expected60.toFixed(4)})`);
 });
+
+test('modifier + genuine mouse wheel zoom uses 3-stage MOUSE_ZOOM_TAU smoothing instead of 2-stage jitter', () => {
+  const rig = makeWheelRig({ kind: 'E' });
+  const events = Array.from({ length: 8 }, (_, i) => ({
+    t: i * 80,
+    ev: { deltaY: -4.000244140625, wheelDeltaY: 120, altKey: true },
+  }));
+  const steps = runSchedule(rig, events, 16.6667);
+  const steady = steps.filter((f) => f.t >= 280 && f.t <= 560).map((f) => f.log);
+  const maxS = Math.max(...steady);
+  const minS = Math.min(...steady);
+  const ripple = (maxS - minS) / maxS;
+  assert.ok(ripple < 0.20, `modifier+mouse zoom ripple=${(ripple * 100).toFixed(1)}% should stay smooth`);
+  assert.equal(rig.D.wheelKind(), 'mouse');
+});

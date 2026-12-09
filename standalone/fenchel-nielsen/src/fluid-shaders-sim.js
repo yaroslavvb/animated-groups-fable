@@ -973,7 +973,7 @@ void main() {
         bestK = k;
       }
     }
-    vec4 col = (bestK == 0) ? texelFetch(uDye, ij, 0) : texture(uDye, bestUv);
+    vec4 col = (bestK == 0) ? texelFetch(uDye, ij, 0) : textureLod(uDye, bestUv, 0.0);
     if (uFrieze != 0) {
       col *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
     }
@@ -986,7 +986,7 @@ void main() {
     o = texelFetch(uDye, ij, 0);
     return;
   }
-  o = texture(uDye, f.xy);
+  o = textureLod(uDye, f.xy, 0.0);
 }`;
 
 export const CURL_FS = `#version 300 es
@@ -1508,7 +1508,7 @@ void main() {
     float lC = lamH(uv, uDomCenter, uDomHalf);
     uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
   }
-  vec4 outC = uDissip * texture(uDye, uvPrev);
+  vec4 outC = uDissip * textureLod(uDye, uvPrev, 0.0);
   outC = clamp(outC, vec4(0.0), vec4(1.0));
   if (uSeepRate > 0.0) {
     float need = uSeepCap - outC.a;
@@ -1618,7 +1618,7 @@ void main() {
     uvFwd = clamp(uv + stepUv, 0.001, 0.999);
   }
 
-  vec4 phi0 = texture(uDye, uv);
+  vec4 phi0 = textureLod(uDye, uv, 0.0);
   vec4 phiHat = texture(uDyeHat, uv);
   vec4 phiRev = texture(uDyeHat, uvFwd);
   vec4 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
@@ -1709,7 +1709,7 @@ void main() {
       ij = clamp(ivec2(floor(uvFold * float(uRes))), ivec2(0), ivec2(uRes - 1));
     }
   }
-  vec4 cur = folded ? texture(uDye, uvFold) : texelFetch(uDye, ij, 0);
+  vec4 cur = folded ? textureLod(uDye, uvFold, 0.0) : texelFetch(uDye, ij, 0);
   float need = uCap - cur.a;
   if (need <= 0.0) { o = cur; return; }
   int s = uReach;

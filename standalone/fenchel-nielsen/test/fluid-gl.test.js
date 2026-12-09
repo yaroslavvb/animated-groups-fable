@@ -2921,3 +2921,18 @@ test('viscosity [0..1] propagates to 2D/child/cusp/sphere without SIM_RES curl a
     env.restore();
   }
 });
+
+test('Phase 2 B3: ff fluid domain bounds, conformal mip LOD in hyperbolic display shaders, and shader count = 28', () => {
+  const mFf = makeModel(parseSignature('ff'));
+  const dFf = buildFluidDomain(mFf);
+  assert.ok(dFf && dFf.rMaxP > 0, `ff rMaxP must be positive (got ${dFf?.rMaxP})`);
+  assert.ok(dFf.domHalf[1] <= 0.88 + 1e-9, `ff domHalf[1] <= 0.88 (got ${dFf.domHalf[1]})`);
+
+  for (const name of ['DISPLAY_H_FS', 'DISPLAY_H_FAST_FS', 'DISPLAY_CACHED_H_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('hypConformalLod'), `${name} defines/uses hypConformalLod`);
+    assert.ok(src.includes('sampleDyeClampedLod'), `${name} uses sampleDyeClampedLod`);
+    assert.ok(src.includes('uniform float uUseMip'), `${name} declares uUseMip`);
+  }
+  assert.equal(Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string').length, 28, 'export count of *_VS/*_FS shaders stays 28');
+});

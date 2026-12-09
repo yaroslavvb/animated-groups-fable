@@ -45,7 +45,7 @@ import { patchOf, linkOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
 import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
-import { markUnits, marked } from './marks.js';
+import { markUnits, marked, isRingOrder } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SWIPE } from './famous.js';
 import { SLIDE, slideThrough, runSlide } from './slide.js';
@@ -2355,11 +2355,11 @@ function resetLodGov({ redraw = false } = {}) {
   lodGov.timer = 0;
   return needRedraw;
 }
-function stepLodDrsTier(t, lockDesktopDrs, holding) {
+function stepLodDrsTier(t, lockDesktopDrs, holding, skipVelDrop = false) {
   const cur = lodGov.drsTier;
   let want = 0;
-  if (lodGov.jsEma > 13.5 || (!lockDesktopDrs && lodGov.velEma >= 0.65)) want = 2;
-  else if (lodGov.jsEma > 10.5 || (!lockDesktopDrs && lodGov.velEma >= 0.25)) want = 1;
+  if (lodGov.jsEma > 13.5 || (!lockDesktopDrs && !skipVelDrop && lodGov.velEma >= 0.65)) want = 2;
+  else if (lodGov.jsEma > 10.5 || (!lockDesktopDrs && !skipVelDrop && lodGov.velEma >= 0.25)) want = 1;
   if (want === cur) return cur;
   if (want > cur) {
     if (cur === 0 || t - lodGov.lastTierChangeAt >= DRS_DWELL_MS) {
@@ -2372,13 +2372,13 @@ function stepLodDrsTier(t, lockDesktopDrs, holding) {
   if (holding) return cur;
   if (t - lodGov.lastTierChangeAt < DRS_DWELL_MS) return cur;
   if (cur === 2) {
-    const dropFrom2 = lodGov.jsEma < 11.5 && (lockDesktopDrs || lodGov.velEma < 0.42);
+    const dropFrom2 = lodGov.jsEma < 11.5 && (lockDesktopDrs || skipVelDrop || lodGov.velEma < 0.42);
     if (!dropFrom2) return cur;
-    lodGov.drsTier = want === 0 && lodGov.jsEma < 8.5 && (lockDesktopDrs || lodGov.velEma < 0.14) ? 0 : 1;
+    lodGov.drsTier = want === 0 && lodGov.jsEma < 8.5 && (lockDesktopDrs || skipVelDrop || lodGov.velEma < 0.14) ? 0 : 1;
     lodGov.lastTierChangeAt = t;
     return lodGov.drsTier;
   }
-  if (lodGov.jsEma < 8.5 && (lockDesktopDrs || lodGov.velEma < 0.14)) {
+  if (lodGov.jsEma < 8.5 && (lockDesktopDrs || skipVelDrop || lodGov.velEma < 0.14)) {
     lodGov.drsTier = 0;
     lodGov.lastTierChangeAt = t;
   }
@@ -2707,7 +2707,10 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
   } : null;
   const domainGLSupported = !!(domProbeOpts && disc.canUseDomainGL(domProbeOpts));
-  const useDomainGLNow = domainGLSupported && (!rest || movingOverlay || (m.kind === 'E' && activeEuclidChart() !== 'plane'));
+  const isDomainGLCrisp = !!(domainGLSupported && disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts));
+  const hasRingOrderRest = !!(marksOn() && feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)));
+  const hasElemRungsRest = !!(m.kind === 'H' && m.st && m.st.elementary && marksOn());
+  const useDomainGLNow = domainGLSupported && (!rest || movingOverlay || (isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest) || (m.kind === 'E' && activeEuclidChart() !== 'plane'));
   if (
     !useDomainGLNow &&
     flag('motion.reproject') &&
@@ -2789,7 +2792,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     (!decomposing || tagsSeeded)
   );
   let skippedSceneForDomain = false;
-  if (useDomainGLNow) {
+  if (useDomainGLNow && !rest) {
     skippedSceneForDomain = true;
     sc = { kind: m.kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
     raw = sc;
@@ -3056,6 +3059,12 @@ function buildFrameMotion(p) {
     // a strip is given what every other flat pattern is. (buildPlaneLattice makes a strip's lattice of one vector.)
     if (!fm || !fm.v1) return null;
     const X = eLog(frameAccE, p.stepSec);
+    if (activeEuclidChart() === 'ring') {
+      const Ge = disc.euclidGeom ? disc.euclidGeom() : null;
+      const rk = Ge && Ge.ringKappa > 0 ? Ge.ringKappa : 0;
+      if (!(rk > 0) || !(Math.abs(X.br) > 1e-9)) return null;
+      return { kind: 'E', X: { k: -0.5 * X.br / rk, br: 0, bi: 0 }, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice: null, tent: true };
+    }
     const V = m.st.view, scE = disc.scaleE;
     const v1 = [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])];
     const v2 = fm.v2 ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
@@ -3583,12 +3592,13 @@ loop.registerStage('input.step', (ctx) => {
     const govSnap = governor ? governor.snapshot() : meter.getQualityNow();
     const lockDesktopDrs = !!(govSnap && govSnap.tier === 0 && (govSnap.gpuClass === 'desktop_high' || govSnap.mode === 'manual'));
     const lockDrs = lockDesktopDrs || !!(govSnap && govSnap.tier === 0 && govSnap.gpuClass === 'tablet_high');
-    stepLodDrsTier(t, lockDrs, !!disc.holding());
+    const skipVelDrop = !!(disc.renderPath && disc.renderPath() === 'domain-gl');
+    stepLodDrsTier(t, lockDrs, !!disc.holding(), skipVelDrop);
     const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
     lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
     // Keep 2-pass coprime tent blur during fast scrolls (eliminates bright-white-line multi-imprint ghosting);
     // only downgrade to 1-pass when actual JS frame cost overruns budget (mobile Tier 1/2 uses chain.blurPasses=1).
-    if (motion && lodGov.jsEma > 13.5) {
+    if (motion && lodGov.jsEma > (lockDrs ? 15.0 : 13.5)) {
       motion.passes = 1;
       motion.taps = 8;
     }

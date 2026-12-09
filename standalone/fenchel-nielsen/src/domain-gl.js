@@ -35,7 +35,7 @@ export const DOMAIN_ANISO_MAX = 8;
 
 defineFlag('domain.gl', true, { desc: 'GPU Dirichlet fundamental-domain folding + mipmapped atlas renderer' });
 defineFlag('domain.gl.aniso', true, { desc: 'Use EXT_texture_filter_anisotropic (up to 8x) for fundamental-domain atlas sampling' });
-defineFlag('domain.gl.bakeSize', 1024, { type: 'number', min: 256, max: 2048, desc: 'Canonical fundamental-domain atlas resolution (px)' });
+defineFlag('domain.gl.bakeSize', 2048, { type: 'number', min: 256, max: 2048, desc: 'Canonical fundamental-domain atlas resolution (px)' });
 
 const FULLSCREEN_VS = `#version 300 es
 precision highp float;
@@ -1032,7 +1032,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
     gap: opts.gap || 0.5,
     levelGap: opts.levelGap || 0,
     lod: 0,
-    sceneR: canonR,
+    sceneR: 0,
     useCull: false,
     srgb: !!isSrgb,
     clear: true,
@@ -1202,7 +1202,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
   function resolvedBakeSize(opts) {
     const req = (opts && Number.isFinite(opts.bakeSize) ? opts.bakeSize : flag('domain.gl.bakeSize')) | 0;
-    const clamped = Math.max(256, Math.min(maxTexSize, req || 1024));
+    const clamped = Math.max(256, Math.min(maxTexSize, req || 2048));
     return clamped;
   }
 
@@ -1368,6 +1368,14 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     cache.put(key, entry);
+    if (opts.isTouch && bakeSize >= 2048) {
+      while (cache.size > 4) {
+        const oldestKey = cache.keys()[0];
+        if (oldestKey === undefined || oldestKey === key) break;
+        cache.delete(oldestKey);
+        cache.evictions++;
+      }
+    }
     return { entry, cacheHit: false };
   }
 

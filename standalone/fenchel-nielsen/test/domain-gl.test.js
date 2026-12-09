@@ -164,7 +164,7 @@ test('domain-gl flags register with expected defaults and overrides', () => {
   resetFlags();
   assert.equal(flag('domain.gl'), true);
   assert.equal(flag('domain.gl.aniso'), true);
-  assert.equal(flag('domain.gl.bakeSize'), 1024);
+  assert.equal(flag('domain.gl.bakeSize'), 2048);
 
   setFlags({ 'domain.gl.bakeSize': 512, 'domain.gl.aniso': false });
   assert.equal(flag('domain.gl.bakeSize'), 512);
@@ -414,8 +414,9 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   assert.equal(res1.rendered, true);
   assert.equal(res1.cacheHit, false);
   assert.equal(bakeCalls, 1);
-  assert.equal(Math.round(lastBakeOpts.W * lastBakeOpts.dpr), 1024);
-  assert.equal(Math.round(lastBakeOpts.H * lastBakeOpts.dpr), 1024);
+  assert.equal(Math.round(lastBakeOpts.W * lastBakeOpts.dpr), 2048);
+  assert.equal(Math.round(lastBakeOpts.H * lastBakeOpts.dpr), 2048);
+  assert.equal(lastBakeOpts.sceneR, 0);
   assert.ok(Math.abs(lastBakeOpts.cx - 0.5 * lastBakeOpts.W) < 1e-6);
   assert.ok(Math.abs(lastBakeOpts.cy - 0.5 * lastBakeOpts.H) < 1e-6);
   assert.equal(lastBakeOpts.Rpx, 380);
