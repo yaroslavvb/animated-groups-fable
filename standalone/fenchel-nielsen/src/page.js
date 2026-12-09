@@ -2845,6 +2845,9 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     !rest &&
     (!decomposing || tagsSeeded)
   );
+  const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
+  for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
+  for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   let skippedSceneForDomain = false;
   const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
   if (useDomainGLNow && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached))) {
@@ -2882,9 +2885,6 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     const nextSub2 = m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper');
     if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
   }
-  const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
-  for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
-  for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
   // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
   const weaving = woven(), bare = effectiveStrands || weaving || fluidOn;

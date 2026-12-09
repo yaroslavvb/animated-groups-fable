@@ -204,6 +204,12 @@ export function createPageMeter(deps) {
         return true;
       } catch { /* ignore */ }
     }
+    if (!deps.isShown2()) {
+      pending2dProbeCtx = null;
+      clearPending2dProbeTimer();
+      clearPendingGlProbeTimer();
+      return false;
+    }
     const fluid = deps.getFluid();
     if (deps.fluidy() && fluid.hasDomain() && fluid.isActive() && deps.isShown2()) return false;
     const m = deps.getModel();
@@ -242,6 +248,7 @@ export function createPageMeter(deps) {
       }
       if (glActive || !pending2dProbeCtx) return false;
     }
+    if (!pending2dProbeCtx) return false;
     const ctx2d = pending2dProbeCtx;
     pending2dProbeCtx = null;
     clearPending2dProbeTimer();
@@ -302,6 +309,7 @@ export function createPageMeter(deps) {
   const isSteadyIdle = () => (typeof deps.isFidelitySteadyIdle === 'function' ? !!deps.isFidelitySteadyIdle() : false);
 
   function maybeScheduleNonFluidProbe(ctx = {}) {
+    if (!deps.isShown2()) return false;
     const disc = deps.getDisc();
     const nowMs = performance.now();
     const probeMinMs = ctx.moving
@@ -429,7 +437,13 @@ export function createPageMeter(deps) {
   function triggerImmediateProbe() {
     wantNonFluidProbe = true;
     if (deps.isShown2()) {
-      const fluid = deps.getFluid();
+      if (!deps.isShown2()) {
+      pending2dProbeCtx = null;
+      clearPending2dProbeTimer();
+      clearPendingGlProbeTimer();
+      return false;
+    }
+    const fluid = deps.getFluid();
       if (deps.fluidy() && fluid && fluid.hasDomain && fluid.hasDomain() && fluid.isActive && fluid.isActive()) {
         if (fidelity.hasPendingReadback()) scheduleFidelityReadback(true);
       } else if (!loop.isActive()) {
@@ -451,6 +465,12 @@ export function createPageMeter(deps) {
   }
 
   const glErrorCheckTask = () => {
+    if (!deps.isShown2()) {
+      pending2dProbeCtx = null;
+      clearPending2dProbeTimer();
+      clearPendingGlProbeTimer();
+      return false;
+    }
     const fluid = deps.getFluid();
     const ctxGl = fluid && typeof fluid.getGlContext === 'function' ? fluid.getGlContext() : null;
     const g = (ctxGl && ctxGl.gl) || (fluid && fluid.gl && fluid.gl.gl) || deps.getChainGl();

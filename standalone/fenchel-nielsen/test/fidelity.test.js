@@ -2828,11 +2828,14 @@ test('R2 fixes: clean monotonic wheel flick onset, steady-Play chroma-pop, nativ
       requestSurfaceRedraw: () => { redrawCount += 1; },
     });
     assert.equal(meter.maybeScheduleSurfaceProbe({ moving: true, t: 1000 }), false, 'Surface probe must ignore frames without drawn=true');
+    assert.equal(meter.maybeScheduleNonFluidProbe({ moving: true, t: 1000 }), false, 'Non-fluid #c2 probe must not schedule when Pattern pane is hidden');
+    assert.equal(meter.runNonFluidProbe(), false, 'runNonFluidProbe must not sample hidden #c2/#c2gl when Pattern pane is hidden');
     meter.triggerImmediateProbe();
     assert.equal(redrawCount, 1, 'triggerImmediateProbe on Surface must request Surface redraw instead of reading cleared canvas');
 
     const fs = await import('node:fs');
     const pageSrc = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
+    assert.ok(pageSrc.indexOf('const cones = new Set(') >= 0 && pageSrc.indexOf('const cones = new Set(') < pageSrc.indexOf('const needMarkUnitsNow ='), 'cones must be initialized before needMarkUnitsNow in draw2()');
     assert.ok(pageSrc.includes('fstate.drewSurface3'), 'page.js tracks freshly drawn #c3 surface frames');
     assert.ok(pageSrc.includes('bInfo.effectiveTaps || bInfo.blurTaps || 0'), 'page.js passes effectiveTaps to sampleGhosting');
     assert.ok(pageSrc.includes('tiler.epochSync'), 'page.js keeps tiler epoch synced across skipped domain-gl scenes');
