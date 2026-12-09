@@ -65,7 +65,7 @@ test('each hyperbolic display blends the cusps\' ink before it lays the window o
   }
   // (the two that fold a pixel themselves: the still path blends and lays the window on in two lines, one after the other)
   for (const fs of [DISPLAY_H_FS, DISPLAY_H_FAST_FS]) {
-    assert.match(fs, /dye = blendCuspInkH\(sampleDyeClamped\(uDye, uvDom, float\(uDyeRes\), uFilter, mag, ppt, uSimTime\), q\);\s*dye = applyHypChild\(dye, pos, mag\);/);
+    assert.match(fs, /dye = blendCuspInkH\(sampleDyeClamped(?:Lod)?\(uDye, uvDom, float\(uDyeRes\), uFilter, mag, ppt, uSimTime(?:,\s*lod,\s*uUseMip)?\), q\);\s*dye = applyHypChild\(dye, pos, mag\);/);
     // (the shutter's taps: each is blended, so each is counted; the window comes after their mean)
     const main = bodyOf(fs, 'void main()');
     const taps = main.slice(0, main.indexOf('dye = applyHypChild(dye, pos, 0.0);'));
