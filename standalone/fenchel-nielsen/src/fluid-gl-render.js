@@ -425,7 +425,7 @@ export function renderSphericalBranch(ctx, frame) {
     nTaps,
     open: shutOpen,
     turn: turnVal,
-    filter: useBilinear,
+    filter: shutFilter,
     simTime,
     targetFbo,
     tier: tierR,
@@ -1015,10 +1015,12 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const existingHypZoom = ctx.hypZoomGL;
   const hypWasActive = !!(existingHypZoom && existingHypZoom.isActive());
   const isUhpH = chart === 'uhp';
+  const isDyeOnlyH = !!(frame.args && frame.args.dyeOnly);
   const cuspCount = ctx.cuspGL ? ctx.cuspGL.count() : 0;
   const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;
-  const enterPptH = highCuspTabletUhp ? 1.95 : (isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : (isTouch ? 2.05 : 2.15));
-  const stayPptH = highCuspTabletUhp ? 1.65 : (enterPptH - 0.30);
+  const deferDyeOnlyDiscH = isDyeOnlyH && !isUhpH && zoom <= 1.25;
+  const enterPptH = deferDyeOnlyDiscH ? 3.5 : (highCuspTabletUhp ? 1.95 : (isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : (isTouch ? 2.05 : 2.15)));
+  const stayPptH = deferDyeOnlyDiscH ? 3.0 : (highCuspTabletUhp ? 1.65 : (enterPptH - 0.30));
   const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
   const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;
   const hypCuspStayPpt = highCuspTabletUhp ? 1.65 : 1.22;
@@ -1275,7 +1277,7 @@ export function renderHyperbolicShutterComposite(
       ? uhpFlowTravelPx(G, W, H, flowX, shutOpen)
       : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, shutOpen) * Rpx;
   }
-  const lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || (ctx.isTouch && !isPhone && G.chartId === 1 && wPx * hPx > 2.2e6) || ctx.readKnob('fluid.displayFilter') === 'bilinear' || ctx.readKnob('fluid.stepRate') === 2;
+  const lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || ctx.gpuHot || (ctx.isTouch && !isPhone && G.chartId === 1 && wPx * hPx > 2.2e6) || ctx.readKnob('fluid.displayFilter') === 'bilinear' || ctx.readKnob('fluid.stepRate') === 2;
   // Allocate shutter FBOs at full device baseline (baseShutScale) once at rest and scale the active
   // viewport + uSrcScale during movingTouch (0.75x on tablet, 0.67x on phone) for zero FBO reallocation
   // and smooth restoration at rest without any pixel-intensity discontinuity.

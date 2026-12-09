@@ -229,6 +229,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let surrogate2DAccumDt = 0;
   let lastSwipeSurrogateActive = false;
   let swipeSurrogateFrames = 0;
+  let gpuHot = false;
+  let gpuHotCoolFrames = 0;
 
   let lastCanvasW = 0;
   let lastCanvasH = 0;
@@ -310,6 +312,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       shutScale: curShutScale,
       cuspCadence: lastCuspCadence,
       movingTouch: activeMovingTouch,
+      gpuHot,
       swipeSurrogateActive: lastSwipeSurrogateActive,
       swipeSurrogateFrames,
       flowTaps: lastFlowTaps ? { ...lastFlowTaps } : null,
@@ -951,6 +954,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     shutTmpSrgb = false;
     curShutScale = 1.0;
     activeMovingTouch = false;
+    gpuHot = false;
+    gpuHotCoolFrames = 0;
     lastCuspCadence = 'auto';
     lastFlowTaps = null;
 
@@ -1282,6 +1287,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     cuspState.visValid = false;
     cuspState.warmupFrames = 0;
     lastWrittenFbo = null;
+    gpuHot = false;
+    gpuHotCoolFrames = 0;
     gpuMonitor.onContextLost();
     resetPrevRenderInfo();
     sparks.onContextLost();
@@ -1313,8 +1320,30 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return activeMovingTouch;
   }
 
+  function updateGpuHot() {
+    if (glGpuClass !== 'desktop_high' || isPhone || isTouch) {
+      gpuHot = false;
+      gpuHotCoolFrames = 0;
+      return gpuHot;
+    }
+    const gm = gpuMonitor.snapshot(false);
+    const ms = gm ? (gm.gpuMs || 0) : 0;
+    const qMs = gm ? (gm.gpuQueueMs || 0) : 0;
+    if (ms > 13.0 || qMs > 14.5) {
+      gpuHot = true;
+      gpuHotCoolFrames = 0;
+    } else if (gpuHot && ms > 0 && ms < 10.5 && qMs < 10.0) {
+      gpuHotCoolFrames++;
+      if (gpuHotCoolFrames >= 30) {
+        gpuHot = false;
+        gpuHotCoolFrames = 0;
+      }
+    }
+    return gpuHot;
+  }
+
   function readCuspCadence(optsObj = null) {
-    return readCuspCadenceRaw(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspGL ? cuspGL.count() : 0);
+    return readCuspCadenceRaw(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspGL ? cuspGL.count() : 0, gpuHot);
   }
 
   function setPassState() {
@@ -1527,6 +1556,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get renderCount() { return renderCount; },
     get rendersSinceDomain() { return rendersSinceDomain; },
     get activeMovingTouch() { return activeMovingTouch; },
+    get gpuHot() { return gpuHot; },
     get curShutScale() { return curShutScale; },
     get lastShut() { return lastShut; },
     get lastStepDt() { return lastStepDt; },
@@ -1637,6 +1667,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     readKnob,
     readCuspCadence,
     updateMovingTouchState,
+    updateGpuHot,
     updateDrs,
     wake,
     decayEnergy(dt) {
@@ -1725,7 +1756,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       if (!keepsRow) sparks.kill(canPreserveH);
       domainSeq++;
       rendersSinceDomain = 0;
-      if (!canPreserveH && !canPreserveE && !canPreserveS) resetPrevRenderInfo();
+      if (!canPreserveH && !canPreserveE && !canPreserveS) {
+        resetPrevRenderInfo();
+        gpuHot = false;
+        gpuHotCoolFrames = 0;
+      }
       uvCache.valid = false;
       uvCache.streak = 0;
       if (!canPreserveH) {
@@ -2034,7 +2069,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const tr = V[0] * B[0] + V[1] * B[1] + V[2] * B[2] + V[3] * B[3] + V[4] * B[4] + V[5] * B[5] + V[6] * B[6] + V[7] * B[7] + V[8] * B[8];
           const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
           const travelPx = ang * Rpx * shutOpen;
-          if (travelPx > 12) nTaps = Math.max(nTaps, Math.min(16, Math.ceil(travelPx * 0.45)));
+          const sMaxTaps = (wPx * hPx > 1.8e6 || zoom >= 2) ? 8 : 10;
+          if (travelPx > 12) nTaps = Math.max(nTaps, Math.min(sMaxTaps, Math.ceil(travelPx * 0.45)));
         }
         const turnVal = shut ? (shutTurn = (shutTurn + 1) % 64) : 0;
         renderCount++;
@@ -2044,8 +2080,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         lastFlowTaps = null;
         const tierBilinearShut = (tierR >= 2 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35))
           || (tierR === 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35));
+        const deskBilinearShut = nTaps >= 6 && (wPx * hPx > 1.35e6 || kindNow === 'S') && (mAlphaR >= 0.25 || kindNow === 'S');
         const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
-        const shutFilter = (useBilinear || wideTabletUhpShut || (shut && useFastShutter && (tierBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
+        const shutFilter = (useBilinear || wideTabletUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
         const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
           && ((cuspGL && cuspGL.count() > 0 && lastCuspCadence !== 'off')
             || currentDomain.kind === 'S'
@@ -2074,8 +2111,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             const diff = phoneTarget - curShutScale;
             curShutScale = Math.abs(diff) <= 0.02 ? phoneTarget : curShutScale + 0.35 * diff;
           }
-        } else if (shut && currentDomain.kind === 'H' && wPx * hPx > 2.2e6 && mAlphaR > 0.20) {
-          const deskTarget = Math.max(0.75, 1.0 - 0.25 * Math.min(1, (mAlphaR - 0.20) / 0.35));
+        } else if (shut && (currentDomain.kind === 'H' || currentDomain.kind === 'S') && wPx * hPx > 1.35e6 && mAlphaR > 0.20) {
+          const deskTarget = Math.max(0.78, 1.0 - 0.22 * Math.min(1, (mAlphaR - 0.20) / 0.35));
           const diff = deskTarget - curShutScale;
           curShutScale = Math.abs(diff) <= 0.02 ? deskTarget : curShutScale + 0.35 * diff;
         } else if (shut) {
@@ -2147,6 +2184,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         return finishTwoDRender(ctx, renderFrame, renderOut);
       } finally {
         gpuMonitor.snapshot(true);
+        updateGpuHot();
         if (perfHooks) perfHooks.endSpan(spanRender, finishFluidGl);
       }
     },
@@ -2184,6 +2222,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       shutScale: curShutScale,
       cuspCadence: lastCuspCadence,
       movingTouch: activeMovingTouch,
+      gpuHot,
       swipeSurrogateActive: lastSwipeSurrogateActive,
       swipeSurrogateFrames,
       flowTaps: lastFlowTaps ? { ...lastFlowTaps } : null,

@@ -537,9 +537,9 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
 
   let ok = true;
   if (runParentSphereStep) {
-    const parentSplats = pendingParentSphereSplats.length
-      ? (hadSplats ? pendingParentSphereSplats.concat(splatQueue) : pendingParentSphereSplats.slice())
-      : (hadSplats ? splatQueue : null);
+    const parentSplats = hadSplats
+      ? splatQueue
+      : (pendingParentSphereSplats.length ? pendingParentSphereSplats.slice() : null);
     if (perfHooks) {
       perfHooks.startSpan(ctx.spanAdvect);
       if (parentSplats && parentSplats.length) perfHooks.addCount('fluidSplats', parentSplats.length);
@@ -574,11 +574,9 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
       if (perfHooks) perfHooks.endSpan(ctx.spanAdvect, ctx.finishFluidGl);
     }
   } else if (hadSplats) {
-    for (let i = 0; i < splatQueue.length; i++) {
+    pendingParentSphereSplats.length = 0;
+    for (let i = 0; i < splatQueue.length && i < 16; i++) {
       pendingParentSphereSplats.push(splatQueue[i]);
-    }
-    if (pendingParentSphereSplats.length > 32) {
-      pendingParentSphereSplats.splice(0, pendingParentSphereSplats.length - 32);
     }
   }
   if (hadSplats) {
@@ -659,7 +657,8 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const gpuClassNow = (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass;
   const isTouchOrPhone = !playOrPaint && (isPhone || !!(stepOpts && stepOpts.movingTouch));
   const isZooming = !!(stepOpts && stepOpts.zooming);
-  const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone;
+  const gpuHot = !!ctx.gpuHot;
+  const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot;
   const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
   const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
   const px60 = hasPx60 ? stepOpts.px60 : 0;
@@ -674,7 +673,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const fastTouchDrag = !hasPx60 || ctx.fastTouchDragActive;
   const swipeSurrogateOn = flag('fluid.swipeSurrogate') !== false && surrogateOn && !isZooming && !playOrPaint;
   const swipeSurrogateActive = swipeSurrogateOn && (
-    (!disableTier0Surrogate && fastTouchDrag && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18)))
+    (!disableTier0Surrogate && fastTouchDrag && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18) || (gpuHot && mAlpha > 0.22)))
     || (disableTier0Surrogate && swipeFast && px60 >= 12 && mAlpha > 0.55)
   );
   ctx.lastSwipeSurrogateActive = swipeSurrogateActive;
@@ -739,6 +738,9 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (unforcedIters2D && gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) {
     pressureIters = Math.min(pressureIters, 10);
   }
+  if (gpuHot && unforcedIters2D) {
+    pressureIters = Math.min(pressureIters, 6);
+  }
   if (unforcedIters2D && isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) {
     pressureIters = Math.min(pressureIters, 8);
   }
@@ -760,9 +762,10 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const parentSemilagWithChild = !!(activeZoomChild && ctx.DYE_RES >= 512 && !(stepOpts && stepOpts.dyeAdvect));
   const parentSemilagActive1024 = activeMotion1024 && unforcedAdv2D;
   const parentSemilagPhoneShut = !!(isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut && unforcedAdv2D);
+  const parentSemilagGpuHot = !!(gpuHot && unforcedAdv2D);
   const kAdv = stepOpts && stepOpts.dyeAdvect
     ? stepOpts.dyeAdvect
-    : ((highMotion || parentSemilagWithChild || parentSemilagActive1024 || parentSemilagPhoneShut) ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
+    : ((highMotion || parentSemilagWithChild || parentSemilagActive1024 || parentSemilagPhoneShut || parentSemilagGpuHot) ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
   const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
   const childBaseAdvect = stepOpts && stepOpts.dyeAdvect
     ? stepOpts.dyeAdvect
@@ -1123,7 +1126,9 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
         }
       }
       const hypMustStep = typeof hypZoomGL.needsStep === 'function' && hypZoomGL.needsStep();
-      if (hypZoomGL.isActive() && !cuspFullCov && (!holdChildPde || hypMustStep || playOrPaint)) {
+      const hypHotMotion = gpuHot && !playOrPaint && (mAlpha > 0.15 || !!ctx.lastShut);
+      const hypSkipHotStep = hypHotMotion && (hypMustStep || (ctx.stepCount & 1) === 1) && !forceStep;
+      if (hypZoomGL.isActive() && !cuspFullCov && !hypSkipHotStep && (!holdChildPde || hypMustStep || playOrPaint)) {
         hypZoomGL.step({
           dt: effDt2D,
           simTime: ctx.simTime,
@@ -1135,7 +1140,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
           parentDyeTex: dyeFbo.read,
           parentDyeRes: DYE_RES,
           dyeAdvect: (dyeOnly || highMotion || isTouch || tierNow >= 1 || hypZoomGL.dyeRes >= 1536) ? 'semilag' : childDyeAdvect,
-          pressureIters: Math.min(childIters2D, (isTouch && cuspCount >= 1) ? 4 : 5),
+          pressureIters: gpuHot ? Math.min(childIters2D, 4) : Math.min(childIters2D, (isTouch && cuspCount >= 1) ? 4 : 5),
           dyeOnly,
         });
         ctx.setVp(0, 0);
@@ -1204,6 +1209,7 @@ export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
   if (!ctx.ready || ctx.lost || !ctx.active || !ctx.currentDomain) return false;
   ctx.gpuMonitor.beginGpuFrameCounters();
   ctx.updateMovingTouchState(stepOpts);
+  ctx.updateGpuHot();
   ctx.updateDrs(stepOpts);
   const dt = Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtSec) ? dtSec : 1 / 60));
   const isPlaying = !!(stepOpts && stepOpts.playing);

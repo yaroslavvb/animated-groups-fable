@@ -339,7 +339,7 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
     const cx = pic[0] + pic[2] / 2, cy = pic[1] + pic[3] / 2, R = Math.min(pic[2], pic[3]) * 0.28;
     const circle = (n, turns = 1) => Array.from({ length: n }, (_, i) => [cx + R * Math.cos(2 * Math.PI * turns * i / n), cy + R * Math.sin(2 * Math.PI * turns * i / n)]);
     let adbFinger = null;
-    if (scWhat === 'swipe' || scWhat === 'slide' || scWhat === 'turn' || scWhat === 'geodesics') {
+    if (scWhat === 'swipe' || scWhat === 'slide' || scWhat === 'turn' || scWhat === 'geodesics' || scWhat === 'drag-adb' || scWhat === 'riemann') {
       const dpr = await ev('window.devicePixelRatio'), innerH = await ev('window.innerHeight');
       const size = (/Override size: (\d+)x(\d+)/.exec(sh('wm size')) || /Physical size: (\d+)x(\d+)/.exec(sh('wm size')) || [0, 1080, 2400]).slice(1).map(Number);
       let top = Math.max(0, size[1] - innerH * dpr - 24 * dpr);
@@ -375,9 +375,18 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
         if (left() > 1500) { await adbFinger(cx + 100, cy + 80, cx - 100, cy - 80, 1100); await sleep(450); }
       }
       if (go) await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
-    } else if (scWhat === 'drag' || scWhat === 'surface' || scWhat === 'riemann') {
+    } else if (scWhat === 'drag' || scWhat === 'surface') {
       const n = Math.max(30, Math.round(seconds * 1000 / 21));
       await finger(circle(n, Math.max(1, Math.round(seconds / 2.5))), 16);
+    } else if (scWhat === 'drag-adb' || scWhat === 'riemann') {
+      while (left() > 1500) {
+        await adbFinger(cx - 110, cy - 90, cx + 110, cy + 90, 1100);
+        await sleep(350);
+        if (left() > 1500) {
+          await adbFinger(cx + 110, cy + 90, cx - 110, cy - 90, 1100);
+          await sleep(350);
+        }
+      }
     } else if (scWhat === 'slowdrag') {
       const pts = circle(90, 1);
       await finger(pts.slice(0, 45), 33.4, { lift: false });
@@ -522,7 +531,7 @@ async function main() {
     const scenarios = [
       { id: 'play', what: 'play', hash: applyPrintOverride(userHash || HIS, print) },
       { id: 'swipe', what: 'swipe', hash: applyPrintOverride(userHash || HIS, print) },
-      { id: 'drag', what: 'drag', hash: applyPrintOverride(userHash || HIS, print) },
+      { id: 'drag', what: 'drag-adb', hash: applyPrintOverride(userHash || HIS, print) },
       { id: 'geodesics', what: 'geodesics', hash: applyPrintOverride('k=oo&print=geodesics', '') },
       { id: 'riemann', what: 'riemann', hash: applyPrintOverride('k=442&print=jets&chart=riemann', '') },
     ];

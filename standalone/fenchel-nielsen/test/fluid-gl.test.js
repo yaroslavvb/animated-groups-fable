@@ -16,6 +16,7 @@ import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodul
 import { computeBrushNormalization } from '../src/fluid-quality.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
 import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { readCuspCadence } from '../src/fluid-gl-cusps.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
 function stripComments(src) {
@@ -3213,6 +3214,67 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), unidirectional 
     assert.equal(fm24.childActive, true, '24oo|uhp activates hypZoomGL cleanly');
     assert.ok(fm24.worstPpt <= 1.80, `24oo|jets|uhp 1280x800@2x worstPpt=${fm24.worstPpt} <= 1.80`);
     assert.ok(fm24.centerPpt <= 1.0, `24oo|jets|uhp 1280x800@2x centerPpt=${fm24.centerPpt} <= 1.0`);
+
+    // 4. dyeOnly 1x disc (oo) defers hypZoomGL activation at zoom=1, while zoom>=1.5 activates it
+    const mOo = makeModel(parseSignature('oo'));
+    const dOo = buildFluidDomain(mOo);
+    fDesk.setDomain(dOo, { preserve: false, burst: false });
+    const pOo = picToDomMatrix(mOo, dOo);
+    for (let i = 0; i < 6; i++) {
+      fDesk.step(1 / 60, { tier: 0, dyeOnly: true });
+      fDesk.render({ W: 1280, H: 800, dpr: 2, chart: 'disc', zoom: 1.0, picToDom: pOo, tier: 0, dyeOnly: true });
+    }
+    assert.equal(fDesk.getFidelityMetrics().childActive, false, 'dyeOnly oo 1x disc stays on 1024 parent (no hypZoomGL)');
+    for (let i = 0; i < 6; i++) {
+      fDesk.step(1 / 60, { tier: 0, dyeOnly: true });
+      fDesk.render({ W: 1280, H: 800, dpr: 2, chart: 'disc', zoom: 1.5, picToDom: pOo, tier: 0, dyeOnly: true });
+    }
+    assert.equal(fDesk.getFidelityMetrics().childActive, true, 'dyeOnly oo zoomed >= 1.5 activates hypZoomGL');
+
+    // 5. Desktop spherical fast drag caps shut.taps <= 8 (never 16) at zoom=4
+    fDesk.setDomain(buildFluidDomain(mS), { preserve: false, burst: false });
+    fDesk.render({
+      W: 1280, H: 960, dpr: 2, chart: 'globe', zoom: 4.0,
+      picToDom: { kind: 'S', view: rotS }, before: { kind: 'S', view: I3 },
+      open: 2.5, taps: 8, motionAlpha: 0.7,
+    });
+    assert.ok(fDesk.stats().shut && fDesk.stats().shut.taps <= 8, `desktop sphere fast drag caps shut.taps <= 8 (got ${fDesk.stats().shut && fDesk.stats().shut.taps})`);
+
+    // 6. Multi-cusp (cuspCount >= 2) uses half cadence during desktop swipeFast / motionAlpha >= 0.35 / gpuHot
+    const rk = (k) => (k === 'fluid.cuspCadence' ? 'auto' : null);
+    assert.equal(readCuspCadence({ swipeFast: true }, rk, false, false, false, 2), 'half', 'swipeFast uses half cusp cadence for >= 2 cusps');
+    assert.equal(readCuspCadence({ motionAlpha: 0.4 }, rk, false, false, false, 2), 'half', 'motionAlpha >= 0.35 uses half cusp cadence for >= 2 cusps');
+    assert.equal(readCuspCadence({}, rk, false, false, false, 2, true), 'half', 'gpuHot uses half cusp cadence for >= 2 cusps when not playing');
+    assert.equal(readCuspCadence({ playing: true, motionAlpha: 0.4 }, rk, false, false, false, 2, true), 'auto', 'playing keeps auto cusp cadence even when gpuHot');
+    assert.equal(readCuspCadence({ motionAlpha: 0.1 }, rk, false, false, false, 2), 'auto', 'rest keeps auto cusp cadence');
+
+    // 7. Skipped parent sphere frames replace rather than concatenate jet splat queues (zero 4x burst)
+    let parentSplatSum = 0;
+    let lastParentSplatN = 0;
+    fDesk.setPerf({
+      startSpan: () => {},
+      endSpan: () => {},
+      addCount: (k, v) => { if (k === 'fluidSplats') { parentSplatSum += v; lastParentSplatN = v; } },
+      setCount: () => {},
+    });
+    const dS532 = buildFluidDomain(mS);
+    fDesk.setDomain(dS532, { preserve: false, burst: false });
+    const oneSplat = { kind: 'S', splats: [{ p: [0, 0, 1], v: [1, 0, 0] }], color: [0.3, 0.9, 0.8], radius: 0.04 };
+    for (let i = 0; i < 60; i++) {
+      fDesk.queueSplat(oneSplat);
+      fDesk.step(1 / 60, { tier: 0, playing: true });
+      fDesk.render({ W: 1280, H: 960, dpr: 2, chart: 'globe', zoom: 4.0, picToDom: { kind: 'S', view: I3 }, tier: 0 });
+    }
+    assert.equal(fDesk.stats().sphereZoomActive, true, '*532 globe 4x has sphereZoomActive');
+    parentSplatSum = 0;
+    lastParentSplatN = 0;
+    for (let i = 0; i < 6; i++) {
+      fDesk.queueSplat(oneSplat);
+      fDesk.step(1 / 60, { tier: 0, playing: true });
+      fDesk.render({ W: 1280, H: 960, dpr: 2, chart: 'globe', zoom: 4.0, picToDom: { kind: 'S', view: I3 }, tier: 0 });
+      assert.ok(lastParentSplatN <= 1, `parent sphere frame ${i} splat count <= 1 (no 4x concatenation, got ${lastParentSplatN})`);
+    }
+    assert.ok(parentSplatSum >= 1, 'parent sphere steps at staggered cadence');
   } finally {
     resetFlags();
     clearForcedKnobs();

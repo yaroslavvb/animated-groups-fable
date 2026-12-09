@@ -202,13 +202,14 @@ export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inr
   state.visValid = true;
 }
 
-export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspCount) {
+export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspCount, gpuHot = false) {
   const raw = optsObj && optsObj.cuspCadence ? optsObj.cuspCadence : readKnob('fluid.cuspCadence');
   const base = (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
   const playOrPaint = !!(optsObj && (optsObj.playing || optsObj.painting));
   const touchOn = !playOrPaint && (optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch);
   if (touchOn && base === 'auto') return 'half';
-  if (isPhone && base === 'auto' && cuspCount >= 2) return 'half';
+  const fastPan = !playOrPaint && !!(optsObj && (optsObj.swipeFast || (Number.isFinite(optsObj.motionAlpha) && optsObj.motionAlpha >= 0.35)));
+  if (base === 'auto' && cuspCount >= 2 && (isPhone || fastPan || (gpuHot && !playOrPaint))) return 'half';
   return base;
 }
 
