@@ -12504,6 +12504,12 @@ Multiscale box's section (rewritten: the box not ticked, `multi=1`), the Viscosi
 (a pencil that rests, the sparks' two, `237`'s thin ribbons, `oo∗∗`'s blurred frame, `2∗22`'s first leg) and the
 six of the pencil's colour on `∗5•`, which pass alone twice (19 of 19), as on the afternoon.
 
+Live that night, 22:55 to 23:10, on GitHub Pages and on Spacesheep: `603dfcdc`, then `464f82af` (the bundles
+stamped with it; Spacesheep `5c565ae94f33`, its script the build's byte for byte). In the viewer's frame and on
+Pages alike, `442` at 4 times: a bare address opens at one scale with the box not ticked, `multi=1` multiscale with
+the box ticked, `multi=0` at one scale. The comparison page says so too, and its picture of the list has the box
+as it opens now.
+
 **What "multiscale" is in this page.** The Jets run one fluid for the surface: the parent, a flow 160 to 256 cells
 across and ink 512 or 1024. Zoomed past about 1.3 times (or wherever its ink would be coarser than 1.45 px a cell)
 a window follows the view: `src/fluid-zoom-gl.js` on a flat surface, `src/fluid-hyp-zoom-gl.js` on a hyperbolic
