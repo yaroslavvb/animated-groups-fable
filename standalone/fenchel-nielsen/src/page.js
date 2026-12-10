@@ -720,7 +720,15 @@ function unfoldUp(at = null, quiet = false) {
       host: {
         figure: () => ({ pose: now3 ? pose(now3, viewOf()) : null, feats }),
         camera: () => (stage.camera ? stage.camera() : null),
-        frame: (f, shown) => { guestFrame = f; guestOpaque3 = !!(f && !shown); if (f && shown) stage.frame(f.c, f.r, true, { cut: true }); else if (!f) { guestOpaque3 = false; dirty3 = true; request(); } },
+        // (the sheet is seen through the stage's camera, so the camera is given the frame at every place: drawn
+        // at once where the page's figure shows, and only held where the sheet stands over it, opaque. There the
+        // stage is veiled: its eye goes on under a hand, and the figure, which is not seen, is not drawn.)
+        frame: (f, shown) => {
+          guestFrame = f; guestOpaque3 = !!(f && !shown);
+          if (stage.veil) stage.veil(guestOpaque3);
+          if (f) stage.frame(f.c, f.r, true, shown ? { cut: true } : { defer: true, cut: true });
+          else { dirty3 = true; request(); }
+        },
         theme: () => stage.theme,
         zoomBy: (k) => { if (stage.zoomBy) stage.zoomBy(k); },
         resetView: () => stage.resetView(),

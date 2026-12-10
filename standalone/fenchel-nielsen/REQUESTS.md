@@ -4236,6 +4236,46 @@ of before it stopped. One that stood a tenth of a second or more now leaves the 
 
 → **Not tried:** in hand, with an Apple Pencil.
 
+## Tue 8 Dec 2026, 15:53, his note: zoomed out, the pencil draws a tiny thing
+
+(The other session built it, `ace76304`; session `cca6d512`, on the Intel, measured it and wrote its checks.
+README: "Zoomed out, the pencil of the Jets is no tiny thing: one bound, 0.24 of the tile".)
+
+> Feedback for Fenchel Nielsen. Uh, I think the pencil drawing multiscale thing got broken. Like, when I zoom in,
+> um, it looks good, but, uh, on a zoomed-out scale, it's not proportional to the pencil size, so it still gives
+> a tiny, tiny thing.
+
+→ **Built** (Wed 9 Dec 2026, the other session). One bound for every flat pattern, 0.24 of the tile's inradius;
+the narrower bound of the high orders is gone. On `4*2` on a screen the size of his iPad the Jets' pencil is
+4.7 px of radius zoomed out to 0.56 (it was 1.3), 8.4 px as it opens (2.3), and the pencil's own 14 px from a
+little over one and a half times (it was past five times).
+
+→ **His to judge:** zoomed out it is still narrower than the pencil's own size, since every tile carries a copy
+of the stroke: the ink is under a quarter of a tile's breadth (Monday's "way too thick" was two fifths). The
+same bound was doubled for small hyperbolic tiles, which no note asked for.
+
+→ **Not tried:** in hand, with the Apple Pencil.
+
+## Wed 9 Dec 2026, 15:05 and 16:35, his notes: `∗238c`, and its colours
+
+(The other session's: the catalog's key and the colouring are in `ace76304`. Nothing of them was built here.)
+
+> (15:05) Feedback for Finchel Nielsen for the start two three eight. Implement, um, implement one of the three
+> color symmetries. Maybe pick a non-normal one if it's possible. [...] add a, in the selector, add a start two
+> three eight C, um, when I choose the catalog [...] So basically pick a subgroup of start two three eight, which
+> is not normal, and, um, the, the generators of the group also permute the colors. Um, yeah, it, it should be a
+> perfect transitive coloring in a way.
+
+> (16:35) I think the color symmetry in star238C was implemented incorrectly. Um, I need to think of it at the
+> level of jets. So each jet has a color, and then when I look at a copy of it, it has a color determined by
+> applying the generators of the spatial group and looking at the corresponding color permutation that you get
+> by stacking the corresponding color permutation generators. Right now, uh, I see like obvious fundamental
+> domain, and the color is switched between fundamental domains, which isn't correct. Like I have a jet that's
+> split between, uh, pink and yellow.
+
+→ **Left to the session that has the engine.** Here only the catalog's checks were told of the new key (twenty
+keys for the triangle groups, 123 famous ones), and the bag was looked at on a phone: it fits.
+
 ## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
 
 (Session `11c0ea7a`, on the Intel. README: "Unfold on a surface with handles".)

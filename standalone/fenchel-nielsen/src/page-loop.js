@@ -1224,8 +1224,8 @@ export function createPageLoop(deps) {
       const dirty2 = getDirty2(), dirty3 = getDirty3();
       const patDirty = ((dirty2 || fluidDirty || lodGov.justRestored) && shown2()) || (dirty3 && shown3());
       const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
-      const surfOn = shown3() && !(deps.isGuestOpaque3 && deps.isGuestOpaque3());
-      const st3 = surfOn ? stage.loopState(t) : null;
+      // (under Unfold's opaque sheet the stage still has its turns: its eye is the sheet's. It draws nothing there: gl3.js, S.veil)
+      const st3 = shown3() ? stage.loopState(t) : null;
       const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
       const surfWant = !!(st3 && st3.wantTick);
       const animating = patAnim || !!(st3 && st3.wantTick && st3.animating);
@@ -1287,7 +1287,7 @@ export function createPageLoop(deps) {
         cameraSnap: snapshotCamera(),
       });
 
-      const surfKeep = shown3() && !(deps.isGuestOpaque3 && deps.isGuestOpaque3()) && stage.loopState(t).wantTick;
+      const surfKeep = shown3() && stage.loopState(t).wantTick;
       _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (fidRes.lastActiveAt > 0 && fidRes.idleTicks < 2 && t - fidRes.lastActiveAt < 45) || surfKeep;
       _endInfo.flags = getFlagsSnap();
       _endInfo.knobs = getKnobsSnap();
@@ -1413,8 +1413,11 @@ export function createPageLoop(deps) {
   }, { order: 20, perfSpan: false });
 
   loop.registerStage('surface.render', (ctx) => {
-    if (!shown3() || (deps.isGuestOpaque3 && deps.isGuestOpaque3())) return;
-    if (getDirty3()) { setDirty3(false); draw3(ctx.t, ctx.pace); }
+    if (!shown3()) return;
+    // (under Unfold's opaque sheet the figure is not worked out anew, and waits, stale, until it is seen again; the
+    // stage has its turn all the same, for the eye: a hand on the sheet turns the stage's camera)
+    const veiled3 = !!(deps.isGuestOpaque3 && deps.isGuestOpaque3());
+    if (getDirty3() && !veiled3) { setDirty3(false); draw3(ctx.t, ctx.pace); }
     else if (stage.loopState(ctx.t).wantTick) stage.tick(ctx.t, ctx.pace);
     if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();
   }, { order: 30, perfSpan: false });

@@ -14175,8 +14175,128 @@ of these: nothing asked what a mouse does after a short rest. A check does now.
 
 **Not tried:** in hand, with an Apple Pencil on his iPad; `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live.** `10c8e85c` and its bundles `fbb59d06` were pushed together at 16:54. The Spacesheep space served the
+build from 16:55 (version `6cbab1361dfb`), the same to the character, and GitHub Pages byte for byte at 16:56.
+Against the Pages address the note's section passed, 23 of 23.
+
+## Under Unfold the sheet turns under a hand again, and is framed as it asks (Wed 9 Dec 2026)
+
+**What was wrong.** The other session's commit of 16:23 (`ace76304`) stopped the Surface's stage altogether while
+Unfold's sheet stands over the page's figure, opaque: for the frames the hidden figure cost (his note of 12:05,
+skips while `o` unfolds). But the sheet is seen through the stage's camera. With the stage stopped,
+
+- a hand on the unfolded sheet no longer turned it (the page's check: a point of the tile moved 0 px), on a
+  computer and on a phone;
+- the camera was no longer given the frame the sheet asks for, so the tile and the pattern stood in the figure's
+  frame: their marked points up to 225 px outside the box (on `632`; 197 px on `2*22`, 166 px on `22*`), on each
+  of the seventeen wallpapers.
+
+It was live on Spacesheep from 16:26 (version `01bd26483af5`, and in my own `6cbab1361dfb` of 16:55, built on
+it) and on GitHub Pages from that commit, until this one.
+
+**Now** the stage is veiled there, not stopped (`src/gl3.js`, `S.veil`; `src/page.js`, the frame the sheet hands
+over; `src/page-loop.js`). Its eye goes on: a hand turns it, a wheel zooms it, a run carries it on, a frame set
+is held, and the sheet is told. Nothing of the figure is drawn: no mesh, no drawing, no marks. A figure that is
+stale waits until it is seen again, and that frame is drawn sharp.
+
+| under the sheet, where it stands over the figure | before `ace76304` | `ace76304` | now |
+|---|---|---|---|
+| a hand turns the sheet | yes | no | yes |
+| the tile and the pattern stand in the frame they ask for | yes | no | yes |
+| drawings of the hidden figure in the check's one drag | 108 | 0 | 0 (in 113 turns of the stage) |
+
+So the saving the other session was after is kept, and it is now made where it had never been: before its commit
+a hand on the sheet drew the hidden figure at every frame.
+
+**The checks, told what `ace76304` changed on purpose.** Its commit was pushed without the browser checks, and
+seventeen failed on main's own tree. Four were the two faults above. The others ask what holds now:
+
+- the catalog has a key more, `∗238c` (a colouring of `∗238`): twenty keys for the triangle groups, 123 famous
+  ones, the hexagons' tray first. I looked at the bag on a computer, an iPad's width, a phone 360 by 640 and a
+  phone on its side: every key 44 px or more (49 on the phone), no symbol cut, nothing to scroll but on the
+  phone on its side, where the board scrolled before too (52 px);
+- a sweep may be steeper: 0.85 of its length, where 0.6 was the most (`SWIPE.slope`). The check's steep sweep
+  that does nothing is now steeper than its length;
+- `2*22` becomes its sheet by a motion of its own (the other session's, Tue 8 Dec); the check had it down as a
+  fade, and had failed since;
+- the pencil's width: the next section.
+
+**Checked.** In Chrome on the mini, the six sections that touch Unfold: 100 of 101 before the checks were told
+of `2*22`'s motion, then the updated sections (the catalog, the famous ones live, the sweeps, the seventeen
+wallpapers, the two of the pencil's width): **108 of 108**. One check is new: while the sheet stands over the
+figure, the stage has its turns under the hand and draws nothing.
+
+The whole suite ran once, ten at a time, on the tree that ships: **2137 of 2183**, unit tests 1329 of 1329 (15
+checks do not apply on the mini). The run before it, on main's `ace76304` with the pencil's fix, had 2105 of
+2171 and 64 failing names; 46 fail now. Nineteen of the 64 are gone: the seventeen that came with `ace76304`,
+the check of `2*22`'s first leg (failing since Tue 8 Dec), and a timing of Play on `433333` that comes and goes.
+One name is new, a count of the fluid's passes a frame at one scale (29 and 27 where it asks for the same
+twice); its section, run again two at a time, passed 11 of 11.
+
+**Wrong versions:** five, each built and run in the browser, all refused: the camera not given the frame under
+the sheet (main as it was); the stage with no turn under the sheet (main as it was); the veiled stage silent
+about where the eye stands; the stage never veiled (the hidden figure drawn at every turn: 108 drawings); the
+veil only while nothing moves (96 drawings).
+
+**Not tried:** in hand; his iPad, where the skips under `o` unfolding were heard of: whether they are gone I
+cannot say from here, only that the hidden figure is no longer drawn. `npm run test:120hz`, skipped at his word
+of 3 Dec.
+
+## Zoomed out, the pencil of the Jets is no tiny thing: one bound, 0.24 of the tile (Wed 9 Dec 2026)
+
+His note of Tue 8 Dec, 15:53, on `4*2` in the Jets at one scale on his iPad, drawing at zooms from 0.56 to 5.4:
+
+> Uh, I think the pencil drawing multiscale thing got broken. Like, when I zoom in, um, it looks good, but, uh, on
+> a zoomed-out scale, it's not proportional to the pencil size, so it still gives a tiny, tiny thing.
+
+**What it was.** Since Mon 7 Dec ("it's way too thick": the section "The pencil: a stroke pushes by the hand's
+speed, and is a ribbon inside each tile") a flat pattern's brush had two bounds: an eighth of the tile's
+inradius for every wallpaper (mine), and a narrower one for the wallpapers of high order (the other session's).
+On `4*2` the two made the Jets' pencil 0.045 of the tile's inradius. That is a hairline zoomed out, and it came
+to the pencil's own 14 px only past five times.
+
+**Built by the other session** (`ace76304`, 16:23): one bound for every flat pattern, 0.24 of the tile's inradius
+(`FLAT_PEN`, `src/fluid-domain-splats.js`), and the high orders' own bound is gone. I had the same change
+drafted at a quarter when its commit came in, and kept its number. What I did here is measure it and write the
+checks.
+
+| the Jets' pencil, px of radius | Mon 7 Dec's two bounds (by the rule) | now (in Chrome) |
+|---|---|---|
+| `4*2` on a screen the size of his iPad, zoomed out to 0.56 | 1.3 | 4.7 |
+| ... as it opens | 2.3 | 8.4 |
+| ... at 2, 3.47 and 5.37 times | 4.6, 8.0, 12.4 | 14, 14, 14 (the pencil's own) |
+| `∗632`, which opens smallest, on that screen | 1.5 | 6.8 |
+| `∗632` on a phone | 0.7 | 3.3 |
+| `632` on a phone (8.3 px was "way too thick") | 1.5 | 4.7 |
+| `2222` on that screen, as it opens | 8.9 | 14 |
+| `2222` and `∗×` on a phone (8.3 px was not called thick, Mon 14:15) | 4.2 | 8.1 |
+
+The two measures, the tile's and the pencil's own, now meet a little over one and a half times the opening
+scale on `4*2` (11.7 px at 1.4 times, 14 px at 1.8 times). Zoomed out the pencil is still narrower than the
+pencil's own 14 px, and has to be: at 0.56 the tiles are 70 px across, every tile carries a copy of the stroke,
+and 14 px of radius would ink over half of every tile (48 px of 70). The ink is now 16 px of 70, under a
+quarter of the tile's breadth at every zoom below the meeting. Monday's "way too thick" was two fifths.
+
+**Monday's section, where it is stale:** its bounds (an eighth; the high orders' own) and its numbers for them
+(`632` at 1.5 px, the ink a seventh of the tile) describe the page until `ace76304`. The checks of that section
+now ask for 0.24.
+
+**Checked.** Monday's section rewritten for the one bound, and a section new for this note on a screen 1376 by
+900: together 17 of 17 in Chrome on the mini. The other session changed the unit tests with the rule
+(`test/pen-width.test.js`, `test/fluid-gl.test.js`, `test/euclid-gl.test.js`).
+
+**Not tried:** in hand, with the Apple Pencil on his iPad. The stills of a stroke at each zoom were not looked
+at by eye here, only its measure.
+
 ## Choices of mine he has not judged
 
+- Under Unfold the stage is veiled, not stopped (Wed 9 Dec 2026): a figure that changes while the sheet stands
+  over it is worked out when it is seen again, not before (the other session's rule, kept).
+- The pencil's bound of 0.24 of the tile's inradius is the other session's number (Wed 9 Dec 2026); so is its
+  change of the same bound for small hyperbolic tiles, from an eighth to 0.24, which no note of his asked for:
+  on a hyperbolic pattern of small tiles the pencil is now about twice as wide as it was.
+- A sweep across the title's line or a catalog board may now be as steep as 0.85 of its length (the other
+  session's, for swipes on the iPad): a finger that goes 130 px across and 110 px down steps to the next one.
 - A pencil that stood before it let go no longer throws the figure (Wed 9 Dec 2026): the bound is a tenth of a
   second. Shorter, and a lift that is heard of late would be no throw; whether an Apple Pencil's lift is ever
   heard of later than that I have not measured. A pencil that slows to a crawl and lets go still runs on at the

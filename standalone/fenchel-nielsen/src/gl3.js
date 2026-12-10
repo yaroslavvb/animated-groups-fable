@@ -233,6 +233,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // (a view that is set stands still: a run or a swipe still being played out ends there. stopMotion is given its
   // work where the run and the smoother are, further down; a stage that cannot draw never has any)
   let zoom = EYE0.zoom, told = null, toldQ = null, toldZoom = 0, viewSet = true, stopMotion = () => {};
+  // (veiled: Unfold's sheet stands over the figure, which is not seen. The eye goes on as a hand and its run move it,
+  // and nothing of the figure is drawn: S.veil, and the frame function below)
+  let veiled = false, veiledFrames = 0;
   Object.defineProperty(S, 'view', {
     enumerable: true,
     get() {
@@ -1352,6 +1355,21 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
     { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
     cam = matrices();
+    if (veiled) {
+      // (the sheet over the figure is seen through this camera: unfoldview.js, syncEye. It is told where the eye
+      // stands now (onChange), and the figure is left as it was last drawn: no mesh, no drawing, no marks. A mesh
+      // that is stale stays so until the figure is seen again, and that frame is drawn sharp, with no smear from
+      // where the eye was.)
+      veiledFrames++;
+      last = ref = null; smeared = coarse = false; probe = null; viewSet = true;
+      S.times.meshMs = 0; S.times.drawMs = 0; S.times.labelMs = 0;
+      onChange();
+      if ((fromRaf || extPace) && (wasMoving || moving) && onFrame) onFrame(at, pace);
+      if (moving) { lastPoseAt = 0; poseIdleTicks = 0; request(); }
+      else if (pts.size > 0 && moved > 5) alive();
+      else idleSurface();
+      return;
+    }
     if (!S.pose) {
       if (perfHooks) perfHooks.startSpan(spanDraw);
       try { paint(cam); } finally { if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish); }
@@ -1506,6 +1524,18 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     draw(now, false, pace);
   };
   S.request = request;
+  /**
+   * Unfold's sheet stands over the figure (on), or the figure is seen again. While it is veiled the stage's eye
+   * goes on: a hand turns it, a wheel zooms it, a run carries it on, a frame set is held; and the figure is not
+   * drawn. S.veiled(): is it, and how many frames went by with nothing drawn.
+   */
+  S.veil = (on) => {
+    on = !!on;
+    if (veiled === on) return;
+    veiled = on;
+    if (!on) { viewSet = true; request(); }
+  };
+  S.veiled = () => ({ on: veiled, frames: veiledFrames });
   S.wheeling = () => wheeling || !!run || smeared;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };

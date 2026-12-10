@@ -8455,7 +8455,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   await sheetAt(F, 'funnels-schottky');
   await F.click('.famous-tile[data-id="ffi"]'); await rest(F);
   fst = await state(F);
-  ok(tri.join('|') === '19|gon7 gon8 gon9 gon13 gon30 gon5x gon6x|5/2 2/2|top,top,top,bottom,bottom,top,top|true' && f237.join() === '237,237,pattern' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'the nineteen triangle groups stand on seven trays, a polygon of their tiling over each; a tray of one line beside a taller one keeps its own height, level with the upper line where its groups have mirrors and with the lower where they have none. A key there writes its symbol into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${tri.slice(1, 4).join(' | ')}; ${fst.address.slice(0, 30)})`);
+  ok(tri.join('|') === '20|gon6x gon7 gon8 gon9 gon13 gon30 gon5x|3/2 4/2|top,top,top,top,bottom,bottom,top|true' && f237.join() === '237,237,pattern' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'the triangle groups\' twenty keys (∗238c, a colouring of ∗238, among them since Wed 9 Dec 2026) stand on seven trays, a polygon of their tiling over each; a tray of one line beside a taller one keeps its own height, level with the upper line where its groups have mirrors and with the lower where they have none. A key there writes its symbol into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${tri.slice(1, 4).join(' | ')}; ${fst.address.slice(0, 30)})`);
   await F.evaluate(() => window.fn.famous.open()); await F.waitForFunction(() => window.fn.famous.state().open); await famousStill(F);
   s = await famousSheet(F); keys = await keysOf(F);
   {
@@ -8479,7 +8479,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const narrowBags = [s.cols, s.rows.join(), s.fits, s.focus];
     await F.setViewportSize({ width: 1280, height: 860 }); await waitFrames(F, 3); await famousStill(F);
     s = await famousSheet(F);
-    ok(wide0.join('|') === '5/2 2/2|61|245' && narrow.join('|') === '3/2 3/2 1/2|68|245|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,2|true|sign:hyperbolic-triangles' && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the trays are cut into rows again (three rows there, of larger keys), the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
+    ok(wide0.join('|') === '3/2 4/2|61|245' && narrow.join('|') === '2/2 2/2 3/2|68|245|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,2|true|sign:hyperbolic-triangles' && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the trays are cut into rows again (three rows there, of larger keys), the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
     await F.keyboard.press('Escape'); await waitFamousClosed(F);
   }
   await pick(F, '3333'); await rest(F);
@@ -8552,7 +8552,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
       sizes.push({ cat, n: q.keys.length, cut: q.cut, ok: q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.mid <= 1 && q.tight >= 0 && q.trayOk && q.least >= 44 && q.least === q.most && q.words.length === 0, key: q.least, tight: q.tight });
     }
     ok(y0 === 0 && small0.join() === '2,2,2,2,2,true,true,true,true,true,true,true', 'a phone 360 by 640: the eight bags, two a row, fit the sheet with nothing to scroll and no symbol cut; a symbol in one is 30 px tall or more', `(the page ${y0} px down; ${small0.join()}; bags ${bagPx} px at their narrowest; symbols of ${Math.round(Math.min(...sb.map((b) => b.miniW)))} by ${Math.round(Math.min(...sb.map((b) => b.miniH)))} px; the tightest has ${bagTight} px to spare)`);
-    ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.cut).join(' | ') === '17:2/2 1/2 2/2 | 19:3/2 3/2 1/2 | 17:1/1 1/2 2/2 | 18:1/2 2/2 1/2', 'and so do the trays of its largest bags: every key 44 px or more, every symbol whole (2,3,13 and ∗3333 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px in rows ${x.cut}, ${x.tight} to spare${x.ok ? '' : ' (not right)'}`).join('; ')})`);
+    ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.cut).join(' | ') === '17:2/2 1/2 2/2 | 20:2/2 2/2 3/2 | 17:1/1 1/2 2/2 | 18:1/2 2/2 1/2', 'and so do the trays of its largest bags: every key 44 px or more, every symbol whole (2,3,13 and ∗3333 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px in rows ${x.cut}, ${x.tight} to spare${x.ok ? '' : ' (not right)'}`).join('; ')})`);
     await S.evaluate(() => window.fn.famous.go('hyperbolic-triangles')); await famousStill(S);
     await S.tap('.famous-tile[data-id="2-3-30"]'); await rest(S);
     const lastS = await state(S), lastSh = await famousSheet(S);
@@ -8604,8 +8604,8 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await Wd.mouse.move(q.W / 2, (q.box[1] + q.box[3]) / 2 + 30);
     await Wd.mouse.wheel(0, 400); await Wd.waitForTimeout(250);
     const lt2 = await famousSheet(Wd);
-    const lastKey = await Wd.evaluate(() => { const b = document.querySelector('.famous-tile[data-id="star-3333"]').getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return b.bottom <= body.bottom + 0.5 && b.top >= body.top - 0.5; });
-    ok(lb.join() === '4,4,4,true,true,true' && lt.n === 19 && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.trayOk && lt.key === 44 && !lt.fits && lt.more > 8 && lt2.at > 8 && lastKey && lt2.scrollY === 0, 'a phone held on its side (740 by 360): the bags in two rows of four, all in sight; an open bag\'s nineteen keys keep their least size, 44 px, on trays in two rows, and that board scrolls inside the sheet down to its last key', `(keys of ${lt.key} px, rows of trays/lines ${lt.cut}; ${Math.round(lt.more)} px more than fit)`);
+    const lastKey = await Wd.evaluate(() => { const b = document.querySelector('.famous-tile[data-id="245"]').getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return b.bottom <= body.bottom + 0.5 && b.top >= body.top - 0.5; });
+    ok(lb.join() === '4,4,4,true,true,true' && lt.n === 20 && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.trayOk && lt.key === 44 && !lt.fits && lt.more > 8 && lt2.at > 8 && lastKey && lt2.scrollY === 0, 'a phone held on its side (740 by 360): the bags in two rows of four, all in sight; an open bag\'s twenty keys keep their least size, 44 px, on trays in two rows, and that board scrolls inside the sheet down to its last key', `(keys of ${lt.key} px, rows of trays/lines ${lt.cut}; ${Math.round(lt.more)} px more than fit)`);
     await wc.close();
   }
   {
@@ -9221,7 +9221,7 @@ section('his notes of Fri 4 Dec and Tue 8 Dec 2026: the marks of the group, show
   }
 }, 12);
 
-section('the 122 famous ones live: sheet & #k=...', async () => {
+section('the 123 famous ones live: sheet & #k=...', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   const tree = await A.evaluate(() => window.fn.famous.tree());
   const live = tree.entries.filter((e) => e.live), notYet = tree.entries.filter((e) => !e.live);
@@ -9258,7 +9258,7 @@ section('the 122 famous ones live: sheet & #k=...', async () => {
     if (km) hashPairs.push([e.id, km[1], e.text]);
     else hashWrong.push(`${e.id}:no-k(${as.address})`);
   }
-  ok(tree.n === 122 && tree.live === 122 && live.length === 122 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 122 famous ones live (sheet): every one of the 122 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(122/122)');
+  ok(tree.n === 123 && tree.live === 123 && live.length === 123 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 123 famous ones live (sheet): every one of the 123 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(123/123)');
 
   const errHash0 = errors.length;
   for (const [id, tok, wantSig] of hashPairs) {
@@ -9271,7 +9271,7 @@ section('the 122 famous ones live: sheet & #k=...', async () => {
     const c3Ok = await c3Painted();
     if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
   }
-  ok(hashPairs.length === 122 && hashWrong.length === 0 && errors.length === errHash0, 'the 122 famous ones live (#k=...): all 122 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(122/122)');
+  ok(hashPairs.length === 123 && hashWrong.length === 0 && errors.length === errHash0, 'the 123 famous ones live (#k=...): all 123 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(123/123)');
   await ac.close();
 }, 18);
 
@@ -9355,13 +9355,13 @@ const runFamousInteractiveReps = async (A, reps, part) => {
   ok(repBad.length === 0 && errors.length === errRep0, `the 103 famous ones live (interactive ${part}): sliders, drag/pan, the views' key ready or not, and bad-orbifold try-buttons work across ${reps.length} representatives`, repBad.join('; '));
 };
 
-section('the 122 famous ones live: interactive reps 1/2', async () => {
+section('the 123 famous ones live: interactive reps 1/2', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 0), '1/2');
   await ac.close();
 }, 22);
 
-section('the 122 famous ones live: interactive reps 2/2 & Fluid', async () => {
+section('the 123 famous ones live: interactive reps 2/2 & Fluid', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 1), '2/2');
 
@@ -14539,13 +14539,18 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   const stillEye = async () => { let was = ''; for (let i = 0; i < 40; i++) { const now = JSON.stringify(await P.evaluate(() => [window.fn.unfold.state().view, window.fn.unfold.probe([0.5, 0.1, 0.2]).screen])); if (now === was) return true; was = now; await P.waitForTimeout(150); } return false; };
   const spot = () => P.evaluate(() => window.fn.unfold.probe([0.5, 0.1, 0.2]).screen);
   const before = await us(), p0 = await spot(), sb = g.stage, cx = sb.left + sb.w / 2, cy = sb.top + sb.h / 2 - 50;
+  // (the sheet stands over the figure here, opaque: the stage is veiled, its eye goes on and nothing of the figure is drawn)
+  const veilNow = () => P.evaluate(() => ({ v: window.fn.stage.veiled ? window.fn.stage.veiled() : { on: false, frames: 0 }, d: window.fn.stage.blurInfo().draws }));
+  const v0 = await veilNow();
   await P.mouse.move(cx, cy); await P.mouse.down();
   for (let i = 1; i <= 12; i++) await P.mouse.move(cx + 9 * i, cy + 3 * i);
   await P.mouse.up(); await stillEye();
-  const turned = await us(), p1 = await spot();
+  const turned = await us(), p1 = await spot(), v1 = await veilNow();
   await P.click('#reset3'); await stillEye();
   const p2 = await spot();
   ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 20 && JSON.stringify(turned.view) !== JSON.stringify(before.view) && Math.abs(turned.j - before.j) < 1e-12 && !turned.playing && Math.hypot(p2[0] - p0[0], p2[1] - p0[1]) < 2, 'a drag on the picture turns it: the hand is on the Surface\'s own camera, which the sheet is seen through (the journey stays where it is); the Surface\'s round arrow puts the eye back', `(a point of the tile moved ${Math.hypot(p1[0] - p0[0], p1[1] - p0[1]).toFixed(0)} px, and came back to within ${Math.hypot(p2[0] - p0[0], p2[1] - p0[1]).toFixed(2)})`);
+  // (the other session's saving of Wed 9 Dec 2026, ace76304, kept: it had stopped the stage altogether there, and the sheet, seen through the stage's camera, stood still under the hand)
+  ok(v0.v.on && v1.v.on && v1.v.frames - v0.v.frames >= 5 && v1.d === v0.d, 'while the sheet stands over the figure the figure is not drawn: the stage has its turns, its eye going on under the hand, and draws nothing of what is not seen', `(${v1.v.frames - v0.v.frames} turns of the stage, ${v1.d - v0.d} drawings of the figure)`);
 
   // -- the keyboard is the view's while it is open, wherever it stands on the page (here on the round arrow, which the
   // press above left it on): the plain arrows step the view, and do not walk the famous orbifolds meanwhile
@@ -14609,7 +14614,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   const us = (pg = P) => pg.evaluate(() => window.fn.unfold.state());
   // (how the first leg goes: a motion where the page's figure is a ball with spikes, a plate laid corner on corner
   // for a kaleidoscope, a cross-fade between two figures of one place and size for the other nine)
-  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate' };
+  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate', '2*22': 'cone-plate' };
   const bad = [], kinds = [], jumps = [], loose = [], out = [], seats = [], said = [], seatSaid = [], beyond = [], beyondSaid = [], smears = [];
   let worstJump = 0;
   for (const sig of ['o', '2222', '**', 'xx', '*x', '22x', '22*', '*2222', '2*22', '333', '442', '632', '3*3', '4*2', '*333', '*442', '*632']) {
@@ -14671,7 +14676,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
     for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
     // (a motion and a plate set every marked point on its feature: the page's own mark stands a little beyond the tip)
     // (the two cameras' angles differ by a fortieth: off the plane through the middle they agree within a hundredth of the box)
-    if (want !== 'fade') {
+    if (want === 'morph' || want === 'plate') {
       const tol = 0.012 * seat.px + 1;
       seatSaid.push(`${sig} ${Math.max(seat.far, seat.lone).toFixed(1)}`);
       if (!(seat.pts >= 3 && seat.pts === seat.marks && seat.far < tol && seat.lone < tol && !seat.moving)) seats.push(`${sig}: ${seat.marks} marks for ${seat.pts} points of the figure, a mark ${seat.far.toFixed(1)} px from the nearest and a point ${seat.lone.toFixed(1)} px from the nearest mark, ${tol.toFixed(1)} allowed`);
@@ -14681,7 +14686,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
     said.push(`${sig} ${a.shape} ${a.copies}`);
   }
   ok(bad.length === 0, 'each of the seventeen wallpaper groups unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
-  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), and the other nine give way to their folded surface by a fade', kinds.join('; '));
+  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), 2∗22\'s plate with its cone becomes its sheet by a motion of its own (the other session\'s, Tue 8 Dec 2026), and the other eight give way to their folded surface by a fade', kinds.join('; '));
   ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next (the figure to the sheet, the sheet to the tile, the tile to its copies)', jumps.length ? `(${jumps.join(', ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
   ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
   ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
@@ -16291,7 +16296,8 @@ section('his note of Sun 6 Dec 2026, 16:22: the page\'s own arrows slide the pic
     await sweep(head.x - 60, head.y, 130);
     await over(P); const a2 = await sl();
     ok(a2.sig === a0.sig && a2.swept === a1.swept + 1, 'swept to the right, to the one before');
-    await sweep(head.x, head.y, 30); await sweep(head.x + 60, head.y, -130, 110); await sweep(head.x + 60, head.y, -130, 0, 6, 170);
+    // (steep: more than 0.85 of its length down, since main's ace76304; 0.6 until then, and 110 px down was steep)
+    await sweep(head.x, head.y, 30); await sweep(head.x + 60, head.y, -130, 150); await sweep(head.x + 60, head.y, -130, 0, 6, 170);
     await over(P); const a3 = await sl();
     ok(a3.sig === a0.sig && a3.swept === a2.swept, 'a short one, a steep one and a slow one do nothing');
     await sweep(head.px + 60, head.py, -130);
@@ -16681,13 +16687,15 @@ section('his note of Mon 7 Dec 2026, 14:15: a fast stroke of the pencil pushes t
 // thick. Something happened. Yeah, something changed ... where on my pixel it's now painting too thickly". Since
 // 4 Dec the brush has been a fixed size on the screen (some 12 px of radius on a phone, 0.7 of it in the Jets). A
 // wallpaper opens with tiles 50 to 120 px across, every one with a copy of the stroke, so one stroke flooded the
-// pattern. Two bounds since that evening (fluid-domain-splats.js, viewSplatRadius): the wallpapers of high order
-// (632, 3∗3, ∗333, 4∗2, ∗442, ∗632) have the other session's (main, 9fc55716), and every flat pattern has an eighth
-// of the tile's inradius at most, as the small hyperbolic tiles do (FLAT_PEN); zoomed in, the screen's measure
-// rules again.
+// pattern. Two bounds came that evening (fluid-domain-splats.js, viewSplatRadius): the wallpapers of high order
+// (632, 3∗3, ∗333, 4∗2, ∗442, ∗632) had the other session's (main, 9fc55716), and every flat pattern an eighth of
+// the tile's inradius at most (FLAT_PEN); zoomed in, the screen's measure rules again.
+// Since Wed 9 Dec there is one bound, 0.24 of the inradius, for every flat pattern (the other session's change,
+// main ace76304, for his note of Tue 8 Dec, 15:53: the section after this one): on 632 on a phone the pencil is
+// 4.7 px, where 8.3 px was "way too thick" and the two bounds had made it 1.5 px.
 section('his note of Mon 7 Dec 2026, 16:04: on a wallpaper the pencil draws a ribbon inside each tile, where one stroke flooded the pattern', async () => {
   const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-  const BOUND = 0.125 * 0.4 * Math.SQRT2, JETS = 0.7;      // (a tile of area 2: an eighth of its inradius; the pencil of the Jets)
+  const BOUND = 0.24 * 0.4 * Math.SQRT2, JETS = 0.7;      // (a tile of area 2: 0.24 of its inradius; the pencil of the Jets)
   /** Open `hash` with the pencil on, draw one stroke across the middle, and say how wide the pencil was: in the surface's units, and in px. */
   const drawn = async (hash, zoom) => {
     const { ctx, page } = await openBare(phone, hash);
@@ -16710,11 +16718,11 @@ section('his note of Mon 7 Dec 2026, 16:04: on a wallpaper the pencil draws a ri
   };
   const said = (o) => `${o.sig}: ${o.px.toFixed(2)} px on tiles of ${o.tile.toFixed(0)}`;
   const a = await drawn('k=632&print=jets');
-  ok(a.kind === 'E' && a.splats > 4 && a.px > 0.9 && a.px < 3 && JETS * a.target > 2.5 * a.px,
-    '632 in the Jets as it opens on a phone, the pencil on: a finger\'s stroke is laid with a brush of 1 to 3 px of radius; the screen\'s own measure would be over twice as wide',
+  ok(a.kind === 'E' && a.splats > 4 && Math.abs(a.radius - JETS * BOUND) < 1e-9 && a.px > 4 && a.px < 6 && JETS * a.target > 1.5 * a.px,
+    '632 in the Jets as it opens on a phone, the pencil on: a finger\'s stroke is laid with a brush of 4 to 6 px of radius, 0.7 of 0.24 of the tile\'s inradius; the screen\'s own measure would be over half as wide again',
     `(a radius of ${a.radius.toFixed(4)}, ${a.px.toFixed(2)} px, on tiles ${a.tile.toFixed(0)} px across; the screen asks for ${(JETS * a.target).toFixed(1)} px)`);
-  ok((3.4 * a.px) / a.tile < 0.15 && (3.4 * JETS * a.target) / a.tile > 0.35,
-    '... the ink of a stroke, some three and a half radii wide, is under a seventh of a tile\'s breadth (it was over a third of it, and every tile has its copy)',
+  ok((3.4 * a.px) / a.tile < 0.25 && (3.4 * JETS * a.target) / a.tile > 0.35,
+    '... the ink of a stroke, some three and a half radii wide, is under a quarter of a tile\'s breadth (it was over a third of it, and every tile has its copy)',
     `(${(3.4 * a.px).toFixed(1)} px of ${a.tile.toFixed(0)}; it was ${(3.4 * JETS * a.target).toFixed(1)} px)`);
   const z = await drawn('k=632&print=jets', 6);
   ok(z.zoom > 5.9 && Math.abs(z.px - JETS * z.target) < 0.05,
@@ -16722,22 +16730,101 @@ section('his note of Mon 7 Dec 2026, 16:04: on a wallpaper the pencil draws a ri
     `(${z.px.toFixed(2)} px on tiles ${z.tile.toFixed(0)} px across, at a zoom of ${z.zoom.toFixed(2)})`);
   const f = await drawn('k=632&print=fluid');
   ok(f.print === 'fluid' && Math.abs(f.radius * JETS - a.radius) < 1e-9, '... the Jets\' pencil is 0.7 of the Fluid print\'s brush there', `(the Fluid print: a radius of ${f.radius.toFixed(4)}, ${f.px.toFixed(2)} px)`);
-  // the wallpapers the high orders' bound leaves alone flooded as well (442: the ink 28 px on tiles of 85): theirs
-  // is the eighth of the tile's inradius, 0.7 of it for the Jets' pencil, and every wallpaper's tile has the one area
+  // 442 and 333 flooded as well (442: the ink 28 px on tiles of 85): theirs is the same 0.24 of the tile's
+  // inradius, 0.7 of it for the Jets' pencil, and every wallpaper's tile has the one area
   const low = [];
-  for (const sig of ['442', '333', '2222', '*x']) low.push({ sig, ...(await drawn(`k=${sig}&print=jets`)) });
-  ok(low.every((o) => o.kind === 'E' && o.splats > 4 && Math.abs(o.radius - JETS * BOUND) < 1e-9 && (3.4 * o.px) / o.tile < 0.13 && (3.4 * JETS * o.target) / o.tile > 0.19),
-    '... 442, 333, 2222 and ∗×, which flooded as well: the pencil is 0.7 of an eighth of the tile\'s inradius, its ink an eighth of the tile\'s breadth (it was a fifth to a third)',
+  for (const sig of ['442', '333']) low.push({ sig, ...(await drawn(`k=${sig}&print=jets`)) });
+  ok(low.every((o) => o.kind === 'E' && o.splats > 4 && Math.abs(o.radius - JETS * BOUND) < 1e-9 && (3.4 * o.px) / o.tile < 0.25 && (3.4 * JETS * o.target) / o.tile > 0.27),
+    '... 442 and 333, which flooded as well: the pencil is 0.7 of 0.24 of the tile\'s inradius, its ink under a quarter of the tile\'s breadth (it was over a quarter to a third)',
     `(${low.map(said).join('; ')}; the screen asks for ${(JETS * low[0].target).toFixed(1)} px)`);
+  // 2222 and ∗× open with tiles so large on a phone that the bound is all but the screen's own pencil: 8.1 px, where
+  // he drew with 8.3 px on ∗× on Mon 7 Dec, 14:15, and did not call it thick (the eighth had made it 4.2 px)
+  const wide = [];
+  for (const sig of ['2222', '*x']) wide.push({ sig, ...(await drawn(`k=${sig}&print=jets`)) });
+  ok(wide.every((o) => o.kind === 'E' && o.splats > 4 && Math.abs(o.radius - JETS * BOUND) < 1e-9 && o.px > 0.95 * JETS * o.target && o.px < JETS * o.target && (3.4 * o.px) / o.tile < 0.25),
+    '... 2222 and ∗×, whose tiles are large on a phone: the pencil is within a twentieth of the screen\'s own, its ink under a quarter of the tile\'s breadth',
+    `(${wide.map(said).join('; ')}; the screen asks for ${(JETS * wide[0].target).toFixed(1)} px)`);
   const fz = await drawn('k=442&print=fluid');
-  ok(fz.print === 'fluid' && Math.abs(fz.radius - BOUND) < 1e-9, '... and the Fluid print\'s brush on 442 is the eighth of the inradius itself', `(a radius of ${fz.radius.toFixed(4)}, ${fz.px.toFixed(2)} px)`);
+  ok(fz.print === 'fluid' && Math.abs(fz.radius - BOUND) < 1e-9, '... and the Fluid print\'s brush on 442 is the 0.24 of the inradius itself', `(a radius of ${fz.radius.toFixed(4)}, ${fz.px.toFixed(2)} px)`);
   const high = [];
   for (const sig of ['*632', '4*2']) high.push({ sig, ...(await drawn(`k=${sig}&print=jets`)) });
-  ok(high.every((o) => o.kind === 'E' && o.splats > 4 && o.px > 0.5 && o.radius < JETS * BOUND),
-    '... ∗632 and 4∗2, of high order: narrower than that, and still a line', `(${high.map(said).join('; ')})`);
+  ok(high.every((o) => o.kind === 'E' && o.splats > 4 && o.px > 3 && Math.abs(o.radius - JETS * BOUND) < 1e-9),
+    '... ∗632 and 4∗2, of high order: the same bound, and no narrower one of their own (on ∗632 that was 0.7 px)', `(${high.map(said).join('; ')})`);
   const h = await drawn('k=3333&print=jets');
   ok(h.kind === 'H' && h.radius > 0.1, '... on 3333, whose tile fills the disc, the pencil is as wide as it was', `(a radius of ${h.radius.toFixed(4)})`);
 }, 3);
+
+// -- his note of Tue 8 Dec 2026, 15:53, on 4∗2 in the Jets at one scale on his iPad, drawing with the pencil at
+// zooms from 0.56 to 5.4: "I think the pencil drawing multiscale thing got broken. Like, when I zoom in, um, it looks
+// good, but, uh, on a zoomed-out scale, it's not proportional to the pencil size, so it still gives a tiny, tiny
+// thing." The two bounds of Mon 7 Dec made the pencil 0.045 of the tile's inradius on 4∗2: 2.3 px of radius as it
+// opened on the iPad, 1.3 px zoomed out, and the pencil's own 14 px only from six times. Since Wed 9 Dec the one
+// bound is 0.24 of the inradius (the other session's change, main ace76304; 0.7 of it for the Jets' pencil): 8.6 px
+// as it opens, 4.8 px zoomed out, the pencil's own from a little over one and a half times.
+section('his note of Tue 8 Dec 2026, 15:53: zoomed out, the pencil of the Jets is no tiny thing', async () => {
+  const pad = { viewport: { width: 1376, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const BOUND = 0.24 * 0.4 * Math.SQRT2, JETS = 0.7;
+  /** Open `hash` with the pencil on, at `zoom` times its opening scale; a pencil draws one stroke under the middle. How wide it was laid. */
+  const drawn = async (dev, hash, zoom) => {
+    const { ctx, page } = await openBare(dev, hash);
+    await page.waitForFunction(() => window.fn.fluid().ready && window.fn.fluid().active, null, { timeout: 20000 });
+    await page.evaluate(() => window.fn.setFluidMode('draw'));
+    if (zoom) await page.evaluate((z) => window.fn.setZoom(z), zoom);
+    await rest(page);
+    const out = await page.evaluate(async () => {
+      const el = document.getElementById('c2'), b = el.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
+      let t = performance.now();
+      const ev = (type, x, y, dt) => {
+        t += dt;
+        const e = new PointerEvent(type, { pointerId: 9, pointerType: 'pen', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, buttons: type === 'pointerup' ? 0 : 1 });
+        Object.defineProperty(e, 'timeStamp', { value: t });
+        el.dispatchEvent(e);
+      };
+      const long = Math.min(240, 0.5 * b.width), x0 = b.left + b.width / 2 - long / 2, y = b.top + b.height / 2 + 31, was = window.fn.painted();
+      ev('pointerdown', x0, y, 0); await fr();
+      for (let i = 1; i <= 20; i++) { ev('pointermove', x0 + (long * i) / 20, y, 16); await fr(); }
+      ev('pointerup', x0 + long, y, 8);
+      for (let i = 0; i < 6; i++) await fr();
+      const p = window.fn.painted(), v = window.fn.disc.paintView(), st = window.fn.state();
+      return { radius: p.radius, splats: p.splats - was.splats, strokes: p.strokes - was.strokes, scale: v.scaleE, target: v.targetPx, zoom: st.zoom, print: st.print, kind: v.kind, multi: /multi=1/.test(location.hash) };
+    });
+    await ctx.close();
+    return { ...out, px: out.radius * out.scale, tile: Math.SQRT2 * out.scale, asked: JETS * out.target };
+  };
+  const said = (o) => `${o.px.toFixed(1)} px at ${o.zoom.toFixed(2)} times`;
+  const open = await drawn(pad, 'k=4*2&print=jets');
+  ok(open.kind === 'E' && open.print === 'jets' && !open.multi && open.strokes === 1 && open.splats > 4 && Math.abs(open.asked - 14) < 0.05,
+    '4∗2 in the Jets at one scale on a screen the size of his iPad, the pencil on: a pencil draws a stroke; the pencil\'s own size there is 14 px of radius',
+    `(${open.splats} splats; the screen asks for ${open.asked.toFixed(1)} px; the tiles are ${open.tile.toFixed(0)} px across)`);
+  ok(Math.abs(open.radius - JETS * BOUND) < 1e-9 && open.px > 7 && open.px < open.asked,
+    '... as it opens the pencil is 0.7 of 0.24 of the tile\'s inradius: over 7 px of radius (it was 2.3 px)',
+    `(a radius of ${open.radius.toFixed(4)}: ${open.px.toFixed(2)} px)`);
+  const out = await drawn(pad, 'k=4*2&print=jets', 0.56);
+  ok(out.zoom < 0.57 && Math.abs(out.radius - JETS * BOUND) < 1e-9 && out.px > 4 && Math.abs(out.px / open.px - out.scale / open.scale) < 1e-6,
+    '... zoomed out to 0.56, as he had it: over 4 px of radius (it was 1.3 px), the same width against the tiles',
+    `(${out.px.toFixed(2)} px on tiles ${out.tile.toFixed(0)} px across)`);
+  ok((3.4 * out.px) / out.tile < 0.25 && (3.4 * out.px) / out.tile > 0.2 && (3.4 * out.asked) / out.tile > 0.5,
+    '... the ink of a stroke is under a quarter of a tile\'s breadth there: the pencil\'s own 14 px would fill over half of every tile',
+    `(the ink ${(3.4 * out.px).toFixed(0)} px of ${out.tile.toFixed(0)}; at the pencil\'s own size ${(3.4 * out.asked).toFixed(0)} px)`);
+  const ins = [];
+  for (const z of [2, 3.47, 5.37]) ins.push(await drawn(pad, 'k=4*2&print=jets', z));
+  ok(ins.every((o) => Math.abs(o.px - o.asked) < 0.05 && o.radius < JETS * BOUND),
+    '... zoomed in twice, 3.5 times and 5.4 times, as he had it: the pencil\'s own 14 px at each (it came to that only from six times)',
+    `(${ins.map(said).join('; ')})`);
+  const near15 = [await drawn(pad, 'k=4*2&print=jets', 1.4), await drawn(pad, 'k=4*2&print=jets', 1.8)];
+  ok(Math.abs(near15[0].radius - JETS * BOUND) < 1e-9 && near15[0].px < near15[0].asked && near15[0].px > 0.8 * near15[0].asked && Math.abs(near15[1].px - near15[1].asked) < 0.05,
+    '... the two measures meet a little over one and a half times the opening scale: at 1.4 times the tile\'s bound still, at 1.8 times the pencil\'s own',
+    `(${near15.map(said).join('; ')})`);
+  const star = await drawn(pad, 'k=*632&print=jets'), starPhone = await drawn(phone, 'k=*632&print=jets');
+  ok(Math.abs(star.radius - JETS * BOUND) < 1e-9 && star.px > 6 && Math.abs(starPhone.radius - JETS * BOUND) < 1e-9 && starPhone.px > 3,
+    '... ∗632, the wallpaper that opens smallest: over 6 px on that screen and over 3 px on a phone (it was 1.5 px and 0.7 px)',
+    `(${star.px.toFixed(2)} px on tiles ${star.tile.toFixed(0)} px across; on a phone ${starPhone.px.toFixed(2)} px on tiles of ${starPhone.tile.toFixed(0)})`);
+  const low = await drawn(pad, 'k=2222&print=jets'), lowOut = await drawn(pad, 'k=2222&print=jets', 0.56);
+  ok(Math.abs(low.px - low.asked) < 0.05 && Math.abs(lowOut.radius - JETS * BOUND) < 1e-9 && lowOut.px > 8,
+    '... 2222, whose tiles open large: the pencil\'s own 14 px as it opens (the eighth had made it 8.9 px), and over 8 px zoomed out to 0.56',
+    `(${low.px.toFixed(2)} px as it opens; ${lowOut.px.toFixed(2)} px zoomed out)`);
+}, 4);
 
 // -- his note of Mon 7 Dec 2026, 16:54: "the question mark now is in charge of surfaces, but the icon is wrong. You
 // should use the same icon you used for the surface selection before. Uh, so just reuse the icon. I think it, it
