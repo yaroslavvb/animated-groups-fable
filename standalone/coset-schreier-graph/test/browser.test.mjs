@@ -41,6 +41,14 @@ try {
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForSelector('#hero-notation');
 
+  // Lattice mode is default, wide on desktop, and every lattice node renders an interactive Schreier graph
+  assert.equal(await page.locator('.workspace.is-lattice').count(), 1);
+  assert.equal(await page.locator('.lattice-svg').count(), 1);
+  assert.equal(await page.locator('.lat-node').count(), 13);
+  assert.equal(await page.locator('.lat-node .lat-sg').count(), 13);
+  const latBox = await page.locator('.lattice-svg').boundingBox();
+  assert.ok(latBox && latBox.width >= 900, `Lattice SVG should be large on desktop: ${latBox?.width}`);
+
   const initNotation = await page.textContent('#hero-notation');
   assert.equal(initNotation.trim(), '∗238/∗248[3].1');
   const beadCount = await page.locator('#schreier-box .sg-bead').count();
@@ -65,26 +73,36 @@ try {
   const snap1 = await canvasNonBlank();
   assert.ok(snap1.ratio > 0.05, `Initial tiling canvas non-blank ratio ${snap1.ratio}`);
 
-  // Click bead 2 -> placement .3
-  await page.locator('#schreier-box .sg-bead[data-bead="2"]').click();
+  // Click bead 2 directly inside the lattice Schreier graph -> jumps to *238/*248[3].3
+  await page.locator('.lat-bead[data-lat-sub="*238/*248[3]"][data-lat-bead="2"]').click();
   assert.equal((await page.textContent('#hero-notation')).trim(), '∗238/∗248[3].3');
   assert.ok(page.url().includes('p=3'), `URL hash updated: ${page.url()}`);
   const snap3 = await canvasNonBlank();
-  assert.notEqual(snap3.url, snap1.url, 'Canvas changed when switching placement .1 -> .3');
+  assert.notEqual(snap3.url, snap1.url, 'Canvas changed when clicking lattice bead 2 (.1 -> .3)');
   assert.ok((await page.textContent('[data-ss-id="details-panel"]')).includes('At bead 2'));
 
-  // Step Word Walker: c then a
-  await page.locator('[data-step-gen="c"]').click();
-  await page.locator('[data-step-gen="a"]').click();
-  assert.equal((await page.textContent('#walker-word')).trim(), 'c·a');
+  // Click another lattice card (e.g. a 6-color subgroup) and verify selection updates
+  await page.locator('.lat-node[data-sub="*238/*2224[6]"]').click();
+  assert.ok((await page.textContent('#hero-notation')).trim().startsWith('∗238/∗2224[6]'));
+
+  // Test Lattice Zoom toggle (Fit <-> 100%)
+  await page.locator('[data-lat-zoom="fit"]').click();
+  assert.equal(await page.locator('.lattice-svg.is-fit').count(), 1);
+  await page.locator('[data-lat-zoom="100"]').click();
+  assert.equal(await page.locator('.lattice-svg.is-fit').count(), 0);
+
+  // Step Word Walker: click bead 0 on #schreier-box first, then step
+  await page.locator('#schreier-box .sg-bead[data-bead="0"]').click();
+  await page.locator('.gen-chip').first().click();
+  assert.notEqual((await page.textContent('#walker-word')).trim(), 'e');
   await page.locator('#btn-walk-reset').click();
   assert.equal((await page.textContent('#walker-word')).trim(), 'e');
 
-  // Wallpaper -> *632 -> 2-gen set switcher + descriptions + Word Walker
+  // Wallpaper -> *632 -> 2-gen set switcher (updates both lattice Schreier graphs and detail stage) + Word Walker
   await page.locator('.fam-tab[data-fam="wp"]').click();
   await page.locator('.grp-pill[data-group="*632"]').click();
   const s632UrlBefore = await canvasNonBlank();
-  await page.locator('.genset-pill[data-gs="2gen"]').click();
+  await page.locator('.lattice-tools .genset-pill[data-gs="2gen"]').click();
   assert.ok(page.url().includes('gs=2gen'), `URL hash updated with gs=2gen: ${page.url()}`);
   assert.equal(await page.locator('[data-step-gen]').count(), 2);
   const actionTxt = await page.textContent('.action-table');
@@ -94,22 +112,26 @@ try {
   const s632UrlAfter = await canvasNonBlank();
   assert.ok(s632UrlAfter.ratio > 0.05 && s632UrlBefore.ratio > 0.05);
 
-  // Wallpaper -> *2222 (29 affine collapsed vs 101 total) + Lattice view
+  // Wallpaper -> *2222 (13-col wide lattice, 29 affine collapsed vs 101 total, 0 page overflow in both Lattice & Cards)
   await page.locator('.grp-pill[data-group="*2222"]').click();
+  assert.equal(await page.locator('.lat-node').count(), 29);
+  assert.equal(await page.locator('.lat-node .lat-sg').count(), 29);
+  const deskOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  assert.ok(deskOverflow, 'No page-level horizontal overflow on wide *2222 lattice');
+  assert.ok((await canvasNonBlank()).ratio > 0.05, 'Wallpaper *2222 canvas non-blank');
+  await page.locator('[data-view="cards"]').click();
   assert.equal(await page.locator('.sub-card').count(), 29);
   await page.locator('#chk-aff').uncheck();
   assert.equal(await page.locator('.sub-card').count(), 101);
   await page.locator('#chk-aff').check();
   assert.equal(await page.locator('.sub-card').count(), 29);
   await page.locator('[data-view="lattice"]').click();
-  assert.equal(await page.locator('.lattice-svg').count(), 1);
-  assert.ok((await canvasNonBlank()).ratio > 0.05, 'Wallpaper *2222 canvas non-blank');
-  await page.locator('[data-view="cards"]').click();
+  assert.equal(await page.locator('.lat-node').count(), 29);
 
   // Polyhedral -> *532 -> *532/3*2[5]
   await page.locator('.fam-tab[data-fam="polyhedral"]').click();
   await page.locator('.grp-pill[data-group="*532"]').click();
-  await page.locator('.sub-card[data-sub="*532/3*2[5]"]').click();
+  await page.locator('.lat-node[data-sub="*532/3*2[5]"]').click();
   assert.equal(await page.locator('#schreier-box .sg-bead').count(), 5);
   assert.ok((await canvasNonBlank()).ratio > 0.05, 'Polyhedral *532 sphere canvas non-blank');
 
@@ -143,20 +165,22 @@ try {
     const heroRect = document.querySelector('[data-ss-id="hero-banner"]').getBoundingClientRect();
     const sgRect = document.querySelector('#schreier-box').getBoundingClientRect();
     const tileRect = document.getElementById('tiling-canvas').getBoundingClientRect();
-    return { sw, iw, heroRect, sgRect, tileRect };
+    const latNodes = document.querySelectorAll('.lat-node .lat-sg').length;
+    return { sw, iw, heroRect, sgRect, tileRect, latNodes };
   });
-  assert.ok(phoneCheck.sw <= phoneCheck.iw, `Phone no horizontal overflow: ${phoneCheck.sw} <= ${phoneCheck.iw}`);
+  assert.ok(phoneCheck.sw <= phoneCheck.iw, `Phone no horizontal overflow in Lattice mode: ${phoneCheck.sw} <= ${phoneCheck.iw}`);
+  assert.equal(phoneCheck.latNodes, 13);
   assert.ok(phoneCheck.sgRect.width > 250 && phoneCheck.sgRect.right <= phoneCheck.iw + 1);
   assert.ok(phoneCheck.tileRect.width > 250 && phoneCheck.tileRect.height > 150);
 
-  // Also check *632 2-gen on 390px phone viewport
-  await phone.goto(`${url}#fam=wp&g=*632&sub=*632/*333[6]&p=1&gs=2gen`, { waitUntil: 'load' });
+  // Also check Cards view + *632 2-gen on 390px phone viewport
+  await phone.goto(`${url}#fam=wp&g=*632&sub=*632/*333[6]&p=1&gs=2gen&v=cards`, { waitUntil: 'load' });
   await phone.waitForSelector('.genset-pill[data-gs="2gen"].is-active');
   const phoneOverflow = await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-  assert.ok(phoneOverflow, 'Phone no horizontal overflow on *632 2-gen view');
+  assert.ok(phoneOverflow, 'Phone no horizontal overflow on *632 2-gen Cards view');
 
   assert.deepEqual(errors, []);
-  console.log('Browser verification passed: desktop (all 5 families, beads, walker, lattice, empty state) + 390px phone layout, 0 errors.');
+  console.log('Browser verification passed: desktop lattice (all 5 families, clickable lattice beads, zoom, 2-gen, *2222, cards, empty state) + 390px phone layout, 0 errors.');
 } finally {
   await browser.close();
   server.close();

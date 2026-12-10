@@ -9,7 +9,13 @@ import {
   catalogEntryUrl,
 } from './math.js';
 import { getGeneratorSets, buildGenEdgesForSet } from './generators.js';
-import { renderSchreierGraph, renderMiniSchreier } from './schreier-svg.js';
+import {
+  renderSchreierGraph,
+  renderMiniSchreier,
+  renderLatticeMarkerDefs,
+  renderLatticeSchreier,
+  renderRootMiniGraph,
+} from './schreier-svg.js';
 import { renderTiling, hitTestTiling } from './tiling.js';
 
 const groupByKey = new Map();
@@ -41,7 +47,8 @@ const state = {
   filterN: 0,      // 0 = All, or 2..6
   filterBucket: 'all', // 'all' | 'cyclic' | 'abelian' | 'normal-nonabelian' | 'non-normal'
   collapseAffine: true,
-  viewMode: 'cards', // 'cards' | 'lattice'
+  viewMode: 'lattice', // 'lattice' | 'cards'
+  latticeZoom: '100',  // 'fit' | '75' | '100' | '125'
   highlightedGen: null,
   walkerSteps: [], // [{ gen, word, perm }]
   hoverWord: null,
@@ -82,6 +89,8 @@ function loadHash() {
     enrichGroup(targetGroup);
     const gsId = params.get('gs');
     state.genSetId = gsId && targetGroup.genSets.some((x) => x.id === gsId) ? gsId : 'catalog';
+    const vMode = params.get('v');
+    if (vMode === 'cards' || vMode === 'lattice') state.viewMode = vMode;
     const subName = params.get('sub');
     const foundSub = targetGroup.subs.find((s) => s.name === subName) || targetGroup.subs[0] || null;
     state.subName = foundSub ? foundSub.name : '';
@@ -106,6 +115,9 @@ function saveHash() {
   }
   if (state.genSetId && state.genSetId !== 'catalog') {
     params.set('gs', state.genSetId);
+  }
+  if (state.viewMode === 'cards') {
+    params.set('v', 'cards');
   }
   try {
     window.history.replaceState(null, '', '#' + params.toString());
@@ -152,6 +164,19 @@ function selectSub(sub) {
   state.subName = sub.name;
   state.placementIdx = 0;
   state.activeBead = sub.classes[0][0];
+  state.walkerSteps = [];
+  state.highlightedGen = null;
+  state.hoverWord = null;
+  state.hoverBead = null;
+  saveHash();
+  renderAll();
+}
+
+function selectSubAndBead(sub, bead) {
+  state.subName = sub.name;
+  const pIdx = sub.classes.findIndex((c) => c.includes(bead));
+  state.placementIdx = pIdx >= 0 ? pIdx : 0;
+  state.activeBead = bead;
   state.walkerSteps = [];
   state.highlightedGen = null;
   state.hoverWord = null;
@@ -240,11 +265,74 @@ function copyText(text, btn) {
 
 let lastTilingHits = [];
 
+function bucketColors(bucket) {
+  if (bucket === 'cyclic') return { bg: '#ecfdf5', border: '#86efac', fg: '#065f46' };
+  if (bucket === 'abelian') return { bg: '#eff6ff', border: '#93c5fd', fg: '#1e40af' };
+  if (bucket === 'normal-nonabelian') return { bg: '#f5f3ff', border: '#c4b5fd', fg: '#5b21b6' };
+  return { bg: '#fff7ed', border: '#fdba74', fg: '#9a3412' };
+}
+
+function getCachedLattice(g, list) {
+  if (!g._latCache) g._latCache = new Map();
+  const key = list.map((s) => s.name).join('|');
+  if (!g._latCache.has(key)) g._latCache.set(key, buildLattice(list));
+  return g._latCache.get(key);
+}
+
+function orderLatticeRows(ns, rowsByN, lat, list) {
+  const rankInRow = new Map();
+  rankInRow.set(-1, 0.5);
+
+  const setRowRanks = (indices) => {
+    const m = indices.length;
+    indices.forEach((subIdx, pos) => {
+      rankInRow.set(subIdx, m <= 1 ? 0.5 : pos / (m - 1));
+    });
+  };
+
+  for (const n of ns.slice(1)) setRowRanks(rowsByN.get(n));
+
+  const sortTopDown = () => {
+    for (const n of ns.slice(1)) {
+      const indices = rowsByN.get(n);
+      const scored = indices.map((subIdx, origPos) => {
+        const ps = lat.parentsOf[subIdx];
+        const avg = ps.length ? ps.reduce((s, p) => s + rankInRow.get(p), 0) / ps.length : 0.5;
+        return { subIdx, avg, origPos };
+      });
+      scored.sort((a, b) => a.avg - b.avg || a.origPos - b.origPos);
+      const next = scored.map((x) => x.subIdx);
+      rowsByN.set(n, next);
+      setRowRanks(next);
+    }
+  };
+
+  const sortBottomUp = () => {
+    for (let r = ns.length - 1; r >= 1; r--) {
+      const n = ns[r];
+      const indices = rowsByN.get(n);
+      const scored = indices.map((subIdx, origPos) => {
+        const ch = lat.childrenOf[subIdx];
+        const avg = ch.length ? ch.reduce((s, c) => s + rankInRow.get(c), 0) / ch.length : rankInRow.get(subIdx);
+        return { subIdx, avg, origPos };
+      });
+      scored.sort((a, b) => a.avg - b.avg || a.origPos - b.origPos);
+      const next = scored.map((x) => x.subIdx);
+      rowsByN.set(n, next);
+      setRowRanks(next);
+    }
+  };
+
+  sortTopDown();
+  sortBottomUp();
+  sortTopDown();
+}
+
 function renderLatticeSvg(g, list, activeSub) {
   if (!list.length) {
-    return `<div class="empty-state">No subgroups match the current filter.</div>`;
+    return `<div class="empty-state">No subgroups match these filters. <button type="button" class="btn is-sm" id="btn-reset-filters">Reset filters</button></div>`;
   }
-  const lat = buildLattice(list);
+  const lat = getCachedLattice(g, list);
   const rowsByN = new Map();
   for (let i = 0; i < list.length; i++) {
     const n = list[i].n;
@@ -252,19 +340,34 @@ function renderLatticeSvg(g, list, activeSub) {
     rowsByN.get(n).push(i);
   }
   const ns = [1, ...Array.from(rowsByN.keys()).sort((a, b) => a - b)];
-  const rowH = 54;
+  orderLatticeRows(ns, rowsByN, lat, list);
+
+  const gs = activeGenSet(g);
+  const sampleEdges = subGenEdges(g, list[0]);
+  const leftGutter = 58;
+  const cardW = 142;
+  const cardH = 118;
+  const colPitch = 160;
+  const rowPitch = 162;
+  const rootW = 154;
+  const rootH = 44;
+  const topY = 34;
+  const firstRowY = 142;
+
   const maxCols = Math.max(1, ...Array.from(rowsByN.values()).map((a) => a.length));
-  const W = Math.max(360, maxCols * 88 + 32);
-  const H = ns.length * rowH + 24;
+  const W = Math.max(520, leftGutter + maxCols * colPitch + 28);
+  const H = ns.length <= 1 ? 88 : firstRowY + (ns.length - 2) * rowPitch + cardH / 2 + 24;
 
   const pos = new Map();
-  pos.set(-1, [W / 2, 24]);
+  const fieldCenterX = leftGutter + (W - leftGutter - 14) / 2;
+  pos.set(-1, [fieldCenterX, topY]);
   ns.slice(1).forEach((n, rIdx) => {
     const indices = rowsByN.get(n);
-    const y = 24 + (rIdx + 1) * rowH;
-    const gap = W / (indices.length + 1);
+    const y = firstRowY + rIdx * rowPitch;
+    const rowSpan = indices.length * colPitch;
+    const startX = leftGutter + (W - leftGutter - 14 - rowSpan) / 2 + colPitch / 2;
     indices.forEach((subIdx, cIdx) => {
-      pos.set(subIdx, [gap * (cIdx + 1), y]);
+      pos.set(subIdx, [startX + cIdx * colPitch, y]);
     });
   });
 
@@ -272,53 +375,162 @@ function renderLatticeSvg(g, list, activeSub) {
   const relatedParents = new Set(activeIdx >= 0 ? lat.parentsOf[activeIdx] : []);
   const relatedChildren = new Set(activeIdx >= 0 ? lat.childrenOf[activeIdx] : []);
 
-  const edges = [];
+  const guides = [];
+  guides.push(
+    `<line x1="${leftGutter - 8}" y1="${topY}" x2="${W - 14}" y2="${topY}" stroke="#ece9e0" stroke-width="1" stroke-dasharray="3 4"/>`,
+    `<rect x="10" y="${topY - 10}" width="38" height="20" rx="6" fill="#ece9e0"/>`,
+    `<text x="29" y="${topY + 4}" text-anchor="middle" font-size="10.5" font-weight="750" font-family="var(--mono)" fill="#52525b">n=1</text>`
+  );
+  ns.slice(1).forEach((n, rIdx) => {
+    const y = firstRowY + rIdx * rowPitch;
+    guides.push(
+      `<line x1="${leftGutter - 8}" y1="${y}" x2="${W - 14}" y2="${y}" stroke="#ece9e0" stroke-width="1" stroke-dasharray="3 4"/>`,
+      `<rect x="10" y="${y - 10}" width="38" height="20" rx="6" fill="#ffffff" stroke="#e4e1d8"/>`,
+      `<text x="29" y="${y + 4}" text-anchor="middle" font-size="10.5" font-weight="750" font-family="var(--mono)" fill="#52525b">n=${n}</text>`
+    );
+  });
+
+  const baseEdges = [];
+  const hotEdges = [];
+  const pushEdge = (x1, y1Bottom, x2, y2Top, isHot) => {
+    const midY = (y1Bottom + y2Top) / 2;
+    const d = `M ${x1.toFixed(1)} ${y1Bottom.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)} ${x2.toFixed(1)} ${midY.toFixed(1)} ${x2.toFixed(1)} ${y2Top.toFixed(1)}`;
+    if (isHot) {
+      hotEdges.push(`<path d="${d}" fill="none" stroke="#2563eb" stroke-width="2.5" opacity="0.96"/>`);
+    } else {
+      baseEdges.push(`<path d="${d}" fill="none" stroke="#cbd5e1" stroke-width="1.45" opacity="0.88"/>`);
+    }
+  };
+
   for (const childIdx of lat.topChildren) {
     const [x1, y1] = pos.get(-1);
     const [x2, y2] = pos.get(childIdx);
-    const hot = childIdx === activeIdx;
-    edges.push(
-      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${hot ? '#1d4ed8' : '#cbd5e1'}" stroke-width="${hot ? 2.2 : 1.2}"/>`
-    );
+    pushEdge(x1, y1 + rootH / 2, x2, y2 - cardH / 2, childIdx === activeIdx);
   }
   for (let i = 0; i < list.length; i++) {
     const [x2, y2] = pos.get(i);
     for (const pIdx of lat.parentsOf[i]) {
       const [x1, y1] = pos.get(pIdx);
-      const hot = i === activeIdx || pIdx === activeIdx;
-      edges.push(
-        `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${hot ? '#1d4ed8' : '#cbd5e1'}" stroke-width="${hot ? 2.2 : 1.2}"/>`
-      );
+      pushEdge(x1, y1 + cardH / 2, x2, y2 - cardH / 2, i === activeIdx || pIdx === activeIdx);
     }
   }
 
   const nodes = [];
   const [gx, gy] = pos.get(-1);
+  const gLabel = dispSym(g.name);
   nodes.push(
-    `<g><rect x="${(gx - 38).toFixed(1)}" y="${(gy - 13).toFixed(1)}" width="76" height="26" rx="13" fill="#18181b"/>` +
-      `<text x="${gx.toFixed(1)}" y="${(gy + 4).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--mono)" fill="#ffffff">${esc(dispSym(g.name))}</text></g>`
+    `<g class="lat-root">` +
+      `<rect x="${(gx - rootW / 2).toFixed(1)}" y="${(gy - rootH / 2).toFixed(1)}" width="${rootW}" height="${rootH}" rx="12" fill="#18181b"/>` +
+      `<text x="${(gx - rootW / 2 + 14).toFixed(1)}" y="${(gy - 2).toFixed(1)}" font-size="13.5" font-weight="800" font-family="var(--mono)" fill="#ffffff">${esc(gLabel)}</text>` +
+      `<text x="${(gx - rootW / 2 + 14).toFixed(1)}" y="${(gy + 12).toFixed(1)}" font-size="9.5" fill="#d4d4d8">Parent group · 1 color</text>` +
+      renderRootMiniGraph(sampleEdges, gx + rootW / 2 - 22, gy + 3) +
+      `</g>`
   );
 
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
     const [x, y] = pos.get(i);
+    const cardX = x - cardW / 2;
+    const cardY = y - cardH / 2;
     const isSel = i === activeIdx;
     const isRel = relatedParents.has(i) || relatedChildren.has(i);
     const fill = isSel ? '#eff6ff' : isRel ? '#f8fafc' : '#ffffff';
     const stroke = isSel ? '#1d4ed8' : isRel ? '#475569' : s.info.normal ? '#15805d' : '#c2410c';
-    const sw = isSel ? 2.4 : 1.4;
-    const label = dispSym(s.type) + `[${s.n}]` + (s.name.includes('#') ? '#' + s.name.split('#')[1] : '');
-    const rx = s.info.cyclic ? 13 : s.info.normal ? 8 : 4;
+    const sw = isSel ? 2.5 : isRel ? 1.8 : 1.3;
+
+    const sibCount = state.collapseAffine ? g.subs.filter((xSub) => xSub.affKey === s.affKey).length : 1;
+    const tag = (!state.collapseAffine || sibCount === 1) && s.name.includes('#') ? '#' + s.name.split('#')[1] : '';
+    const rawLabel = `${dispSym(s.type)}[${s.n}]${tag}`;
+    const label = rawLabel.length > 11 ? rawLabel.slice(0, 10) + '…' : rawLabel;
+    const bCol = bucketColors(s.info.bucket);
+    const shortBadge = s.info.label === 'D₃ (reg)' ? 'D₃' : s.info.label;
+    const badgeW = shortBadge.length >= 4 ? 40 : 33;
+    const badgeX = cardX + cardW - badgeW - 7;
+    const metaLeft = s.normal ? 'normal · .1' : `${s.k} placements`;
+    const metaRight = sibCount > 1 ? `×${sibCount} #k` : `|P|=${s.info.order}`;
+
+    const sgHtml = renderLatticeSchreier({
+      sub: s,
+      genEdges: subGenEdges(g, s),
+      info: s.info,
+      width: 112,
+      height: 62,
+      isSelected: isSel,
+      activeBead: isSel ? state.activeBead : 0,
+      classes: s.classes,
+    });
+
     nodes.push(
-      `<g class="lat-node" data-sub="${esc(s.name)}" role="button" tabindex="0">` +
-        `<rect x="${(x - 40).toFixed(1)}" y="${(y - 14).toFixed(1)}" width="80" height="28" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>` +
-        `<text x="${x.toFixed(1)}" y="${(y + 1).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--mono)" fill="#18181b">${esc(label)}</text>` +
-        `<text x="${x.toFixed(1)}" y="${(y + 11).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#64748b">${esc(s.info.label)}${s.k > 1 ? ` · .1..${s.k}` : ''}</text>` +
+      `<g class="lat-node${isSel ? ' is-selected' : ''}" data-sub="${esc(s.name)}" role="button" tabindex="0">` +
+        `<title>${esc(dispSym(s.name))} (${esc(s.info.label)}, ${s.k} placement${s.k === 1 ? '' : 's'}) — click card for subgroup, or click any bead</title>` +
+        `<rect class="lat-card-bg" x="${cardX.toFixed(1)}" y="${cardY.toFixed(1)}" width="${cardW}" height="${cardH}" rx="11" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>` +
+        `<text x="${(cardX + 9).toFixed(1)}" y="${(cardY + 16).toFixed(1)}" font-size="11" font-weight="750" font-family="var(--mono)" fill="#18181b">${esc(label)}</text>` +
+        `<rect x="${badgeX.toFixed(1)}" y="${(cardY + 5).toFixed(1)}" width="${badgeW}" height="15" rx="7.5" fill="${bCol.bg}" stroke="${bCol.border}" stroke-width="0.9"/>` +
+        `<text x="${(badgeX + badgeW / 2).toFixed(1)}" y="${(cardY + 15).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${bCol.fg}">${esc(shortBadge)}</text>` +
+        `<rect x="${(x - 56).toFixed(1)}" y="${(cardY + 25).toFixed(1)}" width="112" height="62" rx="7" fill="#faf9f6" stroke="#ece9e0" stroke-width="1"/>` +
+        `<g transform="translate(${(x - 56).toFixed(1)}, ${(cardY + 25).toFixed(1)})">${sgHtml}</g>` +
+        `<text x="${(cardX + 9).toFixed(1)}" y="${(cardY + cardH - 10).toFixed(1)}" font-size="9.5" font-weight="600" fill="#52525b">${esc(metaLeft)}</text>` +
+        `<text x="${(cardX + cardW - 9).toFixed(1)}" y="${(cardY + cardH - 10).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="600" fill="#71717a">${esc(metaRight)}</text>` +
         `</g>`
     );
   }
 
-  return `<div class="lattice-wrap"><svg class="lattice-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${edges.join('')}${nodes.join('')}</svg></div>`;
+  const isFit = state.latticeZoom === 'fit';
+  const zoomScale = isFit ? 1 : Number(state.latticeZoom || '100') / 100;
+  const svgW = Math.round(W * zoomScale);
+  const svgH = Math.round(H * zoomScale);
+
+  const legendChips = sampleEdges
+    .map(
+      (ge) =>
+        `<span class="lat-leg-chip" title="${esc(ge.longDesc)}"><span class="g-dot" style="background:${ge.stroke}"></span><code>${esc(ge.gen)}</code> ${esc(ge.shortDesc)}</span>`
+    )
+    .join('');
+
+  const genSetBar =
+    g.genSets.length > 1
+      ? `<div class="genset-bar">${g.genSets
+          .map(
+            (item) =>
+              `<button type="button" class="genset-pill ${item.id === gs.id ? 'is-active' : ''}" data-gs="${esc(item.id)}">${esc(item.label)}</button>`
+          )
+          .join('')}</div>`
+      : '';
+
+  const zoomBtns = [
+    ['fit', 'Fit'],
+    ['75', '75%'],
+    ['100', '100%'],
+    ['125', '125%'],
+  ]
+    .map(
+      ([val, lbl]) =>
+        `<button type="button" class="${state.latticeZoom === val ? 'is-active' : ''}" data-lat-zoom="${val}">${lbl}</button>`
+    )
+    .join('');
+
+  return `
+    <div class="lattice-head">
+      <div>
+        <h2>Subgroup Inclusion Lattice</h2>
+        <span class="stage-hint">Click any card to select its subgroup · click any colored bead inside a Schreier graph to jump to its coset placement</span>
+      </div>
+      <div class="lattice-tools">
+        ${genSetBar}
+        <div class="view-seg lattice-zoom" role="group" aria-label="Lattice zoom">${zoomBtns}</div>
+      </div>
+    </div>
+    <div class="lattice-legend">${legendChips}</div>
+    <div class="lattice-wrap">
+      <svg class="lattice-svg${isFit ? ' is-fit' : ''}" viewBox="0 0 ${W} ${H}" width="${svgW}" height="${svgH}" role="region" aria-label="Subgroup inclusion lattice with Schreier graphs">
+        <defs>${renderLatticeMarkerDefs(sampleEdges)}</defs>
+        ${guides.join('')}
+        ${baseEdges.join('')}
+        ${hotEdges.join('')}
+        ${nodes.join('')}
+      </svg>
+    </div>
+  `;
 }
 
 function renderAll() {
@@ -415,8 +627,8 @@ function renderAll() {
             <span>Collapse affine (#k)</span>
           </label>
           <div class="view-seg" role="group" aria-label="Browser view">
-            <button type="button" class="${state.viewMode === 'cards' ? 'is-active' : ''}" data-view="cards">Cards</button>
             <button type="button" class="${state.viewMode === 'lattice' ? 'is-active' : ''}" data-view="lattice">Lattice</button>
+            <button type="button" class="${state.viewMode === 'cards' ? 'is-active' : ''}" data-view="cards">Cards</button>
           </div>
         </div>
         <div class="sub-count">
@@ -424,7 +636,7 @@ function renderAll() {
         </div>
       </div>
 
-      <div class="panel">
+      <div class="panel${state.viewMode === 'lattice' ? ' lattice-panel' : ''}">
         ${
           !g.subs.length
             ? `<div class="empty-state"><strong>${esc(dispSym(g.name))}</strong> has no proper subgroups of index 2–6.<br><span style="font-size:12px;">For instance, the triangle group 237 is simple up to much higher index.</span></div>`
@@ -470,10 +682,26 @@ function renderAll() {
     </aside>
   `;
 
+  const prevWrap = document.querySelector('.lattice-wrap');
+  const scrollSnap = prevWrap
+    ? { key: `${state.fam}:${state.groupName}`, left: prevWrap.scrollLeft, top: prevWrap.scrollTop }
+    : null;
+
   const stageHtml = sub ? renderStageHtml(g, sub) : renderEmptyStageHtml(g);
 
-  root.innerHTML = `${topbar}<main class="workspace">${browserHtml}${stageHtml}</main>`;
+  root.innerHTML = `${topbar}<main class="workspace${state.viewMode === 'lattice' ? ' is-lattice' : ''}">${browserHtml}${stageHtml}</main>`;
   bindEvents(g, sub);
+  if (state.viewMode === 'lattice') {
+    const newWrap = document.querySelector('.lattice-wrap');
+    if (newWrap) {
+      if (scrollSnap && scrollSnap.key === `${state.fam}:${state.groupName}`) {
+        newWrap.scrollLeft = scrollSnap.left;
+        newWrap.scrollTop = scrollSnap.top;
+      } else if (newWrap.scrollWidth > newWrap.clientWidth) {
+        newWrap.scrollLeft = Math.round((newWrap.scrollWidth - newWrap.clientWidth) / 2);
+      }
+    }
+  }
   drawTilingStage(g, sub);
 }
 
@@ -854,6 +1082,14 @@ function bindEvents(g, sub) {
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.viewMode = btn.getAttribute('data-view');
+      saveHash();
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll('[data-lat-zoom]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.latticeZoom = btn.getAttribute('data-lat-zoom');
       renderAll();
     });
   });
@@ -866,6 +1102,21 @@ function bindEvents(g, sub) {
       renderAll();
     });
   }
+
+  document.querySelectorAll('.lat-bead').forEach((el) => {
+    const go = (ev) => {
+      ev.stopPropagation();
+      const targetSub = g.subs.find((x) => x.name === el.getAttribute('data-lat-sub'));
+      if (targetSub) selectSubAndBead(targetSub, Number(el.getAttribute('data-lat-bead')));
+    };
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        go(ev);
+      }
+    });
+  });
 
   document.querySelectorAll('[data-sub]').forEach((el) => {
     const go = () => {

@@ -167,6 +167,23 @@ button, input { font: inherit; color: inherit; }
   align-items: start;
 }
 
+.workspace.is-lattice {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace.is-lattice .filter-block {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.workspace.is-lattice .toolbar-row {
+  border-top: none;
+  padding-top: 0;
+}
+
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -372,17 +389,88 @@ button, input { font: inherit; color: inherit; }
   border-top: 1px dashed var(--border);
 }
 
+.lattice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+}
+.lattice-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+}
+.lattice-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lattice-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.lat-leg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lat-leg-chip .g-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  flex: 0 0 auto;
+}
+.lat-leg-chip code {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--ink);
+  font-size: 11.5px;
+}
 .lattice-wrap {
   width: 100%;
   overflow-x: auto;
+  overflow-y: auto;
+  max-height: 74dvh;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 8px;
+  -webkit-overflow-scrolling: touch;
 }
 .lattice-svg {
   display: block;
-  width: 100%;
+  margin: 0 auto;
+  max-width: none;
   height: auto;
 }
-.lat-node { cursor: pointer; }
-.lat-node:hover rect, .lat-node:hover circle { stroke-width: 2.4; }
+.lattice-svg.is-fit {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.lat-node { cursor: pointer; outline: none; }
+.lat-node:hover .lat-card-bg {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  filter: drop-shadow(0 2px 5px rgba(29, 78, 216, 0.14));
+}
+.lat-node.is-selected .lat-card-bg {
+  filter: drop-shadow(0 2px 6px rgba(29, 78, 216, 0.18));
+}
+.lat-bead { cursor: pointer; outline: none; }
+.lat-bead:hover .lat-bead-disc {
+  stroke: #18181b;
+  stroke-width: 1.8;
+}
 
 .hero-head {
   display: flex;
@@ -743,6 +831,7 @@ button, input { font: inherit; color: inherit; }
     grid-template-columns: minmax(0, 1fr);
   }
   .stage-col { order: -1; }
+  .workspace.is-lattice .stage-col { order: 0; }
   .dual-stage { grid-template-columns: minmax(0, 1fr); }
   .details-grid { grid-template-columns: minmax(0, 1fr); }
 }
@@ -755,8 +844,10 @@ button, input { font: inherit; color: inherit; }
   .topbar-inner { padding: 8px 12px; }
   .group-rail { padding: 7px 12px; }
   .workspace { padding: 10px 12px 24px; gap: 10px; }
+  .workspace.is-lattice .filter-block { gap: 7px 10px; }
   .panel { padding: 10px 11px; }
   .hero-notation { font-size: 17px; }
   .pill, .btn, .pl-pill, .gen-chip, .fam-tab { min-height: 36px; }
+  .lattice-zoom button { min-height: 30px; padding: 3px 8px; }
   .sub-grid { max-height: 360px; }
 }
