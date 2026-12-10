@@ -14502,8 +14502,9 @@ anew; a ray of the Geodesics; the shaders' numbers of the permutations against t
 `tools/check.mjs`, the section of his two notes, 26 checks, on the real picture, in Chrome on the mini. Of the
 Jets' pixels that are clearly in one ink, 99 in a hundred say of their place of the triangle what the other
 triangles' pixels say of it (98.8 to 99.9 over ten runs). Of 45 copies of the three jets,
-read on the lines their plumes run along, every one that is lit is in the ink its word gives (40 to 45 lit), and
-every plume read on both sides of its mirror is in one ink (30 to 40). A stroke of the pencil drawn in a triangle
+read on the lines their plumes run along, every one that is lit is in the ink its word gives (32 to 45 lit: how
+many are bright at a moment is the jets' own affair), and every plume read on both sides of its mirror is in one
+ink (30 to 40). A stroke of the pencil drawn in a triangle
 of the permutation 120 is vermilion where it was drawn and azure across the mirror that swaps it. The Geodesics:
 97 to 99 in a hundred; a ray is of one ink on both sides of the first mirror it crosses, 18 of 18 readings, 12 of
 them at a mirror that swaps its slot. The chainmail: 92.5 in a hundred (the rest lie where two collars cross),
@@ -14521,6 +14522,14 @@ In real time, nothing driven: the Jets of `3333`, `∗238` and `∗238c` are lit
 and `∗238c` draws 60.2 pictures a second on this build and 60.2 on main's, three turns each, by turns.
 
 **Not tried:** in hand; his phone, his iPad, Safari; `npm run test:120hz`, skipped at his word of 3 Dec.
+
+**Live.** `2c64088d` and its bundles `4c6d486f` were pushed together at 18:28. The Spacesheep space served the
+build from 18:30 (version `deba8e752d59`), the same script to the character, and GitHub Pages byte for byte at
+18:34. Against the Pages address the notes' section passed 26 of 26 (45 of 45 copies of the jets in the ink their
+words give, 40 of 40 plumes in one ink); a first run there passed 25, the one line a count of mine, how many of
+the 45 copies are bright at the moment of the reading (32, where I had asked for 36): it now asks for more than
+half. Both copies, opened and left alone for seven seconds, have the Jets of `3333`, `∗238` and `∗238c` lit. The
+one message in the console of the Spacesheep copy is its missing `favicon.ico`, as before.
 
 ## Choices of mine he has not judged
 
