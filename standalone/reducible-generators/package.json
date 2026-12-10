@@ -1,0 +1,11 @@
+{
+  "name": "reducible-generators",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/groups.test.js",
+    "test:browser": "node test/browser.test.mjs"
+  }
+}
