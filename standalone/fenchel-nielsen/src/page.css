@@ -1594,7 +1594,9 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .path-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; }
 .path-row[hidden] { display: none; }
 .path-lab { flex: none; width: 42px; color: var(--muted); font-size: 13.5px; }
-.path-out { flex: none; min-width: 46px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13.5px; }
+/* (the longest pace, "×11.31", is 45.9 px of words in the Mac's own font: in a box of 46 a font a little wider
+   would shorten the slider beside it as the pace passed ten) */
+.path-out { flex: none; min-width: 52px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13.5px; }
 .path-row input[type="range"] { flex: 1 1 auto; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
 .path-key {
   min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--card); color: var(--ink);

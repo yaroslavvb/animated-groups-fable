@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PATH, PATH0, normPath, isOwnPath, pathTokens, pathOf, rateOfSlider, sliderOfRate, pathCan, pickDir, dirTicks, applyPath } from '../src/play-path.js';
+import { PATH, PATH0, RATE_SLIDER, normPath, isOwnPath, pathTokens, pathOf, rateOfSlider, sliderOfRate, pathCan, pickDir, dirTicks, applyPath } from '../src/play-path.js';
 
 const mul = (A, B) => { const C = new Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) C[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j]; return C; };
 const tx = (s) => [Math.cosh(s), 0, Math.sinh(s), 0, 1, 0, Math.sinh(s), 0, Math.cosh(s)];
@@ -10,7 +10,9 @@ test('a path is made of anything: the pace within its bounds and never 0, the di
   assert.deepEqual(normPath(null), { rate: 1, dir: null });
   assert.deepEqual(normPath({ rate: 'x', dir: '' }), { rate: 1, dir: null });
   assert.deepEqual(normPath({ rate: 0 }), { rate: 1, dir: null });
-  assert.deepEqual(normPath({ rate: 9, dir: -30.4 }), { rate: PATH.max, dir: 330 });
+  assert.deepEqual(normPath({ rate: 99, dir: -30.4 }), { rate: PATH.max, dir: 330 });
+  assert.deepEqual(normPath({ rate: -99 }), { rate: -PATH.max, dir: null });
+  assert.deepEqual(normPath({ rate: 9 }), { rate: 9, dir: null });
   assert.deepEqual(normPath({ rate: -0.01, dir: 725 }), { rate: -PATH.min, dir: 5 });
   assert.deepEqual(normPath({ rate: '1.456', dir: '0' }), { rate: 1.46, dir: 0 });
   assert.ok(isOwnPath(PATH0) && isOwnPath(normPath({})) && !isOwnPath(normPath({ rate: -1 })) && !isOwnPath(normPath({ dir: 0 })));
@@ -20,22 +22,40 @@ test('the address says a path only where it is not the page\'s own, and reads ba
   assert.deepEqual(pathTokens(PATH0), []);
   assert.deepEqual(pathTokens(normPath({ rate: 1.5 })), ['rate=1.5']);
   assert.deepEqual(pathTokens(normPath({ dir: 0 })), ['dir=0']);
-  for (const p of [{ rate: -2, dir: 40 }, { rate: 0.25, dir: null }, { rate: 1, dir: 359 }, { rate: 3.33, dir: 0 }]) {
+  for (const p of [{ rate: -2, dir: 40 }, { rate: 0.25, dir: null }, { rate: 1, dir: 359 }, { rate: 3.33, dir: 0 }, { rate: 16, dir: null }, { rate: -11.31, dir: 90 }]) {
     const q = new URLSearchParams(pathTokens(normPath(p)).join('&'));
     assert.deepEqual(pathOf((k) => q.get(k)), normPath(p));
   }
 });
 
-test('the pace slider: a quarter to four times, the page\'s own held in the middle', () => {
+// His note of Wed 9 Dec 2026, 13:41: "Right now, it's maximum times four. Make it maximum times sixteen."
+test('the pace slider: a quarter to sixteen times, the page\'s own held at nought, four times where it was', () => {
+  assert.equal(PATH.max, 16);
+  assert.deepEqual({ ...RATE_SLIDER }, { min: -1, max: 2 });
   assert.equal(rateOfSlider(-1), 0.25);
   assert.equal(rateOfSlider(1), 4);
   assert.equal(rateOfSlider(0.5), 2);
+  assert.equal(rateOfSlider(1.5), 8);
+  assert.equal(rateOfSlider(2), 16);
   assert.equal(rateOfSlider(0.05), 1);
   assert.equal(rateOfSlider(-0.05), 1);
   assert.notEqual(rateOfSlider(0.1), 1);
-  assert.equal(rateOfSlider(7), 4);
-  for (const r of [0.25, 0.5, 1, 2, 4]) assert.ok(Math.abs(rateOfSlider(sliderOfRate(r)) - r) < 1e-9);
+  assert.equal(rateOfSlider(7), 16);
+  assert.equal(rateOfSlider(-7), 0.25);
+  for (const r of [0.25, 0.5, 1, 2, 4, 8, 16]) assert.ok(Math.abs(rateOfSlider(sliderOfRate(r)) - r) < 1e-9);
   assert.equal(sliderOfRate(-2), 0.5);
+  assert.equal(sliderOfRate(16), 2);
+  assert.equal(sliderOfRate(-16), 2);
+  assert.equal(sliderOfRate(1000), 2);
+  assert.equal(sliderOfRate(0.001), -1);
+  // (every step of the slider is a pace of its own, each more than the last, and none is over the bound)
+  let last = 0;
+  for (let i = 0; i <= 60; i++) {
+    const r = rateOfSlider(-1 + i * 0.05);
+    assert.ok(r >= last && r >= PATH.min && r <= PATH.max, `step ${i}: ${r} after ${last}`);
+    last = r;
+  }
+  assert.equal(last, 16);
 });
 
 test('what a path may set: no turning round in the half-plane or on a rosette; a direction on a wallpaper only', () => {

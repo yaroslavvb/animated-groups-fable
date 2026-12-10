@@ -185,7 +185,7 @@
 </main>
 <div class="path-pop" id="path-pop" role="dialog" aria-label="Play's path" hidden>
   <p class="path-head">Play&rsquo;s path</p>
-  <label class="path-row"><span class="path-lab">Pace</span><input type="range" id="path-rate" min="-1" max="1" step="0.05" value="0" aria-label="Play's pace, from a quarter of the page's own to four times it"><output class="path-out" id="path-rate-out">&times;1</output></label>
+  <label class="path-row"><span class="path-lab">Pace</span><input type="range" id="path-rate" min="-1" max="2" step="0.05" value="0" list="path-rate-own" aria-label="Play's pace, from a quarter of the page's own to sixteen times it"><output class="path-out" id="path-rate-out">&times;1</output><datalist id="path-rate-own"><option value="0"></option></datalist></label>
   <div class="path-row" id="path-way-row"><span class="path-lab">Way</span><button type="button" class="path-key" id="path-rev" aria-pressed="false">The other way</button></div>
   <div class="path-row" id="path-dir-row" hidden><span class="path-lab">Line</span><svg class="path-dial" id="path-dial" viewBox="-50 -50 100 100" width="112" height="112" role="slider" tabindex="0" aria-label="The closed line Play follows, by its direction" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></svg><span class="path-out" id="path-dir-out"></span></div>
   <div class="path-row path-share"><input type="text" id="path-link" readonly aria-label="A link to this animation" spellcheck="false"><button type="button" class="path-key" id="path-copy">Copy link</button></div>

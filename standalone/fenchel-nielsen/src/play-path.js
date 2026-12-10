@@ -5,13 +5,13 @@
 // something that's not obvious, which allows me to specify the play trajectory ... It should be encoded in the URL."
 //
 // A path is { rate, dir }.
-//   rate  the pace as a multiple of the page's own, 0.25 to 4; negative: the other way along the same line.
+//   rate  the pace as a multiple of the page's own, 0.25 to 16; negative: the other way along the same line.
 //   dir   on a wallpaper, the way the pattern goes on the screen, in degrees counter-clockwise from "to the right";
 //         null: the page's own choice (the shortest closed line). Play takes the closed line whose direction is the
 //         nearest to it, so the slide still comes round.
 // In the address: rate=1.5 and dir=40, each only when it is not the page's own.
 
-export const PATH = { min: 0.25, max: 4, detent: 0.07, hold: 500 };
+export const PATH = { min: 0.25, max: 16, detent: 0.07, hold: 500 };
 export const PATH0 = Object.freeze({ rate: 1, dir: null });
 
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -37,12 +37,20 @@ export function pathTokens(p) {
 /** The path an address names (get: a name → its value or null). */
 export const pathOf = (get) => normPath({ rate: get('rate'), dir: get('dir') });
 
-/** The pace slider runs from -1 to 1: a quarter of the page's pace to four times it, the page's own in the middle, held there. */
+/**
+ * The pace slider: every half of its unit doubles the pace. It runs from -1, a quarter of the page's pace, to 2,
+ * sixteen times it, with the page's own at 0, held there over a stretch.
+ *
+ * His note of Wed 9 Dec 2026, 13:41: "when I do the long press on play, it lets me control the speed ... Right now,
+ * it's maximum times four. Make it maximum times sixteen." The slider's scale is as it was (four times is still at
+ * 1, and an address's rate= means what it meant); its track goes on from there to 2.
+ */
+export const RATE_SLIDER = Object.freeze({ min: Math.log2(PATH.min) / 2, max: Math.log2(PATH.max) / 2 });
 export function rateOfSlider(x) {
-  const u = Math.min(1, Math.max(-1, Number(x) || 0));
+  const u = Math.min(RATE_SLIDER.max, Math.max(RATE_SLIDER.min, Number(x) || 0));
   return Math.abs(u) < PATH.detent ? 1 : r2(2 ** (2 * u));
 }
-export const sliderOfRate = (rate) => Math.min(1, Math.max(-1, Math.log2(Math.abs(rate) || 1) / 2));
+export const sliderOfRate = (rate) => Math.min(RATE_SLIDER.max, Math.max(RATE_SLIDER.min, Math.log2(Math.abs(rate) || 1) / 2));
 
 /**
  * What a path may set for the picture in front. ctx: { kind: 'H' | 'E' | 'S', uhp, rosette, frieze }.

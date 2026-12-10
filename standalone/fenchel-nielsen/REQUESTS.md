@@ -4202,6 +4202,22 @@ happening with rendering for the two star two ... as if there's some kind of sin
 "I just started scrolling on iPad and it was sluggish" (performance); 13:39, "the three star four in the half
 plane, there is some moire in the bottom row ... It's like shimmering" (drawing).
 
+## Wed 9 Dec 2026, 13:41, his note: Play's pace, maximum times sixteen
+
+(Session `cca6d512`, on the Intel. README: "Play's pace goes to sixteen times".)
+
+> Feedback to Finchel Nielsen. Uh, when I do the long press on play, it lets me control the speed. Um, make it
+> possible to do it. Right now, it's maximum times four. Make it maximum times sixteen.
+
+→ **Built** (Wed 9 Dec 2026). The Pace slider of the card under the Play key held runs from a quarter of the
+page's own pace to sixteen times it; an address says `rate=16`. The slider's scale is as it was (four times is
+where it was), and its track goes on to the right.
+
+→ **His to judge:** the page's own pace is now a third of the way along the slider, not in the middle (a mark
+shows it); the slow end stays a quarter; nothing is slowed at ×16 on any surface.
+
+→ **Not tried:** in hand; his phone and his iPad.
+
 ## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
 
 (Session `11c0ea7a`, on the Intel. README: "Unfold on a surface with handles".)

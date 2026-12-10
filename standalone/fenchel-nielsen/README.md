@@ -11388,7 +11388,8 @@ is shared with the other session, so its history was not rewritten.
   the keyboard's menu key open it too. The press that opens it neither starts nor stops Play; a short press is
   Play, as it was. Escape, a press outside, or a new surface shuts it.
 - **Pace:** a slider from a quarter of the page's own pace to four times it, with the page's own held over a
-  stretch in the middle. Moved while Play goes, the pace changes at once.
+  stretch in the middle. Moved while Play goes, the pace changes at once. (To sixteen times since Wed 9 Dec 2026,
+  the page's own a third of the way along: "Play's pace goes to sixteen times".)
 - **The other way:** the same line taken backwards. Not offered in the half-plane (there the slide is the
   chart's own zoom along an upright line) nor on a rosette (which turns about its one point).
 - **Line, on a wallpaper:** a dial with one tick for each direction in which the pattern has a closed line (both
@@ -14051,8 +14052,74 @@ animation is missing": `909702a4`, the blur of a glide's second half).
 build from 15:38 (version `35a919d1c843`), the same to the character, and GitHub Pages byte for byte at 15:39.
 Against the Pages address the note's section passed, 23 of 23.
 
+## Play's pace goes to sixteen times (Wed 9 Dec 2026)
+
+His note of 13:41:
+
+> Feedback to Finchel Nielsen. Uh, when I do the long press on play, it lets me control the speed. Um, make it
+> possible to do it. Right now, it's maximum times four. Make it maximum times sixteen.
+
+**Now** the Pace slider of the card under the Play key (the key held for half a second, or pressed with the right
+button) runs from a quarter of the page's own pace to sixteen times it. Its scale is as it was: every half of its
+unit doubles the pace, the page's own is at nought and held there over a stretch, four times is at 1. The track
+goes on from 1 to 2. So the page's own pace is a third of the way along, no longer in the middle; a small mark
+under the track shows where. An address says `rate=16` (`rate=-16` the other way), and one that asks for more is
+given sixteen.
+
+| what Play moves by, a second | the page's own | ×16 |
+|---|---|---|
+| the disc and the sphere | 0.45 | 7.2 (a sphere turns more than once a second) |
+| the half-plane | 0.20 | 3.24 |
+| a wallpaper in the Jets | 0.90 | 14.4 |
+| a frieze (`22∞`), in the chainmail and in the Jets | 0.57 and 1.15 | 9.17 and 18.3 |
+
+**Seen in real time** in Chrome on the mini, twenty pictures at the page's own pace and at ×16: `3333` in the
+chainmail, the Jets, the Geodesics, the Ripples, the commas and the Kagome; `442`, `532`, `24∞` and `22∞` in the
+chainmail and the Jets; `237` in the half-plane in both; `24∞` and `3∗4` in the half-plane in the Jets; `o2`;
+`∗238`. In each Play's speed read sixteen times the page's own and the distance gone in three seconds agreed with
+it to a hundredth, at 60 pictures a second; Play never stopped and was never blocked, and no error was logged.
+
+One picture looked wrong at ×16 and is not the pace's doing: on `24∞` in the half-plane the Jets were a tenth lit.
+Measured along Play's lap there at ×1, ×4 and ×16, the picture is that thin over the same third of the lap at
+every pace (8 to 12 % lit from 0.4 to 0.7 of the lap, 40 to 59 % elsewhere): it is the place Play passes, up the
+cusp. His note of 08:23 on the half-plane's ceiling there is still open.
+
+**The words beside the slider** have a box of 52 px, where they had 46. The longest, ×11.31, is 45.9 px of words
+in the Mac's own font, in Chrome and in WebKit alike: in the old box a font a little wider would have shortened
+the slider under the hand as the pace passed ten. The slider keeps its length, 176 px, over the whole sweep.
+
+**Checked.** Unit tests (`test/play-path.test.js`): the bounds, the slider's ends, each of its 60 steps a pace
+no less than the last. In Chrome on the mini the note's section, alone: **17 of 17**. The slider's ends and what
+it tells a screen reader; four times where it was; at its end ×16, `rate=16` and Play's speed sixteen times; the
+pattern seen to go sixteen times as far in a frame (0.0075 and 0.12); the slider moved from end to end with Play
+going (61 places: each a pace no less than the last and no more than a sixth over it, the card saying it, Play
+going at it, the slider and the card still); near nought the page's own; the other way; an address with
+`rate=16&play=1`, and one that asks for 40; on a phone the card whole on the screen at every pace. The older
+section of Play's path passes as it was (30 checks). WebKit on the M5, one probe: the slider's ends ×0.25 and ×16,
+its length the same over the sweep.
+
+The whole suite ran once, ten at a time, on the tree that ships: **2119 of 2168**, unit tests 1321 of 1321 (17
+checks do not apply on the mini). Of the 49 that fail, 48 are among the 49 of the run before by name. The other,
+a timing of two fingers that let go on a busy page (a run 5.2 % off), failed while the mini carried another
+session's work beside the run (a load of over a hundred), and passed when its section was run again two at a
+time, with this note's own: 42 of 42.
+
+**Wrong versions:** ten, each built and run in the browser, all refused: the pace still ends at four times; the
+slider's second half does nothing; a pace over four puts the slider at 1; the track ends at 1; a screen reader is
+told four times; the words' box at its old 46 px; Play's step in a frame capped (the speed says sixteen times and
+the pattern does not go it); Play's speed stopping at four times whatever the path says; an address asking for
+more than sixteen given the page's own; the card saying ×4 past four. The first pass left one, the words' box:
+in Chrome nothing could tell it, the words fitting by a tenth of a pixel. The section now asks for 3 px to spare.
+
+**Not tried:** in hand; his phone and his iPad (the sixteen-fold is the same arithmetic there; how it looks at
+their frame rates is not mine to say); `npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- Play's pace goes to sixteen times (Wed 9 Dec 2026): the slider keeps its scale and grows to the right, so the
+  page's own pace is a third of the way along and not in the middle (a mark under the track shows it); the slow
+  end stays a quarter; nothing was slowed for any surface or print, so at ×16 a sphere turns more than once a
+  second and the Jets' ink is carried at that pace.
 - In the catalog a second swipe of two fingers answers (Wed 9 Dec 2026): a swipe made while the last push is on
   its way waits for the push to be at rest, a third of a second at most, rather than take the boards out of it
   half-way; one that has come 56 px by then is a step at once, without first following the fingers; a twitch back

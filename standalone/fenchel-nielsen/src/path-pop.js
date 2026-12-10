@@ -2,7 +2,7 @@
 // link to hand on. His note of Sun 6 Dec 2026, 18:41: "maybe like double click on the play button or long hold or
 // something that's not obvious, which allows me to specify the play trajectory ... share it with people."
 // It opens under the Play key when the key is held (or pressed with the right button, or the menu key).
-import { PATH, rateOfSlider, sliderOfRate, isOwnPath } from './play-path.js';
+import { PATH, RATE_SLIDER, rateOfSlider, sliderOfRate, isOwnPath } from './play-path.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const rad = (d) => (d * Math.PI) / 180;
@@ -19,6 +19,8 @@ export function createPathPop(deps) {
   const dirRow = q('path-dir-row'), dial = q('path-dial'), dirOut = q('path-dir-out');
   const link = q('path-link'), copy = q('path-copy'), own = q('path-own'), said = q('path-said');
   let open = false, ticks = [], saidTimer = 0, watch = 0, copies = 0;
+  // (the slider's ends are the pace's: a quarter of the page's own, to sixteen times it)
+  rate.min = String(RATE_SLIDER.min); rate.max = String(RATE_SLIDER.max);
 
   const say = (text) => { said.textContent = text; clearTimeout(saidTimer); if (text) saidTimer = setTimeout(() => { said.textContent = ''; }, 2600); };
   const nearest = (deg) => {
