@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   UNFOLD_IDS, canUnfold, buildUnfold, mapUnfold, unfoldLines, unfoldMarkers, paperOf, tilingOf, mapTiling,
   tilingLines, tilingMarkers, layoutOf, wordsAt, lineScale, tagOf, labelFade, stateOf, journeyOf, DAY_LOOK,
-  pageLook, PAGE_MIRROR, PAGE_SEAMS, PRINT_TONE, seenTop, unfoldPoints, placeOnFigure, mapLead, leadLook, leadSecondsOf,
+  pageLook, PAGE_MIRROR, PAGE_SEAMS, PRINT_TONE, seenTop, unfoldPoints, placeOnFigure, rimAlong, mapLead, leadLook, leadSecondsOf,
   LEAD_SECONDS, FADE_SECONDS, STAND_IN, stateWithLead, frameFor, frameOverPattern, eyeOverPattern, EYE_PACE, eyeFor,
   fit2, qmul, quatOfFrame,
 } from '../src/unfold.js';
@@ -40,6 +40,8 @@ const figureOf = (id) => {
   }
   return figures.get(id);
 };
+/** The plates with one cone on them: their sheet comes off the plate by a motion of its own. */
+const CONE_PLATE = ['2*22', '3*3', '4*2'];
 const placeOf = (id) => { if (!places.has(id)) places.set(id, placeOnFigure(sceneOf(id), figureOf(id))); return places.get(id); };
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -283,7 +285,7 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
   assert.equal(leadSecondsOf(null), 0);
   for (const id of UNFOLD_IDS) {
     const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), one = fig.pose.pieces[0];
-    const want = MORPH.includes(id) ? 'morph' : KALEIDO.includes(id) ? 'plate' : id === '2*22' ? 'cone-plate' : 'fade';
+    const want = MORPH.includes(id) ? 'morph' : KALEIDO.includes(id) ? 'plate' : CONE_PLATE.includes(id) ? 'cone-plate' : 'fade';
     assert.equal(pl.kind, want, id);
     assert.equal(leadSecondsOf(pl), want === 'fade' ? FADE_SECONDS : LEAD_SECONDS, id);
     assert.equal(pl.id, id);
@@ -529,4 +531,52 @@ test('one eye for both pictures: the renderer sees The Folding\'s point where th
     }
   }
   assert.equal(eyeFor(pl, { q: [0, 0, 0, 1], target: [0, 0, 0], radius: 1, zoom: 100, fov: 0.5, margin: 1.02 }, 1, RN).zoom, RN.zoomMax, 'within the renderer\'s own zoom');
+});
+
+test('the rim of a plate along a direction: the nearest crossing from the middle', () => {
+  // an ellipse of half-axes 2 and 0.5, in 180 points
+  const N = 180, ell = Array.from({ length: N }, (_, i) => ({ u: 2 * Math.cos((2 * Math.PI * i) / N), v: 0.5 * Math.sin((2 * Math.PI * i) / N) }));
+  for (const th of [0, 0.3, 1, Math.PI / 2, 2, Math.PI, 4, 5.5]) {
+    const want = 1 / Math.hypot(Math.cos(th) / 2, Math.sin(th) / 0.5), got = rimAlong(ell, th);
+    assert.ok(Math.abs(got - want) < 2e-3 * want, `at ${th}: ${got} for ${want}`);
+  }
+  // (until Wed 9 Dec 2026 the rim was taken as 1 at the least, and the farthest crossing was kept: a disc)
+  assert.ok(rimAlong(ell, Math.PI / 2) < 0.51, 'the narrow way of a lens is its own, not 1');
+  assert.equal(rimAlong([], 1), 1, 'no rim: 1');
+});
+
+test('2∗22, 4∗2 and 3∗3: the sheet starts within the plate\'s own rim, its mirror on the rim, its two leaves on the two halves of the plate', () => {
+  for (const id of CONE_PLATE) {
+    const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), one = fig.pose.pieces[0], contour = one.plate.contour;
+    assert.equal(pl.kind, 'cone-plate', id);
+    mapUnfold(S, 1);
+    const end = Float32Array.from(S.pos);
+    mapLead(S, pl, 0);
+    let over = 0, onRim = 0;
+    const at = [];
+    for (let o = 0; o < 3 * S.n; o += 3) {
+      const w = pl.toWorld([S.pos[o], S.pos[o + 1], S.pos[o + 2]]), u = -(w[0] - one.c[0]), v = w[2] - one.c[2], r = Math.hypot(u, v);
+      const rim = rimAlong(contour, Math.atan2(v, u));
+      over = Math.max(over, r / rim);
+      if (r > 0.999 * rim) onRim++;
+      at.push({ u, v, z: end[o + 2] });
+    }
+    assert.ok(over < 1 + 1e-4, `${id}: no point of the sheet starts outside the rim (${over})`);
+    assert.ok(onRim >= 4, `${id}: its mirror starts on the rim (${onRim} points)`);
+    // (and the sheet covers the plate all round: of twelve sectors about the plate's middle none is without a point near the rim)
+    const sectors = new Set();
+    for (const p of at) { const r = Math.hypot(p.u, p.v); if (r > 0.6 * rimAlong(contour, Math.atan2(p.v, p.u))) sectors.add(Math.floor(((Math.atan2(p.v, p.u) + Math.PI) / (2 * Math.PI)) * 12) % 12); }
+    assert.equal(sectors.size, 12, `${id}: the sheet reaches the rim all round (${sectors.size} of 12 sectors)`);
+    if (id === '2*22') { mapUnfold(S, 1); continue; }
+    // (one cone and one corner: the zip is the line from the cone to the corner's tip, and a leaf starts on one side of it)
+    const cp = one.plate.cornerPts.find((x) => !x.ideal), ic = one.plate.interiorCones[0], tx = cp.u - ic.u, ty = cp.v - ic.v;
+    let plus = 0, minus = 0;
+    for (const p of at) {
+      const sideOfLine = tx * (p.v - ic.v) - ty * (p.u - ic.u);
+      if (Math.abs(sideOfLine) < 0.02 || Math.abs(p.z) < 1e-9) continue;
+      if (sideOfLine * p.z > 0) plus++; else minus++;
+    }
+    assert.ok((plus === 0) !== (minus === 0) && plus + minus > 20, `${id}: each leaf on its own half (${plus} one way, ${minus} the other)`);
+    mapUnfold(S, 1);
+  }
 });

@@ -14288,8 +14288,86 @@ now ask for 0.24.
 **Not tried:** in hand, with the Apple Pencil on his iPad. The stills of a stroke at each zoom were not looked
 at by eye here, only its measure.
 
+**Live** (this section and the one before it). `0181e374` and its bundles `e52bcd6d` were pushed together at
+17:21. The Spacesheep space served the build from 17:22 (version `72bdf58e8207`), the same to the character, and
+GitHub Pages byte for byte at 17:23. Against the Pages address, with the checks as committed, the three sections
+passed: 35 of 35 (Unfold in the Surface's box), 13 of 13 (the seventeen wallpapers) and 9 of 9 (the pencil
+zoomed out).
+
+## `4*2` and `3*3` become their sheet by a motion, and `2*22`'s begins on its own plate (Wed 9 Dec 2026)
+
+**His notes** of Tue 8 Dec 2026. At 13:57, on `2*22`: "The unfolding animation, the transition is kind of bad.
+Can you make a better transition to the unfolding animation?" At 14:30, on `4*2`: "the morphing from that
+surface to when I start folding, the morphing is kind of bad".
+
+**What was there.** The page's figure of `2*22`, `3*3` and `4*2` is a plate with one cone on it.
+
+- `2*22` had a motion of its own since Tue 8 Dec (the other session's): the sheet starts on the plate and goes
+  to the folded square. But the plate's rim was worked out wrong: where a ray from the middle crosses the rim,
+  the crossing's sign was reversed and the farthest was kept, 1 at the least. The rim came out a circle of
+  radius 1 whatever the plate. So the sheet came up as a disc over a lens: 428 by 419 px over a figure of 428
+  by 186 (a window of 900 by 700), 2.4 times its ink, and the figure showed through it as it faded.
+- `4*2` and `3*3` had no motion. The teardrop and the folded triangle cross-faded, two figures of one place,
+  the cone in the middle of the one and at a corner of the other: the sheet's marked points stood 211 px
+  (`4*2`) and 238 px (`3*3`) from the points of the figure they stand for.
+
+**Now** (`src/unfold.js`).
+
+- `rimAlong(contour, theta)` is the rim along a direction: the nearest crossing from the plate's middle. The
+  motion of `2*22` uses it and begins on the lens itself.
+- `4*2` and `3*3`. The folded sheet is a triangle of two leaves: the cone O at one corner, the plate's corner V
+  at another, and at the third, K, the fold O–K meets the mirror K–V. The leaves are joined along the fold and
+  zipped along O–V. On the plate the zip is the line from the cone to the corner's tip, the fold the line from
+  the cone to the rim across from the tip, and the mirror is the rim. So each leaf starts on its own half of
+  the plate: the point O + a (V − O) + b (K − O) starts min(1, a + b) of the way from the cone to the rim, in
+  the direction turned from the tip by π b / (a + b), one way for the leaf toward the eye and the other way
+  for the leaf under it. Its height there is the plate's own (the dome, the cone's spike).
+- Both leaves come up showing the side the figure shows: the leaf toward the eye keeps its sense on the plate,
+  and the leaf under it lies there turned over.
+- As with the other motions the sheet comes up over the figure, lies still while it does, and then moves. It
+  ends where the stand-in stood, so the rest of the journey is as it was.
+
+| as the sheet comes up over the figure (a window of 900 by 700) | before | now |
+|---|---|---|
+| `2*22`: the sheet seen alone, over a figure of 428 by 186 px | 428 by 419 px | 425 by 180 px |
+| `4*2`: a marked point of the sheet, from the figure's point it stands for | 211 px | 0.4 px |
+| `3*3`: the same | 238 px | 0.3 px |
+| `4*2`, `3*3`: the first leg | a fade of 1.5 s | a motion of 2.4 s, as `2*22`'s |
+
+I looked at the leg as six stills from the figure to the sheet, before and after, on the three surfaces.
+
+**Checked.** Unit tests: `rimAlong` on an ellipse; on the three plates no point of the sheet starts outside the
+rim, the mirror starts on the rim, the sheet reaches the rim all round (twelve sectors), and on `4*2` and `3*3`
+each leaf starts on its own half; the test of the first leg now has the three as motions. In Chrome on the
+mini, the section of the seventeen wallpapers: **15 of 15**, two of them new. A plate with a cone is laid point
+for point (0.4, 0.3 and 0.4 px apart at most). And the sheet, pictured alone as it comes up, is the plate's
+outline and shows the figure's side: 425 by 180 px of 428 by 186 (`2*22`), 349 by 192 of 355 by 198 (`3*3`),
+362 by 221 of 366 by 228 (`4*2`), 93 to 94 % of the figure's ink, none of it the sand of the other side.
+
+The whole suite ran once, ten at a time, on the tree that ships: **2134 of 2183**, unit tests 1331 of 1331 (17
+checks do not apply on the mini, two more than in the run before: the mini was under another session's load,
+its load average over 60). The run before had 2137 of 2183 and 46 failing names; 49 fail now. Three names are
+new and none is of Unfold: the timing of Play on `433333` that comes and goes, a tap on a cone point on a
+phone, and two fingers that slide and lift on a phone. The two sections of the last two, run again two at a
+time, passed 65 of 65.
+
+**Wrong versions:** five, each built and run in the browser. The first run refused four. The fifth, each leaf
+on a quarter of the plate and half of it left bare, got through: the figure still shows under the sheet as it
+comes up, and filled what the sheet left. So the check now pictures the sheet alone, and the unit test asks
+that the sheet reaches the rim all round. Second run: all five refused (the rim taken as 1 at the least; each
+leaf in the other sense, the sheet coming up sand; no motion for `4*2` and `3*3`; the sheet not going up the
+cone; the half left bare).
+
+**Not tried:** in hand, or on his iPad. I saw the leg as stills scrubbed along the rail, not as it plays.
+`npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- `4*2` and `3*3` on their way to the sheet (Wed 9 Dec 2026): each point goes straight from its place on the
+  plate to its place on the sheet. The leaf that ends underneath turns over by passing flat through itself, a
+  crease sweeping across it; it is not lifted over as paper would be. And the sheet ends where the stand-in
+  stood, so both leaves travel: the plate's corner hardly moves, the cone goes from the plate's middle to the
+  triangle's corner. The first leg takes 2.4 s where the fade took 1.5 s.
 - Under Unfold the stage is veiled, not stopped (Wed 9 Dec 2026): a figure that changes while the sheet stands
   over it is worked out when it is seen again, not before (the other session's rule, kept).
 - The pencil's bound of 0.24 of the tile's inradius is the other session's number (Wed 9 Dec 2026); so is its

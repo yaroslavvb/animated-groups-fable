@@ -14613,9 +14613,12 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   const err0 = errors.length;
   const us = (pg = P) => pg.evaluate(() => window.fn.unfold.state());
   // (how the first leg goes: a motion where the page's figure is a ball with spikes, a plate laid corner on corner
-  // for a kaleidoscope, a cross-fade between two figures of one place and size for the other nine)
-  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate', '2*22': 'cone-plate' };
+  // for a kaleidoscope, a motion of its own for a plate with one cone on it (2∗22: the other session's, Tue 8 Dec
+  // 2026; 4∗2 and 3∗3: Wed 9 Dec, his notes of Tue 8 Dec, 13:57 and 14:30, "the morphing ... is kind of bad"), a
+  // cross-fade between two figures of one place and size for the other six)
+  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate', '2*22': 'cone-plate', '3*3': 'cone-plate', '4*2': 'cone-plate' };
   const bad = [], kinds = [], jumps = [], loose = [], out = [], seats = [], said = [], seatSaid = [], beyond = [], beyondSaid = [], smears = [];
+  const coneSeats = [], coneSaid = [], coneWide = [], coneWideSaid = [];
   let worstJump = 0;
   for (const sig of ['o', '2222', '**', 'xx', '*x', '22x', '22*', '*2222', '2*22', '333', '442', '632', '3*3', '4*2', '*333', '*442', '*632']) {
     await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
@@ -14642,7 +14645,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
       // (the figure's own points, as the stage holds and sees them: the tips of a ball's spikes, a plate's corners)
       const S3 = window.fn.stage, P3 = S3.pose, one = P3 && P3.pieces && P3.pieces.length === 1 ? P3.pieces[0] : null;
       let pts = [];
-      if (one && one.shape === 'plate' && one.plate) pts = (one.plate.cornerPts || []).filter((cp) => !cp.ideal).map((cp) => [one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]]);
+      if (one && one.shape === 'plate' && one.plate) pts = (one.plate.cornerPts || []).filter((cp) => !cp.ideal).map((cp) => [one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]]).concat((one.plate.interiorCones || []).map((ic) => [one.c[0] + ic.tip[0], one.c[1] + ic.tip[1], one.c[2] + ic.tip[2]]));
       else if (one && one.ends) pts = one.ends.filter((e) => e.kind === 'spike').map((e) => [one.c[0] + (one.R + e.h) * e.dir[0], one.c[1] + (one.R + e.h) * e.dir[1], one.c[2] + (one.R + e.h) * e.dir[2]]);
       const px = pts.map((p) => S3.project(p));
       let far = 0, lone = 0;
@@ -14665,6 +14668,43 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
       return { b, sameHome, jump, m, tile, mid, end, a: A, lam: u0.lam, lead: u0.lead, ticks: u0.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') };
     });
     const want = LEAD[sig] || 'fade', kal = want === 'plate';
+    if (want === 'cone-plate') {
+      // (the sheet as it comes up, a fifth of the way through the leg: it has not moved yet. How wide and how tall
+      // the picture's ink is then, against the figure's own a moment before: a sheet that began as a disc wider than
+      // the plate, as 2∗22's did until Wed 9 Dec 2026, is seen here)
+      const span = async (alone = false) => {
+        // (alone: the sheet with the page's figure put out of sight under it, which else fills what the sheet leaves bare)
+        if (alone) await P.evaluate(() => { for (const id of ['c3', 'labels3']) { const el = document.getElementById(id); el.dataset.was = el.style.visibility; el.style.visibility = 'hidden'; } });
+        const shot = (await P.locator('#stage3').screenshot()).toString('base64');
+        if (alone) await P.evaluate(() => { for (const id of ['c3', 'labels3']) { const el = document.getElementById(id); el.style.visibility = el.dataset.was || ''; delete el.dataset.was; } });
+        return P.evaluate(async (b64) => {
+          const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+          const W = img.width, H = img.height, o = document.createElement('canvas'); o.width = W; o.height = H;
+          const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+          const box = document.getElementById('stage3').getBoundingClientRect(), k = H / box.height;
+          // (above the view's strip of keys; ink is what has a colour: the ground and the page's keys are grays)
+          const top = Math.floor((document.getElementById('unf-nav').getBoundingClientRect().top - box.top) * k) - 4;
+          const d = g.getImageData(0, 0, W, top).data;
+          let x0 = W, x1 = -1, y0 = top, y1 = -1, sand = 0, n = 0;
+          for (let y = 0; y < top; y++) for (let x = 0; x < W; x++) {
+            const i = 4 * (y * W + x), R = d[i], G = d[i + 1], B = d[i + 2];
+            if (Math.max(R, G, B) - Math.min(R, G, B) < 40) continue;
+            n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            // (the sheet's other side is a sand: red and green over blue, where its face is a teal and its mirror a red)
+            if (R > B + 25 && G > B + 15 && R > 140 && R >= G - 10) sand++;
+          }
+          return { w: x1 - x0, h: y1 - y0, n, sand };
+        }, shot);
+      };
+      await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 3);
+      const fig = await span();
+      await P.evaluate((j) => window.fn.unfold.to(j), 0.2 * r.a * r.lam); await waitFrames(P, 3);
+      const up = await span(true), uu = await us();
+      await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 2);
+      coneWideSaid.push(`${sig} ${fig.w}×${fig.h} then ${up.w}×${up.h}, ${(100 * up.n / Math.max(1, fig.n)).toFixed(0)} % of its ink, ${(100 * up.sand / Math.max(1, up.n)).toFixed(0)} % sand`);
+      if (!(fig.n > 2000 && up.n > 2000 && uu.guest > 0.5 && Math.abs(up.w - fig.w) < 0.04 * fig.w + 4 && Math.abs(up.h - fig.h) < 0.04 * fig.h + 4 && up.n > 0.8 * fig.n && up.n < 1.2 * fig.n && up.sand < 0.05 * up.n))
+        coneWide.push(`${sig}: the figure's ink is ${fig.w}×${fig.h} px of the picture (${fig.n} px of it), the sheet coming up over it ${up.w}×${up.h} (${up.n} px; the sheet ${uu.guest.toFixed(2)} in), ${(100 * up.sand / Math.max(1, up.n)).toFixed(0)} % of it the sheet's other side`);
+    }
     const okA = a.id === sig && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 9 && a.copies <= 65 && a.nonFinite === 0 && a.print === 'shapes' && !!a.stats && a.stats.triangles > 0 && a.page === 0 && a.guest === 1;
     const okB = r.b.j === 0 && r.b.bad === 0 && r.b.page === 1 && r.b.guest === 0 && r.sameHome && r.b.stop === 'surface';
     const okM = r.m.bad === 0 && (kal ? r.m.w > 0.55 && r.m.w < 0.65 && r.m.t === 0 : r.m.w === 1 && r.m.t > 0 && r.m.t < 1) && r.tile.stop === 'tile' && r.tile.bad === 0 && r.end.stop === 'pattern' && r.end.bad === 0;
@@ -14683,15 +14723,22 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
       // (a ball's spikes have the page's own marks, each a little beyond its tip and in its feature's colour; a plate's corners have none)
       if (!kal) { beyondSaid.push(`${sig} ${seat.worst.toFixed(0)}`); if (!(seat.n === seat.marks && seat.labs === seat.marks && seat.worst > 8 && seat.worst < 0.1 * seat.px)) beyond.push(`${sig}: ${seat.n} of ${seat.marks} marks have a mark of the page in their colour (${seat.labs} on the page), the farthest ${seat.worst.toFixed(0)} px from it in a box of ${seat.px}`); }
     }
+    if (want === 'cone-plate') {
+      const tol = 0.012 * seat.px + 1;
+      coneSaid.push(`${sig} ${Math.max(seat.far, seat.lone).toFixed(1)}`);
+      if (!(seat.pts >= 2 && seat.pts === seat.marks && seat.far < tol && seat.lone < tol && !seat.moving)) coneSeats.push(`${sig}: ${seat.marks} marks for ${seat.pts} points of the figure, a mark ${seat.far.toFixed(1)} px from the nearest and a point ${seat.lone.toFixed(1)} px from the nearest mark, ${tol.toFixed(1)} allowed`);
+    }
     said.push(`${sig} ${a.shape} ${a.copies}`);
   }
   ok(bad.length === 0, 'each of the seventeen wallpaper groups unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
-  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), 2∗22\'s plate with its cone becomes its sheet by a motion of its own (the other session\'s, Tue 8 Dec 2026), and the other eight give way to their folded surface by a fade', kinds.join('; '));
+  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), the three plates with a cone on them become their sheet by a motion of their own (2∗22: the other session\'s, Tue 8 Dec 2026; 4∗2 and 3∗3 since Wed 9 Dec, where the two figures cross-faded), and the other six give way to their folded surface by a fade', kinds.join('; '));
   ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next (the figure to the sheet, the sheet to the tile, the tile to its copies)', jumps.length ? `(${jumps.join(', ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
   ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
   ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
   ok(smears.length === 0, 'from the pattern back to the figure at a stroke (the rail\'s left end, Home, an address): the frame is the figure\'s own at once and the figure is drawn sharp at once, with no smear across the way and its marks where they stand at rest', smears.join('; '));
   ok(seats.length === 0 && seatSaid.length === 8, 'on its figure, a sheet that moves there is laid on it point for point: each marked point of the four pillows and triangles stands on the tip of a spike as the Surface\'s own camera sees it, each corner of the four kaleidoscopes on a corner of the plate, and no tip or corner is left without one', seats.length ? seats.join('; ') : `(px apart at most: ${seatSaid.join(', ')})`);
+  ok(coneSeats.length === 0 && coneSaid.length === 3, 'a plate with a cone on it (2∗22, 3∗3, 4∗2) is laid point for point too: the sheet\'s cone stands on the tip of the plate\'s cone and each of its corners on a corner of the plate, as the Surface\'s own camera sees them', coneSeats.length ? coneSeats.join('; ') : `(px apart at most: ${coneSaid.join(', ')})`);
+  ok(coneWide.length === 0 && coneWideSaid.length === 3, 'and as that sheet comes up over the figure, before it moves, it is the plate\'s own outline and shows the side the figure shows: seen alone it is as wide and as tall as the figure was, within a twenty-fifth, covers as much within a fifth, and none of it is the sand of the sheet\'s other side (his notes of Tue 8 Dec 2026, 13:57 on 2∗22 and 14:30 on 4∗2: "the morphing from that surface to when I start folding, the morphing is kind of bad")', coneWide.length ? coneWide.join('; ') : `(px of the picture: ${coneWideSaid.join('; ')})`);
   ok(beyond.length === 0 && beyondSaid.length === 4, 'and each of those marked points wears the colour of the page\'s own mark of that feature, which the page sets a little beyond the tip', beyond.length ? beyond.join('; ') : `(px from the page's mark, at most: ${beyondSaid.join(', ')})`);
   const none = [];
   // (237 and 2223 stood in this list until Tue 8 Dec 2026: a hyperbolic pillow unfolds now, the section after this one)

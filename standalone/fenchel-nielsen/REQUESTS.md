@@ -4276,6 +4276,66 @@ same bound was doubled for small hyperbolic tiles, which no note asked for.
 → **Left to the session that has the engine.** Here only the catalog's checks were told of the new key (twenty
 keys for the triangle groups, 123 famous ones), and the bag was looked at on a phone: it fits.
 
+A remark for whoever builds it (mine, Wed 9 Dec, not built): a jet can have one colour only where the turns and
+mirrors that keep its point in place keep a colour in place. `∗238` has one transitive action on three colours
+up to renaming: the mirror between the corners of orders 2 and 8 keeps every colour, and the other two mirrors
+swap two colours each, one colour shared. So the corner of order 8 keeps one colour (its jet can be that
+colour, and its copies take all three), the corner of order 2 keeps one colour too, and the corner
+of order 3 moves all three: its jet cannot be of one colour under any rule, only split in three or left white.
+One way to get what the note of 16:35 asks without colours that switch at the walls: run the fluid on the
+subgroup's own tile (the page draws `∗248` already; its tile is three of `∗238`'s), and set `∗238`'s features
+in it as emitters, each in the colour its place gives it.
+
+
+## Tue 8 Dec 2026, 13:57 and 14:30, his notes: the transition into Unfold on `2*22` and `4*2` is kind of bad
+
+(Session `cca6d512`, on the Intel, Wed 9 Dec. README: "`4*2` and `3*3` become their sheet by a motion, and
+`2*22`'s begins on its own plate".)
+
+> the two star tutu [`2*22`]. The unfolding animation, the transition is kind of bad. Can you make a better
+> transition to the unfolding animation?
+
+> Also, the morphing from that surface to when I start folding, the morphing is kind of bad
+
+(The second is the end of his note of 14:30 on `4*2`. Its beginning, ghosting and a low frame rate while that
+surface is turned, is the other session's.)
+
+→ **`2*22`:** the other session gave it a motion on Tue 8 Dec. It began on a disc wider than the plate (428 by
+419 px over a figure of 428 by 186): the plate's rim was worked out wrong. **Repaired** (Wed 9 Dec 2026): it
+begins on the lens itself.
+
+→ **`4*2`, and `3*3` beside it:** the two figures cross-faded, the cone 211 and 238 px from where the sheet has
+it. **Built** (Wed 9 Dec 2026): a motion, each leaf of the folded triangle from its own half of the plate.
+
+→ **His to judge:** the leaf that ends underneath passes flat through itself, it is not lifted over; the leg
+takes 2.4 s where the fade took 1.5 s; the other six surfaces that fade (`o`, `**`, `xx`, `*x`, `22x`, `22*`)
+still fade.
+
+→ **Not tried:** in hand; seen as stills along the rail, not as it plays.
+
+## Wed 9 Dec 2026, 17:18, his note: a subgroup selector for colourings
+
+(Session `cca6d512`, on the Intel, Wed 9 Dec. Recorded, not built.)
+
+> I think for coloring, maybe I can do a subgroup selector where I select a group, and then I select a subgroup,
+> and then I can select one of the, one of the subgroup colorings
+
+→ **Open, not started.** The page has one colouring, `∗238c`, written for that group alone (three mirrors, each
+a swap of two colours or none), and his note of 16:35 says its colours are wrong. A selector needs what is not
+there: for a group typed or picked, its subgroups of small index, each with its own signature, and for each the
+permutation of colours that every side of the tile carries; and the prints must colour by it. That is the
+engine's, and the other session has it. The selector itself is this session's.
+
+→ **What I would build on it** (mine, not judged):
+
+- no new control until a group has colourings; then one quiet row under the signature, `∗238 ▸ ∗248 · 3 colours
+  ▸ 1 of 1`: the group is the signature itself, so in effect two lists, the subgroup and its colouring;
+- the subgroups by index, then by signature; one that is normal says so; a colouring is named by its subgroup,
+  so the address stays one line (`k=*238&col=*248`, and a number where there is more than one);
+- the catalog's key `∗238c` becomes `∗238` with that row set.
+
+What a colouring can and cannot do for the Jets is in the entry of 15:05 and 16:35 above.
+
 ## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
 
 (Session `11c0ea7a`, on the Intel. README: "Unfold on a surface with handles".)

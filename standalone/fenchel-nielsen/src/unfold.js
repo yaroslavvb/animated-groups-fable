@@ -789,6 +789,25 @@ function sectorsOf(pts) {
  *    }
  * It maps the scene at t = 1 (mapUnfold) and keeps, for a motion, where every point starts (from) and ends (to).
  */
+/**
+ * How far a plate's rim is from its middle along the direction theta: contour, the rim's points { u, v } in order,
+ * closed, about the middle (figure.js). The nearest crossing; 1 where there is none.
+ */
+export function rimAlong(contour, theta) {
+  const ux = Math.cos(theta), uy = Math.sin(theta);
+  let best = Infinity;
+  for (let i = 0; i < contour.length; i++) {
+    const p0 = contour[i], p1 = contour[(i + 1) % contour.length];
+    const sx = p1.u - p0.u, sy = p1.v - p0.v, det = sx * uy - sy * ux;
+    if (Math.abs(det) < 1e-12) continue;
+    // (the middle + t (ux, uy) = p0 + k (sx, sy))
+    const t = (sx * p0.v - sy * p0.u) / det, k = (ux * p0.v - uy * p0.u) / det;
+    if (k < -1e-9 || k > 1 + 1e-9 || !(t > 1e-9)) continue;
+    if (t < best) best = t;
+  }
+  return Number.isFinite(best) ? best : 1;
+}
+
 export function placeOnFigure(scene, fig) {
   const pose = fig && fig.pose, feats = (fig && fig.feats) || [];
   if (!scene || !pose || !pose.pieces || !pose.pieces.length || !(pose.radius > 0)) return null;
@@ -850,20 +869,10 @@ export function placeOnFigure(scene, fig) {
       const dx = mx0 - cx0, dy = my0 - cy0;
       if (Math.abs(dx) > 1e-9 && Math.abs(dy) > 1e-9) {
         const contour = one.plate.contour;
-        const rayR = (theta) => {
-          const ux = Math.cos(theta), uy = Math.sin(theta);
-          let bestT = 1;
-          for (let i = 0; i < contour.length; i++) {
-            const p0 = contour[i], p1 = contour[(i + 1) % contour.length];
-            const sx = p1.u - p0.u, sy = p1.v - p0.v, det = ux * (-sy) - uy * (-sx);
-            if (Math.abs(det) < 1e-9) continue;
-            const s = (ux * (-p0.v) - uy * (-p0.u)) / det;
-            if (s < -1e-6 || s > 1 + 1e-6) continue;
-            const t = ((-p0.u) * (-sy) - (-p0.v) * (-sx)) / det;
-            if (t > 1e-6 && t > bestT) bestT = t;
-          }
-          return bestT;
-        };
+        // (the plate's own rim. Until Wed 9 Dec 2026 this was a circle of radius 1 whatever the plate: the crossing
+        // was worked out with its sign wrong and the farthest was kept, so the sheet began as a disc wider than
+        // the figure it stood on, and the figure showed through it as it faded)
+        const rayR = (theta) => rimAlong(contour, theta);
         const ic = ics[0], dome = Number.isFinite(one.plate.dome) ? one.plate.dome : 0;
         const hemi = !!one.plate.hemisphere, side = sidesOf(scene);
         const sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1);
@@ -1002,6 +1011,67 @@ export function placeOnFigure(scene, fig) {
     };
     return { kind: kind2, sc, turn, cf, cw, q: quatOfFrame(ax, ay, az), toWorld, toFold, home, match, id: scene.id, err: M ? M.fit.err : 0, sets: null };
   };
+  // ---- a plate with one cone and one corner on its rim (4∗2, 3∗3). The folded sheet is a triangle of two leaves:
+  // the cone O at one corner, the plate's corner V at another, and at the third, K, the fold O–K meets the mirror
+  // K–V. The leaves are joined along the fold and zipped along O–V. On the plate the zip is the line from the cone
+  // to the corner's tip, the fold the line from the cone to the rim across from the tip, and the mirror is the
+  // rim: the base leaf starts on the half of the plate to the fold's side of that line, the flap on the other
+  // half, and comes over. (His notes of Tue 8 Dec 2026, 13:57 and 14:30, the second on 4∗2: "the morphing from
+  // that surface to when I start folding, the morphing is kind of bad". It was a cross-fade between two figures
+  // of one place: the cone in the middle of the one and at a corner of the other.)
+  if (!M && !scene.hyp && one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
+    const pl = one.plate, cps = (pl.cornerPts || []).filter((cp) => !cp.ideal), ics = pl.interiorCones || [], contour = pl.contour;
+    const mir = corners.filter((c) => c.onMirror), con = corners.filter((c) => !c.onMirror);
+    if (cps.length === 1 && ics.length === 1 && mir.length === 1 && con.length === 1 && cps[0].order === mir[0].order && ics[0].order === con[0].order
+      && contour && contour.length >= 3 && !pl.round) {
+      const O = con[0].xy, V = mir[0].xy, ex = V[0] - O[0], ey = V[1] - O[1], el = Math.hypot(ex, ey);
+      // (K: the point of the sheet farthest from the line O–V)
+      let kx = 0, ky = 0, far = 0;
+      for (let v = 0; v < scene.n; v++) {
+        const x = scene.pos[3 * v] - O[0], y = scene.pos[3 * v + 1] - O[1], d = Math.abs(ex * y - ey * x);
+        if (d > far) { far = d; kx = x; ky = y; }
+      }
+      const det = ex * ky - ey * kx;
+      if (el > 1e-9 && Math.abs(det) > 1e-6 * el * el) {
+        // (where the sheet stands at the end: as the stand-in does, turned so that its two points are near the figure's)
+        const base = standIn(), ic = ics[0], tip = Math.atan2(cps[0].v, cps[0].u), way = det > 0 ? 1 : -1;
+        const side = sidesOf(scene), sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1);
+        const dome = Number.isFinite(pl.dome) ? pl.dome : 0, hemi = !!pl.hemisphere;
+        let maxR2 = 0.25;
+        for (const q of contour) maxR2 = Math.max(maxR2, q.u * q.u + q.v * q.v);
+        const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax);
+        const tmp = [0, 0, 0], W = [0, 0, 0];
+        const start = (x, y, sd, out) => {
+          // (the point is O + a (V - O) + b (K - O): a + b is 1 on the mirror, b / (a + b) goes from the zip to the fold)
+          const px = x - O[0], py = y - O[1];
+          const a = Math.max(0, (px * ky - py * kx) / det), b = Math.max(0, (ex * py - ey * px) / det);
+          const r = Math.min(1, a + b), w = a + b > 1e-12 ? b / (a + b) : 0;
+          // (the leaf toward the eye keeps its sense on the plate, and the leaf under it lies there turned over: both
+          // show the side the figure shows)
+          const theta = tip + (sd < 0 ? -way : way) * Math.PI * w, rb = rimAlong(contour, theta);
+          const u = (1 - r) * ic.u + r * rb * Math.cos(theta), v = (1 - r) * ic.v + r * rb * Math.sin(theta);
+          // (the plate's own height there, as its mesh has it: gl3-mesh.js; and the cone's spike)
+          const dc = Math.hypot(u - ic.u, v - ic.v), spike = dc < ic.r0 ? ic.h * Math.pow(1 - dc / ic.r0, 1.5) : 0;
+          const h = (hemi ? (Rcap * Math.cos(Math.asin(Math.min(1, r * sinMax))) - zOff) * (dome / Math.max(0.1, Rcap - zOff)) : dome * Math.max(0, 1 - 0.55 * ((u * u + v * v) / maxR2)) * (1 - Math.pow(r, 3.2))) + spike;
+          W[0] = one.c[0] + u * PLANE_U[0] + v * PLANE_V[0] + h * PLANE_N[0];
+          W[1] = one.c[1] + u * PLANE_U[1] + v * PLANE_V[1] + h * PLANE_N[1];
+          W[2] = one.c[2] + u * PLANE_U[2] + v * PLANE_V[2] + h * PLANE_N[2];
+          return base.toFold(W, out);
+        };
+        const pair = (arr, cellAt) => {
+          const to = Float32Array.from(arr), from = new Float32Array(arr.length);
+          for (let k = 0, i = 0; k < arr.length; k += 3, i++) { start(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp); from[k] = tmp[0]; from[k + 1] = tmp[1]; from[k + 2] = tmp[2]; }
+          return { arr, from, to };
+        };
+        const sets = [pair(scene.pos, (v) => scene.M.cell[v])];
+        for (const e of scene.edges) sets.push(pair(e.out, (i) => (e.cells ? e.cells[i] : -1)));
+        for (const c of scene.creases) sets.push(pair(c.out, () => c.cell));
+        for (const c of scene.cuts) sets.push(pair(c.out, (i) => (c.cells ? c.cells[i] : -1)));
+        for (const c of scene.cones) sets.push(pair(c.p, () => c.cell));
+        return { ...base, kind: 'cone-plate', err: 0, sets };
+      }
+    }
+  }
   if (!M) return standIn();
   const f = M.fit, o = ball ? ball.c : plate.c;
   corners.forEach((c, k) => match.set(c.cls, dst[M.perm[k]].f));
