@@ -1753,6 +1753,669 @@
           "u": "https://en.wikipedia.org/wiki/Corundum"
         }
       ]
+    },
+    "star-223": {
+      "name": "The triangular prism",
+      "hook": "The twelve symmetries of a regular triangular prism: three upright mirrors and a level one, slicing the sphere into twelve triangles.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1666,
+          "who": [
+            "newton"
+          ],
+          "head": "Newton splits sunlight with a glass prism",
+          "text": "Isaac Newton passes sunlight through a triangular glass prism and shows that the colours of the rainbow are already in white light, refracted by different angles. He lectures on optics in 1670–72 and publishes Opticks in 1704."
+        },
+        {
+          "y": 1909,
+          "who": [
+            "louderback"
+          ],
+          "head": "Louderback names benitoite, a rare crystal",
+          "text": "Prospector James Couch finds blue crystals in California in 1907 and takes them for sapphire. In 1909 Berkeley geologist George Louderback proves them a new mineral, benitoite, which crystallises with this symmetry."
+        }
+      ],
+      "links": [
+        {
+          "field": "chemistry",
+          "head": "Phosphorus pentafluoride",
+          "text": "In phosphorus pentafluoride, three fluorines sit in a flat triangle round the phosphorus and two stand straight above and below it: a trigonal bipyramid with this symmetry. When ethane’s two triangles line up, it shares it too."
+        },
+        {
+          "field": "topology",
+          "head": "Packing prisms side by side",
+          "text": "Equilateral triangular prisms pack together to fill space without gaps, just as bricks or hexagonal columns do. Halving a hexagonal prism along its mirrors breaks it into six triangular ones."
+        }
+      ],
+      "kin": [
+        {
+          "id": "223",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-226",
+          "why": "twice as many mirrors: hexagonal"
+        },
+        {
+          "id": "star-222",
+          "why": "the brick, with two for three"
+        },
+        {
+          "id": "star-33",
+          "why": "half of it: no level mirror"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Triangular prism (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Triangular_prism"
+        },
+        {
+          "t": "Benitoite (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Benitoite"
+        },
+        {
+          "t": "Phosphorus pentafluoride (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Phosphorus_pentafluoride"
+        },
+        {
+          "t": "Isaac Newton (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Isaac_Newton"
+        }
+      ]
+    },
+    "223": {
+      "name": "Quartz’s turns",
+      "hook": "A third of a turn about one axis and three half-turns across it, six motions with no mirror: the symmetry of quartz crystals.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1815,
+          "who": [
+            "biot"
+          ],
+          "head": "Biot traces the twist of polarised light",
+          "text": "Following François Arago’s observation in quartz in 1811, Jean-Baptiste Biot shows in 1812 that some quartz plates turn polarised light right and others left, and in 1815 finds the same twist in organic liquids."
+        },
+        {
+          "y": 1820,
+          "who": [
+            "herschel"
+          ],
+          "head": "Herschel links crystal faces to light’s twist",
+          "text": "The English astronomer John Herschel discovers that quartz crystals whose small slanted faces are mirror images rotate polarised light by equal amounts in opposite directions: the crystal’s handedness twists the light."
+        },
+        {
+          "y": 1848,
+          "who": [
+            "pasteur"
+          ],
+          "head": "Pasteur sorts left and right crystals by hand",
+          "text": "Where quartz loses its twist when melted, Louis Pasteur, 25, separates mirror-image tartrate crystals under a microscope and finds their solutions still turn light opposite ways, proving single molecules can be handed too."
+        },
+        {
+          "y": 1880,
+          "who": [
+            "curie-p",
+            "curie-j"
+          ],
+          "head": "The Curies draw electricity from quartz",
+          "text": "In Paris, Pierre and Jacques Curie measure an electric charge when they press crystals of quartz and tourmaline. Quartz has no centre of symmetry, so squeezing a crystal builds up voltage."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "y": 1927,
+          "who": [
+            "cady",
+            "marrison"
+          ],
+          "head": "Quartz watches and clocks",
+          "text": "Walter Cady built the first quartz crystal oscillator in 1921, and Warren Marrison and J. W. Horton built the first quartz clock at Bell Labs in 1927. Wristwatches today still count the steady beat of a vibrating quartz crystal."
+        },
+        {
+          "field": "chemistry",
+          "y": 1912,
+          "who": [
+            "werner"
+          ],
+          "head": "A three-bladed metal propeller",
+          "text": "Alfred Werner separated a cobalt ion wrapped by three ethylenediamine chains into mirror-image forms, publishing the salt in 1912. Like a three-bladed ship’s screw, the complex has this symmetry and comes in left and right hands."
+        },
+        {
+          "field": "crystals",
+          "head": "Right- and left-handed quartz",
+          "text": "Every building block of quartz, a tetrahedron of silicon and oxygen, has mirrors, yet the crystal spirals round its threefold axis in two mirror-image lattices. Cinnabar, the chief ore of mercury, shares the same symmetry class."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-223",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "226",
+          "why": "twice as many turns: high quartz"
+        },
+        {
+          "id": "222",
+          "why": "the one before it in its row"
+        },
+        {
+          "id": "33",
+          "why": "half of it: no sideways flips"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Quartz (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Quartz"
+        },
+        {
+          "t": "Optical rotation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Optical_rotation"
+        },
+        {
+          "t": "Quartz clock (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Quartz_clock"
+        },
+        {
+          "t": "Tris(ethylenediamine)cobalt(III) chloride (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tris%28ethylenediamine%29cobalt%28III%29_chloride"
+        }
+      ]
+    },
+    "star-226": {
+      "name": "The hexagonal prism",
+      "hook": "The 24 symmetries of a regular hexagonal prism: six upright mirrors and a level one across the waist, the symmetry of benzene and beryl.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1825,
+          "who": [
+            "faraday"
+          ],
+          "head": "Faraday isolates benzene from lamp gas",
+          "text": "Michael Faraday isolates a clear liquid from the oily residue left when illuminating gas is compressed, calling it bicarburet of hydrogen. It is benzene, whose six-carbon ring will carry all 24 of these symmetries."
+        },
+        {
+          "y": 1865,
+          "who": [
+            "kekule"
+          ],
+          "head": "Kekulé proposes a six-carbon ring",
+          "text": "Working in Ghent, August Kekulé publishes a paper proposing that benzene’s six carbon atoms form a closed hexagon. Alternating single and double bonds leave it unclear for decades whether the ring is truly regular."
+        },
+        {
+          "y": 1929,
+          "who": [
+            "lonsdale"
+          ],
+          "head": "Lonsdale proves the benzene ring is flat",
+          "text": "Using X-ray diffraction on crystals of hexamethylbenzene, Kathleen Lonsdale proves that the benzene ring is flat and hexagonal with all six carbon bonds equal in length, settling a sixty-year chemical debate."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "Emerald, aquamarine and graphite",
+          "text": "Beryl, which forms six-sided crystals called emerald when green and aquamarine when blue, belongs to this highest hexagonal class. Graphite’s flat sheets of carbon hexagons, and ordinary ice, share it too."
+        },
+        {
+          "field": "nature",
+          "head": "The Giant’s Causeway",
+          "text": "Cooling lava at the Giant’s Causeway in Northern Ireland cracked into about 40,000 interlocking basalt columns, most of them six-sided prisms. Space-probe Juno’s body is a hexagonal prism too."
+        },
+        {
+          "field": "topology",
+          "head": "Packing hexagonal prisms",
+          "text": "The hexagonal prism is one of only five shapes that can tile space by sliding copies without any turning, as cubes do. Each prism meets eight neighbours, six round its sides and two on its ends."
+        }
+      ],
+      "kin": [
+        {
+          "id": "226",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-225",
+          "why": "the one before it: five sides"
+        },
+        {
+          "id": "star-223",
+          "why": "half as many mirrors: three sides"
+        },
+        {
+          "id": "rosette-star-6",
+          "why": "the same six mirrors in a plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Benzene (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Benzene"
+        },
+        {
+          "t": "Hexagonal prism (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hexagonal_prism"
+        },
+        {
+          "t": "Hexagonal crystal family (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hexagonal_crystal_family"
+        },
+        {
+          "t": "Giant’s Causeway (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Giant%27s_Causeway"
+        }
+      ]
+    },
+    "226": {
+      "name": "The twisted hexagonal prism",
+      "hook": "A sixth of a turn about one axis and six half-turns across it, twelve motions with no mirror: the symmetry of high-temperature quartz.",
+      "family": "kind-sphere",
+      "events": [],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "Quartz above 573 °C",
+          "text": "Heated past 573 °C, ordinary quartz shifts slightly without breaking its bonds and gains a sixth-turn, becoming beta-quartz. Though still chiral with no mirrors, it keeps this symmetry until it cools back."
+        },
+        {
+          "field": "crystals",
+          "head": "Kalsilite in volcanic rock",
+          "text": "Kalsilite, a rare silicate of potassium and aluminium found in potassium-rich lavas in Uganda, crystallises natively in this class. Like beta-quartz, it has left and right crystal forms that never match in a mirror."
+        },
+        {
+          "field": "topology",
+          "head": "A twisted six-sided prism",
+          "text": "Turn the top hexagon of a hexagonal prism slightly past its base: every mirror vanishes, leaving the sixth-turn and six sideways half-turns. A twisted hexagonal trapezohedron has the same twelve symmetries."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-226",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "225",
+          "why": "the one before it: five turns"
+        },
+        {
+          "id": "223",
+          "why": "half as many turns: low quartz"
+        },
+        {
+          "id": "rosette-6",
+          "why": "the same sixth-turn in a plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Quartz (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Quartz"
+        },
+        {
+          "t": "Kalsilite (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Kalsilite"
+        },
+        {
+          "t": "Dihedral symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dihedral_symmetry_in_three_dimensions"
+        },
+        {
+          "t": "Hexagonal crystal family (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hexagonal_crystal_family"
+        }
+      ]
+    },
+    "225": {
+      "name": "The twisted five-sided prism",
+      "hook": "A fifth of a turn about one axis and five half-turns across it, ten motions with no mirror and forbidden to every repeating crystal.",
+      "family": "kind-sphere",
+      "events": [],
+      "links": [
+        {
+          "field": "topology",
+          "head": "The cinquefoil knot",
+          "text": "Wind a loop twice round a ring while circling its hole five times to make the cinquefoil knot. Set evenly in space, it keeps five turns and five sideways half-turns with no mirror, so it differs from its mirror image."
+        },
+        {
+          "field": "chemistry",
+          "head": "Twisted five-membered rings",
+          "text": "Ferrocene, an iron atom sandwiched between two five-carbon rings, has mirrors when the rings line up or stagger evenly. Turn one ring to any angle in between and every mirror disappears, leaving these ten turns."
+        },
+        {
+          "field": "crystals",
+          "head": "Forbidden to crystals",
+          "text": "No repeating crystal lattice can hold a fifth of a turn, so this class is missing from Hessel’s and Gadolin’s 32 crystal classes. Its ten motions appear instead in five-fold molecules and twisted prisms."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-225",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "226",
+          "why": "next in the row: six turns"
+        },
+        {
+          "id": "223",
+          "why": "three turns instead of five"
+        },
+        {
+          "id": "rosette-5",
+          "why": "the same fifth-turn in a plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Cinquefoil knot (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cinquefoil_knot"
+        },
+        {
+          "t": "Dihedral symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dihedral_symmetry_in_three_dimensions"
+        },
+        {
+          "t": "Ferrocene (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ferrocene"
+        }
+      ]
+    },
+    "2x": {
+      "name": "A quarter-turn and flip",
+      "hook": "Four motions without a single mirror or inversion: turn a quarter-turn and reflect across the equator, four steps back to the start.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1898,
+          "who": [
+            "gomberg"
+          ],
+          "head": "Gomberg synthesises tetraphenylmethane",
+          "text": "Moses Gomberg first prepares tetraphenylmethane, a central carbon atom bearing four benzene rings. In crystals the four rings twist like four blades around the core, giving this fourfold improper symmetry with no mirror."
+        },
+        {
+          "y": 1921,
+          "who": [],
+          "head": "Cahnite is found in New Jersey",
+          "text": "Miners at Franklin in New Jersey discover a white mineral later named cahnite after collector Lazard Cahn. It crystallises in the tetragonal disphenoidal class, showing this fourfold improper symmetry without mirrors or a centre."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "Cahnite and tugtupite",
+          "text": "Very few minerals crystallise with this symmetry alone. Beside cahnite, the crimson-glowing Greenland mineral tugtupite, first found in 1962, also belongs to the class."
+        },
+        {
+          "field": "topology",
+          "head": "No mirror, no centre",
+          "text": "Doing the quarter-turn and flip twice makes a plain half-turn, so the shape still matches its mirror image overall. On the sphere the folding has one cone point of order two and one crosscap."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2-star-2",
+          "why": "adds mirrors: the tennis-ball seam"
+        },
+        {
+          "id": "2-star",
+          "why": "four motions with a mirror instead"
+        },
+        {
+          "id": "3x",
+          "why": "next in the row: six motions"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "the projective plane alone"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Tetraphenylmethane (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tetraphenylmethane"
+        },
+        {
+          "t": "Cahnite (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cahnite"
+        },
+        {
+          "t": "Tugtupite (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tugtupite"
+        },
+        {
+          "t": "Tetragonal crystal system (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tetragonal_crystal_system"
+        }
+      ]
+    },
+    "3x": {
+      "name": "The rhombohedral class",
+      "hook": "A sixth of a turn and flip across the waist, six motions with a centre of inversion and no mirror: the symmetry of dolomite and dioptase.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1791,
+          "who": [
+            "dolomieu"
+          ],
+          "head": "Dolomieu describes the rock of the Dolomites",
+          "text": "Déodat de Dolomieu describes a stone from the Tyrolean Alps that looks like limestone yet barely fizzes in acid. Named dolomite after him in 1792, the mineral crystallises with a threefold axis and a centre of inversion."
+        },
+        {
+          "y": 1797,
+          "who": [
+            "hauy"
+          ],
+          "head": "Haüy names the emerald-green dioptase",
+          "text": "Emerald-green crystals from Kazakhstan reach Moscow and fail a hardness test for emerald. In 1797 René Just Haüy proves them a new mineral and names it dioptase, because its inner cleavage planes show straight through."
+        },
+        {
+          "y": 1867,
+          "who": [
+            "gadolin"
+          ],
+          "head": "Gadolin maps the crystal classes with inversion",
+          "text": "Unaware of Johann Hessel’s 1830 proof, Axel Gadolin derives all 32 crystal classes using stereographic projection. His systematic table sets out the rhombohedral class, combining a threefold turn with inversion and no mirror."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "Dolomite, dioptase and ilmenite",
+          "text": "Dolomite, dioptase and the iron-titanium ore ilmenite all belong to this rhombohedral class. A third-turn combined with inversion acts as a sixth-turn followed by a level reflection, giving six motions with no mirror."
+        },
+        {
+          "field": "chemistry",
+          "head": "A puckered crown ring",
+          "text": "In crystals, the eighteen-membered ring molecule 18-crown-6 can settle into a puckered shape with this symmetry. Its six oxygen atoms sit round the ring in three-up, three-down alternation, keeping a centre of inversion."
+        },
+        {
+          "field": "topology",
+          "head": "A third-turn on a projective plane",
+          "text": "Matching opposite points while turning by thirds folds the sphere into a real projective plane with a cone point of order three. Half of its six motions are turns; the other three reverse left and right."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2-star-3",
+          "why": "adds mirrors: the trigonal antiprism"
+        },
+        {
+          "id": "33",
+          "why": "its three turns without inversion"
+        },
+        {
+          "id": "2x",
+          "why": "the one before it in its row"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "the projective plane alone"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Hexagonal crystal family (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hexagonal_crystal_family"
+        },
+        {
+          "t": "Dioptase (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dioptase"
+        },
+        {
+          "t": "Axel Gadolin (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Axel_Gadolin"
+        },
+        {
+          "t": "18-Crown-6 (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/18-Crown-6"
+        }
+      ]
+    },
+    "2-star": {
+      "name": "Half-turn and mirror",
+      "hook": "A half-turn and a mirror across its axis, four motions with a centre of inversion: the symmetry of gypsum and of trans molecules.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1830,
+          "who": [
+            "hessel"
+          ],
+          "head": "Hessel sorts the monoclinic crystal classes",
+          "text": "Johann Hessel proves that crystals admit 32 symmetry classes in all, including the three monoclinic ones. The richest of the three pairs a half-turn with a mirror across its axis, making four symmetries with an inversion centre."
+        },
+        {
+          "y": 1848,
+          "who": [
+            "pasteur"
+          ],
+          "head": "Pasteur links crystal form to molecular shape",
+          "text": "In Paris, Louis Pasteur sorts mirror-image tartrate crystals by hand and shows that molecules have three-dimensional shapes. His work sets chemists looking for spatial differences between isomers with the same atoms."
+        },
+        {
+          "y": 1887,
+          "who": [
+            "wislicenus"
+          ],
+          "head": "Wislicenus settles trans isomerism",
+          "text": "Johannes Wislicenus publishes his monograph on the spatial arrangement of atoms in unsaturated molecules. He accounts for pairs like fumaric and maleic acid: in the trans form, fumaric acid, matching groups sit across a centre."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "Gypsum, mica and feldspar",
+          "text": "Gypsum, muscovite mica and orthoclase feldspar all crystallise in this monoclinic prismatic class. Each keeps one half-turn, one mirror perpendicular to it and a centre."
+        },
+        {
+          "field": "chemistry",
+          "head": "Trans-alkenes and azobenzene",
+          "text": "Trans-1,2-dichloroethene and trans-azobenzene place matching groups on opposite sides of a double bond, giving this symmetry. Because trans isomers pack more evenly into crystals, they generally melt higher than their cis twins."
+        },
+        {
+          "field": "everyday",
+          "head": "An S-shaped packing peanut",
+          "text": "An S-shaped piece of loose-fill packaging foam has a half-turn through its middle, a mirror plane through its flat sides and a centre of inversion: all four symmetries without a second mirror."
+        }
+      ],
+      "kin": [
+        {
+          "id": "22",
+          "why": "its half-turn without the mirror"
+        },
+        {
+          "id": "star-22",
+          "why": "four motions, two mirrors instead"
+        },
+        {
+          "id": "star-222",
+          "why": "adds mirrors: eight symmetries"
+        },
+        {
+          "id": "2x",
+          "why": "four motions with no mirror"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Cyclic symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cyclic_symmetry_in_three_dimensions"
+        },
+        {
+          "t": "Monoclinic crystal system (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Monoclinic_crystal_system"
+        },
+        {
+          "t": "Cis–trans isomerism (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cis%E2%80%93trans_isomerism"
+        },
+        {
+          "t": "Johannes Wislicenus (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Johannes_Wislicenus"
+        }
+      ]
+    },
+    "33": {
+      "name": "One third-turn",
+      "hook": "A third of a turn about one axis and nothing else: three motions with two cone points of order three, no mirror and no flips.",
+      "family": "kind-sphere",
+      "events": [],
+      "links": [
+        {
+          "field": "chemistry",
+          "head": "Triphenylphosphine’s propeller",
+          "text": "Triphenylphosphine, a standard reagent and catalyst ligand in organic chemistry, sets three benzene rings around a central phosphorus pyramid. The rings twist like three propeller blades, leaving only a third-turn and no mirror."
+        },
+        {
+          "field": "crystals",
+          "head": "Trigonal pyramidal crystals",
+          "text": "Crystals of the trigonal pyramidal class, such as the thallium sulfide mineral carlinite, keep only a single third-turn axis. Because they lack both mirrors and a centre, they are polar and come in left and right forms."
+        },
+        {
+          "field": "topology",
+          "head": "A three-cornered spindle",
+          "text": "Spinning the sphere by thirds leaves the north and south poles fixed and wraps the rest three times round. The folded surface is a spindle with two 120-degree cone points."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-33",
+          "why": "the same with three mirrors"
+        },
+        {
+          "id": "223",
+          "why": "adds sideways half-turns"
+        },
+        {
+          "id": "3x",
+          "why": "adds inversion: six motions"
+        },
+        {
+          "id": "rosette-3",
+          "why": "the same third-turn in a plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Cyclic symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cyclic_symmetry_in_three_dimensions"
+        },
+        {
+          "t": "Triphenylphosphine (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Triphenylphosphine"
+        },
+        {
+          "t": "Hexagonal crystal family (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hexagonal_crystal_family"
+        }
+      ]
     }
   },
   "people": {
@@ -2271,6 +2934,96 @@
       "born": 1914,
       "died": 1997,
       "tag": "physical chemist, Berkeley"
+    },
+    "newton": {
+      "name": "Isaac Newton",
+      "born": 1643,
+      "died": 1727,
+      "tag": "physicist and mathematician, Cambridge"
+    },
+    "louderback": {
+      "name": "George Louderback",
+      "born": 1874,
+      "died": 1957,
+      "tag": "geologist, Berkeley"
+    },
+    "biot": {
+      "name": "Jean-Baptiste Biot",
+      "born": 1774,
+      "died": 1862,
+      "tag": "physicist and astronomer, Paris"
+    },
+    "herschel": {
+      "name": "John Herschel",
+      "born": 1792,
+      "died": 1871,
+      "tag": "astronomer and chemist, England"
+    },
+    "pasteur": {
+      "name": "Louis Pasteur",
+      "born": 1822,
+      "died": 1895,
+      "tag": "chemist and microbiologist, Paris"
+    },
+    "cady": {
+      "name": "Walter Guyton Cady",
+      "born": 1874,
+      "died": 1974,
+      "tag": "physicist and electrical engineer"
+    },
+    "marrison": {
+      "name": "Warren A. Marrison",
+      "born": 1896,
+      "died": 1980,
+      "tag": "engineer, Bell Laboratories"
+    },
+    "faraday": {
+      "name": "Michael Faraday",
+      "born": 1791,
+      "died": 1867,
+      "tag": "chemist and physicist, London"
+    },
+    "kekule": {
+      "name": "August Kekulé",
+      "born": 1829,
+      "died": 1896,
+      "tag": "chemist, Ghent and Bonn"
+    },
+    "lonsdale": {
+      "name": "Kathleen Lonsdale",
+      "born": 1903,
+      "died": 1971,
+      "tag": "crystallographer and pacifist"
+    },
+    "gomberg": {
+      "name": "Moses Gomberg",
+      "born": 1866,
+      "died": 1947,
+      "tag": "chemist, University of Michigan"
+    },
+    "dolomieu": {
+      "name": "Déodat Gratet de Dolomieu",
+      "born": 1750,
+      "died": 1801,
+      "tag": "geologist, France"
+    },
+    "hauy": {
+      "name": "René Just Haüy",
+      "born": 1743,
+      "died": 1822,
+      "tag": "mineralogist, Paris"
+    },
+    "gadolin": {
+      "name": "Axel Gadolin",
+      "born": 1828,
+      "died": 1892,
+      "tag": "mineralogist and general, St Petersburg"
+    },
+    "wislicenus": {
+      "name": "Johannes Wislicenus",
+      "born": 1835,
+      "died": 1902,
+      "tag": "chemist, Zürich, Würzburg and Leipzig"
     }
   }
 }

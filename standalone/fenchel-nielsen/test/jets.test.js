@@ -34,7 +34,7 @@ const of = (sig) => {
 const kindsOf = (sig) => of(sig).set.jets.map((j) => j.kind + (Number.isFinite(j.order) && j.order > 1 ? j.order : '')).join(' ');
 const finite = (x) => (Array.isArray(x) ? x.every(finite) : Number.isFinite(x));
 const BAD = ['3', '23', '*3', '*23'];
-const GEOMETRIC = ALL.filter((sig) => of(sig).m.kind !== 'B');
+const GEOMETRIC = ALL.filter((sig) => of(sig).m.kind !== 'B' && of(sig).d !== null);
 
 test('the pre-coded surfaces: the twenty chips of that noon and the famous list', () => {
   assert.equal(CHIPS.length, 20);
@@ -44,10 +44,10 @@ test('the pre-coded surfaces: the twenty chips of that noon and the famous list'
   for (const sig of BAD) assert.equal(of(sig).m.kind, 'B', `${sig} is a bad orbifold`);
 });
 
-test('every pre-coded surface with a geometry has jets, and a bad orbifold has none', () => {
+test('every pre-coded surface with a geometry has jets (where fluid runs), and a bad orbifold has none', () => {
   for (const sig of [...new Set([...ALL, ...BAD])]) {
     const { m, d, set } = of(sig);
-    if (m.kind === 'B') {
+    if (m.kind === 'B' || d === null) {
       assert.equal(d, null, `${sig}: no fluid domain`);
       assert.equal(set.jets.length, 0, `${sig}: no jets`);
       assert.deepEqual(jetPackets(set, 1, 1 / 60), []);

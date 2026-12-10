@@ -210,3 +210,43 @@ Hilden have no year because no page opened gave one.
 - van Wijk's "first" picture of Macbeath's surface in space is his own claim; the card says "by his account".
 - Seed entries: none found wrong. Maciejko, Rayan and Hilden are given without years. Three people were added to `who` in the last read-through, each with a checked entry: Landau (`oo`), Siegel (`ooooooo`), Knuth (`22222`). Named in a text but left out of `who`, having no entry: Margaret Thurston, Lyle Ramshaw, Jonathan Conrad, Jarke van Wijk, Jürgen Bokowski, Michael Cuntz.
 - Wikipedia refused this machine's direct fetches part of the way through (HTTP 429); later Wikipedia pages were read through WebFetch.
+
+## o22
+- [ok] Every non-hyperelliptic involution on a genus-2 surface fixes 2 points and has a genus-1 quotient with two order-2 cone points (`o22`), whereas the hyperelliptic involution fixes 6 points (`222222`); Victor Kalvin 2026 splits the spectral determinant of Bolza's surface through two conjugate non-hyperelliptic involutions giving CM elliptic curves of discriminant −8 — V. Kalvin, Spectral determinants of the Bolza surface and the Klein quartic (arXiv, 2026), https://arxiv.org/html/2608.01611v2 (Section 3.1, "by Riemann–Hurwitz, every involution on a genus-two curve other than the hyperelliptic involution has a genus-one quotient and exactly two fixed points ... T1, T2: hyperbolic tori, each with two cone points of angle π", and Abstract: "CM elliptic curves of discriminants -8")
+
+## 2225
+- [own] Doubled from ∗2225 along its four mirror edges: three 90° mirror corners become three 180° cone points and the 36° corner becomes a 72° cone point; Euler characteristic −3/10, 2 numbers of shape (by `classifySignature`), widening the 72° corner to 120° gives `2223` (already checked against https://en.wikipedia.org/wiki/Lambert_quadrilateral and https://en.wikipedia.org/wiki/Orbifold_notation)
+
+## 2233
+- [ok] Buser, Flach and Semmler 2008 proved spectral rigidity for 2233-groups (with an arithmetic appendix by Maclachlan and Rosenberger), refuting earlier claims that pairs of (0; 2, 2, 3, 3) orbifolds could be Laplace isospectral — B. Linowitz and J. Voight (arXiv, 2015), https://arxiv.org/html/1408.2001v2 ("Buser, Flach, and Semmler [14] later showed that these examples were too good to be true and that such orbifolds could not be Laplace isospectral. In an appendix, Maclachlan and Rosenberger [14] give an arithmetic explanation")
+- [own] `3333` (χ = −2/3) folds 2-to-1 onto `2233` (χ = −1/3) by a half-turn swapping the four 120° points in two pairs and fixing two ordinary points (which become the two 180° cone points)
+
+## star-2223
+- [ok] Ibn al-Haytham (c. 965–c. 1040) in Cairo formulated the quadrilateral with three right angles while attempting to prove Euclid's parallel postulate by motion — https://en.wikipedia.org/wiki/Ibn_al-Haytham ("explored what is now known as the Euclidean parallel postulate ... introducing the concept of motion into geometry. He formulated the Lambert quadrilateral") and https://www.jphogendijk.nl/ibnalhaytham.html
+- [ok] Johann Heinrich Lambert wrote *Theorie der Parallellinien* in 1766, remarking the acute fourth angle would hold on a sphere of imaginary radius — https://mathshistory.st-andrews.ac.uk/Biographies/Lambert/ ("In 1766 Lambert wrote Theorie der Parallellinien") and https://en.wikipedia.org/wiki/Lambert_quadrilateral
+- [ok] Posthumous publication in 1786 by Johann III Bernoulli and Carl Friedrich Hindenburg in *Leipziger Magazin für reine und angewandte Mathematik* — confirmed via search citing Leipzig 1786 edition; Lambert died 1777 (1786 is nine years after 1777)
+- [ok] Boris Rozenfeld suggested the name "Ibn al-Haytham–Lambert quadrilateral" in 1988 — https://en.wikipedia.org/wiki/Lambert_quadrilateral and https://en.wikipedia.org/wiki/Saccheri_quadrilateral (Note 1: Boris Abramovich Rozenfeld 1988)
+- [ok] Joining the midpoints of base and summit of a Saccheri quadrilateral splits it into two congruent Lambert quadrilaterals — https://en.wikipedia.org/wiki/Lambert_quadrilateral ("either half of the Saccheri quadrilateral is a Lambert quadrilateral")
+- [own] Smallest hyperbolic mirror quadrilateral with a free shape: χ(∗2223) = −1/12, whereas ∗2222 is flat
+
+## star-2225
+- [ok] In hyperbolic geometry, once three angles of a Lambert quadrilateral are 90° and the fourth is acute (36°), one side length fixes the rest — https://en.wikipedia.org/wiki/Lambert_quadrilateral (equations tying cos ∠AFB and sides)
+- [own] Reflecting ∗2225 across the side opposite its 36° corner produces a Saccheri quadrilateral with right-angled base corners and two 36° summit corners; doubling ∗2225 across all mirrors gives `2225`
+
+## star-2233
+- [ok] Omar Khayyam completed *Explanations of the Difficulties in the Postulates of Euclid* in December 1077, proving the summit angles equal, testing acute, right and obtuse cases, and criticising Ibn al-Haytham's use of motion — https://en.wikipedia.org/wiki/Omar_Khayyam ("completed in December 1077 ... rejects the usage of movement in geometry") and https://en.wikipedia.org/wiki/Saccheri_quadrilateral
+- [ok] Girolamo Saccheri published *Euclides ab omni naevo vindicatus* in Milan in 1733, the year of his death, ruling out obtuse summit angles and rejecting acute ones only by an appeal to infinity — https://en.wikipedia.org/wiki/Giovanni_Girolamo_Saccheri and https://en.wikipedia.org/wiki/Saccheri_quadrilateral
+- [ok] Eugenio Beltrami rediscovered Saccheri's book in 1889 (*Un precursore italiano di Legendre e di Lobatschewsky*) — https://en.wikipedia.org/wiki/Giovanni_Girolamo_Saccheri (Reference: Beltrami 1889)
+- [ok] Summit longer than base and bisected into two Lambert quadrilaterals — https://en.wikipedia.org/wiki/Saccheri_quadrilateral ("The summit is longer than the base", "line segment joining the midpoint of the base and the midpoint of the summit is perpendicular to the base and the summit")
+
+## star-22-star
+- [own] Band between two mirror boundaries, one smooth and one with two 90° corners (χ = −1/2, 2 numbers of shape); doubling across both mirror rims closes the smooth rim into a handle and the two 90° corners into two 180° cone points, giving `o22` (χ = −1) — verified against orbifold Euler characteristic and https://en.wikipedia.org/wiki/Orbifold_notation
+
+## 23-star
+- [own] Disc with cone points of order 2 and 3 inside a smooth mirror rim (χ = −1/6, 1 number of shape); doubling across the smooth mirror rim gives `2233` (χ = −1/3), trading the mirror for a crosscap gives `23×` (χ = −1/6), and trading it for a cusp gives `23∞` (χ = −1/6) — verified against https://en.wikipedia.org/wiki/Orbifold_notation and https://en.wikipedia.org/wiki/Orbifold
+
+## New people added to surfaces.json
+- [ok] beltrami, semmler, maclachlan — matched identically to existing entries in `cusped.json`, `funnels.json`, and `triangles.json`
+- [ok] ibn-al-haytham, Ibn al-Haytham, born/died null, tag "polymath, Basra and Cairo, c. 965–1040" — https://en.wikipedia.org/wiki/Ibn_al-Haytham ("c. 965 – c. 1040")
+- [ok] khayyam, Omar Khayyam, 1048–1131 — https://mathshistory.st-andrews.ac.uk/Biographies/Khayyam/ ("Born 18 May 1048 ... Died 4 December 1131")
+- [ok] saccheri, Girolamo Saccheri, 1667–1733 — https://en.wikipedia.org/wiki/Giovanni_Girolamo_Saccheri ("5 September 1667 – 25 October 1733")

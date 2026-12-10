@@ -1739,6 +1739,601 @@
           "u": "https://arxiv.org/abs/1712.07666"
         }
       ]
+    },
+    "star-248": {
+      "name": "The Accola–Maclachlan mirrors",
+      "hook": "Mirrors at 90°, 45° and 22.5°. Three triangles of the octagon kaleidoscope make one of these, fixing one colour of three.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1972,
+          "who": [
+            "singerman"
+          ],
+          "head": "Singerman places it in the octagon mirrors",
+          "text": "In his 1972 list of triangle inclusions, David Singerman notes this 2, 4, 8 family sits inside the octagon symmetry at index three: three small triangles tiled round a 60° corner form one of these."
+        },
+        {
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "Takeuchi puts it on his arithmetic list",
+          "text": "Kisao Takeuchi includes this triangle among his 85 arithmetic triangle groups. It belongs to the family built over the square root of 2, alongside the octagon kaleidoscope ∗238."
+        }
+      ],
+      "links": [
+        {
+          "field": "art",
+          "head": "Fixing one colour in three",
+          "text": "In the three-coloured octagon tiling, the reflections that leave one colour alone form this kaleidoscope: three small triangles fit into one of its own, meeting at a corner where three octagons touch."
+        },
+        {
+          "field": "topology",
+          "y": 2023,
+          "head": "Eight right-angled blocks",
+          "text": "In 2023 Leonardo Ferrari showed that the genus-three curve over this group bounds a hyperbolic three-dimensional space glued from eight right-angled polyhedra with two octagonal faces."
+        }
+      ],
+      "kin": [
+        {
+          "id": "248",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-238",
+          "why": "a third its size, octagon mirrors"
+        },
+        {
+          "id": "star-238c",
+          "why": "three-coloured, its whole group"
+        },
+        {
+          "id": "star-642",
+          "why": "Coxeter’s figure, 30° for 22.5°"
+        }
+      ],
+      "sources": [
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        },
+        {
+          "t": "L. Ferrari, Geometric bordisms of the Accola–Maclachlan, Kulkarni and Wiman Type II surfaces (arXiv, 2023)",
+          "u": "https://arxiv.org/html/2312.01821v2"
+        },
+        {
+          "t": "K. Hoshino, The Belyi functions and dessin d’enfants corresponding to the non-normal inclusions of triangle groups (2010)",
+          "u": "https://www.math.okayama-u.ac.jp/mjou/mjou52/_03_hoshino.pdf"
+        }
+      ]
+    },
+    "248": {
+      "name": "The Accola–Maclachlan orbifold",
+      "hook": "Turns of 180°, 90° and 45°. At three handles, the lower-bound curve with 32 symmetries folds onto it.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1895,
+          "who": [
+            "wiman"
+          ],
+          "head": "Wiman lists all genus-three curves",
+          "text": "At Lund, Anders Wiman classifies the algebraic curves of three, four, five and six handles by their symmetries, including a two-sheeted curve over eight roots on the sphere with 32 orientation-preserving turns."
+        },
+        {
+          "y": 1968,
+          "who": [
+            "accola"
+          ],
+          "head": "Accola hits 32 at three handles",
+          "text": "Robert Accola at Brown University proves that every number of handles from two on has a surface with at least eight times that number plus eight symmetries. For three handles, that gives 32, and the curve folds onto 248."
+        },
+        {
+          "y": 1969,
+          "who": [
+            "maclachlan"
+          ],
+          "head": "Maclachlan finds the same family",
+          "text": "Independently at Aberdeen, Colin Maclachlan proves the same lower bound the next year with the same two-sheeted curves. At two handles the bound folds onto 642; at three it steps up to 248."
+        },
+        {
+          "y": 1991,
+          "who": [
+            "kulkarni"
+          ],
+          "head": "Kulkarni finds a second 32-fold twin",
+          "text": "Ravi Kulkarni shows that at three handles a second surface also folds onto 248 with 32 symmetries. Unlike the first curve, whose 32 symmetries cannot be enlarged, the twin’s extend to 96 on Dyck’s surface."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "head": "Eight roots in a circle",
+          "text": "The curve of 32 symmetries lies in two sheets over a sphere, joined at the eight corners of a regular octagon around the equator. Quarter-turns and flips of the octagon give its 32 symmetries."
+        },
+        {
+          "field": "number",
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "Last few on Takeuchi’s list",
+          "text": "As the handles grow, the lower-bound orbifolds run from 642 through 248 upwards. In Kisao Takeuchi’s 1977 census of 85 arithmetic triangle groups, only five in the whole row stay arithmetic, ending at eight handles."
+        },
+        {
+          "field": "topology",
+          "y": 2023,
+          "head": "Bounding a three-dimensional space",
+          "text": "In 2023 Leonardo Ferrari proved that every surface in the Accola–Maclachlan row forms the flat-walled boundary of a compact hyperbolic three-dimensional space built from eight right-angled polyhedra."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-248",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "238",
+          "why": "a third its size, Bolza’s turns"
+        },
+        {
+          "id": "642",
+          "why": "the genus-two step in the row"
+        },
+        {
+          "id": "ooo",
+          "why": "Dyck’s surface folds onto it"
+        }
+      ],
+      "sources": [
+        {
+          "t": "L. Ferrari, Geometric bordisms of the Accola–Maclachlan, Kulkarni and Wiman Type II surfaces (arXiv, 2023)",
+          "u": "https://arxiv.org/html/2312.01821v2"
+        },
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        },
+        {
+          "t": "K. Hoshino, The Belyi functions and dessin d’enfants corresponding to the non-normal inclusions of triangle groups (2010)",
+          "u": "https://www.math.okayama-u.ac.jp/mjou/mjou52/_03_hoshino.pdf"
+        },
+        {
+          "t": "Hurwitz’s automorphisms theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hurwitz%27s_automorphisms_theorem"
+        }
+      ]
+    },
+    "337": {
+      "name": "Inside the Hurwitz orbifold",
+      "hook": "Turns of 120°, 120° and a seventh of a turn. Eight Hurwitz triangles fit inside one of its two, and Klein’s quartic folds onto it 21 to 1.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1972,
+          "who": [
+            "singerman"
+          ],
+          "head": "Singerman spots the index-eight drop",
+          "text": "In 1972 David Singerman classifies all non-normal inclusions between triangle groups. Almost every triangle stands alone, yet 337 sits inside the Hurwitz group 237 at index eight."
+        },
+        {
+          "y": 2010,
+          "who": [],
+          "head": "Hoshino draws the child’s drawing",
+          "text": "In 2010 Kenji Hoshino computes the explicit rational map and child’s drawing for this inclusion inside Klein’s quartic, linking it to a genus-one quotient of the modular curve of level seven."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "In the seven-fold arithmetic family",
+          "text": "Listed by Kisao Takeuchi in 1977 among the 85 arithmetic triangle groups, it shares its cubic number field with the Hurwitz orbifold 237 and belongs to the arithmetic of the prime seven."
+        },
+        {
+          "field": "algebra",
+          "y": 1999,
+          "who": [
+            "elkies"
+          ],
+          "head": "Twenty-one symmetries of Klein’s curve",
+          "text": "In the 168 symmetries of Klein’s quartic, each seven-fold turn together with the third-turns that twist it forms a subgroup of 21. Noam Elkies describes this intermediate quotient in his 1999 survey."
+        }
+      ],
+      "kin": [
+        {
+          "id": "237",
+          "why": "eight times smaller, the Hurwitz one"
+        },
+        {
+          "id": "ooo",
+          "why": "Klein’s quartic folds 21 to 1"
+        },
+        {
+          "id": "star-237",
+          "why": "with mirrors, sixteen times smaller"
+        }
+      ],
+      "sources": [
+        {
+          "t": "K. Hoshino, The Belyi functions and dessin d’enfants corresponding to the non-normal inclusions of triangle groups (2010)",
+          "u": "https://www.math.okayama-u.ac.jp/mjou/mjou52/_03_hoshino.pdf"
+        },
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        },
+        {
+          "t": "N. D. Elkies, The Klein Quartic in Number Theory (The Eightfold Way, 1999)",
+          "u": "https://library.slmath.org/books/Book35/files/elkies.pdf"
+        }
+      ]
+    },
+    "star-433": {
+      "name": "The Circle Limit III mirrors",
+      "hook": "Mirrors at 45°, 60° and 60°. Its alternating squares and triangles are the lattice behind Escher’s Circle Limit III, mirrors added.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1957,
+          "who": [
+            "coxeter"
+          ],
+          "head": "Coxeter sends Escher a hyperbolic disc",
+          "text": "H. S. M. Coxeter prints a disc of hyperbolic triangles in Crystal Symmetry and its Generalizations and sends a copy to M. C. Escher in 1958, showing how tilings shrink endlessly toward a circular rim."
+        },
+        {
+          "y": 1959,
+          "when": "December 1959",
+          "who": [
+            "escher"
+          ],
+          "head": "Escher cuts Circle Limit III",
+          "text": "Escher finishes his woodcut of fish: four meet at right fins, three at left fins, three at noses. Because the fish are asymmetric and the white arcs bend as equidistant curves, the print keeps the turns 433 without these mirrors."
+        },
+        {
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "Takeuchi puts it on his arithmetic list",
+          "text": "Kisao Takeuchi includes the 45°–60°–60° triangle among the 85 arithmetic triangle groups. Two triangles of the octagon kaleidoscope ∗238 join along a side to make one of these, sharing its arithmetic over the square root of 2."
+        },
+        {
+          "y": 2006,
+          "who": [
+            "dunham"
+          ],
+          "head": "Dunham maps the true mirror tiling",
+          "text": "Douglas Dunham compares Escher’s woodcut with the true ∗433 tiling of hyperbolic squares and equilateral triangles, and builds symmetric fish families where matching left and right fins restore the mirrors."
+        }
+      ],
+      "links": [
+        {
+          "field": "craft",
+          "head": "Squares and triangles, three each",
+          "text": "Around every corner of the tiling sit three squares and three equilateral triangles by turns. The straight-edged polygons form a zigzag border where Escher drew smooth white curves."
+        },
+        {
+          "field": "algebra",
+          "y": 2001,
+          "who": [
+            "wilson-r"
+          ],
+          "head": "A cousin of the Mathieu group",
+          "text": "Its orientation-preserving turns 433 are the single exception in Robert Wilson’s table of the 26 sporadic simple groups: the only one whose smallest surface group has no right angle, giving the Mathieu group M24."
+        }
+      ],
+      "kin": [
+        {
+          "id": "433",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-238",
+          "why": "half its size, octagon mirrors"
+        },
+        {
+          "id": "3-star-4",
+          "why": "also half of ∗238, Circle Limit II"
+        },
+        {
+          "id": "wp-star-333",
+          "why": "its flat cousin: all three 60°"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Alternated octagonal tiling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Alternated_octagonal_tiling"
+        },
+        {
+          "t": "D. Dunham, More “Circle Limit III” patterns (Bridges, 2006)",
+          "u": "https://www.d.umn.edu/~ddunham/dunbrid06.pdf"
+        },
+        {
+          "t": "Circle Limit III (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Circle_Limit_III"
+        },
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        }
+      ]
+    },
+    "star-335": {
+      "name": "Five-fold triangle mirrors",
+      "hook": "Mirrors at 60°, 60° and 36°. Its alternating pentagons and triangles extend the Circle Limit III lattice from four-fold to five-fold.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "Takeuchi puts it on his arithmetic list",
+          "text": "In Kisao Takeuchi’s 1977 classification of all 85 arithmetic triangle groups, this triangle sits in the golden-ratio family alongside the five-fold Bring kaleidoscope ∗245."
+        }
+      ],
+      "links": [
+        {
+          "field": "craft",
+          "head": "Pentagons and triangles by turns",
+          "text": "Three regular pentagons and three equilateral triangles alternate round every vertex in its main uniform tiling, the five-fold counterpart of the square-and-triangle lattice of ∗433."
+        },
+        {
+          "field": "algebra",
+          "y": 2001,
+          "who": [
+            "wilson-r"
+          ],
+          "head": "Halving it reaches the Mathieu group",
+          "text": "Splitting this isosceles triangle down the middle gives a right triangle with 60° and 18° corners. Its turns-only group gives the smallest surface for the sporadic Mathieu group M12, as Robert Wilson notes."
+        }
+      ],
+      "kin": [
+        {
+          "id": "335",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-433",
+          "why": "four-fold cousin: 45° for 36°"
+        },
+        {
+          "id": "star-552",
+          "why": "two 36° corners and a right angle"
+        },
+        {
+          "id": "star-245",
+          "why": "same golden-ratio arithmetic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Uniform tilings in hyperbolic plane (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Uniform_tilings_in_hyperbolic_plane"
+        },
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        },
+        {
+          "t": "R. A. Wilson, The Monster is a Hurwitz group (2001)",
+          "u": "https://webspace.maths.qmul.ac.uk/r.a.wilson/pubs_files/MHurwitzweb.pdf"
+        }
+      ]
+    },
+    "335": {
+      "name": "Five-fold triangle turns",
+      "hook": "Two third-turns and a fifth of a turn, no mirrors. In Dunham’s fish family, five fish meet at right fins and three at left fins and noses.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "Takeuchi lists its golden-ratio group",
+          "text": "Kisao Takeuchi includes the 3, 3, 5 turns among the 85 arithmetic triangle groups in 1977, built from quaternion arithmetic over the golden ratio’s number field."
+        },
+        {
+          "y": 2003,
+          "who": [
+            "dunham"
+          ],
+          "head": "Dunham draws the five-fin fish poster",
+          "text": "For Mathematics Awareness Month in April 2003, Douglas Dunham designs a Circle Limit III pattern on this symmetry: five fish meet at right fins, three at left fins and three at noses, needing six colours instead of four."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "From six colours to a surface",
+          "text": "With five fish at a right fin instead of four, each backbone string can be coloured consistently, but no symmetric colouring works with fewer than six hues."
+        },
+        {
+          "field": "number",
+          "head": "Arithmetic cousin of Bring’s curve",
+          "text": "Sharing the golden ratio’s field with the Bring orbifold 245, its arithmetic comes from the same quaternion algebra over the square root of five."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-335",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "433",
+          "why": "Escher’s print: four-fold for five"
+        },
+        {
+          "id": "552",
+          "why": "two fifth-turns and a half-turn"
+        },
+        {
+          "id": "245",
+          "why": "the Bring orbifold, same field"
+        }
+      ],
+      "sources": [
+        {
+          "t": "D. Dunham, 2003 MAM Poster Essay: Hyperbolic Art and the Poster Design",
+          "u": "https://www.d.umn.edu/~ddunham/mam/essay1.html"
+        },
+        {
+          "t": "D. Dunham, More “Circle Limit III” patterns (Bridges, 2006)",
+          "u": "https://www.d.umn.edu/~ddunham/dunbrid06.pdf"
+        },
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        }
+      ]
+    },
+    "552": {
+      "name": "Five pentagons, turns only",
+      "hook": "Two fifth-turns and a half-turn, mirrors left out. Sixty icosahedral rotations fold Bring’s curve onto it, five pentagons to a corner.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1877,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein ties the star solid to four handles",
+          "text": "Felix Klein shows that Kepler’s small stellated dodecahedron, twelve star pentagons meeting five at each corner, is a surface with four handles whose sixty icosahedral rotations fold onto 552."
+        },
+        {
+          "y": 1932,
+          "who": [
+            "threlfall"
+          ],
+          "head": "Threlfall builds the hyperbolic pentagons",
+          "text": "William Threlfall gives the hyperbolic tiling of twelve regular 72° pentagons, five at each corner, whose orientation-preserving turns form this group."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "head": "Even shuffles inside Bring’s curve",
+          "text": "Bring’s curve has all 120 shuffles of five things, folding onto 245. Keeping only the sixty even shuffles leaves the rotations of an icosahedron, folding the curve onto 552 sixty to one."
+        },
+        {
+          "field": "number",
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "On Takeuchi’s golden-ratio list",
+          "text": "Kisao Takeuchi places the 2, 5, 5 turns on his 1977 list of 85 arithmetic triangle groups, built from quaternion algebras over the square root of five."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-552",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "245",
+          "why": "half its size: all 120 shuffles"
+        },
+        {
+          "id": "oooo",
+          "why": "Bring’s curve folds 60 to 1"
+        },
+        {
+          "id": "532",
+          "why": "the icosahedron: three at a corner"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Order-5 pentagonal tiling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Order-5_pentagonal_tiling"
+        },
+        {
+          "t": "M. Weber, Kepler’s small stellated dodecahedron as a Riemann surface (Pacific J. Math., 2005)",
+          "u": "https://msp.org/pjm/2005/220-1/pjm-v220-n1-p09-s.pdf"
+        },
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        }
+      ]
+    },
+    "288": {
+      "name": "Eight octagons, turns only",
+      "hook": "A half-turn and two eighth-turns, no mirrors. Eight octagons meet at a corner, and Poincaré’s two-handle octagon folds onto it 8 to 1.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1882,
+          "who": [
+            "poincare"
+          ],
+          "head": "Poincaré glues the eight-fold octagon",
+          "text": "In his 1882 memoir on Fuchsian groups, Henri Poincaré glues opposite sides of a regular octagon with 45° corners to form a surface with two handles. Its eight-fold rotation folds that surface onto 288."
+        },
+        {
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "Takeuchi lists it over root two",
+          "text": "Kisao Takeuchi includes the 2, 8, 8 turns among the 85 arithmetic triangle groups, sharing the square root of 2 with the octagon kaleidoscope ∗238 and the genus-three orbifold 248."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 2023,
+          "head": "Circuits with eight-way turns",
+          "text": "In 2023 Weixuan Zhang, Xiangdong Zhang and colleagues built hyperbolic circuit lattices on the eight-at-a-corner octagon grid, measuring band topology with non-trivial second Chern numbers."
+        },
+        {
+          "field": "topology",
+          "head": "Inside Bolza’s turns, six to one",
+          "text": "Six triangles of Bolza’s turning group 238 tile one 288 triangle. Around the centre of the octagon, only the eight-fold turns survive when its extra symmetries are dropped."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-288",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "oo",
+          "why": "Poincaré’s octagon folds 8 to 1"
+        },
+        {
+          "id": "238",
+          "why": "a sixth its size: Bolza’s turns"
+        },
+        {
+          "id": "wp-442",
+          "why": "its flat cousin: four squares"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Bolza surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Bolza_surface"
+        },
+        {
+          "t": "W. Zhang and others, Hyperbolic band topology with non-trivial second Chern numbers (arXiv, 2023)",
+          "u": "https://arxiv.org/abs/2302.13217"
+        },
+        {
+          "t": "S. Nugent, J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016)",
+          "u": "https://arxiv.org/html/1510.04637v2"
+        }
+      ]
     }
   },
   "people": {
@@ -1951,6 +2546,24 @@
       "born": 1903,
       "died": 2006,
       "tag": "mathematician, Zürich"
+    },
+    "elkies": {
+      "name": "Noam Elkies",
+      "born": 1966,
+      "died": null,
+      "tag": "number theorist, Harvard"
+    },
+    "kulkarni": {
+      "name": "Ravi Kulkarni",
+      "born": 1942,
+      "died": null,
+      "tag": "geometer, CUNY and IIT Bombay"
+    },
+    "singerman": {
+      "name": "David Singerman",
+      "born": null,
+      "died": null,
+      "tag": "mathematician, Southampton"
     }
   }
 }

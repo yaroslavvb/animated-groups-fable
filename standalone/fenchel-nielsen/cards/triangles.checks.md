@@ -407,4 +407,59 @@ Thirty-one people, each named in a `who` of some card. Years were read on 5 Dec 
 - [ok] gleason (new), Andrew Gleason, 1921–2008 — https://en.wikipedia.org/wiki/Andrew_M._Gleason ("American mathematician and educator (1921–2008)")
 - [ok] wantzel (new), Pierre Wantzel, 1814–1848 — https://en.wikipedia.org/wiki/Pierre_Wantzel ("5 June 1814 – 21 May 1848 ... a French mathematician who proved that several ancient geometric problems were impossible to solve using only compass and straightedge")
 
-Named on the cards without an entry (they stand in no `who`): Gauss, Euler, Abel, Hamilton, Heinrich Maschke, Sommelius, de Bruijn, Roosevelt, Escher's sons George and Arthur, Witte, Lindgren, Kollár, Fitzpatrick, Houck, Aurich, Sieber, Steiner, Bogomolny, Georgeot, Giannoni, Schmit, Iordanov, Teillaud, Ramshaw, Breuckmann, Terhal, Conrad, Adam Alexander, van der Waerden, Burckhardt.
+Named on the cards without an entry (they stand in no `who`): Gauss, Euler, Abel, Hamilton, Heinrich Maschke, Sommelius, de Bruijn, Roosevelt, Escher's sons George and Arthur, Witte, Lindgren, Kollár, Fitzpatrick, Houck, Aurich, Sieber, Steiner, Bogomolny, Georgeot, Giannoni, Schmit, Iordanov, Teillaud, Ramshaw, Breuckmann, Terhal, Conrad, Adam Alexander, van der Waerden, Burckhardt, Kenji Hoshino, Leonardo Ferrari, Weixuan Zhang, Xiangdong Zhang.
+
+## star-248
+- [own] Angles 90°, 45° and 22.5°; three triangles of ∗238 (90°, 60°, 22.5°) tiled around a 60° corner meet to form a single ∗248 triangle (at the 60° vertex 3 × 60° = 180°, at the 90° vertex 2 × 90° = 180°, at the 22.5° vertex 2 × 22.5° = 45°); also the colour-fixing subgroup of the three-coloured octagon tiling ∗238c (already in `triangles.checks.md` under `star-238c`)
+- [ok] Singerman 1972 lists the index-3 inclusion of (2, 4, 8) inside (2, 3, 8) — K. Hoshino, The Belyi functions and dessin d'enfants corresponding to the non-normal inclusions of triangle groups (Math. J. Okayama Univ. 52, 2010), https://www.math.okayama-u.ac.jp/mjou/mjou52/_03_hoshino.pdf (Table Case K: "∆(2, n, 2n) ⊂ ∆(2, 3, 2n), index 3")
+- [ok] Takeuchi 1977 lists (2, 4, 8) among the 85 arithmetic triangle groups, over the square root of 2 — S. Nugent and J. Voight, On the arithmetic dimension of triangle groups (arXiv, 2016), https://arxiv.org/html/1510.04637v2 (Table listing "(2, 4, 8)") and L. Ferrari (arXiv, 2023), https://arxiv.org/html/2312.01821v2 ("commensurable with the triangle groups (2, 4, 2g+2), they are arithmetic only for g = 2, 3, 4, 5, 8 ... by Takeuchi's classification")
+- [ok] Ferrari 2023: the genus-3 Accola–Maclachlan curve bounds a compact orientable hyperbolic 3-manifold built from eight copies of the right-angled Löbell polytope R(8) with two octagonal faces — https://arxiv.org/html/2312.01821v2 ("commensurable with R(2g+2), the right-angled Löbell polytope with two (2g+2)-gons. More precisely, M_g are obtained by the face-pairing of 8 copies of R(2g+2)")
+
+## 248
+- [ok] Anders Wiman 1895 classified genus-3 algebraic curves with non-trivial automorphisms — https://en.wikipedia.org/wiki/Anders_Wiman ("He classified all algebraic curves of genus 3, 4, 5 and 6 which have non-trivial algebraic automorphisms") and Ferrari 2023 ref. [23] ("Über die Hyperelliptischen Curven und diejenigen von Geschlechte p = 3 welche eindeutige Transformationen in sich zulassen", 1895–6)
+- [ok] Accola 1968 and Maclachlan 1969 proved independently that for every genus g ≥ 2 the hyperelliptic curve y² = x^(2g+2) − 1 has 8g + 8 automorphisms (32 at genus 3, quotient orbifold (0; 2, 4, 2g+2) = 248) — Ferrari 2023, https://arxiv.org/html/2312.01821v2 ("These surfaces were shown independently by Accola [1] and Maclachlan [15] to have full conformal automorphism group ... of order 8g + 8 ... quotient S_g/G is an orbifold of such signature [0; 2, 4, 2g+2]")
+- [ok] Kulkarni 1991: for g ≡ 3 (mod 4) there is a second surface Y_g of order 8g + 8; at g = 3, AM_3 is maximal while K_3 extends to order 96 (Dyck's surface) — Ferrari 2023, https://arxiv.org/html/2312.01821v2 ("Later, Kulkarni [6] also showed that ... for g ≡ 3 (mod 4) Kulkarni also showed there's a second surface ... while in g = 3 it follows from [3, Case T11] that in AM_3 is also maximal while K_3 is extendable to a group of order 96")
+- [own] Eight roots on the equator of the sphere: y² = x⁸ − 1 is a two-sheeted cover of the sphere branched at the eight 8th roots of unity, giving genus 3 by Riemann–Hurwitz (2 − 2(3) = −4 = 2(2) − 8)
+- [ok] Only five orbifolds in the Accola–Maclachlan row (g = 2, 3, 4, 5, 8) are arithmetic on Takeuchi's 1977 list — Ferrari 2023, https://arxiv.org/html/2312.01821v2 ("they are arithmetic only for g = 2, 3, 4, 5, 8 (with classes II, III, VI, V, XII, respectively, by Takeuchi's classification [19])")
+- [ok] Ferrari 2023 Theorem A: every Accola–Maclachlan surface bounds geometrically a compact orientable hyperbolic 3-manifold — https://arxiv.org/html/2312.01821v2
+
+## 337
+- [ok] Singerman 1972: ∆(3, 3, 7) ⊂ ∆(2, 3, 7) is a non-normal inclusion of index 8 — K. Hoshino (2010), https://www.math.okayama-u.ac.jp/mjou/mjou52/_03_hoshino.pdf (Table Case C: "∆(3, 3, 7) ⊂ ∆(2, 3, 7), index 8")
+- [ok] Hoshino 2010 computes the explicit Belyi function and dessin d'enfant for Case C inside Klein's quartic, linking it to a quotient of the modular curve of level 7 — https://www.math.okayama-u.ac.jp/mjou/mjou52/_03_hoshino.pdf (Section 4, "The case C : ∆(3, 3, 7) ⊂ ∆(2, 3, 7), index = 8")
+- [ok] Takeuchi 1977 lists (3, 3, 7) among the 85 arithmetic triangle groups — S. Nugent and J. Voight (2016), https://arxiv.org/html/1510.04637v2 (Table listing "(3, 3, 7)")
+- [ok] Elkies 1999 identifies Klein's quartic with the modular curve X(7) of automorphism group order 168 — https://library.slmath.org/books/Book35/files/elkies.pdf (Section 4, p. 83; index 8 gives subgroup order 168 / 8 = 21)
+- [own] 21-to-1 fold from Klein's quartic (`ooo`, χ = −4) onto `337` (χ = −4/21): (−4) / (−4/21) = 21
+
+## star-433
+- [ok] Coxeter 1957 *Crystal Symmetry and its Generalizations* sent to Escher in 1958 — D. Dunham (Bridges, 2006), https://www.d.umn.edu/~ddunham/dunbrid06.pdf
+- [ok] Circle Limit III (December 1959) has four fish at right fins, three at left fins, three at noses, asymmetric fish and equidistant curves keeping only 433 — https://en.wikipedia.org/wiki/Circle_Limit_III and https://en.wikipedia.org/wiki/Alternated_octagonal_tiling ("Symmetry group [(4,3,3)], (*433) ... In Escher's woodcut they appear to be smooth hypercycles")
+- [ok] Takeuchi 1977 lists (3, 3, 4) among the 85 arithmetic triangle groups — S. Nugent and J. Voight (2016), https://arxiv.org/html/1510.04637v2 (Table listing "(3, 3, 4)")
+- [own] Two ∗238 triangles (90°, 60°, 22.5°) joined along the side opposite 60° make one ∗433 triangle (45°, 60°, 60°), sharing the same √2 arithmetic
+- [ok] Dunham 2006 compares Circle Limit III with the alternated octagonal tiling and shows symmetric fish families with p = q keep the reflection mirrors — D. Dunham (Bridges, 2006), https://www.d.umn.edu/~ddunham/dunbrid06.pdf (Section 3 and Section 4)
+- [ok] Around each vertex of the alternated octagonal tiling sit three squares and three equilateral triangles by turns — https://en.wikipedia.org/wiki/Alternated_octagonal_tiling ("Vertex configuration (3.4)^3")
+- [ok] Wilson 2001 Table 2: M24 has smallest triangle group (3, 3, 4), the only sporadic group without a right angle — https://webspace.maths.qmul.ac.uk/r.a.wilson/pubs_files/MHurwitzweb.pdf (Table 2: "M24 (3, 3, 4)")
+
+## star-335
+- [ok] Takeuchi 1977 lists (3, 3, 5) among the 85 arithmetic triangle groups — S. Nugent and J. Voight (2016), https://arxiv.org/html/1510.04637v2 (Table listing "(3, 3, 5)")
+- [ok] Uniform tilings of ∗335 have vertex configuration (3.5)^3: three regular pentagons and three equilateral triangles alternating round every vertex — https://en.wikipedia.org/wiki/Uniform_tilings_in_hyperbolic_plane (Section 3.4, "(5 3 3) ... V(3.5)^3")
+- [ok] Splitting the isosceles 60°–60°–36° triangle down the middle gives (2, 3, 10), which is the smallest triangle group for M12 in Wilson Table 2 — https://webspace.maths.qmul.ac.uk/r.a.wilson/pubs_files/MHurwitzweb.pdf (Table 2: "M12 (2, 3, 10)")
+
+## 335
+- [ok] Takeuchi 1977 lists (3, 3, 5) among the 85 arithmetic triangle groups — S. Nugent and J. Voight (2016), https://arxiv.org/html/1510.04637v2
+- [ok] Dunham's April 2003 Mathematics Awareness Month poster uses the (5, 3, 3) Circle Limit III pattern (five fish at right fins, three at left fins, three at noses) and requires six colours — D. Dunham (2003), https://www.d.umn.edu/~ddunham/mam/essay1.html ("The pattern on the 2003 Math Awareness Month poster is (5,3,3) in this system ... It is necessary to use six colors to color the lines of fish symmetrically")
+
+## 552
+- [ok] Klein 1877 showed Kepler's small stellated dodecahedron is a genus-4 Riemann surface (Bring's curve); Threlfall 1932 gave its hyperbolic tiling by 12 regular 72° pentagons, five at a corner — M. Weber (Pacific J. Math., 2005), https://msp.org/pjm/2005/220-1/pjm-v220-n1-p09-s.pdf and https://en.wikipedia.org/wiki/Order-5_pentagonal_tiling
+- [own] Bring's curve (`oooo`, χ = −6) has 120 orientation-preserving symmetries (S5, folding 120-to-1 onto `245`, χ = −1/20); its index-2 subgroup A5 (the 60 even permutations, icosahedral rotations) folds it 60-to-1 onto `552` (χ = −1/10)
+- [ok] Takeuchi 1977 lists (2, 5, 5) among the 85 arithmetic triangle groups — S. Nugent and J. Voight (2016), https://arxiv.org/html/1510.04637v2 (Table listing "(2, 5, 5)")
+
+## 288
+- [ok] Poincaré 1882 glued opposite sides of a regular hyperbolic octagon with 45° corners into a genus-2 surface (`oo`) — https://en.wikipedia.org/wiki/Bolza_surface and already cited on `star-288`
+- [own] `oo` (χ = −2) folded by its 8-fold rotation around the octagon's centre gives `288` (χ = −1/4): (−2)/(−1/4) = 8; six triangles of `238` (χ = −1/24) tile one `288` triangle
+- [ok] Takeuchi 1977 lists (2, 8, 8) among the 85 arithmetic triangle groups — S. Nugent and J. Voight (2016), https://arxiv.org/html/1510.04637v2 (Table listing "(2, 8, 8)")
+- [ok] Zhang and colleagues 2023 built hyperbolic circuit lattices on the {8, 8} octagonal tiling showing second Chern numbers — https://arxiv.org/abs/2302.13217
+
+## New people added to triangles.json
+- [ok] elkies, Noam Elkies, 1966–null — identical to `surfaces.json`
+- [ok] kulkarni, Ravi Kulkarni, born 1942 — https://en.wikipedia.org/wiki/Ravindra_Shripad_Kulkarni ("Ravindra Shripad Kulkarni (born 1942) is an Indian mathematician")
+- [ok] singerman, David Singerman, born/died null — Emeritus Professor of Mathematics, University of Southampton (confirmed via search result citing southampton.ac.uk; exact birth year not listed)

@@ -228,3 +228,37 @@ Sources named more than once:
 - The year the logo of Sun Microsystems was drawn is not on the pages opened; the card gives none.
 - Clathrin: 1975 or 1976 (two Wikipedia pages differ); the card has 1976.
 - Whether Leonardo's notebooks hold anything like the list of rosettes: see the second research error.
+
+## rosette-7
+- [ok] seven turns, no mirror; no history of its own, first odd turn past five — own check; ROSETTES.md
+- [ok] WD40 repeat proteins fold into seven twisted sheets round a central tunnel like a propeller — https://en.wikipedia.org/wiki/WD40_repeat ("adopts a 7-bladed beta-propeller fold"); https://en.wikipedia.org/wiki/Beta-propeller ("highly symmetrical blade-shaped beta sheets arranged toroidally around a central axis")
+- [ok] GroEL and the 20S proteasome assemble rings of seven subunits — https://en.wikipedia.org/wiki/GroEL ("two stacked heptameric rings", "both the cis and trans rings consisting of seven subunits each"); https://en.wikipedia.org/wiki/Proteasome ("four stacked heptameric ring structures", "outer two rings ... consist of seven α subunits each", "inner two rings each consist of seven β subunits")
+- [ok] proteins are chiral, so each ring has seven turns and no mirror — https://en.wikipedia.org/wiki/Chirality_(chemistry) ("cannot be superposed on its mirror image"; amino acids are chiral) + own check
+- [ok] repeating lattices can turn by 2, 3, 4, or 6 only; 5 belongs to the icosahedron, 7 appears in no regular solid — https://en.wikipedia.org/wiki/Crystallographic_restriction_theorem ("restricted to 2-fold, 3-fold, 4-fold, and 6-fold") + https://en.wikipedia.org/wiki/Platonic_solid
+
+## rosette-8
+- [ok] eight turns, no mirror; 45° per eighth of a turn — own check (360° / 8 = 45°)
+- [ok] MspA of Mycobacterium smegmatis forms a goblet-shaped octamer with eight-fold rotation symmetry round a central channel — https://en.wikipedia.org/wiki/Mycobacterial_porin ("the MspA protein forms a tightly interconnected octamer with eight-fold rotation symmetry that resembles a goblet and contains a central channel")
+- [ok] protein chains are chiral, so the pore has eight turns and no mirror — https://en.wikipedia.org/wiki/Chirality_(chemistry) + own check
+- [ok] rolling the plane an eighth of a turn about one point makes a cone with a 45° corner containing 4-turn and 2-turn subgroups — ROSETTES.md ("n• is a cone that runs out for ever") + own check (8 is divisible by 4 and 2)
+
+## rosette-star-7
+- [ok] regular heptagon is the smallest regular polygon that straightedge and compass cannot construct — https://en.wikipedia.org/wiki/Heptagon ("the regular heptagon is not constructible with compass and straightedge ... It is the smallest regular polygon with this property.")
+- [ok] Gauss 1796 and Wantzel 1837 — https://en.wikipedia.org/wiki/Constructible_polygon & https://en.wikipedia.org/wiki/Pierre_Wantzel (Wantzel 1837 proved Gauss's 1796 condition necessary and sufficient)
+- [ok] British 50p coin: released 14 October 1969, world's first seven-sided coin, equilateral-curve heptagon of constant breadth for sorting machines and touch; 20p added in 1982 — https://en.wikipedia.org/wiki/Fifty_pence_%28British_coin%29 ("first seven-sided coin in the world", "release on 14 October 1969", "curve of constant width, meaning that the diameter is constant across any bisection", "20p coin, introduced in 1982") and https://en.wikipedia.org/wiki/Twenty_pence_%28British_coin%29 ("9 June 1982")
+- [ok] Commonwealth Star on Australia's flag: six points in 1901, seventh point proclaimed 8 December 1908 after Territory of Papua — https://en.wikipedia.org/wiki/Commonwealth_Star & https://en.wikipedia.org/wiki/Flag_of_Australia ("1908-12-08", six original states + Territory of Papua)
+- [ok] Archimedes' neusis construction of the regular heptagon using a marked ruler; cubic equation — https://en.wikipedia.org/wiki/Heptagon ("constructible with a marked ruler and compass ... neusis construction", "irreducible cubic x^3 + x^2 - 2x - 1")
+
+## rosette-star-8
+- [ok] eight mirrors 22½° apart — ROSETTES.md (180° / 8 = 22½°)
+- [ok] Tower of the Winds in Athens: Andronicus of Cyrrhus, completed by about 50 BC, mentioned by Varro about 37 BC, octagonal Pentelic marble, eight wind-god reliefs, sundials, water clock — https://en.wikipedia.org/wiki/Tower_of_the_Winds & https://en.wikipedia.org/wiki/Andronicus_of_Cyrrhus ("completed by about 50 BC, at the latest, as it was mentioned by Varro in his De re Rustica of about 37 BC", "eight large reliefs of wind gods", "water clock", "sundials")
+- [ok] Lateran Baptistery in Rome: founded by Pope Sixtus III in 440, octagonal plan about octagonal basin, model for Italian baptisteries; eight sides for eighth day of resurrection — https://en.wikipedia.org/wiki/Lateran_Baptistery ("founded by Pope Sixtus III in 440", "domed octagonal structure, centered upon the large octagonal basin", "provided a model for others throughout Italy") and https://en.wikipedia.org/wiki/Baptistery_of_Neon ("symbolizes the seven days of the week plus the Day of the Resurrection and Eternal Life")
+- [ok] US octagonal stop sign: 1922 AASHO committee chose octagon so drivers recognise it from behind; yellow field 1924–1954 before fade-resistant red — https://en.wikipedia.org/wiki/Stop_sign ("met in 1922 to standardize them and selected the octagonal shape", "allows drivers facing the back of the sign to identify that oncoming drivers have a stop sign", "From 1924 to 1954, stop signs bore a red or black STOP legend on a yellow field. Yellow was chosen because fade-resistant red materials were not available.")
+- [ok] Vienna Convention on Road Signs and Signals, signed 8 November 1968, adopted the red octagonal stop sign alongside the circular European sign — https://en.wikipedia.org/wiki/Vienna_Convention_on_Road_Signs_and_Signals ("8 November 1968") and https://en.wikipedia.org/wiki/Stop_sign ("The 1968 Vienna Convention on Road Signs and Signals previously allowed for two types of stop signs ... Sign B2a is a red octagon")
+- [ok] Rub el Hizb ۞: two overlapping squares, Quran quarter-divisions, floor plan of Petronas Towers — https://en.wikipedia.org/wiki/Rub_el_Hizb ("represented as two overlapping squares ۞", "Petronas Towers Tower 1 level 43 floor plan from a Rub el Hizb symbol")
+- [ok] octagonal quasicrystals: 1987, N. Wang, H. Chen, K. H. Kuo, V-Ni-Si and Cr-Ni-Si alloys — https://en.wikipedia.org/wiki/Quasicrystal ("eightfold diffraction patterns were recorded in V-Ni-Si and Cr-Ni-Si alloys", citing Wang, Chen, Kuo, 1987)
+- [ok] compass rose of eight winds; octagon as truncated square — https://en.wikipedia.org/wiki/Compass_rose & https://en.wikipedia.org/wiki/Octagon ("quasiregular truncated square")
+
+## People (added 10 Dec 2026)
+- [ok] shared with other files, copied identically: `gauss` (1777–1855), `wantzel` (1814–1848)
+- [ok] new: `andronicus` (Andronicus of Cyrrhus, fl. c. 100 BC) — https://en.wikipedia.org/wiki/Andronicus_of_Cyrrhus

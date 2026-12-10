@@ -124,6 +124,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const pt = (p) => `${r1(p[0])} ${r1(p[1])}`;
 /** n points on a circle of radius r about the middle of the square, the first at a0 degrees (-90: straight up). */
 const ringOf = (n, r, a0 = -90) => Array.from({ length: n }, (_, i) => { const a = ((a0 + (360 * i) / n) * Math.PI) / 180; return [12 + r * Math.cos(a), 12 + r * Math.sin(a)]; });
+const starOf = (n, rOut, rIn, a0 = -90) => Array.from({ length: 2 * n }, (_, i) => { const r = i % 2 === 0 ? rOut : rIn, a = ((a0 + (180 * i) / n) * Math.PI) / 180; return [12 + r * Math.cos(a), 12 + r * Math.sin(a)]; });
 const closed = (pts) => 'M' + pts.map(pt).join('L') + 'Z';
 const stroke = (a, b) => `M${pt(a)}L${pt(b)}`;
 /**
@@ -179,6 +180,34 @@ function prismSign() {
   d += 'M' + [foot[4], foot[3], foot[2], foot[1]].map(pt).join('L');
   return [['path', { d, 'stroke-width': 1.6 }]];
 }
+/** An antiprism seen along its axis: outer hexagon, inscribed triangle, dashed inverted triangle. */
+function antiprismSign() {
+  const hex = ringOf(6, 8.8, -90);
+  return [
+    ['path', { d: closed(hex), 'stroke-width': 1.7 }],
+    ['path', { d: closed([hex[0], hex[2], hex[4]]), 'stroke-width': 1.35 }],
+    ['path', { d: closed([hex[1], hex[3], hex[5]]), 'stroke-width': 1.35, 'stroke-dasharray': '2.4 2.2' }],
+  ];
+}
+/** A pentagonal prism seen along its axis: outer pentagon, inner pentagon, five radial spokes. */
+function prism5Sign() {
+  const out = ringOf(5, 9.0), inn = ringOf(5, 4.8);
+  return [
+    ['path', { d: closed(out), 'stroke-width': 1.7 }],
+    ['path', { d: closed(inn) + out.map((p, i) => stroke(p, inn[i])).join(''), 'stroke-width': 1.35 }],
+  ];
+}
+/** Six inward-curving hyperbolic hexagon sides. */
+function poly6Sign() {
+  const v = ringOf(6, 8.8, -90);
+  let d = `M${pt(v[0])}`;
+  for (let i = 0; i < 6; i++) {
+    const p = v[i], q = v[(i + 1) % 6];
+    const c = [12 + 0.72 * ((p[0] + q[0]) / 2 - 12), 12 + 0.72 * ((p[1] + q[1]) / 2 - 12)];
+    d += `Q${pt(c)} ${pt(q)}`;
+  }
+  return [['path', { d: d + 'Z', 'stroke-width': 1.7 }]];
+}
 
 /**
  * The signs, drawn in a square of 24 with a round pen: each a list of shapes, [tag, attributes].
@@ -222,8 +251,12 @@ export const SIGNS = {
   cube: cubeSign(),
   tetra: [['path', { d: 'M12 2.9 3.1 16.4 13.9 21.1 20.9 16.4ZM12 2.9l1.9 18.2', 'stroke-width': 1.7 }]],
   prism: prismSign(),
+  antiprism: antiprismSign(),
+  prism5: prism5Sign(),
   ball: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['path', { d: 'M3.4 12a8.6 3.1 0 0 0 17.2 0', 'stroke-width': 1.5 }], ['path', { d: 'M7.1 8.3a6 6 0 0 1 3.3-2.5', 'stroke-width': 1.5 }]],
   // the centres of rotation
+  turn8: [['path', { d: closed(starOf(8, 9.4, 5.4, -67.5)), fill: 'currentColor', 'stroke-width': 1.4 }]],
+  turn7: [['path', { d: closed(starOf(7, 9.4, 5.0)), fill: 'currentColor', 'stroke-width': 1.4 }]],
   turn6: [['path', { d: closed(ringOf(6, 8.1, 0)), fill: 'currentColor', 'stroke-width': 1.6 }]],
   turn5: [['path', { d: closed(ringOf(5, 8.7).map(([x, y]) => [x, y + 0.8])), fill: 'currentColor', 'stroke-width': 1.6 }]],
   turn4: [['path', { d: closed(ringOf(4, 9, -45)), fill: 'currentColor', 'stroke-width': 1.6 }]],
@@ -232,7 +265,7 @@ export const SIGNS = {
   turn1: [['path', { d: 'M11.9 4.4a4.9 4.9 0 0 1 4.9 4.9c0 5.3-3.3 9.3-8.8 11.3 2.6-2.3 3.7-4.4 3.6-6.5a4.9 4.9 0 0 1 .3-9.7Z', fill: 'currentColor', 'stroke-width': 1.4 }]],
   // the polygons of the tilings
   gon7: gonSign(7), gon8: gonSign(8), gon9: gonSign(9), gon13: gonSign(13), gon30: gonSign(30),
-  gon5x: gonSign(5, true), gon6x: gonSign(6, true),
+  gon43: gonSign(4, false), gon5x: gonSign(5, true), gon6x: gonSign(6, true),
   // cusps
   ideal: [['circle', { cx: 12, cy: 12, r: 8.8, 'stroke-width': 1.5 }], ['path', { d: 'M12 3.2A15.24 15.24 0 0 0 19.62 16.4A15.24 15.24 0 0 0 4.38 16.4A15.24 15.24 0 0 0 12 3.2Z', 'stroke-width': 1.7 }]],
   horn: [['path', { d: 'M7.6 12.3C10.6 10.9 11.7 7.6 12 2.6C12.3 7.6 13.4 10.9 16.4 12.3' }], ['path', { d: 'M7.6 12.3C4.9 13.1 3.2 14.5 3.2 16.2 3.2 18.9 7.1 21 12 21c4.9 0 8.8-2.1 8.8-4.8 0-1.7-1.7-3.1-4.4-3.9' }], ['path', { d: 'M8.4 15.9Q12 18.9 15.6 15.9M9.9 16.9Q12 15.1 14.1 16.9', 'stroke-width': 1.6 }]],
@@ -243,6 +276,8 @@ export const SIGNS = {
   // closed surfaces
   torus2: [['path', { d: 'M2.6 12c0-3.3 2.5-5.3 5.3-5.3 1.7 0 2.8 1 4.1 1 1.3 0 2.4-1 4.1-1 2.8 0 5.3 2 5.3 5.3 0 3.3-2.5 5.3-5.3 5.3-1.7 0-2.8-1-4.1-1-1.3 0-2.4 1-4.1 1-2.8 0-5.3-2-5.3-5.3Z' }], ['path', { d: 'M5.5 11.5Q7.7 13.9 9.9 11.5M6.4 12.3Q7.7 11 9 12.3M14.1 11.5Q16.3 13.9 18.5 11.5M15 12.3Q16.3 11 17.6 12.3', 'stroke-width': 1.5 }]],
   pillow: [['path', { d: 'M4.3 4.3Q12 7.5 19.7 4.3Q16.5 12 19.7 19.7Q12 16.5 4.3 19.7Q7.5 12 4.3 4.3Z' }]],
+  quad: [['circle', { cx: 12, cy: 12, r: 8.8, 'stroke-width': 1.4 }], ['path', { d: 'M12 4.6Q10.6 10.6 4.6 12Q10.6 13.4 12 19.4Q13.4 13.4 19.4 12Q13.4 10.6 12 4.6Z', 'stroke-width': 1.7 }]],
+  poly6: poly6Sign(),
   toruscone: [['ellipse', { cx: 12, cy: 13.4, rx: 9, ry: 5.8 }], ['path', { d: 'M7.3 12.5Q12 16.5 16.7 12.5M9.1 13.8Q12 11.3 14.9 13.8', 'stroke-width': 1.6 }], ['path', { d: 'M7.6 6.6h.01M16.4 6.6h.01', 'stroke-width': 3.1 }]],
   crosscap: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['path', { d: 'M8.3 8.3l7.4 7.4M15.7 8.3l-7.4 7.4' }]],
 };
@@ -376,8 +411,10 @@ export const BOARDS = {
     { id: 'icosahedron', sign: 'icosa', says: 'The icosahedron and the dodecahedron', lines: [['star-532'], ['532']] },
     { id: 'cube', sign: 'cube', says: 'The cube and the octahedron', lines: [['star-432'], ['432']] },
     { id: 'tetrahedron', sign: 'tetra', says: 'The tetrahedron', lines: [['star-332', '3-star-2'], ['332', null]] },
-    { id: 'prisms', sign: 'prism', says: 'Prisms and antiprisms', lines: [['star-225', 'star-222', '2-star-2', '2-star-3'], [null, '222', null, null]] },
-    { id: 'plain', sign: 'ball', says: 'Pyramids, a half-turn, a mirror, the antipodal map, nothing', lines: [['star-hemi', 'star-33', 'star-22', null], ['cross-rp2', null, '22', 'trivial-1']] },
+    { id: 'prisms', sign: 'prism', says: 'Prisms', lines: [['star-222', 'star-223', 'star-226'], ['222', '223', '226']] },
+    { id: 'antiprisms', sign: 'antiprism', says: 'Antiprisms and rotoreflections', lines: [['2-star-2', '2-star-3'], ['2x', '3x']] },
+    { id: 'pentagonal', sign: 'prism5', says: 'The pentagonal prism', lines: [['star-225'], ['225']] },
+    { id: 'plain', sign: 'ball', says: 'Mirrors, pyramids and single axes', lines: [['star-hemi', '2-star', 'star-22', 'star-33'], ['cross-rp2', 'trivial-1', '22', '33']] },
   ],
   rosettes: [
     { id: 'one', sign: 'turn1', says: 'No turn', lines: [['rosette-star-1'], ['rosette-1']] },
@@ -386,6 +423,8 @@ export const BOARDS = {
     { id: 'quarter', sign: 'turn4', says: 'A quarter turn', lines: [['rosette-star-4'], ['rosette-4']] },
     { id: 'fifth', sign: 'turn5', says: 'A fifth of a turn', lines: [['rosette-star-5'], ['rosette-5']] },
     { id: 'sixth', sign: 'turn6', says: 'A sixth of a turn', lines: [['rosette-star-6'], ['rosette-6']] },
+    { id: 'seventh', sign: 'turn7', says: 'A seventh of a turn', lines: [['rosette-star-7'], ['rosette-7']] },
+    { id: 'eighth', sign: 'turn8', says: 'An eighth of a turn', lines: [['rosette-star-8'], ['rosette-8']] },
   ],
   friezes: [
     { id: 'none', sign: 'turn1', says: 'No turn', lines: [['frieze-star-ii', 'frieze-istar'], ['frieze-ii', 'frieze-ix']] },
@@ -401,11 +440,10 @@ export const BOARDS = {
   'hyperbolic-triangles': [
     { id: 'hexagons', sign: 'gon6x', says: 'Hexagons, four at a corner', lines: [['star-642', '4-star-3', '2-star-32', 'star-3333'], ['642', null, null, null]] },
     { id: 'heptagons', sign: 'gon7', says: 'Heptagons, three at a corner', lines: [['star-237'], ['237']] },
-    { id: 'octagons', sign: 'gon8', says: 'Octagons, three at a corner', lines: [['star-238', 'star-238c', '3-star-4', 'star-288'], ['238', null, '433', null]] },
-    { id: 'enneagons', sign: 'gon9', says: 'Nine-sided polygons, three at a corner', lines: [['star-239']], at: 'top' },
-    { id: 'thirteen', sign: 'gon13', says: 'Polygons of 13 sides, three at a corner', lines: [['2-3-13']], at: 'bottom' },
+    { id: 'octagons', sign: 'gon8', says: 'Octagons, three at a corner', lines: [['star-238', 'star-238c', 'star-248', 'star-288'], ['238', null, '248', '288']] },
     { id: 'thirty', sign: 'gon30', says: 'Polygons of 30 sides, three at a corner', lines: [['2-3-30']], at: 'bottom' },
-    { id: 'pentagons', sign: 'gon5x', says: 'Pentagons, four at a corner', lines: [['star-245', 'star-452', 'star-552'], ['245', null, null]] },
+    { id: 'pentagons', sign: 'gon5x', says: 'Pentagons, four at a corner', lines: [['star-245', 'star-335', 'star-552'], ['245', '335', '552']] },
+    { id: 'quartets', sign: 'gon43', says: 'Quadrilaterals, three at a corner', lines: [['star-433', '3-star-4'], ['433', '337']] },
   ],
   'modular-cusped': [
     { id: 'hecke', sign: 'modular', says: 'Two cone points and a cusp', lines: [['star-23i', null, null, null], ['23i', '24i', '25i', '26i']] },
@@ -421,9 +459,11 @@ export const BOARDS = {
   ],
   'surfaces-moduli': [
     { id: 'handles', sign: 'torus2', says: 'Handles and nothing else', lines: [['oo', 'ooo', 'oooo', 'ooooooo']], at: 'bottom' },
-    { id: 'pillows', sign: 'pillow', says: 'Cone points on a sphere', lines: [[null, null, 'star-22222', 'star-222222'], ['2223', '3333', '22222', '222222']] },
-    { id: 'coned', sign: 'toruscone', says: 'A handle with cone points', lines: [['o2', 'o33']], at: 'bottom' },
-    { id: 'crossed', sign: 'crosscap', says: 'Mirrors and crosscaps', lines: [['star-3-star', '333star', null], ['23x', '333x', 'xxx']] },
+    { id: 'pillow3', sign: 'pillow', says: 'Four cones of order 3 on a sphere', lines: [['3333']], at: 'bottom' },
+    { id: 'quads', sign: 'quad', says: 'Quadrilaterals and four-cone pillows', lines: [['star-2223', 'star-2225', 'star-2233'], ['2223', '2225', '2233']] },
+    { id: 'polygons', sign: 'poly6', says: 'Polygons with five or six right angles', lines: [['star-22222', 'star-222222'], ['22222', '222222']] },
+    { id: 'coned', sign: 'toruscone', says: 'A handle with cone points', lines: [['o2', 'o22', 'o33']], at: 'bottom' },
+    { id: 'crossed', sign: 'crosscap', says: 'Mirrors and crosscaps', lines: [['star-22-star', '23-star'], ['23x', 'xxx']] },
   ],
 };
 /** A line of keys in a tray that traysOf makes up by itself is no longer than this. */
@@ -568,6 +608,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (e.live) b.type = 'button';
     else { b.href = e.tf ? TWO_FEATURES + '#k=' + encodeURIComponent(e.tf) : SHOWCASE + '#id=' + encodeURIComponent(e.id); b.target = '_blank'; b.rel = 'noopener'; b.draggable = false; }
     b.dataset.id = e.id; b.dataset.live = e.live ? '1' : '0'; b.dataset.w = String(widthClass(e.sig));
+    if (e.story) b.dataset.story = '1';
     b.style.setProperty('--i', String(i));
     if (here) b.setAttribute('aria-current', 'true');
     b.setAttribute('aria-label', `${e.sig}, ${e.name}${here ? ': on the page now' : e.live ? '' : ': not drawn on this page. ' + e.why}`);
@@ -1575,8 +1616,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       cols: laid ? laid.cols : 0,
       key: laid && laid.level === 1 ? laid.key : 0,
       fits: laid && laid.level === 1 ? laid.fits : true,
-      bags: open && !at ? [...board.querySelectorAll('.famous-bag')].map((b) => { const sg = b.querySelector('.famous-sign'), minis = [...b.querySelectorAll('.famous-mini')]; return { cat: b.dataset.cat, here: b.dataset.here === '1', sign: sg.dataset.sign || '', more: sg.dataset.more === '1', peek: minis.map((s) => s.textContent), ids: minis.map((s) => s.dataset.id), cells: minis.map((s) => Number(s.dataset.cell)) }; }) : [],
-      keys: open && at ? [...board.querySelectorAll('.famous-tile')].map((b) => ({ id: b.dataset.id, live: b.dataset.live === '1', here: b.getAttribute('aria-current') === 'true', text: b.textContent, tray: b.closest('.famous-tray').dataset.tray, line: Number(b.dataset.line), col: Number(b.dataset.col) })) : [],
+      bags: open && !at ? [...board.querySelectorAll('.famous-bag')].map((b) => { const sg = b.querySelector('.famous-sign'), minis = [...b.querySelectorAll('.famous-mini')]; return { cat: b.dataset.cat, here: b.dataset.here === '1', sign: sg.dataset.sign || '', more: sg.dataset.more === '1', peek: minis.map((s) => s.textContent), ids: minis.map((s) => s.dataset.id), cells: minis.map((s) => Number(s.dataset.cell)), stories: minis.map((s) => s.dataset.story === '1') }; }) : [],
+      keys: open && at ? [...board.querySelectorAll('.famous-tile')].map((b) => ({ id: b.dataset.id, live: b.dataset.live === '1', here: b.getAttribute('aria-current') === 'true', story: b.dataset.story === '1', text: b.textContent, tray: b.closest('.famous-tray').dataset.tray, line: Number(b.dataset.line), col: Number(b.dataset.col) })) : [],
       trays: open && at ? [...board.querySelectorAll('.famous-tray')].map((x) => ({ id: x.dataset.tray, sign: x.dataset.sign, n: x.querySelectorAll('.famous-tile').length })) : [],
       rows: open && at ? [...board.querySelectorAll('.famous-row')].map((l) => ({ lines: Number(l.dataset.lines), trays: [...l.querySelectorAll('.famous-tray')].map((x) => x.dataset.tray) })) : [],
     }),

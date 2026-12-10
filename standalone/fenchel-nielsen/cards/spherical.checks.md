@@ -340,3 +340,80 @@ only; no seed name needed correcting).
 - **Settled on the way:** the year of Kolbe's attack on van ’t Hoff. Wikipedia quotes it without a year; it is of 1877 (Journal für Praktische Chemie 15, 473, as https://todayinsci.com/K/Kolbe_Hermann/KolbeHermann-Quotations.htm cites it).
 - **Not checked against a printed source:** the two quotations on the cards (Plato's “for arranging the constellations on the whole heaven” and Kolbe's “apparently borrowed from the Veterinary School”) are English translations as Wikipedia prints them; neither was compared with the Greek or the German.
 - **A choice the owner may want to judge:** the cards name the seven kinds that go with the solids by the solid ("The icosahedron", "The icosahedron’s turns", "The cube", "The tetrahedron’s turns") and three others by a thing ("Pyrite’s symmetry", "The tennis-ball seam", "The brick").
+
+## star-223
+- [ok] regular triangular prism has symmetry D3h of order 12 — https://en.wikipedia.org/wiki/Triangular_prism ("three-dimensional symmetry group of a triangular prism is prismatic symmetry D3h of order 12")
+- [ok] Newton 1666 prism spectrum, 1670–72 optics lectures, 1704 Opticks — https://en.wikipedia.org/wiki/Isaac_Newton ("In 1666, Newton observed that the spectrum of colours exiting a prism", "From 1670 to 1672, Newton lectured on optics") & https://en.wikipedia.org/wiki/Opticks ("published in English in 1704")
+- [ok] benitoite: discovered 1907 by James M. Couch (mistaken for sapphire); named 1909 by George D. Louderback; ditrigonal dipyramidal class (∗223) — https://en.wikipedia.org/wiki/Benitoite ("discovered in 1907 by prospector James M. Couch", "originally believed it to be sapphire", "In 1909 ... Dr. George D. Louderback realized it was a previously unknown mineral") & https://en.wikipedia.org/wiki/Hexagonal_crystal_family (class ∗223: "benitoite")
+- [ok] phosphorus pentafluoride: trigonal bipyramidal geometry (D3h), three equatorial and two axial fluorines; eclipsed ethane — https://en.wikipedia.org/wiki/Phosphorus_pentafluoride ("trigonal bipyramidal geometry") & https://en.wikipedia.org/wiki/Trigonal_bipyramidal_molecular_geometry ("Symmetry_group = D3h", "equatorial", "axial") & https://en.wikipedia.org/wiki/Eclipsed_conformation
+- [ok] triangular prism is a space-filling polyhedron; six triangular prisms form a hexagonal prism — https://en.wikipedia.org/wiki/Triangular_prism ("The triangular prism is a space-filling polyhedron") + own check
+
+## 223
+- [ok] alpha-quartz belongs to trigonal trapezohedral class 32 (D3, 223), order 6, chiral — https://en.wikipedia.org/wiki/Hexagonal_crystal_family (class 223: "alpha-quartz, cinnabar", "enantiomorphic")
+- [ok] Arago 1811 observed rotation in quartz; Biot 1812 enunciated laws and right/left quartz; Biot 1815 organic liquids — https://en.wikipedia.org/wiki/Physical_crystallography_before_X-rays#Rotary_polarization ("In 1811 François Arago ... discovered the rotation ... travelling through quartz. In 1812 Jean-Baptiste Biot ... discovered that while some crystals rotate the light to the right others rotate it to the left") & https://en.wikipedia.org/wiki/Optical_rotation ("Biot ... 1815")
+- [ok] Herschel 1820 connected mirror-image quartz crystal faces to opposite optical rotations — https://en.wikipedia.org/wiki/Optical_rotation ("In 1820, the English astronomer Sir John F.W. Herschel discovered that different individual quartz crystals, whose crystalline structures are mirror images of each other, rotate linear polarization by equal amounts but in opposite directions")
+- [ok] Pasteur 1848 (age 25, born 27 Dec 1822) separated mirror-image tartrate crystals; quartz loses optical rotation when melted — https://en.wikipedia.org/wiki/Louis_Pasteur ("He resolved a problem concerning the nature of tartaric acid in 1848") & https://en.wikipedia.org/wiki/Chemical_crystallography_before_X-rays#Molecular_chirality
+- [ok] Pierre and Jacques Curie 1880 discovered piezoelectricity in quartz and tourmaline — https://en.wikipedia.org/wiki/Piezoelectricity ("first demonstration of the direct piezoelectric effect was in 1880 by the brothers Pierre Curie and Jacques Curie") & https://en.wikipedia.org/wiki/Quartz
+- [ok] Walter Cady 1921 first quartz crystal oscillator; Warren Marrison and J. W. Horton 1927 first quartz clock at Bell Labs — https://en.wikipedia.org/wiki/Quartz_clock ("first quartz crystal oscillator was built by Walter G. Cady in 1921", "In October 1927 the first quartz clock was described and built by Joseph W. Horton and Warren A. Marrison at Bell Telephone Laboratories")
+- [ok] Alfred Werner 1912 tris(ethylenediamine)cobalt(III) chloride: D3 symmetry, Δ and Λ enantiomers — https://en.wikipedia.org/wiki/Tris%28ethylenediamine%29cobalt%28III%29_chloride ("first described by Alfred Werner", 1912, "The point group of this complex is D3", "enantiomers")
+- [ok] quartz built of achiral SiO4 tetrahedra in chiral spiral lattice; cinnabar is the chief ore of mercury in the same class 223 — https://en.wikipedia.org/wiki/Quartz ("chiral crystal structures composed of achiral building blocks (SiO4 tetrahedra)") & https://en.wikipedia.org/wiki/Cinnabar ("most common source ore for refining elemental mercury") & https://en.wikipedia.org/wiki/Hexagonal_crystal_family
+
+## star-226
+- [ok] regular hexagonal prism has symmetry D6h (∗226) of order 24 — https://en.wikipedia.org/wiki/Hexagonal_prism ("symmetry = prismatic symmetry D6h of order 24")
+- [ok] Faraday 1825 isolated benzene from illuminating gas residue, calling it "bicarburet of hydrogen" — https://en.wikipedia.org/wiki/Benzene ("Michael Faraday first isolated and identified benzene in 1825 from the oily residue derived from the production of illuminating gas, giving it the name bicarburet of hydrogen")
+- [ok] Kekulé 1865 (in Ghent) proposed six-carbon ring with alternating single and double bonds — https://en.wikipedia.org/wiki/Benzene & https://en.wikipedia.org/wiki/August_Kekul%C3%A9 (Ghent from 1858, Bonn from 1867; 1865 paper)
+- [ok] Kathleen Lonsdale 1929 proved by X-ray diffraction on hexamethylbenzene that the benzene ring is flat and hexagonal with equal C–C bond lengths — https://en.wikipedia.org/wiki/Hexamethylbenzene ("In 1929, Kathleen Lonsdale reported the crystal structure of hexamethylbenzene, demonstrating that the central ring is hexagonal and flat") & https://en.wikipedia.org/wiki/Kathleen_Lonsdale
+- [ok] beryl (emerald, aquamarine), graphite and ice in class ∗226 (6/mmm) — https://en.wikipedia.org/wiki/Hexagonal_crystal_family (class ∗226: "beryl, graphite, ice") & https://en.wikipedia.org/wiki/Beryl
+- [ok] Giant's Causeway: ~40,000 interlocking basalt columns, mostly hexagonal; Juno spacecraft bus is a hexagonal prism — https://en.wikipedia.org/wiki/Giant%27s_Causeway ("approximately 40,000 interlocking basalt columns ... Most of the columns are hexagonal") & https://en.wikipedia.org/wiki/Hexagonal_prism ("Juno's hexagonal prism satellite bus")
+- [ok] hexagonal prism is one of five parallelohedra tiling space by translation alone — https://en.wikipedia.org/wiki/Hexagonal_prism ("one of the five parallelohedra, a set of polyhedra where the copy can be translated without rotations")
+
+## 226
+- [ok] hexagonal trapezohedral class 622 (D6, 226), order 12, chiral: beta-quartz above 573 °C, kalsilite — https://en.wikipedia.org/wiki/Quartz ("transformation from α-quartz to β-quartz takes place abruptly at 573 °C", "class ... β-quartz: trapezohedral (class 6 2 2)") & https://en.wikipedia.org/wiki/Kalsilite & https://en.wikipedia.org/wiki/Hexagonal_crystal_family (class 226: "kalsilite, beta-quartz")
+- [ok] twisted hexagonal prism and twisted hexagonal trapezohedron have D6 symmetry — https://en.wikipedia.org/wiki/Dihedral_symmetry_in_three_dimensions ("Dn is the symmetry group of an n-gonal twisted prism and n-gonal twisted trapezohedron")
+
+## 225
+- [ok] D5 (225), order 10, no mirror, forbidden to crystals — https://en.wikipedia.org/wiki/Dihedral_symmetry_in_three_dimensions & https://en.wikipedia.org/wiki/Crystallographic_restriction_theorem
+- [ok] cinquefoil knot (5_1 / (5,2)-torus knot) has D5 symmetry and is not amphichiral — https://en.wikipedia.org/wiki/Cinquefoil_knot ("also known as Solomon's seal knot ... (5,2)-torus knot ... invertible but not amphichiral") & https://en.wikipedia.org/wiki/Torus_knot
+- [ok] ferrocene eclipsed is ∗225, staggered is 2∗5, twisted intermediate is 225 — https://en.wikipedia.org/wiki/Ferrocene & own check
+
+## 2x
+- [ok] S4 (2×) of order 4: quarter-turn combined with reflection across perpendicular plane; doing it twice gives a half-turn — https://en.wikipedia.org/wiki/Cyclic_symmetry_in_three_dimensions ("S_2n ... (n×) of order 2n") & own check
+- [ok] Moses Gomberg first synthesised tetraphenylmethane in 1898; crystal point group S4 — https://en.wikipedia.org/wiki/Tetraphenylmethane ("first synthesized by Moses Gomberg in 1898", "PointGroup = S4")
+- [ok] cahnite: discovered 1921 at Franklin, New Jersey, named after Lazard Cahn, tetragonal disphenoidal class 4bar (S4) — https://en.wikipedia.org/wiki/Cahnite ("discovered in the year 1921", "Lazard Cahn", "Franklin Mine, in Franklin, New Jersey", "class = Disphenoidal (4bar)")
+- [ok] tugtupite: discovered 1962 in Greenland, crimson fluorescence under UV, class 4bar (S4) — https://en.wikipedia.org/wiki/Tugtupite ("first found in 1962 ... Greenland", "fluoresces crimson under ultraviolet radiation", "class = Disphenoidal (4bar)") & https://en.wikipedia.org/wiki/Tetragonal_crystal_system (class 2×: "cahnite, tugtupite")
+
+## 3x
+- [ok] rhombohedral class 3bar (C3i / S6, 3×), order 6, centrosymmetric: dolomite, ilmenite, dioptase — https://en.wikipedia.org/wiki/Hexagonal_crystal_family (class 3×: "dolomite, ilmenite") & https://en.wikipedia.org/wiki/Dioptase ("class = Rhombohedral (3bar)")
+- [ok] Dolomieu 1791 described the rock in the Tyrolean Alps; Saussure 1792 named it dolomite — https://en.wikipedia.org/wiki/Dolomite_%28mineral%29 ("In 1791, it was described as a rock by ... Déodat Gratet de Dolomieu ... in the Tyrolean Alps", "Nicolas-Théodore de Saussure first named the mineral (after Dolomieu) in March 1792")
+- [ok] Haüy 1797 named dioptase from Kazakhstan crystals sent to Moscow — https://en.wikipedia.org/wiki/Dioptase ("Altyn-Tyube ... Kazakhstan ... dispatched to Moscow", "in 1797, the mineralogist Fr. René Just Haüy determined that the enigmatic Altyn-Tyube mineral was new to science and named it dioptase ... alluding to the internal cleavage planes")
+- [ok] Axel Gadolin 1867 independently derived all 32 crystal classes using stereographic projection — https://en.wikipedia.org/wiki/Axel_Gadolin ("first published in Russian in 1867", "32 classes", "stereographic projection")
+- [ok] 18-crown-6 point group S6 — https://en.wikipedia.org/wiki/18-Crown-6 ("The point group of 18-crown-6 is S6.")
+
+## 2-star
+- [ok] monoclinic prismatic class 2/m (C2h, 2∗), order 4, centrosymmetric: gypsum, muscovite, orthoclase — https://en.wikipedia.org/wiki/Monoclinic_crystal_system (class 2∗: "gypsum") & https://en.wikipedia.org/wiki/Gypsum & https://en.wikipedia.org/wiki/Muscovite & https://en.wikipedia.org/wiki/Orthoclase
+- [ok] Johann Hessel 1830 proved 32 crystal classes including monoclinic prismatic — https://en.wikipedia.org/wiki/Johann_F._C._Hessel ("In 1830, Hessel proved ... 32 kinds of crystal symmetry")
+- [ok] Louis Pasteur 1848 separated mirror-image tartrate crystals and launched molecular stereochemistry — https://en.wikipedia.org/wiki/Louis_Pasteur ("resolved a problem concerning the nature of tartaric acid in 1848")
+- [ok] Johannes Wislicenus 1887 study of stereoisomerism in unsaturated compounds (fumaric and maleic acid) — https://en.wikipedia.org/wiki/Chemical_crystallography_before_X-rays ("In 1887 Johannes Wislicenus published a study of stereoisomerism in unsaturated compounds") & https://en.wikipedia.org/wiki/Cis%E2%80%93trans_isomerism & https://en.wikipedia.org/wiki/Fumaric_acid
+- [ok] trans-1,2-dichloroethene and trans-azobenzene; trans alkenes generally melt higher than cis isomers — https://en.wikipedia.org/wiki/Cis%E2%80%93trans_isomerism ("trans alkenes tend to have higher melting points") & https://en.wikipedia.org/wiki/1%2C2-Dichloroethylene & https://en.wikipedia.org/wiki/Azobenzene
+- [ok] S-shaped loose-fill packaging foam has C2h (2∗) symmetry — https://en.wikipedia.org/wiki/Cyclic_symmetry_in_three_dimensions (caption: "Piece of loose-fill cushioning with C2h symmetry")
+
+## 33
+- [ok] trigonal pyramidal class 3 (C3, 33), order 3, enantiomorphic and polar — https://en.wikipedia.org/wiki/Hexagonal_crystal_family (class 33: "carlinite", "enantiomorphic polar") & https://en.wikipedia.org/wiki/Cyclic_symmetry_in_three_dimensions
+- [ok] triphenylphosphine: pyramidal with propeller-like arrangement of three phenyl rings — https://en.wikipedia.org/wiki/Triphenylphosphine ("adopts a pyramidal structure with propeller-like arrangement of the three phenyl groups")
+
+## People (added 10 Dec 2026)
+- [ok] shared with `rosettes.json`, copied identically: `kekule` (1829–1896), `lonsdale` (1903–1971)
+- [ok] already in `spherical.json`: `curie-p` (1859–1906), `curie-j` (1855–1941), `hessel` (1796–1872), `werner` (1866–1919)
+- [ok] `newton` — Isaac Newton, 1643–1727 (New Style; OS 1642–1726) — https://en.wikipedia.org/wiki/Isaac_Newton
+- [ok] `louderback` — George Louderback, 1874–1957 — https://en.wikipedia.org/wiki/George_Louderback
+- [ok] `biot` — Jean-Baptiste Biot, 1774–1862 — https://en.wikipedia.org/wiki/Jean-Baptiste_Biot
+- [ok] `herschel` — John Herschel, 1792–1871 — https://en.wikipedia.org/wiki/John_Herschel
+- [ok] `pasteur` — Louis Pasteur, 1822–1895 — https://en.wikipedia.org/wiki/Louis_Pasteur
+- [ok] `cady` — Walter Guyton Cady, 1874–1974 — https://en.wikipedia.org/wiki/Walter_Guyton_Cady
+- [ok] `marrison` — Warren A. Marrison, 1896–1980 — https://en.wikipedia.org/wiki/Warren_Marrison
+- [ok] `faraday` — Michael Faraday, 1791–1867 — https://en.wikipedia.org/wiki/Michael_Faraday
+- [ok] `gomberg` — Moses Gomberg, 1866–1947 — https://en.wikipedia.org/wiki/Moses_Gomberg
+- [ok] `dolomieu` — Déodat Gratet de Dolomieu, 1750–1801 — https://en.wikipedia.org/wiki/D%C3%A9odat_Gratet_de_Dolomieu
+- [ok] `hauy` — René Just Haüy, 1743–1822 — https://en.wikipedia.org/wiki/Ren%C3%A9_Just_Ha%C3%BCy
+- [ok] `gadolin` — Axel Gadolin, 1828–1892 — https://en.wikipedia.org/wiki/Axel_Gadolin
+- [ok] `wislicenus` — Johannes Wislicenus, 1835–1902 — https://en.wikipedia.org/wiki/Johannes_Wislicenus

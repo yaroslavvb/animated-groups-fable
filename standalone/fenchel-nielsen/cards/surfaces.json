@@ -990,6 +990,467 @@
           "u": "https://arxiv.org/abs/1506.04029"
         }
       ]
+    },
+    "o22": {
+      "name": "A handle and two half-turns",
+      "hook": "A torus with two 180° cone points, taking four numbers of shape. Any non-hyperelliptic half-turn of two handles folds onto it.",
+      "family": "kind-closed",
+      "events": [
+        {
+          "y": 2026,
+          "who": [],
+          "head": "Kalvin splits Bolza’s spectrum through o22",
+          "text": "In 2026 Victor Kalvin splits the Laplacian spectral determinant of Bolza’s surface into quotients of genus zero and one: two half-turns on Bolza’s surface fold onto this orbifold, while the hyperelliptic half-turn folds onto 222222."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Two ways to fold two handles",
+          "text": "Every surface with two handles has one central half-turn with six fixed points, folding onto the pillow 222222. Any other half-turn on it fixes only two points, folding the two handles onto this one-handle orbifold."
+        },
+        {
+          "field": "number",
+          "y": 2026,
+          "head": "Complex-multiplication tori behind Bolza",
+          "text": "In Victor Kalvin’s 2026 determinant formula for Bolza’s surface, the underlying torus of its o22 quotient is an elliptic curve with complex multiplication of discriminant minus eight."
+        }
+      ],
+      "kin": [
+        {
+          "id": "oo",
+          "why": "folds onto it by a second half-turn"
+        },
+        {
+          "id": "222222",
+          "why": "the central half-turn’s quotient"
+        },
+        {
+          "id": "o2",
+          "why": "the same with one cone point"
+        },
+        {
+          "id": "o33",
+          "why": "two third-turn points instead"
+        }
+      ],
+      "sources": [
+        {
+          "t": "V. Kalvin, Spectral determinants of the Bolza surface and the Klein quartic (arXiv, 2026)",
+          "u": "https://arxiv.org/html/2608.01611v2"
+        },
+        {
+          "t": "Bolza surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Bolza_surface"
+        }
+      ]
+    },
+    "2225": {
+      "name": "A pillow with a 72° corner",
+      "hook": "No one’s name is on it. The flat pillowcase with one corner sharpened to 72°, giving a hyperbolic sphere with two numbers of shape.",
+      "family": "kind-cone",
+      "events": [],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Two Lambert rooms sewn together",
+          "text": "Sewing two copies of the mirror room ∗2225 along all four edges joins their three right-angled corners into three 180° cone points and their 36° corners into one 72° cone point, making 2225."
+        },
+        {
+          "field": "algebra",
+          "head": "Two numbers of shape from four corners",
+          "text": "In the flat pillowcase 2222, four half-turns leave two shape numbers. Sharpening one corner to 72° turns the pillow hyperbolic while keeping the same two degrees of freedom, just as 120° does in 2223."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-2225",
+          "why": "half of it: a 36° Lambert room"
+        },
+        {
+          "id": "2223",
+          "why": "72° corner widened to 120°"
+        },
+        {
+          "id": "wp-2222",
+          "why": "the flat pillowcase it comes from"
+        },
+        {
+          "id": "2233",
+          "why": "two 120° corners instead of 72°"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Lambert quadrilateral (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lambert_quadrilateral"
+        },
+        {
+          "t": "Orbifold notation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        }
+      ]
+    },
+    "2233": {
+      "name": "A pillow with two 120° corners",
+      "hook": "A sphere with two half-turn corners and two 120° corners, taking two numbers of shape. No two distinct ones share the same tones.",
+      "family": "kind-cone",
+      "events": [
+        {
+          "y": 2008,
+          "who": [
+            "buser",
+            "semmler",
+            "maclachlan"
+          ],
+          "head": "Buser, Flach and Semmler prove spectral rigidity",
+          "text": "Earlier claims suggested two distinct 2233 pillows might sound alike. In 2008 Peter Buser, Nicole Flach and Klaus-Dieter Semmler prove no two share the same tones, with an arithmetic appendix by Colin Maclachlan and Gerhard Rosenberger."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Half of the four-fold 120° pillow",
+          "text": "Taking a sphere with four 120° corners, 3333, and folding it by a half-turn that swaps the four points in two pairs fixes two ordinary points, turning them into the two 180° corners of 2233."
+        },
+        {
+          "field": "physics",
+          "head": "Hearing the shape of a pillow",
+          "text": "While pairs of larger hyperbolic surfaces and orbifolds can share every vibrational tone without matching in shape, the 2008 spectral-rigidity proof shows that two numbers of shape here never fool the ear."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-2233",
+          "why": "half of it: the 60° Saccheri room"
+        },
+        {
+          "id": "23-star",
+          "why": "half of it: two cones and a mirror"
+        },
+        {
+          "id": "3333",
+          "why": "folds onto it two to one"
+        },
+        {
+          "id": "2223",
+          "why": "three half-turns and one 120° corner"
+        }
+      ],
+      "sources": [
+        {
+          "t": "B. Linowitz, J. Voight, Small isospectral and nonisometric orbifolds of dimension 2 and 3 (arXiv, 2015)",
+          "u": "https://arxiv.org/html/1408.2001v2"
+        },
+        {
+          "t": "Saccheri quadrilateral (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Saccheri_quadrilateral"
+        }
+      ]
+    },
+    "star-2223": {
+      "name": "The 60° Lambert quadrilateral",
+      "hook": "A mirror room with three right-angled corners and one 60° corner, taking one number of shape. Two sewn back to back form the pillow 2223.",
+      "family": "kind-mirror",
+      "events": [
+        {
+          "y": 1025,
+          "when": "11th century",
+          "who": [
+            "ibn-al-haytham"
+          ],
+          "head": "Ibn al-Haytham forms the quadrilateral",
+          "text": "In Cairo, Ibn al-Haytham tries to prove Euclid’s parallel postulate by moving a perpendicular segment along a line to trace a quadrilateral with three right angles, arguing the fourth must be right."
+        },
+        {
+          "y": 1766,
+          "who": [
+            "lambert"
+          ],
+          "head": "Lambert tests three angles in Berlin",
+          "text": "In 1766 Johann Heinrich Lambert writes Theorie der Parallellinien, testing whether the fourth angle could be acute or obtuse. Without finding a contradiction, he notices the acute case fits a sphere of imaginary radius."
+        },
+        {
+          "y": 1786,
+          "who": [
+            "lambert"
+          ],
+          "head": "Bernoulli prints Lambert’s manuscript",
+          "text": "Nine years after Lambert’s death, Johann III Bernoulli and Carl Friedrich Hindenburg publish Theorie der Parallellinien in Leipzig, bringing the three-right-angled figure into print."
+        },
+        {
+          "y": 1988,
+          "who": [],
+          "head": "Rozenfeld joins both names to the figure",
+          "text": "In 1988 historian Boris Rozenfeld proposes calling the figure the Ibn al-Haytham–Lambert quadrilateral, honouring the eleventh-century Cairo study seven centuries before Lambert."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Half of the Khayyam–Saccheri room",
+          "text": "Joining the midpoints of base and summit in the mirror room ∗2233 cuts it along an extra perpendicular mirror into two congruent copies of ∗2223, trading one 60° corner for two right angles."
+        },
+        {
+          "field": "craft",
+          "head": "Smallest hyperbolic mirror polygon",
+          "text": "In the flat plane, three right angles force the fourth to be 90° too, giving a rectangle. Sharpening that fourth corner to 60° makes ∗2223 the smallest hyperbolic mirror quadrilateral with a free shape."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2223",
+          "why": "two of them sewn back to back"
+        },
+        {
+          "id": "star-2233",
+          "why": "two of these joined down a mirror"
+        },
+        {
+          "id": "star-2225",
+          "why": "fourth corner sharpened to 36°"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "its flat cousin, the rectangle"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Lambert quadrilateral (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lambert_quadrilateral"
+        },
+        {
+          "t": "Ibn al-Haytham (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ibn_al-Haytham"
+        },
+        {
+          "t": "Johann Heinrich Lambert (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Lambert/"
+        },
+        {
+          "t": "Non-Euclidean geometry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Non-Euclidean_geometry"
+        }
+      ]
+    },
+    "star-2225": {
+      "name": "The 36° Lambert quadrilateral",
+      "hook": "No one’s name is on it. A mirror room with three right-angled corners and one 36° corner, whose proportions take one number of shape.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [
+        {
+          "field": "algebra",
+          "head": "One side fixes the whole room",
+          "text": "In hyperbolic geometry, once three corners of a quadrilateral are right angles and the fourth is 36°, choosing the length of one side meeting the 36° corner determines all the remaining lengths."
+        },
+        {
+          "field": "topology",
+          "head": "Half of a five-fold Saccheri room",
+          "text": "Reflecting ∗2225 across the side opposite its 36° corner joins two copies into a Saccheri quadrilateral with right-angled base corners and two 36° summit corners, double of this room."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2225",
+          "why": "two of them sewn back to back"
+        },
+        {
+          "id": "star-2223",
+          "why": "fourth corner widened to 60°"
+        },
+        {
+          "id": "star-2233",
+          "why": "60° Saccheri room for comparison"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "its flat cousin, the rectangle"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Lambert quadrilateral (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lambert_quadrilateral"
+        },
+        {
+          "t": "Non-Euclidean geometry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Non-Euclidean_geometry"
+        }
+      ]
+    },
+    "star-2233": {
+      "name": "The 60° Saccheri quadrilateral",
+      "hook": "A mirror room with two right-angled base corners and two 60° summit corners, central to centuries of work on Euclid’s parallel postulate.",
+      "family": "kind-mirror",
+      "events": [
+        {
+          "y": 1077,
+          "when": "December 1077",
+          "who": [
+            "khayyam"
+          ],
+          "head": "Khayyam studies the equal summit angles",
+          "text": "Omar Khayyam finishes his commentary on Euclid’s postulates, raising two equal perpendiculars on a base. He proves the summit angles are equal and tests the acute, right and obtuse cases, criticising Ibn al-Haytham’s use of motion."
+        },
+        {
+          "y": 1733,
+          "who": [
+            "saccheri"
+          ],
+          "head": "Saccheri prints Euclid Freed of Every Flaw",
+          "text": "In Milan, in the year of his death, Jesuit mathematician Girolamo Saccheri publishes Euclid Freed of Every Flaw. He rules out obtuse summit angles, fills pages with theorems under acute angles like 60°, and dismisses them only at infinity."
+        },
+        {
+          "y": 1889,
+          "who": [
+            "beltrami"
+          ],
+          "head": "Beltrami brings Saccheri back to light",
+          "text": "Long after non-Euclidean geometry was established, Eugenio Beltrami rediscovers Saccheri’s forgotten 1733 book and introduces it in 1889 as an Italian forerunner of Legendre and Lobachevsky."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Bisected into two Lambert rooms",
+          "text": "The unique mirror line joining the midpoints of base and summit cuts every Khayyam–Saccheri quadrilateral into two congruent Lambert quadrilaterals of type ∗2223, each keeping one right-angled half of the base."
+        },
+        {
+          "field": "craft",
+          "head": "Summits longer than bases",
+          "text": "In flat space, two equal perpendiculars on a base make a rectangle whose top equals its bottom. In the hyperbolic plane, acute summit angles of 60° tilt the sides outward, forcing the summit to be strictly longer than the base."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2233",
+          "why": "two of them sewn back to back"
+        },
+        {
+          "id": "star-2223",
+          "why": "half of it, split down the middle"
+        },
+        {
+          "id": "23-star",
+          "why": "also half of 2233, with cones"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "its flat cousin, the rectangle"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Saccheri quadrilateral (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Saccheri_quadrilateral"
+        },
+        {
+          "t": "Omar Khayyam (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Omar_Khayyam"
+        },
+        {
+          "t": "Giovanni Girolamo Saccheri (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Giovanni_Girolamo_Saccheri"
+        },
+        {
+          "t": "Girolamo Saccheri (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Saccheri/"
+        }
+      ]
+    },
+    "star-22-star": {
+      "name": "A band with two square corners",
+      "hook": "No one’s name is on it. A band between two mirror walls, one smooth and one bent at two right angles, taking two numbers of shape.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [
+        {
+          "field": "topology",
+          "head": "A strip cut across a hyperbolic torus",
+          "text": "Sew two copies of this band along both mirror rims and the smooth rim closes into a handle while the two 90° corners glue into two 180° cone points, giving the torus orbifold o22."
+        },
+        {
+          "field": "craft",
+          "head": "A ring with two right-angled bends",
+          "text": "In flat geometry, a band between two closed walls cannot carry two 90° corners on one wall without forcing a bend on the other; negative curvature lets the second wall stay a smooth closed geodesic."
+        }
+      ],
+      "kin": [
+        {
+          "id": "o22",
+          "why": "two of them sewn along both rims"
+        },
+        {
+          "id": "wp-star-star",
+          "why": "the flat band, with no corners"
+        },
+        {
+          "id": "star-star-star",
+          "why": "three smooth mirrors, no corners"
+        },
+        {
+          "id": "star-22222",
+          "why": "a closed five-cornered mirror room"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Orbifold notation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        },
+        {
+          "t": "Hyperbolic geometry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hyperbolic_geometry"
+        }
+      ]
+    },
+    "23-star": {
+      "name": "Two cone points in a mirror",
+      "hook": "No one’s name is on it. A disc with a half-turn and a third-turn inside a smooth mirror wall, taking one number of shape.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Half of a four-cornered pillow",
+          "text": "Sewing a mirror image of this disc along its smooth rim joins two discs into a sphere with two half-turn points and two third-turn points: the pillow 2233, restricted to its mirror-symmetric shapes."
+        },
+        {
+          "field": "algebra",
+          "head": "Trading a cusp or a crosscap",
+          "text": "In the modular surface 23∞, tightening the cusp around a closed loop cuts it off with a smooth mirror wall to give 23∗, or trades it for a crosscap to give 23×. All three share the same size."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2233",
+          "why": "two of them sewn along the rim"
+        },
+        {
+          "id": "23x",
+          "why": "a crosscap in place of the mirror"
+        },
+        {
+          "id": "23i",
+          "why": "a cusp in place of the mirror"
+        },
+        {
+          "id": "star-2233",
+          "why": "as small, mirror corners instead"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Orbifold notation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        },
+        {
+          "t": "Orbifold (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold"
+        }
+      ]
     }
   },
   "people": {
@@ -1274,6 +1735,42 @@
       "born": 1988,
       "died": null,
       "tag": "physicist, Aachen and Bristol"
+    },
+    "beltrami": {
+      "name": "Eugenio Beltrami",
+      "born": 1835,
+      "died": 1900,
+      "tag": "geometer, Bologna, Pisa, Rome and Pavia"
+    },
+    "semmler": {
+      "name": "Klaus-Dieter Semmler",
+      "born": null,
+      "died": null,
+      "tag": "geometer, Lausanne"
+    },
+    "maclachlan": {
+      "name": "Colin Maclachlan",
+      "born": null,
+      "died": 2012,
+      "tag": "mathematician, Aberdeen"
+    },
+    "ibn-al-haytham": {
+      "name": "Ibn al-Haytham",
+      "born": null,
+      "died": null,
+      "tag": "polymath, Basra and Cairo, c. 965–1040"
+    },
+    "khayyam": {
+      "name": "Omar Khayyam",
+      "born": 1048,
+      "died": 1131,
+      "tag": "mathematician and poet, Nishapur"
+    },
+    "saccheri": {
+      "name": "Girolamo Saccheri",
+      "born": 1667,
+      "died": 1733,
+      "tag": "Jesuit mathematician, Pavia and Milan"
     }
   }
 }

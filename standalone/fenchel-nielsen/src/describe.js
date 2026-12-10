@@ -315,9 +315,24 @@ export function partingOf(sig) {
 function keyOf(p) {
   if (!p.H && !p.X && !p.orders.length && !p.mirrors.length && !p.F && !p.hf) return '1';
   const up = (a, b) => (a === b ? 0 : a === Infinity ? 1 : b === Infinity ? -1 : a - b);
+  const dihedralMin = (cs) => {
+    if (cs.length <= 1) return cs;
+    let best = cs;
+    const cmp = (a, b) => {
+      for (let i = 0; i < a.length; i++) { const d = up(a[i], b[i]); if (d !== 0) return d; }
+      return 0;
+    };
+    for (const seq of [cs, cs.slice().reverse()]) {
+      for (let r = 0; r < seq.length; r++) {
+        const rot = seq.slice(r).concat(seq.slice(0, r));
+        if (cmp(rot, best) < 0) best = rot;
+      }
+    }
+    return best;
+  };
   const ms = p.hf > 0
     ? '*' + (p.mirrors[0] || []).slice().sort(up).map(orderText).join('') + '|*'.repeat(p.hf - 1)
-    : p.mirrors.map((cs) => '*' + cs.slice().sort(up).map(orderText).join('')).join('');
+    : p.mirrors.map((cs) => '*' + dihedralMin(cs).map(orderText).join('')).join('');
   return 'o'.repeat(p.H) + p.orders.slice().sort(up).map(orderText).join('') + 'f'.repeat(p.F) + ms + '×'.repeat(p.X);
 }
 /**

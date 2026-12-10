@@ -789,14 +789,19 @@ test('buildFluidDomain produces discrete exact walls across modified lengths and
   verifyCase('fff', [5.0, 5.0, 5.0], undefined);
 });
 
-test('FAMOUS 123 geometric orbifolds succeed (the 24 local groups among them) and the 4 bad orbifolds return null', () => {
-  assert.equal(FAMOUS.entries.length, 123);
-  let geomCount = 0;
+test('FAMOUS 146 geometric orbifolds: 144 build fluid domains (rosettes with >12 symmetries return null) and the 4 bad orbifolds return null', () => {
+  assert.equal(FAMOUS.entries.length, 146);
+  let geomCount = 0, flowCount = 0;
   for (const entry of FAMOUS.entries) {
     const m = makeModel(parseSignature(entry.sig));
     const dom = buildFluidDomain(m);
     assert.notEqual(m.kind, 'B', `bad orbifold ${entry.sig} should not be in FAMOUS selector`);
     geomCount++;
+    if (entry.id === 'rosette-star-7' || entry.id === 'rosette-star-8') {
+      assert.equal(dom, null, `${entry.sig} has >12 symmetries so no fluid domain`);
+      continue;
+    }
+    flowCount++;
     assert.ok(dom, `geometric orbifold ${entry.sig} (${m.kind}) returned null`);
     assert.equal(dom.kind, m.kind, `${entry.sig}: kind mismatch`);
     const p2d = picToDomMatrix(m, dom);
@@ -825,7 +830,8 @@ test('FAMOUS 123 geometric orbifolds succeed (the 24 local groups among them) an
       : strokeSplats(m, dom, { p: [0.02, 0.03, 1] }, { p: [0.14, 0.09, 1] }, [0.2, 0.7, 0.9], { scale: 200 });
     assert.ok(Array.isArray(stPkt) && stPkt.length >= 1 && stPkt[0].kind === m.kind, `${entry.sig}: strokeSplats failed`);
   }
-  assert.equal(geomCount, 123);
+  assert.equal(geomCount, 146);
+  assert.equal(flowCount, 144);
   let badCount = 0;
   for (const sig of ['3', '23', '*3', '*23']) {
     const m = makeModel(parseSignature(sig));

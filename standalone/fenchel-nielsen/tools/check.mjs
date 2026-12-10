@@ -5532,7 +5532,7 @@ section('the ⓘ\'s card', async () => {
   g = await tell(D, 'ooooo');
   ok(t2346.id === 'kind-cone' && !t2346.own && t2346.kindline && t2346.name === 'A sphere with cone points of orders 2, 3, 4 and 6' && t2346.pills.includes('2 numbers of shape') && t2346.events.length >= 2 && tri.id === 'kind-triangle' && tri.kindline && tri.pills.includes('one shape only') && g.id === 'kind-closed' && g.kindline && g.pills.includes('24 numbers of shape'), 'a surface that is not on the list has its kind\'s card under its own head: what it is and how many numbers its shape takes are its own, the story its kind\'s (2346; 2,3,11, a triangle; five handles, 24 numbers)', `(${t2346.name}; ${tri.name}; ${g.name})`);
   // (a sample of the list, one or two of each kind: each opens with a card of its own, and none speaks of the area or the scissors)
-  const sample = ['star-532', 'cross-rp2', 'frieze-ix', 'wp-2star22', 'wp-o', 'star-642', '2-3-13', '23i', '25i', 'fff', 'star-bar-3', 'ooo', '22222', 'xxx'];
+  const sample = ['star-532', 'cross-rp2', 'frieze-ix', 'wp-2star22', 'wp-o', 'star-642', '2-3-30', '23i', '25i', 'fff', 'star-bar-3', 'ooo', '22222', 'xxx'];
   const list = await D.evaluate(() => window.fn.famous.tree().entries.map((e) => ({ id: e.id, ascii: e.ascii, text: e.text })));
   const bad = [];
   for (const id of sample) {
@@ -5542,6 +5542,14 @@ section('the ⓘ\'s card', async () => {
     if (c.id !== id || !c.own || c.name.length < 3 || c.hook.length < 40 || c.events.length + c.kindEvents + c.links.length < 1 || /\barea\b/i.test(c.text) || /scissors/i.test(c.text) || /What is drawn/.test(c.text)) bad.push(`${id}: ${c.id}, "${c.name}"`);
   }
   ok(bad.length === 0, 'fourteen of the list, one or two of each kind, each open with a card of their own: a name, a line of why, and some history or connection; none speaks of the area or of the scissors', bad.length ? `(${bad.join('; ')})` : `(${sample.join(' ')})`);
+  const newCardsBad = [];
+  for (const [id, minEvents] of [['rosette-star-8', 3], ['star-226', 3], ['248', 3], ['star-2223', 3], ['rosette-7', 0], ['o22', 1]]) {
+    const e = list.find((x) => x.id === id);
+    if (!e) { newCardsBad.push(id + ': missing'); continue; }
+    const c = await tell(D, e.ascii, e.text);
+    if (c.id !== id || !c.own || c.events.length < minEvents) newCardsBad.push(`${id}: got ${c.id} ev=${c.events.length}`);
+  }
+  ok(newCardsBad.length === 0, 'new Bulatov catalog groups open their own information cards with verified histories', newCardsBad.join('; '));
   await dc.close();
 
   // ---- a phone
@@ -8425,7 +8433,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     s = await famousSheet(F);
     const walk2 = [await focusOf(F)];
     for (const k of ['ArrowDown', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'End', 'ArrowUp', 'Home']) { await F.keyboard.press(k); walk2.push(await focusOf(F)); }
-    ok(onSign === 'sign:spherical' && s.level === 1 && s.cat === 'spherical' && s.cut === '3/2 2/2' && walk2.join() === 'star-532,532,star-532,532,2-star-2,222,trivial-1,star-22,star-532' && (await famousSheet(F)).level === 1, 'Enter on a sign opens its bag, and over the trays the arrows up and down go by where the keys stand: a line down or up to the nearest key (of two as near, the left one); End and Home (left and right are the head\'s two arrows there: the section of his notes of Sun 6 Dec)', `(${walk2.join(' → ')})`);
+    ok(onSign === 'sign:spherical' && s.level === 1 && s.cat === 'spherical' && s.cut === '4/2 3/2' && walk2.join() === 'star-532,532,star-532,532,2-star-2,2x,33,star-33,star-532' && (await famousSheet(F)).level === 1, 'Enter on a sign opens its bag, and over the trays the arrows up and down go by where the keys stand: a line down or up to the nearest key (of two as near, the left one); End and Home (left and right are the head\'s two arrows there: the section of his notes of Sun 6 Dec)', `(${walk2.join(' → ')})`);
     await F.keyboard.press('Backspace'); await F.waitForFunction(() => window.fn.famous.state().level === 0); await famousStill(F);
     s = await famousSheet(F);
     const stepOut = [s.level, s.focus];
@@ -8455,7 +8463,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   await sheetAt(F, 'funnels-schottky');
   await F.click('.famous-tile[data-id="ffi"]'); await rest(F);
   fst = await state(F);
-  ok(tri.join('|') === '20|gon6x gon7 gon8 gon9 gon13 gon30 gon5x|3/2 4/2|top,top,top,top,bottom,bottom,top|true' && f237.join() === '237,237,pattern' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'the triangle groups\' twenty keys (∗238c, a colouring of ∗238, among them since Wed 9 Dec 2026) stand on seven trays, a polygon of their tiling over each; a tray of one line beside a taller one keeps its own height, level with the upper line where its groups have mirrors and with the lower where they have none. A key there writes its symbol into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${tri.slice(1, 4).join(' | ')}; ${fst.address.slice(0, 30)})`);
+  ok(tri.join('|') === '25|gon6x gon7 gon8 gon30 gon5x gon43|3/2 3/2|top,top,top,bottom,top,top|true' && f237.join() === '237,237,pattern' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'the triangle groups\' twenty-five keys (∗238c and Bulatov triangle groups among them) stand on six trays, a polygon of their tiling over each; a tray of one line beside a taller one keeps its own height, level with the upper line where its groups have mirrors and with the lower where they have none. A key there writes its symbol into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${tri.slice(1, 4).join(' | ')}; ${fst.address.slice(0, 30)})`);
   await F.evaluate(() => window.fn.famous.open()); await F.waitForFunction(() => window.fn.famous.state().open); await famousStill(F);
   s = await famousSheet(F); keys = await keysOf(F);
   {
@@ -8479,7 +8487,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const narrowBags = [s.cols, s.rows.join(), s.fits, s.focus];
     await F.setViewportSize({ width: 1280, height: 860 }); await waitFrames(F, 3); await famousStill(F);
     s = await famousSheet(F);
-    ok(wide0.join('|') === '3/2 4/2|61|245' && narrow.join('|') === '2/2 2/2 3/2|68|245|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,2|true|sign:hyperbolic-triangles' && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the trays are cut into rows again (three rows there, of larger keys), the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
+    ok(wide0.join('|') === '3/2 3/2|61|245' && narrow.join('|') === '2/2 2/2 2/2|68|245|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,2|true|sign:hyperbolic-triangles' && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the trays are cut into rows again (three rows there, of larger keys), the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
     await F.keyboard.press('Escape'); await waitFamousClosed(F);
   }
   await pick(F, '3333'); await rest(F);
@@ -8552,7 +8560,15 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
       sizes.push({ cat, n: q.keys.length, cut: q.cut, ok: q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.mid <= 1 && q.tight >= 0 && q.trayOk && q.least >= 44 && q.least === q.most && q.words.length === 0, key: q.least, tight: q.tight });
     }
     ok(y0 === 0 && small0.join() === '2,2,2,2,2,true,true,true,true,true,true,true', 'a phone 360 by 640: the eight bags, two a row, fit the sheet with nothing to scroll and no symbol cut; a symbol in one is 30 px tall or more', `(the page ${y0} px down; ${small0.join()}; bags ${bagPx} px at their narrowest; symbols of ${Math.round(Math.min(...sb.map((b) => b.miniW)))} by ${Math.round(Math.min(...sb.map((b) => b.miniH)))} px; the tightest has ${bagTight} px to spare)`);
-    ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.cut).join(' | ') === '17:2/2 1/2 2/2 | 20:2/2 2/2 3/2 | 17:1/1 1/2 2/2 | 18:1/2 2/2 1/2', 'and so do the trays of its largest bags: every key 44 px or more, every symbol whole (2,3,13 and ∗3333 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px in rows ${x.cut}, ${x.tight} to spare${x.ok ? '' : ' (not right)'}`).join('; ')})`);
+    ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.cut).join(' | ') === '17:2/2 1/2 2/2 | 25:2/2 2/2 2/2 | 22:2/1 2/2 2/2 | 18:1/2 2/2 1/2', 'and so do the trays of its largest bags: every key 44 px or more, every symbol whole (∗3333 and ∗2223 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px in rows ${x.cut}, ${x.tight} to spare${x.ok ? '' : ' (not right)'}`).join('; ')})`);
+    await S.evaluate(() => window.fn.famous.go('surfaces-moduli')); await famousStill(S);
+    const dotCheck = await S.evaluate(() => {
+      const yes = document.querySelector('.famous-tile[data-id="star-2223"]');
+      const no = document.querySelector('.famous-tile[data-id="2225"]');
+      const aYes = getComputedStyle(yes, '::after'), aNo = getComputedStyle(no, '::after');
+      return { yesStory: yes.dataset.story, noStory: no.dataset.story || '', yesContent: aYes.content, noContent: aNo.content, w: parseFloat(aYes.width), h: parseFloat(aYes.height), op: parseFloat(aYes.opacity) };
+    });
+    ok(dotCheck.yesStory === '1' && dotCheck.noStory === '' && dotCheck.yesContent !== 'none' && dotCheck.noContent === 'none' && dotCheck.w >= 3 && dotCheck.h >= 3 && dotCheck.op > 0.4, 'entries with significant history render a subtle dot at the bottom of the tile, and entries without do not', `(${JSON.stringify(dotCheck)})`);
     await S.evaluate(() => window.fn.famous.go('hyperbolic-triangles')); await famousStill(S);
     await S.tap('.famous-tile[data-id="2-3-30"]'); await rest(S);
     const lastS = await state(S), lastSh = await famousSheet(S);
@@ -8605,7 +8621,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await Wd.mouse.wheel(0, 400); await Wd.waitForTimeout(250);
     const lt2 = await famousSheet(Wd);
     const lastKey = await Wd.evaluate(() => { const b = document.querySelector('.famous-tile[data-id="245"]').getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return b.bottom <= body.bottom + 0.5 && b.top >= body.top - 0.5; });
-    ok(lb.join() === '4,4,4,true,true,true' && lt.n === 20 && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.trayOk && lt.key === 44 && !lt.fits && lt.more > 8 && lt2.at > 8 && lastKey && lt2.scrollY === 0, 'a phone held on its side (740 by 360): the bags in two rows of four, all in sight; an open bag\'s twenty keys keep their least size, 44 px, on trays in two rows, and that board scrolls inside the sheet down to its last key', `(keys of ${lt.key} px, rows of trays/lines ${lt.cut}; ${Math.round(lt.more)} px more than fit)`);
+    ok(lb.join() === '4,4,4,true,true,true' && lt.n === 25 && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.trayOk && lt.key === 44 && !lt.fits && lt.more > 8 && lt2.at > 8 && lastKey && lt2.scrollY === 0, 'a phone held on its side (740 by 360): the bags in two rows of four, all in sight; an open bag\'s twenty-five keys keep their least size, 44 px, on trays in two rows, and that board scrolls inside the sheet down to its last key', `(keys of ${lt.key} px, rows of trays/lines ${lt.cut}; ${Math.round(lt.more)} px more than fit)`);
     await wc.close();
   }
   {
@@ -9221,7 +9237,7 @@ section('his notes of Fri 4 Dec and Tue 8 Dec 2026: the marks of the group, show
   }
 }, 12);
 
-section('the 123 famous ones live: sheet & #k=...', async () => {
+section('the 146 famous ones live: sheet & #k=...', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   const tree = await A.evaluate(() => window.fn.famous.tree());
   const live = tree.entries.filter((e) => e.live), notYet = tree.entries.filter((e) => !e.live);
@@ -9258,7 +9274,7 @@ section('the 123 famous ones live: sheet & #k=...', async () => {
     if (km) hashPairs.push([e.id, km[1], e.text]);
     else hashWrong.push(`${e.id}:no-k(${as.address})`);
   }
-  ok(tree.n === 123 && tree.live === 123 && live.length === 123 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 123 famous ones live (sheet): every one of the 123 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(123/123)');
+  ok(tree.n === 146 && tree.live === 146 && live.length === 146 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 146 famous ones live (sheet): every one of the 146 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(146/146)');
 
   const errHash0 = errors.length;
   for (const [id, tok, wantSig] of hashPairs) {
@@ -9271,7 +9287,7 @@ section('the 123 famous ones live: sheet & #k=...', async () => {
     const c3Ok = await c3Painted();
     if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
   }
-  ok(hashPairs.length === 123 && hashWrong.length === 0 && errors.length === errHash0, 'the 123 famous ones live (#k=...): all 123 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(123/123)');
+  ok(hashPairs.length === 146 && hashWrong.length === 0 && errors.length === errHash0, 'the 146 famous ones live (#k=...): all 146 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(146/146)');
   await ac.close();
 }, 18);
 
@@ -9355,13 +9371,13 @@ const runFamousInteractiveReps = async (A, reps, part) => {
   ok(repBad.length === 0 && errors.length === errRep0, `the 103 famous ones live (interactive ${part}): sliders, drag/pan, the views' key ready or not, and bad-orbifold try-buttons work across ${reps.length} representatives`, repBad.join('; '));
 };
 
-section('the 123 famous ones live: interactive reps 1/2', async () => {
+section('the 146 famous ones live: interactive reps 1/2', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 0), '1/2');
   await ac.close();
 }, 22);
 
-section('the 123 famous ones live: interactive reps 2/2 & Fluid', async () => {
+section('the 146 famous ones live: interactive reps 2/2 & Fluid', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 1), '2/2');
 
@@ -10896,6 +10912,7 @@ section('the rosettes', async () => {
   {
     await type('7.', '7•');
     const status7 = await R.textContent('#status');
+    await type('9.', '9•');
     await R.click('#info-btn'); await aboutRest(R);
     const cardOf = () => R.evaluate(() => { const b = document.getElementById('about-body'), c = b.querySelector('.ab-card'); return { name: (b.querySelector('#about-name') || {}).textContent || '', what: (b.querySelector('.ab-what') || {}).textContent || '', pills: [...b.querySelectorAll('.ab-pill')].map((x) => x.textContent.trim()), id: c ? c.dataset.id : '', own: c ? c.dataset.own : '', research: !!b.querySelector('a[href*="famous-orbifolds"]'), text: b.textContent }; });
     const c7 = await cardOf();
@@ -10905,8 +10922,8 @@ section('the rosettes', async () => {
     await R.click('#about-close'); await waitFrames(R, 3);
     ok(status7 === '7• — A cone that runs out for ever. It is the plane rolled up about a cone point of order 7. It is rigid: no number changes its shape or its size.',
       'the line under the picture says what a rosette is: a cone that runs out for ever, and rigid', `("${status7}")`);
-    ok(c7.id === 'kind-rosette' && c7.own === '0' && c7.pills.includes('Flat: a rosette') && c7.pills.includes('7 symmetries') && c7.pills.includes('one shape only') && reading.length === 2 && /^7A cone point: the pattern turns about it by a seventh of a turn\.$/.test(reading[0]) && /^•The dot: this point is kept and nothing repeats\./.test(reading[1]) && !/\barea\b/i.test(c7.text),
-      'the ⓘ\'s card of a rosette that is not on the list (7•) is its kind\'s card, under what it is itself: flat, a rosette, 7 symmetries, one shape only; and its signature is read as a cone point and the dot', `(card ${c7.id}; ${c7.pills.join(' | ')}; ${reading.join(' / ')})`);
+    ok(c7.id === 'kind-rosette' && c7.own === '0' && c7.pills.includes('Flat: a rosette') && c7.pills.includes('9 symmetries') && c7.pills.includes('one shape only') && reading.length === 2 && /^9A cone point: the pattern turns about it by a ninth of a turn\.$/.test(reading[0]) && /^•The dot: this point is kept and nothing repeats\./.test(reading[1]) && !/\barea\b/i.test(c7.text),
+      'the ⓘ\'s card of a rosette that is not on the list (9•) is its kind\'s card, under what it is itself: flat, a rosette, 9 symmetries, one shape only; and its signature is read as a cone point and the dot', `(card ${c7.id}; ${c7.pills.join(' | ')}; ${reading.join(' / ')})`);
     await type('*5.', '*5•');
     const statusS5 = await R.textContent('#status');
     await R.click('#info-btn'); await aboutRest(R);
@@ -10994,8 +11011,8 @@ section('the rosettes', async () => {
     await C.waitForFunction(() => document.querySelectorAll('#famous-list .famous-tray').length > 0);
     await C.evaluate(() => { const d = document.getElementById('famous'); return Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))); });
     const trays = await C.evaluate(() => [...document.querySelectorAll('#famous-list .famous-tray')].map((t) => ({ sign: !!t.querySelector('svg'), keys: [...t.querySelectorAll('.famous-tile')].map((k) => k.textContent.trim()).join(' '), least: Math.min(...[...t.querySelectorAll('.famous-tile')].map((k) => Math.min(k.getBoundingClientRect().width, k.getBoundingClientRect().height))) })));
-    ok(trays.length === 6 && trays.map((t) => t.keys).join(' | ') === '∗• • | ∗2• 2• | ∗3• 3• | ∗4• 4• | ∗5• 5• | ∗6• 6•' && trays.every((t) => t.sign && t.least >= 44),
-      'the bag of rosettes, opened, sorts them by their turn, from none to a sixth: on each tray the one with mirrors over the one without, each key 44 px or more', `(${trays.map((t) => t.keys).join(' | ')}; keys of ${Math.round(Math.min(...trays.map((t) => t.least)))} px)`);
+    ok(trays.length === 8 && trays.map((t) => t.keys).join(' | ') === '∗• • | ∗2• 2• | ∗3• 3• | ∗4• 4• | ∗5• 5• | ∗6• 6• | ∗7• 7• | ∗8• 8•' && trays.every((t) => t.sign && t.least >= 44),
+      'the bag of rosettes, opened, sorts them by their turn, from none to an eighth: on each tray the one with mirrors over the one without, each key 44 px or more', `(${trays.map((t) => t.keys).join(' | ')}; keys of ${Math.round(Math.min(...trays.map((t) => t.least)))} px)`);
     await C.click('.famous-tile[data-id="rosette-6"]');
     await C.waitForFunction(() => window.fn.state().sig === '6•' && !document.getElementById('famous').open, null, { timeout: 15000 }).catch(() => null);
     await jetsUp(C).catch(() => null);
@@ -11016,8 +11033,8 @@ section('the rosettes', async () => {
     await P.tap('.famous-tile[data-id="rosette-star-3"]');
     await P.waitForFunction(() => window.fn.state().sig === '*3•' && !document.getElementById('famous').open, null, { timeout: 15000 }).catch(() => null);
     const ps = await state(P);
-    ok(pb.length === 8 && rowsOf(pb) === '2,2,2,2' && pb.every((b) => b.inside && b.w >= 150 && b.h >= 118) && pk.length === 12 && pk.every((k) => k.inside && k.s >= 44) && ps.sig === '*3•' && ps.print === 'jets',
-      'on a phone (390 by 844) the eight bags stand two a row, none cut off; the rosettes\' twelve keys are 44 px or more, and a tap on ∗3• opens it', `(rows of ${rowsOf(pb)}; keys of ${Math.round(Math.min(...pk.map((k) => k.s)))} px; ${ps.sig}, ${ps.print})`);
+    ok(pb.length === 8 && rowsOf(pb) === '2,2,2,2' && pb.every((b) => b.inside && b.w >= 150 && b.h >= 118) && pk.length === 16 && pk.every((k) => k.inside && k.s >= 44) && ps.sig === '*3•' && ps.print === 'jets',
+      'on a phone (390 by 844) the eight bags stand two a row, none cut off; the rosettes\' sixteen keys are 44 px or more, and a tap on ∗3• opens it', `(rows of ${rowsOf(pb)}; keys of ${Math.round(Math.min(...pk.map((k) => k.s)))} px; ${ps.sig}, ${ps.print})`);
     await pc.close();
   }
 
