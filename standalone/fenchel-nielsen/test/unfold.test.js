@@ -25,8 +25,10 @@ const extent = (pos) => {
 const finite = (a) => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
 
 // ---- for the page's look and the first leg (his notes of Sun 6 Dec 2026) -------------------------------------------
-/** The ball with spikes that becomes the pillow; the others' figures are faded to. */
+/** The ball with spikes that becomes the pillow. */
 const MORPH = ['2222', '333', '442', '632'];
+/** The tube, the band, the ball with a handle and the pouch: each sheet starts on its figure too (Thu 10 Dec 2026, unfold-lead.js). The two that are left, xx and 22x, are faded to. */
+const ROLL = { '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch' };
 /** The colours page.js hands the Surface's stage by day. */
 const THEME = { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] };
 /** The room the view asks round the picture on a desk (unfoldview.js, roomWanted). */
@@ -285,7 +287,7 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
   assert.equal(leadSecondsOf(null), 0);
   for (const id of UNFOLD_IDS) {
     const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), one = fig.pose.pieces[0];
-    const want = MORPH.includes(id) ? 'morph' : KALEIDO.includes(id) ? 'plate' : CONE_PLATE.includes(id) ? 'cone-plate' : 'fade';
+    const want = MORPH.includes(id) ? 'morph' : KALEIDO.includes(id) ? 'plate' : CONE_PLATE.includes(id) ? 'cone-plate' : ROLL[id] || 'fade';
     assert.equal(pl.kind, want, id);
     assert.equal(leadSecondsOf(pl), want === 'fade' ? FADE_SECONDS : LEAD_SECONDS, id);
     assert.equal(pl.id, id);
@@ -324,7 +326,7 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
     assert.ok(finite(S.pos), id);
     for (const c of S.cones) {
       const f = pl.match.get(c.cls), w = pl.toWorld(c.p);
-      if (want === 'morph') {
+      if (want === 'morph' || want === 'pouch') {
         const e = one.ends.find((x) => x.kind === 'spike' && x.f === f);
         assert.ok(e && dist3(w, e.tip) < 1e-4 * one.R, `${id}: a corner starts on the tip of its spike`);
       } else if (want === 'cone-plate') {
@@ -364,7 +366,8 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
   }
   // a stand-in is turned so that its points stand as near the figure's features as a turn brings them
   assert.equal(placeOf('**').turn, Math.PI / 2, 'the tube stands upright, as the page\'s does');
-  for (const id of ['22x', '22*', '3*3', '4*2']) {
+  // (22∗ stood in this list until Thu 10 Dec 2026: its turn is now the one that suits its mouth too, test/unfold-lead.test.js)
+  for (const id of ['22x', '3*3', '4*2']) {
     const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), where = new Map();
     for (const piece of fig.pose.pieces) {
       for (const e of piece.ends || []) if (e.kind === 'spike' && Number.isInteger(e.f)) where.set(e.f, e.tip);

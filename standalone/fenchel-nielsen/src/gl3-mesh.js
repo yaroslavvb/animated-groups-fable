@@ -3,6 +3,13 @@
 
 import { roundPoint } from './round-plate.js';
 
+/**
+ * The Möbius band of the page's figure (emitTube): how far back it is tipped about the world's x, and, with a flare,
+ * how much wider it is at its edge (w (1 + MOBIUS_FLARE s^2)). Unfold's sheet starts on this band, point for point
+ * (unfold-lead.js), so it reads the two from here.
+ */
+export const MOBIUS_TILT = 62 * (Math.PI / 180), MOBIUS_FLARE = 0.36;
+
 export function icosphere(level) {
   const t = (1 + Math.sqrt(5)) / 2;
   let verts = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((v) => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; });
@@ -521,10 +528,10 @@ export function emitTube(G, p, deco, th, beads) {
   }
 
   if (tb.variant === 'mobius') {
-    const NU = 96, NV = 16, tilt = 62 * (Math.PI / 180), ct = Math.cos(tilt), st = Math.sin(tilt);
+    const NU = 96, NV = 16, tilt = MOBIUS_TILT, ct = Math.cos(tilt), st = Math.sin(tilt);
     const ptM = (u, s) => {
       const thA = u / 2, w0 = s * tb.halfH;
-      const w = tb.flare[0] ? w0 * (1 + 0.36 * s * s) : w0;
+      const w = tb.flare[0] ? w0 * (1 + MOBIUS_FLARE * s * s) : w0;
       const rad = tb.waistR + w * Math.cos(thA);
       const lx = rad * Math.cos(u), ly = rad * Math.sin(u), lz = w * Math.sin(thA);
       return off([lx, ly * ct - lz * st, ly * st + lz * ct]);

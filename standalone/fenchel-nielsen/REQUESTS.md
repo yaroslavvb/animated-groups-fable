@@ -4326,7 +4326,8 @@ it. **Built** (Wed 9 Dec 2026): a motion, each leaf of the folded triangle from 
 
 → **His to judge:** the leaf that ends underneath passes flat through itself, it is not lifted over; the leg
 takes 2.4 s where the fade took 1.5 s; the other six surfaces that fade (`o`, `**`, `xx`, `*x`, `22x`, `22*`)
-still fade.
+still fade. (Thu 10 Dec 2026: four of them have a motion now, see the entry of that day; `xx` and `22x` still
+fade.)
 
 → **Not tried:** in hand; seen as stills along the rail, not as it plays.
 
@@ -4402,3 +4403,26 @@ key; the first leg is a fade, not a motion; the cards' lengths and twists do not
 
 → **Not tried:** his phone, his iPad, Safari. Chrome on the mini, at a desktop's size and a phone's, by day and by
 night.
+
+## Thu 10 Dec 2026, about 12:45, his note typed in the session: Unfold for more of the catalog; the transition on some wallpaper groups
+
+(Session `f8b2e7e6`, on the Intel. README: "The tube, the band, the handle and the pouch become their sheet by a
+motion".)
+
+> 1. Try to implement unfolding functionality for some other shapes in the catalog.  2. Some of the wallpaper
+> groups: the transition is a little clunky. Make the transition better.
+
+→ **The first half:** under way in this session.
+
+→ **The second half, built** (Thu 10 Dec 2026). Six flat surfaces only cross-faded from the page's figure to the
+surface that is cut. Four now go there by a motion, each point from its place on the figure: the tube `**`, the
+Möbius band `*x`, the torus `o` (the ball with a handle becomes the ring) and the pouch `22*`.
+
+→ **His to judge:** which surfaces he meant (he named none; I took the ones that faded); The Folding's band has
+the other twist on this page, since the page's band and The Folding's were mirror images; the band and the ring
+are turned a quarter in the picture's plane, and their tiles with them; the leg takes 2.4 s where the fade took
+1.5 s; the shapes on the way are straight blends of the two figures.
+
+→ **Not built:** the Klein bottle `xx` and the cross-cap `22x` still fade.
+
+→ **Not tried:** in hand, his iPad, Safari; seen as stills along the rail, not as it plays.

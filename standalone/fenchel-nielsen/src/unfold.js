@@ -14,6 +14,7 @@ import {
   clamp01, smooth, frameOf, UNFOLD_WIDTHS, EDGE_XRAY, CREASE_GONE,
   EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
+import { leadPlan } from './unfold-lead.js';
 import { canUnfoldHyp, buildUnfoldHyp, mapUnfoldHyp, tilingOfHyp, mapTilingHyp, tilingLinesHyp, wordsAtHyp, frameOverPatternHyp } from './unfold-hyp.js';
 
 export { journeyOf, stateOf, stopOf, nextTarget, segmentSeconds, normalizeState, AT_STOP } from '../../the-folding/src/journey.js';
@@ -106,7 +107,10 @@ export function buildUnfold(id, { pattern = DEFAULT_PATTERN } = {}) {
   const ok = (a) => a && a.length >= 2 && Number.isFinite(+a[0]) && Number.isFinite(+a[1]);
   const seed = [+p.seed[0], +p.seed[1]], anchor = ok(p.anchor) ? [+p.anchor[0], +p.anchor[1]] : seed.slice();
   const domain = buildDomain(group, { seed, metric: p.metric ? p.metric.slice() : undefined, warp: makeWarp(group, 0) });
-  const fold = createFold(group, domain, buildMesh(group, domain, foldMeshOptions(group)), { anchor, recut: true });
+  // (the Möbius band: the page's own band is twisted the other way from The Folding's, and a band cannot be moved
+  // onto its mirror image. The Folding offers either twist; the page's is asked for: unfold-lead.js.)
+  const tune = group.fold === 'mobius' ? { twist: -1 } : null;
+  const fold = createFold(group, domain, buildMesh(group, domain, foldMeshOptions(group)), tune ? { anchor, recut: true, tune } : { anchor, recut: true });
   const M = fold.mesh, n = M.n;                     // (draw from the fold's mesh: a fold may hand back a finer one)
   const size = domain.size || Math.sqrt(group.domainArea);
   let print = null;
@@ -553,9 +557,11 @@ export const leadSecondsOf = (place) => (!place ? 0 : place.kind === 'fade' ? FA
 export const STAND_IN = 0.8;
 /**
  * How a stand-in with no marked point is turned in the plane, by The Folding's fold: its tube lies along x, and the
- * page's stands upright.
+ * page's stands upright; its band lies flat at the top, and the page's at the left; its ring opens at the left, and
+ * the page's handle has its waist on top. (The band's and the ring's are worked out from the figure where there is a
+ * motion, unfold-lead.js: these are for a figure the motion does not know.)
  */
-const STAND_TURN = Object.freeze({ cylinder: Math.PI / 2 });
+const STAND_TURN = Object.freeze({ cylinder: Math.PI / 2, mobius: Math.PI / 2, torus: -Math.PI / 2 });
 /** The most ways of matching a stand-in's marked points to the figure's that are tried for its turn. */
 const WAYS_MOST = 60000;
 /** How bad a fit of corners to corners may be (the share of the targets' spread it leaves) before the two are not matched. */
@@ -720,7 +726,7 @@ export function placeOnFigure(scene, fig) {
     const pair = (arr, cellAt) => {
       const to = Float32Array.from(arr), from = new Float32Array(arr.length);
       for (let k = 0, i = 0; k < arr.length; k += 3, i++) {
-        startFn(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp);
+        startFn(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp, arr[k + 2]);
         from[k] = tmp[0]; from[k + 1] = tmp[1]; from[k + 2] = tmp[2];
       }
       return { arr, from, to };
@@ -902,7 +908,45 @@ export function placeOnFigure(scene, fig) {
       }
     }
   }
-  if (!M) return standIn();
+  if (!M) {
+    // A surface that rolls shut or keeps a mouth (the tube, the band, the ball with a handle, the pouch): its sheet
+    // starts on the page's figure too, by the plan unfold-lead.js makes for that figure. The place is the
+    // stand-in's, turned as the plan asks: by its own angle; or so that its marks stand as near as a turn brings
+    // them to the figure's (the pouch: its two cone points and its mouth); or so that the seam round the ring's
+    // tube opens where the handle has its waist.
+    const plan = scene.hyp ? null : leadPlan(scene, pose, feats);
+    const base = standIn();
+    if (!plan) return base;
+    let turn = base.turn;
+    if (Number.isFinite(plan.turn)) turn = plan.turn;
+    else if (plan.marks) {
+      let S = 0, C = 0;
+      for (const mk of plan.marks) {
+        const a = [(mk.a[0] - base.cf[0]) * base.sc, (mk.a[1] - base.cf[1]) * base.sc], b = planar(mk.b, base.cw);
+        S += cross2(a, b); C += a[0] * b[0] + a[1] * b[1];
+      }
+      if (Math.hypot(S, C) > 1e-9) turn = Math.atan2(S, C);
+    } else if (plan.waist) {
+      const P = scene.fold.params;
+      let bx = 0, by = 0, bl = -1;
+      for (const e of scene.edges) {
+        if (e.mirror) continue;
+        let sx = 0, sy = 0;
+        const k = e.out.length / 3;
+        for (let i = 0; i < k; i++) { const x = e.out[3 * i] - P.center[0], y = e.out[3 * i + 1] - P.center[1], l = Math.hypot(x, y) || 1; sx += x / l; sy += y / l; }
+        // (the seam round the tube: all of it in one direction from the ring's middle)
+        if (Math.hypot(sx, sy) / k > bl) { bl = Math.hypot(sx, sy) / k; bx = sx; by = sy; }
+      }
+      const w = planar(plan.waist, base.cw);
+      if (bl > 0.9 && Math.hypot(w[0], w[1]) > 1e-9) { const a = Math.atan2(w[1], w[0]) - Math.atan2(by, bx); turn = Math.atan2(Math.sin(a), Math.cos(a)); }
+    }
+    if (plan.match) for (const [cls, ft] of plan.match) match.set(cls, ft);
+    const sim = similarity(plan.kind, base.sc, turn, base.cf, base.cw), startW = plan.make(sim);
+    if (!startW) return base;
+    const W0 = [0, 0, 0];
+    sim.sets = makeStartSets((x, y, sd, out, z) => sim.toFold(startW(x, y, z, sd, W0), out));
+    return sim;
+  }
   const f = M.fit, o = ball ? ball.c : plate.c;
   corners.forEach((c, k) => match.set(c.cls, dst[M.perm[k]].f));
   const place = similarity(kind, f.s, f.turn, [f.ca[0], f.ca[1], 0], [o[0] + f.cb[0] * PLANE_U[0] + f.cb[1] * PLANE_V[0], o[1] + f.cb[0] * PLANE_U[1] + f.cb[1] * PLANE_V[1], o[2] + f.cb[0] * PLANE_U[2] + f.cb[1] * PLANE_V[2]]);

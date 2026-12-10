@@ -10432,7 +10432,8 @@ its own teal figure.
   - Each needs its own truncation, since The Folding's tiles are compact; `unfoldKey()` in `page.js` and
     `canUnfold` in `unfold.js` decide which surface has the key.
 - A seat turned over for an eye that has turned the figure round: the cut faces the eye the page opens with.
-- A motion for the torus on the page's ball with a handle (it is a cross-fade).
+- A motion for the torus on the page's ball with a handle (it is a cross-fade). (Built on Thu 10 Dec 2026: "The
+  tube, the band, the handle and the pouch become their sheet by a motion".)
 - Not tried: an iPad, a phone in the hand, Safari, a screen reader.
 
 ### Checks
@@ -14621,8 +14622,116 @@ were built and run in the browser as well: 7 of 7 refused.
 
 **Not tried:** in hand; his iPad, his phone, Safari. `npm run test:120hz`, skipped at his word of 3 Dec.
 
+## The tube, the band, the handle and the pouch become their sheet by a motion (Thu 10 Dec 2026)
+
+**His note**, typed in the session on Thu 10 Dec 2026 at about 12:45: "Some of the wallpaper groups: the transition
+is a little clunky. Make the transition better." (The note's first half, Unfold for more of the catalog, is
+under way in this session.)
+
+**What was there.** Of the seventeen flat surfaces eleven went from the page's figure to the surface that is cut by
+a motion (the pillows, the kaleidoscopes, the three plates with a cone). Six cross-faded, 1.5 s, between two
+figures of one place: the page's figure went out and The Folding's came up, and nothing of the one could be
+followed into the other. They are the tube `**`, the Möbius band `*x`, the torus `o`, the pouch `22*`, the Klein
+bottle `xx` and the cross-cap `22x`. I read "a little clunky" as that fade. He did not name the surfaces.
+
+**Now** (`src/unfold-lead.js`, and its door in `src/unfold.js`). Four of the six have a motion. Every point of the
+sheet has a place on the page's figure and goes from there to its place on the folded surface, as the other
+motions do: the sheet comes up over the figure, lies still while it does, and then moves.
+
+- **The tube `**`.** The Folding's tube lay along the picture and the page's stands upright, so the folded tube
+  is turned a quarter in the picture's plane. Each point starts on the page's tube at its own angle round the axis
+  and its own share of the length. Nothing turns about the axis on the way: the tube slims and shortens.
+- **The band `*x`.** The page's band and The Folding's were mirror images: the one has half a turn to the left,
+  the other half a turn to the right, and no motion takes a band onto its mirror image. The Folding can make
+  either (`tune: { twist: -1 }`), so on this page it is asked for the page's twist. The band is turned so that it
+  lies as the page's does, and each point starts on the page's band at its own place round the ring and across
+  the band. The page's band is tipped 62° and flares toward its edge; the two numbers are now written once
+  (`MOBIUS_TILT`, `MOBIUS_FLARE` in `src/gl3-mesh.js`) for the drawing and for the motion.
+- **The torus `o`.** The page's figure is a ball with a handle, The Folding's a ring. Half of the ring's loop
+  starts on the handle and half on the ball. On the handle a circle round the ring's tube starts as a ring of the
+  handle; on the ball it starts as one of the circles that lie between the handle's two feet (the family of
+  circles through neither, each parting the two rims). Along the loop, a circle starts where the eye at the
+  ring's middle sees it in the direction it will have. The seam round the tube opens on the handle's waist, the
+  farthest point of the handle, so the folded ring is turned a quarter the other way.
+- **The pouch `22*`.** The page's figure is a ball with two spikes and a neck whose rim is the mirror. The pouch
+  has two leaves: one starts on the half of the ball toward the eye and one on the half behind. Its two cone
+  points start on the tips of the two spikes, its mouth on the rim of the neck, and its closed sides on the great
+  circle between the halves. The pouch is turned as its two cone points and its mouth ask together (−117.7°;
+  with the cone points alone it was −114°).
+
+No part of a sheet turns over on the way, and the leg ends in the folded surface exactly, so the rest of the
+journey is as it was. The two that still fade pass through themselves when folded (the Klein bottle's neck, the
+cross-cap's line): **`xx` and `22x` fade as before.**
+
+| as the sheet comes up over the figure (a window of 900 by 700) | the figure's ink | the sheet alone | of the figure's ink | sand |
+|---|---|---|---|---|
+| `o` | 374 by 348 px | 372 by 347 px | 97 % | 0 % |
+| `**` | 286 by 349 px | 280 by 343 px | 95 % | 3 % |
+| `*x` | 352 by 339 px | 347 by 334 px | 95 % | 0 % |
+| `22*` | 299 by 308 px | 323 by 311 px | 101 % | 1 % |
+
+(The pouch's sheet is wider than the figure's ink by 24 px: the page draws the neck's rim in gray, which is not
+counted as ink, and the sheet has the mirror there in red.)
+
+| the way a point travels, in the figure's own units | the farthest | on average | the figure's radius | the turn in the plane |
+|---|---|---|---|---|
+| `**` | 0.19 | 0.17 | 1.34 | 90° |
+| `*x` | 0.70 | 0.38 | 1.54 | 90° |
+| `o` | 1.19 | 0.47 | 1.78 | −90° |
+| `22*` | 1.31 | 0.57 | 1.72 | −117.7° |
+
+I looked at each leg as six stills from the figure to the sheet, and at the stills of all seventeen before.
+
+**Checked.** Unit tests, seven new (`test/unfold-lead.test.js`): the neck's profile and the ball's reach as
+`gl3.js` draws them; which surface has which leg; the tube's sheet starts on the page's tube, its mirrors on the
+two rims, and nothing turns about the axis; the two bands have the same twist in the world, the sheet starts on
+the page's band, its mirror on the band's edge, and goes the short way; the torus's sheet starts on the ball, a
+neck or the handle as they are drawn, with the seam round the handle's waist; the pouch's sheet starts on the
+ball, its cones on the spikes' tips, its mirror on the neck's rim, each leaf on its own half; and for all four no
+part of the sheet turns over between eleven steps, the farthest way is under 0.8 of the figure's radius, and the
+leg ends in the folded surface. The whole suite on the mini: **1356 of 1356**.
+
+In Chrome on the mini, the section of the seventeen wallpapers: **17 of 17**, two of them new: as the sheet comes
+up it is the figure's own outline and shows the figure's side (the table above), and the pouch's two cone points
+stand on the tips of the ball's two spikes. The whole check, ten at a time, on the tree that ships: **2170 of 2221**, 51 names failing. Main's own tree, run right after it: 2169 of 2218, 49 names. 47 names
+fail in both (the checks of frame timing, which do not apply on the mini, and the ones that come and go under
+its load). Four failed only in mine and none is of Unfold: the names that ride with a dragged pattern (two
+checks), two fingers that lift one after the other, and the fluid's passes zoomed in on `442`. Their three
+sections, run again two at a time, passed 54 of 54.
+
+**Wrong versions:** eleven, each put in and run against the unit tests. The first run refused nine. Two got
+through: the ring left with its seam at the side, which the old stand-in's turn happened to hide (the wrong
+version now sets the turn to none); and a wrong tip of the band, which passed because the test read the same
+number as the code (the number now lives with the drawing, and the wrong version tips the start the other way).
+Second run: all eleven refused. They are: the pouch laid the other way round; the band left with The Folding's
+own twist; the tube begun a tenth too wide; the ring's seam at the side; the handle's sheet laid front to back;
+the necks left out; the band tipped forward; the band begun half a turn round its ring; the pouch's cone points
+on each other's spikes; the handle's half of the ring given to the ball; and no motion at all.
+
+**His to judge.**
+
+- Which surfaces he meant. I took the six that faded and gave four a motion.
+- The Folding's band has the other twist on this page: its journey there is the mirror image of what it was.
+- The band and the ring are turned a quarter in the picture's plane, so the band's tile stands upright and the
+  ring's lies on its side, and the pattern with them.
+- The leg takes 2.4 s where the fade took 1.5 s.
+- On the way the shapes are straight blends of the two figures: the kettlebell's handle thickens into the ring's
+  far half while the ball hollows into the near half, and the seam lines kink at the handle's feet.
+
+**Not built:** a motion for `xx` and `22x`. Folded, each passes through itself and the page's figure does not
+(a ball with two cross-caps; a ball with two spikes and a cross-cap), so a motion would have to carry the sheet
+through the page's cross-cap, whose mesh this module does not read.
+
+**Not tried:** in hand, his iPad, Safari. I saw the legs as stills scrubbed along the rail, not as they play.
+`npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The tube, the band, the handle and the pouch on their way to the sheet (Thu 10 Dec 2026): The Folding's band has
+  the other twist on this page; the band and the ring are turned a quarter in the picture's plane, and their
+  tiles and patterns with them; the leg takes 2.4 s where the fade took 1.5 s; the shapes on the way are
+  straight blends of the two figures; and I took "some of the wallpaper groups" to be the six that faded. The
+  list is in that section.
 - Play after a hand (Wed 9 Dec 2026): a stop keeps Play's line only while the picture stands. After a hand has
   moved the picture, or Centre, Play looks for its line anew, and on `433` it may then set out another way. A
   slide that is going rides along with a hand since Mon 7 Dec; a stopped one does not.
@@ -14762,7 +14871,8 @@ were built and run in the browser as well: 7 of 7 refused.
   seconds on average where it was 11; what a turn weighs against a slide aside; the few degrees that are left;
   the lead's time; the time the first press takes to find the line. The list is in that section.
 - Unfold and Zip it up in the Surface's box (Sun 6 Dec 2026): no view over the screen at all; keys with pictures
-  and no words; the open tile's sand side, because the cut faces the eye; nine surfaces that only cross-fade; the
+  and no words; the open tile's sand side, because the cut faces the eye; nine surfaces that only cross-fade (two since
+  Thu 10 Dec 2026, `xx` and `22x`); the
   plain arrows stepping an open view; the notes' wording; the eye over the pattern. The list is in that section.
 - The flat charts' icons and a frieze's views (Sun 6 Dec 2026): the six figures; "the circular one" read as the
   ring and "the triangular" as the sphere, for all seven friezes; an older address of a frieze opens the ring.
@@ -15123,6 +15233,8 @@ were built and run in the browser as well: 7 of 7 refused.
 
 ## Not built
 
+- Of the first leg (Thu 10 Dec 2026): the Klein bottle `xx` and the cross-cap `22x` still fade from the page's
+  figure to the surface that is cut. Folded, each passes through itself and the page's figure does not.
 - Of the colour symmetry (Wed 9 Dec 2026): the commas, the Ripples and the 3D figure show `∗238c` without colours;
   the Jets' zoom window stays off there; one colouring of one group, three colours (the letter `c` is read after
   `∗238` alone); no selector of subgroups (his note of 17:18, open).

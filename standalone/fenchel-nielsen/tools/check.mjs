@@ -14632,10 +14632,13 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   // (how the first leg goes: a motion where the page's figure is a ball with spikes, a plate laid corner on corner
   // for a kaleidoscope, a motion of its own for a plate with one cone on it (2∗22: the other session's, Tue 8 Dec
   // 2026; 4∗2 and 3∗3: Wed 9 Dec, his notes of Tue 8 Dec, 13:57 and 14:30, "the morphing ... is kind of bad"), a
-  // cross-fade between two figures of one place and size for the other six)
-  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate', '2*22': 'cone-plate', '3*3': 'cone-plate', '4*2': 'cone-plate' };
+  // motion of its own for the tube, the band, the ball with a handle and the pouch (Thu 10 Dec 2026, his words that
+  // day: "Some of the wallpaper groups: the transition is a little clunky. Make the transition better."), a
+  // cross-fade between two figures of one place and size for the two that pass through themselves, xx and 22x)
+  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate', '2*22': 'cone-plate', '3*3': 'cone-plate', '4*2': 'cone-plate', '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch' };
+  const ROLLS = new Set(['tube', 'band', 'handle', 'pouch']);
   const bad = [], kinds = [], jumps = [], loose = [], out = [], seats = [], said = [], seatSaid = [], beyond = [], beyondSaid = [], smears = [];
-  const coneSeats = [], coneSaid = [], coneWide = [], coneWideSaid = [];
+  const coneSeats = [], coneSaid = [], coneWide = [], coneWideSaid = [], rollWide = [], rollWideSaid = [], rollSeats = [], rollSeatSaid = [];
   let worstJump = 0;
   for (const sig of ['o', '2222', '**', 'xx', '*x', '22x', '22*', '*2222', '2*22', '333', '442', '632', '3*3', '4*2', '*333', '*442', '*632']) {
     await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
@@ -14685,7 +14688,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
       return { b, sameHome, jump, m, tile, mid, end, a: A, lam: u0.lam, lead: u0.lead, ticks: u0.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') };
     });
     const want = LEAD[sig] || 'fade', kal = want === 'plate';
-    if (want === 'cone-plate') {
+    if (want === 'cone-plate' || ROLLS.has(want)) {
       // (the sheet as it comes up, a fifth of the way through the leg: it has not moved yet. How wide and how tall
       // the picture's ink is then, against the figure's own a moment before: a sheet that began as a disc wider than
       // the plate, as 2∗22's did until Wed 9 Dec 2026, is seen here)
@@ -14718,9 +14721,14 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
       await P.evaluate((j) => window.fn.unfold.to(j), 0.2 * r.a * r.lam); await waitFrames(P, 3);
       const up = await span(true), uu = await us();
       await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 2);
-      coneWideSaid.push(`${sig} ${fig.w}×${fig.h} then ${up.w}×${up.h}, ${(100 * up.n / Math.max(1, fig.n)).toFixed(0)} % of its ink, ${(100 * up.sand / Math.max(1, up.n)).toFixed(0)} % sand`);
-      if (!(fig.n > 2000 && up.n > 2000 && uu.guest > 0.5 && Math.abs(up.w - fig.w) < 0.04 * fig.w + 4 && Math.abs(up.h - fig.h) < 0.04 * fig.h + 4 && up.n > 0.8 * fig.n && up.n < 1.2 * fig.n && up.sand < 0.05 * up.n))
-        coneWide.push(`${sig}: the figure's ink is ${fig.w}×${fig.h} px of the picture (${fig.n} px of it), the sheet coming up over it ${up.w}×${up.h} (${up.n} px; the sheet ${uu.guest.toFixed(2)} in), ${(100 * up.sand / Math.max(1, up.n)).toFixed(0)} % of it the sheet's other side`);
+      // (a tube shows its inside through its upper rim, and a pouch through its mouth: the sand of the sheet's other
+      // side is theirs to show, a sixth of the picture at most)
+      // (and the pouch's mouth is the neck's rim, which the page draws in ink, a gray that is no colour here, and the
+      // sheet in its mirror's red: the sheet's ink is wider than the figure's by that rim, a twelfth of the figure)
+      const roll = ROLLS.has(want), sandMost = roll ? 0.17 : 0.05, wideMost = want === 'pouch' ? 0.1 : 0.04;
+      (roll ? rollWideSaid : coneWideSaid).push(`${sig} ${fig.w}×${fig.h} then ${up.w}×${up.h}, ${(100 * up.n / Math.max(1, fig.n)).toFixed(0)} % of its ink, ${(100 * up.sand / Math.max(1, up.n)).toFixed(0)} % sand`);
+      if (!(fig.n > 2000 && up.n > 2000 && uu.guest > 0.5 && Math.abs(up.w - fig.w) < wideMost * fig.w + 4 && Math.abs(up.h - fig.h) < wideMost * fig.h + 4 && up.n > 0.8 * fig.n && up.n < 1.2 * fig.n && up.sand < sandMost * up.n))
+        (roll ? rollWide : coneWide).push(`${sig}: the figure's ink is ${fig.w}×${fig.h} px of the picture (${fig.n} px of it), the sheet coming up over it ${up.w}×${up.h} (${up.n} px; the sheet ${uu.guest.toFixed(2)} in), ${(100 * up.sand / Math.max(1, up.n)).toFixed(0)} % of it the sheet's other side`);
     }
     const okA = a.id === sig && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 9 && a.copies <= 65 && a.nonFinite === 0 && a.print === 'shapes' && !!a.stats && a.stats.triangles > 0 && a.page === 0 && a.guest === 1;
     const okB = r.b.j === 0 && r.b.bad === 0 && r.b.page === 1 && r.b.guest === 0 && r.sameHome && r.b.stop === 'surface';
@@ -14740,6 +14748,12 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
       // (a ball's spikes have the page's own marks, each a little beyond its tip and in its feature's colour; a plate's corners have none)
       if (!kal) { beyondSaid.push(`${sig} ${seat.worst.toFixed(0)}`); if (!(seat.n === seat.marks && seat.labs === seat.marks && seat.worst > 8 && seat.worst < 0.1 * seat.px)) beyond.push(`${sig}: ${seat.n} of ${seat.marks} marks have a mark of the page in their colour (${seat.labs} on the page), the farthest ${seat.worst.toFixed(0)} px from it in a box of ${seat.px}`); }
     }
+    if (want === 'pouch') {
+      // (the pouch's two cone points on the tips of the ball's two spikes)
+      const tol = 0.012 * seat.px + 1;
+      rollSeatSaid.push(`${sig} ${Math.max(seat.far, seat.lone).toFixed(1)}`);
+      if (!(seat.pts === 2 && seat.pts === seat.marks && seat.far < tol && seat.lone < tol && !seat.moving)) rollSeats.push(`${sig}: ${seat.marks} marks for ${seat.pts} points of the figure, a mark ${seat.far.toFixed(1)} px from the nearest and a point ${seat.lone.toFixed(1)} px from the nearest mark, ${tol.toFixed(1)} allowed`);
+    }
     if (want === 'cone-plate') {
       const tol = 0.012 * seat.px + 1;
       coneSaid.push(`${sig} ${Math.max(seat.far, seat.lone).toFixed(1)}`);
@@ -14748,7 +14762,9 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
     said.push(`${sig} ${a.shape} ${a.copies}`);
   }
   ok(bad.length === 0, 'each of the seventeen wallpaper groups unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
-  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), the three plates with a cone on them become their sheet by a motion of their own (2∗22: the other session\'s, Tue 8 Dec 2026; 4∗2 and 3∗3 since Wed 9 Dec, where the two figures cross-faded), and the other six give way to their folded surface by a fade', kinds.join('; '));
+  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), the three plates with a cone on them become their sheet by a motion of their own (2∗22: the other session\'s, Tue 8 Dec 2026; 4∗2 and 3∗3 since Wed 9 Dec, where the two figures cross-faded), the tube, the band, the ball with a handle and the pouch (∗∗, ∗×, o, 22∗) by motions of theirs since Thu 10 Dec, and the two that pass through themselves (××, 22×) give way to their folded surface by a fade', kinds.join('; '));
+  ok(rollWide.length === 0 && rollWideSaid.length === 4, 'the tube, the band, the ball with a handle and the pouch (his words of Thu 10 Dec 2026: "Some of the wallpaper groups: the transition is a little clunky. Make the transition better."): as the sheet comes up over the page\'s figure, before it moves, it is that figure\'s own outline: seen alone it is as wide and as tall as the figure was, within a twenty-fifth (the pouch within a tenth: its mouth is the neck\'s rim, which the page draws in ink and the sheet in its mirror\'s red), and covers as much within a fifth', rollWide.length ? rollWide.join('; ') : `(${rollWideSaid.join('; ')})`);
+  ok(rollSeats.length === 0 && rollSeatSaid.length === 1, 'and the pouch\'s two cone points stand on the tips of the ball\'s two spikes as the Surface\'s own camera sees them', rollSeats.length ? rollSeats.join('; ') : `(px apart at most: ${rollSeatSaid.join(', ')})`);
   ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next (the figure to the sheet, the sheet to the tile, the tile to its copies)', jumps.length ? `(${jumps.join(', ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
   ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
   ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
