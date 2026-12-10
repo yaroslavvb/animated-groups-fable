@@ -681,19 +681,12 @@ function commaIn(at, room, most, turn, e) {
   return C.ds.map((d) => ({ c: onSheet(apply(G, d.c)), R: d.R }));
 }
 /**
- * The print of the tile as the renderer's shape print (print.js, bakePrint): one comma on each half of the tile,
- * each wholly inside its half, so the copies of the tile carry the whole pattern and nothing of a comma is cut.
+ * The renderer's shape print (print.js, bakePrint) of the round discs [x, y, r, …] over the square box = [x0, y0,
+ * side] of the paper: a signed-distance texture of `size` texels a side.
  */
-function bakePrintOf(W, size) {
-  const { D, rho, depth } = W, box = printBox(D, 0.09), side = box[2], texel = side / size, range = RANGE_TEXELS * texel;
-  const room = 0.84 * (rho - 0.6 * depth);
-  const marks = [
-    ...commaIn([Math.sinh(rho), 0, Math.cosh(rho)], room, 0.4 * rho, 0.9, 0.75),
-    ...commaIn([-Math.sinh(rho), 0, Math.cosh(rho)], 0.62 * room, 0.26 * rho, 3.6, 0.3),
-  ];
-  const discs = new Float64Array(3 * marks.length);
-  marks.forEach((d, i) => { const r = roundOf(d.c, d.R); discs[3 * i] = r[0]; discs[3 * i + 1] = r[1]; discs[3 * i + 2] = r[2]; });
-  const nd = marks.length, G = 48, cell = side / G, hd = (cell * Math.SQRT2) / 2, start = new Int32Array(G * G + 1), count = new Int32Array(G * G);
+export function bakeDiscs(discs, box, size) {
+  const side = box[2], texel = side / size, range = RANGE_TEXELS * texel;
+  const nd = discs.length / 3, G = 48, cell = side / G, hd = (cell * Math.SQRT2) / 2, start = new Int32Array(G * G + 1), count = new Int32Array(G * G);
   const span = (q) => {
     const x = discs[3 * q], y = discs[3 * q + 1], r = discs[3 * q + 2] + range;
     return [Math.max(0, Math.floor((x - r - box[0]) / cell)), Math.min(G - 1, Math.floor((x + r - box[0]) / cell)), Math.max(0, Math.floor((y - r - box[1]) / cell)), Math.min(G - 1, Math.floor((y + r - box[1]) / cell))];
@@ -719,8 +712,23 @@ function bakePrintOf(W, size) {
   }
   return {
     mode: 3, A: new Float32Array([side, 0, 0, side]), I: new Float32Array([1 / side, 0, 0, 1 / side]), O: new Float32Array([box[0], box[1], range]),
-    tex: { size, data, range }, box, discs: nd, marks, kind: 'shapes',
+    tex: { size, data, range }, box, discs: nd, kind: 'shapes',
   };
+}
+/**
+ * The print of the tile as the renderer's shape print (print.js, bakePrint): one comma on each half of the tile,
+ * each wholly inside its half, so the copies of the tile carry the whole pattern and nothing of a comma is cut.
+ */
+function bakePrintOf(W, size) {
+  const { D, rho, depth } = W, box = printBox(D, 0.09);
+  const room = 0.84 * (rho - 0.6 * depth);
+  const marks = [
+    ...commaIn([Math.sinh(rho), 0, Math.cosh(rho)], room, 0.4 * rho, 0.9, 0.75),
+    ...commaIn([-Math.sinh(rho), 0, Math.cosh(rho)], 0.62 * room, 0.26 * rho, 3.6, 0.3),
+  ];
+  const discs = new Float64Array(3 * marks.length);
+  marks.forEach((d, i) => { const r = roundOf(d.c, d.R); discs[3 * i] = r[0]; discs[3 * i + 1] = r[1]; discs[3 * i + 2] = r[2]; });
+  return { ...bakeDiscs(discs, box, size), marks };
 }
 
 // ---- the scene -------------------------------------------------------------------------------------------------------

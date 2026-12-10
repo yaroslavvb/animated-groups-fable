@@ -1,4 +1,5 @@
 // unfold-hyp.js — Unfold for hyperbolic surfaces (doubled kaleidoscope cells and handle surfaces via unfold-handle.js). Pure: no DOM, no WebGL.
+// The surfaces of the sphere come through the same doors (unfold-sph.js: a scene whose scene.hyp.own holds its own pattern).
 
 import { defFor, buildOrbifold } from '../../the-folding/hyperbolic/src/orbifolds.js';
 import { buildDomain, tilePoints } from '../../the-folding/hyperbolic/src/domain.js';
@@ -12,6 +13,7 @@ import {
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, CREASE_GONE,
   EYE_STEPS, bakeDiscSize, initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
+import { canUnfoldSph, buildUnfoldSph } from './unfold-sph.js';
 
 export { PRINT_SIZE };
 
@@ -45,10 +47,11 @@ export function hypUnfoldKey(sig) {
   const key = 'h:' + orders.join('.') + (mirrors.length ? '*' + mirrors[0].join('.') : '');
   return defOf(key) ? key : null;
 }
-export const canUnfoldHyp = (key) => typeof key === 'string' && key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key));
+export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key))) || canUnfoldSph(key));
 
 // ---- the scene -------------------------------------------------------------------------------------------------------
 export function buildUnfoldHyp(key) {
+  if (canUnfoldSph(key)) return buildUnfoldSph(key);
   if (canUnfoldHandle(key)) return buildUnfoldHandle(key);
   const def = canUnfoldHyp(key) ? defOf(key) : null;
   if (!def) return null;
@@ -120,6 +123,7 @@ export function mapUnfoldHyp(scene, t) {
 // ---- the pattern -----------------------------------------------------------------------------------------------------
 export function tilingOfHyp(scene) {
   if (scene.tiling) return scene.tiling;
+  if (scene.hyp.own) return scene.hyp.own.tilingOf(scene);
   const { O, D, mesh, flat } = scene.hyp;
   const plan = buildPlan(O, D, scene.hyp.limits || {});
   const T = buildTiling(O, D, plan, { tileMesh: mesh, tileDisc: [flat.center[0], flat.center[1], flat.radius], meshOf: scene.hyp.meshOf });
@@ -130,6 +134,7 @@ export function tilingOfHyp(scene) {
 }
 
 export function mapTilingHyp(scene, u) {
+  if (scene.hyp.own) return scene.hyp.own.mapTiling(scene, u);
   const T = tilingOfHyp(scene);
   if (scene.t !== 0) mapUnfoldHyp(scene, 0);
   mapTiling(T, clamp01(u));
@@ -137,6 +142,7 @@ export function mapTilingHyp(scene, u) {
 }
 
 export function tilingLinesHyp(scene, u, k = 1, look = {}) {
+  if (scene.hyp.own) return scene.hyp.own.tilingLines(scene, u, k, look);
   const T = tilingOfHyp(scene), lines = [], thin = Math.max(k, 0.85), ink = look.ink || [0.1, 0.1, 0.12];
   const seamColour = (e) => (look.seams && e.seam >= 0 ? look.seams[e.seam % look.seams.length] : e.color);
   const fr = T.frame, rim = fr ? smooth((1.1 * fr.radius - (1 + Math.hypot(fr.center[0], fr.center[1]))) / 0.08 + 1) : 0;
@@ -157,6 +163,7 @@ export function tilingLinesHyp(scene, u, k = 1, look = {}) {
 }
 
 export function wordsAtHyp(scene, st) {
+  if (scene && scene.hyp.own) return scene.hyp.own.wordsAt(scene, st);
   if (!scene || !st || st.t > 0) return '';
   if (st.tile > 1e-4 && st.tile < 1 - 1e-4) { const plan = tilingOfHyp(scene).plan; return planCaption(plan, clamp01(st.tile) * plan.T); }
   return '';
@@ -227,4 +234,6 @@ export function eyeOverPatternHyp(scene, place, pad, frameIn) {
   return smoothEyeWay(eye);
 }
 
-export const frameOverPatternHyp = (scene, place, pad, u, frameIn) => evalEyeFrame(eyeOverPatternHyp(scene, place, pad, frameIn), place, u);
+export const frameOverPatternHyp = (scene, place, pad, u, frameIn) => (
+  scene.hyp.own ? scene.hyp.own.frameOverPattern(scene, place, pad, u, frameIn) : evalEyeFrame(eyeOverPatternHyp(scene, place, pad, frameIn), place, u)
+);

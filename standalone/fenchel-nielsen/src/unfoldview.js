@@ -153,12 +153,14 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       syncEye(true);
     } catch (e) { if (typeof console !== 'undefined') console.error('Unfold: drawing ' + id, e); }
   }
+  /** The tile as the labels name it: flat, or, of a surface of the sphere, on the globe. */
+  const tileWords = () => (scene && scene.hyp && scene.hyp.round ? 'tile on the globe' : 'flat tile');
   /** What is being done, for a screen reader (nothing of it is seen: the page's rule since Zip it up lost its words). */
   function say() {
     if (!els.cap || !scene) return;
     const at = stopOf(lay, timeline.get());
     let text = state.w < 1 ? '' : wordsAt(scene, state);
-    if (!text) text = at === 'surface' ? 'The surface.' : at === 'tile' ? (scene.duration > 0 ? 'The flat tile.' : 'The tile, which is the surface.') : at === 'pattern' ? 'The pattern.' : state.w < 1 ? '' : state.t === 1 ? 'The surface, as a ' + scene.group.shape + '.' : '';
+    if (!text) text = at === 'surface' ? 'The surface.' : at === 'tile' ? (scene.duration > 0 ? 'The ' + tileWords() + '.' : 'The tile, which is the surface.') : at === 'pattern' ? 'The pattern.' : state.w < 1 ? '' : state.t === 1 ? 'The surface, as a ' + scene.group.shape + '.' : '';
     if (R && R.ok === false) text = 'This device does not draw it. ' + text;
     if (els.cap.textContent !== text) els.cap.textContent = text;
   }
@@ -184,7 +186,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     const onFold = j < a - AT_STOP;
     attr(els.next, 'data-state', nextPlays ? 'pause' : onFold ? 'unfold' : 'tile');
     attr(els.next, 'data-quiet', !els.fold || solid === 'pattern' ? null : '');   // (alone, it is the solid key)
-    const nextSays = nextPlays ? 'Pause' : onFold ? 'Unfold the surface into its flat tile' : j >= 1 - AT_STOP ? 'Tile again: make the copies of the tile once more' : 'Tile: make the copies of the tile, the pattern';
+    const nextSays = nextPlays ? 'Pause' : onFold ? 'Unfold the surface into its ' + tileWords() : j >= 1 - AT_STOP ? 'Tile again: make the copies of the tile once more' : 'Tile: make the copies of the tile, the pattern';
     attr(els.next, 'aria-label', nextSays); attr(els.next, 'title', nextPlays ? 'Pause' : onFold ? 'Unfold' : j >= 1 - AT_STOP ? 'Tile again' : 'Tile');
     els.root.dataset.playing = playing ? '1' : '0';
     els.root.dataset.stop = stopOf(lay, j) || '';
@@ -368,9 +370,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       timeline.setStops(L.stops);
       els.scrub.style.setProperty('--a', String(lay.a));
       els.root.dataset.fold = scene.group.fold;
-      els.root.dataset.geo = scene.hyp ? 'h' : 'e';                          // (the note's words: a flat surface, or a hyperbolic one)
+      els.root.dataset.geo = scene.hyp ? scene.hyp.geo || 'h' : 'e';         // (the note's words: a flat surface, a hyperbolic one, or one of the sphere)
       els.root.dataset.lead = place ? place.kind : 'none';
-      els.range.setAttribute('aria-label', 'From the surface, through its flat tile, to the pattern');
+      els.range.setAttribute('aria-label', 'From the surface, through its ' + tileWords() + ', to the pattern');
       els.root.hidden = false; open = true;
       if (els.host) els.host.dataset.guest = 'unf';
       if (els.bar) els.bar.dataset.guest = 'unf';                             // (the bar under the picture: its scissors stand aside, page.css)
@@ -429,7 +431,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         open, id, j, t: state.t, tile: state.tile, w: state.w, a: lay.a, lam: L.lam, lead: place ? place.kind : 'none', fit: place ? place.err : 0, stop: stopOf(lay, j), playing: timeline.isPlaying(), holding: !!holdTimer, going, plays, draws,
         fold: els.fold ? word(els.fold.dataset.state) : '', next: word(els.next.dataset.state),
         foldOff: els.fold ? !!els.fold.disabled : true, foldQuiet: els.fold ? els.fold.hasAttribute('data-quiet') : true, nextQuiet: els.next.hasAttribute('data-quiet'),
-        shape: scene.group.shape, foldType: scene.group.fold, seconds: lay.seconds, foldSeconds: lay.fold, tileSeconds: lay.tile, leadSeconds: leadSecondsOf(place),
+        shape: scene.group.shape, foldType: scene.group.fold, seconds: lay.seconds, foldSeconds: lay.fold, tileSeconds: lay.tile, leadSeconds: leadSecondsOf(place), leadExact: !!(place && place.exact),
         print: scene.print ? scene.print.kind : '', nonFinite: scene.nonFinite, vertices: scene.n,
         edges: scene.edges.length, mirrors: scene.edges.filter((e) => e.mirror).length, cones: scene.cones.length,
         copies: T ? T.copies.length : 0, shown: T && state.t === 0 && state.tile > 0 ? T.shown : 0, layers: T ? T.layers : 0,

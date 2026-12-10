@@ -14626,7 +14626,7 @@ were built and run in the browser as well: 7 of 7 refused.
 
 **His note**, typed in the session on Thu 10 Dec 2026 at about 12:45: "Some of the wallpaper groups: the transition
 is a little clunky. Make the transition better." (The note's first half, Unfold for more of the catalog, is
-under way in this session.)
+the section after this one.)
 
 **What was there.** Of the seventeen flat surfaces eleven went from the page's figure to the surface that is cut by
 a motion (the pillows, the kaleidoscopes, the three plates with a cone). Six cross-faded, 1.5 s, between two
@@ -14725,8 +14725,167 @@ through the page's cross-cap, whose mesh this module does not read.
 **Not tried:** in hand, his iPad, Safari. I saw the legs as stills scrubbed along the rail, not as they play.
 `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live.** `3bd44089` was pushed at 14:10. The Spacesheep space served it as version `619ec98261eb` at 14:11, the
+same as the build to the character, and GitHub Pages served the committed build byte for byte at 14:21.
+
+## Unfold on a surface of the sphere (Thu 10 Dec 2026)
+
+**His note**, typed in the session on Thu 10 Dec 2026 at about 12:45: "Try to implement unfolding functionality for
+some other shapes in the catalog." (Its second half, the transition on some wallpaper groups, is the section
+before this one.)
+
+**What was there.** The Unfold key stood on the seventeen flat surfaces and on 29 of the catalog's 61 hyperbolic
+ones (pillows, kaleidoscopes, pouches, surfaces with handles): 46 of the catalog's 103 signatures. No surface of
+the sphere had it. I chose the sphere's: he named no shapes, and they are a whole board of the catalog
+("Spherical & Polyhedral Symmetries") with none unfolded.
+
+**Now.** A surface of the sphere unfolds on a globe, by the page's own journey, surface — tile — pattern. The
+catalog has 14 such surfaces and 12 of them have the key: `∗532 532 ∗432 432 ∗332 332 3∗2 ∗222 222 2∗2 ∗225 ∗`.
+So have the ones that are typed: `22N`, `NN`, `∗22N`, `∗NN`, `2∗N`, `N∗`. The catalog stands at **58 of 103**.
+`×` and `1` have no key (below).
+
+1. *The page's figure* becomes the surface that is cut. A ball with three spikes becomes a pillow with three
+   corners by a motion; a plate with a cone point and a corner becomes a pouch by a motion; a kaleidoscope's
+   figure is already its tile, and nothing moves.
+2. *The seams open toward the eye* and the sheet lies down on a globe: one tile. (A kaleidoscope is not folded
+   and has no such leg.)
+3. *Copies of the tile* go out over the globe until it is covered: as many as the group has elements, 60 for
+   `532`, 120 for `∗532`, 2 for `∗`.
+
+**The cell and the tile** (`src/unfold-sph.js`). Every one of these surfaces is a kaleidoscope's cell $T$, a
+triangle or a lune of the sphere, doubled along some of its sides. The group is made of the words in the cell's
+mirrors that have an even number of letters from the doubled ("glued") sides. The tile is the part of the sphere
+nearer to the middle of $T$ than to any of its images: $T$ itself and, across each glued side, a flap, a piece of
+the mirror image of $T$. Where there are flaps, together they are as large as $T$.
+
+| the surface | the cell $T$ | glued | the tile | copies | the first leg |
+|---|---|---|---|---|---|
+| `532`, `432`, `332`, `22N` | the triangle of `∗532`, `∗432`, `∗332`, `∗22N` | all three sides | $T$ and three flaps | 60, 24, 12, $2N$ | a motion: the ball with three spikes becomes the pillow |
+| `NN` | the lune of angle $\pi/N$ | both sides | $T$ and two flaps | $N$ | a fade |
+| `∗532`, `∗432`, `∗332`, `∗22N` | the same triangles | none | $T$ | 120, 48, 24, $4N$ | none: the tile stands on the page's piece of the sphere |
+| `∗NN` | the lune of angle $\pi/N$ | none | $T$ | $2N$ | none |
+| `∗` | half the sphere | none | $T$ | 2 | none |
+| `3∗2`, `2∗N` | the triangle of `∗432`; of `∗22M` with $M = 2N$ | the two sides that meet at the corner which becomes the cone point | $T$ and two flaps | 24, $4N$ | a motion: the plate with a cone becomes the pouch |
+| `N∗` | the triangle of `∗22N` | the two sides that meet at its corner $\pi/N$ | $T$ and two flaps | $2N$ | a fade |
+
+The key is the signature in the page's own order (`s:5.3.2`, `s:*5.3.2`, `s:3*2`, `s:2*`, `s:*`), not sorted:
+with the page's order the cell's corners go the same way round as the figure's spikes. Sorted, `532` was the
+mirror image of its figure and only faded.
+
+**The fold.** A flap of a flat pillow turns about its hinge, a straight line, through space. On the sphere the
+hinge is a great circle, and no motion of space turns a piece of the sphere about a circle. The flap turns in the
+3-sphere, about the great circle of its hinge, as the flat flap turns in space about its line. The picture is
+the stereographic image: the paper is the unit globe, and at every moment the flap is a piece of some sphere
+through its hinge's circle. Half way it is flat, in the plane of that circle, outside the globe: a point that
+lay $d$ from the hinge stands $\tan(\pi/4 + d/2)$ globe radii from the middle (1.14 at most for `532`, 2.41 for
+`22`). Closed, the flaps lie over $T$; the pillow is plump, $T$ a little inside the globe and the flaps a little
+outside (`SPH.plump`), so that the two leaves are told apart.
+
+**The pattern.** The copies are found breadth-first over the tile's side pairings. A copy that a turn makes
+turns about its point of the globe, a hair over the paper. A copy that a mirror makes turns over about its
+mirror's circle in the 3-sphere the other way: through the inside of the globe. At the end every point lies on
+the globe and the frame is the globe itself.
+
+**How it stands on the page's figure** (`unfold.js`, `placeOnFigure`).
+
+- *A ball with three spikes* (`532`, `432`, `332`, `22N`): the pillow's three corners on the three tips, the
+  motion the flat pillows have. The corners of a pillow of the sphere are not in one plane; the motion is told
+  which leaf a piece is by the surface (`scene.sides`), not by its height.
+- *A plate with a cone point and a corner* (`3∗2`, `2∗N`): the motion `4∗2` and `3∗3` have.
+- *A kaleidoscope* (`∗532`, `∗432`, `∗332`, `∗22N`, `∗NN`, `∗`): the page draws it as the piece of the sphere
+  itself (`src/round-plate.js`). The tile is put where that piece is by a turn of space, its globe on the piece's
+  sphere and its corners on the piece's corners (`onRoundPlate`; `exact` in the view's state). Nothing moves in
+  this leg: the figure's thick mirrors and beads give way to the tile's lines and marks, and the comma comes up.
+- *Half the sphere* (`∗`) stands as a dome seen from the side, its middle on top and out of sight. Its comma
+  lies on the flank toward the eye, 0.95 rad from the middle (`SPH.domeComma`).
+- *A ball with two spikes* (`NN`) *and a plate with a cone point and no corner* (`N∗`) fade, as before.
+
+The tests found one wrong match: the page lists the corners of `∗22N` as 2, 2, N on its plate and as N, 2, 2
+among its features, and a corner of `∗226` was given the feature of the other order. A plate's corner now takes
+the feature of its own order (`cornerFeatsOf`), on every plate.
+
+**The page.** `page.js` asks `sphUnfoldKey` for a surface of the sphere. The question mark's note has four new
+paragraphs (`data-geo="s"`): a sheet of the sphere, or a piece of it with a mirror along its edge, laid out on a
+globe. A screen reader is told "The tile on the globe" where a flat surface has "The flat tile". The doors of the
+hyperbolic Unfold (`unfold-hyp.js`) pass a scene of the sphere to its own pattern (`scene.hyp.own`).
+
+**Checked.** Unit tests, nine new (`test/unfold-sph.test.js`): which surface has which key and which has none;
+the tile (its area is the globe's over the group's order, every triangle of its mesh the right way round); the
+fold (flat on the globe, the flaps outside it on the way, the two sides of every seam on one another when
+closed); the scene's shape; the pattern (every copy a whole tile one way up, as its element says; together the
+globe, once; a turning copy over the paper, a mirror's through the inside); the kinds of motion; the first leg
+on the page's own figures, with a kaleidoscope's corners on the plate's corners and its rim on the plate's edge,
+and the dome's comma toward the eye; the eye over the pattern (never nearer; the globe in the last frame). The
+whole suite on the mini: **1378 of 1378**.
+
+In Chrome on the mini, a new section over sixteen surfaces: **13 of 13**. Each has the key and unfolds with no
+bad point; the sheet's marked points stand on the figure's own, 0.3 to 0.4 px apart at most; the frame jumps by
+0.045 % at most where one part of the journey gives way to the next, and the eye backs away by 7.5 % at a step
+at most; at the pattern the picture's ink is round (337 by 336 px for `532`).
+
+| a kaleidoscope's tile over its figure (a window of 900 by 700) | the figure's ink | the tile alone |
+|---|---|---|
+| `∗532` | 375 by 210 px | 368 by 199 px |
+| `∗432` | 384 by 243 px | 376 by 232 px |
+| `∗332` | 393 by 296 px | 386 by 284 px |
+| `∗222` | 373 by 400 px | 365 by 387 px |
+| `∗225` | 178 by 387 px | 172 by 377 px |
+| `∗33` | 452 by 256 px | 442 by 245 px |
+| `∗` | 456 by 256 px | 430 by 244 px |
+
+(The figure's ink is wider by its thick mirrors and beads; the dome's mirror is a thick ring round its foot.)
+
+The whole check, ten at a time, on top of main's `63339406`: **2087 of 2174**, 87 names failing. Main's own tree,
+run right after it: 2077 of 2161, 84 names. 82 names fail in both: the checks of frame timing, which do not apply
+on the mini, the ones that come and go under its load, and about thirty that came with the other session's
+commit of that afternoon (its keys are now named "View: …", and the checks of the old names fail). Five failed
+only in mine and none is of Unfold: two of two fingers that let go on the Jets, one of the black stroke, two of
+the inks of `∗238c`. Their three sections, run again two at a time, passed 67 of 69, and the two left fail on
+main's tree as well. After the note's words and the screen reader's were set, the six sections of Unfold passed
+97 of 97 and the unit suite 1378 of 1378.
+
+**Wrong versions:** twenty, each put in and run against the unit tests. The first run refused nineteen. One got
+through: the leaves of a pillow told by their height (a flap of `222` lies mostly below the middle of its tile,
+so it started on the wrong half of the ball); a test now holds each flap on the half of the ball toward the eye.
+Second run: all twenty refused. Among them: the cone points sorted; the flaps turned into the globe; a mirror's
+copy through the outside; the group's parity; a long cut edge left as a half circle; a key for a cross-cap; the
+dome's comma on top, or on the far side; the tile a twentieth too large; a corner given the feature of another
+order; no exact placement.
+
+I looked at the journey of fourteen surfaces as fourteen stills each, by day, at a desktop's size, and at `532`, `∗532` and `3∗2` by night or at a phone's size.
+
+**His to judge.**
+
+- Which shapes he meant. I took the sphere's.
+- The globe has no outline and no back: the copies arrive on nothing. Where a group has few elements (`22`,
+  `33`, `222`, `∗`, `∗22`) part of the pattern forms on the far side and is seen by turning the picture.
+- A flap swells, goes flat half way and closes over the globe. That is the turn in the 3-sphere seen in the
+  picture. Large flaps swing far out (2.4 globe radii for `22`); the eye stands back for them and does not come
+  nearer again, so those globes end smaller (229 to 253 px across for `2∗`, `222`, `22`, `227`, against 337 to
+  364 for `532`, `∗532`, `∗`).
+- A kaleidoscope's first leg is no motion: the tile comes up where the page's piece of the sphere is, in 1.5 s.
+- The comma's head is no larger than 0.3 rad on a large tile, and the dome's comma lies on its flank.
+- The seconds: 2.4 s for a motion and 1.5 s for a fade, 6 s for the fold, and the pattern by its layers (14.4 s
+  in all for `532`, 9.5 s for `∗532`, 2.4 s for `∗`).
+
+**Not built.**
+
+- `×` and `N×`: a sphere with a cross-cap is the sphere folded onto itself by a map with no mirror (the antipodal
+  map, or a turn with it). Its tile is half the sphere and nothing hinges. `1`: the tile is the whole globe.
+- A motion for `NN` and `N∗`.
+- The four bad ones (`3`, `23`, `∗3`, `∗23`): they have no pattern. The seven friezes and the rosettes. The 32
+  hyperbolic entries with a cusp, a funnel, a cross-cap or several mirrors.
+
+**Not tried:** in hand, his iPad, Safari. I saw the journey as stills scrubbed along the rail, not as it plays.
+`npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- Unfold on a surface of the sphere (Thu 10 Dec 2026): I took "some other shapes in the catalog" to be the
+  sphere's; the globe has no outline and no back, and a pattern of few copies forms partly on its far side; a
+  flap swells, goes flat half way and closes over the globe, and large flaps swing far out, so the eye stands
+  back and those globes end smaller; a kaleidoscope's first leg is no motion; the comma's size, and the dome's
+  comma on its flank; the seconds. The list is in that section.
 - The tube, the band, the handle and the pouch on their way to the sheet (Thu 10 Dec 2026): The Folding's band has
   the other twist on this page; the band and the ring are turned a quarter in the picture's plane, and their
   tiles and patterns with them; the leg takes 2.4 s where the fade took 1.5 s; the shapes on the way are
@@ -15233,6 +15392,10 @@ through the page's cross-cap, whose mesh this module does not read.
 
 ## Not built
 
+- Of Unfold on a surface of the sphere (Thu 10 Dec 2026): `×`, `N×` and `1`; a motion for `NN` and `N∗`. And
+  of the catalog besides: the four bad ones, the seven friezes, the rosettes, and the 32 hyperbolic entries
+  with a cusp, a funnel, a cross-cap or several mirrors (58 of its 103 signatures unfold). The list is in that
+  section.
 - Of the first leg (Thu 10 Dec 2026): the Klein bottle `xx` and the cross-cap `22x` still fade from the page's
   figure to the surface that is cut. Folded, each passes through itself and the page's figure does not.
 - Of the colour symmetry (Wed 9 Dec 2026): the commas, the Ripples and the 3D figure show `∗238c` without colours;

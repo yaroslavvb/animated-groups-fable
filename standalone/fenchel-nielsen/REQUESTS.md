@@ -4406,13 +4406,26 @@ night.
 
 ## Thu 10 Dec 2026, about 12:45, his note typed in the session: Unfold for more of the catalog; the transition on some wallpaper groups
 
-(Session `f8b2e7e6`, on the Intel. README: "The tube, the band, the handle and the pouch become their sheet by a
-motion".)
+(Session `f8b2e7e6`, on the Intel. README: "Unfold on a surface of the sphere" and "The tube, the band, the
+handle and the pouch become their sheet by a motion".)
 
 > 1. Try to implement unfolding functionality for some other shapes in the catalog.  2. Some of the wallpaper
 > groups: the transition is a little clunky. Make the transition better.
 
-→ **The first half:** under way in this session.
+→ **The first half, built** (Thu 10 Dec 2026): the surfaces of the sphere. A surface that is a kaleidoscope's
+cell doubled unfolds on a globe: `532 432 332 22N NN`, the kaleidoscopes `∗532 ∗432 ∗332 ∗22N ∗NN ∗`, and `3∗2`,
+`2∗N`, `N∗`. That is twelve of the catalog's fourteen spherical entries, and the catalog stands at 58 of 103
+(it was 46).
+
+→ **His to judge (the first half):** which shapes he meant (he named none; I took the sphere's); the globe has
+no outline and no back, and a pattern of few copies forms partly on its far side; a flap swells, goes flat
+half way and closes over the globe, and large flaps swing far out; a kaleidoscope's first leg is no motion; the
+comma's size, and the dome's comma on its flank; the seconds.
+
+→ **Not built (the first half):** `×`, `N×` and `1`; a motion for `NN` and `N∗`; the four bad ones, the
+friezes, the rosettes; the 32 hyperbolic entries with a cusp, a funnel, a cross-cap or several mirrors.
+
+→ **Not tried (the first half):** in hand, his iPad, Safari; seen as stills along the rail, not as it plays.
 
 → **The second half, built** (Thu 10 Dec 2026). Six flat surfaces only cross-faded from the page's figure to the
 surface that is cut. Four now go there by a motion, each point from its place on the figure: the tube `**`, the

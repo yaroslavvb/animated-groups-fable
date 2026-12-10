@@ -15,6 +15,7 @@ import {
   EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
 import { leadPlan } from './unfold-lead.js';
+import { homeAxes } from './round-plate.js';
 import { canUnfoldHyp, buildUnfoldHyp, mapUnfoldHyp, tilingOfHyp, mapTilingHyp, tilingLinesHyp, wordsAtHyp, frameOverPatternHyp } from './unfold-hyp.js';
 
 export { journeyOf, stateOf, stopOf, nextTarget, segmentSeconds, normalizeState, AT_STOP } from '../../the-folding/src/journey.js';
@@ -630,6 +631,7 @@ function foldedCorners(scene) {
 }
 /** Which side of the folded sheet each piece of the tile is on: +1 toward +z (a flap), -1 (the base). By the piece's mean height. */
 function sidesOf(scene) {
+  if (scene.sides) return scene.sides;                // (a surface that says itself which leaf a piece is: unfold-sph.js, whose sheet is not flat)
   const sum = new Map(), cnt = new Map(), { M, n, pos } = scene;
   for (let v = 0; v < n; v++) { const c = M.cell[v]; sum.set(c, (sum.get(c) || 0) + pos[3 * v + 2]); cnt.set(c, (cnt.get(c) || 0) + 1); }
   const side = new Map();
@@ -707,8 +709,18 @@ export function placeOnFigure(scene, fig) {
   const one = pose.pieces.length === 1 ? pose.pieces[0] : null;
   const planar = (X, c) => [(X[0] - c[0]) * PLANE_U[0] + (X[1] - c[1]) * PLANE_U[1] + (X[2] - c[2]) * PLANE_U[2], (X[0] - c[0]) * PLANE_V[0] + (X[1] - c[1]) * PLANE_V[1] + (X[2] - c[2]) * PLANE_V[2]];
   const orderOf = (f) => (feats[f] && Number.isFinite(feats[f].order) ? feats[f].order : 0);
-  const makeXform = (sc, ax, ay, cf, cw) => {
-    const az = PLANE_N;
+  // A plate's corner points and the page's features they are: the corner feature a point names (its `idx`) if that
+  // one has the point's order, and else the first of its order that no other point has (a kaleidoscope of the sphere
+  // lists the corners of ∗22N as 2, 2, N on its plate and as N, 2, 2 among its features). With none of its order:
+  // the feature it names, as before.
+  const cornerFeatsOf = (cps) => {
+    const list = feats.filter((x) => x.kind === 'corner'), taken = new Set(), out = new Array(cps.length).fill(null);
+    cps.forEach((cp, i) => { const ft = list[cp.idx]; if (ft && ft.order === cp.order && !taken.has(ft)) { out[i] = ft; taken.add(ft); } });
+    cps.forEach((cp, i) => { if (out[i]) return; const ft = list.find((x) => x.order === cp.order && !taken.has(x)); if (ft) { out[i] = ft; taken.add(ft); } });
+    cps.forEach((cp, i) => { if (!out[i]) out[i] = list[cp.idx] || list[i] || null; });
+    return out;
+  };
+  const makeXform = (sc, ax, ay, cf, cw, az = PLANE_N) => {
     const toWorld = (p, out = [0, 0, 0]) => {
       const x = (p[0] - cf[0]) * sc, y = (p[1] - cf[1]) * sc, z = (p[2] - cf[2]) * sc;
       out[0] = cw[0] + x * ax[0] + y * ay[0] + z * az[0]; out[1] = cw[1] + x * ax[1] + y * ay[1] + z * az[1]; out[2] = cw[2] + x * ax[2] + y * ay[2] + z * az[2];
@@ -744,8 +756,54 @@ export function placeOnFigure(scene, fig) {
     out[2] = baseC[2] + u * PLANE_U[2] + v * PLANE_V[2] + h * PLANE_N[2];
     return out;
   };
+  // A kaleidoscope of the sphere. The page's plate is the piece of the sphere itself (round-plate.js lays it on the
+  // plate, turned to the eye), and so is the tile (unfold-sph.js). So the tile is put where the plate is, point on
+  // point: its globe on the plate's sphere, corner on corner, by a turn of space and not of the plane alone. Nothing
+  // has to move in the first leg: the sheet comes up on the figure (a stand-in that stands exactly: `exact`).
+  const onRoundPlate = () => {
+    const rd = one.plate.round, G = scene.hyp.globe, cps = (one.plate.cornerPts || []).filter((cp) => !cp.ideal);
+    if (!(rd.R > 0) || !rd.c || !rd.mid || cps.length !== G.verts.length) return null;
+    const un = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : null; };
+    const xs = cps.map((cp) => un([cp.u - rd.c[0], cp.v - rd.c[1], cp.h - rd.c[2]]));
+    if (xs.some((x) => !x)) return null;
+    // (two directions of the tile and the two of the plate they go to: its first two corners; a lune's corner and its
+    // middle, its corners being opposite; half the sphere's middle, and its side −y, where its comma lies
+    // (unfold-sph.js), to the side of the dome the eye at home sees)
+    const n = G.verts.length, two = n >= 3 ? [[G.verts[0], xs[0]], [G.verts[1], xs[1]]] : n === 2 ? [[G.verts[0], xs[0]], [G.mid, rd.mid]] : [[G.mid, rd.mid], [[0, -1, 0], homeAxes().e]];
+    const frame = (p, q) => {
+      const a = un(p);
+      if (!a) return null;
+      const k = dot3(q, a), b = un([q[0] - k * a[0], q[1] - k * a[1], q[2] - k * a[2]]);
+      return b ? [a, b, [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]] : null;
+    };
+    const Fm = frame(two[0][0], two[1][0]), Ft = frame(two[0][1], two[1][1]);
+    if (!Fm || !Ft) return null;
+    // (a direction w of the tile is the plate's sum of (w · Fm[i]) Ft[i], in the plate's u, v, h)
+    const onPlate = (w) => { const k = [dot3(w, Fm[0]), dot3(w, Fm[1]), dot3(w, Fm[2])]; return [k[0] * Ft[0][0] + k[1] * Ft[1][0] + k[2] * Ft[2][0], k[0] * Ft[0][1] + k[1] * Ft[1][1] + k[2] * Ft[2][1], k[0] * Ft[0][2] + k[1] * Ft[1][2] + k[2] * Ft[2][2]]; };
+    for (let i = 0; i < n; i++) { const x = onPlate(G.verts[i]); if (Math.hypot(x[0] - xs[i][0], x[1] - xs[i][1], x[2] - xs[i][2]) > 2e-3) return null; }
+    const inWorld = (p) => [p[0] * PLANE_U[0] + p[1] * PLANE_V[0] + p[2] * PLANE_N[0], p[0] * PLANE_U[1] + p[1] * PLANE_V[1] + p[2] * PLANE_N[1], p[0] * PLANE_U[2] + p[1] * PLANE_V[2] + p[2] * PLANE_N[2]];
+    const ax = inWorld(onPlate([1, 0, 0])), ay = inWorld(onPlate([0, 1, 0])), az = inWorld(onPlate([0, 0, 1]));
+    const sc = rd.R / G.radius, cf = G.centre.slice(), cw = worldFromPlate(one.c, rd.c[0], rd.c[1], rd.c[2]);
+    // (the tile's corner that lies at the vertex i of its globe stands on the plate's corner point i: it is the
+    // feature that point is)
+    const fts = cornerFeatsOf(cps), match = new Map();
+    for (const c of corners) {
+      let at = -1, d = 1e-3 * G.radius;
+      G.verts.forEach((v, i) => { const e = Math.hypot(c.xy[0] - G.centre[0] - G.radius * v[0], c.xy[1] - G.centre[1] - G.radius * v[1], c.z - G.centre[2] - G.radius * v[2]); if (e < d) { d = e; at = i; } });
+      const ft = at >= 0 ? fts[at] : null;
+      if (!ft || ft.order !== c.order) return null;
+      match.set(c.cls, ft.i);
+    }
+    return { kind: 'fade', exact: true, sc, turn: 0, cf, cw, ...makeXform(sc, ax, ay, cf, cw, az), home, match, id: scene.id, err: 0, sets: null };
+  };
+  // (a pillow of the sphere lies on a globe, so its corners are not in the plane z = 0: unfold-sph.js)
+  const round = !!(scene.hyp && scene.hyp.round);
+  if (round && scene.hyp.globe && one && one.shape === 'plate' && one.plate && one.plate.round && scene.group.fold === 'disc') {
+    const same = onRoundPlate();
+    if (same) return same;
+  }
   let kind = 'fade', M = null, dst = null, ball = null, plate = null;
-  if (one && !one.shape && scene.group.fold === 'hinge' && corners.every((c) => !c.onMirror && Math.abs(c.z) < 1e-6 * scene.size + 1e-9)
+  if (one && !one.shape && scene.group.fold === 'hinge' && corners.every((c) => !c.onMirror && (round || Math.abs(c.z) < 1e-6 * scene.size + 1e-9))
     && one.ends.length === corners.length && one.ends.every((e) => e.kind === 'spike' && Math.abs(e.dir[1]) < 1e-3)) {
     dst = one.ends.map((e) => ({ order: orderOf(e.f), f: e.f, xy: planar([one.c[0] + (one.R + e.h) * e.dir[0], one.c[1] + (one.R + e.h) * e.dir[1], one.c[2] + (one.R + e.h) * e.dir[2]], one.c), end: e }));
     M = bestMatch(corners, dst);
@@ -753,8 +811,8 @@ export function placeOnFigure(scene, fig) {
   } else if (one && one.shape === 'plate' && one.plate && scene.group.fold === 'disc' && corners.every((c) => c.onMirror)) {
     const cps = (one.plate.cornerPts || []).filter((cp) => !cp.ideal);
     if (cps.length === corners.length && !(one.plate.interiorCones || []).length) {
-      const cornerFeats = feats.filter((x) => x.kind === 'corner');
-      dst = cps.map((cp, i) => ({ order: cp.order, f: cornerFeats[cp.idx] ? cornerFeats[cp.idx].i : (cornerFeats[i] ? cornerFeats[i].i : -1), xy: planar([one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]], one.c) }));
+      const fts = cornerFeatsOf(cps);
+      dst = cps.map((cp, i) => ({ order: cp.order, f: fts[i] ? fts[i].i : -1, xy: planar([one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]], one.c) }));
       M = bestMatch(corners, dst);
       if (M) { kind = 'plate'; plate = one; }
     }
@@ -767,10 +825,10 @@ export function placeOnFigure(scene, fig) {
       && one.plate.contour && one.plate.contour.length >= 3) {
       const cf = scene.frame.center, cw = home.c.slice(), sc = (STAND_IN * home.r) / scene.frame.radius;
       const { q, toWorld, toFold } = makeXform(sc, PLANE_U.slice(), PLANE_V.slice(), cf, cw);
-      const cornerFeats = feats.filter((x) => x.kind === 'corner');
+      const fts = cornerFeatsOf(cps);
       const cpSorted = cps.slice().sort((a, b) => b.u - a.u), mirSorted = mirCorners.slice().sort((a, b) => b.z - a.z);
       const matchCP = new Map();
-      mirSorted.forEach((c, k) => { const cp = cpSorted[k], ft = cornerFeats[cp.idx] || cornerFeats[k]; matchCP.set(c.cls, ft ? ft.i : -1); });
+      mirSorted.forEach((c, k) => { const ft = fts[cps.indexOf(cpSorted[k])]; matchCP.set(c.cls, ft ? ft.i : -1); });
       matchCP.set(coneCorners[0].cls, ics[0].f);
 
       const cx0 = coneCorners[0].xy[0], cy0 = coneCorners[0].xy[1], dx = mirCorners[0].xy[0] - cx0, dy = mirCorners[0].xy[1] - cy0;
@@ -800,9 +858,9 @@ export function placeOnFigure(scene, fig) {
     for (const p of pose.pieces) {
       for (const e of p.ends || []) if (e.kind === 'spike' && Number.isInteger(e.f) && e.tip) marks.push({ f: e.f, kind: 'cone', order: orderOf(e.f), xy: planar(e.tip, cw) });
       if (!p.plate) continue;
-      const cornerFeats = feats.filter((x) => x.kind === 'corner');
+      const fts = cornerFeatsOf(p.plate.cornerPts || []);
       (p.plate.cornerPts || []).forEach((cp, i) => {
-        const ft = cornerFeats[cp.idx] || cornerFeats[i];
+        const ft = fts[i];
         if (!cp.ideal && ft) marks.push({ f: ft.i, kind: 'corner', order: cp.order, xy: planar([p.c[0] + cp.p[0], p.c[1] + cp.p[1], p.c[2] + cp.p[2]], cw) });
       });
       for (const ic of p.plate.interiorCones || []) if (Number.isInteger(ic.f) && ic.tip) marks.push({ f: ic.f, kind: 'cone', order: ic.order, xy: planar([p.c[0] + ic.tip[0], p.c[1] + ic.tip[1], p.c[2] + ic.tip[2]], cw) });
@@ -876,7 +934,7 @@ export function placeOnFigure(scene, fig) {
     const ay = [-st * PLANE_U[0] + ct * PLANE_V[0], -st * PLANE_U[1] + ct * PLANE_V[1], -st * PLANE_U[2] + ct * PLANE_V[2]];
     return { kind: kind2, sc, turn, cf, cw, ...makeXform(sc, ax, ay, cf, cw), home, match, id: scene.id, err: M ? M.fit.err : 0, sets: null };
   };
-  if (!M && !scene.hyp && one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
+  if (!M && (!scene.hyp || round) && one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
     const pl = one.plate, cps = (pl.cornerPts || []).filter((cp) => !cp.ideal), ics = pl.interiorCones || [], contour = pl.contour;
     const mir = corners.filter((c) => c.onMirror), con = corners.filter((c) => !c.onMirror);
     if (cps.length === 1 && ics.length === 1 && mir.length === 1 && con.length === 1 && cps[0].order === mir[0].order && ics[0].order === con[0].order

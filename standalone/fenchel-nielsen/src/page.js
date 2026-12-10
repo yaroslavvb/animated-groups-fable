@@ -36,6 +36,7 @@ import { createZipView, stepCountOf } from './zipview.js';
 import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
 import { hypUnfoldKey } from './unfold-hyp.js';
+import { sphUnfoldKey } from './unfold-sph.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
@@ -704,6 +705,7 @@ function zipUp(at = 0, quiet = false) {
 function unfoldKey() {
   if (!m) return null;
   if (m.kind === 'H') { const hk = hypUnfoldKey(sigOf(m)); return hk && canUnfold(hk) ? hk : null; }
+  if (m.kind === 'S') { const sk = sphUnfoldKey(sigOf(m)); return sk && canUnfold(sk) ? sk : null; }
   if (m.kind !== 'E') return null;
   const key = !m.euclid ? '2222' : m.st && !m.st.frieze && !m.st.rosette ? m.st.key : null;
   return key && canUnfold(key) ? key : null;
