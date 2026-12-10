@@ -80,8 +80,21 @@ try {
   await page.locator('#btn-walk-reset').click();
   assert.equal((await page.textContent('#walker-word')).trim(), 'e');
 
-  // Wallpaper -> *2222 (29 affine collapsed vs 101 total) + Lattice view
+  // Wallpaper -> *632 -> 2-gen set switcher + descriptions + Word Walker
   await page.locator('.fam-tab[data-fam="wp"]').click();
+  await page.locator('.grp-pill[data-group="*632"]').click();
+  const s632UrlBefore = await canvasNonBlank();
+  await page.locator('.genset-pill[data-gs="2gen"]').click();
+  assert.ok(page.url().includes('gs=2gen'), `URL hash updated with gs=2gen: ${page.url()}`);
+  assert.equal(await page.locator('[data-step-gen]').count(), 2);
+  const actionTxt = await page.textContent('.action-table');
+  assert.ok(actionTxt.includes('6-fold turn') && actionTxt.includes('mirror'), `Generator descriptions visible: ${actionTxt}`);
+  await page.locator('[data-step-gen="r"]').click();
+  assert.equal((await page.textContent('#walker-word')).trim(), 'r');
+  const s632UrlAfter = await canvasNonBlank();
+  assert.ok(s632UrlAfter.ratio > 0.05 && s632UrlBefore.ratio > 0.05);
+
+  // Wallpaper -> *2222 (29 affine collapsed vs 101 total) + Lattice view
   await page.locator('.grp-pill[data-group="*2222"]').click();
   assert.equal(await page.locator('.sub-card').count(), 29);
   await page.locator('#chk-aff').uncheck();
@@ -135,6 +148,12 @@ try {
   assert.ok(phoneCheck.sw <= phoneCheck.iw, `Phone no horizontal overflow: ${phoneCheck.sw} <= ${phoneCheck.iw}`);
   assert.ok(phoneCheck.sgRect.width > 250 && phoneCheck.sgRect.right <= phoneCheck.iw + 1);
   assert.ok(phoneCheck.tileRect.width > 250 && phoneCheck.tileRect.height > 150);
+
+  // Also check *632 2-gen on 390px phone viewport
+  await phone.goto(`${url}#fam=wp&g=*632&sub=*632/*333[6]&p=1&gs=2gen`, { waitUntil: 'load' });
+  await phone.waitForSelector('.genset-pill[data-gs="2gen"].is-active');
+  const phoneOverflow = await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  assert.ok(phoneOverflow, 'Phone no horizontal overflow on *632 2-gen view');
 
   assert.deepEqual(errors, []);
   console.log('Browser verification passed: desktop (all 5 families, beads, walker, lattice, empty state) + 390px phone layout, 0 errors.');

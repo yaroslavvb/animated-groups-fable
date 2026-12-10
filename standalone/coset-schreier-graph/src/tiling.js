@@ -763,7 +763,7 @@ function quantEdge3D(p1, p2, scale) {
   return `${mx},${my},${mz}`;
 }
 
-function evalWordMatrix(word, geom) {
+export function evalWordMatrix(word, geom) {
   let acc = geom.idMat();
   if (!word || word === 'e') return acc;
   for (let i = 0; i < word.length; i++) {
@@ -924,6 +924,7 @@ export function renderTiling(canvas, opts) {
     showMotifs = true,
     walkerWord = '',
     hoverWord = null,
+    highlightedGenEdge = null,
     sphereRot = [0.42, -0.35],
   } = opts;
 
@@ -1032,6 +1033,63 @@ export function renderTiling(canvas, opts) {
         ctx.stroke();
       }
       if (t.c3[2] > 0) hitList.push({ word: t.word, color: t.color, pts: pts2 });
+    }
+
+    // Highlighted generator geometric overlay (sphere axis or mirror plane)
+    if (highlightedGenEdge && highlightedGenEdge.overlay) {
+      const ov = highlightedGenEdge.overlay;
+      const stroke = highlightedGenEdge.stroke || '#ffffff';
+      if (ov.kind === 'sphere-axis') {
+        for (const sgn of [1, -1]) {
+          const v = rot3Apply(sphereRot, ov.axis.map((x) => x * sgn));
+          if (v[2] > -0.05) {
+            const px = cx + v[0] * R;
+            const py = cy - v[1] * R;
+            ctx.beginPath();
+            ctx.arc(px, py, 9, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px, py, 6.5, 0, 2 * Math.PI);
+            ctx.fillStyle = stroke;
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(ov.order || ''), px, py + 0.5);
+          }
+        }
+      } else if (ov.kind === 'sphere-mirror') {
+        const n = ov.normal;
+        const ref = Math.abs(n[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0];
+        const u1 = sNorm(sCross(n, ref));
+        const u2 = sNorm(sCross(n, u1));
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (const pass of [{ color: '#ffffff', width: 5 }, { color: stroke, width: 2.6 }]) {
+          ctx.beginPath();
+          let pen = false;
+          for (let i = 0; i <= 72; i++) {
+            const a = (2 * Math.PI * i) / 72;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            const pt = [u1[0] * ca + u2[0] * sa, u1[1] * ca + u2[1] * sa, u1[2] * ca + u2[2] * sa];
+            const v = rot3Apply(sphereRot, pt);
+            if (v[2] >= 0) {
+              const px = cx + v[0] * R;
+              const py = cy - v[1] * R;
+              if (!pen) { ctx.moveTo(px, py); pen = true; }
+              else ctx.lineTo(px, py);
+            } else {
+              pen = false;
+            }
+          }
+          ctx.strokeStyle = pass.color;
+          ctx.lineWidth = pass.width;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
     ctx.restore();
 
@@ -1180,6 +1238,77 @@ export function renderTiling(canvas, opts) {
     if (hoverWord !== null && t.word === hoverWord) {
       strokeTile(t, '#ffffff', 2.4);
     }
+  }
+
+  // Highlighted generator geometric overlay (2D Euclidean or Poincaré disc)
+  if (highlightedGenEdge && highlightedGenEdge.overlay) {
+    const ov = highlightedGenEdge.overlay;
+    const stroke = highlightedGenEdge.stroke || '#18181b';
+    ctx.save();
+    ctx.lineCap = 'round';
+    if (ov.kind === 'point') {
+      const [px, py] = mapPt(ov.center);
+      ctx.beginPath();
+      ctx.arc(px, py, 9.5, 0, 2 * Math.PI);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, 2 * Math.PI);
+      ctx.fillStyle = stroke;
+      ctx.fill();
+      if (ov.order) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(ov.order), px, py + 0.5);
+      }
+    } else if (ov.kind === 'line') {
+      const a = mapPt([ov.p[0] - 4 * ov.d[0], ov.p[1] - 4 * ov.d[1]]);
+      const b = mapPt([ov.p[0] + 4 * ov.d[0], ov.p[1] + 4 * ov.d[1]]);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      if (ov.glide) ctx.setLineDash([7, 5]);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    } else if (ov.kind === 'shift') {
+      const a = mapPt(geom.center);
+      const b = mapPt([geom.center[0] + ov.vec[0], geom.center[1] + ov.vec[1]]);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5.5;
+      ctx.stroke();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      ctx.beginPath();
+      ctx.moveTo(b[0], b[1]);
+      ctx.lineTo(b[0] - 9 * Math.cos(ang - 0.45), b[1] - 9 * Math.sin(ang - 0.45));
+      ctx.lineTo(b[0] - 9 * Math.cos(ang + 0.45), b[1] - 9 * Math.sin(ang + 0.45));
+      ctx.closePath();
+      ctx.fillStyle = stroke;
+      ctx.fill();
+    } else if (ov.kind === 'hyp-line') {
+      const a = mapPt(ov.p1);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      drawGeodesicEdge(ctx, ov.p1, ov.p2, mapPt);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   ctx.restore();

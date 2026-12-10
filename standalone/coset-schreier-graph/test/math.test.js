@@ -14,6 +14,7 @@ import {
   buildLattice,
   catalogEntryUrl,
 } from '../src/math.js';
+import { getGeneratorSets, buildGenEdgesForSet } from '../src/generators.js';
 import { buildGroupGeometry, evalRelatorWord } from '../src/tiling.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -192,4 +193,84 @@ test('polyhedral geometries generate exact finite spherical group orders', () =>
     }
     assert.equal(seen.size, expected[g.name], `${g.name} group order`);
   }
+});
+
+test('all alternate generating sets across 61 groups generate 100% of original generators and have descriptions', () => {
+  const keyOf = (M) => M.map((v) => Math.round(v * 1e4)).join(',');
+  for (const g of catalog.groups) {
+    const geom = buildGroupGeometry(g);
+    const sets = getGeneratorSets(g);
+    assert.ok(sets.length >= 1, `${g.name} has at least 1 generating set`);
+    const targetKeys = new Set(g.gens.map((ch) => keyOf(geom.genMats[ch])));
+    for (const gs of sets) {
+      assert.ok(gs.specs.length >= 1, `${g.name}:${gs.id} non-empty specs`);
+      for (const sp of gs.specs) {
+        assert.ok(sp.shortDesc && sp.longDesc, `${g.name}:${gs.id}:${sp.gen} has descriptions`);
+      }
+      if (gs.isDefault) continue;
+      // Verify Tietze generation of all g.gens
+      const candMats = [];
+      for (const sp of gs.specs) {
+        let acc = geom.idMat();
+        for (const ch of sp.word) {
+          const low = ch.toLowerCase();
+          const M = ch === low ? geom.genMats[low] : geom.invFn(geom.genMats[low]);
+          acc = geom.mul(M, acc);
+        }
+        candMats.push(acc);
+        const inv = geom.invFn(acc);
+        if (keyOf(inv) !== keyOf(acc)) candMats.push(inv);
+      }
+      const id = geom.idMat();
+      const seen = new Set([keyOf(id)]);
+      const q = [id];
+      const found = new Set();
+      let head = 0;
+      while (head < q.length && seen.size < 8000 && found.size < targetKeys.size) {
+        const cur = q[head++];
+        for (const m of candMats) {
+          const nxt = geom.mul(m, cur);
+          const k = keyOf(nxt);
+          if (!seen.has(k)) {
+            seen.add(k);
+            if (targetKeys.has(k)) found.add(k);
+            q.push(nxt);
+          }
+        }
+      }
+      assert.equal(found.size, targetKeys.size, `${g.name}:${gs.id} generates all original generators`);
+    }
+  }
+});
+
+test('all 809 subgroups x all generating sets preserve color-group invariants & *632 2-gen check', () => {
+  for (const g of catalog.groups) {
+    const sets = getGeneratorSets(g);
+    for (const s of g.subs) {
+      const basePerms = parseCosets(s.cosets, g.gens);
+      const baseInfo = classifyColorGroup(basePerms, s.n);
+      for (const gs of sets) {
+        const edges = buildGenEdgesForSet(g, s, gs);
+        const permMap = Object.fromEntries(edges.map((e) => [e.gen, e.perm]));
+        const altInfo = classifyColorGroup(permMap, s.n);
+        assert.equal(altInfo.order, baseInfo.order, `${s.name} ${gs.id} order`);
+        assert.equal(altInfo.label, baseInfo.label, `${s.name} ${gs.id} label`);
+        assert.equal(altInfo.bucket, baseInfo.bucket, `${s.name} ${gs.id} bucket`);
+      }
+    }
+  }
+
+  const s632 = catalog.groups.find((x) => x.fam === 'wp' && x.name === '*632');
+  const sets = getGeneratorSets(s632);
+  const twoGen = sets.find((x) => x.id === '2gen');
+  assert.ok(twoGen, '*632 offers 2gen set');
+  assert.equal(twoGen.specs.length, 2);
+  assert.equal(twoGen.specs[0].gen, 'r');
+  assert.equal(twoGen.specs[0].order, 6);
+  assert.equal(twoGen.specs[0].directed, true);
+  assert.match(twoGen.specs[0].shortDesc, /6-fold/);
+  assert.equal(twoGen.specs[1].gen, 'm');
+  assert.equal(twoGen.specs[1].order, 2);
+  assert.equal(twoGen.specs[1].directed, false);
+  assert.match(twoGen.specs[1].shortDesc, /mirror/);
 });

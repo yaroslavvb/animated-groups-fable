@@ -3,13 +3,12 @@ import {
   PALETTE,
   dispSym,
   parseCosets,
-  applyWord,
   placementClasses,
   classifyColorGroup,
-  analyzeGenerators,
   buildLattice,
   catalogEntryUrl,
 } from './math.js';
+import { getGeneratorSets, buildGenEdgesForSet } from './generators.js';
 import { renderSchreierGraph, renderMiniSchreier } from './schreier-svg.js';
 import { renderTiling, hitTestTiling } from './tiling.js';
 
@@ -21,12 +20,13 @@ for (const g of catalogData.groups) {
 function enrichGroup(g) {
   if (g._enriched) return g;
   g._enriched = true;
+  g.genSets = getGeneratorSets(g);
   for (const s of g.subs) {
     s.genPerms = parseCosets(s.cosets, g.gens);
     s.info = classifyColorGroup(s.genPerms, s.n);
     s.classes = placementClasses(s.cosets, s.n);
-    s.genEdges = analyzeGenerators(g.gens, g.rels, s.genPerms);
     s.affKey = s.aff || s.name;
+    s._edgesBySet = {};
   }
   return g;
 }
@@ -37,12 +37,13 @@ const state = {
   subName: '*238/*248[3]',
   placementIdx: 0, // 0..K-1
   activeBead: 0,   // specific bead index inside classes[placementIdx]
+  genSetId: 'catalog',
   filterN: 0,      // 0 = All, or 2..6
   filterBucket: 'all', // 'all' | 'cyclic' | 'abelian' | 'normal-nonabelian' | 'non-normal'
   collapseAffine: true,
   viewMode: 'cards', // 'cards' | 'lattice'
   highlightedGen: null,
-  walkerWord: '',
+  walkerSteps: [], // [{ gen, word, perm }]
   hoverWord: null,
   hoverBead: null,
   hideSameSeams: false,
@@ -50,6 +51,18 @@ const state = {
   showMotifs: true,
   sphereRot: [0.42, -0.35],
 };
+
+function activeGenSet(g) {
+  return g.genSets.find((gs) => gs.id === state.genSetId) || g.genSets[0];
+}
+
+function subGenEdges(g, sub) {
+  const gs = activeGenSet(g);
+  if (!sub._edgesBySet[gs.id]) {
+    sub._edgesBySet[gs.id] = buildGenEdgesForSet(g, sub, gs);
+  }
+  return sub._edgesBySet[gs.id];
+}
 
 function loadHash() {
   const raw = (window.location.hash || '').replace(/^#/, '');
@@ -67,6 +80,8 @@ function loadHash() {
     state.fam = targetGroup.fam;
     state.groupName = targetGroup.name;
     enrichGroup(targetGroup);
+    const gsId = params.get('gs');
+    state.genSetId = gsId && targetGroup.genSets.some((x) => x.id === gsId) ? gsId : 'catalog';
     const subName = params.get('sub');
     const foundSub = targetGroup.subs.find((s) => s.name === subName) || targetGroup.subs[0] || null;
     state.subName = foundSub ? foundSub.name : '';
@@ -89,6 +104,9 @@ function saveHash() {
     params.set('sub', state.subName);
     params.set('p', String(state.placementIdx + 1));
   }
+  if (state.genSetId && state.genSetId !== 'catalog') {
+    params.set('gs', state.genSetId);
+  }
   try {
     window.history.replaceState(null, '', '#' + params.toString());
   } catch {
@@ -109,7 +127,9 @@ function currentSub(g) {
 function selectGroup(fam, name) {
   state.fam = fam;
   state.groupName = name;
-  state.walkerWord = '';
+  state.genSetId = 'catalog';
+  state.walkerSteps = [];
+  state.highlightedGen = null;
   state.hoverWord = null;
   state.hoverBead = null;
   const g = currentGroup();
@@ -132,7 +152,8 @@ function selectSub(sub) {
   state.subName = sub.name;
   state.placementIdx = 0;
   state.activeBead = sub.classes[0][0];
-  state.walkerWord = '';
+  state.walkerSteps = [];
+  state.highlightedGen = null;
   state.hoverWord = null;
   state.hoverBead = null;
   saveHash();
@@ -143,6 +164,14 @@ function selectBead(sub, bead) {
   const pIdx = sub.classes.findIndex((c) => c.includes(bead));
   state.placementIdx = pIdx >= 0 ? pIdx : 0;
   state.activeBead = bead;
+  saveHash();
+  renderAll();
+}
+
+function selectGenSet(gsId) {
+  state.genSetId = gsId;
+  state.walkerSteps = [];
+  state.highlightedGen = null;
   saveHash();
   renderAll();
 }
@@ -228,7 +257,7 @@ function renderLatticeSvg(g, list, activeSub) {
   const W = Math.max(360, maxCols * 88 + 32);
   const H = ns.length * rowH + 24;
 
-  const pos = new Map(); // idx (-1 for G) -> [x, y]
+  const pos = new Map();
   pos.set(-1, [W / 2, 24]);
   ns.slice(1).forEach((n, rIdx) => {
     const indices = rowsByN.get(n);
@@ -264,7 +293,6 @@ function renderLatticeSvg(g, list, activeSub) {
   }
 
   const nodes = [];
-  // Top G/G[1] node
   const [gx, gy] = pos.get(-1);
   nodes.push(
     `<g><rect x="${(gx - 38).toFixed(1)}" y="${(gy - 13).toFixed(1)}" width="76" height="26" rx="13" fill="#18181b"/>` +
@@ -300,7 +328,6 @@ function renderAll() {
   const famGroups = catalogData.groups.filter((x) => x.fam === state.fam);
   const visibleSubs = getFilteredSubs(g);
 
-  // Per-index counts in active group (before filterN, after filterBucket)
   const bucketFiltered = state.filterBucket === 'all'
     ? g.subs
     : g.subs.filter((s) => s.info.bucket === state.filterBucket);
@@ -316,7 +343,6 @@ function renderAll() {
     countByN.set(s.n, (countByN.get(s.n) || 0) + 1);
   }
 
-  // Affine siblings for currently selected subgroup
   const affSiblings = sub ? g.subs.filter((s) => s.affKey === sub.affKey) : [];
 
   const topbar = `
@@ -355,7 +381,6 @@ function renderAll() {
     </div>
   `;
 
-  // Left browser column
   const browserHtml = `
     <aside class="browser-col">
       <div class="panel filter-block">
@@ -414,13 +439,14 @@ function renderAll() {
                       const sibCount = state.collapseAffine
                         ? g.subs.filter((x) => x.affKey === s.affKey).length
                         : 1;
+                      const edges = subGenEdges(g, s);
                       return (
                         `<button type="button" class="sub-card ${active ? 'is-active' : ''}" data-sub="${esc(s.name)}">` +
                         `<div class="sub-card-top">` +
                         `<span class="sub-card-name" title="${esc(dispSym(s.name))}">${esc(dispSym(shortName))}</span>` +
                         `<span class="badge ${badgeClass(s.info.bucket)}">${esc(s.info.label)}</span>` +
                         `</div>` +
-                        renderMiniSchreier(s, s.genEdges, s.info, active, active ? state.activeBead : 0) +
+                        renderMiniSchreier(s, edges, s.info, active, active ? state.activeBead : 0) +
                         `<div class="sub-card-meta">` +
                         `<span>${s.normal ? 'normal · .1' : `${s.k} placements`}</span>` +
                         (sibCount > 1 ? `<span>×${sibCount} #k</span>` : `<span>|P|=${s.info.order}</span>`) +
@@ -444,7 +470,6 @@ function renderAll() {
     </aside>
   `;
 
-  // Right stage column
   const stageHtml = sub ? renderStageHtml(g, sub) : renderEmptyStageHtml(g);
 
   root.innerHTML = `${topbar}<main class="workspace">${browserHtml}${stageHtml}</main>`;
@@ -453,6 +478,7 @@ function renderAll() {
 }
 
 function renderEmptyStageHtml(g) {
+  const gs = activeGenSet(g);
   return `
     <section class="stage-col">
       <div class="panel">
@@ -472,19 +498,53 @@ function renderEmptyStageHtml(g) {
           <canvas id="tiling-canvas" class="tiling-canvas ${g.fam === 'polyhedral' ? 'is-sphere' : ''}"></canvas>
         </div>
       </div>
+      <div class="panel details-grid" data-ss-id="details-panel">
+        <div class="action-wrap">
+          <table class="action-table">
+            <thead><tr><th style="text-align:left;">gen</th><th style="text-align:left;">description</th></tr></thead>
+            <tbody>
+              ${gs.specs
+                .map(
+                  (sp) =>
+                    `<tr><td class="gen-cell">${esc(sp.gen)}${sp.word !== sp.gen ? `<span class="gen-word-tag">=${esc(sp.word)}</span>` : ''}</td><td class="desc-cell" title="${esc(sp.longDesc)}">${esc(sp.shortDesc)}</td></tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="facts-list">
+          <div class="facts-row"><span class="facts-label">Relators</span><code>${esc(g.rels)}</code></div>
+        </div>
+      </div>
     </section>
   `;
 }
 
+function walkerState(sub) {
+  if (!state.walkerSteps.length) {
+    return { bead: null, word: '', display: 'e' };
+  }
+  let bead = state.activeBead;
+  let word = '';
+  const parts = [];
+  for (const st of state.walkerSteps) {
+    bead = st.perm[bead];
+    word += st.word;
+    parts.push(st.gen);
+  }
+  return { bead, word, display: parts.join('·') };
+}
+
 function renderStageHtml(g, sub) {
+  const gs = activeGenSet(g);
+  const edges = subGenEdges(g, sub);
   const fullNotation = `${dispSym(sub.name)}.${state.placementIdx + 1}`;
   const catUrl = catalogEntryUrl(g, sub.name);
-  const walkerBead = state.walkerWord ? applyWord(state.walkerWord, state.activeBead, sub.genPerms) : null;
+  const wk = walkerState(sub);
   const activeCol = PALETTE[state.activeBead % PALETTE.length];
-  const silentAtHome = sub.genEdges.filter((ge) => ge.perm && ge.perm[state.activeBead] === state.activeBead).map((ge) => ge.gen);
-  const activeAtHome = sub.genEdges.filter((ge) => ge.perm && ge.perm[state.activeBead] !== state.activeBead).map((ge) => ge.gen);
+  const silentAtHome = edges.filter((ge) => ge.perm && ge.perm[state.activeBead] === state.activeBead).map((ge) => ge.gen);
+  const activeAtHome = edges.filter((ge) => ge.perm && ge.perm[state.activeBead] !== state.activeBead).map((ge) => ge.gen);
 
-  // Lattice neighbors (supergroups & subgroups within g.subs)
   const lat = buildLattice(g.subs);
   const sIdx = g.subs.findIndex((s) => s.name === sub.name);
   const parents = sIdx >= 0 ? lat.parentsOf[sIdx].map((i) => g.subs[i]) : [];
@@ -540,35 +600,49 @@ function renderStageHtml(g, sub) {
             <h2>Coset Schreier Graph</h2>
             <span class="stage-hint">Click any bead to switch placement</span>
           </div>
+          ${
+            g.genSets.length > 1
+              ? `<div class="genset-bar" role="group" aria-label="Generating sets">
+                  <span class="filter-label">Generators</span>
+                  ${g.genSets
+                    .map(
+                      (item) =>
+                        `<button type="button" class="genset-pill ${item.id === gs.id ? 'is-active' : ''}" data-gs="${esc(item.id)}">${esc(item.label)}</button>`
+                    )
+                    .join('')}
+                </div>`
+              : ''
+          }
           <div class="schreier-box" id="schreier-box">
             ${renderSchreierGraph({
               sub,
-              genEdges: sub.genEdges,
+              genEdges: edges,
               info: sub.info,
               activeBead: state.activeBead,
               highlightedGen: state.highlightedGen,
-              walkerBead: state.hoverBead !== null ? state.hoverBead : walkerBead,
+              walkerBead: state.hoverBead !== null ? state.hoverBead : wk.bead,
               classes: sub.classes,
             })}
           </div>
-          <div class="gen-strip" id="gen-strip" title="Hover to highlight edges; click to step Word Walker">
+          <div class="gen-strip" id="gen-strip" title="Hover to highlight edges & geometry; click to step Word Walker">
             <span class="filter-label">Step</span>
-            ${sub.genEdges
+            ${edges
               .map(
                 (ge) =>
-                  `<button type="button" class="gen-chip" data-step-gen="${esc(ge.gen)}">` +
+                  `<button type="button" class="gen-chip" data-step-gen="${esc(ge.gen)}" title="${esc(ge.longDesc)}${ge.word !== ge.gen ? ` (= ${ge.word})` : ''}">` +
                   `<span class="g-dot" style="background:${ge.stroke}"></span>` +
                   `<span>${esc(ge.gen)}</span>` +
+                  `<span class="g-desc">${esc(ge.shortDesc)}</span>` +
                   `<span class="g-cyc">${esc(ge.cycles)}</span>` +
                   `</button>`
               )
               .join('')}
           </div>
           <div class="walker-bar" id="walker-bar">
-            <span>Word: <span class="walker-word" id="walker-word">${state.walkerWord ? esc(state.walkerWord.split('').join('·')) : 'e'}</span> → color <strong>${walkerBead !== null ? walkerBead : state.activeBead}</strong></span>
+            <span>Word: <span class="walker-word" id="walker-word">${esc(wk.display)}</span> → color <strong>${wk.bead !== null ? wk.bead : state.activeBead}</strong></span>
             <span>
-              <button type="button" class="btn is-sm" id="btn-walk-undo" ${state.walkerWord ? '' : 'disabled'}>Undo</button>
-              <button type="button" class="btn is-sm" id="btn-walk-reset" ${state.walkerWord ? '' : 'disabled'}>Reset</button>
+              <button type="button" class="btn is-sm" id="btn-walk-undo" ${state.walkerSteps.length ? '' : 'disabled'}>Undo</button>
+              <button type="button" class="btn is-sm" id="btn-walk-reset" ${state.walkerSteps.length ? '' : 'disabled'}>Reset</button>
             </span>
           </div>
         </div>
@@ -593,26 +667,32 @@ function renderStageHtml(g, sub) {
       </div>
 
       <div class="panel details-grid" data-ss-id="details-panel">
-        <div>
-          <table class="action-table" aria-label="Generator color permutation table">
+        <div class="action-wrap">
+          <table class="action-table" aria-label="Generator descriptions and color permutations">
             <thead>
               <tr>
                 <th style="text-align:left;">gen</th>
+                <th style="text-align:left;">description</th>
                 ${Array.from({ length: sub.n }, (_, i) => `<th><span class="sw-pill" style="background:${PALETTE[i].hex};color:${PALETTE[i].fg}">${i}</span></th>`).join('')}
                 <th style="text-align:left;">cycles</th>
               </tr>
             </thead>
             <tbody>
-              ${g.gens
-                .map((genChar) => {
-                  const p = sub.genPerms[genChar];
-                  const ge = sub.genEdges.find((x) => x.gen === genChar);
-                  const dot = ge ? `<span class="swatch-dot" style="background:${ge.stroke};margin-right:4px;"></span>` : '';
-                  const cells = p
+              ${edges
+                .map((ge) => {
+                  const dot = `<span class="swatch-dot" style="background:${ge.stroke};margin-right:4px;"></span>`;
+                  const wordTag = ge.word !== ge.gen ? `<span class="gen-word-tag">=${esc(ge.word)}</span>` : '';
+                  const cells = ge.perm
                     .map((img) => `<td><span class="sw-pill" style="background:${PALETTE[img].hex};color:${PALETTE[img].fg}">${img}</span></td>`)
                     .join('');
-                  const cyc = ge ? ge.cycles : '';
-                  return `<tr><td class="gen-cell">${dot}${esc(genChar)}</td>${cells}<td class="cyc-cell">${esc(cyc)}</td></tr>`;
+                  return (
+                    `<tr data-hover-gen="${esc(ge.gen)}" title="${esc(ge.longDesc)}">` +
+                    `<td class="gen-cell">${dot}${esc(ge.gen)}${wordTag}</td>` +
+                    `<td class="desc-cell">${esc(ge.shortDesc)}</td>` +
+                    `${cells}` +
+                    `<td class="cyc-cell">${esc(ge.cycles)}</td>` +
+                    `</tr>`
+                  );
                 })
                 .join('')}
             </tbody>
@@ -650,35 +730,34 @@ function renderStageHtml(g, sub) {
 }
 
 function renderWorkspaceOnly() {
-  // Fast update for bead/placement/walker/tiling interactions without rebuilding browser list
   const g = currentGroup();
   const sub = currentSub(g);
   if (!sub) return;
+  const edges = subGenEdges(g, sub);
+  const wk = walkerState(sub);
   const heroEl = document.getElementById('hero-notation');
   if (heroEl) heroEl.textContent = `${dispSym(sub.name)}.${state.placementIdx + 1}`;
   const schreierBox = document.getElementById('schreier-box');
-  const walkerBead = state.walkerWord ? applyWord(state.walkerWord, state.activeBead, sub.genPerms) : null;
   if (schreierBox) {
     schreierBox.innerHTML = renderSchreierGraph({
       sub,
-      genEdges: sub.genEdges,
+      genEdges: edges,
       info: sub.info,
       activeBead: state.activeBead,
       highlightedGen: state.highlightedGen,
-      walkerBead: state.hoverBead !== null ? state.hoverBead : walkerBead,
+      walkerBead: state.hoverBead !== null ? state.hoverBead : wk.bead,
       classes: sub.classes,
     });
     bindSchreierBeads(sub);
   }
-  const ww = document.getElementById('walker-word');
   const wBar = document.getElementById('walker-bar');
-  if (ww && wBar) {
-    const wb = walkerBead !== null ? walkerBead : state.activeBead;
-    wBar.querySelector('span').innerHTML = `Word: <span class="walker-word" id="walker-word">${state.walkerWord ? esc(state.walkerWord.split('').join('·')) : 'e'}</span> → color <strong>${wb}</strong>`;
+  if (wBar) {
+    const wb = wk.bead !== null ? wk.bead : state.activeBead;
+    wBar.querySelector('span').innerHTML = `Word: <span class="walker-word" id="walker-word">${esc(wk.display)}</span> → color <strong>${wb}</strong>`;
     const u = document.getElementById('btn-walk-undo');
     const r = document.getElementById('btn-walk-reset');
-    if (u) u.disabled = !state.walkerWord;
-    if (r) r.disabled = !state.walkerWord;
+    if (u) u.disabled = !state.walkerSteps.length;
+    if (r) r.disabled = !state.walkerSteps.length;
   }
   document.querySelectorAll('#pl-pills .pl-pill').forEach((btn) => {
     const idx = Number(btn.getAttribute('data-pl'));
@@ -691,6 +770,11 @@ function drawTilingStage(g, sub) {
   const canvas = document.getElementById('tiling-canvas');
   if (!canvas) return;
   const dummyPerms = Object.fromEntries(g.gens.map((ch) => [ch, [0]]));
+  const edges = sub ? subGenEdges(g, sub) : [];
+  const wk = sub ? walkerState(sub) : { word: '' };
+  const highlightedGenEdge = state.highlightedGen
+    ? edges.find((e) => e.gen === state.highlightedGen) || null
+    : null;
   const res = renderTiling(canvas, {
     group: g,
     sub: sub || { n: 1, f: [] },
@@ -699,8 +783,9 @@ function drawTilingStage(g, sub) {
     hideSameSeams: state.hideSameSeams,
     showHDomain: state.showHDomain,
     showMotifs: state.showMotifs,
-    walkerWord: state.walkerWord,
+    walkerWord: wk.word,
     hoverWord: state.hoverWord,
+    highlightedGenEdge,
     sphereRot: state.sphereRot,
   });
   lastTilingHits = res.hitList;
@@ -800,7 +885,14 @@ function bindEvents(g, sub) {
 
   if (!sub) return;
 
+  const edges = subGenEdges(g, sub);
   bindSchreierBeads(sub);
+
+  document.querySelectorAll('[data-gs]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectGenSet(btn.getAttribute('data-gs'));
+    });
+  });
 
   document.querySelectorAll('#pl-pills .pl-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -830,7 +922,22 @@ function bindEvents(g, sub) {
       renderWorkspaceOnly();
     });
     btn.addEventListener('click', () => {
-      state.walkerWord += gen;
+      const ge = edges.find((x) => x.gen === gen);
+      if (ge) {
+        state.walkerSteps.push({ gen: ge.gen, word: ge.word, perm: ge.perm });
+        renderWorkspaceOnly();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-hover-gen]').forEach((row) => {
+    const gen = row.getAttribute('data-hover-gen');
+    row.addEventListener('mouseenter', () => {
+      state.highlightedGen = gen;
+      renderWorkspaceOnly();
+    });
+    row.addEventListener('mouseleave', () => {
+      state.highlightedGen = null;
       renderWorkspaceOnly();
     });
   });
@@ -838,14 +945,14 @@ function bindEvents(g, sub) {
   const undoBtn = document.getElementById('btn-walk-undo');
   if (undoBtn) {
     undoBtn.addEventListener('click', () => {
-      state.walkerWord = state.walkerWord.slice(0, -1);
+      state.walkerSteps.pop();
       renderWorkspaceOnly();
     });
   }
   const resetWalkBtn = document.getElementById('btn-walk-reset');
   if (resetWalkBtn) {
     resetWalkBtn.addEventListener('click', () => {
-      state.walkerWord = '';
+      state.walkerSteps = [];
       renderWorkspaceOnly();
     });
   }
@@ -937,6 +1044,11 @@ function bindEvents(g, sub) {
 window.addEventListener('resize', () => {
   const g = currentGroup();
   drawTilingStage(g, currentSub(g));
+});
+
+window.addEventListener('hashchange', () => {
+  loadHash();
+  renderAll();
 });
 
 loadHash();
