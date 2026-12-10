@@ -303,6 +303,19 @@ board, *"For the donut I want two fingered rotation of the donut, using my touch
 and a mouse wheel turns too. Checked with synthetic wheel events in headless Chrome, not on a real trackpad. A round-arrow button in the pane's corner puts the view back as the page opens with it (turn
 and zoom); it shows only while the view is not that one (his twelfth ask, same board: *"add a reset icon to reset
 orientation of donut to the original"*).
+
+**Turning, since Thu 10 Dec 2026, is the Fenchel–Nielsen page's** (his ask that day: *"port surface controls from
+…fenchel-nielsen-cut.html … currently twist-of-o the 3d rotation feels weird, it should be the same as in the
+fenchel-nielsen"*). The azimuth-and-elevation turntable above (a drag of 0.45° a pixel, a wall at ±89° of elevation)
+is gone. The view is a quaternion, turned by a copy of that page's `turn.js` (`standalone/fenchel-nielsen/src`): a
+drag turns the torus 1:1, 0.008 rad a pixel, about the screen's axis across the drag, over the poles with no wall,
+and a loop of the hand brings it home with no drift; let go while moving, it runs on and slows down (500 ms, the
+release share of `release.js`). Two fingers sliding on a trackpad turn it (0.0045 rad a pixel); a mouse's wheel now
+zooms, as there (`wheel-kind.js` tells a mouse from a trackpad); a pinch zooms; two fingers turning (Safari's
+trackpad, or on the glass) turn the picture about the line of sight. While the tiles stack, the turn is a lean on top
+of the view from straight above, forgotten when the journey moves, as before. `view.az`, `.el`, `.daz`, `.del` are
+still read and set in degrees for `check.mjs` and `tools/video`. Left out of the port: that page's wheel smoother and
+its touch-swipe momentum filter (here a touch drag turns 1:1 and flings like a mouse), and the arrow keys.
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 

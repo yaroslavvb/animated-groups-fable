@@ -87,7 +87,7 @@
   <h1>The twist of <span class="o">o</span></h1>
   <div class="panes">
     <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one hexagon to a tile, the tiles stacked along the lattice"></canvas></div>
-    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open and lays flat; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
+    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open and lays flat; drag, or slide two fingers on a trackpad, to turn it any way round; pinch or a mouse's wheel to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
   </div>
   <div class="ctl">
     <button id="play" class="play" type="button" data-state="play" aria-label="Play the twist" title="Play the twist"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
@@ -405,17 +405,114 @@
 
   const torus = document.getElementById('torus');
   const gl = torus.getContext('webgl', { antialias: true, alpha: false });
-  const HOME = { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }, view = { ...HOME };
+  // ---- the eye: turned as the Fenchel–Nielsen page turns its surface (his ask, Thu 10 Dec 2026: "the 3d rotation
+  // feels weird, it should be the same as in the fenchel-nielsen"). Ported from that page's turn.js, release.js and
+  // wheel-kind.js (animated-groups-fable standalone/fenchel-nielsen/src): the view is any rotation (a unit quaternion
+  // [x, y, z, w] taking the world into the eye's space: x right, y up, z toward the eye), so there is no wall at
+  // the poles; a stroke turns the torus about the screen's axis across it, from an anchor, so a hand going round a
+  // loop brings it home with no drift; a mouse or a finger let go while moving runs on and slows down.
+  const qmul = (a, b) => [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+  const qconj = (q) => [-q[0], -q[1], -q[2], q[3]];
+  const qunit = (q) => { const l = Math.hypot(q[0], q[1], q[2], q[3]); return l > 1e-300 ? [q[0] / l, q[1] / l, q[2] / l, q[3] / l] : [0, 0, 0, 1]; };
+  const qangle = (a, b) => { const d = qmul(a, qconj(b)); return 2 * Math.atan2(Math.hypot(d[0], d[1], d[2]), Math.abs(d[3])); };
+  function qpow(q, k) {
+    const s = q[3] < 0 ? -1 : 1, w = Math.min(1, s * q[3]), l = Math.hypot(q[0], q[1], q[2]);
+    if (l < 1e-12) return [0, 0, 0, 1];
+    const a = Math.atan2(l, w) * k, f = (s * Math.sin(a)) / l;
+    return [q[0] * f, q[1] * f, q[2] * f, Math.cos(a)];
+  }
+  const qslerp = (a, b, k) => (k <= 0 ? a : k >= 1 ? b : qunit(qmul(qpow(qmul(b, qconj(a)), k), a)));
+  /** The world-to-eye matrix of q, rows first. */
+  function qmat(q) {
+    const [x, y, z, w] = q;
+    return [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+      2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+      2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+  }
+  /** The view whose eye axes, in the world, are r, u, e. */
+  function fromAxes(r, u, e) {
+    const m00 = r[0], m01 = r[1], m02 = r[2], m10 = u[0], m11 = u[1], m12 = u[2], m20 = e[0], m21 = e[1], m22 = e[2], tr = m00 + m11 + m22;
+    let x, y, z, w;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = s / 4; x = (m21 - m12) / s; y = (m02 - m20) / s; z = (m10 - m01) / s; }
+    else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; w = (m21 - m12) / s; x = s / 4; y = (m01 + m10) / s; z = (m02 + m20) / s; }
+    else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; w = (m02 - m20) / s; x = (m01 + m10) / s; y = s / 4; z = (m12 + m21) / s; }
+    else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = s / 4; }
+    return qunit([x, y, z, w]);
+  }
+  /** The view this page had as an azimuth and an elevation (degrees): turned az about the world's z, then tipped. */
+  function viewQ(azD, elD) {
+    const a = azD * Math.PI / 180, e = elD * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
+    return fromAxes([ca, -sa, 0], [sa * se, ca * se, ce], [-sa * ce, -ca * ce, se]);
+  }
+  /** A view as that azimuth and elevation (degrees), its roll left out. */
+  function azElOf(q) {
+    const m = qmat(q), el = Math.asin(Math.max(-1, Math.min(1, m[8])));
+    return { az: Math.hypot(m[6], m[7]) > 1e-9 ? Math.atan2(-m[6], -m[7]) * 180 / Math.PI : 0, el: el * 180 / Math.PI };
+  }
+  const rollQ = (g) => [0, 0, Math.sin(g / 2), Math.cos(g / 2)];
+  function swing(h, v) { const a = Math.hypot(h, v); if (a < 1e-14) return [0, 0, 0, 1]; const s = Math.sin(a / 2) / a; return [v * s, h * s, 0, Math.cos(a / 2)]; }
+  // turn.js, createTurner: T.turn(h, v, t) the hand has gone h right and v down (radians) by the time t; T.roll(g)
+  // about the line of sight; T.set(q); T.rest() the hand let go or comes down anew
+  function createTurner(q0) {
+    const STRAIGHT = 0.6, NEAR = 0.03, LEASH = 1.6, REST = 220, STORE = 0.012;
+    let q = qunit(q0), anchor = q, px = 0, py = 0, ax = 0, ay = 0, len = 0, last = -Infinity, way = [[0, 0, 0]];
+    const fresh = () => { anchor = q; px = py = ax = ay = len = 0; way = [[0, 0, 0]]; };
+    function straight() {
+      let j = -1;
+      for (let i = way.length - 1; i >= 0; i--) if (len - way[i][2] >= STRAIGHT) { j = i; break; }
+      if (j < 0) return false;
+      if (j > 0) way.splice(0, j);
+      const bx = way[0][0], by = way[0][1], cx = px - bx, cy = py - by, c = Math.hypot(cx, cy);
+      if (c < 0.9 * STRAIGHT) return false;
+      for (let i = 1; i < way.length; i++) if (Math.abs(cx * (way[i][1] - by) - cy * (way[i][0] - bx)) > NEAR * c) return false;
+      return true;
+    }
+    return {
+      get q() { return q; },
+      turn(h, v, t = last) {
+        if (!(h || v) || !Number.isFinite(h + v)) return q;
+        if (t - last > REST) fresh();
+        last = t; px += h; py += v; len += Math.hypot(h, v);
+        const end = way[way.length - 1];
+        if (Math.hypot(px - end[0], py - end[1]) >= STORE) way.push([px, py, len]);
+        let ox = px - ax, oy = py - ay; const d = Math.hypot(ox, oy);
+        if (d > LEASH) { const pull = (d - LEASH) / d; anchor = qunit(qmul(swing(ox * pull, oy * pull), anchor)); ax += ox * pull; ay += oy * pull; ox = px - ax; oy = py - ay; }
+        q = qunit(qmul(swing(ox, oy), anchor));
+        if (straight()) { anchor = q; ax = px; ay = py; }
+        return q;
+      },
+      roll(g) { if (g && Number.isFinite(g)) { q = qunit(qmul(rollQ(g), q)); fresh(); } return q; },
+      set(next) { q = qunit(next); fresh(); last = -Infinity; return q; },
+      rest() { fresh(); last = -Infinity; },
+    };
+  }
+  // The reader's view (eye), and while the copies stack a turn of the picture from where the eye then is (lean),
+  // forgotten when the journey moves again. view keeps the numbers it had (az, el, daz, del in degrees, zoom), for
+  // the checks and the video tools: setting them sets the turn.
+  const HOME = { az: 0, el: 56, zoom: 1 }, Q_HOME = viewQ(HOME.az, HOME.el), Q_TOP = viewQ(0, 90);
+  const eye = createTurner(Q_HOME), lean = createTurner([0, 0, 0, 1]);
+  let dazD = 0, delD = 0;
+  const view = {
+    zoom: HOME.zoom,
+    get az() { return azElOf(eye.q).az; }, set az(v) { eye.set(viewQ(v, azElOf(eye.q).el)); },
+    get el() { return azElOf(eye.q).el; }, set el(v) { eye.set(viewQ(azElOf(eye.q).az, v)); },
+    get daz() { return dazD; }, set daz(v) { dazD = v; lean.set(qmul(viewQ(dazD, 90 + delD), qconj(Q_TOP))); },
+    get del() { return delD; }, set del(v) { delD = v; lean.set(qmul(viewQ(dazD, 90 + delD), qconj(Q_TOP))); },
+  };
   let prog = null, count = 0, bufP = null, bufN = null, bufUV = null, glTexA = null, glTexB = null, U = {};
   if (gl) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
       attribute vec3 p; attribute vec3 n; attribute vec2 uv;
-      uniform vec2 az; uniform vec2 el; uniform vec2 scale; uniform vec3 off; uniform vec2 shift;
+      uniform mat3 R; uniform vec2 scale; uniform vec3 off; uniform vec2 shift;
       varying vec2 vUv; varying vec3 vN;
-      vec3 cam(vec3 q) { vec3 r = vec3(az.x * q.x - az.y * q.y, az.y * q.x + az.x * q.y, q.z);
-        return vec3(r.x, r.z * el.x + r.y * el.y, r.z * el.y - r.y * el.x); }
+      vec3 cam(vec3 q) { return R * q; }
       void main() { vec3 c = cam(p + off - vec3(shift, 0.0)); vUv = uv; vN = cam(n); gl_Position = vec4(c.x * scale.x, c.y * scale.y, -c.z * 0.04, 1.0); }`));
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `
       precision mediump float;
@@ -424,7 +521,7 @@
         vec3 c = texture2D(tex, vUv).rgb * (0.5 + 0.535 * d) + vec3(0.05) * pow(d, 30.0);
         gl_FragColor = vec4(c, 1.0); }`));
     gl.linkProgram(prog); gl.useProgram(prog);
-    for (const k of ['az', 'el', 'scale', 'off', 'shift']) U[k] = gl.getUniformLocation(prog, k);
+    for (const k of ['R', 'scale', 'off', 'shift']) U[k] = gl.getUniformLocation(prog, k);
     const I = [];
     for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; I.push(a, b, c, b, d, c); }
     count = I.length;
@@ -463,8 +560,8 @@
   const clamp01 = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
   // the reset button shows only while the view is not the one the page opens with
   const homeBtn = document.getElementById('home');
-  const away = () => Object.keys(HOME).some((k) => Math.abs(view[k] - HOME[k]) > 1e-6);
-  homeBtn.addEventListener('click', () => { Object.assign(view, HOME); drawTorus(); });
+  const away = () => qangle(eye.q, Q_HOME) > 1e-4 || qangle(lean.q, [0, 0, 0, 1]) > 1e-4 || Math.abs(view.zoom - HOME.zoom) > 1e-6;
+  homeBtn.addEventListener('click', () => { stopRun(); eye.set(Q_HOME); lean.set([0, 0, 0, 1]); dazD = delD = 0; view.zoom = HOME.zoom; drawTorus(); });
   function drawTorus() {
     homeBtn.hidden = !away();
     if (!gl) return;
@@ -488,11 +585,10 @@
     // The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and
     // in the same place, at every twist; so the comma on it is the size of the commas on the left.
     const far = JMAX > 1 ? ease(stack) : flat, up = JMAX > 1 ? ease(stack / 0.5) : flat;
-    let az = ((view.az % 360) + 540) % 360 - 180;
-    az = mix(az, 0, up) + view.daz; const el = Math.max(-89.9, Math.min(90, mix(view.el, 90, up) + view.del));
-    const a = az * Math.PI / 180, e = el * Math.PI / 180;
+    // (the reader's view glides to straight above as the copies stack, the short way round; the lean on top of that)
+    const R = qmat(qunit(qmul(lean.q, qslerp(eye.q, Q_TOP, up))));
+    gl.uniformMatrix3fv(U.R, false, new Float32Array([R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]));
     const s = mix(mix(0.58, 0.36, ease(jn / 0.5)) - 0.05 * Math.sin(Math.PI * open), 1 / (VIEW.half * S), far), m = Math.min(w, h);
-    gl.uniform2f(U.az, Math.cos(a), Math.sin(a)); gl.uniform2f(U.el, Math.cos(e), Math.sin(e));
     gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
     // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
     const mid = [RT + S * t * (0.5 - VA), (0.5 - VA) * HT * S], see = ease(jn / 0.5);
@@ -513,38 +609,157 @@
     gl.bindTexture(gl.TEXTURE_2D, glTexA); gl.uniform3f(U.off, 0, 0, 0);
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
-  // a turntable: left-right turns about the vertical, up-down tilts. While the tiles stack the drag turns them from
-  // where the eye is, and that turn is forgotten when the journey moves again.
-  let drag = null;
-  function turn(dx, dy) {
-    if (jn >= JMAX) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
+  // ---- turning, as on the Fenchel–Nielsen page (its gl3.js): a drag turns the torus 1:1 (TURN radians a pixel)
+  // about the screen's axis across the drag, with no wall anywhere, and let go while it moves runs on and slows down
+  // (RUN_TAU ms); two fingers sliding on a trackpad turn it too, a mouse's wheel zooms, a pinch zooms (a wheel with
+  // ctrl in Chrome and Firefox, gesture events in Safari), and two fingers turning, on a trackpad in Safari or on the
+  // glass, turn the picture about the line of sight. While the tiles stack it is the lean that turns.
+  const TURN = 0.008, SLIDE = 0.0045, RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, TWIST_SLACK = 0.12, TWIST_APART = 48, PINCH_SLACK = 0.045;
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hand = () => (jn >= JMAX ? lean : eye);
+  const stampOf = (ev) => (ev && ev.timeStamp > 0 ? ev.timeStamp : performance.now());
+  let frameAsked = 0;
+  const request = () => { if (!frameAsked) frameAsked = requestAnimationFrame(onFrame); };
+  let run = null;
+  function onFrame(now) {
+    frameAsked = 0;
+    if (run) {
+      const dt = run.prev ? Math.min(50, Math.max(2, now - run.prev)) : 16; run.prev = now;
+      const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
+      hand().turn(run.vx * far * TURN, run.vy * far * TURN, now);
+      run.vx *= k; run.vy *= k;
+      if (Math.hypot(run.vx, run.vy) < RUN_END) run = null; else request();
+    }
     drawTorus();
   }
-  function zoomBy(f) { view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); drawTorus(); }
-  torus.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; torus.setPointerCapture(e.pointerId); });
-  torus.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const dx = (e.clientX - drag.x) * 0.45, dy = (e.clientY - drag.y) * 0.45;
-    drag = { x: e.clientX, y: e.clientY }; turn(dx, dy);
+  function stopRun() { run = null; }
+  const clampZoom = (z) => Math.max(0.45, Math.min(4, z));
+  function zoomBy(f) { view.zoom = clampZoom(view.zoom * f); request(); }
+  // release.js, releaseKeep: the share of its mean speed a run sets out with (none where the hand had slowed to a
+  // stop, or had stood before it let go)
+  function releaseKeep(trail, from, up) {
+    const n = trail.length, end = trail[n - 1], first = trail[from], tEnd = end.s;
+    const gaps = []; for (let i = from + 1; i < n; i++) gaps.push(trail[i].s - trail[i - 1].s);
+    gaps.sort((a, b) => a - b);
+    const step = Math.min(20, Math.max(4, gaps[gaps.length >> 1]));
+    const rest = Number.isFinite(up) ? Math.max(0, up - tEnd) : 0;
+    const byRest = Math.max(0, 1 - Math.max(0, rest - 1.25 * step) / 30);
+    let slope = 1;
+    const dx = end.x - first.x, dy = end.y - first.y, far = Math.hypot(dx, dy), span = tEnd - first.s;
+    if (n - from >= 4 && span >= 30 && far > 0) {
+      const ux = dx / far, uy = dy / far;
+      let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, q0 = 0, q1 = 0, q2 = 0;
+      for (let i = from; i < n; i++) {
+        const p = trail[i], u = (p.s - tEnd) / span, q = (p.x - end.x) * ux + (p.y - end.y) * uy, uu = u * u;
+        s0 += 1; s1 += u; s2 += uu; s3 += uu * u; s4 += uu * uu; q0 += q; q1 += q * u; q2 += q * uu;
+      }
+      const det = s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2);
+      if (Math.abs(det) > 1e-9) slope = (s0 * (q1 * s4 - s3 * q2) - q0 * (s1 * s4 - s3 * s2) + s2 * (s1 * q2 - q1 * s2)) / det / far;
+    }
+    return byRest * Math.max(0, Math.min(1, slope / 0.85));
+  }
+  const pts = new Map();
+  let moved = 0, trail = [], pinchD = 0, pinchA = null, twistGone = 0, twistOn = false, pinchGone = 0, pinchOn = false;
+  torus.addEventListener('pointerdown', (ev) => {
+    try { torus.setPointerCapture(ev.pointerId); } catch (_) { /* a made-up pointer */ }
+    run = null;
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pts.size === 1) { moved = 0; hand().rest(); trail = [{ x: ev.clientX, y: ev.clientY, s: stampOf(ev) }]; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinchA = null; twistGone = 0; twistOn = false; pinchGone = 0; pinchOn = false; trail = []; }
   });
-  // A trackpad: two fingers sliding turn the torus as a drag does (they reach the page as wheel events), and a pinch
-  // zooms (a wheel with ctrl in Chrome and Firefox, gesture events in Safari, where two fingers turning also turn it).
-  // A mouse's wheel turns it too.
-  torus.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-    if (e.ctrlKey) zoomBy(Math.exp(-e.deltaY * unit * 0.01)); else turn(-e.deltaX * unit * 0.3, -e.deltaY * unit * 0.3);
+  torus.addEventListener('pointermove', (ev) => {
+    const p = pts.get(ev.pointerId);
+    if (!p) return;
+    const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+    p.x = ev.clientX; p.y = ev.clientY;
+    if (pts.size === 1) {
+      moved += Math.abs(dx) + Math.abs(dy);
+      const s = stampOf(ev);
+      trail.push({ x: p.x, y: p.y, s });
+      while (trail.length > 2 && s - trail[0].s > 120) trail.shift();
+      hand().turn(dx * TURN, dy * TURN, performance.now()); request();
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      // (how the two fingers stand to one another, clockwise on the screen; the picture turns as they turn)
+      const ang = d > TWIST_APART ? Math.atan2(b.y - a.y, b.x - a.x) : null;
+      if (ang !== null && pinchA !== null) {
+        let da = ang - pinchA; da -= 2 * Math.PI * Math.round(da / (2 * Math.PI));
+        if (twistOn) hand().roll(-da); else { twistGone += da; if (Math.abs(twistGone) > TWIST_SLACK) twistOn = true; }
+      }
+      pinchA = ang;
+      if (d > 1 && pinchD > 1) {
+        const dZm = Math.log(d / pinchD);
+        if (pinchOn) view.zoom = clampZoom(view.zoom * Math.exp(dZm));
+        else { pinchGone += dZm; if (Math.abs(pinchGone) > PINCH_SLACK) { pinchOn = true; view.zoom = clampZoom(view.zoom * Math.exp(pinchGone)); } }
+      }
+      pinchD = d; request();
+    }
+  });
+  const letGoOf = (ev) => {
+    if (!pts.has(ev.pointerId)) return;
+    pts.delete(ev.pointerId);
+    if (pts.size === 1) { trail = []; return; }   // (of two fingers one is left: it turns on from where it is)
+    if (pts.size || ev.type !== 'pointerup' || calm || moved <= 5 || trail.length < 2) return;
+    const end = trail[trail.length - 1];
+    let from = trail.length - 1;
+    for (let i = trail.length - 2; i >= 0 && end.s - trail[i].s <= 90; i--) from = i;
+    if (from === trail.length - 1) from = trail.length - 2;
+    const first = trail[from], dt = end.s - first.s;
+    if (dt < 4) return;
+    const keep = releaseKeep(trail, from, stampOf(ev));
+    let vx = (keep * (end.x - first.x)) / dt, vy = (keep * (end.y - first.y)) / dt;
+    const sp = Math.hypot(vx, vy);
+    if (sp < RUN_MIN) return;
+    if (sp > RUN_MAX) { vx *= RUN_MAX / sp; vy *= RUN_MAX / sp; }
+    run = { vx, vy, prev: 0 }; request();
+  };
+  torus.addEventListener('pointerup', letGoOf); torus.addEventListener('pointercancel', letGoOf);
+  // wheel-kind.js: is a wheel event a mouse's or a trackpad's? (a stream of them is one or the other to its end)
+  function wheelLooks(ev) {
+    if (ev.deltaMode === 1 || ev.deltaMode === 2) return ev.deltaX ? 'pad' : 'mouse';
+    if (ev.deltaX) return 'pad';
+    const w = ev.wheelDeltaY;
+    if (!Number.isFinite(w) || w % 120 !== 0) return 'pad';
+    if (w * ev.deltaY >= 0) return 'pad';
+    if (Math.abs(w) === 3 * Math.abs(ev.deltaY)) return 'either';
+    return 'mouse';
+  }
+  let wheelLast = -1e9, wheelStream = '', wheelTold = '';
+  function wheelKind(ev) {
+    const t = stampOf(ev);
+    if (t - wheelLast > 220) wheelStream = '';
+    wheelLast = t;
+    const looks = wheelLooks(ev);
+    if (looks === 'pad') wheelStream = wheelTold = 'pad';
+    else if (looks === 'mouse') { if (wheelStream !== 'pad') wheelStream = wheelTold = 'mouse'; }
+    else if (!wheelStream) wheelStream = wheelTold || 'mouse';
+    return wheelStream;
+  }
+  function wheelZoom(ev) {
+    const notches = ev.deltaMode === 1 ? -ev.deltaY / 3 : ev.deltaMode === 2 ? -ev.deltaY : (Number.isFinite(ev.wheelDeltaY) && ev.wheelDeltaY ? ev.wheelDeltaY / 120 : -ev.deltaY / 100);
+    return Math.max(-0.42, Math.min(0.42, notches * 0.14));
+  }
+  torus.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    run = null;
+    const keyed = !!(ev.ctrlKey || ev.altKey || ev.metaKey), mouse = wheelKind(ev) === 'mouse' && !keyed && !ev.shiftKey;
+    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
+    const dx = Math.max(-1600, Math.min(1600, ev.deltaX * unit)), dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
+    if (mouse) zoomBy(Math.exp(wheelZoom(ev)));
+    else if (keyed) zoomBy(Math.exp(ev.ctrlKey && ev.deltaMode === 0 && Math.abs(dy) < 40 ? -dy * 0.012 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025))));
+    else { hand().turn(-dx * SLIDE, -dy * SLIDE, stampOf(ev)); request(); }
   }, { passive: false });
-  let pinch = null;
-  torus.addEventListener('gesturestart', (e) => { e.preventDefault(); pinch = { scale: e.scale, rot: e.rotation }; });
+  // Safari: a trackpad's pinch zooms, and two fingers turning turn the picture about the line of sight
+  let gest = null;
+  torus.addEventListener('gesturestart', (e) => { e.preventDefault(); gest = { scale: e.scale, rot: e.rotation }; });
   torus.addEventListener('gesturechange', (e) => {
-    e.preventDefault(); if (!pinch) return;
-    const f = e.scale / pinch.scale, r = e.rotation - pinch.rot; pinch = { scale: e.scale, rot: e.rotation };
-    view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); turn(-r, 0);
+    e.preventDefault(); if (!gest || pts.size) return;
+    const f = e.scale / gest.scale, r = e.rotation - gest.rot; gest = { scale: e.scale, rot: e.rotation };
+    if (Number.isFinite(f) && f > 0 && Math.abs(Math.log(f)) < 0.35) view.zoom = clampZoom(view.zoom * f);
+    if (Math.abs(r) < 40) hand().roll(-r * Math.PI / 180);
+    request();
   });
-  torus.addEventListener('gestureend', (e) => { e.preventDefault(); pinch = null; });
-  const drop = () => { drag = null; };
-  torus.addEventListener('pointerup', drop); torus.addEventListener('pointercancel', drop);
+  torus.addEventListener('gestureend', (e) => { e.preventDefault(); gest = null; });
 
   // ---- the controls
   const slider = document.getElementById('t'), jslider = document.getElementById('j'), jout = document.getElementById('jv'), wslider = document.getElementById('w');
@@ -556,7 +771,7 @@
     drawPlane(); drawTorus(); say(); twistPlay.show(); lightTicks();
   }
   function setJourney(v, fromSlider) {
-    jn = Math.max(0, Math.min(JMAX, v)); if (jn < JMAX) { view.daz = 0; view.del = 0; }
+    jn = Math.max(0, Math.min(JMAX, v)); if (jn < JMAX && (dazD || delD || qangle(lean.q, [0, 0, 0, 1]) > 0)) { dazD = delD = 0; lean.set([0, 0, 0, 1]); }
     if (!fromSlider) jslider.value = String(jn);
     jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : jn < 1.02 ? 'tile' : jn < 2 ? 'stacking' : 'lattice';
     drawTorus(); say(); foldPlay.show(); lightTicks();
