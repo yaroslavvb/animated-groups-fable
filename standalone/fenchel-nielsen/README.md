@@ -14114,6 +14114,10 @@ in Chrome nothing could tell it, the words fitting by a tenth of a pixel. The se
 **Not tried:** in hand; his phone and his iPad (the sixteen-fold is the same arithmetic there; how it looks at
 their frame rates is not mine to say); `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live.** `bf7ecf21` and its bundles `ff85438e` were pushed together at 16:11. The Spacesheep space served the
+build from 16:11 (version `310af8fa901d`), the same to the character, and GitHub Pages byte for byte at 16:13.
+Against the Pages address the note's section passed, 17 of 17.
+
 ## Choices of mine he has not judged
 
 - Play's pace goes to sixteen times (Wed 9 Dec 2026): the slider keeps its scale and grows to the right, so the
