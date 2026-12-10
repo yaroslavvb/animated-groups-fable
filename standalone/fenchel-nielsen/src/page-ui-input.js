@@ -22,6 +22,11 @@ const PEN_ECHO = 450;
 const PEN_NEAR = 28;
 const FULL_SEEN_MS = 2600;
 
+export function dispatchUiNoop(control, sig = '', reason = 'noop') {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+  window.dispatchEvent(new CustomEvent('fn:ui-noop', { detail: { control: String(control || ''), sig: String(sig || ''), reason: String(reason || 'noop') } }));
+}
+
 /**
  * Parameterized Apple Pencil tap normalizer for UI buttons and dialog backdrops.
  * Synthesizes crisp clicks on pen-up within `maxTapPx` when not scrolled, and drops
@@ -650,7 +655,17 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, 
     key.addEventListener('contextmenu', (ev) => { ev.preventDefault(); heldOpen = ev.button === 0 || heldOpen; openPath(); });
     key.addEventListener('click', (ev) => {
       if (heldOpen) { heldOpen = false; ev.preventDefault(); return; }
+      const wasPlaying = !!(playCtrl.getPlay && playCtrl.getPlay());
       hush(); goOn();
+      const nowPlaying = !!(playCtrl.getPlay && playCtrl.getPlay());
+      if (!wasPlaying && !nowPlaying) {
+        let sig = '';
+        try {
+          const kv = String(fullAddress() || '').split('&').find((p) => p.startsWith('k='));
+          sig = kv ? decodeURIComponent(kv.slice(2)) : '';
+        } catch { sig = ''; }
+        dispatchUiNoop('go2', sig, 'no-play-path');
+      }
     });
   }
   return { pathPop, shareLink };
@@ -1180,13 +1195,66 @@ export function installPageInputListeners(deps) {
     setOpenCut(Number(card.dataset.cut)); syncOpen();
   }, true);
 
-  $('cut').addEventListener('click', cutNow);
+  const curSigText = () => {
+    try { const m = getModel(); return m ? sigText(m) : ''; } catch { return ''; }
+  };
+  const emitNoop = (control, reason) => dispatchUiNoop(control, curSigText(), reason);
+
+  // Detect clicks/taps on disabled action controls (browsers suppress native 'click' on <button disabled>)
+  if (typeof document !== 'undefined') {
+    const ACTION_BTN_SEL = '#cut, #unf-open, #zip-open, #go2, #dec, #views-key, #book-prev, #book-next, #unf-fold, #unf-next, #zip-back, #zip-next';
+    let disabledDown = null;
+    document.addEventListener('pointerdown', (ev) => {
+      disabledDown = null;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      const t = ev.target instanceof Element ? ev.target : (ev.target && ev.target.parentElement instanceof Element ? ev.target.parentElement : null);
+      const btn = t ? t.closest(ACTION_BTN_SEL) : null;
+      if (btn && (btn.disabled || btn.getAttribute('aria-disabled') === 'true')) {
+        disabledDown = { id: ev.pointerId, btn, x: ev.clientX, y: ev.clientY };
+      }
+    }, true);
+    document.addEventListener('pointerup', (ev) => {
+      if (!disabledDown || ev.pointerId !== disabledDown.id) return;
+      const d = disabledDown;
+      disabledDown = null;
+      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= 14 && (d.btn.disabled || d.btn.getAttribute('aria-disabled') === 'true')) {
+        emitNoop(d.btn.id || 'button', 'disabled');
+      }
+    }, true);
+    document.addEventListener('pointercancel', () => { disabledDown = null; }, true);
+  }
+
+  $('cut').addEventListener('click', () => {
+    const u = getUnfView(), z = getZipView();
+    if ((u && u.isOpen()) || (z && z.isOpen())) { emitNoop('cut', 'guest-open'); return; }
+    const beforeAddr = fullAddress();
+    const res = cutNow();
+    if (res === false || fullAddress() === beforeAddr) emitNoop('cut', 'cannot-cut');
+  });
   $('startover').addEventListener('click', () => load(makeModel(sigOf(getModel()))));
   $('reset3').addEventListener('click', () => { const z = getZipView(); if (z && z.isOpen()) z.resetView(); else stage.resetView(); });
   $('reset2').addEventListener('click', centre);
-  if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => { const z = getZipView(); if (z && z.isOpen()) z.close(); else zipUp(0); });
-  if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => { const u = getUnfView(); if (u && u.isOpen()) u.close(); else unfoldUp(null); });
-  if (decBtn) decBtn.addEventListener('click', () => setDecompose(!isDecomposing()));
+  if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => {
+    const z = getZipView();
+    if (z && z.isOpen()) { z.close(); return; }
+    zipUp(0);
+    const zAfter = getZipView();
+    if (!zAfter || !zAfter.isOpen()) emitNoop('zip-open', 'unavailable');
+  });
+  if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => {
+    const u = getUnfView();
+    if (u && u.isOpen()) { u.close(); return; }
+    const ok = unfoldUp(null);
+    const uAfter = getUnfView();
+    if (ok === false || !uAfter || !uAfter.isOpen()) emitNoop('unf-open', 'unavailable');
+  });
+  if (decBtn) decBtn.addEventListener('click', () => {
+    const u = getUnfView(), z = getZipView();
+    if ((u && u.isOpen()) || (z && z.isOpen())) { emitNoop('dec', 'guest-open'); return; }
+    const was = isDecomposing();
+    setDecompose(!was);
+    if (isDecomposing() === was) emitNoop('dec', 'unavailable');
+  });
   if (infoBtn) infoBtn.addEventListener('click', () => { setPageHelp(false); setInfo(true); });
 
   for (const b of document.querySelectorAll('.tab')) {
@@ -1245,7 +1313,11 @@ export function installPageInputListeners(deps) {
     if (ev.key === 'Escape') { if (isPrintMenuOpen()) { closePrintMenu(true); ev.preventDefault(); } else choose(null); return; }
     if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && bookWalks() && !arrowsOwn(document.activeElement)) { bookGo(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
-    if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); return; }
+    if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) {
+      if ((unfView && unfView.isOpen()) || (zipView && zipView.isOpen())) return;
+      if (!$('cut').disabled) cutNow();
+      return;
+    }
     // (G: the marks of the group, shown or hidden. His note of Tue 8 Dec 2026, 14:36: "I can press G to ... turn it on
     // and G to turn it off again, but I don't need a button for it". Not while a field has the keyboard (above); a key
     // held down says it once; and only while the pattern is in sight: under the Surface's tab a press would change a

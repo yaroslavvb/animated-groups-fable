@@ -502,7 +502,7 @@ export function shift(m, S) {
 
 /** Max depth into a cusp horocycle (standard Poincaré disc vs deeper UHP view). */
 export const CUSP_DEPTH_MAX = 2;
-export const CUSP_DEPTH_MAX_UHP = 5.5;
+export const CUSP_DEPTH_MAX_UHP = 8.5;
 
 /** Hold the picture's middle out of the depths of a cusp, open funnel, or frieze open band. */
 export function fence(m, halfW = 2.35, halfH = 2.35) {

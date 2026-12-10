@@ -90,8 +90,10 @@ export const BELL = (() => {
 /** A cone point's spike on a ball of radius R: its foot's angular radius and its height (the tip is the cone of angle 2 pi / order). */
 export function spikeOf(order, R) {
   // Cusp (order === Infinity): open pseudosphere horn rather than a closed cone tip.
-  if (order === Infinity) return { th0: 0.17, h: 1.02 * R, cusp: true };
-  const slope = Math.sqrt(order * order - 1), hmax = 0.62 * R, r0 = Math.min(0.26 * R, (1.5 * hmax) / slope);
+  // Cap world foot growth above R = 1.64 (matching neckOf/crossOf) so 18..48-cone balls keep clean sphere surface between spikes.
+  const Rs = R <= 1.64 + 1e-9 ? R : 1.64 + 0.28 * (R - 1.64);
+  if (order === Infinity) return { th0: (0.17 * Rs) / R, h: 1.02 * Rs, cusp: true };
+  const slope = Math.sqrt(order * order - 1), hmax = 0.62 * Rs, r0 = Math.min(0.26 * Rs, (1.5 * hmax) / slope);
   return { th0: r0 / R, h: (r0 * slope) / 1.5 };
 }
 /** An open neck of radius rho on a ball of radius R, the cut standing open: where its rim and its foot are. */
@@ -179,6 +181,20 @@ function placeHomes(view, cuts, p) {
     return;
   }
   const LAT = 20 * DEG, a0 = hasParent ? Math.PI : Math.PI - Math.PI / k;
+  if (!hasParent && k >= 16 && p.ends.every((e) => e.f !== undefined)) {
+    const LAT3 = 36 * DEG;
+    p.ends.forEach((e, i) => {
+      const lon = a0 + (i * TAU) / k;
+      const mod = i % 3;
+      const lat = mod === 0 ? LAT3 : mod === 1 ? 0 : -LAT3;
+      const eq = [Math.sin(lon), 0, Math.cos(lon)];
+      e.h = V.norm([Math.cos(lat) * eq[0], Math.sin(lat), Math.cos(lat) * eq[2]]);
+      e.d = e.h;
+      e.hf = carry(FRONT, eq, e.h);
+      e.fr = e.hf;
+    });
+    return;
+  }
   const nTop = Math.ceil(k / 2), nBot = Math.floor(k / 2);
   p.ends.forEach((e, i) => {
     if (isUp(p, e)) { e.h = DOWN; e.d = DOWN; e.hf = FRONT; e.fr = FRONT; return; }

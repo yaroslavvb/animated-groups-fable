@@ -146,6 +146,7 @@ function foldVelSetupGLSL(guardUniform) {
   vec3 r0 = vec3(1.0, 0.0, 0.0), r1 = vec3(0.0, 1.0, 0.0), r2 = vec3(0.0, 0.0, 1.0);
   bool folded = false, hasMirror = false;
   vec3 mirrorN = vec3(0.0);
+  float mirWeight = 0.0, poleScale = 1.0;
   if (${guardUniform} != 0) {
     vec4 f = FETCH_FOLD(face, ij);
     int k = int(floor(f.x + 0.5));
@@ -155,7 +156,14 @@ function foldVelSetupGLSL(guardUniform) {
       q = normalize(applyGT(r0, r1, r2, p));
       folded = true;
     }
-    if (dot(f.yzw, f.yzw) > 0.25) { mirrorN = normalize(f.yzw); hasMirror = true; }
+    float fLen = length(f.yzw);
+    if (fLen > 1.5) {
+      poleScale = clamp(fLen - 2.0, 0.0, 1.0);
+    } else if (fLen > 0.01) {
+      mirrorN = f.yzw / fLen;
+      mirWeight = clamp(fLen, 0.0, 1.0);
+      hasMirror = true;
+    }
   }`;
 }
 
@@ -200,11 +208,13 @@ uniform int uRes;
 uniform int uIsVel;`,
   helpers: GROUP_GLSL,
   evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  float delta = (2.0 / max(1.0, float(uRes))) * invLen;
   int bestK = uIdIdx;
   float bestDot = -2.0;
   int mirrorCount = 0;
-  bool hasRotStab = false;
   vec3 mirrorN = vec3(0.0);
+  float firstMirDist = 1e6;
+  float minPoleDist = 1e6;
 
   for (int k = 0; k < 512; k++) {
     if (k >= uGroupSize) break;
@@ -219,23 +229,41 @@ uniform int uIsVel;`,
       loadGroupMat(uGroupTex, k, r0, r1, r2);
       vec3 hp = applyG(r0, r1, r2, p);
       vec3 diff = hp - p;
-      // Within 1e-4 of mirror plane => |hp - p| = 2*|p.n| < 2e-4 => dot(diff, diff) < 4e-8.
-      if (dot(diff, diff) < 4e-8) {
-        if (qd.w > 0.0) {
-          hasRotStab = true;
-        } else {
-          // Pure reflection h = I - 2 n n^T: extract unit normal from longest row of (I - h).
+      float d2 = dot(diff, diff);
+      float tr = r0.x + r1.y + r2.z;
+      if (qd.w > 0.0) {
+        float oneMinusCos = max(0.0, 1.0 - 0.5 * (tr - 1.0));
+        if (oneMinusCos > 1e-4) {
+          float dPole = sqrt(d2 / (2.0 * oneMinusCos));
+          minPoleDist = min(minPoleDist, dPole);
+        }
+      } else if (abs(tr - 1.0) < 1e-2) {
+        // Pure reflection h = I - 2 n n^T (trace == 1): |hp - p| = 2*|p.n|.
+        float dMir = 0.5 * sqrt(d2);
+        if (dMir < 2.25 * delta) {
           vec3 a0 = vec3(1.0 - r0.x, -r0.y, -r0.z);
           vec3 a1 = vec3(-r1.x, 1.0 - r1.y, -r1.z);
           vec3 a2 = vec3(-r2.x, -r2.y, 1.0 - r2.z);
-          float l0 = dot(a0, a0);
-          float l1 = dot(a1, a1);
-          float l2 = dot(a2, a2);
+          float l0 = dot(a0, a0), l1 = dot(a1, a1), l2 = dot(a2, a2);
           vec3 n = (l0 >= l1 && l0 >= l2) ? a0 : (l1 >= l2 ? a1 : a2);
           float nl = length(n);
           if (nl > 1e-4) {
-            mirrorN = n / nl;
-            mirrorCount++;
+            vec3 nUnit = n / nl;
+            if (mirrorCount == 0) {
+              mirrorN = nUnit;
+              firstMirDist = dMir;
+              mirrorCount = 1;
+            } else if (abs(dot(nUnit, mirrorN)) < 0.98) {
+              minPoleDist = min(minPoleDist, length(vec2(firstMirDist, dMir)));
+              if (dMir < firstMirDist) {
+                mirrorN = nUnit;
+                firstMirDist = dMir;
+              }
+              mirrorCount++;
+            } else if (dMir < firstMirDist) {
+              mirrorN = nUnit;
+              firstMirDist = dMir;
+            }
           }
         }
       }
@@ -243,8 +271,15 @@ uniform int uIsVel;`,
   }
 
   if (uIsVel != 0) {
-    if (hasRotStab || mirrorCount >= 2) return vec4(-1.0, 0.0, 0.0, 0.0);
-    if (mirrorCount == 1) return vec4(float(bestK), mirrorN);
+    if (minPoleDist <= 0.45 * delta) return vec4(-1.0, 0.0, 0.0, 0.0);
+    if (minPoleDist < 2.25 * delta) {
+      float poleScale = smoothstep(0.45 * delta, 2.25 * delta, minPoleDist);
+      return vec4(float(bestK), p * (2.0 + poleScale));
+    }
+    if (mirrorCount >= 1 && firstMirDist < 1.75 * delta) {
+      float mirW = max(0.02, 1.0 - smoothstep(0.25 * delta, 1.75 * delta, firstMirDist));
+      return vec4(float(bestK), mirrorN * mirW);
+    }
     return vec4(float(bestK), 0.0, 0.0, 0.0);
   }
   return vec4(float(bestK), 0.0, 0.0, 0.0);`,
@@ -304,7 +339,8 @@ uniform vec4 uPktRange[8];`,
   }
   vel += folded ? applyG(r0, r1, r2, vAddQ) : vAddQ;
   vel -= dot(vel, p) * p;
-  if (hasMirror) vel -= dot(vel, mirrorN) * mirrorN;
+  if (hasMirror) vel -= mirWeight * dot(vel, mirrorN) * mirrorN;
+  vel *= poleScale;
 ` + clampVel3GLSL('vel'),
 };
 
@@ -373,9 +409,12 @@ uniform int uRes;`,
     v = applyG(r0, r1, r2, vq);
   }
   v -= dot(v, p) * p;
-  if (dot(f.yzw, f.yzw) > 0.25) {
-    vec3 n = normalize(f.yzw);
-    v -= dot(v, n) * n;
+  float syncFLen = length(f.yzw);
+  if (syncFLen > 1.5) {
+    v *= clamp(syncFLen - 2.0, 0.0, 1.0);
+  } else if (syncFLen > 0.01) {
+    vec3 n = f.yzw / syncFLen;
+    v -= clamp(syncFLen, 0.0, 1.0) * dot(v, n) * n;
   }
 ` + clampVel3GLSL('v') + `
   return vec4(v, 1.0);`,
@@ -515,7 +554,8 @@ export const ADVECT_VEL_SPEC = {
   vec3 outV = uDissip * parallelTransport(vPrev, pPrev, q);
   if (folded) outV = applyG(r0, r1, r2, outV);
   outV -= dot(outV, p) * p;
-  if (hasMirror) outV -= dot(outV, mirrorN) * mirrorN;
+  if (hasMirror) outV -= mirWeight * dot(outV, mirrorN) * mirrorN;
+  outV *= poleScale;
 ` + clampVel3GLSL('outV'),
 };
 
@@ -689,22 +729,27 @@ void dominantCubeFaceUv(vec3 p, out int face, out vec2 uv) {
   uv = st * 0.5 + 0.5;
 }
 vec4 sampleCubeCrisp(vec3 pWorld, float ppt) {
-  if (uFilter != 0 || uDyeFaceRes <= 1.0) return clamp(textureLod(uDyeCube, pWorld, 0.0), vec4(0.0), vec4(1.0));
+  vec4 hwLin = clamp(textureLod(uDyeCube, pWorld, 0.0), vec4(0.0), vec4(1.0));
+  if (uFilter != 0 || uDyeFaceRes <= 1.0) return hwLin;
   int face; vec2 uv;
   dominantCubeFaceUv(pWorld, face, uv);
   float res = uDyeFaceRes;
+  float faceEdge = 1.0 - max(abs(uv.x * 2.0 - 1.0), abs(uv.y * 2.0 - 1.0));
+  float edgeClean = smoothstep(0.0, 3.5 / max(1.0, res), faceEdge);
 ` + buildCatmull5TapGLSL({
   uvExpr: 'uv',
   resExpr: 'res',
   sample: (c) => `textureLod(uDyeCube, cubeFaceDir(face, ${c}), 0.0)`,
-  sharpExpr: 'mix(0.24, 0.50, smoothstep(0.75, 2.2, ppt))',
+  sharpExpr: 'edgeClean * mix(0.24, 0.50, smoothstep(0.75, 2.2, ppt))',
 }) + `
-  return clamp(resCol, vec4(0.0), vec4(1.0));
+  return mix(hwLin, clamp(resCol, vec4(0.0), vec4(1.0)), edgeClean);
 }
 float spherePpt(vec3 pWorld) {
   vec3 ap = abs(pWorld);
   float angTexel = (2.0 / max(1.0, uDyeFaceRes)) * max(ap.x, max(ap.y, ap.z));
-  return angTexel / max(1e-5, length(fwidth(pWorld)) * 0.70710678);
+  float fw = length(fwidth(pWorld));
+  if (fw > 0.25) return 1.0;
+  return angTexel / max(1e-5, fw * 0.70710678);
 }
 ${SPHERE_SHADE_GLSL}
 void main() {

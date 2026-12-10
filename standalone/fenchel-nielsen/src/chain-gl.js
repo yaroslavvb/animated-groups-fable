@@ -260,7 +260,7 @@ export function createChainGL(overlayCanvas) {
   let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurEffectiveTaps = 0, lastBlurPasses = 0, lastBlurJitter = false;
   let lastDrewCones = false, lastDrewLines = false, lastDrewSegs = false, lastDrewIdeal = false, lastDrewOverlay = false;
-  let lastDrsScale = 1.0, lastSphereFaceSize = 0, lastMarksInTex = true, lastPxPerCss = 0;
+  let lastDrsScale = 1.0, lastSphereFaceSize = 0, lastSphereBaseFaceSize = 0, lastSpherePpt = 1.0, lastMarksInTex = true, lastPxPerCss = 0;
 
   const gpuTimer = createChainGpuTimer(gl, {
     everyNthMoving: 4,
@@ -497,6 +497,7 @@ export function createChainGL(overlayCanvas) {
       gl.uniform1i(u.uTaps, 1);
       if (u.uJit) gl.uniform2f(u.uJit, 0, 0);
       if (u.uFast !== undefined && u.uFast !== null) gl.uniform1i(u.uFast, 1);
+      if (u.uZoomSpan) gl.uniform2f(u.uZoomSpan, 0, 0);
       tapsMatBuf.set(reprojPsu, 0);
       gl.uniform4fv(u.uTapsMat, tapsMatBuf);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -505,6 +506,7 @@ export function createChainGL(overlayCanvas) {
     const X = motion.X, gate = motion.gate > 0 ? motion.gate : 0;
     gl.uniform4f(u.uLabGen, X.k || 0, X.br || 0, X.bi || 0, genDelta(X));
     gl.uniform2f(u.uLabSpan, tau0, tau1);
+    if (u.uZoomSpan) gl.uniform2f(u.uZoomSpan, opts.z0 || 0, opts.z1 || 0);
     gl.uniform4f(u.uLabGate, gate, gate > 0 ? 2 * gate : 0, motion.frameT || (1 / 60), G.Rpx);
     gl.uniform1i(u.uTaps, taps);
     if (u.uJit) { if (jit) jitTurn = (jitTurn + 1) & 63; gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0); }
@@ -529,6 +531,7 @@ export function createChainGL(overlayCanvas) {
     if (!motion && reprojPsu) {
       gl.uniform4f(u.uLabGen, 0, 0, 0, 0);
       gl.uniform2f(u.uLabSpan, 0, 0);
+      if (u.uZoomSpan) gl.uniform2f(u.uZoomSpan, 0, 0);
       gl.uniform1i(u.uTaps, 1);
       gl.uniform2f(u.uJit, 0, 0);
       tapsMatBuf.set(reprojPsu, 0);
@@ -539,6 +542,7 @@ export function createChainGL(overlayCanvas) {
     const X = motion.X;
     gl.uniform4f(u.uLabGen, X.k || 0, X.br || 0, X.bi || 0, genDelta(X));
     gl.uniform2f(u.uLabSpan, tau0, tau1);
+    if (u.uZoomSpan) gl.uniform2f(u.uZoomSpan, opts.z0 || 0, opts.z1 || 0);
     gl.uniform1i(u.uTaps, taps);
     if (jit) jitTurn = (jitTurn + 1) & 63;
     gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0);
@@ -563,9 +567,10 @@ export function createChainGL(overlayCanvas) {
     if (jit) jitTurn = (jitTurn + 1) & 63;
     gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0);
     const X = motion.X, k = X.k || 0, br = X.br || 0, bi = X.bi || 0;
-    const pureTrans = Math.abs(k) < 1e-6;
+    const z0 = opts.z0 || 0, z1 = opts.z1 || 0, hasZoom = Math.abs(z0) + Math.abs(z1) > 1e-6;
+    const pureTrans = Math.abs(k) < 1e-6 && !hasZoom;
     gl.uniform1i(u.uPureTrans, pureTrans ? 1 : 0);
-    const dt = (tau1 - tau0) / taps, off = jit ? 0 : 0.5;
+    const dt = (tau1 - tau0) / taps, dz = (z1 - z0) / taps, off = jit ? 0 : 0.5;
     if (pureTrans) {
       gl.uniform4f(u.uJitStep, dt * br * scalePx, dt * bi * scalePx, 0, 0);
       for (let j = 0; j < taps; j++) {
@@ -575,12 +580,14 @@ export function createChainGL(overlayCanvas) {
     } else {
       gl.uniform4f(u.uJitStep, 2 * k * dt, br, bi, dt);
       for (let j = 0; j < taps; j++) {
-        const tau = tau0 + (j + off) * dt, th = 2 * k * tau, c = Math.cos(th), s = Math.sin(th);
+        const tau = tau0 + (j + off) * dt, th = 2 * k * tau;
+        const zScale = hasZoom ? Math.exp(z0 + (j + off) * dz) : 1;
+        const c = Math.cos(th), s = Math.sin(th);
         const A = Math.abs(th) > 1e-4 ? s / th : 1 - (th * th) / 6;
         const B = Math.abs(th) > 1e-4 ? (1 - c) / th : 0.5 * th;
         const o = j * 4;
-        tapsMatBuf[o] = c; tapsMatBuf[o + 1] = s;
-        tapsMatBuf[o + 2] = tau * (br * A - bi * B); tapsMatBuf[o + 3] = tau * (br * B + bi * A);
+        tapsMatBuf[o] = c * zScale; tapsMatBuf[o + 1] = s * zScale;
+        tapsMatBuf[o + 2] = tau * (br * A - bi * B) * zScale; tapsMatBuf[o + 3] = tau * (br * B + bi * A) * zScale;
       }
     }
     gl.uniform4fv(u.uTapsMat, tapsMatBuf);
@@ -599,21 +606,25 @@ export function createChainGL(overlayCanvas) {
   });
 
   function runPlannedBlur(runPass, srcTex, dstFbo, dstW, dstH, tmp, baseArgs, plan, open) {
-    const { srcFlipY, srcLinear, dstLinear, reprojPsu, srcRect } = baseArgs;
+    const { srcFlipY, srcLinear, dstLinear, reprojPsu, srcRect, motion } = baseArgs;
+    const zLog = (motion && Number.isFinite(motion.zoomLog)) ? motion.zoomLog : 0;
     if (plan.passes === 1) {
+      const zRatio = open > 1e-6 ? ((plan.openEff || open) / open) : 1;
       runPass(srcTex, dstFbo, dstW, dstH, {
-        ...baseArgs, tau0: 0, tau1: plan.openEff || open, taps: plan.taps1, jit: plan.jitter,
+        ...baseArgs, tau0: 0, tau1: plan.openEff || open, z0: 0, z1: zLog * zRatio, taps: plan.taps1, jit: plan.jitter,
       });
       return { passes: 1, taps: plan.taps1, effective: plan.taps1, jitter: plan.jitter };
     }
     const T = plan.tent ? (plan.tentT || open) : 0;
     const pad = plan.tent ? 0 : Math.min(open * 0.5, open / Math.max(2, plan.taps1));
+    const zPass1 = plan.tent ? (0.70 * zLog) : (zLog * ((open - pad) / Math.max(1e-6, open)));
+    const zPass2 = plan.tent ? (0.70 * zLog) : (zLog * (pad / Math.max(1e-6, open)));
     runPass(srcTex, tmp.fbo, tmp.w, tmp.h, {
-      ...baseArgs, tau0: 0, tau1: plan.tent ? T : (open - pad), taps: plan.taps1,
+      ...baseArgs, tau0: 0, tau1: plan.tent ? T : (open - pad), z0: 0, z1: zPass1, taps: plan.taps1,
       srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, jit: false, reprojPsu, srcRect,
     });
     runPass(tmp.tex, dstFbo, dstW, dstH, {
-      ...baseArgs, tau0: 0, tau1: plan.tent ? T : pad, taps: plan.taps2,
+      ...baseArgs, tau0: 0, tau1: plan.tent ? T : pad, z0: 0, z1: zPass2, taps: plan.taps2,
       srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear, jit: false, reprojPsu: null, srcRect: null,
     });
     return { passes: 2, taps: plan.tent ? plan.taps2 : plan.taps1, effective: plan.taps1 * plan.taps2, jitter: false };
@@ -1127,8 +1138,10 @@ export function createChainGL(overlayCanvas) {
   function computeMotionTravel(kind, G, W, H, scalePx, motion) {
     if (!motion || !(motion.open > 0)) return 0;
     const isEuclid = kind === 'E';
-    const raw = isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx) : psuMaxTravel(motion.X, motion.open) * scalePx;
-    return (!isEuclid && G.chartId === 1) ? Math.max(raw, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : raw;
+    const raw0 = isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx) : psuMaxTravel(motion.X, motion.open) * scalePx;
+    const raw = (!isEuclid && G.chartId === 1) ? Math.max(raw0, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : raw0;
+    const zT = Number.isFinite(motion.zoomTravelPx) && motion.zoomTravelPx > 0 ? motion.zoomTravelPx : 0;
+    return zT > 0 ? Math.hypot(raw, zT) : raw;
   }
 
   function syncCacheKind(kind, collar) {
@@ -1157,14 +1170,18 @@ export function createChainGL(overlayCanvas) {
     const useFastBlur = !motion || !(motion.gate > 0);
     const useChartBlur = !isEuclid && G.chartId !== 0;
     const blurCapable = useChartBlur ? !!flowChartP : (useFastBlur ? !!(flowDiscFastP && flowPlaneFastP) : !!(flowBlur && flowBlur.isReady()));
-    const rawTravel = motion && motion.open > 0
+    const rawTravel0 = motion && motion.open > 0
       ? (isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scaleE) : psuMaxTravel(motion.X, motion.open) * chartScale)
       : 0;
+    const zoomTravel = motion && Number.isFinite(motion.zoomTravelPx) && motion.zoomTravelPx > 0 ? motion.zoomTravelPx : 0;
+    const rawTravel = zoomTravel > 0 ? Math.hypot(rawTravel0, zoomTravel) : rawTravel0;
     let useBlur = !!(motion && motion.open > 0 && blurCapable && rawTravel >= 1.5);
-    const travel = useBlur && !isEuclid && G.chartId === 1 ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawTravel;
+    const travel = useBlur && !isEuclid && G.chartId === 1 ? Math.max(rawTravel, Math.hypot(uhpMaxTravelPx(G, W, H, motion.X, motion.open), zoomTravel)) : rawTravel;
     const blurRamp = useBlur ? blurOnsetRamp(travel) : 0;
     if (blurRamp <= 0.02) useBlur = false;
-    const blurMotion = useBlur && blurRamp < 1 ? { ...motion, open: motion.open * blurRamp } : motion;
+    const blurMotion = useBlur && blurRamp < 1
+      ? { ...motion, open: motion.open * blurRamp, zoomLog: (motion.zoomLog || 0) * blurRamp }
+      : motion;
     const effTravel = travel * blurRamp;
     const useSlotBlur = useBlur && (useChartBlur || useFastBlur);
     const useCaptureSharp = !!(
@@ -1445,11 +1462,13 @@ export function createChainGL(overlayCanvas) {
       marksInTex: lastMarksInTex, drewCones: lastDrewCones, drewLines: lastDrewLines,
       drewSegs: lastDrewSegs, drewIdeal: lastDrewIdeal, drewOverlay: lastDrewOverlay,
       drsScale: lastDrsScale, pxPerCss: lastPxPerCss, sphereFaceSize: lastSphereFaceSize,
+      sphereBaseFaceSize: lastSphereBaseFaceSize,
+      ppt: lastSphereFaceSize > 0 ? lastSpherePpt : +(1 / Math.max(0.25, lastDrsScale || 1)).toFixed(3),
     }),
     setVisible(on) {
       const want = !!on;
       if (!want) {
-        lastArgs = null; lastSphereArgs = null; lastSphereFaceSize = 0;
+        lastArgs = null; lastSphereArgs = null; lastSphereFaceSize = 0; lastSphereBaseFaceSize = 0; lastSpherePpt = 1.0;
         clearAnchor(); resetBlurMeta(); resetDrewMeta(true);
       }
       if (active === want) return;
@@ -1518,7 +1537,9 @@ export function createChainGL(overlayCanvas) {
       try { info = spherePass.render({ ...args, lowTier }); } finally { gpuTimer.endFrame(); }
       if (!info) return false;
       lastArgs = null; lastSphereArgs = args;
-      lastSphereFaceSize = info.faceSize || (spherePass ? spherePass.faceSize : 0) || 0;
+      lastSphereBaseFaceSize = info.faceSize || (spherePass ? spherePass.faceSize : 0) || 0;
+      lastSphereFaceSize = info.effectiveFaceSize || lastSphereBaseFaceSize;
+      lastSpherePpt = Number.isFinite(info.ppt) && info.ppt > 0 ? info.ppt : 1.0;
       lastBlurActive = !!info.blurActive; lastBlurPasses = info.blurPasses || 0;
       lastBlurTaps = info.blurTaps || 0; lastBlurEffectiveTaps = info.effectiveTaps || lastBlurTaps;
       lastBlurJitter = !!info.blurJitter; lastMarksInTex = info.marksInTex !== false;

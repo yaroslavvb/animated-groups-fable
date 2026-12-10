@@ -465,7 +465,12 @@ export function createFluidLoop(deps) {
     const printKind = deps.getPrintKind();
     if (!isWaves()) {
       fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning());
-      fluidGL.setDomain(next, { preserve, remapM, burst: printKind === 'fluid' });
+      fluidGL.setDomain(next, {
+        preserve,
+        remapM,
+        burst: printKind === 'fluid',
+        chart: typeof deps.getChartKind === 'function' ? deps.getChartKind() : undefined,
+      });
     }
     jetSet = printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null;
     fluidNeedsRender = true;

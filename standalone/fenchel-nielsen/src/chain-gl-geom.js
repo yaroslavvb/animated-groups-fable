@@ -192,7 +192,7 @@ function commaRoundKeep(poly, hyp) {
   return out.length >= 3 ? out : Array.from({ length: n }, (_, i) => i);
 }
 
-function earClip2D(xs, ys) {
+export function earClip2D(xs, ys) {
   const n = xs.length;
   if (n < 3) return [];
   const idx = [];

@@ -3,24 +3,26 @@
 import { viewFamily, viewRows, viewsHead } from './views-note.js';
 import { CHARTS, CHART_NAMES, defaultUhpAngle, uhpBorelMotion } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES } from './sphere-chart.js';
-import { euclidSubtype, euclidChartsFor, nextEuclidChart, euclidChartName, euclidChartSays, euclidChartNext } from './euclid-chart.js';
+import { euclidSubtype, euclidChartsFor, nextEuclidChart, euclidChartName, euclidChartNext } from './euclid-chart.js';
 import { apply, rot, mcross, footOn, ORIGIN } from './hyp.js';
 import { cusped, funnelled, closedLines, alongFunnel } from './tree.js';
 import { encode, shift, settle, refreshView, funnelDepth, FUNNEL_DEPTH_MAX } from './model.js';
 import { scene } from './pattern.js';
 import { weave, linesOf } from './weave.js';
 
-export const CHART_SAYS = {
-  disc: 'Poincaré disc: angles are true, geodesics are circular arcs meeting the rim at right angles',
-  uhp: 'Upper half-plane: angles are true, cusps sit upright with horizontal horocycles',
-  klein: 'Beltrami–Klein disc: every geodesic is a straight chord',
+export const CHART_TIPS = {
+  disc: 'Poincaré disc',
+  uhp: 'Upper half-plane',
+  klein: 'Klein disc',
 };
-export const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc' };   // (as said in the middle of a sentence)
-export const SPHERE_CHART_SAYS = {
-  globe: '3D Globe: orthographic hemisphere, drag to turn',
-  stereo: 'Stereographic projection: conformal map of the whole sphere onto the plane',
-  peirce: 'Peirce Quincuncial: conformal square-tiled whole-sphere map, pan infinitely',
+export const CHART_SAYS = CHART_TIPS;
+export const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc' };
+export const SPHERE_CHART_TIPS = {
+  globe: '3D globe',
+  stereo: 'Stereographic',
+  peirce: 'Peirce square',
 };
+export const SPHERE_CHART_SAYS = SPHERE_CHART_TIPS;
 export const SPHERE_CHART_NEXT = { globe: '3D globe', stereo: 'stereographic projection', peirce: 'Peirce quincuncial map' };
 export const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
 export const nextSphereChart = (kind) => SPHERE_CHARTS[(SPHERE_CHARTS.indexOf(kind) + 1) % SPHERE_CHARTS.length];
@@ -75,15 +77,9 @@ export function createViewsUI(deps) {
     // (the list is a phone's drawer's alone: a note that is a drawer no more, the phone turned or the scissors on, is no list)
     if (flip !== 'flow' && viewsNote.hasAttribute('data-form')) { viewsNote.removeAttribute('data-form'); flip = viewsFlip(); }
     viewsNote.removeAttribute('data-drop');
-    viewsNowSays.style.minHeight = '';
+    if (viewsNowSays) viewsNowSays.style.minHeight = '';
     if (flip === 'flow') {
       if (!viewsSlide) viewsNote.style.maxHeight = '';
-      if (viewsNote.dataset.form === 'list') return;
-      const keep = viewsNowSays.textContent;
-      let h = 0;
-      for (const b of viewsRowsEl.children) { viewsNowSays.textContent = b.querySelector('.views-says').textContent; h = Math.max(h, viewsNowSays.getBoundingClientRect().height); }
-      viewsNowSays.textContent = keep;
-      viewsNowSays.style.minHeight = Math.ceil(h) + 'px';
       return;
     }
     viewsNote.style.marginBottom = '';
@@ -167,19 +163,18 @@ export function createViewsUI(deps) {
         b.type = 'button'; b.dataset.view = r.id; b.setAttribute('role', 'radio');
         const ic = mk('span', 'views-ic'); ic.setAttribute('aria-hidden', 'true');
         const pic = viewPic(v.family, r.id); if (pic) ic.append(pic);
-        const tx = mk('span', 'views-text'); tx.append(mk('span', 'views-name', r.name), mk('span', 'views-says', r.says));
+        const tx = mk('span', 'views-text'); tx.append(mk('span', 'views-name', r.name));
         const chk = mk('span', 'views-chk'); chk.setAttribute('aria-hidden', 'true');
         b.append(ic, tx, chk);
         viewsRowsEl.append(b);
       }
       if (had) focusQuiet(viewsRowsEl.querySelector('[data-view="' + v.now + '"]') || viewsRowsEl.firstElementChild);
     }
-    viewsHeadEl.textContent = '';
-    viewsHeadEl.append(mk('b', '', viewsHead(rows.length)), '. Tap one to put it in front.');
+    if (viewsHeadEl) viewsHeadEl.textContent = viewsHead(rows.length);
     for (const b of viewsRowsEl.children) { const on = b.dataset.view === v.now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
     const cur = rows.find((r) => r.now);
     if (viewsNowName) viewsNowName.textContent = cur ? cur.name : '';
-    if (viewsNowSays) viewsNowSays.textContent = cur ? cur.says : '';
+    if (viewsNowSays) viewsNowSays.textContent = '';
     placeViewsNote();
   }
 
@@ -263,10 +258,8 @@ export function createViewsUI(deps) {
       if (pic) { pic.setAttribute('class', 'views-keypic-now'); slot.append(pic); }
     }
     const name = v.family ? v.nameOf(v.now) : '';
-    viewsKey.title = name ? `The view in front: ${name}. Tap to choose one of the others` : 'The views of the pattern: choose one';
-    viewsKey.setAttribute('aria-label', name
-      ? `The views of the pattern: ${name} is in front; choose one, and read what each shows`
-      : 'The views of the pattern: choose one, and read what each shows');
+    viewsKey.title = name || 'View';
+    viewsKey.setAttribute('aria-label', name ? `View: ${name}` : 'View');
   }
 
   function syncChartUI() {
@@ -283,13 +276,13 @@ export function createViewsUI(deps) {
     if (chartBtn) {
       chartBtn.dataset.chart = cur;
       chartBtn.dataset.sub = k === 'E' ? (euclidSubtype(m) || 'wallpaper') : '';
-      const setMeta = (says, name, next) => {
-        chartBtn.title = `${says}. Tap for the ${next}.`;
-        chartBtn.setAttribute('aria-label', `Chart: ${name}. Press for the ${next}.`);
+      const setMeta = (tip, name) => {
+        chartBtn.title = tip;
+        chartBtn.setAttribute('aria-label', `View: ${name}`);
       };
-      if (k === 'S') setMeta(SPHERE_CHART_SAYS[sphereChart], SPHERE_CHART_NAMES[sphereChart], SPHERE_CHART_NEXT[nextSphereChart(sphereChart)]);
-      else if (k === 'E') { const sub = euclidSubtype(m) || 'wallpaper', curE = deps.activeEuclidChart(); setMeta(euclidChartSays(curE, sub), euclidChartName(curE, sub), euclidChartNext(nextEuclidChart(curE, sub), sub)); }
-      else setMeta(CHART_SAYS[chartKind], CHART_NAMES[chartKind], CHART_NEXT[nextChart(chartKind)]);
+      if (k === 'S') setMeta(SPHERE_CHART_TIPS[sphereChart] || SPHERE_CHART_NAMES[sphereChart], SPHERE_CHART_NAMES[sphereChart]);
+      else if (k === 'E') { const sub = euclidSubtype(m) || 'wallpaper', curE = deps.activeEuclidChart(), nm = euclidChartName(curE, sub); setMeta(nm, nm); }
+      else setMeta(CHART_TIPS[chartKind] || CHART_NAMES[chartKind], CHART_NAMES[chartKind]);
     }
     const c2El = deps.getC2El();
     if (c2El) {

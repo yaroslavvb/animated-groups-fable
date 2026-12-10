@@ -632,7 +632,7 @@ export function buildZoomSplatPktLoopGLSL({ maxPkt, maxCopy, pktRangeCond, argEx
   }`;
 }
 
-/** Build the 5-tap Catmull-Rom + unsharp-clamped dye sampler GLSL function. */
+/** Build the 5-tap Catmull-Rom + unsharp-clamped (or 4-tap C2 cubic B-spline when crisp==0) dye sampler GLSL function. */
 export function buildSampleCrispGLSL({ fnName = 'sampleDyeCrisp', domainClamp = false, fixedCrisp = null } = {}) {
   const params = domainClamp
     ? 'sampler2D tex, vec2 uv, float res, int domainType, float crisp'
@@ -641,9 +641,33 @@ export function buildSampleCrispGLSL({ fnName = 'sampleDyeCrisp', domainClamp = 
     ? `  if (domainType == 1) { tc0.y = clamp(tc0.y, eps, hi); tc12.y = clamp(tc12.y, eps, hi); tc3.y = clamp(tc3.y, eps, hi); }
   else if (domainType == 2) { tc0 = clamp(tc0, vec2(eps), vec2(hi)); tc12 = clamp(tc12, vec2(eps), vec2(hi)); tc3 = clamp(tc3, vec2(eps), vec2(hi)); }`
     : `  tc0 = clamp(tc0, vec2(eps), vec2(hi)); tc12 = clamp(tc12, vec2(eps), vec2(hi)); tc3 = clamp(tc3, vec2(eps), vec2(hi));`;
+  const bsplineClamp = domainClamp
+    ? `    if (domainType == 1) { bh0.y = clamp(bh0.y, eps, hi); bh1.y = clamp(bh1.y, eps, hi); }
+    else if (domainType == 2) { bh0 = clamp(bh0, vec2(eps), vec2(hi)); bh1 = clamp(bh1, vec2(eps), vec2(hi)); }`
+    : `    bh0 = clamp(bh0, vec2(eps), vec2(hi)); bh1 = clamp(bh1, vec2(eps), vec2(hi));`;
+  const smoothBsplineBranch = fixedCrisp !== null ? '' : `
+  if (crisp <= 1e-4) {
+    vec2 bPos = (${domainClamp ? 'uv' : 'clamp(uv, vec2(eps), vec2(hi))'}) * res;
+    vec2 bIdx = floor(bPos - 0.5) + 0.5;
+    vec2 bf = bPos - bIdx;
+    vec2 bf2 = bf * bf, bf3 = bf2 * bf;
+    vec2 bg0 = (1.0 - 3.0 * bf + 3.0 * bf2 - bf3) * (1.0 / 6.0);
+    vec2 bg1 = (4.0 - 6.0 * bf2 + 3.0 * bf3) * (1.0 / 6.0);
+    vec2 bg3 = bf3 * (1.0 / 6.0);
+    vec2 bg01 = bg0 + bg1;
+    vec2 bg23 = 1.0 - bg01;
+    vec2 bh0 = (bIdx - 1.0 + bg1 / max(vec2(1e-5), bg01)) / res;
+    vec2 bh1 = (bIdx + 1.0 + bg3 / max(vec2(1e-5), bg23)) / res;
+${bsplineClamp}
+    vec4 bs00 = textureLod(tex, vec2(bh0.x, bh0.y), 0.0);
+    vec4 bs10 = textureLod(tex, vec2(bh1.x, bh0.y), 0.0);
+    vec4 bs01 = textureLod(tex, vec2(bh0.x, bh1.y), 0.0);
+    vec4 bs11 = textureLod(tex, vec2(bh1.x, bh1.y), 0.0);
+    return clamp(mix(mix(bs00, bs10, bg23.x), mix(bs01, bs11, bg23.x), bg23.y), vec4(0.0), vec4(1.0));
+  }`;
   return `
 vec4 ${fnName}(${params}) {
-  float eps = 0.5 / max(1.0, res), hi = 1.0 - eps;
+  float eps = 0.5 / max(1.0, res), hi = 1.0 - eps;${smoothBsplineBranch}
 ` + buildCatmull5TapGLSL({
   uvExpr: domainClamp ? 'uv' : 'clamp(uv, vec2(eps), vec2(hi))',
   resExpr: 'res',
@@ -668,13 +692,20 @@ export function buildDyeAnchorBlock({
 }) {
   return `${guardAndSample}
     vec2 r = ${blurRadius};
-    vec4 dyeSmooth = 0.2 * (
-      cur +
-      texture(${smoothTex}, clamp(uv + vec2(r.x, 0.0), 0.0, 1.0)) +
-      texture(${smoothTex}, clamp(uv - vec2(r.x, 0.0), 0.0, 1.0)) +
-      texture(${smoothTex}, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
-      texture(${smoothTex}, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
-    );
+    vec2 rIn = 0.45 * r, rDiag = 0.70710678 * r;
+    vec4 dyeSmooth = 0.16 * cur
+      + 0.12 * (
+        texture(${smoothTex}, clamp(uv + vec2(rIn.x, 0.0), 0.0, 1.0)) +
+        texture(${smoothTex}, clamp(uv - vec2(rIn.x, 0.0), 0.0, 1.0)) +
+        texture(${smoothTex}, clamp(uv + vec2(0.0, rIn.y), 0.0, 1.0)) +
+        texture(${smoothTex}, clamp(uv - vec2(0.0, rIn.y), 0.0, 1.0))
+      )
+      + 0.09 * (
+        texture(${smoothTex}, clamp(uv + vec2(rDiag.x, rDiag.y), 0.0, 1.0)) +
+        texture(${smoothTex}, clamp(uv + vec2(-rDiag.x, rDiag.y), 0.0, 1.0)) +
+        texture(${smoothTex}, clamp(uv + vec2(rDiag.x, -rDiag.y), 0.0, 1.0)) +
+        texture(${smoothTex}, clamp(uv + vec2(-rDiag.x, -rDiag.y), 0.0, 1.0))
+      );
     cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, ${edgeWidth}, edgeDist);

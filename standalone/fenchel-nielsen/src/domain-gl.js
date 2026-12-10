@@ -443,9 +443,25 @@ export class DomainBakeCache {
 
 function computeHypBakeZoom(domain) {
   if (!domain || domain.kind !== 'H' || domain.hasIdeal) return 1.0;
-  const r = domain.rBox;
-  if (!(r > 0.1 && r < 0.88)) return 1.0;
-  return Math.round(Math.min(3.5, Math.max(1.0, 0.90 / r)) * 4) / 4;
+  const r = (domain.rMaxP > 0.05 && domain.rMaxP < 0.92)
+    ? Math.min(domain.rBox || 1, domain.rMaxP * 1.04)
+    : domain.rBox;
+  if (!(r > 0.05 && r < 0.92)) return 1.0;
+  return Math.round(Math.min(5.5, Math.max(1.0, 0.94 / r)) * 4) / 4;
+}
+
+function resolveHypTargetRpx(opts, domain = null) {
+  const hasColorSym = Boolean(
+    (domain && domain.colorSym)
+    || (opts && (opts.colorSym || (opts.domain && opts.domain.colorSym) || (opts.model && opts.model.st && opts.model.st.colorSym))),
+  );
+  if (opts && Number.isFinite(opts.Rpx) && opts.Rpx > 0) {
+    const z = Number.isFinite(opts.zoom) && opts.zoom > 0 ? opts.zoom : 1;
+    const baseRpx = opts.Rpx / z;
+    const minRpx = hasColorSym ? 380 : 80;
+    return Math.max(minRpx, Math.round(baseRpx / 2) * 2);
+  }
+  return 380;
 }
 
 /**
@@ -576,7 +592,10 @@ export function buildDomainBakeKey(opts, domain, bakeSize, bakeZoom = 1.0) {
   const theme = `${opts.dark ? 1 : 0}|${opts.ground || ''}|${opts.edge || ''}|${opts.ink || ''}|${opts.mirrorInk || ''}|${opts.marks === false ? 0 : 1}`;
   const pat = patternFingerprint(opts);
   const canonTag = opts.canonicalKey ? '|' + opts.canonicalKey : '';
-  return `${domKey}|${opts.kind || 'H'}|sz=${bakeSize}|z=${Number(bakeZoom).toFixed(3)}|${theme}|c=${colors}|o=${orders}|m=${markSet}|mu=${markUnits}|${pat}${canonTag}`;
+  const rTag = ((opts.kind || 'H') === 'H' && opts && Number.isFinite(opts.Rpx) && opts.Rpx > 0)
+    ? '|r=' + resolveHypTargetRpx(opts, domain)
+    : '';
+  return `${domKey}|${opts.kind || 'H'}|sz=${bakeSize}|z=${Number(bakeZoom).toFixed(3)}|${theme}|c=${colors}|o=${orders}|m=${markSet}|mu=${markUnits}|${pat}${canonTag}${rTag}`;
 }
 
 /**
@@ -1007,7 +1026,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
   const segsShown = !marksOff ? (raw.segs || []) : [];
   const idealShown = !marksOff ? idealOut : (lit && lit.size ? idealOut.filter((c) => lit.has(c.f)) : []);
 
-  const targetRpx = 380;
+  const targetRpx = resolveHypTargetRpx(opts, domain);
   const canonW = (2 * targetRpx) / bz;
   const canonDpr = bakeSize / canonW;
   return {
@@ -1339,14 +1358,14 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       const dom = resolveDomain(opts);
       const bz = computeHypBakeZoom(dom);
       const physRpx = G.Rpx * dpr;
-      return 0.5 * bakeSize * bz >= 0.72 * physRpx;
+      return 0.5 * bakeSize * bz >= 0.94 * physRpx;
     }
     if (opts.kind === 'E') {
       const dom = resolveDomain(opts);
       if (!dom) return false;
       const { bakeScaleE } = computeEuclidBakeMetrics(dom, bakeSize);
       const scaleE = opts.scaleE || 100;
-      return bakeScaleE >= 0.72 * scaleE * dpr;
+      return bakeScaleE >= 0.94 * scaleE * dpr;
     }
     return true;
   }
@@ -1476,6 +1495,8 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         drewOverlay: true,
         drsScale: bi.drsScale || 1,
         pxPerCss: bi.pxPerCss || (opts.dpr || 1),
+        sphereFaceSize: bi.sphereFaceSize || 0,
+        ppt: Number.isFinite(bi.ppt) && bi.ppt > 0 ? bi.ppt : 1.0,
       };
     }
 
@@ -1514,20 +1535,25 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     let travel = 0;
     let useBlur = false;
     if (motion && motion.open > 0 && (!motion.gate || motion.gate <= 0) && chainGL && typeof chainGL.applyBlurToFbo === 'function') {
+      const zoomT = Number.isFinite(motion.zoomTravelPx) && motion.zoomTravelPx > 0 ? motion.zoomTravelPx : 0;
       if (domain.kind === 'E') {
         if (Ge.chartId === 0) {
-          travel = eMaxTravelPx(motion.X, motion.open, W, H, Ge.cx, Ge.cy, scaleE);
+          const t0 = eMaxTravelPx(motion.X, motion.open, W, H, Ge.cx, Ge.cy, scaleE);
+          travel = zoomT > 0 ? Math.hypot(t0, zoomT) : t0;
           useBlur = travel >= 0.75;
         }
       } else {
         const rawT = psuMaxTravel(motion.X, motion.open) * (G.chartId === 1 ? G.S : G.Rpx);
-        travel = G.chartId === 1 ? Math.max(rawT, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawT;
+        const t0 = G.chartId === 1 ? Math.max(rawT, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawT;
+        travel = zoomT > 0 ? Math.hypot(t0, zoomT) : t0;
         useBlur = travel >= 0.75;
       }
     }
     const blurRamp = useBlur ? blurOnsetRamp(travel) : 0;
     if (blurRamp <= 0.02) useBlur = false;
-    const blurMotion = useBlur && blurRamp < 1 ? { ...motion, open: motion.open * blurRamp } : motion;
+    const blurMotion = useBlur && blurRamp < 1
+      ? { ...motion, open: motion.open * blurRamp, zoomLog: (motion.zoomLog || 0) * blurRamp }
+      : motion;
     const effTravel = travel * blurRamp;
 
     const bakeSize = resolvedBakeSize(opts);
@@ -1676,6 +1702,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       ? (G.chartId === 1 ? 0 : (0.5 * entry.size * (entry.bakeZoom || 1)) / Math.max(1, G.Rpx * dpr))
       : (Ge && Ge.chartId === 0 ? ((entry.bakeScaleE || 0) / Math.max(1, scaleE * dpr)) : 0);
     const atlasPpt = Number.isFinite(atlasPptRaw) ? +atlasPptRaw.toFixed(3) : 0;
+    const ppt = atlasPpt > 0 ? +(1 / atlasPpt).toFixed(3) : +(1 / Math.max(0.25, drsScale)).toFixed(3);
     return {
       rendered: true,
       kind: domain.kind,
@@ -1683,6 +1710,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       cacheHit,
       bakeSize: entry.size,
       atlasPpt,
+      ppt,
       blurActive,
       blurPasses,
       passes: blurPasses,

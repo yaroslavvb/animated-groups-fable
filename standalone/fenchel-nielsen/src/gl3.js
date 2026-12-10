@@ -36,7 +36,7 @@ defineFlag('gl3.fastSliderMesh', true, {
 });
 defineKnob('gl3.meshLod', ['full', 'coarse'], 'full');
 
-export const MAXE = 24;
+export const MAXE = 48;
 const VS_BALL = `${GLSL_HEAD}layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec3 uC; uniform float uR; uniform mat3 uF;
 out vec3 vDir; out vec3 vWorld;
@@ -53,23 +53,29 @@ vec3 shade(vec3 base, vec3 n, vec3 world) {
   return mix(c, c * 0.70, rim);
 }`;
 const FS_BALL = `${GLSL_HEAD}in vec3 vDir; in vec3 vWorld; out vec4 o;
-uniform int uN; uniform vec3 uDir[${MAXE}]; uniform float uCos[${MAXE}]; uniform vec4 uRing[${MAXE}]; uniform float uBand[${MAXE}];
+uniform int uN; uniform vec4 uDirCos[${MAXE}]; uniform vec4 uRing[${MAXE}];
 uniform vec3 uLoopA; uniform vec3 uLoopN; uniform vec2 uLoop; uniform vec4 uCap; uniform vec3 uInk; uniform vec3 uCut;
 ${FS_COMMON}
 void main() {
   vec3 d = normalize(vDir);
+  float fw = max(1e-4, length(fwidth(d)) * 1.2);
   vec3 base = gl_FrontFacing ? uFront : uBack;
+  bool hole = false;
   for (int i = 0; i < ${MAXE}; i++) {
     if (i >= uN) break;
-    float c = dot(d, uDir[i]);
-    if (c > uCos[i]) discard;
-    if (uBand[i] > 0.0) {
-      // a band round the end's foot, in the end's colour: from the foot out to uBand radians beyond it
-      float a = acos(clamp(c, -1.0, 1.0)), a0 = acos(clamp(uCos[i], -1.0, 1.0)), w = fwidth(a) * 1.2;
-      float k = smoothstep(a0 + uBand[i] + w, a0 + uBand[i], a) * uRing[i].a;
+    vec4 dc = uDirCos[i];
+    float c = dot(d, dc.xyz);
+    if (c > dc.w) { hole = true; break; }
+    float band = uRing[i].w;
+    if (band > 0.0) {
+      // a band round the end's foot, in the end's colour: from the foot out to band radians beyond it
+      float a = acos(clamp(c, -1.0, 1.0)), a0 = acos(clamp(dc.w, -1.0, 1.0));
+      float w = fw / max(0.08, sqrt(max(0.0, 1.0 - c * c)));
+      float k = smoothstep(a0 + band + w, a0 + band, a);
       base = mix(base, uRing[i].rgb, k);
     }
   }
+  if (hole) discard;
   if (uLoop.x > 0.5 && gl_FrontFacing) {
     // the arc between the two chosen ends, dashed (uLoopN: the plane it lies in; uLoop.y: how long it is)
     float t = 0.022, line = 0.0, loopLine = 0.0;
@@ -655,7 +661,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h);
       const fit = Math.max(1, 1 / Math.min(1, aspect));
       dist = ((radius * fit) / Math.sin(FOV / 2)) * 1.02 / zoom;
-      const near = Math.max(0.05, dist - radius * 3), farP = dist + radius * 3, ft = 1 / Math.tan(FOV / 2);
+      const boundR = Math.max(radius, goal.r);
+      const near = Math.max(0.05, dist - boundR * 3.5), farP = dist + boundR * 3.5, ft = 1 / Math.tan(FOV / 2);
       P = slot.P;
       P[0] = ft / aspect; P[1] = 0; P[2] = 0; P[3] = 0;
       P[4] = 0; P[5] = ft; P[6] = 0; P[7] = 0;
@@ -986,33 +993,30 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (p.shape === 'tube') { emitTube(G, p, deco, th, cachedBeads); continue; }
       let bd = ballDrawPool[bdIdx];
       if (!bd) {
-        bd = { c: null, R: 0, n: 0, dirs: new Float32Array(3 * MAXE), coss: new Float32Array(MAXE), rings: new Float32Array(4 * MAXE), bands: new Float32Array(MAXE), lp: null };
+        bd = { c: null, R: 0, n: 0, dirCos: new Float32Array(4 * MAXE), rings: new Float32Array(4 * MAXE), lp: null };
         ballDrawPool[bdIdx] = bd;
       }
       bdIdx++;
-      const n = Math.min(MAXE, p.ends.length), dirs = bd.dirs, coss = bd.coss, rings = bd.rings, bands = bd.bands;
+      const n = Math.min(MAXE, p.ends.length), dirCos = bd.dirCos, rings = bd.rings;
       for (let i = 0; i < n; i++) {
         const e = p.ends[i];
-        dirs[3 * i] = e.dir[0]; dirs[3 * i + 1] = e.dir[1]; dirs[3 * i + 2] = e.dir[2];
+        dirCos[4 * i] = e.dir[0]; dirCos[4 * i + 1] = e.dir[1]; dirCos[4 * i + 2] = e.dir[2];
         const sel = deco.selected && deco.selected.has(e.key);
         if (e.kind === 'spike') {
-          coss[i] = Math.cos(e.th0);
+          dirCos[4 * i + 3] = Math.cos(e.th0);
           const c = (deco.color && deco.color(e.f)) || th.ink;                  // (a feature with no colour of its own is drawn in ink, not left out with the rest of the figure)
-          rings[4 * i] = th.hi[0]; rings[4 * i + 1] = th.hi[1]; rings[4 * i + 2] = th.hi[2]; rings[4 * i + 3] = 1;
-          bands[i] = sel ? 0.1 : 0;
+          rings[4 * i] = th.hi[0]; rings[4 * i + 1] = th.hi[1]; rings[4 * i + 2] = th.hi[2]; rings[4 * i + 3] = sel ? 0.1 : 0;
           _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = 1;
           revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h, e.cusp, coarseMesh), _col4, 0, spikeSect);
         } else if (e.kind === 'cross') {
-          coss[i] = Math.cos(e.thB);
+          dirCos[4 * i + 3] = Math.cos(e.thB);
           const c = sel ? th.hi : mirrorCol(th);
-          rings[4 * i] = c[0]; rings[4 * i + 1] = c[1]; rings[4 * i + 2] = c[2]; rings[4 * i + 3] = sel ? 1 : 0;
-          bands[i] = sel ? 0.07 : 0;
+          rings[4 * i] = c[0]; rings[4 * i + 1] = c[1]; rings[4 * i + 2] = c[2]; rings[4 * i + 3] = sel ? 0.07 : 0;
           emitCrosscap(G, p, e, deco, th, cachedBeads, sel, coarseMesh);
         } else {
-          coss[i] = Math.cos(e.thB);
+          dirCos[4 * i + 3] = Math.cos(e.thB);
           const c = sel ? th.hi : th.ink;
-          rings[4 * i] = c[0]; rings[4 * i + 1] = c[1]; rings[4 * i + 2] = c[2]; rings[4 * i + 3] = sel ? 1 : 0;
-          bands[i] = sel ? 0.06 : 0;
+          rings[4 * i] = c[0]; rings[4 * i + 1] = c[1]; rings[4 * i + 2] = c[2]; rings[4 * i + 3] = sel ? 0.06 : 0;
           const port = e.kind === 'port', mirror = e.kind === 'mirror';
           _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = port ? 0 : Math.min(1, e.blend * 1.4);
           revolve(p.c, e.dir, neckRings(p.R, e, coarseMesh), _col4, 1, neckSect, true);
@@ -1185,11 +1189,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, c.VP); gl.uniform3fv(pr.u.uEye, c.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, _scratchLight); };
     // the balls
     const bMesh = meshBuiltCoarse ? hullMesh : ballMesh;
-    gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink); gl.uniform3fv(ball.u.uCut, th.cut || th.ink);
+    gl.useProgram(ball.p); common(ball);
+    if (ball.u.uF) gl.uniformMatrix3fv(ball.u.uF, false, IDENT3);
+    gl.uniform3fv(ball.u.uInk, th.ink); gl.uniform3fv(ball.u.uCut, th.cut || th.ink);
     gl.bindVertexArray(bMesh.vao);
     for (const bd of cachedBallDraws) {
       gl.uniform3fv(ball.u.uC, bd.c); gl.uniform1f(ball.u.uR, bd.R);
-      gl.uniform1i(ball.u.uN, bd.n); gl.uniform3fv(ball.u.uDir, bd.dirs); gl.uniform1fv(ball.u.uCos, bd.coss); gl.uniform4fv(ball.u.uRing, bd.rings); gl.uniform1fv(ball.u.uBand, bd.bands);
+      gl.uniform1i(ball.u.uN, bd.n); gl.uniform4fv(ball.u.uDirCos, bd.dirCos); gl.uniform4fv(ball.u.uRing, bd.rings);
       const lp = bd.lp;
       gl.uniform2f(ball.u.uLoop, lp ? 1 : 0, lp ? lp.total : 0);
       if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopN, lp.n); gl.uniform4fv(ball.u.uCap, lp.cap || DEFAULT_CAP); }
@@ -1517,7 +1523,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // from the frame held: the next frame is drawn sharp, with no smear from where the eye was)
   S.frame = (c, r, immediate = false, opts = null) => {
     goal = { c: c.slice(), r };
-    if (immediate) { if (opts && opts.cut && (radius !== r || target[0] !== c[0] || target[1] !== c[1] || target[2] !== c[2])) viewSet = true; target = c.slice(); radius = r; }
+    if (immediate) {
+      if (opts && opts.cut && (radius !== r || target[0] !== c[0] || target[1] !== c[1] || target[2] !== c[2])) viewSet = true;
+      target = c.slice();
+      radius = r;
+    } else if (r > radius * 1.65 && !isAnim()) {
+      radius = Math.max(radius, r * 0.85);
+    }
     if (!opts || !opts.defer) request();
   };
   /**

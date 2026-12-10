@@ -59,8 +59,8 @@ function assertValidMesh(P, label, deco = {}) {
 // ---------------------------------------------------------------------------------------------------------------
 // 1. High-genus / low-end ball capacity (0, 1, 2, 11, 14 ooooooo, 24 ends)
 
-test('MAXE is bumped to 24 and low-end balls (0, 1, 2 ends) build cleanly', () => {
-  assert.equal(MAXE, 24);
+test('MAXE is bumped to 48 and low-end balls (0, 1, 2 ends) build cleanly', () => {
+  assert.equal(MAXE, 48);
   // 0 ends: bare sphere '1'
   const v0 = { orders: [], pieces: [{ ends: [] }], cuts: [] };
   const P0 = pose(build(v0), v0);
@@ -142,12 +142,23 @@ test('high-genus balls (>10 ends: 11, 14 ooooooo, 24 ends) stagger on two latitu
       }
     }
   }
-  // Odd >10 ends (11 spikes)
+  // Odd >10 ends (11 spikes) and large 18..24-cone orbifolds keep generous visible sphere body between cone holes
   const v11 = { orders: Array(11).fill(3), pieces: [{ ends: Array.from({ length: 11 }, (_, f) => ({ f })) }], cuts: [] };
   const P11 = pose(build(v11), v11);
   assertFinitePose(P11, '11-cone ball');
   for (let i = 0; i < 11; i++) for (let j = i + 1; j < 11; j++) {
     assert.ok(deg(P11.pieces[0].ends[i].dir, P11.pieces[0].ends[j].dir) - footDeg(P11.pieces[0].ends[i]) - footDeg(P11.pieces[0].ends[j]) > 4.9);
+  }
+  for (const [nCones, ord] of [[18, 6], [24, 2]]) {
+    const vn = { orders: Array(nCones).fill(ord), pieces: [{ ends: Array.from({ length: nCones }, (_, f) => ({ f })) }], cuts: [] };
+    const Pn = pose(build(vn), vn);
+    assertFinitePose(Pn, `${nCones}-cone ball`);
+    const es = Pn.pieces[0].ends;
+    assert.equal(es.length, nCones);
+    for (let i = 0; i < nCones; i++) for (let j = i + 1; j < nCones; j++) {
+      const gap = deg(es[i].dir, es[j].dir) - footDeg(es[i]) - footDeg(es[j]);
+      assert.ok(gap > 4.9, `${nCones}-cone ball: spikes ${i},${j} clear with visible sphere gap (${gap.toFixed(2)} deg)`);
+    }
   }
 });
 

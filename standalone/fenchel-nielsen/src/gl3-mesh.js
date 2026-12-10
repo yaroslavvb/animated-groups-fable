@@ -211,27 +211,49 @@ export function emitPlate(G, p, deco, th, beads) {
   if (!pl || !pl.contour || pl.contour.length < 3) return;
   const rawContour = pl.contour, rawN = rawContour.length, red = mirrorCol(th), fCol = fadeCol(th);
   const toW = (u, v, h) => [p.c[0] - u, p.c[1] + h, p.c[2] + v];
-  // Subdivide open ideal-corner mouth bridges locally in the 3D sheet contour so *iii avoids angular mouth crinkles
+  // Resample open-mouth plate contours (*∞∞∞, *23∞, *∞) to smooth, uniform Euclidean arclength so radial grid lines
+  // never bunch into dense spoke ridges at narrow ideal mouths while preserving exact corner & mouth endpoints.
   const hasMouths = rawContour.some((q) => q.ideal) || (pl.horns && pl.horns.length > 0);
+  const mouthSegs = [];
   const contour = [];
-  for (let j = 0; j < rawN; j++) {
-    const a = rawContour[j], b = rawContour[(j + 1) % rawN];
-    contour.push(a);
-    if (!pl.round && !pl.hemisphere && !a.mirror && a.ideal && b.ideal && a.halfFunnel === undefined) {
-      for (let sb = 1; sb < 16; sb++) {
-        const tb = sb / 16;
-        contour.push({ u: a.u + (b.u - a.u) * tb, v: a.v + (b.v - a.v) * tb, mirror: false });
+  if (!pl.round && !pl.hemisphere && hasMouths) {
+    let perim = 0;
+    for (let j = 0; j < rawN; j++) {
+      const a = rawContour[j], b = rawContour[(j + 1) % rawN];
+      perim += Math.hypot(b.u - a.u, b.v - a.v);
+      if (!a.mirror && a.halfFunnel === undefined) {
+        mouthSegs.push({ ax: a.u, ay: a.v, bx: b.u, by: b.v });
       }
     }
+    const dsTarget = Math.max(1e-3, perim / 144);
+    for (let j = 0; j < rawN; j++) {
+      const a = rawContour[j], b = rawContour[(j + 1) % rawN];
+      const len = Math.hypot(b.u - a.u, b.v - a.v);
+      const isOpenMouth = !a.mirror && a.ideal && b.ideal && a.halfFunnel === undefined;
+      const steps = Math.max(isOpenMouth ? 4 : 1, Math.round(len / dsTarget));
+      contour.push(a);
+      for (let s = 1; s < steps; s++) {
+        const tb = s / steps;
+        contour.push({
+          u: a.u + (b.u - a.u) * tb,
+          v: a.v + (b.v - a.v) * tb,
+          mirror: isOpenMouth ? false : !!a.mirror,
+          ideal: isOpenMouth,
+          halfFunnel: a.halfFunnel,
+        });
+      }
+    }
+  } else {
+    for (let j = 0; j < rawN; j++) contour.push(rawContour[j]);
   }
   const N = contour.length;
   // Check if there is a single centered interior cone (meshed directly into the polar dome for seamless underside too)
   const centerCone = pl.interiorCones.length === 1 && Math.hypot(pl.interiorCones[0].u, pl.interiorCones[0].v) < 1e-4 ? pl.interiorCones[0] : null;
-  const cConeCol = centerCone ? (centerCone.f !== undefined && deco.color ? deco.color(centerCone.f) : th.ink) : th.ink;
+  const cConeCol = centerCone ? ((centerCone.f !== undefined && deco.color && deco.color(centerCone.f)) || th.ink) : th.ink;
   // (a piece of the sphere itself, `pl.round`: its rows run along the great circles from its middle to its edge,
   // and each point has the sphere's own normal)
   const ball = pl.round || null;
-  const M = ball ? 24 : (centerCone || hasMouths) ? 24 : 14;
+  const M = ball ? 24 : hasMouths ? 28 : centerCone ? 24 : 14;
   const grid = Array.from({ length: M + 1 }, () => new Array(N));
   const uGrid = Array.from({ length: M + 1 }, () => new Float64Array(N));
   const vGrid = Array.from({ length: M + 1 }, () => new Float64Array(N));
@@ -241,18 +263,54 @@ export function emitPlate(G, p, deco, th, beads) {
   const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax);
   let maxR2 = 0.25;
   for (const q of contour) maxR2 = Math.max(maxR2, q.u * q.u + q.v * q.v);
-  // (how much of MOUTH_LIFT each point of the edge has: all of it at a mouth, smoothly tapering to either side)
+  // (how much of MOUTH_LIFT each point of the edge has: smooth Euclidean falloff from open mouths)
   const lift = new Float32Array(N);
-  for (let j = 0; j < N; j++) {
-    if (contour[j].ideal || (!contour[j].mirror && contour[j].halfFunnel === undefined)) {
-      const span = contour[j].ideal ? 6 : 2;
-      for (let d = -span; d <= span; d++) {
-        const k = (j + d + N) % N, w = 1 - Math.abs(d) / (span + 1);
-        const s = w * w * (3 - 2 * w);
-        if (s > lift[k]) lift[k] = s;
+  if (mouthSegs.length > 0) {
+    for (let j = 0; j < N; j++) {
+      const px = contour[j].u, py = contour[j].v;
+      let dMin = Infinity;
+      for (let si = 0; si < mouthSegs.length; si++) {
+        const s = mouthSegs[si], dx = s.bx - s.ax, dy = s.by - s.ay, l2 = dx * dx + dy * dy;
+        const t = l2 > 1e-12 ? Math.max(0, Math.min(1, ((px - s.ax) * dx + (py - s.ay) * dy) / l2)) : 0;
+        const d = Math.hypot(px - (s.ax + dx * t), py - (s.ay + dy * t));
+        if (d < dMin) dMin = d;
+      }
+      lift[j] = 1 - smooth01(0, 0.38, dMin);
+    }
+  } else {
+    for (let j = 0; j < N; j++) {
+      if (contour[j].ideal || (!contour[j].mirror && contour[j].halfFunnel === undefined)) {
+        const span = contour[j].ideal ? 6 : 2;
+        for (let d = -span; d <= span; d++) {
+          const k = (j + d + N) % N, w = 1 - Math.abs(d) / (span + 1);
+          const s = w * w * (3 - 2 * w);
+          if (s > lift[k]) lift[k] = s;
+        }
       }
     }
   }
+
+  const evalPlateH = (u, v, r, liftJ) => {
+    let tv = 1;
+    let h;
+    if (hasMouths) {
+      const domeProf = (1 - r * r) * (1 - r * r);
+      h = pl.dome * Math.max(0, 1 - 0.45 * ((u * u + v * v) / maxR2)) * domeProf;
+      if (liftJ > 0) h += MOUTH_LIFT * liftJ * smooth01(0.18, 1.0, r);
+    } else {
+      h = pl.dome * Math.max(0, 1 - 0.55 * ((u * u + v * v) / maxR2)) * (1 - Math.pow(r, 3.2));
+      if (liftJ > 0 && r > 0.72) h += MOUTH_LIFT * liftJ * Math.pow((r - 0.72) / 0.28, 2);
+    }
+    if (centerCone) {
+      const d = Math.hypot(u, v);
+      if (d < centerCone.r0) {
+        const frac = d / Math.max(1e-5, centerCone.r0);
+        h += centerCone.h * Math.pow(1 - frac, 1.5);
+        tv = frac;
+      }
+    }
+    return { h, tv };
+  };
 
   for (let i = 0; i <= M; i++) {
     const s = i / M;
@@ -270,32 +328,46 @@ export function emitPlate(G, p, deco, th, beads) {
         h = (Rcap * Math.cos(thA) - zOff) * (pl.dome / Math.max(0.1, Rcap - zOff));
       } else {
         u = r * bj.u; v = r * bj.v;
-        h = pl.dome * Math.max(0, 1 - 0.55 * ((u * u + v * v) / maxR2)) * (1 - Math.pow(r, 3.2));
-        if (lift[j] > 0 && r > 0.72) h += MOUTH_LIFT * lift[j] * Math.pow((r - 0.72) / 0.28, 2);
-        if (centerCone) {
-          const d = Math.hypot(u, v);
-          if (d < centerCone.r0) {
-            const frac = d / Math.max(1e-5, centerCone.r0);
-            h += centerCone.h * Math.pow(1 - frac, 1.5);
-            tv = frac;
-          }
-        }
+        const eh = evalPlateH(u, v, r, lift[j]);
+        h = eh.h; tv = eh.tv;
       }
       uGrid[i][j] = u; vGrid[i][j] = v; hGrid[i][j] = h;
       gridT[i][j] = tv;
     }
   }
   if (!ball && !pl.hemisphere && hasMouths) {
-    // Relax interior heights toward a C^2 harmonic field between the central dome and open mouths (eliminates radial creases)
-    const tmp = Array.from({ length: M + 1 }, (_, i) => new Float64Array(hGrid[i]));
-    for (let pass = 0; pass < 8; pass++) {
-      for (let i = 1; i < M; i++) {
+    // Smoothly relax interior (u, v) mesh lines and heights into a C^2 soap-film field between central dome and open mouths
+    const tmpU = Array.from({ length: M + 1 }, (_, i) => new Float64Array(uGrid[i]));
+    const tmpV = Array.from({ length: M + 1 }, (_, i) => new Float64Array(vGrid[i]));
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 2; i < M; i++) {
         for (let j = 0; j < N; j++) {
-          if (centerCone && gridT[i][j] < 0.999) { tmp[i][j] = hGrid[i][j]; continue; }
-          tmp[i][j] = 0.25 * (hGrid[i - 1][j] + hGrid[i + 1][j] + hGrid[i][(j + N - 1) % N] + hGrid[i][(j + 1) % N]);
+          if (centerCone && gridT[i][j] < 0.999) { tmpU[i][j] = uGrid[i][j]; tmpV[i][j] = vGrid[i][j]; continue; }
+          const jm = (j + N - 1) % N, jp = (j + 1) % N;
+          const avgU = 0.25 * (uGrid[i - 1][j] + uGrid[i + 1][j] + uGrid[i][jm] + uGrid[i][jp]);
+          const avgV = 0.25 * (vGrid[i - 1][j] + vGrid[i + 1][j] + vGrid[i][jm] + vGrid[i][jp]);
+          tmpU[i][j] = uGrid[i][j] + 0.30 * (avgU - uGrid[i][j]);
+          tmpV[i][j] = vGrid[i][j] + 0.30 * (avgV - vGrid[i][j]);
         }
       }
-      for (let i = 1; i < M; i++) hGrid[i].set(tmp[i]);
+      for (let i = 2; i < M; i++) { uGrid[i].set(tmpU[i]); vGrid[i].set(tmpV[i]); }
+    }
+    for (let i = 1; i < M; i++) {
+      const s = i / M, r = centerCone ? Math.pow(s, 1.35) : s;
+      for (let j = 0; j < N; j++) {
+        const eh = evalPlateH(uGrid[i][j], vGrid[i][j], r, lift[j]);
+        hGrid[i][j] = eh.h; gridT[i][j] = eh.tv;
+      }
+    }
+    const tmpH = Array.from({ length: M + 1 }, (_, i) => new Float64Array(hGrid[i]));
+    for (let pass = 0; pass < 12; pass++) {
+      for (let i = 1; i < M; i++) {
+        for (let j = 0; j < N; j++) {
+          if (centerCone && gridT[i][j] < 0.999) { tmpH[i][j] = hGrid[i][j]; continue; }
+          tmpH[i][j] = 0.25 * (hGrid[i - 1][j] + hGrid[i + 1][j] + hGrid[i][(j + N - 1) % N] + hGrid[i][(j + 1) % N]);
+        }
+      }
+      for (let i = 1; i < M; i++) hGrid[i].set(tmpH[i]);
     }
   }
   for (let i = 0; i <= M; i++) {
@@ -332,6 +404,9 @@ export function emitPlate(G, p, deco, th, beads) {
         } else nrm = [0, 1, 0];
       } else {
         nrm = safeNorm(nAccum[i][j], [0, 1, 0]);
+        if (i === M && hasMouths && !pl.hemisphere && lift[j] > 0.05) {
+          nrm = safeNorm(mix3(nrm, [0, 1, 0], 0.85 * lift[j]), [0, 1, 0]);
+        }
       }
       G.put(grid[i][j], nrm, bodyCol, gridT[i][j], 0);
     }
@@ -340,7 +415,7 @@ export function emitPlate(G, p, deco, th, beads) {
   // Off-center interior cone spikes
   for (const ic of pl.interiorCones) {
     if (ic === centerCone) continue;
-    const cc = ic.f !== undefined && deco.color ? deco.color(ic.f) : th.ink;
+    const cc = (ic.f !== undefined && deco.color && deco.color(ic.f)) || th.ink;
     emitLocalSpike(G, ic.base, ic.dir, ic.r0, ic.h, cc, !!ic.cusp);
   }
   // Flared open half-funnel skirts + side mirror rails ('*|*|*' etc.)
@@ -568,7 +643,7 @@ export function emitTube(G, p, deco, th, beads) {
       const cone = (tb.cones || [])[0], s1 = cone ? cone.h / Math.max(1e-6, cA) : 0.3 * R;
       const side = Array.from({ length: NU }, (_, i) => Array.from({ length: NV }, (_, j) => ptC(i, R - (R - s1) * (j / (NV - 1)))));
       emitSurfaceGrid(side, true, false, () => fc4, (_, j) => j / (NV - 1), 2);
-      const cc = deco.selected && cone && deco.selected.has(cone.key) ? th.hi : cone && cone.f !== undefined && deco.color ? deco.color(cone.f) : th.ink;
+      const cc = deco.selected && cone && deco.selected.has(cone.key) ? th.hi : ((cone && cone.f !== undefined && deco.color && deco.color(cone.f)) || th.ink);
       const c4 = [cc[0], cc[1], cc[2], 1];
       const tip = Array.from({ length: NU }, (_, i) => Array.from({ length: NT }, (_, j) => ptC(i, s1 - (s1 - eps) * (j / (NT - 1)))));
       emitSurfaceGrid(tip, true, false, () => c4, (_, j) => 1 - j / (NT - 1), 0);
@@ -621,7 +696,7 @@ export function emitTube(G, p, deco, th, beads) {
     const NU = 64, NV = 34, J0 = 14;
     const PILLOW_SEAM_AT = tb.seamAt || 0.85, PILLOW_SEAM_HALF = tb.seamHalf || 0.92, EAR_REACH = tb.earReach || 0.36, EAR_TINT = tb.earTint || 0.34;
     const sOf = (j) => Math.pow(j / (NV - 1), 1.7);
-    const ears = (tb.cones || []).filter((ic) => ic.corner).map((ic) => ({ c: ic.corner, d: sub(ic.tip, ic.corner), tip: ic.tip, col: ic.f !== undefined && deco.color ? deco.color(ic.f) : th.ink }));
+    const ears = (tb.cones || []).filter((ic) => ic.corner).map((ic) => ({ c: ic.corner, d: sub(ic.tip, ic.corner), tip: ic.tip, col: (ic.f !== undefined && deco.color && deco.color(ic.f)) || th.ink }));
     const loc = Array.from({ length: NU }, (_, i) => {
       const ph = (2 * Math.PI * i) / NU, cs = Math.cos(ph), sn = Math.sin(ph);
       return Array.from({ length: NV }, (_, j) => {
@@ -692,7 +767,7 @@ export function emitTube(G, p, deco, th, beads) {
     // point of order 2 in the round of it; faded where the strip runs out
     extrudeCurve(G, [...topEdge].reverse().concat([toW(u0, 0, 0)], botEdge), false, 0.028, red, 8);
     for (const ic of tb.cones || []) {
-      const cc = ic.f !== undefined && deco.color ? deco.color(ic.f) : th.ink;
+      const cc = (ic.f !== undefined && deco.color && deco.color(ic.f)) || th.ink;
       emitLocalSpike(G, off(ic.base), ic.dir, ic.r0, ic.h, cc, false);
     }
   }

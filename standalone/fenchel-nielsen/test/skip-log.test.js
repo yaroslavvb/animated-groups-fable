@@ -2450,3 +2450,146 @@ test('skip-log: dead-click capture records enabled buttons with zero DOM/state/h
     globalThis.MutationObserver = prevMO;
   }
 });
+
+test('skip-log: primaryAction fallbacks (play, coast, ambient, load, view), fn:ui-noop telemetry, sub-0.3ms topStages, complete gpuMetrics, and drag-cadence breakdown', () => {
+  const prevWin = globalThis.window;
+  const winListeners = new Map();
+  globalThis.window = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    devicePixelRatio: 2,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      winListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(ev) {
+      for (const fn of (winListeners.get(ev?.type) || [])) fn(ev);
+    },
+  };
+
+  try {
+    let clock = 50_000;
+    let syncState = { frames: 0, skips: 0, fps: 60, clockHz: 60, by: 'handover', events: [], slowFrames: [] };
+    let viewState = { sig: '2*2', kind: 'S', print: 'jets', chart: 'globe', zoom: 1, tier: 0, playing: false, url: '#k=2*2' };
+    let phaseState = { phase: 'rest', jsMs: 0.22, stage: 'fluid.render', resChanged: false };
+    let fidState = { pops: 0, grade: 'sharp', drsScale: 1, source: 'fluid-s', anomalies: [] };
+    let perfStages = {
+      'fluid.render': { mean: 0.14, p95: 0.22, max: 0.26, n: 120 },
+      'disc.draw': { mean: 0.05, p95: 0.08, max: 0.11, n: 120 },
+    };
+    let gpuState = {
+      source: 'fluid-gl', gpuMs: 0, fboPasses: 27, drawCalls: 31,
+      totalCompiles: 4, totalFboAllocs: 6, timerSupported: false,
+      renderW: 1024, renderH: 768,
+    };
+    const noopCallbacks = [];
+
+    const logger = createSkipLogger({
+      storage: makeMemoryStorage(),
+      now: () => clock,
+      flushDelayMs: 0,
+      idleFlushDelayMs: 0,
+      attachLifecycle: false,
+      getSync: () => syncState,
+      getView: () => viewState,
+      getFramePhase: () => phaseState,
+      getFidelity: () => fidState,
+      getPerfStages: () => perfStages,
+      getGpuMetrics: () => gpuState,
+      getUiState: () => ({ mainTab: 'pattern', theme: 'dark', marksOn: false }),
+      onNoopClick: (d) => noopCallbacks.push(d),
+    });
+    const detach = logger.attachGestureCapture({});
+
+    // 1. Initial static visit -> primaryAction falls back to 'load' (never ""), fidPpt/simPpt fallback to 1, topStages includes sub-0.3ms stages
+    const epLoad = logger.flush('visit');
+    assert.ok(epLoad);
+    assert.equal(epLoad.primaryAction, 'load');
+    assert.deepEqual(epLoad.actions, ['load']);
+    assert.equal(epLoad.fidPpt, 1);
+    assert.equal(epLoad.fidelity.simPpt, 1);
+    assert.deepEqual(epLoad.topStages.map((s) => s.name), ['fluid.render', 'disc.draw']);
+    assert.equal(epLoad.gpuMetrics.timerSupported, false);
+    assert.equal(epLoad.gpuMetrics.fboPasses, 27);
+    assert.equal(epLoad.gpuMetrics.drawCalls, 31);
+    assert.equal(epLoad.gpuMetrics.compiles, 0);
+    assert.equal(epLoad.gpuMetrics.fboAllocs, 0);
+
+    // 2. Ambient fluid animation at rest (>12s with no UI events) -> primaryAction falls back to 'ambient'
+    clock += 20_000;
+    syncState = { ...syncState, frames: 180 };
+    phaseState = { phase: 'fluid', jsMs: 0.19, stage: 'fluid.render', resChanged: false };
+    gpuState = { ...gpuState, totalCompiles: 5, totalFboAllocs: 8, compiledThisFrame: 1, fboAllocThisFrame: 2 };
+    const epAmbient = logger.flush('periodic');
+    assert.ok(epAmbient);
+    assert.equal(epAmbient.primaryAction, 'ambient');
+    assert.equal(epAmbient.gpuMetrics.compiles, 1);
+    assert.equal(epAmbient.gpuMetrics.fboAllocs, 2);
+
+    // 3. Coasting phase without recent actions -> primaryAction falls back to 'coast'
+    clock += 15_000;
+    syncState = { ...syncState, frames: 260 };
+    phaseState = { phase: 'swipe', jsMs: 0.25, stage: 'disc.draw', resChanged: false };
+    viewState = { ...viewState, print: 'chain' };
+    fidState = { ...fidState, source: 'chain', ppt: null, simPpt: null, drsScale: 0.8 };
+    const epCoast = logger.flush('periodic');
+    assert.ok(epCoast);
+    assert.equal(epCoast.primaryAction, 'coast');
+    assert.equal(epCoast.fidPpt, 1.25);
+    assert.equal(epCoast.fidelity.simPpt, 1.25);
+
+    // 4. Playing view -> primaryAction falls back to 'play'
+    clock += 15_000;
+    syncState = { ...syncState, frames: 360 };
+    phaseState = { phase: 'play', jsMs: 0.21, stage: 'disc.draw', resChanged: false };
+    viewState = { ...viewState, playing: true };
+    const epPlay = logger.flush('periodic');
+    assert.ok(epPlay);
+    assert.equal(epPlay.primaryAction, 'play');
+
+    // 5. Static non-fluid view after view switch -> primaryAction falls back to 'view'
+    viewState = { ...viewState, sig: '3*3', playing: false, print: 'chain', chart: 'plane' };
+    phaseState = { phase: 'rest', jsMs: 0.12, stage: 'disc.draw', resChanged: false };
+    logger.onViewChange('view');
+    clock += 3_000;
+    syncState = { ...syncState, frames: 375 };
+    const epView = logger.flush('visit');
+    assert.ok(epView);
+    assert.equal(epView.primaryAction, 'view');
+
+    // 6. Window 'fn:ui-noop' event + noteNoopClick() -> increments ui.noopClicks and records 'noop-click' anomaly, plus drag-cadence skip
+    clock += 2_000;
+    globalThis.window.dispatchEvent({
+      type: 'fn:ui-noop',
+      detail: { control: 'unfold-btn', sig: '2*2', reason: 'no-cuts' },
+    });
+    logger.noteNoopClick({ control: 'cut-btn', sig: '2*2', reason: 'elementary-sphere' });
+    syncState = {
+      ...syncState,
+      frames: 450,
+      skips: 3,
+      events: [
+        { first: 410, last: 410, at: clock - 400, kinds: ['cadence'], refreshes: 2, clockMs: 33.4, cause: 'drag-cadence (33.4 ms)' },
+        { first: 430, last: 430, at: clock - 100, kinds: ['cadence'], refreshes: 1, clockMs: 33.2, cause: 'drag-cadence (33.2 ms)' },
+      ],
+    };
+    logger.onSkipsChanged();
+    const epNoop = logger.flush('manual');
+    assert.ok(epNoop);
+    assert.equal(noopCallbacks.length, 2);
+    assert.equal(epNoop.diagnostics.ui.noopClicks, 2);
+    assert.equal(epNoop.anomalies.filter((a) => a.kind === 'noop-click').length, 2);
+    assert.ok(epNoop.anomalies.some((a) => a.kind === 'noop-click' && a.control === 'unfold-btn' && a.reason === 'no-cuts'));
+    assert.ok(epNoop.trace.some((s) => s.op === 'noop-click' && s.control === 'cut-btn'));
+    assert.equal(epNoop.causes['drag-cadence'], 2);
+    assert.equal(epNoop.diagnostics.skipBreakdown.inputCadence, 2);
+
+    detach();
+    logger.close();
+  } finally {
+    globalThis.window = prevWin;
+  }
+});

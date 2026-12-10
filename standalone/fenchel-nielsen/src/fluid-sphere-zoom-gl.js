@@ -223,7 +223,7 @@ const {
   anchorCond: 'uAnchorParent != 0 && uHasParentDye != 0',
   anchorBody: (smoothTex) => buildDyeAnchorBlock({
     guardAndSample: '    vec3 pWorld = normalize(uBNow * stereoToS2(uvToW(uv, uHalfR)));\n    vec4 parentCol = clamp(textureLod(uParentDye, pWorld, 0.0), vec4(0.0), vec4(1.0));',
-    smoothTex, blurRadius: '6.0 * uTexelSize', edgeWidth: '0.07', edgeMix: '0.55',
+    smoothTex, blurRadius: 'max(8.0 * uTexelSize, vec2(min(0.085, 0.0020 / max(0.02, uHalfR))))', edgeWidth: '0.07', edgeMix: '0.55',
   }),
 });
 

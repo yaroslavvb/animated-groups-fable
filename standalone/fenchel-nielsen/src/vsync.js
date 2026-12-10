@@ -48,6 +48,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   let n = 0, shown = 0, skips = 0, slow = 0, clockSkips = 0, lastSkipAt = -Infinity, lastSlowAt = -Infinity, worstWork = 0;
   let inTime = 0, gpuShown = 0, lastSkipScreen = false;
   let gpuOverrunStreak = 0, gpuQueueStreak = 0, lastGpuSkipFrame = -1e9;
+  let dragLastDrawT = 0, dragLastMoveT = 0, dragActiveFrames = 0, dragZeroMoveDraws = 0, lastCadenceSkipFrame = -1e9;
   let usualN = 0, usualHead = 0, usual = 0, latN = 0, latHead = 0;
   let events = [], beside = [], besideN = 0, slowFrames = [];
   let coldStartHitches = 0, coldStartEvents = [];
@@ -120,6 +121,11 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
 
   function describe(e) {
     if (!e.kinds.some((k) => k !== 'screen')) { e.cause = e.whys.join('; '); return; }
+    if (!e.kinds.some((k) => k !== 'cadence')) {
+      const base = e.whys.length ? e.whys.join('; ') : (e.clockMs > 0 ? `pointer drag missed a 60 Hz refresh (${e.clockMs.toFixed(1)} ms)` : 'drag-cadence');
+      e.cause = e.note ? `${base}: ${e.note}` : base;
+      return;
+    }
     const parts = [];
     if (e.shown && e.shownMs > 0) parts.push(`${Math.round(e.shownMs)} ms late`);
     if (e.handedMs > 0) parts.push(`handed over ${e.handedMs.toFixed(1)} ms after the frame's time`);
@@ -164,6 +170,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   }
 
   function markClockSkip(e, isClockBy) {
+    if (!e.kinds.some((k) => k !== 'cadence')) return;
     if (!e._clockCounted && !(e.handedMs > 0) && (e.clockMs > 0 || (isClockBy && e.kinds.includes('late')))) {
       e._clockCounted = true;
       clockSkips++;
@@ -184,7 +191,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     events.push(e);
     if (events.length > log) events.shift();
     skips++;
-    if (!e.kinds.includes('late') && !e.kinds.includes('gpu')) inTime++;
+    if (!e.kinds.includes('late') && !e.kinds.includes('gpu') && !e.kinds.includes('cadence')) inTime++;
     syncGpuShown(e);
     if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
     counted(e, at);
@@ -417,10 +424,17 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     return true;
   }
 
+  function resetDragState() {
+    dragLastDrawT = 0; dragLastMoveT = 0; dragActiveFrames = 0; dragZeroMoveDraws = 0;
+  }
+
   function rest(stream) {
     if (stream === undefined || stream === null) active.clear();
     else active.delete(stream);
-    if (active.size === 0) { inStreak = false; lastT = 0; clockT = 0; clockPrev = 0; gpuOverrunStreak = 0; gpuQueueStreak = 0; }
+    if (active.size === 0) {
+      inStreak = false; lastT = 0; clockT = 0; clockPrev = 0; gpuOverrunStreak = 0; gpuQueueStreak = 0;
+      resetDragState();
+    }
   }
 
   function presented(s, t) {
@@ -484,6 +498,75 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     return commitGpuSkip(oldestAgeMs, budgetMs, { gpuQueueMs: oldestAgeMs, why: `GPU queue backed up (${inFlight} frame${inFlight === 1 ? '' : 's'}, ${oldestAgeMs.toFixed(0)} ms)` });
   }
 
+  function commitCadenceSkip(s, at, slots, info) {
+    if (s < 0 || s === lastCadenceSkipFrame) return false;
+    lastCadenceSkipFrame = s;
+    const lastEv = events.length > 0 ? events[events.length - 1] : null;
+    if (lastEv && lastEv.last >= s - 1) {
+      add(lastEv, 'cadence', s, 0, info, true);
+      return false;
+    }
+    const e = blank(s);
+    if (at > 0) e.at = at;
+    add(e, 'cadence', s, Math.max(1, slots), info, true);
+    for (let k = beside.length - 1; k >= 0; k--) if (beside[k].anchor >= s - 1 && beside[k].anchor <= s + 1) { merge(e, beside[k]); beside.splice(k, 1); besideN--; }
+    commitNewSkip(e, e.at);
+    return true;
+  }
+
+  function noteDragFrame(t, { holding = false, moving = false, drew = true, stepPx = null, jerk = false } = {}) {
+    if (!holding || !(t > 0)) {
+      resetDragState();
+      return false;
+    }
+    const PAUSE_MS = 180;
+    const stepOk = stepPx === null || (Number.isFinite(stepPx) && stepPx >= 0.75) || jerk;
+    const movedNow = Boolean(moving && stepOk);
+    if (!drew) {
+      if (dragLastMoveT > 0 && t - dragLastMoveT > PAUSE_MS) resetDragState();
+      return false;
+    }
+    if (!movedNow) {
+      if (dragLastMoveT > 0 && t - dragLastMoveT > PAUSE_MS) {
+        resetDragState();
+        dragLastDrawT = t;
+      } else {
+        dragLastDrawT = t;
+        if (dragLastMoveT > 0) dragZeroMoveDraws += 1;
+      }
+      return false;
+    }
+    const prevDrawT = dragLastDrawT, prevMoveT = dragLastMoveT, prevActive = dragActiveFrames, zeroDraws = dragZeroMoveDraws;
+    dragLastDrawT = t;
+    dragLastMoveT = t;
+    dragZeroMoveDraws = 0;
+    if (!(prevMoveT > 0) || t - prevMoveT > PAUSE_MS) {
+      dragActiveFrames = 1;
+      return false;
+    }
+    dragActiveFrames = prevActive + 1;
+    if (serial < 0 || !inStreak || pos[serial % ring] <= GRACE_FRAMES || prevActive < 1) return false;
+    const T = 1000 / (hz > 0 ? hz : 60);
+    const effBeat = Math.max(floorMs > 0 ? floorMs : 1000 / 60, Math.max(1, div) * T);
+    const minGap = Math.max(26, 1.55 * effBeat);
+    const dtDraw = prevDrawT > 0 ? t - prevDrawT : 0;
+    const dtMove = t - prevMoveT;
+    if (dtDraw >= minGap && dtDraw <= PAUSE_MS) {
+      const missed = Math.max(1, Math.round(dtDraw / effBeat) - 1);
+      return commitCadenceSkip(serial, t, missed, {
+        clockMs: dtDraw, beatMs: effBeat, why: `drag-cadence (${dtDraw.toFixed(1)} ms between drawn frames)`,
+      });
+    }
+    const catchUpStall = (jerk || (zeroDraws >= 1 && zeroDraws <= 3 && Number.isFinite(stepPx) && stepPx >= 6)) && dtMove >= minGap && dtMove <= PAUSE_MS;
+    if (catchUpStall) {
+      const missed = Math.max(1, Math.round(dtMove / effBeat) - 1);
+      return commitCadenceSkip(serial, t, missed, {
+        clockMs: dtMove, beatMs: effBeat, why: `drag-cadence (${dtMove.toFixed(1)} ms between drag steps)`,
+      });
+    }
+    return false;
+  }
+
   function screen(t, refreshes = 1, how = 'held') {
     if (!(t > 0) || serial < 0) return false;
     const T = 1000 / hz, when = t - SCREEN_LAG * T;
@@ -534,6 +617,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     coldStartHitches = 0; coldStartEvents = [];
     inTime = 0; gpuShown = 0; lastSkipScreen = false;
     gpuOverrunStreak = 0; gpuQueueStreak = 0; lastGpuSkipFrame = -1e9;
+    resetDragState(); lastCadenceSkipFrame = -1e9;
     latN = 0; latHead = 0; answerN = 0; answerHead = 0; answerWorst = 0;
     lastShown = -1e9; lastHanded = -1e9;
     streakFrom = Math.max(0, serial);
@@ -592,7 +676,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     return { serial, frames, handoverMaxMs, workMaxMs };
   }
 
-  return { frame, idle, clock, clockHz: () => tickHz, rest, presented, handed, noteGpuOverrun, noteGpuQueue, screen, ended, reset, setTrust, setTargetHz, trace, windowMax, stats, skips: () => skips };
+  return { frame, idle, clock, clockHz: () => tickHz, rest, presented, handed, noteGpuOverrun, noteGpuQueue, noteDragFrame, screen, ended, reset, setTrust, setTargetHz, trace, windowMax, stats, skips: () => skips };
 }
 
 const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
@@ -612,7 +696,7 @@ export function syncMark(st, now = 0) {
   };
 }
 
-const KIND = { late: 'the page was late for the frame', held: 'the browser says shown late', lost: 'the browser says never shown', screen: 'the screen did not show a frame handed over in time', gpu: 'the GPU missed the frame budget' };
+const KIND = { late: 'the page was late for the frame', held: 'the browser says shown late', lost: 'the browser says never shown', screen: 'the screen did not show a frame handed over in time', gpu: 'the GPU missed the frame budget', cadence: 'pointer drag dropped below 60 Hz cadence' };
 const KIND_SHOWN = { ...KIND, held: 'the picture came late to the screen', lost: 'a picture never reached the screen' };
 
 function screenSentence(sc) {

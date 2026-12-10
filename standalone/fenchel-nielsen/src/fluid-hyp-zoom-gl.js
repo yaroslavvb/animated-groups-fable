@@ -266,7 +266,7 @@ const {
   anchorUniforms: H_DYE_ANCHOR_UNIFORMS,
   anchorBody: (smoothTex) => buildDyeAnchorBlock({
     guardAndSample: '    vec4 parentCol = texture(uParentDye, uv);',
-    smoothTex, blurRadius: '10.0 * uTexelSize', edgeWidth: '0.025', edgeMix: '0.25',
+    smoothTex, blurRadius: 'max(10.0 * uTexelSize, vec2(min(0.085, 0.0028 / max(0.02, uHalfR))))', edgeWidth: '0.025', edgeMix: '0.25',
   }),
 });
 
@@ -451,7 +451,7 @@ export function createFluidHypZoomGL(
   const EXIT_PPT = 1.22;
   const MIN_DWELL_S = 0.45;
 
-  const anchorRes = isPhone ? SIM_RES : Math.min(256, DYE_RES);
+  const anchorRes = isPhone ? SIM_RES : Math.min(512, DYE_RES);
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
   const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -626,7 +626,7 @@ export function createFluidHypZoomGL(
           rt.blit(vel.write.fbo, SIM_RES);
           vel.swap();
         }
-        const useCoarseSplat = !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper();
+        const useCoarseSplat = multiscale && !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper();
         const splatRes = useCoarseSplat ? splatTmpFbo.size : DYE_RES;
         gl.useProgram(splatDyeP.prog);
         gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
@@ -738,8 +738,10 @@ export function createFluidHypZoomGL(
         if (!wasActive || st.targetBlend <= 0.5) st.stateAge = 0;
       } else {
         if (!wasActive || st.targetBlend <= 0.5) st.stateAge = 0;
-        if (sameFamily) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.40);
-        else if (octaveChanged && nextHalfR > curHalfR) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.60);
+        if (multiscale) {
+          if (sameFamily) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.40);
+          else if (octaveChanged && nextHalfR > curHalfR) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.60);
+        }
       }
       st.targetBlend = 1;
       advanceEnterRamp(st, safeDt, HYP_ZOOM_TAU_S, DETAIL_TAU);

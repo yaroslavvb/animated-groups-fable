@@ -262,12 +262,36 @@ export function createGestureCaptureController({
   now, perfNow, cleanupFns, getEpisodeStartMs, getEpisodeStartPerfMs, getSync,
   snapshotFidelity, snapshotFluidStats, snapshotPaintState, getGhostWindowMax,
   readCurrentZoom, readCurrentGhostSerial, getWheelKind, noteActivity, noteInteractionStart,
-  noteZoomSample, recordAction, recordEvent = null, pushTrace, getEventSeq = null, getJsErrorCount = null,
+  noteZoomSample, recordAction, recordEvent = null, noteNoopClick = null, pushTrace, getEventSeq = null, getJsErrorCount = null,
   getAddressHash = null, pushSwipe, getSwipeCount, getTierEventCount, samplePendingLatencies,
   sampleSwipeRuntime, finalizeOpenSwipe, setOpenSwipe, onMotionEnd,
 } = {}) {
   let wheelBatch = null, wheelBatchTimer = null, slideBatch = null, slideBatchTimer = null, lastDragEndAt = -1e9;
+  let boundNoopWin = null, boundNoopHandler = null;
   const deadClickCleanups = new Set();
+
+  function unbindWindowNoop() {
+    if (boundNoopWin && boundNoopHandler && typeof boundNoopWin.removeEventListener === 'function') {
+      try { boundNoopWin.removeEventListener('fn:ui-noop', boundNoopHandler); } catch {}
+    }
+    boundNoopWin = null;
+    boundNoopHandler = null;
+  }
+
+  function bindWindowNoop() {
+    if (typeof noteNoopClick !== 'function') return;
+    const win = typeof window !== 'undefined' ? window : null;
+    if (!win || typeof win.addEventListener !== 'function') return;
+    if (boundNoopWin === win) return;
+    unbindWindowNoop();
+    boundNoopWin = win;
+    boundNoopHandler = (ev) => {
+      const detail = ev && ev.detail && typeof ev.detail === 'object' ? ev.detail : {};
+      noteNoopClick(detail);
+    };
+    win.addEventListener('fn:ui-noop', boundNoopHandler);
+    cleanupFns.push(unbindWindowNoop);
+  }
 
   function captureStartCounters(st0, fid0) {
     return {
@@ -354,6 +378,7 @@ export function createGestureCaptureController({
   }
 
   function attachGestureCapture({ patternEl = null, surfaceEl = null, cardsEl = null, isPainting = null } = {}) {
+    bindWindowNoop();
     const activePointers = new Map();
     const lastSliderVal = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
 
@@ -558,13 +583,14 @@ export function createGestureCaptureController({
   }
 
   return {
-    attachGestureCapture, flushWheelBatch, flushSlideBatch,
+    attachGestureCapture, bindWindowNoop, flushWheelBatch, flushSlideBatch,
     hasPendingWheel: () => Boolean(wheelBatch),
     isWheelRecentlyActive: (tNow) => Boolean(wheelBatch && tNow - wheelBatch.lastAt < 120),
     sampleWheelLatency(framesNow, ptNow) {
       if (wheelBatch && wheelBatch.firstFrameMs === null && framesNow > wheelBatch.startFrames) wheelBatch.firstFrameMs = Math.max(0, ptNow - wheelBatch.startPerfT);
     },
     close() {
+      unbindWindowNoop();
       if (wheelBatchTimer !== null) { clearTimeout(wheelBatchTimer); wheelBatchTimer = null; }
       if (slideBatchTimer !== null) { clearTimeout(slideBatchTimer); slideBatchTimer = null; }
       for (const fn of [...deadClickCleanups]) fn();

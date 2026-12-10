@@ -222,16 +222,26 @@ export function buildRays(model, domain, sc = null, prev = null) {
       }
       continue;
     }
-    // (a flat torus `o` has point-group order 1 and no cone/corner wells: radiate a full order-1 star around its
-    // marked point in one ink instead of falling back to jets.js's two sheared off-center fluid nozzles)
-    if (K === 'E' && nz.kind === 'free' && frames.some((fr) => fr.kind === 'free')) {
+    // (a flat torus `o` has point-group order 1 and no cone/corner wells: launch rays along both closed fundamental
+    // translation lattice cycles ±e1 (waist o⁻) and ±e2 (transverse o⁺) from the marked origin and dual half-cell
+    // center so trajectories trace the torus's periodic homology grid cleanly across Length and Twist)
+    if (K === 'E' && nz.kind === 'free' && !domain.frieze && !domain.rosette && frames.some((fr) => fr.kind === 'free')) {
       const fr = frames.find((q) => q.kind === 'free' && q.fi === nz.fi) || frames.find((q) => q.kind === 'free');
-      const fId = 'free:' + fr.fi;
+      const fId = 'free:torus';
       if (seen.has(fId)) continue;
       seen.add(fId);
-      const m = Math.max(1, Math.round(RAY_TUNE.round)), gap = TAU / m;
-      for (let i = 0; i < m; i++) {
-        add(fr.D, gap * (i + RAY_TUNE.off), { fi: fr.fi, kind: 'free' }, 'point', 1);
+      const e1 = domain.e1 || [1, 0], e2 = domain.e2 || [0, 1];
+      const a1 = Math.atan2(e1[1], e1[0]), a2 = Math.atan2(e2[1], e2[0]);
+      const p0x = fr.D[2], p0y = fr.D[5];
+      const fi1 = fr.fi || 0;
+      const altNz = nozzles.find((q) => q.kind === 'free' && q.fi !== fi1);
+      const fi2 = altNz ? altNz.fi : fi1;
+      for (const [ox, oy] of [[0, 0], [0.5 * (e1[0] + e2[0]), 0.5 * (e1[1] + e2[1])]]) {
+        const F = [1, 0, p0x + ox, 0, 1, p0y + oy, 0, 0, 1];
+        add(F, a1, { fi: fi1, kind: 'free' }, 'point', 1);
+        add(F, a1 + Math.PI, { fi: fi1, kind: 'free' }, 'point', 1);
+        add(F, a2, { fi: fi2, kind: 'free' }, 'point', 1);
+        add(F, a2 + Math.PI, { fi: fi2, kind: 'free' }, 'point', 1);
       }
       continue;
     }
@@ -389,6 +399,11 @@ function wholeOnGroundS(domain, p, sinR) {
 }
 
 const X = [0, 0, 0];
+let activeRayZoom = 1;
+/** Live viewport zoom hint from disc.js so rayPackets narrows ray width & grid floor smoothly under zoom without DOM coupling. */
+export function setRayZoom(z) {
+  activeRayZoom = Number.isFinite(z) && z > 0 ? z : 1;
+}
 /**
  * The ink of one frame, as the fluid takes a well's (jets.js, jetPackets): packets of ink alone.
  * On a hyperbolic surface and on a sphere the travellers of one start and one feature are one packet (they are of
@@ -397,11 +412,25 @@ const X = [0, 0, 0];
  * surface a packet is one traveller, its place on the fluid's torus (its band, its pool): there the engine lays a
  * packet once for every symmetry.
  */
-export function rayPackets(set, domain) {
+export function rayPackets(set, domain, opts = null) {
   if (!set || !domain || !set.rays || !set.rays.length) return [];
   const K = set.kind, out = [], r0 = set.radius || jetRadius(domain);
+  const zoomRaw = (opts && Number.isFinite(opts.zoom) && opts.zoom > 0)
+    ? opts.zoom
+    : (Number.isFinite(domain.zoom) && domain.zoom > 0 ? domain.zoom : activeRayZoom);
+  const headScale = zoomRaw > 1 ? Math.pow(zoomRaw, -0.55) : 1;
+  const gridScale = zoomRaw > 1 ? 1 / Math.min(5, Math.pow(zoomRaw, 0.75)) : 1;
   const room = Math.max(1, Math.round(RAY_TUNE.packets)), plan = rayPlan(set, domain);
-  const least = K === 'H' ? RAY_TUNE.grid * cellAt(domain, [0, 0]) : 0;
+  const maxLatE = K === 'E' && domain.e1 && domain.e2
+    ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
+    : 0;
+  const headTune = (K === 'E' && RAY_TUNE.head === 0.55) ? 0.30 : RAY_TUNE.head;
+  const gridTune = (K === 'E' && RAY_TUNE.grid === 1.3) ? 1.1 : RAY_TUNE.grid;
+  const least = (K === 'H'
+    ? gridTune * cellAt(domain, [0, 0])
+    : K === 'E' && maxLatE > 0
+      ? gridTune * (maxLatE / 512)
+      : 0) * gridScale;
   const open = new Map();
   for (const tr of travellersAt(set, set.phase || 0, plan.gap)) {
     // (once round a line: no end to thin towards)
@@ -414,7 +443,7 @@ export function rayPackets(set, domain) {
     const ink = tr.ray.hue || JET_INKS[tr.ray.ink], ib = ink.b, ia = ink.a;
     // (the brighter of the ink's two tones as it sets out, the deeper as it goes)
     const c = tr.ray.loop > 0 ? 0.25 : smooth(clamp(tr.u / 0.6, 0, 1)), color = [ib[0] + (ia[0] - ib[0]) * c, ib[1] + (ia[1] - ib[1]) * c, ib[2] + (ia[2] - ib[2]) * c];
-    const R = Math.max(RAY_TUNE.head * r0 * wide, least * Math.min(1, wide + 0.35));
+    const R = Math.max(headTune * headScale * r0 * wide, least * Math.min(1, wide + 0.35));
     if (K === 'E') {
       const [ia2, ib2, ic2, id2] = domain.inv, u = ia2 * X[0] + ib2 * X[1], v = ic2 * X[0] + id2 * X[1];
       let uv;

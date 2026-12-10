@@ -61,7 +61,7 @@ import {
   renderSphericalBranch, renderEuclideanBranch, renderHyperbolicBranch, finishTwoDRender,
 } from './fluid-gl-render.js';
 import {
-  uploadWalls, bakeFold, runRemap, runRemapE, runSyncVel, runSyncDye, warmInitial2DPso, stepFluidFrame,
+  uploadWalls, bakeFold, runRemap, runRemapE, runSyncVel, runSyncDye, warmInitial2DPso, warmProgramPso, stepFluidFrame,
 } from './fluid-gl-step.js';
 
 export {
@@ -420,25 +420,26 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   function warmCorePendingStep() {
     if (!gl || !ready || lost || !hasParallelCompile) return false;
-    let linked = false;
+    let linkedKey = null;
     for (let i = corePending.length - 1; i >= 0; i--) {
       const item = corePending[i];
       if (!gl.getProgramParameter(item.st.prog, parallelExt.COMPLETION_STATUS_KHR)) continue;
       corePending.splice(i, 1);
-      takeStagedItem(item.st, item.assign);
-      linked = true;
+      if (takeStagedItem(item.st, item.assign)) linkedKey = item.key;
       break;
     }
-    if (!linked && lazyFlowPlanePending && gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+    if (!linkedKey && lazyFlowPlanePending && gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
       const st = lazyFlowPlanePending;
       lazyFlowPlanePending = null;
-      takeStagedItem(st, (p) => { flowPlaneFastP = p; });
-      linked = true;
+      if (takeStagedItem(st, (p) => { flowPlaneFastP = p; })) linkedKey = 'flowPlaneFastP';
     }
     if (bloomPass && typeof bloomPass.pollReady === 'function') {
       bloomPass.pollReady();
     }
-    return linked;
+    if (linkedKey === 'remapP' || linkedKey === 'displayHFastP' || linkedKey === 'flowFluidHP' || linkedKey === 'displayEP' || linkedKey === 'flowPlaneFastP') {
+      warmProgramPso(ctx, linkedKey);
+    }
+    return !!linkedKey;
   }
 
   function warmLazyProgramsStep() {
@@ -470,6 +471,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
         return;
       }
+    }
+    if (!flowPlaneFastP && currentDomain && currentDomain.kind === 'E') {
+      if (ensureFlowPlaneFastP()) warmProgramPso(ctx, 'flowPlaneFastP');
     }
   }
 
@@ -624,19 +628,47 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const eMax = domain.e1 && domain.e2
       ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
       : 0;
-    return eMax >= 3.5 || Math.min(lastCanvasW, lastCanvasH) >= 950;
+    return eMax >= 2.5 || Math.min(lastCanvasW, lastCanvasH) >= 900;
   };
+
+  function seedCanvasDimsFromOverlay() {
+    if (lastCanvasW > 2 && lastCanvasH > 2) return;
+    if (!overlayCanvas) return;
+    const ow = Number(overlayCanvas.width) || 0;
+    const oh = Number(overlayCanvas.height) || 0;
+    if (ow > 2 && oh > 2) {
+      lastCanvasW = ow;
+      lastCanvasH = oh;
+      return;
+    }
+    const dprGuess = (typeof window !== 'undefined' && Number(window.devicePixelRatio) > 0)
+      ? Math.min(2, Number(window.devicePixelRatio))
+      : 1;
+    const cw = Math.round((Number(overlayCanvas.clientWidth) || 0) * dprGuess);
+    const ch = Math.round((Number(overlayCanvas.clientHeight) || 0) * dprGuess);
+    if (cw > 2 && ch > 2) {
+      lastCanvasW = cw;
+      lastCanvasH = ch;
+    }
+  }
 
   const wantAdaptiveSimRes = (domain, chart = 'disc') => {
     const stepRate = readKnob('fluid.stepRate');
     const displayFilter = (flag('perf.governor') === true && stepRate !== 2) ? 'catmull' : readKnob('fluid.displayFilter');
     const baseSim = wantAdaptiveSimResCfg(domain, chart, { baseSimRes: BASE_SIM_RES, isPhone, domHx, domHy, displayFilter, stepRate });
-    if (
-      domain && domain.kind === 'E' && !domain.frieze && chart === 'plane'
-      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
-      && lastRenderTier === 0 && displayFilter !== 'bilinear' && stepRate !== 2
-      && isWideEuclidPlane(domain)
-    ) return Math.max(224, baseSim);
+    if (!domain || displayFilter === 'bilinear' || stepRate === 2 || isPhone || lastRenderTier !== 0) return baseSim;
+    if (domain.kind === 'H' && domain.colorSym) {
+      if (!isTouch && gpuClass === 'desktop_high') return Math.max(256, baseSim);
+      if (gpuClass === 'tablet_high') return Math.max(192, baseSim);
+    }
+    if (domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane') {
+      if (!isTouch && gpuClass === 'desktop_high') {
+        return Math.max(isWideEuclidPlane(domain) ? 448 : 256, baseSim);
+      }
+      if (gpuClass === 'tablet_high' && isWideEuclidPlane(domain)) {
+        return Math.max(224, baseSim);
+      }
+    }
     return baseSim;
   };
 
@@ -648,6 +680,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     });
     if (!domain || displayFilter === 'bilinear' || stepRate === 2) return base;
     if (
+      domain.kind === 'H' && domain.colorSym
+      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
+      && tier === 0
+    ) return Math.max(1024, base);
+    if (
       ((domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && ((dyeOnlyNow && Math.min(lastCanvasW, lastCanvasH) >= 1000) || (lastCanvasW >= 2500 && lastCanvasH >= 1900)))))
         || (domain.kind === 'E' && domain.frieze && chart === 'ring' && lastCanvasW >= 1200 && lastCanvasH >= 1000))
       && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0
@@ -658,7 +695,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     ) return Math.max(1024, base);
     if (domain.kind === 'H' && chart === 'klein' && isPhone && tier === 0) return Math.max(512, base);
     if (
-      domain.kind === 'E' && !domain.frieze && chart === 'plane'
+      domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane'
       && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
       && tier <= 1 && isWideEuclidPlane(domain)
     ) return Math.max(1024, base);
@@ -1263,6 +1300,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get displayEP() { return displayEP || finalizeCoreKey('displayEP'); },
     get flowFluidHP() { return flowFluidHP || finalizeCoreKey('flowFluidHP'); },
     get flowPlaneFastP() { return flowPlaneFastP; },
+    get peekRemapP() { return remapP; },
+    get peekDisplayHFastP() { return displayHFastP; },
+    get peekFlowFluidHP() { return flowFluidHP; },
+    get peekDisplayEP() { return displayEP; },
+    get peekBloomSceneFbo() { return bloomPass && typeof bloomPass.sceneFbo === 'function' ? bloomPass.sceneFbo() : null; },
     setVp(w, h) { curVpW = w; curVpH = h; },
     syncViewport(w, h) { if (curVpW !== w || curVpH !== h) { gl.viewport(0, 0, w, h); curVpW = w; curVpH = h; } },
     setLastWritten(fbo, isFloat) { ctx.lastWrittenFbo = fbo; ctx.lastWrittenIsFloat = isFloat; },
@@ -1323,10 +1365,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     },
 
     // (burst: false opens on a clean ground, with no starter ink: the Jets print brings its own)
-    setDomain(domain, { preserve = false, remapM = null, burst = true } = {}) {
+    setDomain(domain, { preserve = false, remapM = null, burst = true, chart: domainChart } = {}) {
       if (!domain) return;
+      if (domainChart) lastRenderChart = domainChart;
       if (!ready || lost) {
-        pendingDomain = { domain, opts: { preserve, remapM, burst } };
+        pendingDomain = { domain, opts: { preserve, remapM, burst, chart: domainChart } };
         currentDomain = domain;
         syncDomainCache(domain);
         return;
@@ -1336,11 +1379,20 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const canPreserveE = !!(preserve && oldDomain && oldDomain.kind === 'E' && domain.kind === 'E');
       const canPreserveS = !!(preserve && oldDomain && oldDomain.kind === 'S' && domain.kind === 'S' && oldDomain.key === domain.key);
       if (domain.kind !== 'S') {
-        if (!ensure2DResources(domain.kind)) return;
-        if (domain.kind === 'E') stageFlowPlaneFastP();
+        seedCanvasDimsFromOverlay();
+        const nextBox = domainBox(domain);
+        const prevCx = domCx, prevCy = domCy, prevHx = domHx, prevHy = domHy;
+        domCx = nextBox.cx; domCy = nextBox.cy; domHx = nextBox.hx; domHy = nextBox.hy;
         const wantSimRes = wantAdaptiveSimRes(domain, lastRenderChart);
-        setSimGrid(wantSimRes, canPreserveH || canPreserveE);
         const wantDyeRes = wantAdaptiveDyeRes(domain, lastRenderChart, lastRenderZoom);
+        if (!resources2DReady) {
+          SIM_RES = wantSimRes;
+          DYE_RES = wantDyeRes;
+        }
+        domCx = prevCx; domCy = prevCy; domHx = prevHx; domHy = prevHy;
+        if (!ensure2DResources(domain.kind)) return;
+        if (domain.kind === 'E' && hasParallelCompile) stageFlowPlaneFastP();
+        setSimGrid(wantSimRes, canPreserveH || canPreserveE);
         setDyeGrid(wantDyeRes, canPreserveH || canPreserveE);
       }
       // (a slider keeps the specks where they are on the surface; the sparks it keeps on a flat one only)

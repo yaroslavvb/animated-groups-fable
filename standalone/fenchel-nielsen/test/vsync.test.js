@@ -1403,8 +1403,86 @@ test('gpuShownSkips counts low-JS ["held","late"] GPU-backpressure skips while e
   }
   const sCpu = mon.frame('pattern', t, 60, 1);
   mon.ended(sCpu, t + 8.0);
-  mon.handed(t + 9.0, 9.0);
+  mon.handed(t + 9.0, t > 0 ? 9.0 : 9.0);
   mon.presented(sCpu, up4(t + 70 + 14));
   assert.equal(mon.stats().skips, 2);
   assert.equal(mon.stats().gpuShownSkips, 1, 'heavy-JS late frame (>= 4.5 ms) must not increment gpuShownSkips');
+});
+
+test('noteDragFrame counts sub-60fps active pointer-drag cadence drops without false skips on static holds or double-counting late stalls', () => {
+  const T60 = 1000 / 60;
+  const mon = createSyncMonitor({ targetHz: 60 });
+  let t = 1000;
+
+  // 1. Warm up 6 steady 60 fps drag frames -> 0 skips
+  for (let i = 0; i < 6; i++) {
+    t += T60;
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 1.0, 1.0);
+    assert.equal(mon.noteDragFrame(t, { holding: true, moving: true, drew: true, stepPx: 8 }), false);
+  }
+  assert.equal(mon.stats().skips, 0);
+
+  // 2. Simulate ~45 fps pointer drag (3 drawn frames per 4 vsyncs, even when idle() was called on the dropped beat)
+  let cadenceDrops = 0;
+  for (let cycle = 0; cycle < 4; cycle++) {
+    // Missed 60 Hz beat where no movement drew (even if syncMon.idle was ticked)
+    t += T60;
+    mon.idle(t);
+    mon.noteDragFrame(t, { holding: true, moving: false, drew: false, stepPx: 0 });
+
+    // Next drawn drag frame arrives 33.3 ms after previous drawn frame -> must count 1 cadence skip
+    t += T60;
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 1.1, 1.1);
+    if (mon.noteDragFrame(t, { holding: true, moving: true, drew: true, stepPx: 14 })) cadenceDrops++;
+
+    // Two normal 60 Hz beats
+    for (let k = 0; k < 2; k++) {
+      t += T60;
+      mon.frame('pattern', t, 60, 1);
+      mon.handed(t + 1.0, 1.0);
+      assert.equal(mon.noteDragFrame(t, { holding: true, moving: true, drew: true, stepPx: 7 }), false);
+    }
+  }
+  assert.equal(cadenceDrops, 4, 'every 33.3 ms sub-60fps drag drop must count a skip');
+  assert.equal(mon.stats().skips, 4);
+  assert.equal(mon.stats().screenSkips, 0, 'cadence skips must not pollute screenSkips');
+  assert.equal(mon.stats().clockSkips, 0, 'cadence skips must not pollute clockSkips');
+  assert.ok(mon.stats().events.every((e) => e.kinds.includes('cadence')));
+
+  // 3. Intentional static hold: user holds pointer completely still for 400 ms, then resumes dragging -> 0 new skips
+  const skipsBeforeHold = mon.stats().skips;
+  for (let i = 0; i < 24; i++) {
+    t += T60;
+    mon.noteDragFrame(t, { holding: true, moving: false, drew: false, stepPx: 0 });
+  }
+  for (let i = 0; i < 6; i++) {
+    t += T60;
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 1.0, 1.0);
+    mon.noteDragFrame(t, { holding: true, moving: true, drew: true, stepPx: 6 });
+  }
+  assert.equal(mon.stats().skips, skipsBeforeHold, 'intentional static pointer hold + resume must not trigger false skips');
+
+  // 4. Normal idle/rest (holding=false) -> 0 new skips
+  t += 40;
+  mon.rest('pattern');
+  mon.noteDragFrame(t, { holding: false, moving: false, drew: false });
+  assert.equal(mon.stats().skips, skipsBeforeHold);
+
+  // 5. Genuine 34 ms rAF stall during drag (no idle tick) already counted by frame() -> tags cadence without double-counting
+  for (let i = 0; i < 5; i++) {
+    t += T60;
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 1.0, 1.0);
+    mon.noteDragFrame(t, { holding: true, moving: true, drew: true, stepPx: 7 });
+  }
+  t += 34;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 1.0, 1.0);
+  const skipsAfterFrame = mon.stats().skips;
+  assert.equal(skipsAfterFrame, skipsBeforeHold + 1);
+  assert.equal(mon.noteDragFrame(t, { holding: true, moving: true, drew: true, stepPx: 14 }), false);
+  assert.equal(mon.stats().skips, skipsAfterFrame, 'same-frame late stall must not double-count');
 });

@@ -103,6 +103,7 @@ test('the curve is the same comma: nowhere 3 px from its outline at 120 px, and 
 });
 
 test('below the size at which a copy is drawn as a curve its straight sides are too short to show a corner', () => {
+  assert.ok(COMMA_ROUND_PX <= 4.0, `COMMA_ROUND_PX (${COMMA_ROUND_PX}) rounds mid-scale commas (e.g. of at 4..15 px)`);
   for (const { name, poly, hyp } of OUTLINES) {
     const raw = inPx(poly, hyp, COMMA_ROUND_PX);
     let longest = 0;

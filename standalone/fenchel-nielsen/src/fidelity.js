@@ -12,7 +12,7 @@ const PPT_EMA_ALPHA = 0.2;
 const REFRACTORY_MS = 250;
 const RECENT_MARK_MS = 2500;
 const HINT_TTL_FRAMES = 2;
-const QUALITY_HINT_RE = /^(?:tier-change|child-drop|child-init|child-blend|dye-res|render-res|drs-snap|res-snap|quality-switch|bloom-levels|octave|zoom-quality-pop)$/;
+const QUALITY_HINT_RE = /^(?:tier-change|child-drop|child-init|child-blend|dye-res|render-res|drs-snap|res-snap|lod-switch|render-path-switch|quality-switch|bloom-levels|octave|zoom-quality-pop)$/;
 const NEAR_MISS_CAP = 16;
 const ANOMALY_CAP = 24;
 const ANOMALY_COOLDOWN_MS = 1500;
@@ -230,7 +230,12 @@ export function createFidelityTracker({
     const isSphereSrcNow = srcName === 'fluid-s';
     const physPpt = Number.isFinite(meta?.worstPpt) ? meta.worstPpt : (Number.isFinite(meta?.ppt) ? meta.ppt : (curWorstPpt !== null ? curWorstPpt : ppt));
     const childCoveredSharp = childActive && (physPpt === null || physPpt <= 1.25);
-    const simMismatch = simPpt !== null && simPpt > (isSphereSrcNow ? 3.0 : 3.2) && !childCoveredSharp && grade !== 'blurry';
+    const catmullDyeSharp = displayFilter === 'catmull'
+      && physPpt !== null && physPpt <= SHARP_MAX
+      && (simPpt === null || simPpt <= 9.5)
+      && !(Number.isFinite(st.imgSharpness) && st.imgSharpness > 0 && st.imgSharpness < 0.11);
+    const simRefined = childCoveredSharp || catmullDyeSharp;
+    const simMismatch = simPpt !== null && simPpt > (isSphereSrcNow ? 3.0 : 3.2) && !simRefined && grade !== 'blurry';
     const physMismatch = physPpt !== null && physPpt > SOFT_MAX + GRADE_HYST && grade !== 'blurry';
     const isLightSparseGround = (st.lumaMean >= 0.78 && st.whiteFrac >= 0.65)
       || (st.lumaMean >= 0.74 && st.whiteFrac >= 0.45 && st.flatFrac >= 0.75)
@@ -241,33 +246,45 @@ export function createFidelityTracker({
       if (++uhpTopBlurStreak >= 3) recordAnomaly('uhp-top-blur', { t: nowT, topSharpness: +st.topSharpness.toFixed(4), botSharpness: +st.botSharpness.toFixed(4), topBlurRatio: +st.topBlurRatio.toFixed(3), source: srcOut });
     } else if (!shutterActive) uhpTopBlurStreak = 0;
 
-    const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < 0.52;
-    const nativeFluidSharp = isFluidSrc && physPpt !== null && physPpt <= 1.05 && !physMismatch && !simMismatch;
+    const centerRatioLimit = (physPpt !== null && physPpt <= SHARP_MAX && !simMismatch && !physMismatch) ? 0.45 : 0.52;
+    const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < centerRatioLimit;
+    const nativeFluidSharp = isFluidSrc && physPpt !== null && physPpt <= SHARP_MAX && !physMismatch && !simMismatch;
     const globalSharpnessThreshold = nativeFluidSharp ? 0.34 : ((simMismatch || physMismatch) ? 0.55 : 0.45);
     const lowLap = Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.28 && !(nativeFluidSharp && st.centerBlurRatio >= 0.75);
-    const minMeanEdge = (physMismatch || (isSphereSrcNow && (simMismatch || (simPpt !== null && simPpt > 3.0)))) ? 0.022 : 0.05;
+    const minMeanEdge = (physMismatch || (isSphereSrcNow && simMismatch)) ? 0.022 : 0.05;
     const globalBlurry = st.meanEdge >= minMeanEdge && (st.imgSharpness < globalSharpnessThreshold || lowLap);
+    const effUnrefinedPpt = Math.max(
+      physPpt !== null ? physPpt : 0,
+      (!simRefined && simPpt !== null) ? simPpt : 0,
+    );
+    const crispAnalytical = (srcName === 'waves' || srcName === 'surface') && physPpt !== null && physPpt <= 1.05 && !physMismatch;
+    const crispSmallPpt = crispAnalytical || (physPpt !== null && physPpt <= SHARP_MAX && st.centerBlurRatio >= 0.85 && !simMismatch && !physMismatch);
+    const degradedCenterRatio = centerPixelated || (st.centerBlurRatio > 0 && st.centerBlurRatio < 0.85 && (simMismatch || physMismatch || effUnrefinedPpt > 2.2));
+    const unrefinedPixelation = effUnrefinedPpt > 2.2 && globalBlurry;
+    const canEmitCenterPixelated = !crispSmallPpt && (degradedCenterRatio || unrefinedPixelation);
 
-    if (!shutterActive && !meta?.isHyperbolicDisc && !isLightSparseGround && st.lumaStd >= 0.04 && (grade === 'sharp' || simMismatch || physMismatch) && (centerPixelated || globalBlurry)) {
+    if (!shutterActive && !meta?.isHyperbolicDisc && !isLightSparseGround && st.lumaStd >= 0.04 && (grade === 'sharp' || simMismatch || physMismatch) && !crispSmallPpt && (centerPixelated || globalBlurry)) {
       centerBlurStreak += 1;
-      const fastBlur = (isSphereSrcNow && simMismatch && st.imgSharpness < 0.30) || (isSphereSrcNow && simPpt !== null && simPpt > 3.0 && st.imgSharpness < 0.35) || (physMismatch && st.imgSharpness < 0.30);
+      const fastBlur = (isSphereSrcNow && simMismatch && st.imgSharpness < 0.35) || (physMismatch && st.imgSharpness < 0.30);
       const childBlurMismatch = childActive && (centerPixelated || physMismatch || simMismatch);
-      const fluidEmpiricalBlur = isFluidSrc && !meta?.isHyperbolicDisc && ((!childCoveredSharp && (physPpt === null || physPpt > SHARP_MAX) && ((centerPixelated && st.centerBlurRatio < 0.40) || st.imgSharpness < 0.34)) || (centerPixelated && st.centerBlurRatio < 0.35 && st.edgeSharpness >= 0.08));
+      const fluidEmpiricalBlur = isFluidSrc && !meta?.isHyperbolicDisc && ((!simRefined && (physPpt === null || physPpt > SHARP_MAX) && ((centerPixelated && st.centerBlurRatio < 0.40) || st.imgSharpness < 0.34)) || (centerPixelated && st.centerBlurRatio < 0.35 && st.edgeSharpness >= 0.08));
       if (centerBlurStreak >= (fastBlur ? 2 : 3)) {
         if (simMismatch || physMismatch || childBlurMismatch) {
           empiricalBlurGrade = ((centerPixelated && st.centerBlurRatio < 0.35) || (Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.18) || st.imgSharpness < 0.32) ? 'blurry' : 'soft';
         } else if (fluidEmpiricalBlur) {
           empiricalBlurGrade = (st.imgSharpness < 0.26 || st.centerBlurRatio < 0.32) ? 'blurry' : 'soft';
         } else if (uhpTopBlurStreak < 3) empiricalBlurGrade = null;
-        recordAnomaly('center-pixelated', {
-          t: nowT, centerBlurRatio: +st.centerBlurRatio.toFixed(3), centerSharpness: +st.centerSharpness.toFixed(4),
-          edgeSharpness: +st.edgeSharpness.toFixed(4), imgSharpness: +st.imgSharpness.toFixed(3), reportedGrade: grade,
-          ppt: ppt !== null ? +ppt.toFixed(2) : null, worstPpt: physPpt !== null ? +physPpt.toFixed(2) : null, simPpt: simPpt !== null ? +simPpt.toFixed(2) : null, source: srcOut,
-        });
+        if (canEmitCenterPixelated) {
+          recordAnomaly('center-pixelated', {
+            t: nowT, centerBlurRatio: +st.centerBlurRatio.toFixed(3), centerSharpness: +st.centerSharpness.toFixed(4),
+            edgeSharpness: +st.edgeSharpness.toFixed(4), imgSharpness: +st.imgSharpness.toFixed(3), reportedGrade: grade,
+            ppt: ppt !== null ? +ppt.toFixed(2) : null, worstPpt: physPpt !== null ? +physPpt.toFixed(2) : null, simPpt: simPpt !== null ? +simPpt.toFixed(2) : null, source: srcOut,
+          });
+        }
       } else if (!(simMismatch || physMismatch || childBlurMismatch || fluidEmpiricalBlur) && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
     } else if (!shutterActive) {
       centerBlurStreak = 0;
-      if (!centerPixelated && !globalBlurry && st.lumaStd >= 0.04 && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
+      if ((crispSmallPpt || (!centerPixelated && !globalBlurry)) && st.lumaStd >= 0.04 && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
     }
 
     if (uhpTopBlurStreak >= 3 && (GRADE_RANK[empiricalBlurGrade] || 0) < GRADE_RANK.soft) empiricalBlurGrade = 'soft';
@@ -299,7 +316,8 @@ export function createFidelityTracker({
     const prevRenderPath = String(prevApp.renderPath || '');
     const renderPathChanged = Boolean(curRenderPath && prevRenderPath && curRenderPath !== prevRenderPath);
     const hintStr = String(meta?.causeHint || pendingHint || ''), isQualityHint = QUALITY_HINT_RE.test(hintStr);
-    const pathOrSnap = renderPathChanged || Boolean(meta?.restSnap || meta?.motionOnset || meta?.blurChanged || meta?.drsChanged || isQualityHint);
+    const lodOrZoomSnap = Boolean(meta?.lodChanged || meta?.zoomSettled || hintStr === 'lod-switch' || hintStr === 'quality-switch');
+    const pathOrSnap = renderPathChanged || lodOrZoomSnap || Boolean(meta?.restSnap || meta?.motionOnset || meta?.blurChanged || meta?.drsChanged || isQualityHint);
     const hasFluidHint = Boolean(hintStr && hintStr !== 'visual-jump') || pathOrSnap;
     const hasDiscMask = Boolean(meta?.isHyperbolicDisc || (Array.isArray(meta?.discMask) && meta.discMask[0] > 0 && meta.discMask[1] > 0));
 
@@ -346,7 +364,7 @@ export function createFidelityTracker({
     else if (partialBlankPop) best = bestNear = { kind: 'partial-blank-pop', score: st.botBlackFrac, thresh: 0.88, ratio: st.botBlackFrac / 0.88, sign: -1 };
     else if (prevApp.lumaStd < 0.015 && st.lumaStd < 0.015 && prevApp.lumaMean < 0.05 && st.lumaMean < 0.05) { prevApp2 = prevApp; prevApp = curApp; return; }
     else {
-      const allowScalePop = !meta?.zooming || renderPathChanged || Boolean(meta?.drsChanged);
+      const allowScalePop = !meta?.zooming || renderPathChanged || lodOrZoomSnap || Boolean(meta?.drsChanged || isQualityHint);
       const prevDelta = (k) => (prevApp2 && Number.isFinite(prevApp2[k]) ? prevApp[k] - prevApp2[k] : NaN);
 
       if (!isFluid && allowScalePop && (hasFg || hasInk)) {
@@ -399,9 +417,11 @@ export function createFidelityTracker({
       }
 
       if (!isFluid && allowScalePop) {
-        const relFine = Math.abs(dFine) / Math.max(0.04, prevApp.meanFine);
-        const rSharp = Math.min(Math.abs(dFine) / 0.028, relFine / 0.22, (pathOrSnap || meta?.zooming) ? Infinity : Math.max(Math.abs(dL) / 0.02, Math.abs(dSat) / 0.018));
-        consider('sharpness-pop', rSharp * 0.22, 0.22, dFine >= 0 ? 1 : -1, dFine, prevDelta('meanFine'));
+        const relFine = Math.abs(dFine) / Math.max(0.035, prevApp.meanFine);
+        const fineAbsMin = lodOrZoomSnap ? 0.018 : 0.028;
+        const fineRelMin = lodOrZoomSnap ? 0.16 : 0.22;
+        const rSharp = Math.min(Math.abs(dFine) / fineAbsMin, relFine / fineRelMin, (pathOrSnap || meta?.zooming) ? Infinity : Math.max(Math.abs(dL) / 0.02, Math.abs(dSat) / 0.018));
+        consider('sharpness-pop', rSharp * fineRelMin, fineRelMin, dFine >= 0 ? 1 : -1, dFine, prevDelta('meanFine'));
       }
 
       if (!isFluid && Number.isFinite(st.diagAniso) && Number.isFinite(prevApp.diagAniso) && Number.isFinite(st.hvAniso) && Number.isFinite(prevApp.hvAniso)) {
@@ -426,11 +446,12 @@ export function createFidelityTracker({
       if (isOpposite && dtLastPop <= 800) prevRevs.push(nowT);
       const flicker = Boolean((isOpposite && dtLastPop <= 320 && !meta?.restSnap) || prevRevs.length >= 2);
       const midMotion = Boolean(meta?.moving || meta?.sliding || meta?.zooming || speedVal > 0);
-      const popKind = (flicker && midMotion && !meta?.restSnap) ? 'flicker-pop' : best.kind;
+      const explicitSwitchKind = (hintStr === 'lod-switch' || hintStr === 'quality-switch') ? hintStr : (meta?.lodChanged ? 'lod-switch' : (meta?.zoomSettled ? 'quality-switch' : ''));
+      const popKind = (flicker && midMotion && !meta?.restSnap) ? 'flicker-pop' : (explicitSwitchKind || best.kind);
       const emitted = emitOrNearMiss(nowT, popKind, best.score, best.thresh, appFields, {
         refT: lastAppPop ? Math.max(lastAppPop.t, lastPopAt) : lastPopAt,
         refWindow: isOpposite ? 40 : REFRACTORY_MS,
-        popExtra: { direction: sign >= 0 ? 'restore' : 'drop', flicker, renderPathFrom: prevRenderPath, renderPathTo: curRenderPath },
+        popExtra: { channel: best.kind, direction: sign >= 0 ? 'restore' : 'drop', flicker, renderPathFrom: prevRenderPath, renderPathTo: curRenderPath },
       });
       if (emitted) lastAppPop = { t: nowT, channel: best.kind, sign, recentReversals: prevRevs };
     } else if (bestNear && bestNear.ratio >= 0.65) {
@@ -624,7 +645,15 @@ export function createFidelityTracker({
     gCumFramesBuf[gSlot] = totalGhostFrames;
 
     if (counted) {
-      const gDetail = { t: ghostT, ghostMax: +effScore.toFixed(3), stepPx: +g.stepPx.toFixed(2), copies: +g.copies.toFixed(2), velPxPerSec: Math.round(g.velPxPerSec), drawHz: Math.round(g.drawHz) };
+      const isGenGhost = Boolean(opts.unblurredMarks || opts.ghostSource === 'generators');
+      const gDetail = {
+        t: ghostT, ghostMax: +effScore.toFixed(3), stepPx: +g.stepPx.toFixed(2),
+        copies: +g.copies.toFixed(2), velPxPerSec: Math.round(g.velPxPerSec), drawHz: Math.round(g.drawHz),
+        ...(isGenGhost ? { source: 'generators' } : {}),
+      };
+      if (isGenGhost) {
+        recordAnomaly('generator-ghosting', { ...gDetail, severity: effScore >= 0.70 ? 'high' : 'medium' });
+      }
       if (effScore >= 0.70) recordAnomaly('severe-ghosting', gDetail);
       else {
         const lastSevereAt = lastAnomalyAt.get('severe-ghosting');
@@ -800,14 +829,21 @@ export function createFidelityTracker({
       if (nextSrc !== source) { prevApp = null; prevApp2 = null; lastAppPop = null; }
       source = nextSrc;
     }
+    const activeHint = opts.causeHint ? String(opts.causeHint) : (pendingHint || '');
+    if (!opts.causeHint && pendingHintFrames > 0 && --pendingHintFrames === 0) pendingHint = '';
+    const lodChanged = Boolean(opts.lodChanged);
+    const zoomSettled = Boolean(opts.zoomSettled);
+    if (opts.zooming || zoomSettled) lastZoomAt = nowT;
+    const enableZoomPop = Boolean(opts.zooming || zoomSettled || lodChanged || QUALITY_HINT_RE.test(activeHint));
     const meta = {
       isHyperbolicDisc: Boolean(opts.isHyperbolicDisc), isUhPlane: Boolean(opts.isUhPlane), isCircularOrRosette: Boolean(opts.isCircularOrRosette),
       discMask: opts.discMask || null, moving: Boolean(opts.moving), motionOnset: Boolean(opts.motionOnset), restSnap: Boolean(opts.restSnap),
-      blurChanged: Boolean(opts.blurChanged), drsChanged: Boolean(opts.drsChanged), zooming: Boolean(opts.zooming), sliding: Boolean(opts.sliding),
-      blurActive: Boolean(opts.blurActive), renderPath: opts.renderPath ? String(opts.renderPath) : '', causeHint: opts.causeHint ? String(opts.causeHint) : '',
+      blurChanged: Boolean(opts.blurChanged), drsChanged: Boolean(opts.drsChanged), lodChanged, zoomSettled,
+      zooming: Boolean(opts.zooming), sliding: Boolean(opts.sliding),
+      blurActive: Boolean(opts.blurActive), renderPath: opts.renderPath ? String(opts.renderPath) : '', causeHint: activeHint,
       drsScale: opts.drsScale, stepPx: opts.stepPx, ppt: opts.ppt !== undefined ? opts.ppt : ppt,
     };
-    applySpatialSnapshot(parsed, nowT, meta, { skipZoomPop: true, skipBlank: Boolean(opts.skipBlank), isPixelProbe: true, isUhPlane: Boolean(opts.isUhPlane), source: opts.source || source });
+    applySpatialSnapshot(parsed, nowT, meta, { skipZoomPop: !enableZoomPop, skipBlank: Boolean(opts.skipBlank), isPixelProbe: true, isUhPlane: Boolean(opts.isUhPlane), source: opts.source || source });
     return parsed;
   }
 
@@ -905,12 +941,13 @@ export function createFidelityTracker({
     };
   }
 
-  return {
-    sampleMetrics, attachGL: (gl, emptyVao) => glPipe.attachGL(gl, emptyVao), sampleFrame, sampleGhosting,
-    ghostWindowMax, sampleDragCadence, sampleCanvasPixels, pollReadback,
-    hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
-    noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, dispose: () => glPipe.detachGL(), get,
-  };
+    return {
+      sampleMetrics, attachGL: (gl, emptyVao) => glPipe.attachGL(gl, emptyVao), sampleFrame, sampleGhosting,
+      ghostWindowMax, sampleDragCadence, sampleCanvasPixels, pollReadback,
+      hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
+      pboKicks: () => glPipe.getKickCount(),
+      noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, dispose: () => glPipe.detachGL(), get,
+    };
 }
 
 /** Compact visual status for the fidelity mark beside the sync mark. */

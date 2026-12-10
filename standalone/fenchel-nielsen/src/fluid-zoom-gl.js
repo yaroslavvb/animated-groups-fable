@@ -190,7 +190,7 @@ const {
   anchorBody: (smoothTex) => buildDyeAnchorBlock({
     guardAndSample: `    vec2 xm = uOrigin + uv * uSpan;\n    vec2 rawUv = zWorldToRawUv(xm, uInv, uDomainType);\n    if (!zIsInsideDomain(rawUv, uDomainType, uRosette)) { o = vec4(0.0); return; }\n    vec4 parentCol = sampleParentDyeCrisp(uParentDye, zWrapDomainUv(rawUv, uDomainType), uParentRes, uDomainType, uParentCrisp);`,
     smoothTex,
-    blurRadius: 'max(10.0 * uTexelSize, vec2(0.006))',
+    blurRadius: 'max(10.0 * uTexelSize, vec2(clamp(1.45 / max(1.0, max(64.0, uParentRes) * uSpan * max(1e-4, min(length(uInv.xy), length(uInv.zw)))), 0.006, 0.085)))',
     edgeWidth: '0.07', edgeMix: '0.55',
     postMask: '    if (uDomainType == 1) cur *= zFriezeMask(rawUv.y);\n    else if (uDomainType == 2 && uRosette.x > 0.0) cur *= zRosetteInk(rawUv, uRosette);',
   }),
@@ -537,7 +537,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       const fullShift = needReinit || Math.abs(shiftSimX) >= SIM_RES || Math.abs(shiftSimY) >= SIM_RES;
 
       if (!sameDomain) { loadDomainSyms(domain); st.blendAlpha = 0; st.detailTimer = 0; st.stateAge = 0; }
-      else { if (!wasActive || st.targetBlend <= 0.001) st.stateAge = 0; if (octaveChanged) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.25); }
+      else { if (!wasActive || st.targetBlend <= 0.001) st.stateAge = 0; if (multiscale && octaveChanged) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.25); }
       st.targetBlend = nextBlend;
       advanceBlend(st, dt, BLEND_TAU, DETAIL_TAU, 0.001);
 

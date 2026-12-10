@@ -788,6 +788,7 @@ uniform vec4 uSrcRect;
 uniform vec4 uUhp;
 uniform vec4 uLabGen;
 uniform vec2 uLabSpan;
+uniform vec2 uZoomSpan;
 uniform vec4 uLabGate;
 uniform int uFast;
 out vec4 o;
@@ -824,9 +825,16 @@ void main() {
       vec4 acc = vec4(0.0);
       float wSum = 0.0;
       vec2 origin = vec2(uRect.x, uUhp.x);
+      bool hasZoomU = abs(uZoomSpan.x) + abs(uZoomSpan.y) > 1e-6;
       for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
         if (j >= uTaps) break;
-        vec2 posj = origin + uhpMobApply(uTapsMat[j], uhp) * uUhp.y;
+        vec2 uhpj = uhpMobApply(uTapsMat[j], uhp);
+        if (hasZoomU) {
+          float zScale = exp(mix(uZoomSpan.x, uZoomSpan.y, (float(j) + ph) * invN));
+          uhpj = vec2(uhpj.x * zScale, 1.0 - (1.0 - uhpj.y) * zScale);
+        }
+        if (uhpj.y <= 0.0001) continue;
+        vec2 posj = origin + uhpj * uUhp.y;
         if (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= uUhp.x && posj.y <= uCssSize.y) {
           acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
           wSum += 1.0;
@@ -849,13 +857,31 @@ void main() {
     vec2 srcCenter = uSrcRect.z > 0.0 ? uSrcRect.xy : uRect.xy;
     float srcR = uSrcRect.z > 0.0 ? uSrcRect.z : uRect.z;
     vec4 acc = vec4(0.0);
+    bool hasZoomK = abs(uZoomSpan.x) + abs(uZoomSpan.y) > 1e-6;
+    if (!hasZoomK) {
+      for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
+        if (j >= uTaps) break;
+        vec2 wj = labApply(uTapsMat[j], w);
+        vec2 posj = srcCenter + ((2.0 * wj) / (1.0 + dot(wj, wj))) * srcR;
+        acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
+      }
+      vec4 outCol = encodeOut(acc * invN);
+      o = uApplyRim > 0.5 ? vec4(outCol.rgb * rimCov, outCol.a * rimCov) : outCol;
+      return;
+    }
+    float wSumK = 0.0;
     for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
       if (j >= uTaps) break;
+      float zScale = exp(mix(uZoomSpan.x, uZoomSpan.y, (float(j) + ph) * invN));
       vec2 wj = labApply(uTapsMat[j], w);
-      vec2 posj = srcCenter + ((2.0 * wj) / (1.0 + dot(wj, wj))) * srcR;
-      acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
+      vec2 qj = ((2.0 * wj) / (1.0 + dot(wj, wj))) * zScale;
+      if (dot(qj, qj) < 0.9995) {
+        vec2 posj = srcCenter + qj * srcR;
+        acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
+        wSumK += 1.0;
+      }
     }
-    vec4 outCol = encodeOut(acc * invN);
+    vec4 outCol = wSumK > 0.0 ? encodeOut(acc / wSumK) : encodeOut(sampleLin(uv0));
     o = uApplyRim > 0.5 ? vec4(outCol.rgb * rimCov, outCol.a * rimCov) : outCol;
     return;
   }
@@ -908,6 +934,7 @@ uniform vec4 uRect;
 uniform vec4 uSrcRect;
 uniform vec4 uLabGen;
 uniform vec2 uLabSpan;
+uniform vec2 uZoomSpan;
 out vec4 o;
 ${SRGB_LINEAR_GLSL}${FLOW_LAB_GLSL}
 void main() {
@@ -925,19 +952,35 @@ void main() {
     w *= inversesqrt(wR2) * 0.999;
   }
   float invN = 1.0 / float(uTaps);
+  float ph = 0.5;
   if (uJit.x > 0.5) {
-    float ph = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715))));
+    ph = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715))));
     w = labApply(labExp((uLabSpan.y - uLabSpan.x) * ph * invN), w);
   }
   vec2 invCss = 1.0 / uCssSize;
   vec2 uvOrigin = (uSrcRect.z > 0.0 ? uSrcRect.xy : uRect.xy) * invCss;
   vec2 uvScale = vec2(uSrcRect.z > 0.0 ? uSrcRect.z : uRect.z) * invCss;
   vec4 acc = vec4(0.0);
-  for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
-    if (j >= uTaps) break;
-    acc += sampleLin(clamp(uvOrigin + labApply(uTapsMat[j], w) * uvScale, vec2(0.0), vec2(1.0)));
+  vec4 blurLin;
+  if (abs(uZoomSpan.x) + abs(uZoomSpan.y) <= 1e-6) {
+    for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
+      if (j >= uTaps) break;
+      acc += sampleLin(clamp(uvOrigin + labApply(uTapsMat[j], w) * uvScale, vec2(0.0), vec2(1.0)));
+    }
+    blurLin = acc * invN;
+  } else {
+    float wSumZ = 0.0;
+    for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
+      if (j >= uTaps) break;
+      float zScale = exp(mix(uZoomSpan.x, uZoomSpan.y, (float(j) + ph) * invN));
+      vec2 wj = labApply(uTapsMat[j], w) * zScale;
+      if (dot(wj, wj) < 0.9995) {
+        acc += sampleLin(clamp(uvOrigin + wj * uvScale, vec2(0.0), vec2(1.0)));
+        wSumZ += 1.0;
+      }
+    }
+    blurLin = wSumZ > 0.0 ? (acc / wSumZ) : sampleLin(uv0);
   }
-  vec4 blurLin = acc * invN;
   vec4 outCol = (uApplyRim <= 0.5 && rimAlpha < 0.999)
     ? encodeOut(mix(uSrcRect.w > 0.5 ? vec4(0.0) : sampleLin(uv0), blurLin, rimAlpha))
     : encodeOut(blurLin);

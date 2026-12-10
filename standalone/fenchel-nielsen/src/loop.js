@@ -81,9 +81,11 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
   let overrideActive = false;
   let overrideHz = 60;
   let overrideDiv = 1;
+  let lastStepRejected = false;
   let ovTick = 0;
   let ovLastDrawTick = -1e9;
   let lastDrawTs = 0;
+  let lastCompletedDrawTs = 0;
   let drawStarted = false;
   // Hardware 60 Hz phase anchor observed during steady 60 Hz pacing (preserved across idle cadence
   // resets so Android 60->120->60 Hz touch bursts lock onto the true 60 Hz even phase instead of the
@@ -124,12 +126,14 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     drawStarted = false;
     ovTick = 0;
     ovLastDrawTick = -1e9;
+    lastStepRejected = false;
     clearStreaks();
   }
 
   function resetAll() {
     clearOverride();
     phase60Ts = 0;
+    lastCompletedDrawTs = 0;
     resetOverrideCadence();
   }
 
@@ -152,6 +156,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     if (!flag('pacer.fastStepUp')) {
       if (overrideActive) resetAll();
       const res = baseStep(ts, opts);
+      lastStepRejected = !!(res && !res.draw);
       if (res && res.draw && validTs) { lastDrawTs = ts; drawStarted = true; }
       return res;
     }
@@ -218,8 +223,34 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
 
     if (!overrideActive || isNativeRate()) {
       prevStepTs = validTs ? ts : prevStepTs;
+      const cfg = baseGetConfig() || { rate: '60hz', shutter: 2, gate: 0 };
+      const force = !!(opts && opts.force);
+      if (
+        !isNativeRate() && cfg.rate === '60hz' && !force && validTs &&
+        lastCompletedDrawTs > 0 && ts >= lastCompletedDrawTs && (ts - lastCompletedDrawTs) < (1000 / 60) * 0.78
+      ) {
+        if (baseObserveTs) baseObserveTs(ts);
+        lastStepRejected = true;
+        const r = curRate();
+        return {
+          draw: false,
+          fresh: false,
+          ticks: 1,
+          tick: 0,
+          gap: 0,
+          div: r.div,
+          hz: r.hz,
+          drawHz: r.drawHz,
+          nominalMs: r.nominalMs,
+          frameT: r.frameMs / 1000,
+          stepSec: 0,
+          openSec: 0,
+          taps: 12,
+        };
+      }
       const res = baseStep(ts, opts);
-      if (res && validTs && res.draw) { lastDrawTs = ts; drawStarted = true; }
+      lastStepRejected = !!(res && !res.draw);
+      if (res && validTs && res.draw) { lastDrawTs = ts; lastCompletedDrawTs = ts; drawStarted = true; }
       return clampSnap(res);
     }
 
@@ -256,17 +287,19 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
         phaseAligned = true;
       }
     }
-    if (drawStarted && !force && lastDrawTs > 0 && validTs) {
-      const elapsed = ts - lastDrawTs;
+    const minRefTs = lastDrawTs > 0 ? lastDrawTs : lastCompletedDrawTs;
+    if (!force && minRefTs > 0 && validTs) {
+      const elapsed = ts - minRefTs;
       if (cfg.rate === '60hz' && elapsed >= 0 && elapsed < targetMs * 0.78) {
         due = false;
-      } else if (!phaseAligned && effDiv >= 2) {
+      } else if (drawStarted && !phaseAligned && effDiv >= 2) {
         if (elapsed >= targetMs * 0.85) due = true;
         else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
       }
     }
 
     if (!due && !force) {
+      lastStepRejected = true;
       return {
         draw: false,
         fresh: false,
@@ -305,8 +338,9 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     }
 
     ovLastDrawTick = ovTick;
-    if (validTs) lastDrawTs = ts;
+    if (validTs) { lastDrawTs = ts; lastCompletedDrawTs = ts; }
     drawStarted = true;
+    lastStepRejected = false;
     const taps = openSec > 1.5 * frameT ? 12 : 8;
 
     return {
@@ -370,12 +404,14 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     resetOverrideCadence();
     if (baseResetCadence) baseResetCadence();
   };
+  pacer.wasDeferred = () => lastStepRejected;
   pacer.resetDisplayRate = () => {
     resetAll();
     if (baseResetDisplayRate) baseResetDisplayRate();
   };
   if (baseSetConfig) {
     pacer.setConfig = (next = {}) => {
+      lastCompletedDrawTs = 0;
       resetOverrideCadence();
       if (next && (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz' || next.rate === 'auto120' || next.rate === 'auto')) {
         clearOverride();
@@ -434,6 +470,7 @@ export function createFrameLoop(initialOpts = {}) {
   // Frame loop state
   let raf = 0;
   let requested = false;
+  let pendingExternalRequest = false;
   let inTick = false;
   let paused = false;
   let pausedWithPending = false;
@@ -666,6 +703,18 @@ export function createFrameLoop(initialOpts = {}) {
     }
   }
 
+  function scheduleNextTick(reason) {
+    if (reason) lastReason = String(reason);
+    if (paused) {
+      pausedWithPending = true;
+      return;
+    }
+    requested = true;
+    if (!raf && !inTick) {
+      raf = reqFrame(tick);
+    }
+  }
+
   function tick(t) {
     raf = 0;
     requested = false;
@@ -684,12 +733,24 @@ export function createFrameLoop(initialOpts = {}) {
       return;
     }
 
+    const deferredByPacer = !!(
+      pendingExternalRequest && (
+        (plan && plan.deferred) ||
+        (plan && plan.pace && plan.pace.draw === false) ||
+        (pacer && typeof pacer.wasDeferred === 'function' && pacer.wasDeferred())
+      )
+    );
+
     if (!plan || plan.run === false) {
       inTick = false;
-      if (plan && plan.keepGoing) {
-        request('keep');
-      } else if (plan && plan.resetCadence && pacer && typeof pacer.resetCadence === 'function') {
-        pacer.resetCadence();
+      if ((plan && plan.keepGoing) || requested || deferredByPacer) {
+        if (!deferredByPacer) pendingExternalRequest = requested;
+        scheduleNextTick(plan && plan.keepGoing ? 'keep' : 'deferred');
+      } else {
+        pendingExternalRequest = false;
+        if (plan && plan.resetCadence && pacer && typeof pacer.resetCadence === 'function') {
+          pacer.resetCadence();
+        }
       }
       if (slackQueue.length > 0 && (slackWaitingNextFrame || isMultiBeatPacing())) {
         if (!raf || (plan && plan.keepGoing && isMultiBeatPacing())) {
@@ -698,6 +759,8 @@ export function createFrameLoop(initialOpts = {}) {
       }
       return;
     }
+
+    pendingExternalRequest = false;
 
     const pace = plan.pace || null;
     const dtSec = pace && Number.isFinite(pace.stepSec) && pace.stepSec > 0 ? pace.stepSec : 1 / 60;
@@ -755,7 +818,7 @@ export function createFrameLoop(initialOpts = {}) {
     }
 
     if (ctx.keepGoing || requested) {
-      request('continue');
+      scheduleNextTick('continue');
     } else if (pacer && plan.resetCadence !== false && typeof pacer.resetCadence === 'function') {
       pacer.resetCadence();
     }
@@ -772,6 +835,7 @@ export function createFrameLoop(initialOpts = {}) {
       pausedWithPending = true;
       return;
     }
+    pendingExternalRequest = true;
     requested = true;
     if (!raf && !inTick) {
       raf = reqFrame(tick);
@@ -790,8 +854,9 @@ export function createFrameLoop(initialOpts = {}) {
         raf = 0;
         pausedWithPending = true;
       }
-      if (requested) {
+      if (requested || pendingExternalRequest) {
         requested = false;
+        pendingExternalRequest = false;
         pausedWithPending = true;
       }
     } else if (pausedWithPending) {

@@ -52,7 +52,7 @@ export function createFidelityGL({
   let redTarget = null, statsTarget = null;
   const mkPair = () => ({ pbos: [null, null], syncs: [null, null], pending: [false, false], meta: [null, null], seq: [0, 0], writeSlot: 0 });
   const redQ = mkPair(), statsQ = mkPair();
-  let nextPboSeq = 1, dsWriteSlot = 0, prevValid = false, hasMaxBlend = false, lastSampleAt = -Infinity;
+  let nextPboSeq = 1, redKickCount = 0, dsWriteSlot = 0, prevValid = false, hasMaxBlend = false, lastSampleAt = -Infinity;
   const readBuf = new Uint8Array(PBO_BYTES), statsReadBuf = new Uint8Array(PBO_BYTES);
 
   const batch = { count: 0, epoch: 0, speedPx: 0, flowPx: 0, zooming: false, moving: false, sliding: false, shuttering: false, hint: '', ppt: null, discMask: null, aspect: 1, isHyperbolicDisc: false };
@@ -165,7 +165,7 @@ export function createFidelityGL({
     gl.bindBuffer(gBufferTarget(gl), prevPbo !== undefined ? prevPbo : null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo !== undefined ? prevFbo : null);
     if (prevTex !== undefined) gl.bindTexture(gl.TEXTURE_2D, prevTex);
-    gpuReady = true; prevValid = false;
+    gpuReady = true; prevValid = false; redKickCount = 0;
     hasMaxBlend = typeof gl.blendEquation === 'function' && typeof gl.blendFunc === 'function' && !!gl.MAX && !!gl.ONE;
     batch.count = 0; batch.epoch = getEpoch();
     return true;
@@ -205,6 +205,7 @@ export function createFidelityGL({
 
   function submitRedToPbo(g, meta, statsCurrIdx = -1, pboOpts = null) {
     if (!pushPboReadback(g, redQ, redTarget.fbo, meta)) return false;
+    redKickCount += 1;
     if (statsCurrIdx >= 0 && !(pboOpts && pboOpts.skipStats)) submitStatsToPbo(g, statsCurrIdx, meta);
     if (!(pboOpts && pboOpts.flush === false) && typeof g.flush === 'function') g.flush();
     return true;
@@ -360,6 +361,7 @@ export function createFidelityGL({
     onSuppress(epoch) { prevValid = false; resetBatch(epoch); },
     clearBatch() { resetBatch(getEpoch()); },
     isGpuReady: () => gpuReady,
+    getKickCount: () => redKickCount,
     hasPendingReadback: () => Boolean(redQ.pending[0] || redQ.pending[1] || statsQ.pending[0] || statsQ.pending[1] || batch.count > 0),
     hasPendingPbo: () => Boolean(redQ.pending[0] || redQ.pending[1] || statsQ.pending[0] || statsQ.pending[1]),
   };

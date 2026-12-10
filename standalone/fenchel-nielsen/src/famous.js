@@ -1179,9 +1179,15 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   dlg.addEventListener('dragstart', (ev) => {
     if (at && (mouseDrag || mouseDragOn) && typeof ev.preventDefault === 'function') ev.preventDefault();
   });
+  const elOf = (ev) => {
+    const t = ev && ev.target;
+    if (t instanceof Element) return t;
+    return t && t.parentElement instanceof Element ? t.parentElement : null;
+  };
   dlg.addEventListener('pointerdown', (ev) => {
     suppressClickUntil = 0;
-    if (ev.pointerType === 'mouse' && ev.isPrimary !== false && ev.button === 0 && open && at && ev.target instanceof Element && ev.target.closest('.famous-sheet')) {
+    const tEl = elOf(ev);
+    if (ev.pointerType === 'mouse' && ev.isPrimary !== false && ev.button === 0 && open && at && tEl && tEl.closest('.famous-sheet')) {
       cancelWheel(true);
       mouseDrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, t0: clock() };
       mouseDragOn = false;
@@ -1189,8 +1195,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       return;
     }
     if (ev.pointerType !== 'pen' || ev.isPrimary === false) return;
-    const b = keyAt(ev.target);
-    const hit = b || (ev.target instanceof Element && ev.target.closest('.famous-back')) || (ev.target instanceof Element && ev.target.closest('.famous-shut')) || (ev.target instanceof Element && ev.target.closest('.famous-down')) || (ev.target instanceof Element && ev.target.closest('.famous-step')) || (ev.target === dlg ? dlg : null);
+    const b = keyAt(tEl || ev.target);
+    const hit = b || (tEl && tEl.closest('.famous-back')) || (tEl && tEl.closest('.famous-shut')) || (tEl && tEl.closest('.famous-down')) || (tEl && tEl.closest('.famous-step')) || (ev.target === dlg ? dlg : null);
     if (!hit) return;
     activePen = { id: ev.pointerId, hit, x: ev.clientX, y: ev.clientY };
   });
@@ -1324,11 +1330,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }
   /** Commit a finished horizontal swipe/drag to the next category, or settle back to rest. */
   function finishDrag(dx, dy, t0, pts, endT, now = clock(), sweptOverride = null) {
-    const swept = sweptOverride !== null
-      ? sweptOverride
-      : !(Math.abs(dx) < SWIPE.far || Math.abs(dy) > SWIPE.slope * Math.abs(dx) || now - t0 > SWIPE.ms);
     const held = dragX, dir = dx < 0 ? 1 : -1, width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;
     const vx = slidePace(pts, endT) * 1000, on = -dir * vx;                 // (px a second: to the right, and toward the next kind)
+    const fastRelease = Math.abs(dx) >= SWIPE.far && Math.abs(dy) <= SWIPE.slope * Math.abs(dx) && on >= 240;
+    const swept = sweptOverride !== null
+      ? sweptOverride
+      : (!(Math.abs(dx) < SWIPE.far || Math.abs(dy) > SWIPE.slope * Math.abs(dx) || now - t0 > SWIPE.ms) || fastRelease);
     dragOn = false; dragX = 0;
     // (a board that followed the finger goes on from where it stands, or back to its place)
     if (on > -GLIDE.turn && (swept || (held && slideGoes(held, width, false))) && step(dir, null, held, Math.max(0, on))) return true;
@@ -1392,10 +1399,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   dlg.addEventListener('touchstart', (ev) => {
     if (ev.touches && ev.touches.length === 1) {
       cancelWheel(false); cancelMouseDrag(false);
+      if (dragOn) dropDrag();
       touchX0 = ev.touches[0].clientX;
       touchY0 = ev.touches[0].clientY;
       touchT0 = clock();
-      touchIn = ev.target instanceof Element && !!ev.target.closest('.famous-sheet');
+      const tEl = elOf(ev);
+      touchIn = !!(tEl && tEl.closest('.famous-sheet'));
       hasTouch0 = true;
       touchPts = [{ x: touchX0, t: stamp(ev) }];
     } else {
@@ -1405,9 +1414,10 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }, { passive: true });
   // Horizontal swipe gestures (touch and pull-down-to-dismiss / pull-down-to-back)
   dlg.addEventListener('touchend', (ev) => {
-    const was = hasTouch0;
+    const was = hasTouch0, wasDrag = dragOn;
     hasTouch0 = false;
     if (!was || !touchIn || !at || !ev.changedTouches || ev.changedTouches.length !== 1 || (ev.touches && ev.touches.length)) { if (!(ev.touches && ev.touches.length)) dropDrag(); return; }
+    if (wasDrag) suppressClickUntil = clock() + 250;
     const dx = ev.changedTouches[0].clientX - touchX0, dy = ev.changedTouches[0].clientY - touchY0;
     finishDrag(dx, dy, touchT0, touchPts, stamp(ev));
   }, { passive: true });
@@ -1430,7 +1440,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     go: () => { if (at) back(); else close(); },
   }) : null;
   const holdWheel = (ev) => {
-    const inBody = ev.target instanceof Element && ev.target.closest('.famous-body');
+    const tEl = elOf(ev);
+    const inBody = tEl && tEl.closest('.famous-body');
     if (!inBody || els.body.scrollHeight <= els.body.clientHeight + 1) ev.preventDefault();
   };
   /** Drive horizontal category swipes from two-finger trackpad wheel events; returns true when handled. */
@@ -1441,6 +1452,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const absX = Math.abs(dxDelta), absY = Math.abs(dyDelta);
     const horiz = absX > absY && absX > 0;
     const now = clock();
+    let unlockedCarry = null;
 
     if (wheelLocked) {
       if (!horiz) return false;
@@ -1459,6 +1471,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       // (a swipe that has come a sweep's length while it waited is a step at once, from rest, at its own pace: the
       //  rest of it is its tail. A shorter one, and one that did not have to wait, go on from here under the fingers.)
       if (wheelWaited && Math.abs(got) >= SWIPE.far && step(dir2, null, 0, wheelTail.pace() * 1000)) { lockWheel(dir2, t, now); return true; }
+      unlockedCarry = got;
     }
 
     if (!wheelOn) {
@@ -1466,7 +1479,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
       if (now - wheelRawT > 150) { wheelRawDx = 0; wheelRawDy = 0; }
       wheelRawT = now;
-      wheelRawDx += -dxDelta;
+      wheelRawDx += unlockedCarry !== null ? -unlockedCarry : -dxDelta;
       wheelRawDy += -dyDelta;
       if (Math.abs(wheelRawDx) < WHEEL.slop || Math.abs(wheelRawDy) > SWIPE.slope * Math.abs(wheelRawDx)) return true;
       wheelOn = true;
@@ -1510,7 +1523,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     return true;
   }
   const onWheel = (ev) => {
-    const inSheet = ev.target instanceof Element && !!ev.target.closest('.famous-sheet');
+    const tEl = elOf(ev);
+    const inSheet = !!(tEl && tEl.closest('.famous-sheet'));
     if (open && at && inSheet && !ev.ctrlKey && !dragOn && swipeWheel(ev)) return;
     if (wheelOn) { if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault(); return; }
     holdWheel(ev);

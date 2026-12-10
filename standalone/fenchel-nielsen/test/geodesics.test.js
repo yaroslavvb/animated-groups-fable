@@ -158,10 +158,29 @@ test('a line is travelled along once round each way, and sends its rays square t
   assert.equal(comb.length, RAY_TUNE.comb);
   const pole = rayPlace(s, comb[0], Math.PI / 2);
   for (const r of comb) assert.ok(far.S(rayPlace(s, r, Math.PI / 2), pole) < 1e-9, 'all at the pole');
-  // the flat torus `o` (point group order 1): a full symmetric star in one ink rather than two sheared nozzles
-  const oSet = setOf('o').set;
-  assert.equal(oSet.rays.length, RAY_TUNE.round, 'torus o radiates an evenly spaced order-1 star');
-  assert.ok(oSet.rays.every((r) => r.from === 'point' && r.ink === oSet.rays[0].ink), 'torus o uses one ink and point-star rays');
+  // the flat torus `o` (point group order 1): closed lattice-aligned rays along ±e1 (o⁻) and ±e2 (o⁺)
+  const oRes = setOf('o'), oSet = oRes.set;
+  assert.equal(oSet.rays.length, 8, 'torus o launches 8 lattice-aligned rays along ±e1 and ±e2 from origin and dual center');
+  assert.ok(oSet.rays.every((r) => r.from === 'point'), 'torus o uses point-launched rays');
+  assert.equal(new Set(oSet.rays.map((r) => r.ink)).size, 2, 'torus o distinguishes meridian (o⁻) and longitude (o⁺) cycles');
+  const u1 = [oRes.d.e1[0] / Math.hypot(...oRes.d.e1), oRes.d.e1[1] / Math.hypot(...oRes.d.e1)];
+  const u2 = [oRes.d.e2[0] / Math.hypot(...oRes.d.e2), oRes.d.e2[1] / Math.hypot(...oRes.d.e2)];
+  for (const r of oSet.rays) {
+    const align1 = Math.abs(r.T[0] * u1[0] + r.T[1] * u1[1]);
+    const align2 = Math.abs(r.T[0] * u2[0] + r.T[1] * u2[1]);
+    assert.ok(Math.max(align1, align2) > 1 - 1e-9, 'every torus o ray aligns with a closed lattice generator');
+  }
+});
+
+test('rayPackets narrows ray head radius cleanly under zoom while respecting fine grid floor', () => {
+  const { d, set } = setOf('3333');
+  set.phase = 0.2;
+  const pk1 = rayPackets(set, d, { zoom: 1 });
+  const pk6 = rayPackets(set, d, { zoom: 6 });
+  assert.ok(pk1.length > 0 && pk6.length > 0);
+  const maxR1 = Math.max(...pk1.map((p) => p.radius));
+  const maxR6 = Math.max(...pk6.map((p) => p.radius));
+  assert.ok(maxR6 < maxR1 * 0.65, `zoomed geodesic radius narrows crisply (${maxR6} < 0.65 * ${maxR1})`);
 });
 
 test('where a corner\'s wedge lies is read where the corner stood nearest, and kept from set to set of one surface', () => {

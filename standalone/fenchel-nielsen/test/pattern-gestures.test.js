@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { attachPatternGestures } from '../src/pattern-gestures.js';
+import { CUSP_DEPTH_MAX_UHP } from '../src/model.js';
+import { dispatchUiNoop } from '../src/page-ui-input.js';
 import { makeModel, parseSignature, shift, settle, restand, cuspDepth, CUSP_DEPTH_MAX } from '../src/model.js';
 import { weave, linesOf } from '../src/weave.js';
 import { scene } from '../src/pattern.js';
@@ -1364,18 +1367,92 @@ test('held-drag touch smoothing eliminates 0/20/0/20 cadence oscillation while k
     assert.ok(Math.abs(totalDx - 240) < 1e-6, `total distance preserved (${totalDx} vs 240)`);
   }
 
-  // 2. Mouse drag remains 1:1 immediate per step
-  {
+  // 2. Mouse / click-drag smoothing bridges 30 Hz (0/20/0/20) and 48 Hz (10/10/10/0/20) pointer gaps at 60 Hz
+  //    without zero-step frames or shutter pops, and conserves 1:1 exact distance on pause or lift (12:11:52 / #8857)
+  for (const cadence of ['30hz', '48hz']) {
     const rig = makeGestureRig({ kind: 'E' });
     const { canvas, D, pans } = rig;
     const ev = (type, x, y) => canvas.emit(type, { type, pointerId: 2, pointerType: 'mouse', button: 0, clientX: x, clientY: y, timeStamp: clock.now, target: canvas });
-    ev('pointerdown', 200, 200);
-    clock.now += 16;
-    ev('pointermove', 220, 200);
-    D.step(clock.now, 16);
-    assert.equal(pans.length, 1);
-    assert.ok(Math.abs((pans[0].to[0] - pans[0].from[0]) * 100 - 20) < 1e-9, 'mouse drag moves 1:1 in single frame');
+    let px = 200, expectedPx = 0;
+    ev('pointerdown', px, 200);
+    const frameSteps = [];
+    for (let i = 0; i < 30; i++) {
+      clock.now += 16.6667;
+      const rawStep = cadence === '30hz'
+        ? (i % 2 === 0 ? 20 : 0)
+        : (i % 5 === 3 ? 0 : (i % 5 === 4 ? 20 : 10));
+      if (rawStep > 0) {
+        px += rawStep;
+        expectedPx += rawStep;
+        ev('pointermove', px, 200);
+      }
+      const before = pans.length;
+      const keep = D.step(clock.now, 16.6667);
+      assert.equal(keep, true, `mouse drag (${cadence}) keeps 60 Hz loop active across beat ${i}`);
+      let stepDx = 0;
+      for (let j = before; j < pans.length; j++) stepDx += (pans[j].to[0] - pans[j].from[0]) * 100;
+      frameSteps.push(stepDx);
+    }
+    const steady = frameSteps.slice(4);
+    const mean = steady.reduce((a, b) => a + b, 0) / steady.length;
+    const std = Math.sqrt(steady.reduce((a, b) => a + (b - mean) ** 2, 0) / steady.length);
+    const cv = std / mean;
+    const zeros = steady.filter((s) => s < 0.25).length;
+    assert.equal(zeros, 0, `mouse drag (${cadence}) must have 0 zero-step frames at 60 Hz (got ${JSON.stringify(steady.map((v) => +v.toFixed(2)))})`);
+    assert.ok(cv < 0.25, `mouse drag (${cadence}) cv=${cv.toFixed(3)} stays well below drag-cadence-jerk 0.75 threshold`);
+
+    // Lifting pointer immediately flushes remaining sub-frame carry to exact 1:1 endpoint
+    ev('pointerup', px, 200);
+    const totalDx = pans.reduce((a, p) => a + (p.to[0] - p.from[0]) * 100, 0);
+    assert.ok(Math.abs(totalDx - expectedPx) < 1e-6, `mouse drag (${cadence}) conserves exact 1:1 total travel (${totalDx} vs ${expectedPx})`);
   }
+});
+
+test('Wed Dec 9 input/UI voice notes: UHP cusp depth 8.5, fn:ui-noop event, E proj/riemann mouse-wheel center zoom, and Unfold/Catalog CSS contracts', () => {
+  // 08:23:34 — 24i UHP upward scroll ceiling raised from 5.5 to 8.5
+  assert.equal(CUSP_DEPTH_MAX_UHP, 8.5);
+
+  // 10:28:54 — fn:ui-noop CustomEvent payload contract for dead/no-op action clicks
+  const prevWin = globalThis.window;
+  const prevCE = globalThis.CustomEvent;
+  const received = [];
+  globalThis.CustomEvent = class FakeCustomEvent {
+    constructor(type, init = {}) { this.type = type; this.detail = init.detail; }
+  };
+  globalThis.window = { dispatchEvent: (ev) => { received.push(ev); return true; } };
+  try {
+    dispatchUiNoop('unf-open', '237', 'unavailable');
+    dispatchUiNoop('cut', '2222', 'disabled');
+    dispatchUiNoop('go2', '1', 'no-play-path');
+    assert.equal(received.length, 3);
+    assert.equal(received[0].type, 'fn:ui-noop');
+    assert.deepEqual(received[0].detail, { control: 'unf-open', sig: '237', reason: 'unavailable' });
+    assert.deepEqual(received[1].detail, { control: 'cut', sig: '2222', reason: 'disabled' });
+    assert.deepEqual(received[2].detail, { control: 'go2', sig: '1', reason: 'no-play-path' });
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.CustomEvent = prevCE;
+  }
+
+  // 11:32:45 — physical mouse wheel on circular Euclidean charts (proj, riemann) zooms about center without turning
+  for (const euclidChart of ['proj', 'riemann']) {
+    const rig = makeGestureRig({ kind: 'E' });
+    rig.D.euclidChart = euclidChart;
+    const e = { clientX: 290, clientY: 340, deltaMode: 0, deltaX: 0, deltaY: -4.000244140625, wheelDeltaX: 0, wheelDeltaY: 120, timeStamp: 1000, preventDefault() {} };
+    assert.equal(rig.D.wheel(e), true);
+    for (let i = 1; i <= 30; i++) rig.D.step(1000 + i * 16, 16);
+    assert.ok(rig.zooms.length > 0);
+    assert.deepEqual([rig.zooms[0].x, rig.zooms[0].y], [200, 200], `mouse wheel on E/${euclidChart} zooms about center`);
+    assert.equal(rig.turns.length, 0);
+  }
+
+  // 10:28:02, 10:56:13, 11:54:54, 12:00:48 — template & CSS contracts
+  const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
+  assert.ok(!/id="marks-btn"|id="gen-btn"/i.test(tpl), 'no generator toggle button in UI (G shortcut only)');
+  assert.match(css, /\.famous-tile\s*\{[^}]*touch-action:\s*pan-y;/, 'catalog tiles allow horizontal swipe gestures on iPad');
+  assert.match(css, /\.jscrub::before\s*\{\s*content:\s*"";\s*position:\s*absolute;\s*left:\s*-8px;\s*right:\s*-8px;\s*top:\s*-20px;\s*bottom:\s*-8px;\s*\}/, 'coarse-pointer Unfold scrubber hit halo matches check.mjs spec');
+  assert.match(css, /#stage3\[data-guest="unf"\]\s*>\s*#cut/, 'Cut button hidden during Unfold');
 });
 
 test('fast swipe release velocities scale proportionally above 3 px/ms across E, H, S and preserve stability', (t) => {

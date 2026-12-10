@@ -195,4 +195,7 @@ test('A3: sphere-gl raises non-phone faceSize >= 1024, removes 768 tmpFbo cap, a
   assert.ok(src.includes('uniform float uInvSpan;'), 'SPHERE_TENT_PASS2_FS uses uInvSpan');
   assert.ok(src.includes('function warmMarks('), 'sphere-gl exposes off-tick warmMarks');
   assert.ok(src.includes('marksInTex,'), 'sphere-gl returns marksInTex flag for m0 fallback frame');
+  assert.ok(src.includes('renderZoomPatch('), 'sphere-gl renders 4x-MSAA GPU gnomonic zoom-window FBO at deep zoom');
+  assert.ok(src.includes('uniform vec4 uBox;') && src.includes('uniform vec4 uInvBox;'), 'SPHERE_TENT passes use view-centered stereographic blur window at deep zoom');
+  assert.ok(src.includes('effectiveFaceSize') && src.includes('ppt: effPpt'), 'sphere-gl reports accurate effectiveFaceSize and ppt at deep zoom');
 });

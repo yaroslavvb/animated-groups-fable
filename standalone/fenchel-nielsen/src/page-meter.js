@@ -21,7 +21,10 @@ const FIDELITY_IDLE_NONFLUID_PROBE_MS = 1500;
 const SCREEN_KEY = 'fn-sync-screen';
 const SYNC_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
 
-export const QUALITY_TRANSITION_KINDS = new Set(['tier-change', 'child-drop', 'child-init', 'dye-res', 'render-res', 'drs-snap', 'quality-switch', 'bloom-levels', 'octave']);
+export const QUALITY_TRANSITION_KINDS = new Set([
+  'tier-change', 'child-drop', 'child-init', 'dye-res', 'render-res',
+  'drs-snap', 'res-snap', 'lod-switch', 'render-path-switch', 'quality-switch', 'bloom-levels', 'octave',
+]);
 
 export function createPageMeter(deps) {
   const { rootEl, fpsBtn, fpsCanvas } = deps;
@@ -186,7 +189,8 @@ export function createPageMeter(deps) {
     }
     if (dropHidden2dProbes()) return false;
     const fluid = deps.getFluid();
-    if (deps.fluidy() && fluid.hasDomain() && fluid.isActive() && deps.isShown2()) return false;
+    const isWavesNow = !!(deps.fluidy() && fluid && fluid.isWaves && fluid.isWaves());
+    if (deps.fluidy() && !isWavesNow && fluid.hasDomain() && fluid.isActive() && deps.isShown2()) return false;
     const m = deps.getModel(), disc = deps.getDisc(), print = deps.getPrint();
     const source = print ? print.kind : '';
     const isHypDisc = Boolean(m && m.kind === 'H' && deps.activeChart() === 'disc');
@@ -215,23 +219,30 @@ export function createPageMeter(deps) {
     pending2dProbeCtx = null;
     clearProbeTimer('p2d');
     const c2El = deps.getC2El();
-    if (c2El && c2El.width >= 32 && c2El.height >= 32 && typeof document !== 'undefined') {
+    const wavesEl = isWavesNow && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.waves-gl') : null;
+    const baseEl = (wavesEl && wavesEl.width >= 32 && wavesEl.height >= 32) ? wavesEl : c2El;
+    if (baseEl && baseEl.width >= 32 && baseEl.height >= 32 && typeof document !== 'undefined') {
       if (!probe2dCanvas) ({ canvas: probe2dCanvas, ctx: probe2dCtx } = makeProbeCanvas(32, true));
       if (probe2dCtx) {
         try {
           probe2dCtx.clearRect(0, 0, 32, 32);
-          if (c2El.width > 256 || c2El.height > 256) {
-            if (!probe2dMidCanvas) ({ canvas: probe2dMidCanvas, ctx: probe2dMidCtx } = makeProbeCanvas(128, false));
-            if (probe2dMidCtx) {
-              probe2dMidCtx.clearRect(0, 0, 128, 128);
-              probe2dMidCtx.drawImage(c2El, 0, 0, 128, 128);
-              probe2dCtx.drawImage(probe2dMidCanvas, 0, 0, 32, 32);
+          const drawLayer = (layerEl) => {
+            if (!layerEl || !(layerEl.width >= 2) || !(layerEl.height >= 2)) return;
+            if (layerEl.width > 256 || layerEl.height > 256) {
+              if (!probe2dMidCanvas) ({ canvas: probe2dMidCanvas, ctx: probe2dMidCtx } = makeProbeCanvas(128, false));
+              if (probe2dMidCtx) {
+                probe2dMidCtx.clearRect(0, 0, 128, 128);
+                probe2dMidCtx.drawImage(layerEl, 0, 0, 128, 128);
+                probe2dCtx.drawImage(probe2dMidCanvas, 0, 0, 32, 32);
+              } else {
+                probe2dCtx.drawImage(layerEl, 0, 0, 32, 32);
+              }
             } else {
-              probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
+              probe2dCtx.drawImage(layerEl, 0, 0, 32, 32);
             }
-          } else {
-            probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
-          }
+          };
+          drawLayer(baseEl);
+          if (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32) drawLayer(c2El);
           const img = probe2dCtx.getImageData(0, 0, 32, 32);
           lastNonFluidProbeAt = now;
           sampleCanvasAndSyncMeter(img.data, 32, 32, {
@@ -257,15 +268,19 @@ export function createPageMeter(deps) {
       ? (isMobileDevice() ? 500 : 90)
       : ((isMobileDevice() && isSteadyIdle()) ? FIDELITY_IDLE_NONFLUID_PROBE_MS : 480);
     const triggerNow = Boolean(
-      wantNonFluidProbe || ctx.renderPathChanged || ctx.motionOnset || ctx.restSnap || ctx.blurChanged || ctx.drsChanged
+      wantNonFluidProbe || ctx.force || ctx.renderPathChanged || ctx.motionOnset || ctx.restSnap
+      || ctx.blurChanged || ctx.drsChanged || ctx.lodChanged || ctx.zoomSettled || ctx.causeHint
     );
     if (triggerNow || nowMs - lastNonFluidProbeAt >= probeMinMs) {
       const probeMeta = {
         source: ctx.source || '', renderPath: ctx.renderPath || '',
         renderPathChanged: !!ctx.renderPathChanged, motionOnset: !!ctx.motionOnset,
         restSnap: !!ctx.restSnap, blurChanged: !!ctx.blurChanged, drsChanged: !!ctx.drsChanged,
+        lodChanged: !!ctx.lodChanged, zoomSettled: !!ctx.zoomSettled,
+        causeHint: ctx.causeHint ? String(ctx.causeHint) : '',
         moving: !!ctx.moving, blurActive: !!ctx.blurActive,
         drsScale: Number.isFinite(ctx.drsScale) ? ctx.drsScale : 1.0,
+        ...(Number.isFinite(ctx.ppt) ? { ppt: ctx.ppt } : {}),
         discMask: ctx.discMask || null, isHyperbolicDisc: !!ctx.isHyperbolicDisc,
         isUhPlane: !!ctx.isUhPlane, isCircularOrRosette: !!ctx.isCircularOrRosette,
         stepPx: Number.isFinite(ctx.stepPx) ? ctx.stepPx : 0,
@@ -282,9 +297,10 @@ export function createPageMeter(deps) {
         }
       } else {
         if (pending2dProbeCtx) {
-          for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged']) {
+          for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged', 'lodChanged', 'zoomSettled']) {
             probeMeta[k] = probeMeta[k] || !!pending2dProbeCtx[k];
           }
+          if (!probeMeta.causeHint && pending2dProbeCtx.causeHint) probeMeta.causeHint = pending2dProbeCtx.causeHint;
         }
         pending2dProbeCtx = probeMeta;
         later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
@@ -769,6 +785,14 @@ export function createPageMeter(deps) {
     }
   }
 
+  function noteDragCadenceFrame(t, opts = {}) {
+    if (syncMon.noteDragFrame(t, opts)) {
+      syncChanged();
+      return true;
+    }
+    return false;
+  }
+
   function endStreak(stream) {
     if (!stream || stream === 'pattern') deps.onEndPatternStreak();
     latencyMeter.breakStreak(stream);
@@ -953,6 +977,7 @@ export function createPageMeter(deps) {
     qualityNote,
     syncLatencyMeta,
     recordFrame,
+    noteDragCadenceFrame,
     endStreak,
     setTopline,
     syncStats,

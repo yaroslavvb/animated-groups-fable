@@ -332,13 +332,21 @@ const BLUR_HEAD = `${GLSL_HEAD}uniform sampler2D uShutTex;
 uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
+uniform float uJitter;
 uniform float uDpr;
 uniform vec2 uSize;
 uniform vec2 uInvPxScale;
 uniform vec2 uCenter;
 uniform float uRpx;
 out vec4 o;
+vec3 srgbToLin(vec3 c) {
+  return pow(max(c, vec3(0.0)), vec3(2.2));
+}
+vec3 linToSrgb(vec3 c) {
+  return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+}
 float tapPhase() {
+  if (uJitter <= 0.5) return 0.5;
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
 vec4 sampleShutAt(vec2 posAt, out float valid) {
@@ -351,8 +359,7 @@ vec4 sampleShutAt(vec2 posAt, out float valid) {
 
 const SAMPLE_SHUT_ACC_GLSL = `float v;
     vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
-    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { acc += s.rgb / s.a; wSum += 1.0; }
-    else { acc += baseCol; wSum += 1.0; }`;
+    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { accLin += srgbToLin(s.rgb / s.a); wSum += 1.0; }`;
 
 const BLUR_H = BLUR_HEAD + `
 uniform int uChart;
@@ -364,14 +371,14 @@ void main() {
   vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
   if (base.a <= 0.002) discard;
   vec3 baseCol = base.rgb / max(1e-4, base.a);
-  int taps = clamp(uTaps, 2, 12);
+  int taps = clamp(uTaps, 2, 16);
   vec3 qPic = screenToQPic(pos);
   vec3 qPrev = uPrevFromNow * qPic;
   qPrev.z = sqrt(1.0 + dot(qPrev.xy, qPrev.xy));
   float ph = tapPhase();
-  vec3 acc = vec3(0.0);
+  vec3 accLin = vec3(0.0);
   float wSum = 0.0;
-  for (int j = 0; j < 12; j++) {
+  for (int j = 0; j < 16; j++) {
     if (j >= taps) break;
     float tau = uOpen * (float(j) + ph) / float(taps);
     vec3 qt = mix(qPic, qPrev, tau);
@@ -394,11 +401,10 @@ void main() {
       if (dot(z, z) >= 0.999) ok = 0.0;
       posAt = uCenter + vec2(z.x, -z.y) * uRpx;
     }
-    float v;
-    vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
-    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { acc += s.rgb / s.a; wSum += 1.0; }
-    else { acc += baseCol; wSum += 1.0; }
+    ${SAMPLE_SHUT_ACC_GLSL}
   }
+  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
+  wSum = 1.0;
   o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
 }`;
 
@@ -416,7 +422,7 @@ void main() {
   vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
   if (base.a <= 0.002) discard;
   vec3 baseCol = base.rgb / max(1e-4, base.a);
-  int taps = clamp(uTaps, 2, 12);
+  int taps = clamp(uTaps, 2, 16);
   vec2 wp;
   vec3 pScreen = vec3(0.0, 0.0, 1.0);
   if (uEuclidChart == 0) {
@@ -445,9 +451,9 @@ void main() {
   }
   vec2 wpPrev = vec2(uPrevVi0.x * wp.x + uPrevVi0.y * wp.y + uPrevVi0.z, uPrevVi1.x * wp.x + uPrevVi1.y * wp.y + uPrevVi1.z);
   float ph = tapPhase();
-  vec3 acc = vec3(0.0);
+  vec3 accLin = vec3(0.0);
   float wSum = 0.0;
-  for (int j = 0; j < 12; j++) {
+  for (int j = 0; j < 16; j++) {
     if (j >= taps) break;
     float tau = uOpen * (float(j) + ph) / float(taps);
     vec2 wpAt = mix(wp, wpPrev, tau);
@@ -478,6 +484,8 @@ void main() {
     }
     ${SAMPLE_SHUT_ACC_GLSL}
   }
+  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
+  wSum = 1.0;
   o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
 }`;
 
@@ -493,7 +501,7 @@ void main() {
   vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
   if (base.a <= 0.002) discard;
   vec3 baseCol = base.rgb / max(1e-4, base.a);
-  int taps = clamp(uTaps, 2, 12);
+  int taps = clamp(uTaps, 2, 16);
   vec3 pScreen;
   vec2 baseZ = vec2(0.0);
   if (uSphereChart == 0) {
@@ -511,9 +519,9 @@ void main() {
   }
   vec3 pPrev = normalize(uPrevFromNow * pScreen);
   float ph = tapPhase();
-  vec3 acc = vec3(0.0);
+  vec3 accLin = vec3(0.0);
   float wSum = 0.0;
-  for (int j = 0; j < 12; j++) {
+  for (int j = 0; j < 16; j++) {
     if (j >= taps) break;
     float tau = uOpen * (float(j) + ph) / float(taps);
     vec3 ps = normalize(mix(pScreen, pPrev, tau));
@@ -546,6 +554,8 @@ void main() {
     }
     ${SAMPLE_SHUT_ACC_GLSL}
   }
+  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
+  wSum = 1.0;
   o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
 }`;
 
@@ -565,7 +575,7 @@ function areaMost() {
  * Without a document (the tests) everything is there and nothing draws.
  */
 export function createWavesGL(overlayCanvas) {
-  const log = { frames: 0, count: 0, w: 0, h: 0, kind: '', chart: '', ms: 0, failed: '' };
+  const log = { frames: 0, count: 0, w: 0, h: 0, kind: '', chart: '', ms: 0, ppt: 1, scale: 1, failed: '' };
   if (typeof document === 'undefined' || !overlayCanvas) {
     return { canvas: null, isReady: () => false, isActive: () => false, setVisible: () => {}, render: () => false, redraw: () => false, stats: () => ({ ...log, ready: false, active: false }) };
   }
@@ -578,7 +588,7 @@ export function createWavesGL(overlayCanvas) {
 
   let gl = null, tried = false, ready = false, lost = false, active = false;
   let vao = null, wallUbo = null, srcUbo = null, last = null, wallsOf = null, wallCount = 0, inradiusCosh = 1;
-  let shutFbo = null, shutTurn = 0;
+  let shutFbo = null, shutTmpFbo = null, shutTurn = 0;
   const progs = {}, blurProgs = {};
   const A = new Float32Array(4 * WAVE_ROOM), B = new Float32Array(4 * WAVE_ROOM), src = new Float32Array(8 * WAVE_ROOM);
   const wallBuf = new Float32Array(MAX_WALLS * 16), mat = new Float32Array(9), mat2 = new Float32Array(9), scratchA = new Float32Array(9), scratchB = new Float32Array(9), inkBuf = new Float32Array(3 * INKS), onePx = new Uint8Array(4);
@@ -606,19 +616,22 @@ export function createWavesGL(overlayCanvas) {
   const programFor = (kind) => compileCached(kind, progs, SOURCES[kind], true);
   const blurProgramFor = (kind) => compileCached(kind, blurProgs, BLUR_SOURCES[kind], false);
 
-  function ensureShutFbo(w, h) {
-    if (shutFbo && shutFbo.w === w && shutFbo.h === h) return shutFbo;
-    if (shutFbo) {
-      gl.deleteFramebuffer(shutFbo.fbo);
-      gl.deleteTexture(shutFbo.tex);
-      shutFbo = null;
+  function allocShutTarget(prev, w, h) {
+    if (prev && prev.w === w && prev.h === h) return prev;
+    if (prev) {
+      gl.deleteFramebuffer(prev.fbo);
+      gl.deleteTexture(prev.tex);
     }
     const tex = createTex2D(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    shutFbo = { fbo, tex, w, h };
+    return { fbo, tex, w, h };
+  }
+  function ensureShutFbo(w, h) {
+    shutFbo = allocShutTarget(shutFbo, w, h);
+    shutTmpFbo = allocShutTarget(shutTmpFbo, w, h);
     return shutFbo;
   }
   function init() {
@@ -636,7 +649,7 @@ export function createWavesGL(overlayCanvas) {
   }
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; ready = false; });
   canvas.addEventListener('webglcontextrestored', () => {
-    lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; wallsOf = null; shutFbo = null;
+    lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; wallsOf = null; shutFbo = null; shutTmpFbo = null;
     for (const k of Object.keys(progs)) delete progs[k];
     for (const k of Object.keys(blurProgs)) delete blurProgs[k];
     if (active && init() && last) api.render(last);
@@ -786,16 +799,15 @@ export function createWavesGL(overlayCanvas) {
         const bu = bp.u;
         const bef = shut.before;
         shutTurn = (shutTurn + 1) % 1024;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, wPx, hPx);
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
+        const reqTaps = Math.max(2, Math.min(16, Math.round(shut.taps)));
+        const useTwoPass = !!(shutTmpFbo && tier < 2 && reqTaps >= 5);
+        const n1 = useTwoPass ? Math.max(6, Math.min(11, reqTaps)) : reqTaps;
+        const n2 = useTwoPass ? Math.min(12, n1 + 1) : 0;
+        const open1 = useTwoPass ? 0.55 * shut.open : shut.open;
+        const open2 = useTwoPass ? 0.55 * shut.open : 0;
+
         gl.useProgram(bp.prog);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, fbo.tex);
         gl.uniform1i(bu.uShutTex, 0);
-        gl.uniform1f(bu.uOpen, shut.open);
-        gl.uniform1i(bu.uTaps, Math.max(2, Math.min(12, Math.round(shut.taps))));
         gl.uniform1f(bu.uTurn, shutTurn);
         gl.uniform1f(bu.uDpr, wPx / W);
         gl.uniform2f(bu.uSize, W, H);
@@ -833,12 +845,34 @@ export function createWavesGL(overlayCanvas) {
           mul3(V, toColMajor3(Vb, scratchA), mat);
           gl.uniformMatrix3fv(bu.uPrevFromNow, false, mat);
         }
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        const runBlurDraw = (srcTex, dstFbo, passOpen, passTaps, passJitter) => {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
+          gl.viewport(0, 0, wPx, hPx);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, srcTex);
+          gl.uniform1f(bu.uOpen, passOpen);
+          gl.uniform1i(bu.uTaps, passTaps);
+          if (bu.uJitter !== undefined && bu.uJitter !== null) gl.uniform1f(bu.uJitter, passJitter);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        };
+
+        if (useTwoPass) {
+          runBlurDraw(fbo.tex, shutTmpFbo.fbo, open1, n1, 0);
+          runBlurDraw(shutTmpFbo.tex, null, open2, n2, 0);
+        } else {
+          runBlurDraw(fbo.tex, null, open1, n1, 1);
+        }
       }
       gl.bindVertexArray(null);
       // (for measuring: a pixel read back makes the frame's time the time the graphics card took over it)
       if (WAVE_TUNE.time) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePx);
+      const fullW = Math.max(1, W * dpr);
       log.frames++; log.count = count; log.w = wPx; log.h = hPx; log.kind = K; log.chart = chart;
+      log.scale = +(wPx / fullW).toFixed(3);
+      log.ppt = +(fullW / Math.max(1, wPx)).toFixed(3);
       log.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
       return true;
     },

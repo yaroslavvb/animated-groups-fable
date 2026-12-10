@@ -733,6 +733,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     };
     out['c1'] = buildElem('c1');
     if (st.elementary === 'ff') { out['c1-'] = buildElem('c1-'); out['c1+'] = buildElem('c1+'); }
+    Object.defineProperty(out, 'fast', { value: !!fast, enumerable: false, configurable: true, writable: true });
     return out;
   }
   /**
@@ -1292,6 +1293,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       if (sd) along('c' + id, id, sd, deeps[id] || 0);
     }
   }
+  Object.defineProperty(out, 'fast', { value: !!fast, enumerable: false, configurable: true, writable: true });
   return out;
 }
 

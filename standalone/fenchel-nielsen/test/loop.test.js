@@ -792,3 +792,68 @@ test('loop.setPaused cancels active rAF, blocks new ticks, and resumes cleanly w
   assert.equal(ticks, 3);
   lp.close();
 });
+
+test('loop.js reschedules external request() deferred by 13 ms pacer guard without dropping drag frames or breaking 60 Hz lock', () => {
+  resetFlags();
+  const T120 = 1000 / 120;
+  const h = makeHarness(1000);
+  const pacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz', shutter: 2 }));
+  let dirty = false;
+  const drawnAt = [];
+
+  const lp = createFrameLoop({
+    ...h.opts,
+    perf: createPerf({ now: h.now }),
+    pacer,
+    beforeFrame(t) {
+      const p = pacer.step(t, { policy: 'catch' });
+      if (!p.draw) {
+        // Simulate caller with patAnim === false returning keepGoing:false on an odd 120 Hz beat
+        return { run: false, keepGoing: false, resetCadence: true };
+      }
+      if (!dirty) return { run: false, keepGoing: false, resetCadence: true };
+      dirty = false;
+      return { run: true, pace: p, keepGoing: false };
+    },
+    afterFrame() { return { keepGoing: false }; },
+  });
+  lp.registerStage('draw', (ctx) => { drawnAt.push(ctx.t); }, { order: 10 });
+
+  try {
+    // Warm up 120 Hz pacer so div=2 and 13.0 ms spacing guard is active
+    let t = 1000;
+    for (let i = 0; i < 6; i++) {
+      dirty = true;
+      lp.request('warmup');
+      h.stepFrame(t);
+      t += T120;
+    }
+    const baseCount = drawnAt.length;
+    const lastWarmDraw = drawnAt[drawnAt.length - 1];
+
+    // Simulate out-of-phase pointermove arriving right after a drawn 60 Hz beat:
+    // next rAF is only +8.33 ms after lastWarmDraw (< 13.0 ms guard).
+    const oddT = lastWarmDraw + T120;
+    dirty = true;
+    lp.request('drag');
+    h.stepFrame(oddT);
+    assert.equal(drawnAt.length, baseCount, 'odd +8.33 ms beat must NOT draw (< 13 ms 60 Hz lock)');
+    assert.equal(lp.isActive(), true, 'deferred request() must automatically schedule the next 60 Hz rAF');
+
+    // Very next beat (+16.67 ms >= 13.0 ms) draws the deferred drag update automatically without needing another pointermove!
+    const evenT = oddT + T120;
+    h.stepFrame(evenT);
+    assert.equal(drawnAt.length, baseCount + 1, 'deferred drag update must draw on the next valid 60 Hz slot');
+    assert.ok(evenT - lastWarmDraw >= 13.0, '60 Hz draw-spacing guard preserved');
+    assert.equal(lp.isActive(), false, 'loop stops cleanly once deferred frame completes with keepGoing:false');
+
+    // Spurious request() when nothing is dirty drains in <= 1 alignment beat and stops (no runaway loop)
+    lp.request('spurious');
+    h.stepFrame(evenT + T120);
+    if (lp.isActive()) h.stepFrame(evenT + 2 * T120);
+    assert.equal(lp.isActive(), false, 'idle request stops cleanly after alignment beat');
+  } finally {
+    lp.close();
+    resetFlags();
+  }
+});

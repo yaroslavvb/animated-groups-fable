@@ -205,6 +205,8 @@ export function createPageLoop(deps) {
   } = deps;
 
   const { spanCollars, spanScene, spanWeave, spanDiscDraw, spanGl3Pose } = spans;
+  const spanGl3Draw = spans.spanGl3Draw || perf.registerStage('gl3.draw');
+  const spanWavesRender = spans.spanWavesRender || perf.registerStage('waves.render');
   const { meter, governor, afterFrameFidelity } = pageFidelity;
   const { wv, weaveOf, chainOf, buildSceneForCurrent } = sceneCtrl;
 
@@ -243,6 +245,7 @@ export function createPageLoop(deps) {
       setCollar(converted);
       setCollarFor(curKey);
       setCollarFast(false);
+      fstate.fastCollar = false;
       if (shown2()) { setDirty2(true); request(); }
     }
   });
@@ -309,6 +312,8 @@ export function createPageLoop(deps) {
     restSnap: false,
     drewNonFluid2: false,
     drewSurface3: false,
+    fastCollar: false,
+    inLodStill: false,
   };
 
   const _endInfo = {
@@ -607,6 +612,8 @@ export function createPageLoop(deps) {
     const encKey = encode(m), key = (fluidy() && !fluidOn ? 'chain' : outlineStrands ? 'outlines' : print.kind) + '|' + encKey, t0 = performance.now();
     const sliding = !inLodStill && t0 < slideUntil;
     const fastCollar = wantCollar && sliding;
+    fstate.fastCollar = Boolean(fastCollar);
+    fstate.inLodStill = Boolean(inLodStill);
     if (m.kind === 'B') {
       if (sub2El && sub2Text !== 'bad orbifold') { sub2Text = 'bad orbifold'; sub2El.textContent = sub2Text; }
       disc.kind = 'B';
@@ -645,7 +652,7 @@ export function createPageLoop(deps) {
         perf.endSpan(spanCollars, NOOP_GPU);
       }
     } else times.collars = 0;
-    if (!wantCollar) setCollarFast(false);
+    if (!wantCollar) { setCollarFast(false); fstate.fastCollar = false; }
     const collar = getCollar();
     disc.kind = m.kind;
     const subE = m.kind === 'E' ? (euclidSubtype(m) || 'wallpaper') : null;
@@ -1142,7 +1149,12 @@ export function createPageLoop(deps) {
     } finally {
       perf.endSpan(spanGl3Pose, NOOP_GPU);
     }
-    stage.render(now, pace);
+    perf.startSpan(spanGl3Draw);
+    try {
+      stage.render(now, pace);
+    } finally {
+      perf.endSpan(spanGl3Draw, NOOP_GPU);
+    }
   }
 
   function shot() {
@@ -1425,7 +1437,14 @@ export function createPageLoop(deps) {
     // stage has its turn all the same, for the eye: a hand on the sheet turns the stage's camera)
     const veiled3 = !!(deps.isGuestOpaque3 && deps.isGuestOpaque3());
     if (getDirty3() && !veiled3) { setDirty3(false); draw3(ctx.t, ctx.pace); }
-    else if (stage.loopState(ctx.t).wantTick) stage.tick(ctx.t, ctx.pace);
+    else if (stage.loopState(ctx.t).wantTick) {
+      perf.startSpan(spanGl3Draw);
+      try {
+        stage.tick(ctx.t, ctx.pace);
+      } finally {
+        perf.endSpan(spanGl3Draw, NOOP_GPU);
+      }
+    }
     if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();
   }, { order: 30, perfSpan: false });
 
@@ -1438,7 +1457,7 @@ export function createPageLoop(deps) {
       const paintingNow = !!(fluidy() && fluid.isPainting && fluid.isPainting());
       const movingTouchNow = !!(lastGestureTouch && !playingNow && !paintingNow && (activeTouchPtrs.size > 0 || disc.moving() || glide));
       const swipingNow = !!(disc.moving() && !playingNow && !paintingNow && !glide);
-      fluid.stepAndRender(ctx.dtSec, ctx.pace, {
+      const stepOpts = {
         deltaH: camAcc.frame.H,
         deltaE: camAcc.frame.E,
         prevView: camAcc.frame.prevSphereView,
@@ -1448,7 +1467,17 @@ export function createPageLoop(deps) {
         holding: !!disc.holding(),
         playing: playingNow,
         painting: paintingNow,
-      });
+      };
+      if (fluid.isWaves && fluid.isWaves()) {
+        perf.startSpan(spanWavesRender);
+        try {
+          fluid.stepAndRender(ctx.dtSec, ctx.pace, stepOpts);
+        } finally {
+          perf.endSpan(spanWavesRender, NOOP_GPU);
+        }
+      } else {
+        fluid.stepAndRender(ctx.dtSec, ctx.pace, stepOpts);
+      }
       fstate.fluidShutNow = fluid.wasShut();
       if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();
     }
@@ -1529,7 +1558,7 @@ export function createPageLoop(deps) {
     getBlurredDrawCount: () => blurredDrawCount,
     getLastFrameBlurred: () => lastFrameBlurred,
     isInLodStill: () => inLodStill,
-    setInLodStill: (v) => { inLodStill = !!v; },
+    setInLodStill: (v) => { inLodStill = !!v; fstate.inLodStill = inLodStill; },
     noteZoomStep: (logDelta) => { fstate.zoomChanged = true; fstate.zoomLogDelta += logDelta; },
     resetRestOnCentre: () => { camAcc.resetAll(); slideSettleFrames = 0; },
   };

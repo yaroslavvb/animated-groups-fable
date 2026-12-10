@@ -271,7 +271,7 @@ function drawCommasLayer(ctx, frame) {
         }
       }
       if (k * size * Math.max(1, fboDpr) < 1.4) continue;
-      const useHi = !entry.lo || k * size * Math.max(1, fboDpr) >= 14;
+      const useHi = !entry.lo || k * size * Math.max(1, fboDpr) >= 3.5;
       writeInstMat3(useHi ? instBuf : loInstBuf, useHi ? hiCount++ : loCount++, c.T);
     }
     if (!hiCount && !loCount) continue;
@@ -1257,7 +1257,8 @@ function drawLinesAndIdealLayer(ctx, frame) {
 
 function drawConesLayer(ctx, frame) {
   const { drawCones, cones, inkRgb, inkLin, sharpLinear, gRgb, gCol, orders, frames, mark, markUnit, colors, isEuclid, G } = frame;
-  if (!drawCones || !cones || !cones.length) return false;
+  if (!drawCones) return false;
+  if (!cones || !cones.length) return true;
   const { gl, coneP, coneVbo, coneVao, _p3 } = ctx;
 
   const coneMarkCol = toColor4Over([inkRgb[0], inkRgb[1], inkRgb[2], MARK_FADE], sharpLinear, gRgb, gCol);

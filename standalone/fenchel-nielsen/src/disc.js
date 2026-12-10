@@ -30,6 +30,7 @@ import { flag } from './flags.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
 import { createDiscPaint2D, computeMarkStatsFromArgs, COMMA_ROUND_PX, roundKeep, roundOutline, BAND_MIN } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
+import { setRayZoom } from './geodesics.js';
 
 export { COMMA_ROUND_PX, roundKeep, roundOutline };
 
@@ -65,6 +66,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let lastUsedRimOnly = false;
   let lastRenderPath = '2d';
   let lastUnblurredMarks = false;
+  let lastLod = 0;
+  let lastDrsTier = 0;
+  let lastCoarseCollar = false;
+  let prevDrawZoom = 0;
+  let prevDrawKind = '';
+  let prevDrawChart = '';
+  let prevDrawModel = null;
+  let prevDrawAt = 0;
   const chainGL = createChainGL(canvas);
   let domainGLPass = null;
   let customDomainGL = false;
@@ -234,6 +243,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   }
   D.setZoom = (z) => {
     const nz = clampPatZoom(z);
+    setRayZoom(nz);
     if (Math.abs(nz - D.zoom) < 1e-9) return D.zoom;
     D.zoom = nz;
     if (W > 2 && H > 2) Rpx = RpxBase * D.zoom;
@@ -410,10 +420,54 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const lod = Math.max(0, Math.min(1, o.lod || 0));
     const drsTier = o.drsTier || 0;
     const fastLod = lod >= 0.25;
+    const collarFast = !!(o.collar && (o.collar.fast || (Array.isArray(o.collar) && o.collar.some((c) => c && c.fast))));
+    lastLod = lod;
+    lastDrsTier = drsTier;
+    lastCoarseCollar = fastLod || collarFast || !!o.coarseCollar;
     const chart = hypChart(), uhpAngle = hypAngle(), isUhp = chart === 'uhp', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein;
     const { dark, ground, ink, edge } = themePalette(o);
     const isFluid = !!o.fluid;
     const marksOff = o.marks === false;
+    const activeChartKey = o.kind === 'S' ? D.sphereChart : o.kind === 'E' ? D.euclidChart : chart;
+    const nowDrawMs = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+    let effMotion = o.motion || null;
+    if (
+      !isFluid && !o.over && !o.captureSharp
+      && (o.kind === 'H' || (o.kind === 'E' && D.euclidChart === 'plane'))
+      && prevDrawZoom > 0
+      && prevDrawKind === o.kind
+      && prevDrawChart === activeChartKey
+      && prevDrawModel === (o.model || null)
+      && (nowDrawMs - prevDrawAt) <= 90
+    ) {
+      const zoomLog = Math.log(D.zoom / prevDrawZoom);
+      if (Math.abs(zoomLog) > 1e-4) {
+        const zoomVisR = o.kind === 'E'
+          ? 0.46 * Math.hypot(W, H)
+          : Math.min(isUhp ? Math.hypot(0.5 * W, H) : Rpx, 0.46 * Math.hypot(W, H));
+        const zoomTravelPx = Math.abs(1 - Math.exp(-zoomLog)) * zoomVisR;
+        if (zoomTravelPx >= 1.5) {
+          effMotion = effMotion && effMotion.open > 0
+            ? { ...effMotion, zoomLog, zoomTravelPx }
+            : {
+                kind: o.kind,
+                X: { k: 0, br: 0, bi: 0 },
+                open: 2 / 60,
+                frameT: 1 / 60,
+                tent: true,
+                passes: 2,
+                taps: 12,
+                zoomLog,
+                zoomTravelPx,
+              };
+        }
+      }
+    }
+    prevDrawZoom = D.zoom;
+    prevDrawKind = o.kind;
+    prevDrawChart = activeChartKey;
+    prevDrawModel = o.model || null;
+    prevDrawAt = nowDrawMs;
 
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
     if (o.kind === 'B') {
@@ -634,7 +688,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const commonGLOpts = {
         W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
         byF, rims: sc.rims, colors: o.colors, selC, selK, n,
-        motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+        motion: effMotion, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
         funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
         orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
         gap: o.gap || 0.5, levelGap: o.levelGap || 0,
@@ -672,10 +726,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas;
         glWeave = glPlainWeave || glKagome;
         const commasAtRest = !!flag('commas.glRest');
-        const willMotionBlurCommas = !commasAtRest && !!(o.motion && o.motion.open > 0) && (
-          o.kind === 'E'
-            ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5
-            : psuMaxTravel(o.motion.X, o.motion.open) * (isUhp ? G.S : Rpx) >= 1.5
+        const willMotionBlurCommas = !commasAtRest && !!(effMotion && effMotion.open > 0) && (
+          (effMotion.zoomTravelPx || 0) >= 1.5 || (o.kind === 'E'
+            ? eMaxTravelPx(effMotion.X, effMotion.open, W, H, cx, cy, D.scaleE) >= 1.5
+            : psuMaxTravel(effMotion.X, effMotion.open) * (isUhp ? G.S : Rpx) >= 1.5)
         );
         glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !selC.size && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);
         if (glChain || glWeave || glCommas) {
@@ -977,6 +1031,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.getChainGL = () => chainGL;
   D.renderDomainGL = (opts) => (domainGLPass && domainGLPass.render ? domainGLPass.render(opts) : { rendered: false, reason: 'unset' });
   D.redrawGL = () => {
+    lastLod = 0; lastDrsTier = 0; lastCoarseCollar = false;
     if (domainGLPass && lastDomainOpts && domainGLPass.render) {
       const res = domainGLPass.render({ ...lastDomainOpts, motion: null, lod: 0, drsTier: 0 });
       if (res && res.rendered) { lastDomainInfo = res; lastRenderPath = 'domain-gl'; return; }
@@ -1017,6 +1072,49 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return lastUnblurredMarks ? { ...base, unblurredMarks: true } : base;
   };
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
+  D.lodState = () => {
+    const bi = D.blurInfo() || {};
+    const path = lastRenderPath || '2d';
+    const reprojected = path === 'reproj';
+    let drsScale = Number.isFinite(bi.drsScale) && bi.drsScale > 0 ? bi.drsScale : 1.0;
+    if (path === '2d-blur' || path === '2d') {
+      drsScale = Math.min(drsScale, Number.isFinite(lastPatScale) && lastPatScale > 0 ? lastPatScale : 1.0);
+    }
+    let ppt = +(1 / Math.max(0.1, drsScale)).toFixed(3);
+    if (path === 'sphere-gl' && Number.isFinite(bi.ppt) && bi.ppt > 0) {
+      ppt = +bi.ppt.toFixed(3);
+    } else if (path === 'domain-gl') {
+      if (Number.isFinite(bi.ppt) && bi.ppt > 0) {
+        ppt = +Math.max(bi.ppt, 1 / Math.max(0.1, drsScale)).toFixed(3);
+      } else if (Number.isFinite(bi.atlasPpt) && bi.atlasPpt > 0) {
+        ppt = +Math.max(1 / bi.atlasPpt, 1 / Math.max(0.1, drsScale)).toFixed(3);
+      }
+    }
+    const scale = +Math.min(1, Math.max(0.05, Math.min(drsScale, ppt > 1 ? 1 / ppt : 1))).toFixed(3);
+    const domainStretched = path === 'domain-gl' && ppt > 1.15;
+    const sphereStretched = path === 'sphere-gl' && ppt > 1.15;
+    const drsActive = lastDrsTier > 0 || drsScale < 0.985 || lastLod >= 0.25;
+    const poolReduced = (path === '2d-blur' || path === '2d') && lastPatScale < 0.985;
+    const causes = [];
+    if (drsActive && !poolReduced) causes.push('drs');
+    if (poolReduced) causes.push('2d-pool');
+    if (lastCoarseCollar) causes.push('coarse-collar');
+    if (domainStretched) causes.push('domain-stretch');
+    if (sphereStretched) causes.push('sphere-tex');
+    if (reprojected) causes.push('reproj');
+    const reduced = causes.length > 0;
+    return {
+      reduced,
+      scale,
+      ppt,
+      drsTier: lastDrsTier | 0,
+      coarseCollar: !!lastCoarseCollar,
+      domainStretched,
+      reprojected,
+      renderPath: path,
+      source: reduced ? causes.join(',') : 'full',
+    };
+  };
   D.renderPath = () => lastRenderPath;
   D.kickGlProbe = (meta = null) => (chainGL && typeof chainGL.kickPixelProbe === 'function' ? chainGL.kickPixelProbe(meta) : false);
   D.clearGlFrameDrawn = () => { if (chainGL && typeof chainGL.clearDefaultFboDrawn === 'function') chainGL.clearDefaultFboDrawn(); };
@@ -1027,6 +1125,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.Rpx = () => { ensureSize(); return Rpx; };
   D.paintView = () => {
     ensureSize();
+    setRayZoom(D.zoom);
     const G = D.kind === 'H' ? geom() : null;
     const Gs = D.kind === 'S' ? sphereGeom() : null;
     const Ge = D.kind === 'E' && D.euclidChart !== 'plane' ? D.euclidGeom() : null;

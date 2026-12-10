@@ -23,14 +23,24 @@ export function createPageFidelity(deps) {
   let skipLog = null, idleSleepCtrl = null, lastActiveAt = 0, idleTicks = 0;
   let fidelityLastZoom = 1, lastGlRendererSeen = '', lastIdleFidelitySampleAt = 0, lastFidZoomAt = -1e9;
   let skippedIdleFidelity = false, lastResKey = '', frameResChanged = false, prevGovTier = -1;
-  let prevNonFluidDrs = 1.0, prevNonFluidPrint = '', prevNonFluidPath = '';
+  let prevNonFluidDrs = 1.0, prevNonFluidPpt = 1.0, prevNonFluidPrint = '', prevNonFluidPath = '';
+  let prevLodReduced = null, prevFastCollar = null, prevInLodStill = null, prevNonFluidSliding = null, prevNonFluidZooming = false;
+  let lastNonFluidTransitionKind = '';
   let prevProbeRenderPath = '', prevDomainAtlasPpt = 1, prevProbeMoving = false, prevProbeBlur = false, prevProbeDrs = 1.0;
-  let mobileFidBatchSeq = 0;
+  let mobileFidBatchSeq = 0, lastActiveDragMoveAt = -1e9, getUiFlagsFn = null;
 
   const isMobileFidelityDevice = () => {
     const fi = getFluidInitStats();
-    return !!(fi && (fi.isMobile || fi.isPhone))
-      || /Android|iPhone|iPad|iPod/i.test(typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '');
+    if (fi && (fi.isMobile || fi.isPhone)) return true;
+    const govSnap = governor ? governor.snapshot() : null;
+    if (govSnap && (govSnap.isTouch || govSnap.isPhone || govSnap.gpuClass === 'tablet_high' || govSnap.gpuClass === 'mobile_mid' || govSnap.gpuClass === 'mobile_low')) {
+      return true;
+    }
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    const ua = nav ? (nav.userAgent || '') : '';
+    if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+    if (/Macintosh/i.test(ua) && (nav?.maxTouchPoints || 0) > 1) return true;
+    return false;
   };
 
   function resolveCurrentGl(glHint = null) {
@@ -93,8 +103,8 @@ export function createPageFidelity(deps) {
   const initStats = getFluidInitStats();
   const governor = createGovernor({
     getGl: () => resolveCurrentGl(),
-    isPhone: initStats ? !!initStats.isPhone : undefined,
-    isTouch: initStats ? !!initStats.isMobile : undefined,
+    isPhone: initStats?.isPhone ? true : undefined,
+    isTouch: initStats?.isMobile ? true : undefined,
     baseIters: initStats && Number.isFinite(initStats.pressureIters) ? initStats.pressureIters : undefined,
     onTierChange: (snap) => {
       const prevTier = prevGovTier;
@@ -127,38 +137,140 @@ export function createPageFidelity(deps) {
 
   function activeGpuMetrics() {
     const fluid = getFluid(), disc = getDisc();
-    if (fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) return fluid.getGpuMetrics?.() || null;
-    return disc?.getGpuMetrics?.() || null;
+    if (fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
+      if (fluid.isWaves?.()) {
+        const wGl = fluid.apiSlice?.()?.waves?.()?.gl;
+        return {
+          source: 'waves-gl', gpuMs: Number.isFinite(wGl?.ms) ? wGl.ms : 0,
+          fboPasses: 0, drawCalls: (wGl?.frames > 0 || getFrameDrawCount() > 0) ? 1 : 0,
+          totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
+          timerSupported: false,
+          renderW: wGl?.w || c2El?.width || 0, renderH: wGl?.h || c2El?.height || 0,
+        };
+      }
+      const fGm = fluid.getGpuMetrics?.() || null;
+      if (fGm) return fGm;
+    }
+    const dGm = disc?.getGpuMetrics?.() || null;
+    if (dGm) return dGm;
+    if (isShown3() && !isShown2()) {
+      return {
+        source: 'gl3', gpuMs: 0, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
+        totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
+        timerSupported: false,
+        renderW: c3El?.width || 0, renderH: c3El?.height || 0,
+      };
+    }
+    if (isShown2() && (c2El?.width > 0 || getFrameDrawCount() > 0)) {
+      return {
+        source: disc?.renderPath?.() || '2d', gpuMs: 0, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
+        totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
+        timerSupported: false,
+        renderW: c2El?.width || 0, renderH: c2El?.height || 0,
+      };
+    }
+    return null;
   }
 
-  function sampleNonFluidFidelity() {
+  function sampleWavesFidelity() {
+    const fluid = getFluid(), print = getPrint();
+    const wGl = fluid?.apiSlice?.()?.waves?.()?.gl || null;
+    const wScale = Number.isFinite(wGl?.scale) && wGl.scale > 0
+      ? Math.max(0.25, Math.min(1, wGl.scale))
+      : ((wGl?.w > 0 && c2El?.width > 0) ? Math.max(0.25, Math.min(1, wGl.w / c2El.width)) : 1);
+    const wPpt = Number.isFinite(wGl?.ppt) && wGl.ppt > 0 ? wGl.ppt : (1 / wScale);
+    const gradeBefore = fidelity.get().grade;
+    fidelity.sampleMetrics({
+      ppt: wPpt, simPpt: wPpt, drsScale: wScale, source: print ? print.kind : 'waves',
+      canvasW: wGl?.w || c2El?.width || 0, canvasH: wGl?.h || c2El?.height || 0,
+    });
+    if (fidelity.get().grade !== gradeBefore) { meter.markMetaDirty(); schedulePaintLatency(true); }
+    return { ppt: wPpt, simPpt: wPpt, drsScale: wScale };
+  }
+
+  function sampleNonFluidFidelity({ slidingNow = false } = {}) {
     const disc = getDisc(), m = getModel(), print = getPrint(), fstate = getFstate(), lodGov = getLodGov();
-    const li = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
-    const sc = Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
-    const pKind = print ? print.kind : '', pathNow = disc.renderPath?.() || '';
-    const faceSize = disc.blurInfo?.()?.sphereFaceSize;
+    const ls = disc?.lodState ? disc.lodState() : null;
+    const li = disc?.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
+    const sc = Number.isFinite(ls?.scale) && ls.scale > 0
+      ? Math.max(0.25, ls.scale)
+      : Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
+    const pKind = print ? print.kind : 'chain', pathNow = ls?.renderPath || disc?.renderPath?.() || '';
+    const bInfo = disc?.blurInfo?.() || null;
+    const faceSize = bInfo?.sphereFaceSize;
     const faceSz = Number.isFinite(faceSize) ? faceSize : 0;
     const dpr = Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
-    const rpx = disc.Rpx?.() || 0;
-    let ppt = 1 / sc;
-    if (m?.kind === 'S' && pathNow === 'sphere-gl' && faceSz > 0 && rpx > 0) ppt = Math.max(ppt, (2 * rpx * dpr) / faceSz);
+    const rpx = disc?.Rpx?.() || 0;
+    let ppt = Number.isFinite(ls?.ppt) && ls.ppt > 0
+      ? ls.ppt
+      : (Number.isFinite(li?.ppt) && li.ppt > 0 ? li.ppt : (1 / sc));
+    if (!ls && !(Number.isFinite(li?.ppt) && li.ppt > 0)) {
+      if (pathNow === 'domain-gl' && Number.isFinite(bInfo?.atlasPpt) && bInfo.atlasPpt > 0) {
+        ppt = Math.max(ppt, 1 / bInfo.atlasPpt);
+      }
+      if (m?.kind === 'S' && pathNow === 'sphere-gl' && faceSz > 0 && rpx > 0) {
+        ppt = Math.max(ppt, (2 * rpx * dpr) / faceSz);
+      }
+    }
+    const simPpt = Number.isFinite(ls?.simPpt) && ls.simPpt > 0 ? ls.simPpt : ppt;
     const gradeBefore = fidelity.get().grade;
-    fidelity.sampleMetrics({ ppt, drsScale: sc, source: pKind, canvasW: c2El?.width || 0, canvasH: c2El?.height || 0, dyeRes: faceSz });
+    fidelity.sampleMetrics({
+      ppt, simPpt, drsScale: sc, source: pKind,
+      canvasW: c2El?.width || 0, canvasH: c2El?.height || 0, dyeRes: faceSz,
+    });
     if (fidelity.get().grade !== gradeBefore) { meter.markMetaDirty(); schedulePaintLatency(true); }
+
+    const fastCollarNow = Boolean(ls?.coarseCollar || fstate?.fastCollar);
+    const inLodStillNow = Boolean(fstate?.inLodStill);
+    const reducedNow = ls
+      ? Boolean(ls.reduced || fastCollarNow || inLodStillNow)
+      : Boolean(fastCollarNow || inLodStillNow || sc < 0.97 || ppt > 1.12 || pathNow === 'reproj');
+    const lodSourceNow = ls?.source || (fastCollarNow ? 'coarse-collar' : inLodStillNow ? 'lod-still' : pathNow === 'reproj' ? 'reproj' : sc < 0.97 ? 'drs' : 'full');
+
+    lastNonFluidTransitionKind = '';
     if (pKind !== prevNonFluidPrint) {
-      prevNonFluidPrint = pKind; prevNonFluidDrs = sc; prevNonFluidPath = pathNow;
+      prevNonFluidPrint = pKind; prevNonFluidDrs = sc; prevNonFluidPpt = ppt; prevNonFluidPath = pathNow;
+      prevLodReduced = reducedNow; prevFastCollar = fastCollarNow; prevInLodStill = inLodStillNow; prevNonFluidSliding = slidingNow;
     } else {
-      if (pathNow && prevNonFluidPath && pathNow !== prevNonFluidPath) fidelity.noteTransition('render-path-switch', { fromPath: prevNonFluidPath, toPath: pathNow });
+      if (pathNow && prevNonFluidPath && pathNow !== prevNonFluidPath) {
+        fidelity.noteTransition('render-path-switch', { fromPath: prevNonFluidPath, toPath: pathNow });
+        lastNonFluidTransitionKind = 'render-path-switch';
+      }
       prevNonFluidPath = pathNow;
-      if (Math.abs(sc - prevNonFluidDrs) >= 0.15) {
+      const reducedChanged = prevLodReduced !== null && reducedNow !== prevLodReduced;
+      const collarChanged = prevFastCollar !== null && fastCollarNow !== prevFastCollar;
+      const lodStillChanged = prevInLodStill !== null && inLodStillNow !== prevInLodStill;
+      const slidingChanged = prevNonFluidSliding !== null && slidingNow !== prevNonFluidSliding && (collarChanged || reducedChanged);
+      const drsSnapJump = Math.abs(sc - prevNonFluidDrs) >= 0.15;
+      const scaleOrPptJump = Math.abs(sc - prevNonFluidDrs) >= 0.08
+        || (prevNonFluidPpt > 0 && Math.abs(ppt - prevNonFluidPpt) / Math.max(1, prevNonFluidPpt) >= 0.14);
+
+      if (drsSnapJump) {
         const fromDrs = +prevNonFluidDrs.toFixed(2), toDrs = +sc.toFixed(2);
         const lastFrameBlurred = getLastFrameBlurred();
         const duringMotion = !!(fstate.didMove || fstate.keepMoving || fstate.animating || fstate.restSnap || lastFrameBlurred);
         fidelity.noteTransition('drs-snap', { fromScale: fromDrs, toScale: toDrs, abrupt: false, duringMotion });
         skipLog?.recordTierChange?.({ kind: 'drs-snap', fromDrs, toDrs, reason: (fstate.restSnap || lodGov.justRestored) ? 'rest-snap' : 'lod-drs' });
+        lastNonFluidTransitionKind = 'lod-switch';
+      } else if (reducedChanged || collarChanged || lodStillChanged || slidingChanged || scaleOrPptJump) {
+        const trKind = (reducedChanged || collarChanged || lodStillChanged || slidingChanged) ? 'lod-switch' : 'quality-switch';
+        const fromDrs = +prevNonFluidDrs.toFixed(2), toDrs = +sc.toFixed(2);
+        const duringMotion = !!(fstate.didMove || fstate.keepMoving || fstate.animating || slidingNow);
+        fidelity.noteTransition(trKind, {
+          fromReduced: prevLodReduced, toReduced: reducedNow, fromScale: fromDrs, toScale: toDrs,
+          fromPpt: +prevNonFluidPpt.toFixed(2), toPpt: +ppt.toFixed(2), lodSource: lodSourceNow, renderPath: pathNow, duringMotion,
+        });
+        skipLog?.recordTierChange?.({ kind: trKind, fromDrs, toDrs, reason: lodSourceNow });
+        lastNonFluidTransitionKind = trKind;
       }
+      prevLodReduced = reducedNow;
+      prevFastCollar = fastCollarNow;
+      prevInLodStill = inLodStillNow;
+      prevNonFluidSliding = slidingNow;
     }
     prevNonFluidDrs = sc;
+    prevNonFluidPpt = ppt;
+    return { ppt, simPpt, drsScale: sc, transitionKind: lastNonFluidTransitionKind };
   }
 
   function afterFrameFidelity(ctx, { blurNow, activeDraw, camAcc, cameraSnap }) {
@@ -167,9 +279,17 @@ export function createPageFidelity(deps) {
     const fstate = getFstate(), lodGov = getLodGov(), glide = getGlide(), pendingSlide = getPendingSlide();
     const patZoom = getPatZoom(), shown2Now = isShown2(), shown3Now = isShown3(), fluidInitStats = getFluidInitStats();
 
+    const holdingNow = !!disc.holding();
+    if (holdingNow && fstate.didMove) lastActiveDragMoveAt = t;
+    else if (!holdingNow) lastActiveDragMoveAt = -1e9;
+    const midActiveDrag = holdingNow && lastActiveDragMoveAt > 0 && (t - lastActiveDragMoveAt) < 140;
+
     if (activeDraw) { recordFrame('pattern', t, ctx.pace); lastActiveAt = t; idleTicks = 0; }
-    else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) { idleTicks++; syncMon.idle(t); }
-    else if (lastActiveAt > 0) endStreak('pattern');
+    else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+      idleTicks++;
+      if (!midActiveDrag) syncMon.idle(t);
+    }
+    else if (lastActiveAt > 0 && !midActiveDrag) endStreak('pattern');
 
     governor.sample(t, syncMon, { isFluid: fluidy() });
 
@@ -199,12 +319,30 @@ export function createPageFidelity(deps) {
         const fluidTaps = flStats ? (flStats.flowTaps?.effective || flStats.flowTaps?.n2 || flStats.shut?.taps || 8) : 0;
         const fluidPasses = flStats?.flowTaps?.passes || (flStats?.flowTaps ? 2 : 1);
         const fluidJitter = flStats?.flowTaps ? !!flStats.flowTaps.jitter : fstate.fluidShutNow;
+        const uiSnap = getUiFlagsFn ? getUiFlagsFn() : null;
+        const mShown = disc.marksShown?.() || null;
+        const marksVisibleNow = mShown
+          ? (!mShown.off && ((mShown.cones || 0) + (mShown.lines || 0) + (mShown.segs || 0) + (mShown.glides || 0) + (mShown.ideal || 0) > 0))
+          : Boolean(uiSnap?.marksOn);
+        const namesList = disc.names?.() || null;
+        const namesVisibleNow = Array.isArray(namesList) && namesList.length > 0
+          ? namesList.some((n) => n && (n.seen || (n.a || 0) > 0.05))
+          : Boolean(uiSnap?.decomposing);
+        const pathForGhost = disc.renderPath?.() || '';
+        const unblurredGenNow = isFluidNow
+          ? Boolean(marksVisibleNow || namesVisibleNow)
+          : Boolean(
+            bInfo?.unblurredMarks
+            || namesVisibleNow
+            || (marksVisibleNow && (!blurNow || (pathForGhost !== 'sphere-gl' && !bInfo?.drewCones)))
+          );
         const ghostRes = fidelity.sampleGhosting({
           stepPx: ghostStepPx, zoomPx: camMotion.zoomPx, t, dtMs: (ctx.dtSec || 1 / 60) * 1000,
           drawHz: stSync.drawHz || 60, screenHz: stSync.clockHz || 60,
           dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
           isPhone: !!fluidInitStats?.isPhone, blurActive: blurNow || fstate.fluidShutNow,
-          unblurredMarks: !fstate.fluidShutNow && !!bInfo?.unblurredMarks,
+          unblurredMarks: unblurredGenNow,
+          ...(unblurredGenNow ? { ghostSource: 'generators' } : {}),
           blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
           blurPasses: fstate.fluidShutNow ? fluidPasses : (bInfo?.blurPasses || 0),
           blurJitter: fstate.fluidShutNow ? fluidJitter : !!bInfo?.blurJitter,
@@ -232,19 +370,31 @@ export function createPageFidelity(deps) {
     }
 
     const zoomActiveGlobal = !!(fstate.zoomChanged || (camMotion && Math.abs((camMotion.zoomRatio || 1) - 1) > 1e-3));
+    const nonFluidZoomSettled = !isFluidNow && prevNonFluidZooming && !zoomActiveGlobal;
+    prevNonFluidZooming = !isFluidNow && zoomActiveGlobal;
     if (zoomActiveGlobal) lastFidZoomAt = t;
     const fidZoomingNow = !!(zoomActiveGlobal || (t - lastFidZoomAt) < 160);
+    let dragCadRes = null;
     if (typeof fidelity.sampleDragCadence === 'function') {
       const popsBefore = fidelity.get().pops;
-      fidelity.sampleDragCadence({
-        holding: !!disc.holding(), moving: !!fstate.didMove,
+      dragCadRes = fidelity.sampleDragCadence({
+        holding: holdingNow, moving: !!fstate.didMove,
         wheeling: !zoomActiveGlobal && (t - getLastWheelAt()) < 220,
-        playing: playCtrl.getPlay()?.kind === 'go', coasting: !!(disc.moving() && !disc.holding()),
+        playing: playCtrl.getPlay()?.kind === 'go', coasting: !!(disc.moving() && !holdingNow),
         sliding: slidingNow, zooming: zoomActiveGlobal,
         stepPx: camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : 0,
         dtMs: (ctx.dtSec || 1 / 60) * 1000, t,
       });
       if (fidelity.get().pops > popsBefore) { meter.markMetaDirty(); schedulePaintLatency(true); skipLog?.onPopsChanged(); }
+    }
+    if (typeof meter.noteDragCadenceFrame === 'function') {
+      meter.noteDragCadenceFrame(t, {
+        holding: holdingNow,
+        moving: !!(fstate.didMove && !zoomActiveGlobal),
+        drew: !!activeDraw,
+        stepPx: camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : null,
+        jerk: !!dragCadRes?.jerk,
+      });
     }
 
     const gpuMFrame = activeGpuMetrics();
@@ -253,10 +403,13 @@ export function createPageFidelity(deps) {
     lastResKey = resKeyNow;
 
     if (isFluidNow) {
-      ensureFidelityGlAttached(fluid);
+      const isWavesNow = !!(fluid.isWaves && fluid.isWaves());
+      if (!isWavesNow) ensureFidelityGlAttached(fluid);
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
-      const fm = fluid.getFidelityMetrics();
+      const fm = !isWavesNow ? fluid.getFidelityMetrics() : null;
       if (fm) fidelity.sampleMetrics(fm);
+      else if (isWavesNow) sampleWavesFidelity();
+      else sampleNonFluidFidelity({ slidingNow });
       let hadQualityTransition = false;
       for (const tr of fluid.consumeTransitions()) {
         if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
@@ -265,7 +418,7 @@ export function createPageFidelity(deps) {
           skipLog?.recordTierChange?.(tr);
         }
       }
-      const sceneTex = fluid.getSceneTex();
+      const sceneTex = !isWavesNow ? fluid.getSceneTex() : null;
       if (sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion) {
         const curW = box?.width > 0 ? box.width : fm.wPx, curH = box?.height > 0 ? box.height : fm.hPx;
         const zoomRatio = camMotion.zoomRatio;
@@ -280,6 +433,9 @@ export function createPageFidelity(deps) {
           lastIdleFidelitySampleAt = t;
           const skipCompare = skippedIdleFidelity && !hadQualityTransition;
           skippedIdleFidelity = false;
+          const fidStNow = fidelity.get();
+          const hasValidSpatial = Boolean(fidStNow.spatial && fidStNow.spatial.valid);
+          const kickIdx = typeof fidelity.pboKicks === 'function' ? fidelity.pboKicks() : (++mobileFidBatchSeq);
           fidelity.sampleFrame(sceneTex, fm.wPx, fm.hPx, {
             shiftUv: camMotion.shiftUv, rotRad: camMotion.rotRad, aspect: curW / Math.max(1, curH),
             discMask: camMotion.discMask, isHyperbolicDisc, isUhPlane,
@@ -289,18 +445,36 @@ export function createPageFidelity(deps) {
             zooming: fidZoomingNow, sliding: slidingNow, shuttering: !!(fstate.fluidShutNow || blurNow),
             dtMs: (ctx.dtSec || 1 / 60) * 1000, deferReadback: true,
             deferKick: !!(mobileFid && !activeFidCapture && !hadQualityTransition),
-            flushPbo: !(mobileFid && activeFidCapture),
-            skipStats: Boolean(mobileFid && activeFidCapture && !hadQualityTransition && ((++mobileFidBatchSeq % 3) !== 0)),
-            maxBatchFrames: mobileFid ? (activeFidCapture ? 24 : 16) : 8, skipCompare,
+            flushPbo: hadQualityTransition || !(mobileFid && activeFidCapture),
+            flushReadback: hadQualityTransition,
+            skipStats: Boolean(mobileFid && activeFidCapture && !hadQualityTransition && hasValidSpatial && ((kickIdx % 3) !== 0)),
+            maxBatchFrames: hadQualityTransition ? 1 : (mobileFid ? (activeFidCapture ? 24 : 16) : 8), skipCompare,
           });
           if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
         } else skippedIdleFidelity = true;
+      } else if (isWavesNow) {
+        maybeScheduleNonFluidProbe({
+          source: print ? print.kind : 'waves', renderPath: 'waves-gl',
+          moving: !!(fstate.didMove || fstate.zoomChanged || slidingNow || fstate.fluidRunning),
+          blurActive: !!(fstate.fluidShutNow || blurNow), drsScale: fidelity.get().drsScale || 1,
+          ppt: fidelity.get().ppt || 1, discMask, isHyperbolicDisc, isUhPlane,
+          isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
+          stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
+          zooming: fidZoomingNow, sliding: slidingNow, t,
+        });
       }
       if (getSlideSettleFrames() > 0 && !pendingSlide) decSlideSettleFrames();
       schedulePaintLatency(false);
-    } else if (activeDraw || (fstate.drewNonFluid2 && shown2Now)) {
+    } else if (shown2Now && (activeDraw || fstate.drewNonFluid2)) {
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
-      sampleNonFluidFidelity();
+      sampleNonFluidFidelity({ slidingNow });
+      schedulePaintLatency(false);
+    } else if (shown3Now && !shown2Now && (activeDraw || fstate.drewSurface3 || fidelity.get().ppt === null)) {
+      if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
+      fidelity.sampleMetrics({
+        ppt: 1, simPpt: 1, drsScale: 1, source: 'surface',
+        canvasW: c3El?.width || 0, canvasH: c3El?.height || 0,
+      });
       schedulePaintLatency(false);
     }
     lodGov.justRestored = false;
@@ -331,11 +505,19 @@ export function createPageFidelity(deps) {
         const motionOnset = movingNow && !prevProbeMoving; prevProbeMoving = movingNow;
         const blurChanged = blurNow !== prevProbeBlur; prevProbeBlur = blurNow;
         const liProbe = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
-        const drsNow = Math.max(0.25, Math.min(liProbe.drsScale || 1, liProbe.patScale || 1));
+        const lsProbe = disc.lodState ? disc.lodState() : null;
+        const drsNow = Number.isFinite(lsProbe?.scale) && lsProbe.scale > 0
+          ? Math.max(0.25, lsProbe.scale)
+          : Math.max(0.25, Math.min(liProbe.drsScale || 1, liProbe.patScale || 1));
         const drsChanged = Math.abs(drsNow - prevProbeDrs) >= 0.05; prevProbeDrs = drsNow;
+        const lodChangedNow = Boolean(lastNonFluidTransitionKind) || drsChanged || renderPathChanged;
+        const probeHint = lastNonFluidTransitionKind || (nonFluidZoomSettled ? 'quality-switch' : '');
+        lastNonFluidTransitionKind = '';
         maybeScheduleNonFluidProbe({
           source: print ? print.kind : '', renderPath: renderPathNow, renderPathChanged, motionOnset,
-          moving: movingNow, restSnap: !!fstate.restSnap, blurChanged, drsChanged, blurActive: blurNow, drsScale: drsNow,
+          moving: movingNow, restSnap: !!fstate.restSnap, blurChanged, drsChanged,
+          lodChanged: lodChangedNow, zoomSettled: nonFluidZoomSettled, causeHint: probeHint,
+          blurActive: blurNow, drsScale: drsNow, ppt: fidelity.get().ppt || (1 / drsNow),
           discMask, isHyperbolicDisc, isUhPlane,
           isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
           stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
@@ -358,6 +540,20 @@ export function createPageFidelity(deps) {
 
   function initTelemetry(tDeps) {
     const { app, search, hash, perf, loop, cardsEl, getCatalogOpenSnap, getUiFlags, getAddrLast, getPhasesLen, onSleep, onWake } = tDeps;
+    getUiFlagsFn = typeof getUiFlags === 'function' ? getUiFlags : null;
+    if (fidelity.get().ppt === null) {
+      if (isShown3() && !isShown2()) {
+        fidelity.sampleMetrics({ ppt: 1, simPpt: 1, drsScale: 1, source: 'surface', canvasW: c3El?.width || 0, canvasH: c3El?.height || 0 });
+      } else if (fluidy()) {
+        const fl0 = getFluid();
+        const fm0 = fl0 && !(fl0.isWaves && fl0.isWaves()) ? fl0.getFidelityMetrics?.() : null;
+        if (fm0) fidelity.sampleMetrics(fm0);
+        else if (fl0?.isWaves?.()) sampleWavesFidelity();
+        else fidelity.sampleMetrics({ ppt: 1, simPpt: 1, drsScale: 1, source: getPrint()?.kind || 'fluid', canvasW: c2El?.width || 0, canvasH: c2El?.height || 0 });
+      } else {
+        sampleNonFluidFidelity();
+      }
+    }
     skipLog = createSkipLogger({
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncWindowMax: (sinceSerial) => syncMon.windowMax(sinceSerial),
@@ -407,6 +603,16 @@ export function createPageFidelity(deps) {
         });
         if (isShown3()) { deps.markDirty3?.(); getStage()?.request?.(); request('tab-return'); }
         triggerImmediateProbe();
+      },
+      onNoopClick: (detail) => {
+        const print = getPrint();
+        fidelity.recordAnomaly('noop-click', {
+          control: detail?.control || detail?.id || '',
+          reason: detail?.reason || detail?.note || '',
+          sig: detail?.sig || '',
+          severity: 'low',
+          source: print ? print.kind : '',
+        });
       },
       getFramePhase: () => {
         const rec = perf?.ring?.(1)[0], times = getTimes(), gpuM = activeGpuMetrics();

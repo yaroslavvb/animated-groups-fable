@@ -4,7 +4,9 @@
 // detail. It should tell me what I'm doing with just one or two lines. You don't need a paragraph about it."
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { VIEW_SAYS, SAYS_MOST, viewFamily, viewRows, viewsHead } from '../src/views-note.js';
+import { CHART_TIPS, CHART_SAYS, SPHERE_CHART_TIPS, SPHERE_CHART_SAYS, createViewsUI } from '../src/page-views.js';
 import { CHARTS, CHART_NAMES, chartGeom, project } from '../src/chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, sphereChartGeom, projectSphere, s2ToPeirce, peirceToS2, peirceConformalScale, PEIRCE_K } from '../src/sphere-chart.js';
 import { euclidChartsFor, euclidChartName, euclidChartGeom, projectEuclid, RING_KAPPA } from '../src/euclid-chart.js';
@@ -28,28 +30,31 @@ test('every view the key goes through has its words, and no family has words for
   assert.deepEqual(FAMILIES.wallpaper.ids, ['plane', 'proj', 'riemann']);
 });
 
-test('the words are one or two lines ("just one or two lines. You don\'t need a paragraph"), in plain words, and no two views of a surface are said alike', () => {
-  assert.equal(SAYS_MOST, 80);
-  // (the tooltips' words, which the note is there to do without)
-  const JARGON = /conformal|geodesic|orthographic|annulus|exponential|horocycle|isometr|holomorph|quincuncial|stereographic|hemisphere|compress/i;
+test('view selector entries carry clean labels only with empty descriptions (12:44:26 voice note)', () => {
+  assert.equal(SAYS_MOST, 0);
   for (const [f, says] of Object.entries(VIEW_SAYS)) {
-    const seen = new Set();
     for (const [id, s] of Object.entries(says)) {
-      assert.equal(typeof s, 'string');
-      assert.ok(/^[A-Z]/.test(s) && /\.$/.test(s), `${f}/${id}: begins with a capital and ends with a full stop`);
-      assert.ok(s.length >= 40 && s.length <= SAYS_MOST, `${f}/${id}: ${s.length} characters`);
-      // (one or two sentences: a full stop at the end, and at most one more inside)
-      assert.ok((s.match(/[.!?](\s|$)/g) || []).length <= 2, `${f}/${id}: at most two sentences`);
-      assert.ok(!JARGON.test(s), `${f}/${id}: plain words (${(s.match(JARGON) || [''])[0]})`);
-      assert.ok(!/\s{2,}|\s[.,;:]/.test(s), `${f}/${id}: no stray spaces`);
-      assert.ok(!seen.has(s), `${f}/${id}: said as another view of the same surface is`);
-      seen.add(s);
+      assert.equal(s, '', `${f}/${id}: description must be empty`);
     }
   }
-});
-
-test('no gesture is named: what a drag does depends on the print (in the two ink prints it paints until the pencil is put down)', () => {
-  for (const [f, says] of Object.entries(VIEW_SAYS)) for (const [id, t] of Object.entries(says)) assert.ok(!/\b(drag(s|ging)?|tap(s|ping)?|click(s|ing)?|press(es|ing)?|swipe(s)?|pinch(es|ing)?)\b/i.test(t), `${f}/${id}`);   // ("pressed into a disc" is no gesture)
+  assert.deepEqual(CHART_TIPS, {
+    disc: 'Poincaré disc',
+    uhp: 'Upper half-plane',
+    klein: 'Klein disc',
+  });
+  assert.deepEqual(CHART_SAYS, CHART_TIPS);
+  assert.deepEqual(SPHERE_CHART_TIPS, {
+    globe: '3D globe',
+    stereo: 'Stereographic',
+    peirce: 'Peirce square',
+  });
+  assert.deepEqual(SPHERE_CHART_SAYS, SPHERE_CHART_TIPS);
+  const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
+  assert.match(css, /\.views-says\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(css, /\.views-note\s*\{[^}]*width:\s*min\(224px/);
+  const pageViewsSrc = fs.readFileSync(new URL('../src/page-views.js', import.meta.url), 'utf8');
+  assert.ok(!pageViewsSrc.includes("mk('span', 'views-says'"), 'page-views.js must not render .views-says description paragraphs');
+  assert.ok(!pageViewsSrc.includes('Tap one to put it in front'), 'page-views.js must not render verbose header subtitle');
 });
 
 test('viewRows: the key\'s order and the key\'s names, with one row in front', () => {
@@ -99,7 +104,7 @@ const at = (G, x, y) => projectEuclid(G, [x, y, 1]);
 
 test('the flat plane and the flat strip: lengths and angles are true (one scale everywhere, no turn)', () => {
   for (const sub of ['wallpaper', 'frieze', 'rosette']) {
-    assert.match(VIEW_SAYS[sub].plane, /as it lies in the plane: lengths and angles are true/);
+    assert.equal(VIEW_SAYS[sub].plane, '');
     const G = geom('plane', sub), o = at(G, 0, 0), a = at(G, 1, 0), b = at(G, 0, 1), far = at(G, 7, -3), far1 = at(G, 8, -3);
     const s = a[0] - o[0];
     assert.ok(s > 0 && Math.abs(a[1] - o[1]) < 1e-9 && Math.abs(b[0] - o[0]) < 1e-9 && Math.abs((o[1] - b[1]) - s) < 1e-9, `${sub}: a unit across and a unit up are as long, and square`);
@@ -108,7 +113,7 @@ test('the flat plane and the flat strip: lengths and angles are true (one scale 
 });
 
 test('the projective disc: the far distance is the rim, a straight line ends at opposite points of it, and things are drawn smaller toward it', () => {
-  assert.match(VIEW_SAYS.wallpaper.proj, /pressed into a disc: the far distance is the rim/);
+  assert.equal(VIEW_SAYS.wallpaper.proj, '');
   const G = geom('proj', 'wallpaper');
   // (a line that misses the middle: the point (1, 0.7) and the direction (2, 1))
   const end = (t) => at(G, 1 + 2 * t, 0.7 + t);
@@ -136,7 +141,7 @@ test('the projective disc: the far distance is the rim, a straight line ends at 
 
 test('the ball: the far distance is gathered into one point', () => {
   for (const sub of ['wallpaper', 'rosette']) {
-    assert.match(VIEW_SAYS[sub].riemann, /wrapped onto a ball, the far distance gathered into one point/);
+    assert.equal(VIEW_SAYS[sub].riemann, '');
     const G = geom('riemann', sub);
     const far = [[1e6, 0], [0, 1e6], [-1e6, 3e5], [4e5, -1e6]].map(([x, y]) => at(G, x, y));
     for (const v of far) assert.ok(Math.hypot(v[0] - far[0][0], v[1] - far[0][1]) < 1e-3 * G.Rpx, `${sub}: far away every way is one place on the ball`);
@@ -146,8 +151,7 @@ test('the ball: the far distance is gathered into one point', () => {
 });
 
 test('the ring: the strip closes on itself, angles are true, and the inner edge is drawn smaller than the outer', () => {
-  assert.match(VIEW_SAYS.frieze.ring, /closes on itself/);
-  assert.match(VIEW_SAYS.frieze.ring, /Angles are true/);
+  assert.equal(VIEW_SAYS.frieze.ring, '');
   const G = geom('ring', 'frieze');
   // (once round is 2 pi kappa of the strip: 16, eight repeats of 2)
   const a = at(G, 0.3, 0.2), b = at(G, 0.3 + 2 * Math.PI * RING_KAPPA, 0.2);
@@ -165,7 +169,7 @@ test('the ring: the strip closes on itself, angles are true, and the inner edge 
 });
 
 test('the log-polar strip: a turn about the point is a slide across, a zoom is a slide up, and angles are true', () => {
-  assert.match(VIEW_SAYS.rosette.logpolar, /unrolled about its point: a turn slides it across, a zoom up/);
+  assert.equal(VIEW_SAYS.rosette.logpolar, '');
   const G = geom('logpolar', 'rosette');
   const rot = (x, y, t) => [x * Math.cos(t) + y * Math.sin(t), -x * Math.sin(t) + y * Math.cos(t)];
   for (const [x, y] of [[0.4, 0.7], [1.2, 0.3]]) {
@@ -193,8 +197,7 @@ const drawnSquare = (G, r, a, h = 1e-6) => {
 };
 
 test('the Poincaré disc: angles are true, things are drawn smaller toward the rim, and a straight line is an arc that meets the rim squarely', () => {
-  assert.match(VIEW_SAYS.H.disc, /Angles are true/);
-  assert.match(VIEW_SAYS.H.disc, /the rim is infinitely far/);
+  assert.equal(VIEW_SAYS.H.disc, '');
   const G = chartGeom('disc', 800, 800);
   for (const [r, a] of [[0.3, 0.2], [1.5, 2.1], [3, -1]]) { const [c, q] = drawnSquare(G, r, a); assert.ok(Math.abs(c) < 1e-4 && Math.abs(q - 1) < 1e-4, `square at ${r}`); }
   let last = Infinity, far = 0;
@@ -213,8 +216,7 @@ test('the Poincaré disc: angles are true, things are drawn smaller toward the r
 });
 
 test('the upper half-plane: angles are true, the lines toward the point sent up stand upright, and a slide along one is a plain zoom', () => {
-  assert.match(VIEW_SAYS.H.uhp, /above a line, which is its rim/);
-  assert.match(VIEW_SAYS.H.uhp, /Angles are true/);
+  assert.equal(VIEW_SAYS.H.uhp, '');
   for (const ang of [0, 0.9]) {
     const G = chartGeom('uhp', 800, 800, ang);
     for (const [r, a] of [[0.3, 0.2], [1.5, 2.1], [2.5, -1]]) { const [c, q] = drawnSquare(G, r, a); assert.ok(Math.abs(c) < 1e-4 && Math.abs(q - 1) < 1e-4, `square at ${r}`); }
@@ -234,8 +236,7 @@ test('the upper half-plane: angles are true, the lines toward the point sent up 
 });
 
 test('the Klein disc: every straight line is drawn straight, and angles are not true (toward the rim things are squashed)', () => {
-  assert.match(VIEW_SAYS.H.klein, /every straight line drawn straight/);
-  assert.match(VIEW_SAYS.H.klein, /Angles are not true/);
+  assert.equal(VIEW_SAYS.H.klein, '');
   const G = chartGeom('klein', 800, 800);
   const p = hyp(0.8, 0.4), e = across(0.8, 0.4), pts = [-2, -0.3, 0.6, 2.5].map((t) => project(G, along(p, e, t)));
   for (const k of [1, 2]) {
@@ -261,7 +262,7 @@ const drawnSquareS = (to, th, ph, h = 1e-6) => {
 };
 
 test('the globe: the ball from outside, so that only its near half can be in sight', () => {
-  assert.match(VIEW_SAYS.S.globe, /the near half of it is in sight/);
+  assert.equal(VIEW_SAYS.S.globe, '');
   const G = sphereChartGeom('globe', 800, 800);
   for (const [th, ph] of [[0.4, 1], [1.2, -2], [1.5, 0.3]]) {
     const p = sph(th, ph), near = projectSphere(G, p), back = projectSphere(G, [p[0], p[1], -p[2]]);
@@ -271,8 +272,7 @@ test('the globe: the ball from outside, so that only its near half can be in sig
 });
 
 test('the stereographic view: the whole sphere but one point, angles true, circles drawn as circles, larger away from the middle', () => {
-  assert.match(VIEW_SAYS.S.stereo, /laid flat from one of its points/);
-  assert.match(VIEW_SAYS.S.stereo, /Angles are true/);
+  assert.equal(VIEW_SAYS.S.stereo, '');
   const G = sphereChartGeom('stereo', 800, 800), to = (p) => projectSphere(G, p);
   for (const [th, ph] of [[0.3, 0.2], [1.4, 2.1], [2.6, -1]]) { const [c, q] = drawnSquareS(to, th, ph); assert.ok(Math.abs(c) < 1e-4 && Math.abs(q - 1) < 1e-4, `square at ${th}`); }
   let last = 0, far = 0;
@@ -290,7 +290,7 @@ test('the stereographic view: the whole sphere but one point, angles true, circl
 });
 
 test('the Peirce map: the whole sphere in one square, angles true except at four points of the square', () => {
-  assert.match(VIEW_SAYS.S.peirce, /The whole sphere unfolded into a square, which repeats over the plane/);
+  assert.equal(VIEW_SAYS.S.peirce, '');
   const to = (p) => s2ToPeirce(p, [0, 0]);
   for (let i = 0; i < 400; i++) {
     const th = Math.acos(1 - 2 * ((i + 0.5) / 400)), ph = i * 2.399963229728653, z = to(sph(th, ph));

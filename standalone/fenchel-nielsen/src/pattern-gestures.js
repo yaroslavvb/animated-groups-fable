@@ -4,7 +4,7 @@
 import { dist } from './hyp.js';
 import { releaseKeep, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
-import { createWheelRoute, wheelIsPinch } from './wheel-route.js';
+import { createWheelRoute, wheelIsPinch, ctrlHeld } from './wheel-route.js';
 
 /**
  * Wire pointer, wheel, inertia, two-finger pinch/rotate, and Safari gesture listeners onto `canvas` and `D`.
@@ -172,7 +172,66 @@ export function attachPatternGestures(
   };
   /** A hand that is no swipe moves the picture: the swipe that follows sets out afresh. */
   const wayEnds = () => { way.steps.length = 0; way.at = -1e9; way.straight = false; way.fresh = false; };
-  const flush = () => { if (!pend) return false; const p = pend; pend = null; wayEnds(); onPan(p.from, p.to); return true; };
+  const DRAG_TAU = 22, DRAG_EPS = 1e-4;
+  let dragPrev = 0, dragFresh = false, dragMissed = 0;
+  const resetHardDrag = () => { dragPrev = 0; dragFresh = false; dragMissed = 0; };
+  const distCoord = (a, b) => {
+    if (!a || !b) return 0;
+    if (a.length === 3 || b.length === 3) return Math.hypot(b[0] - a[0], b[1] - a[1], (b[2] || 0) - (a[2] || 0));
+    if (D.kind === 'H' && D.chart === 'uhp') {
+      const v0 = Math.max(1e-6, a[1]), v1 = Math.max(1e-6, b[1]);
+      return Math.hypot((b[0] - a[0]) / v0, Math.log(v1 / v0));
+    }
+    return Math.hypot(b[0] - a[0], b[1] - a[1]);
+  };
+  const lerpCoord = (a, b, f) => {
+    if (!a || !b || !(f > 0)) return a;
+    if (f >= 1) return b;
+    if (a.length === 3 || b.length === 3) {
+      const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, z = (a[2] || 0) + ((b[2] || 0) - (a[2] || 0)) * f;
+      const l = Math.hypot(x, y, z);
+      if (l < 1e-6) {
+        const ox = Math.abs(a[2] || 0) < 0.9 ? -a[1] : 0, oy = Math.abs(a[2] || 0) < 0.9 ? a[0] : -(a[2] || 0), oz = Math.abs(a[2] || 0) < 0.9 ? 0 : a[1];
+        const ol = Math.hypot(ox, oy, oz) || 1, ang = Math.PI * f, ca = Math.cos(ang), sa = Math.sin(ang);
+        return [a[0] * ca + (ox / ol) * sa, a[1] * ca + (oy / ol) * sa, (a[2] || 0) * ca + (oz / ol) * sa];
+      }
+      return [x / l, y / l, z / l];
+    }
+    if (D.kind === 'H' && D.chart === 'uhp' && a[1] > 1e-9 && b[1] > 1e-9) {
+      return [a[0] + (b[0] - a[0]) * f, D.lockY ? a[1] : a[1] * Math.pow(b[1] / a[1], f)];
+    }
+    return [a[0] + (b[0] - a[0]) * f, D.lockY ? a[1] : a[1] + (b[1] - a[1]) * f];
+  };
+  const flush = () => { if (!pend) { resetHardDrag(); return false; } const p = pend; pend = null; resetHardDrag(); wayEnds(); onPan(p.from, p.to); return true; };
+  const stepHardDrag = (now, dtOverrideMs = NaN) => {
+    if (!pend) { resetHardDrag(); return false; }
+    if (pts.size !== 1) return flush();
+    let dt = 16.6667;
+    if (Number.isFinite(dtOverrideMs) && dtOverrideMs > 0) dt = Math.min(50, Math.max(2, dtOverrideMs));
+    else if (dragPrev > 0 && now > dragPrev) dt = Math.min(50, Math.max(2, now - dragPrev));
+    dragPrev = now;
+    if (!(distCoord(pend.from, pend.to) >= DRAG_EPS)) return flush();
+    const baseF = 1 - Math.exp(-dt / DRAG_TAU);
+    if (dragFresh) {
+      dragFresh = false;
+      dragMissed = 0;
+      const mid = lerpCoord(pend.from, pend.to, baseF), from = pend.from;
+      pend.from = mid;
+      wayEnds();
+      onPan(from, mid);
+      if (distCoord(pend.from, pend.to) < DRAG_EPS) pend = null;
+      return true;
+    }
+    dragMissed += 1;
+    if (dragMissed >= 3) return flush();
+    const gapF = Math.min(0.82, 1.45 * baseF);
+    const mid = lerpCoord(pend.from, pend.to, gapF), from = pend.from;
+    pend.from = mid;
+    wayEnds();
+    onPan(from, mid);
+    if (distCoord(pend.from, pend.to) < DRAG_EPS) pend = null;
+    return true;
+  };
   const getSphereGeom = () => (sphereGeom ? sphereGeom() : { chart: D.sphereChart || 'globe', chartId: D.sphereChart === 'stereo' ? 1 : D.sphereChart === 'peirce' ? 2 : 0, Rpx: getRpx(), S: getRpx(), originScale: getRpx() });
   const getEuclidGeom = () => (euclidGeom ? euclidGeom() : {
     chart: D.euclidChart || 'plane',
@@ -263,7 +322,7 @@ export function attachPatternGestures(
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     if (pts.size === 1) {
-      moved = 0; pend = null; resetSoftDrag(); invalidateRect(); caught = busy && fast; many = false; twin = null; twinGo = null;
+      moved = 0; pend = null; resetHardDrag(); resetSoftDrag(); invalidateRect(); caught = busy && fast; many = false; twin = null; twinGo = null;
       const [x, y] = local(ev), t = performance.now();
       // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
       if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t, s: stampOf(ev) }]; }
@@ -340,6 +399,8 @@ export function attachPatternGestures(
       trail.push({ x, y: ty, t, s: stampOf(ev), z: zNow, p: now.p });
       while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
       pend = { from: zFrom, to: zNow };
+      dragFresh = true;
+      dragMissed = 0;
       onMotion();
     } else if (now) {
       heldAt = t;
@@ -512,20 +573,20 @@ export function attachPatternGestures(
     }
   };
   // Held-finger touch cadence smoother: spreads out-of-phase 60/120 Hz pointermove bursts across
-  // ~1 frame with sub-frame lead while keeping mouse drag 1:1 immediate and snapping on lift/pause.
+  // ~1 frame with sub-frame lead and snaps cleanly on lift/pause.
   const softPend = { dx: 0, dy: 0 }, softCarry = { dx: 0, dy: 0, left: 0 };
-  let softMoveAt = -1e9, softGapMs = 0, softStepPrev = 0, softSawZero = false;
+  let softMoveAt = -1e9, softGapMs = 0, softStepPrev = 0, softZeroHold = 0;
   const resetSoftDrag = () => {
     softPend.dx = 0; softPend.dy = 0;
     softCarry.dx = 0; softCarry.dy = 0; softCarry.left = 0;
-    softMoveAt = -1e9; softGapMs = 0; softStepPrev = 0; softSawZero = false;
+    softMoveAt = -1e9; softGapMs = 0; softStepPrev = 0; softZeroHold = 0;
   };
   const flushSoftDrag = () => {
     const sx = softCarry.dx + softPend.dx, sy = softCarry.dy + softPend.dy;
     const at = softMoveAt > -1e8 ? softMoveAt : performance.now();
     softPend.dx = 0; softPend.dy = 0;
     softCarry.dx = 0; softCarry.dy = 0; softCarry.left = 0;
-    softSawZero = false;
+    softZeroHold = 0;
     if (sx || sy) swipe(sx, sy, at);
   };
   const queueSoftDrag = (dx, dy, t) => {
@@ -541,7 +602,7 @@ export function attachPatternGestures(
   };
   const stepSoftDrag = (now, dtOverrideMs = NaN) => {
     if (!softPend.dx && !softPend.dy && softCarry.left <= 0) {
-      if (pts.size === 1 && !twin) softSawZero = true;
+      if (pts.size === 1 && !twin) softZeroHold = 6;
       softStepPrev = now;
       return;
     }
@@ -561,13 +622,13 @@ export function attachPatternGestures(
       const f = 1 / softCarry.left;
       const ex = softCarry.dx * f, ey = softCarry.dy * f;
       softCarry.dx -= ex; softCarry.dy -= ey; softCarry.left -= 1;
-      softSawZero = false;
+      softZeroHold = 6;
       swipe(ex, ey, softMoveAt > -1e8 ? softMoveAt : now);
       return;
     }
     const ratio = softGapMs > 0 && dt > 0 ? softGapMs / dt : 1;
-    const k = ratio >= 1.45 ? Math.min(3, Math.max(2, Math.round(ratio))) : (softSawZero ? 2 : 1);
-    softSawZero = false;
+    const k = ratio >= 1.45 ? Math.min(3, Math.max(2, Math.round(ratio))) : (softZeroHold > 0 ? 2 : 1);
+    if (softZeroHold > 0) softZeroHold -= 1;
     if (k <= 1) {
       flushSoftDrag();
       return;
@@ -673,9 +734,11 @@ export function attachPatternGestures(
     // ... If I'm not touching, the Control should not zoom it in"): a key that comes down part-way makes no zoom, and
     // no turn, of what is left of it, and a key let go ends the zoom or the turn it began. A pinch, and a mouse's
     // notch, are no part of a slide: each does what it asks as it comes.
+    const tWheel = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
     const keyed = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
     const want = ev.shiftKey && !keyed ? 'turn' : (lastWheelKind === 'mouse' && !ev.shiftKey) || keyed ? 'zoom' : 'slide';
-    const does = lastWheelKind === 'mouse' || wheelIsPinch(ev) ? want : wheelRoute.of(want, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
+    const inSlide = wheelRoute.began(tWheel) === 'slide';
+    const does = lastWheelKind === 'mouse' || (!(inSlide && (ctrlHeld() || isWheelZoomKey())) && wheelIsPinch(ev)) ? want : wheelRoute.of(want, tWheel);
     if (does === 'none') {
       if (x < 0 || x > r.width || y < 0 || y > r.height) return false;
       ev.preventDefault();
@@ -730,8 +793,9 @@ export function attachPatternGestures(
       // 0.43 with the pointer where his was, a fifth of the pane under the middle; the README has the table). So a
       // mouse's wheel zooms those about the middle, where nothing has to slide. Fingers keep the point between them
       // as they did: a pinch on a trackpad, which holds the pointer still, and on the glass.
-      const rolls = mouse && ((D.kind === 'H' && D.chart !== 'uhp') || (D.kind === 'S' && D.sphereChart !== 'peirce'));
+      const rolls = mouse && ((D.kind === 'H' && D.chart !== 'uhp') || (D.kind === 'S' && D.sphereChart !== 'peirce') || (D.kind === 'E' && (D.euclidChart === 'proj' || D.euclidChart === 'riemann')));
       const [ax, ay] = !rolls && D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
+      if (mouse) gest.turn = 0;
       run = null;
       queueZoom(dLogZ, ax, ay, smoothMouse || wheelStepped);
       return true;
@@ -1127,14 +1191,14 @@ export function attachPatternGestures(
    * without the finger, or a hand is down and at work (HOLD_MS).
    */
   D.step = (now, dtOverrideMs = NaN) => {
-    flush();
+    const hd = stepHardDrag(now, dtOverrideMs);
     stepSoftDrag(now, dtOverrideMs);
     const tw = stepTwin(), gs = stepGesture();
     const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs), z = stepZoom(now, dtOverrideMs);
-    return g || w || z || tw || gs || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
+    return g || w || z || tw || gs || hd || !!pend || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });

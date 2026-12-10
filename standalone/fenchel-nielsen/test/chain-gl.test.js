@@ -128,6 +128,10 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
   const { canvas, overlayCanvas, recordedPasses } = makeChainMock();
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
+  const prevPath2D = globalThis.Path2D;
+  globalThis.Path2D = class {
+    moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {}
+  };
   globalThis.document = { createElement: () => canvas };
   globalThis.window = { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) };
 
@@ -215,8 +219,82 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
       motion: { X: { k: 0, br: 0.002, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true, taps: 12 },
     });
     assert.equal(subThresh, false, 'applyBlurToFbo must skip blur below 1.5 px travel');
+
+    // 6. Pure radial wheel/pinch zoom blur (X = 0, zoomLog != 0) runs 2-pass tent radial shutter blur
+    recordedPasses.length = 0;
+    const zoomBlur = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
+      W: 900, H: 700, dpr: 2, kind: 'H', chart: 'disc', zoom: 3.0,
+      motion: { X: { k: 0, br: 0, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true, taps: 12, zoomLog: 0.08, zoomTravelPx: 38 },
+    });
+    assert.equal(zoomBlur.blurred, true);
+    assert.equal(zoomBlur.passes, 2);
+    assert.equal(recordedPasses.length, 2);
+    for (const [idx, pass] of recordedPasses.entries()) {
+      const zSpan = pass.uniforms.uZoomSpan;
+      assert.ok(Array.isArray(zSpan), `zoom pass ${idx} sets uZoomSpan`);
+      assert.equal(zSpan[0], 0);
+      assert.ok(zSpan[1] > 0.05, `zoom-in pass ${idx} uZoomSpan[1]=${zSpan[1]} > 0.05`);
+    }
   } finally {
     if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
+  }
+});
+
+test('createDisc exposes disc.lodState() tracking full vs coarse-collar/drs/domain-stretch quality transitions', async () => {
+  const { createDisc } = await import('../src/disc.js');
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevPath2D = globalThis.Path2D;
+  globalThis.Path2D = class {
+    moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {}
+  };
+  const make2dCtx = () => ({
+    setTransform: () => {}, clearRect: () => {}, save: () => {}, restore: () => {},
+    beginPath: () => {}, arc: () => {}, rect: () => {}, clip: () => {}, fill: () => {},
+    stroke: () => {}, fillRect: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {},
+    quadraticCurveTo: () => {}, drawImage: () => {}, setLineDash: () => {},
+  });
+  const mkCanvas = () => ({
+    width: 800, height: 800, style: {}, parentElement: { insertBefore: () => {} },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
+    getContext: (t) => (t === '2d' ? make2dCtx() : null),
+    addEventListener: () => {}, setAttribute: () => {}, remove: () => {},
+  });
+  globalThis.document = { createElement: () => mkCanvas() };
+  globalThis.window = { devicePixelRatio: 2, addEventListener: () => {}, matchMedia: () => ({ matches: false }) };
+  try {
+    const D = createDisc(mkCanvas());
+    assert.equal(typeof D.lodState, 'function');
+    const s0 = D.lodState();
+    assert.equal(s0.reduced, false);
+    assert.equal(s0.source, 'full');
+    assert.equal(s0.scale, 1);
+    assert.equal(s0.ppt, 1);
+
+    const fastCollar = [];
+    fastCollar.fast = true;
+    D.draw({
+      kind: 'H', scene: { cones: [], lines: [], rims: [], funnels: [] },
+      collar: fastCollar, colors: [], lod: 0, drsTier: 0,
+    });
+    const sCoarse = D.lodState();
+    assert.equal(sCoarse.reduced, true);
+    assert.equal(sCoarse.coarseCollar, true);
+    assert.ok(sCoarse.source.includes('coarse-collar'), `expected coarse-collar in source, got ${sCoarse.source}`);
+
+    D.draw({
+      kind: 'H', scene: { cones: [], lines: [], rims: [], funnels: [] },
+      collar: [], colors: [], lod: 0, drsTier: 0,
+    });
+    const sFull = D.lodState();
+    assert.equal(sFull.reduced, false);
+    assert.equal(sFull.coarseCollar, false);
+    assert.equal(sFull.source, 'full');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
   }
 });

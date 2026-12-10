@@ -80,8 +80,9 @@ function expmSO21(M) {
     const a = Math.abs(M[i]);
     if (a > maxAbs) maxAbs = a;
   }
-  const splits = maxAbs > 0.2 ? 1 : 0;
-  const H = splits ? M.map((v) => v * 0.5) : M;
+  const splits = maxAbs > 0.2 ? Math.min(8, Math.ceil(Math.log2(maxAbs / 0.2))) : 0;
+  const scale = splits ? Math.pow(0.5, splits) : 1;
+  const H = splits ? M.map((v) => v * scale) : M;
   const S = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   let term = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   for (let k = 1; k <= 7; k++) {
@@ -92,8 +93,9 @@ function expmSO21(M) {
       S[i] += term[i];
     }
   }
-  const T = tidy(S);
-  return splits ? tidy(mul(T, T)) : T;
+  let T = tidy(S);
+  for (let s = 0; s < splits; s++) T = tidy(mul(T, T));
+  return T;
 }
 
 function blendGenerator(B, e) {

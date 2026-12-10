@@ -795,7 +795,7 @@ export function createEuclidDrawer() {
             }
             if (kScale * size < 1.35) continue;
             const wantRound = kScale * size >= roundPx;
-            const step = kScale * size < 9 ? 3 : 1;
+            const step = wantRound ? 1 : (kScale * size < 2.2 ? 2 : 1);
 
             for (let pi = 0; pi < pre.length; pi++) {
               const pr = pre[pi];

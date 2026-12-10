@@ -73,76 +73,139 @@ function runDyeAdvectPass(ctx, prog, dyeReadTex, dyeHatTex, foldUnit, fuse, dt, 
   ctx.blit(targetFbo, ctx.DYE_RES, ctx.DYE_RES);
 }
 
-export function warmInitial2DPso(ctx, kindHint) {
-  const { gl, emptyVao, dyeTmpFbo, dyeFbo, shutSharpFbo, shutTmpFbo, shutTmpSrgb, flowTapsBuf } = ctx;
-  const flowFluidHP = ctx.flowFluidHP;
-  const displayHFastP = ctx.displayHFastP;
-  const remapP = ctx.remapP;
+export function warmProgramPso(ctx, kindKey = 'all') {
+  const { gl, dyeTmpFbo, dyeFbo, flowTapsBuf } = ctx;
+  const initW = ctx.lastCanvasW >= 64 ? ctx.lastCanvasW : 2;
+  const initH = ctx.lastCanvasH >= 64 ? ctx.lastCanvasH : 2;
   // Warm up Apple Metal / ANGLE PSOs for FLOW_FLUID_H_FS, DISPLAY_H_FAST_FS, DISPLAY_E_FS, FLOW_PLANE_FAST_FS,
-  // and REMAP_FS with 2x2 dummy draws so Safari/iPad never blocks compiling a Metal PSO on the first scroll or zoom.
+  // and REMAP_FS with scissored 2x2 dummy draws so Safari/iPad never blocks compiling a Metal PSO on first scroll/spin.
   try {
-    if (ctx.ensureShutFbos(2, 2)) {
-      ctx.setPassState();
-      if (remapP) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dyeTmpFbo.fbo);
-        gl.viewport(0, 0, 2, 2);
-        gl.useProgram(remapP.prog);
-        if (remapP.u.uMode !== undefined && remapP.u.uMode !== null) gl.uniform1i(remapP.u.uMode, 1);
-        if (remapP.u.uEuclidU !== undefined && remapP.u.uEuclidU !== null) gl.uniform4f(remapP.u.uEuclidU, 1, 0, 0, 1);
-        gl.uniform1i(remapP.u.uIsVel, 0);
-        gl.uniform1i(remapP.u.uRes, 2);
-        gl.uniform1i(remapP.u.uSrc, dyeFbo.read.attach(0));
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-      if (kindHint !== 'E' && flowFluidHP && displayHFastP) {
-        gl.useProgram(flowFluidHP.prog);
-        gl.uniform1i(flowFluidHP.u.uChart, 0);
-        gl.uniform4f(flowFluidHP.u.uRect, 1, 1, 1, 0);
-        gl.uniform4f(flowFluidHP.u.uUhp, 1, 1, 1, 0);
-        gl.uniform2f(flowFluidHP.u.uCssSize, 2, 2);
-        gl.uniform2f(flowFluidHP.u.uDstInv, 0.5, 0.5);
-        if (flowFluidHP.u.uSrcScale !== undefined && flowFluidHP.u.uSrcScale !== null) gl.uniform2f(flowFluidHP.u.uSrcScale, 1, 1);
-        gl.uniform1f(flowFluidHP.u.uDpr, 1);
-        gl.uniform1f(flowFluidHP.u.uSrcFlipY, 0);
-        gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
-        gl.uniform1f(flowFluidHP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
-        gl.uniform1f(flowFluidHP.u.uApplyRim, 0);
-        gl.uniform1i(flowFluidHP.u.uTaps, 1);
-        flowTapsBuf[0] = 1; flowTapsBuf[1] = 0; flowTapsBuf[2] = 0; flowTapsBuf[3] = 0;
-        gl.uniform4fv(flowFluidHP.u.uTapsMat, flowTapsBuf);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
-        gl.uniform1i(flowFluidHP.u.uSrc, shutSharpFbo.attach(0));
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
-        gl.uniform1i(flowFluidHP.u.uSrc, shutTmpFbo.attach(0));
-        gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
-        gl.uniform1f(flowFluidHP.u.uDstLinear, 0);
-        gl.uniform1f(flowFluidHP.u.uApplyRim, 1);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, 2, 2);
-        gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(0, 0, 1, 1);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.disable(gl.SCISSOR_TEST);
-      }
-      const fpFast = ctx.flowPlaneFastP;
-      if (kindHint === 'E' && fpFast) {
-        gl.useProgram(fpFast.prog);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
-        gl.viewport(0, 0, 2, 2);
-        gl.uniform1i(fpFast.u.uSrc, shutSharpFbo.attach(0));
-        if (fpFast.u.uCssSize) gl.uniform2f(fpFast.u.uCssSize, 2, 2);
-        if (fpFast.u.uDstInv) gl.uniform2f(fpFast.u.uDstInv, 0.5, 0.5);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      }
-      gl.bindVertexArray(null);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, null);
-      ctx.setVp(0, 0);
+    if (!ctx.ensureShutFbos(initW, initH)) return;
+    const shutSharpFbo = ctx.shutSharpFbo;
+    const shutTmpFbo = ctx.shutTmpFbo;
+    const shutTmpSrgb = ctx.shutTmpSrgb;
+    if (!shutSharpFbo || !shutTmpFbo) return;
+    ctx.setPassState();
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+
+    const remapP = (kindKey === 'all' || kindKey === 'remapP') ? ctx.peekRemapP : null;
+    if (remapP && dyeTmpFbo && dyeFbo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dyeTmpFbo.fbo);
+      gl.viewport(0, 0, 2, 2);
+      gl.useProgram(remapP.prog);
+      if (remapP.u.uMode != null) gl.uniform1i(remapP.u.uMode, 1);
+      if (remapP.u.uEuclidU != null) gl.uniform4f(remapP.u.uEuclidU, 1, 0, 0, 1);
+      gl.uniform1i(remapP.u.uIsVel, 0);
+      gl.uniform1i(remapP.u.uRes, 2);
+      gl.uniform1i(remapP.u.uSrc, dyeFbo.read.attach(0));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-  } catch { /* ignore warmup errors on mock/minimal GL */ }
+
+    const displayHFastP = (kindKey === 'all' || kindKey === 'H' || kindKey === 'displayHFastP') ? ctx.peekDisplayHFastP : null;
+    if (displayHFastP && dyeFbo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
+      gl.viewport(0, 0, 2, 2);
+      gl.useProgram(displayHFastP.prog);
+      if (displayHFastP.u.uDye != null) gl.uniform1i(displayHFastP.u.uDye, dyeFbo.read.attach(0));
+      if (displayHFastP.u.uDyeRes != null) gl.uniform1i(displayHFastP.u.uDyeRes, ctx.DYE_RES || 512);
+      if (displayHFastP.u.uSize != null) gl.uniform2f(displayHFastP.u.uSize, 2, 2);
+      if (displayHFastP.u.uCenter != null) gl.uniform2f(displayHFastP.u.uCenter, 1, 1);
+      if (displayHFastP.u.uRpx != null) gl.uniform1f(displayHFastP.u.uRpx, 2);
+      if (displayHFastP.u.uDpr != null) gl.uniform1f(displayHFastP.u.uDpr, 1);
+      if (displayHFastP.u.uInvPxScale != null) gl.uniform2f(displayHFastP.u.uInvPxScale, 1, 1);
+      if (displayHFastP.u.uDstLinear != null) gl.uniform1f(displayHFastP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    const flowFluidHP = (kindKey === 'all' || kindKey === 'H' || kindKey === 'flowFluidHP') ? ctx.peekFlowFluidHP : null;
+    if (flowFluidHP) {
+      gl.useProgram(flowFluidHP.prog);
+      gl.viewport(0, 0, 2, 2);
+      gl.uniform1i(flowFluidHP.u.uChart, 0);
+      gl.uniform4f(flowFluidHP.u.uRect, 1, 1, 1, 0);
+      gl.uniform4f(flowFluidHP.u.uUhp, 1, 1, 1, 0);
+      gl.uniform2f(flowFluidHP.u.uCssSize, 2, 2);
+      gl.uniform2f(flowFluidHP.u.uDstInv, 0.5, 0.5);
+      if (flowFluidHP.u.uSrcScale != null) gl.uniform2f(flowFluidHP.u.uSrcScale, 1, 1);
+      gl.uniform1f(flowFluidHP.u.uDpr, 1);
+      gl.uniform1f(flowFluidHP.u.uSrcFlipY, 0);
+      gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
+      gl.uniform1f(flowFluidHP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
+      gl.uniform1f(flowFluidHP.u.uApplyRim, 0);
+      gl.uniform1i(flowFluidHP.u.uTaps, 1);
+      flowTapsBuf[0] = 1; flowTapsBuf[1] = 0; flowTapsBuf[2] = 0; flowTapsBuf[3] = 0;
+      gl.uniform4fv(flowFluidHP.u.uTapsMat, flowTapsBuf);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
+      gl.uniform1i(flowFluidHP.u.uSrc, shutSharpFbo.attach(0));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const bpScene = ctx.peekBloomSceneFbo;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bpScene ? bpScene.fbo : null);
+      gl.uniform1i(flowFluidHP.u.uSrc, shutTmpFbo.attach(0));
+      gl.uniform1f(flowFluidHP.u.uDstLinear, 0);
+      gl.uniform1f(flowFluidHP.u.uApplyRim, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (bpScene) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    }
+
+    const displayEP = (kindKey === 'all' || kindKey === 'E' || kindKey === 'displayEP') ? ctx.peekDisplayEP : null;
+    if (displayEP && dyeFbo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
+      gl.viewport(0, 0, 2, 2);
+      gl.useProgram(displayEP.prog);
+      if (displayEP.u.uDye != null) gl.uniform1i(displayEP.u.uDye, dyeFbo.read.attach(0));
+      if (displayEP.u.uDyeRes != null) gl.uniform1i(displayEP.u.uDyeRes, ctx.DYE_RES || 512);
+      if (displayEP.u.uSize != null) gl.uniform2f(displayEP.u.uSize, 2, 2);
+      if (displayEP.u.uCenter != null) gl.uniform2f(displayEP.u.uCenter, 1, 1);
+      if (displayEP.u.uScaleE != null) gl.uniform1f(displayEP.u.uScaleE, 1);
+      if (displayEP.u.uInvPxScale != null) gl.uniform2f(displayEP.u.uInvPxScale, 1, 1);
+      if (displayEP.u.uDstLinear != null) gl.uniform1f(displayEP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    const fpFast = (kindKey === 'all' || kindKey === 'E' || kindKey === 'flowPlaneFastP') ? ctx.flowPlaneFastP : null;
+    if (fpFast) {
+      gl.useProgram(fpFast.prog);
+      gl.viewport(0, 0, 2, 2);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
+      gl.uniform1i(fpFast.u.uSrc, shutSharpFbo.attach(0));
+      if (fpFast.u.uCssSize != null) gl.uniform2f(fpFast.u.uCssSize, 2, 2);
+      if (fpFast.u.uDstInv != null) gl.uniform2f(fpFast.u.uDstInv, 0.5, 0.5);
+      if (fpFast.u.uRect != null) gl.uniform4f(fpFast.u.uRect, 1, 1, 1, 0);
+      if (fpFast.u.uTaps != null) gl.uniform1i(fpFast.u.uTaps, 1);
+      if (fpFast.u.uPureTrans != null) gl.uniform1i(fpFast.u.uPureTrans, 1);
+      if (fpFast.u.uSrcLinear != null) gl.uniform1f(fpFast.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
+      if (fpFast.u.uDstLinear != null) gl.uniform1f(fpFast.u.uDstLinear, shutTmpSrgb ? 1 : 0);
+      flowTapsBuf[0] = 1; flowTapsBuf[1] = 0; flowTapsBuf[2] = 0; flowTapsBuf[3] = 0;
+      if (fpFast.u.uTapsMat != null) gl.uniform4fv(fpFast.u.uTapsMat, flowTapsBuf);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const bpScene = ctx.peekBloomSceneFbo;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bpScene ? bpScene.fbo : null);
+      gl.uniform1i(fpFast.u.uSrc, shutTmpFbo.attach(0));
+      if (fpFast.u.uDstLinear != null) gl.uniform1f(fpFast.u.uDstLinear, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (bpScene) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    }
+
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    ctx.setVp(0, 0);
+  } catch {
+    try { gl.disable(gl.SCISSOR_TEST); } catch { /* ignore */ }
+  }
+}
+
+export function warmInitial2DPso(ctx, kindHint) {
+  warmProgramPso(ctx, kindHint === 'E' ? 'E' : 'H');
 }
 
 export function uploadWalls(ctx, walls) {
@@ -694,33 +757,37 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const wallCount2D = currentDomain.walls ? currentDomain.walls.length : 0;
   const activeZoomChild = (hypZoomGL && hypZoomGL.isActive()) || (zoomGL && zoomGL.isActive());
   const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6);
+  const tabletTouch = gpuClassNow === 'tablet_high' || (!isPhone && isTouch);
   if (gpuClassNow === 'tablet_high') {
-    capIters(10);
-    if (ctx.lastShut && (ctx.lastRenderChart === 'uhp' || ctx.SIM_RES >= 224 || (ctx.lastCanvasW * ctx.lastCanvasH) > 2.0e6)) capIters(8);
+    capIters(8);
+    if (ctx.lastShut || mAlpha > 0.25 || (currentDomain.kind === 'E' && currentDomain.rosette)) capIters(6);
   }
   if (gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10);
-  if (tabletWideUhpShut) capIters(8);
+  if (tabletWideUhpShut) capIters(6);
   if (gpuHot) capIters(6);
   if (isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) capIters(6);
   if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    pressureIters = Math.min(pressureIters, (isTouch && cuspCount >= 1) ? 4 : ((isTouch || cuspCount >= 1 || ctx.SIM_RES >= 224) ? 6 : 8));
+    pressureIters = Math.min(pressureIters, (isPhone || tabletTouch) ? 4 : ((cuspCount >= 1 || ctx.SIM_RES >= 224) ? 6 : 8));
   }
   const childIters2D = Math.min(
     Number.isFinite(kIters) ? kIters : 10,
-    tierNow >= 2 ? 6 : ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || tierNow >= 1) ? 6 : 8),
+    (isPhone || tabletTouch || tierNow >= 2)
+      ? 4
+      : ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || tierNow >= 1) ? 6 : 8),
   );
   if (isPhone && currentDomain.kind === 'E' && currentDomain.rosette && ctx.SIM_RES > ctx.BASE_SIM_RES
     && !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && ctx.readKnob('fluid.stepRate') !== 2 && !highMotion) {
     pressureIters = Math.max(pressureIters, 16);
   }
   const activeMotion1024 = ctx.DYE_RES >= 1024 && (!!ctx.lastShut || mAlpha > 0.05 || highMotion);
-  if (activeMotion1024) capIters(10);
+  if (activeMotion1024) capIters(tabletTouch ? 6 : 10);
   const forceParentSemilag = highMotion
-    || (activeZoomChild && ctx.DYE_RES >= 512 && !(stepOpts && stepOpts.dyeAdvect))
+    || (activeZoomChild && (ctx.DYE_RES >= 512 || isPhone || tabletTouch) && !(stepOpts && stepOpts.dyeAdvect))
     || (unforcedAdv2D && (activeMotion1024 || tabletWideUhpShut || gpuHot || (isPhone && ctx.DYE_RES >= 256 && !!ctx.lastShut)));
   const kAdv = (stepOpts && stepOpts.dyeAdvect) || (forceParentSemilag ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
   const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
-  const childBaseAdvect = (stepOpts && stepOpts.dyeAdvect) || (highMotion ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
+  const forceChildSemilag = highMotion || (unforcedAdv2D && (isPhone || tabletTouch) && (!!ctx.lastShut || mAlpha > 0.25));
+  const childBaseAdvect = (stepOpts && stepOpts.dyeAdvect) || (forceChildSemilag ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
   const childDyeAdvect = childBaseAdvect === 'semilag' ? 'semilag' : 'maccormack';
   const cuspCadence = ctx.readCuspCadence(stepOpts);
   ctx.lastCuspCadence = cuspCadence;
@@ -955,7 +1022,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       if (hypZoomGL.isActive() && !cuspFullCov && !hypSkipHotStep && (!holdChildPde || hypMustStep || playOrPaint)) {
         stepTwoDChild(
           ctx, hypZoomGL, effDt2D,
-          (dyeOnly || highMotion || isTouch || tierNow >= 1 || hypZoomGL.dyeRes >= 1536) ? 'semilag' : childDyeAdvect,
+          (dyeOnly || highMotion || tierNow >= 1 || (isTouch && (ctx.multiscale || !!ctx.lastShut || mAlpha > 0.10)) || (ctx.multiscale && hypZoomGL.dyeRes >= 1536)) ? 'semilag' : childDyeAdvect,
           gpuHot ? Math.min(childIters2D, 4) : Math.min(childIters2D, (isTouch && cuspCount >= 1) ? 4 : 5),
           dyeOnly, true,
         );

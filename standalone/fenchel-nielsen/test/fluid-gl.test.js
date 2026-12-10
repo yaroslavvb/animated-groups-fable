@@ -3523,3 +3523,257 @@ test('phone and tablet_high trim pressureIters, single-mip bloom keeps bloomLeve
     env.restore();
   }
 });
+
+test('Euclidean plane wallpapers (3*3, 4*2, 333) & *238c UHP upgrade to 1024 dyeRes while preserving 512 on 23i/uhp, 22*i/disc, and 1x 2222', () => {
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env();
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true });
+    globalThis.screen = { width: 1728, height: 1117 };
+    globalThis.window = { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) };
+
+    const fDesk = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    fDesk.setVisible(true);
+
+    for (const sig of ['3*3', '4*2', '333']) {
+      const m = makeModel(parseSignature(sig));
+      const d = buildFluidDomain(m);
+      fDesk.setDomain(d, { preserve: false, burst: false, chart: 'plane' });
+      fDesk.step(1 / 60, { tier: 0, gpuClass: 'desktop_high' });
+      assert.equal(fDesk.render({
+        W: 1200, H: 800, dpr: 2, chart: 'plane', scaleE: 85,
+        picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+        tier: 0, gpuClass: 'desktop_high',
+      }), true);
+      const st = fDesk.stats();
+      const fid = fDesk.getFidelityMetrics();
+      assert.equal(st.dyeRes, 1024, `${sig} desktop_high Tier 0 plane upgrades dyeRes to 1024`);
+      assert.equal(st.simRes, 448, `${sig} desktop_high Tier 0 plane upgrades simRes to 448`);
+      assert.ok(fid.simPpt < 1.85, `${sig} simPpt=${fid.simPpt} stays sharp (< 1.85)`);
+    }
+
+    // 1x 800x600 2222 plane stays at 512 dyeRes
+    {
+      const m2222 = makeModel(parseSignature('2222'));
+      const d2222 = buildFluidDomain(m2222);
+      fDesk.setDomain(d2222, { preserve: false, burst: false, chart: 'plane' });
+      fDesk.step(1 / 60, { tier: 0, gpuClass: 'desktop_high' });
+      fDesk.render({
+        W: 800, H: 600, dpr: 1, chart: 'plane', scaleE: 175,
+        picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+        tier: 0, gpuClass: 'desktop_high',
+      });
+      assert.equal(fDesk.stats().dyeRes, 512, '1x 800x600 2222 plane keeps 512 dyeRes');
+    }
+
+    // Non-colorSym hyperbolic 23i/uhp & 22*i/disc keep 512 default grid at check.mjs 1x viewport
+    for (const [sig, chart] of [['23i', 'uhp'], ['22*i', 'disc']]) {
+      const m = makeModel(parseSignature(sig));
+      const d = buildFluidDomain(m);
+      fDesk.setDomain(d, { preserve: false, burst: false, chart });
+      fDesk.step(1 / 60, { tier: 0, gpuClass: 'desktop_high' });
+      fDesk.render({
+        W: 1100, H: 800, dpr: 1, chart, zoom: 1,
+        picToDom: picToDomMatrix(m, d), tier: 0, gpuClass: 'desktop_high',
+      });
+      assert.equal(fDesk.stats().dyeRes, 512, `${sig}/${chart} preserves 512 parent dyeRes`);
+    }
+
+    // *238c (colorSym, hypZoom disabled) upgrades to 1024 on both desktop_high and tablet_high Tier 0
+    {
+      const m238c = makeModel(parseSignature('*238c'));
+      const d238c = buildFluidDomain(m238c);
+      assert.equal(Boolean(d238c.colorSym), true);
+      const M = picToDomMatrix(m238c, d238c);
+      fDesk.setDomain(d238c, { preserve: false, burst: false, chart: 'uhp' });
+      fDesk.step(1 / 60, { tier: 0, gpuClass: 'desktop_high' });
+      fDesk.render({ W: 1200, H: 820, dpr: 2, chart: 'uhp', picToDom: M, tier: 0, gpuClass: 'desktop_high' });
+      assert.equal(fDesk.stats().dyeRes, 1024, '*238c desktop_high Tier 0 upgrades dyeRes to 1024');
+      assert.equal(fDesk.stats().simRes, 256);
+
+      globalThis.screen = { width: 1024, height: 1366 };
+      globalThis.window = { innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
+      const fTab = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high' });
+      fTab.setVisible(true);
+      fTab.setDomain(d238c, { preserve: false, burst: false, chart: 'uhp' });
+      fTab.step(1 / 60, { tier: 0, gpuClass: 'tablet_high' });
+      fTab.render({ W: 1236, H: 850, dpr: 2, chart: 'uhp', picToDom: M, tier: 0, gpuClass: 'tablet_high' });
+      assert.equal(fTab.stats().dyeRes, 1024, '*238c tablet_high Tier 0 upgrades dyeRes to 1024');
+      assert.equal(fTab.stats().simRes, 192);
+      assert.ok(fTab.getGpuMetrics().fboPasses <= 28, `*238c tablet_high stays <= 28 FBO passes`);
+    }
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('iPad tablet_high 4*2 plane keeps fboPasses <= 32 across 1x, shutter pan, and child zoom, avoids Frame-1 FBO resize, and warms 2D shutter PSOs', () => {
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env();
+  let deletedFbos = 0;
+  const texDims = [];
+  const origDeleteFbo = env.gl.deleteFramebuffer.bind(env.gl);
+  const origTexImage2D = env.gl.texImage2D.bind(env.gl);
+  env.gl.deleteFramebuffer = (fb) => { deletedFbos++; return origDeleteFbo(fb); };
+  env.gl.texImage2D = (target, lvl, ifmt, w, h, ...rest) => {
+    texDims.push([w, h]);
+    return origTexImage2D(target, lvl, ifmt, w, h, ...rest);
+  };
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.bloom': true, 'fluid.fastShutter': true, 'fluid.zoom': true });
+    globalThis.screen = { width: 1024, height: 1366 };
+    globalThis.window = { innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
+    env.overlayCanvas.width = 1800;
+    env.overlayCanvas.height = 1400;
+
+    const fTab = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high' });
+    fTab.setVisible(true);
+    const d42 = buildFluidDomain(makeModel(parseSignature('4*2')));
+    fTab.setDomain(d42, { preserve: false, burst: false, chart: 'plane' });
+    const delAfterSetDomain = deletedFbos;
+
+    // Frame 1..5 at 1x: 0 FBO resize deletions, no 2x2 throwaway shutter FBO, and fboPasses <= 32
+    for (let i = 0; i < 5; i++) {
+      fTab.step(1 / 60, { tier: 0, gpuClass: 'tablet_high', playing: true });
+      fTab.render({
+        W: 900, H: 700, dpr: 2, chart: 'plane', scaleE: 210, zoom: 1,
+        picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+        tier: 0, gpuClass: 'tablet_high',
+      });
+    }
+    assert.equal(deletedFbos, delAfterSetDomain, 'zero Frame-1..5 FBO resize reallocations when chart: plane is passed to setDomain');
+    assert.equal(texDims.some(([w, h]) => w === 2 && h === 2), false, 'warmInitial2DPso allocates shutter FBOs at canvas scale instead of 2x2');
+    assert.equal(fTab.stats().zoomActive, false, 'zoomGL stays off at 1x on 4*2 tablet_high');
+    assert.ok(fTab.getGpuMetrics().fboPasses <= 32, `1x 4*2 tablet_high fboPasses <= 32 (got ${fTab.getGpuMetrics().fboPasses})`);
+
+    // Shutter pan at 1x stays <= 32 FBO passes
+    fTab.step(1 / 60, { tier: 0, gpuClass: 'tablet_high', playing: true, motionAlpha: 0.7 });
+    fTab.render({
+      W: 900, H: 700, dpr: 2, chart: 'plane', scaleE: 210, zoom: 1,
+      picToDom: { kind: 'E', Vi: [1, 0, 0.08, 0, 1, 0.05, 0, 0, 1] },
+      before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+      open: 1.0, taps: 6, tier: 0, gpuClass: 'tablet_high',
+    });
+    assert.ok(fTab.getGpuMetrics().fboPasses <= 32, `shutter pan 4*2 tablet_high fboPasses <= 32 (got ${fTab.getGpuMetrics().fboPasses})`);
+
+    // Deep zoom (zoom=3.5) with zoomGL active + bloom stays <= 32 FBO passes (staggered touch warmup takes ~20 frames)
+    for (let i = 0; i < 48; i++) {
+      fTab.step(1 / 30, { tier: 0, gpuClass: 'tablet_high', playing: true });
+      fTab.render({
+        W: 900, H: 700, dpr: 2, chart: 'plane', scaleE: 210 * 3.5, zoom: 3.5,
+        picToDom: { kind: 'E', Vi: [1 / 3.5, 0, 0, 0, 1 / 3.5, 0, 0, 0, 1] },
+        tier: 0, gpuClass: 'tablet_high', playing: true,
+      });
+    }
+    assert.equal(fTab.stats().zoomActive, true, 'zoomGL engages at zoom=3.5 on 4*2');
+    assert.ok(fTab.getGpuMetrics().fboPasses <= 32, `zoom=3.5 4*2 tablet_high fboPasses <= 32 (got ${fTab.getGpuMetrics().fboPasses})`);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('UHP 3*4 horizon anti-moire LOD fade and *3. rapid spin angular clamp + circular-arc fallback prevent horizon shimmer and whiteout', () => {
+  // 1. UHP horizon anti-moire shader invariants across all 3 H display shaders (preserving *238c Disc interior colour symmetry!)
+  for (const name of ['DISPLAY_H_FS', 'DISPLAY_H_FAST_FS', 'DISPLAY_CACHED_H_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('hypConformalLod('), `${name} computes hypConformalLod`);
+    assert.ok(!src.includes('max(1.0, uhp.x - pos.y)'), `${name} removes 1 px UHP horizon LOD ceiling`);
+    assert.ok(src.includes('max(0.12, uhp.x - pos.y)'), `${name} allows sub-pixel UHP horizon magnification LOD`);
+    assert.ok(src.includes('sampleDomainInteriorMean'), `${name} blends crowded UHP horizon tiles toward interior orbifold mean`);
+    assert.ok(src.includes('smoothstep(topLod - 3.2, topLod - 0.8, lod)'),
+      `${name} gates interior-mean blend by tile-crowding (topLod - 3.2) so *238c Disc (lod ~ 3.8..5.6 < 6.8) stays 100% pure 3-ink`);
+    assert.ok(!src.includes('smoothstep(2.2, 5.0, lod)'), `${name} never blends to domain mean at non-crowded lod 2.2..5.0`);
+    assert.ok(src.includes('crowdFade = 1.0 - smoothstep(4.2, 6.2, lod)'), `${name} zeroes relief normal/specular gain at horizon crowding`);
+  }
+
+  // 2. *3. rapid spin circular-arc fallback, bloom NaN guard, and extreme sweep clamp
+  assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('uRosette.x > 0.0') && FLUID_SHADERS.DISPLAY_E_FS.includes('clamp(dAng * tFrac, -1.35, 1.35)'),
+    'DISPLAY_E_FS rotates rosette shutter fallback taps along circular arcs instead of linear chords');
+  const bloomSrc = fs.readFileSync(new URL('../src/fluid-bloom-gl.js', import.meta.url), 'utf8');
+  assert.ok(bloomSrc.includes('!(a > 1e-4)'), 'bloom shaders use NaN-safe !(a > 1e-4) alpha guard');
+
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const shaderSrc = new Map();
+  const srcByProg = new Map();
+  let curTag = '';
+  let lastTaps = 0;
+  let clearCalls = 0;
+  const tapWrites = [];
+  const origShaderSource = env.gl.shaderSource.bind(env.gl);
+  const origAttachShader = env.gl.attachShader.bind(env.gl);
+  const origUseProgram = env.gl.useProgram.bind(env.gl);
+  const origUniform1i = env.gl.uniform1i.bind(env.gl);
+  const origUniform4fv = env.gl.uniform4fv.bind(env.gl);
+  const origClear = env.gl.clear.bind(env.gl);
+
+  env.gl.shaderSource = (s, src) => { shaderSrc.set(s, String(src)); return origShaderSource(s, src); };
+  env.gl.attachShader = (p, s) => {
+    if ((shaderSrc.get(s) || '').includes('uPureTrans')) srcByProg.set(p, 'FLOW_PLANE_FAST_FS');
+    return origAttachShader(p, s);
+  };
+  env.gl.useProgram = (p) => { curTag = srcByProg.get(p) || ''; return origUseProgram(p); };
+  env.gl.uniform1i = (loc, v) => {
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uTaps') lastTaps = v;
+    return origUniform1i(loc, v);
+  };
+  env.gl.uniform4fv = (loc, arr) => {
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uTapsMat') {
+      tapWrites.push({ taps: lastTaps, slice: Array.from(arr) });
+    }
+    return origUniform4fv(loc, arr);
+  };
+  env.gl.clear = (mask) => { clearCalls++; return origClear(mask); };
+
+  try {
+    globalThis.screen = { width: 1280, height: 800 };
+    globalThis.window = { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.fastShutter': true, 'fluid.bloom': false });
+
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('*3.'))), { preserve: false, burst: false });
+
+    // Extreme single-frame angular spin (2.8 rad ~ 160 deg) must clamp angular sweep <= 1.15 rad and clear rosette backdrop
+    const th = 2.8;
+    const c = Math.cos(th), s = Math.sin(th);
+    clearCalls = 0;
+    assert.equal(f.render({
+      W: 800, H: 620, dpr: 2, chart: 'plane', subtype: 'rosette', scaleE: 98,
+      picToDom: { kind: 'E', Vi: [c, -s, 0, s, c, 0, 0, 0, 1] },
+      before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+      open: 1.0, taps: 8, tier: 0, gpuClass: 'desktop_high',
+    }), true);
+    assert.ok(clearCalls >= 1, 'rosette render without bloom still clears transparent exterior');
+    assert.ok(tapWrites.length >= 2, 'ran 2-pass shutter on extreme *3. spin');
+    for (const w of tapWrites) {
+      for (let j = 0; j < w.taps; j++) {
+        const ang = Math.abs(Math.atan2(w.slice[j * 4 + 1], w.slice[j * 4]));
+        assert.ok(Number.isFinite(ang) && ang <= 1.16, `tap ${j} rotation angle ${ang} clamped <= 1.15 rad`);
+      }
+    }
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});

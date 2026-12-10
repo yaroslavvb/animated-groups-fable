@@ -292,8 +292,27 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     els.range.addEventListener('change', () => { if (!timeline.isPlaying()) rest(); });
     els.range.addEventListener('keyup', () => { if (!timeline.isPlaying()) rest(); });
     els.scrub.addEventListener('pointerdown', cancelHold);
-    if (els.fold) els.fold.addEventListener('click', () => { cancelHold(); if (going === 'surface' && timeline.isPlaying()) pausePlay(); else playToward('surface'); });
-    els.next.addEventListener('click', () => { cancelHold(); if (going === 'pattern' && timeline.isPlaying()) pausePlay(); else playToward('pattern'); });
+    if (els.nav) {
+      const stopToStage = (ev) => { ev.stopPropagation(); };
+      for (const type of ['pointerdown', 'mousedown', 'touchstart']) els.nav.addEventListener(type, stopToStage);
+    }
+    const emitUnfNoop = (control, reason) => {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('fn:ui-noop', { detail: { control, sig: id || '', reason } }));
+      }
+    };
+    if (els.fold) els.fold.addEventListener('click', () => {
+      cancelHold();
+      if (going === 'surface' && timeline.isPlaying()) { pausePlay(); return; }
+      if (timeline.get() <= AT_STOP) { emitUnfNoop('unf-fold', 'at-surface'); return; }
+      playToward('surface');
+    });
+    els.next.addEventListener('click', () => {
+      cancelHold();
+      if (R && R.ok === false) { emitUnfNoop('unf-next', 'renderer-unavailable'); return; }
+      if (going === 'pattern' && timeline.isPlaying()) pausePlay();
+      else playToward('pattern');
+    });
     help = createHelp(els.help, els.pop);
     // (the box changed its size: the renderer's canvas with it, and the room the strip asks for)
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!open) return; padFull = 0; R.resize(); draw(); }).observe(els.canvas);

@@ -189,13 +189,19 @@ function collarsE(model, overlap, starts, opts = {}) {
     ring.room = { oth, own };
     out.push(ring);
   }
+  Object.defineProperty(out, 'fast', { value: !!(opts && opts.fast), enumerable: false, configurable: true, writable: true });
   return out;
 }
 export function collars(model, overlap = OVERLAP, starts = null, opts = {}) {
   if (model.kind === 'B') return [];
-  if (model.kind === 'S') return collarsSphere(model.st, overlap, opts);
-  if (model.kind === 'E' && model.euclid) return collarsEuclid(model.st, overlap, starts, opts);
-  return model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts, opts);
+  let res;
+  if (model.kind === 'S') res = collarsSphere(model.st, overlap, opts);
+  else if (model.kind === 'E' && model.euclid) res = collarsEuclid(model.st, overlap, starts, opts);
+  else res = model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts, opts);
+  if (opts && opts.fast && res && typeof res === 'object') {
+    Object.defineProperty(res, 'fast', { value: true, enumerable: false, configurable: true, writable: true });
+  }
+  return res;
 }
 
 /**

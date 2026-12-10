@@ -984,3 +984,48 @@ test('desktop_high sphere uses 208/160 sim face res, Catmull-Rom DISPLAY_FS, and
     sTab.destroy();
   }
 });
+
+test('2*2 sphere BAKE_FOLD_SPEC applies delta-proportional pole and mirror-plane velocity damping on even-uRes cubemap texels and blends sampleCubeCrisp across face seams', () => {
+  const bakeSrc = SPHERE_FLUID_SHADERS.BAKE_FOLD_FS;
+  assert.ok(bakeSrc.includes('minPoleDist < 2.25 * delta'), 'BAKE_FOLD_FS detects rotation/corner poles within 2.25 * delta collar');
+  assert.ok(bakeSrc.includes('abs(tr - 1.0) < 1e-2'), 'BAKE_FOLD_FS identifies pure mirror reflections (trace == 1) in SO(3)/O(3)');
+  assert.ok(bakeSrc.includes('firstMirDist < 1.75 * delta'), 'BAKE_FOLD_FS projects normal velocity smoothly within 1.75 * delta of mirror planes');
+  for (const fsName of ['SPLAT_VEL_FS', 'ADVECT_VEL_FS']) {
+    assert.ok(SPHERE_FLUID_SHADERS[fsName].includes('mirWeight') && SPHERE_FLUID_SHADERS[fsName].includes('poleScale'),
+      `${fsName} enforces pole & mirror tangent constraint`);
+  }
+  assert.ok(SPHERE_FLUID_SHADERS.SYNC_VEL_FS.includes('syncFLen') && SPHERE_FLUID_SHADERS.SYNC_VEL_FS.includes('syncFLen - 2.0'),
+    'SYNC_VEL_FS enforces baked poleScale & mirWeight tangent constraint');
+
+  // Verify cubemap face-seam Catmull-Rom taper and spherePpt seam fwidth guard
+  const dispFs = SPHERE_FLUID_SHADERS.DISPLAY_FS;
+  assert.ok(dispFs.includes('edgeClean') && dispFs.includes('mix(hwLin, clamp(resCol, vec4(0.0), vec4(1.0)), edgeClean)'),
+    'sampleCubeCrisp tapers sharpening into seamless hardware cubemap linear across face edges');
+  assert.ok(dispFs.includes('fw > 0.25'), 'spherePpt suppresses false fwidth spikes across cubemap/branch seams');
+
+  // Geometric verification on 2*2 at even uRes = 160: central +Z texels around (0, 0, 1) were missed by old 2e-4 threshold
+  const d2s2 = buildFluidDomain(makeModel(parseSignature('2*2')));
+  assert.equal(d2s2.kind, 'S');
+  assert.ok(Array.isArray(d2s2.group) && d2s2.group.length >= 4);
+  const uRes = 160;
+  const delta = 2 / uRes;
+  // Center of closest +Z cubemap texel to the north pole (0, 0, 1): uv = (0.5 + 0.5/160, 0.5 + 0.5/160) -> st = (1/160, 1/160)
+  const pTex = cubeDirJS(4, 0.5 + 0.5 / uRes, 0.5 + 0.5 / uRes);
+  let minPoleDist = 10;
+  for (let k = 0; k < d2s2.group.length; k++) {
+    const M = d2s2.group[k];
+    const tr = M[0] + M[4] + M[8];
+    if (Math.abs(tr - 3.0) < 1e-4) continue;
+    const gx = M[0] * pTex[0] + M[1] * pTex[1] + M[2] * pTex[2];
+    const gy = M[3] * pTex[0] + M[4] * pTex[1] + M[5] * pTex[2];
+    const gz = M[6] * pTex[0] + M[7] * pTex[1] + M[8] * pTex[2];
+    if (Math.abs(tr - 1.0) >= 1e-2) {
+      const oneMinusCos = Math.max(1e-4, 1 - 0.5 * (tr - 1));
+      const d2 = (gx - pTex[0]) ** 2 + (gy - pTex[1]) ** 2 + (gz - pTex[2]) ** 2;
+      const dist = Math.sqrt(d2 / (2 * oneMinusCos));
+      if (dist < minPoleDist) minPoleDist = dist;
+    }
+  }
+  assert.ok(minPoleDist > 2e-4, `even-grid texel poleDist=${minPoleDist.toFixed(5)} exceeded legacy 2e-4 threshold`);
+  assert.ok(minPoleDist < 2.25 * delta, `even-grid texel poleDist=${minPoleDist.toFixed(5)} sits inside 2.25*delta=${(2.25 * delta).toFixed(5)} damping collar`);
+});

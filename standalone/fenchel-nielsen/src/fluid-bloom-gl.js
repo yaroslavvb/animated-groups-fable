@@ -53,7 +53,7 @@ void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize;
   vec4 s = texture(uScene, uv);
   float a = s.a;
-  if (a <= 1e-4) { o = vec4(0.0); return; }
+  if (!(a > 1e-4)) { o = vec4(0.0); return; }
 ${bloomShineLoop('1.0', '16.0', 'exp(-d2 * 0.45) * sp.w * a', 'mix(uShineCol[i].rgb, vec3(1.0), uDark > 0.5 ? 0.55 : 0.35)')}
   vec3 col = clamp(s.rgb / a, 0.0, 1.0);
   if (uDark > 0.5) {
@@ -96,8 +96,8 @@ out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize;
   vec4 s = texture(uScene, uv);
-  if (s.a <= 1e-4) { o = vec4(0.0); return; }
-  vec3 b = texture(uBloom, uv).rgb;
+  if (!(s.a > 1e-4)) { o = vec4(0.0); return; }
+  vec3 b = clamp(texture(uBloom, uv).rgb, 0.0, 2.0);
   float mask = uDark <= 0.5 ? smoothstep(0.015, 0.08, length(clamp(s.rgb / s.a, 0.0, 1.0) - vec3(0.953, 0.980, 0.973))) : 1.0;
 ${bloomShineLoop('0.42', '9.0', 'exp(-d2) * min(1.0, 0.55 * sp.w) * s.a', 'uDark > 0.5 ? mix(uShineCol[i].rgb, vec3(1.0), 0.72) : vec3(0.99, 0.995, 1.0)')}
   vec3 outRgb = clamp(s.rgb + b * (uIntensity * mask * s.a) + shineOut, 0.0, s.a);

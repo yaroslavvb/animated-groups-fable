@@ -3002,3 +3002,266 @@ test('fidelity-gl flushPbo=false skips gl.flush(), skipStats=true halves readPix
   assert.equal(gl.stats.readPixelsCalls.length, 1, 'skipStats=true issues 1 PBO readPixels instead of 2');
   assert.equal(flushes, 0, 'flushPbo=false suppresses mid-frame gl.flush()');
 });
+
+test('fidGrade vs fidPpt reconciliation: Catmull dye ppt<=1.25 stays sharp without center-pixelated spam while deep unrefined zoom still flags blur', () => {
+  const w = 32, h = 32;
+  const smoothDye = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const phase = Math.abs(((x + y) % 16) - 8) / 8;
+      const v = Math.round(35 + 165 * phase);
+      smoothDye[o] = v; smoothDye[o + 1] = Math.round(v * 0.9); smoothDye[o + 2] = Math.round(v * 0.8); smoothDye[o + 3] = 255;
+    }
+  }
+
+  // 1. #8782-#8786 (2*2 jets globe: ppt=0.88, simPpt=4.24, displayFilter='catmull') -> grade stays 'sharp', 0 center-pixelated
+  let now = 10_000;
+  const tGlobe = createFidelityTracker({ nowFn: () => now });
+  tGlobe.sampleMetrics({ ppt: 0.88, worstPpt: 0.88, simPpt: 4.24, displayFilter: 'catmull', source: 'fluid-s' });
+  for (let i = 0; i < 5; i++) {
+    now += 400;
+    tGlobe.sampleCanvasPixels(smoothDye, w, h, { t: now, source: 'fluid-s', isHyperbolicDisc: false });
+  }
+  assert.equal(tGlobe.get().grade, 'sharp', '2*2 jets globe at ppt=0.88 with Catmull dye must stay sharp');
+  assert.equal(tGlobe.get().anomalies.filter((a) => a.kind === 'center-pixelated').length, 0);
+
+  // 2. #8945 (3*3 jets plane: ppt=0.66, simPpt=3.02, displayFilter='catmull') -> grade stays 'sharp', 0 center-pixelated
+  now = 20_000;
+  const tPlane = createFidelityTracker({ nowFn: () => now });
+  tPlane.sampleMetrics({ ppt: 0.66, worstPpt: 0.66, simPpt: 3.02, displayFilter: 'catmull', source: 'fluid-e' });
+  for (let i = 0; i < 6; i++) {
+    now += 400;
+    tPlane.sampleCanvasPixels(smoothDye, w, h, { t: now, source: 'fluid-e', isHyperbolicDisc: false });
+  }
+  assert.equal(tPlane.get().grade, 'sharp');
+  assert.equal(tPlane.get().anomalies.filter((a) => a.kind === 'center-pixelated').length, 0, 'crisp ppt=0.66 plane must not spam center-pixelated');
+
+  // 3. Deeply zoomed multi=0 without child zoom (simPpt=31.3 > 8.5) -> genuinely unrefined, upgrades to blurry & emits center-pixelated
+  now = 30_000;
+  const tDeepZoom = createFidelityTracker({ nowFn: () => now });
+  tDeepZoom.sampleMetrics({ ppt: 0.71, worstPpt: 0.71, simPpt: 31.3, displayFilter: 'catmull', childActive: false, source: 'fluid-h' });
+  for (let i = 0; i < 4; i++) {
+    now += 400;
+    tDeepZoom.sampleCanvasPixels(smoothDye, w, h, { t: now, source: 'fluid-h', isHyperbolicDisc: false });
+  }
+  assert.ok(tDeepZoom.get().grade === 'blurry' || tDeepZoom.get().grade === 'soft');
+  assert.equal(tDeepZoom.get().anomalies.some((a) => a.kind === 'center-pixelated'), true);
+});
+
+test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosting source, and tablet_high 24-frame PBO throttling', async () => {
+  const w = 32, h = 32;
+  const sharpVoronoi = new Uint8Array(w * h * 4);
+  const coarseVoronoi = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const fineEdge = ((x % 8 === 0) || (y % 8 === 0)) ? 25 : 235;
+      sharpVoronoi[o] = fineEdge; sharpVoronoi[o + 1] = fineEdge; sharpVoronoi[o + 2] = fineEdge; sharpVoronoi[o + 3] = 255;
+      const nearBorder = Math.min(x % 8, 8 - (x % 8), y % 8, 8 - (y % 8));
+      const blurVal = nearBorder <= 2 ? Math.round(70 + nearBorder * 55) : 235;
+      coarseVoronoi[o] = blurVal; coarseVoronoi[o + 1] = blurVal; coarseVoronoi[o + 2] = blurVal; coarseVoronoi[o + 3] = 255;
+    }
+  }
+
+  // 1. Non-fluid regular -> reduced LOD transition records kind: 'lod-switch' pop
+  let now = 5_000;
+  const fidLod = createFidelityTracker({ nowFn: () => now });
+  fidLod.sampleMetrics({ ppt: 1.0, simPpt: 1.0, drsScale: 1.0, source: 'chain' });
+  fidLod.sampleCanvasPixels(sharpVoronoi, w, h, { t: now, source: 'chain', renderPath: 'domain-gl' });
+  now += 80;
+  fidLod.noteTransition('lod-switch', { fromReduced: false, toReduced: true, fromScale: 1.0, toScale: 0.72 });
+  fidLod.sampleMetrics({ ppt: 1.39, simPpt: 1.39, drsScale: 0.72, source: 'chain' });
+  fidLod.sampleCanvasPixels(coarseVoronoi, w, h, { t: now, source: 'chain', renderPath: 'domain-gl', lodChanged: true, causeHint: 'lod-switch' });
+  assert.equal(fidLod.get().pops, 1, 'perceptible regular->reduced Voronoi change must record a pop');
+  assert.equal(fidLod.get().events[0].kind, 'lod-switch');
+
+  // Zoom settle LQ -> HQ transition records kind: 'quality-switch' pop
+  now += 400;
+  fidLod.sampleMetrics({ ppt: 1.0, simPpt: 1.0, drsScale: 1.0, source: 'chain' });
+  fidLod.sampleCanvasPixels(sharpVoronoi, w, h, { t: now, source: 'chain', renderPath: 'chain-gl', zoomSettled: true, causeHint: 'quality-switch' });
+  assert.equal(fidLod.get().pops, 2, 'zoom LQ->HQ settle must record a pop');
+  assert.equal(fidLod.get().events[1].kind, 'quality-switch');
+
+  // 2. Generator-mark ghosting emits 'generator-ghosting' with source: 'generators' and increments ghostFrames / ghostMax
+  const fidGen = createFidelityTracker({ nowFn: () => now });
+  for (let i = 0; i < 4; i++) {
+    now += 17;
+    fidGen.sampleGhosting({
+      stepPx: 22, dtMs: 16.67, drawHz: 60,
+      blurActive: true, unblurredMarks: true, ghostSource: 'generators',
+      blurTaps: 16, blurPasses: 2, t: now,
+    });
+  }
+  const gSnap = fidGen.get();
+  assert.ok(gSnap.ghost.ghostFrames >= 3);
+  assert.ok(gSnap.ghost.maxScore >= 0.40);
+  const genAnom = gSnap.anomalies.find((a) => a.kind === 'generator-ghosting');
+  assert.ok(genAnom, 'expected generator-ghosting anomaly');
+  assert.equal(genAnom.source, 'generators');
+
+  // 3. createPageFidelity: tablet_high (iPad desktop-UA Safari) batches 24 frames during steady Play,
+  //    captures spatial stats on first batch (imgSharpness > 0), populates non-fluid simPpt via disc.lodState(),
+  //    and forces immediate unbatched readback on hadQualityTransition
+  const { createPageFidelity } = await import('../src/page-fidelity.js');
+  const { createCameraAccumulator } = await import('../src/page-loop.js');
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15',
+      maxTouchPoints: 5,
+    },
+    configurable: true,
+    writable: true,
+  });
+  try {
+    const gl = createMockWebGL2({ maxBlend: true });
+    let flushes = 0;
+    gl.flush = () => { flushes += 1; };
+    gl.MAX_TEXTURE_SIZE = 0x0D33;
+    // Mock renderer as iPad Safari 'Apple GPU' + 16384 max texture size -> governor classifies as tablet_high even when initStats.isMobile=false
+    const origGetParam = gl.getParameter.bind(gl);
+    gl.getExtension = (name) => (name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null);
+    gl.getParameter = (p) => (p === 0x9246 ? 'Apple GPU' : (p === 0x0D33 ? 16384 : origGetParam(p)));
+
+    let fluidMode = true;
+    let pendingTransitions = [];
+    let curSphereView = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    let lodStateNow = { reduced: false, scale: 1.0, ppt: 1.0, source: 'full', renderPath: 'sphere-gl' };
+    const fstate = {
+      didMove: true, zoomChanged: false, hadSlide: false, hadPhase: false,
+      restSnap: false, fluidRunning: true, fluidShutNow: true, drewNonFluid2: false, drewSurface3: false,
+      fastCollar: false, inLodStill: false,
+    };
+    const camAcc = createCameraAccumulator();
+    const pf = createPageFidelity({
+      rootEl: { classList: { toggle() {}, add() {} } },
+      fpsBtn: null,
+      fpsCanvas: null,
+      c2El: { width: 1024, height: 768 },
+      c3El: { width: 1024, height: 768 },
+      isDark: () => false,
+      getModel: () => ({ kind: 'S', st: { view: curSphereView } }),
+      getPrint: () => ({ kind: fluidMode ? 'jets' : 'chain' }),
+      getDisc: () => ({
+        rect: () => ({ width: 800, height: 600 }),
+        Rpx: () => 280,
+        scaleE: 100,
+        cellScale: 1,
+        moving: () => true,
+        holding: () => false,
+        renderPath: () => lodStateNow.renderPath,
+        lodState: () => lodStateNow,
+        lodInfo: () => ({ drsScale: lodStateNow.scale, patScale: 1 }),
+        blurInfo: () => ({ blurActive: true, sphereFaceSize: 1536, effectiveTaps: 16, blurPasses: 2 }),
+        marksShown: () => ({ off: false, cones: 12, lines: 0, segs: 0, glides: 0, ideal: 0 }),
+        names: () => [],
+        isGlActive: () => false,
+      }),
+      getFluid: () => ({
+        hasDomain: () => true,
+        isActive: () => true,
+        isWaves: () => false,
+        isPainting: () => false,
+        isRunning: () => true,
+        getGlContext: () => ({ gl, emptyVao: { id: 1 } }),
+        getSceneTex: () => ({ id: 42 }),
+        getFidelityMetrics: () => ({ ppt: 0.88, worstPpt: 0.88, simPpt: 4.1, wPx: 1024, hPx: 768, displayFilter: 'catmull', source: 'fluid-s' }),
+        getGpuMetrics: () => ({ source: 'fluid-gl', gpuMs: 0, fboPasses: 27, drawCalls: 30, timerSupported: false, renderW: 1024, renderH: 768 }),
+        consumeTransitions: () => pendingTransitions.splice(0, pendingTransitions.length),
+        stats: () => ({ flowTaps: { effective: 16, passes: 2, jitter: false } }),
+      }),
+      getChainGl: () => gl,
+      getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1, drawHz: 60 }), hz: () => 60, div: () => 1, drawHz: () => 60 }),
+      getStage: () => null,
+      getPaneBridge: () => ({ on: false, getGl: () => gl }),
+      getPane: () => null,
+      getPlayCtrl: () => ({ getPlay: () => ({ kind: 'go' }) }),
+      getFluidInitStats: () => ({ isMobile: false, isPhone: false, pressureIters: 14 }),
+      getFstate: () => fstate,
+      getLodGov: () => ({ drsTier: 0, velEma: 0.4, lod: 0, justRestored: false }),
+      getGlide: () => null,
+      getPendingSlide: () => null,
+      getSlideUntil: () => 0,
+      getSlideSettleFrames: () => 0,
+      decSlideSettleFrames: () => {},
+      getFrameDrawCount: () => 10,
+      getLastFrameBlurred: () => true,
+      getLastWheelAt: () => -1e9,
+      isInTick: () => false,
+      isShown2: () => true,
+      isShown3: () => false,
+      fluidy: () => fluidMode,
+      activeChart: () => 'globe',
+      isRosette: () => false,
+      getPatZoom: () => 1,
+      getUhpAngle: () => 0,
+      getRiemannView: () => null,
+      getLpPanY: () => 0,
+      getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
+      fitMain: () => {},
+      request: () => {},
+    });
+
+    pf.syncLateGlDevice(gl);
+    assert.equal(pf.governor.snapshot().gpuClass, 'tablet_high');
+    assert.equal(pf.isMobileFidelityDevice(), true, 'tablet_high iPad must enable mobileFid 24-frame batching');
+
+    // Run 49 frames of steady Play on tablet_high (frame 0 warms prevTarget; frames 1..24 = batch 1 of 24; frames 25..48 = batch 2 of 24)
+    let tFrame = performance.now() + 2000;
+    camAcc.resetFidelity({ sphereView: curSphereView });
+    for (let i = 0; i < 49; i++) {
+      if (i === 1) {
+        const statsBytes = new Uint8Array(64);
+        for (let b = 0; b < 16; b++) {
+          statsBytes[b * 4] = 8; statsBytes[b * 4 + 1] = 12; statsBytes[b * 4 + 2] = 10; statsBytes[b * 4 + 3] = 30;
+        }
+        gl.pushPboPayload(statsBytes);
+      }
+      tFrame += 16.67;
+      const ang = (i + 1) * 0.08;
+      const c = Math.cos(ang), s = Math.sin(ang);
+      curSphereView = [c, -s, 0, s, c, 0, 0, 0, 1];
+      pf.afterFrameFidelity(
+        { t: tFrame, dtSec: 1 / 60, pace: { hz: 60, div: 1 } },
+        { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: curSphereView } },
+      );
+      if (i === 24) {
+        // First 24-frame batch kicked BOTH red + stats PBOs (so spatial.valid becomes true and imgSharpness > 0!)
+        assert.equal(gl.stats.readPixelsCalls.length, 2, 'first 24-frame tablet_high batch must include spatial stats readback');
+        assert.equal(flushes, 0, 'steady Play on tablet_high must omit mid-frame gl.flush()');
+        pf.fidelity.pollReadback(tFrame + 4);
+        assert.equal(pf.fidelity.get().spatial.valid, true);
+        assert.ok(pf.fidelity.get().spatial.imgSharpness > 0, 'first readback must populate non-zero imgSharpness');
+      }
+    }
+    // Second 24-frame batch skipped stats (1 readPixels instead of 2 -> total 3 across 49 frames instead of 12!)
+    assert.equal(gl.stats.readPixelsCalls.length, 3, 'second 24-frame tablet_high batch must skip stats PBO');
+    assert.ok(pf.fidelity.get().ghost.ghostFrames > 0, '532 sphere Play with visible marks over fluid shutter must count generator ghosting');
+
+    // Quality transition forces immediate unbatched readback (maxBatchFrames=1, flushPbo=true)
+    pendingTransitions.push({ kind: 'tier-change', fromTier: 0, toTier: 1 });
+    tFrame += 16.67;
+    pf.afterFrameFidelity(
+      { t: tFrame, dtSec: 1 / 60, pace: { hz: 60, div: 1 } },
+      { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: [1, 0, 0, 0, 1, 0, 0, 0, 1] } },
+    );
+    assert.ok(flushes >= 1, 'quality transition on tablet_high must flush PBO immediately');
+
+    // Non-fluid view populates both fidPpt and simPpt from disc.lodState() and notes lod-switch transition
+    fluidMode = false;
+    lodStateNow = { reduced: false, scale: 1.0, ppt: 1.15, source: 'full', renderPath: 'sphere-gl' };
+    pf.sampleNonFluidFidelity({ slidingNow: false });
+    assert.equal(pf.fidelity.get().ppt, 1.15);
+    assert.equal(pf.fidelity.get().simPpt, 1.15);
+    lodStateNow = { reduced: true, scale: 0.72, ppt: 1.65, source: 'drs', renderPath: 'sphere-gl' };
+    const trInfo = pf.sampleNonFluidFidelity({ slidingNow: true });
+    assert.equal(trInfo.transitionKind, 'lod-switch');
+    assert.equal(pf.fidelity.get().simPpt, 1.65);
+
+    pf.meter.clearFidelityReadbackTimer();
+  } finally {
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    else delete globalThis.navigator;
+  }
+});

@@ -174,9 +174,11 @@ export function normalizeCause(ev, by = '') {
       if ((Number(ev.clockMs) > 0) || /clock/i.test(rawCause)) return 'clock';
       return by === 'clock' ? 'clock' : 'handover';
     }
+    if (kinds.includes('cadence') || kinds.includes('drag-cadence')) return 'drag-cadence';
   }
   const low = rawCause.toLowerCase();
   if (low === 'gpu' || /^gpu\b/.test(low)) return 'gpu';
+  if (low === 'cadence' || low === 'drag-cadence' || low.startsWith('drag-cadence') || low.includes('below 60 hz cadence')) return 'drag-cadence';
   if (low === 'shown-held' || low === 'held' || low.includes('picture came') || low.includes('shown late')) return 'shown-held';
   if (low === 'shown-lost' || low === 'lost' || low.includes('never reached') || low.includes('never shown')) return 'shown-lost';
   if (low === 'screen' || low.includes('old picture stayed') || low.includes('left out on its way')) return 'screen';
@@ -300,7 +302,7 @@ export function formatWheelStep(b, episodeStartMs) {
 export function formatUiEventStep(op, detail, tNow, episodeStartMs) {
   const step = { op: String(op || 'event').slice(0, 32), t: Math.max(0, Math.round(tNow - episodeStartMs)), dt: Number.isFinite(detail?.dt) ? Math.max(0, Math.round(detail.dt)) : 0 };
   if (detail && typeof detail === 'object') {
-    for (const k of ['id', 'label', 'note', 'kind', 'routed', 'bag', 'param', 'cutId', 'ink']) {
+    for (const k of ['id', 'label', 'control', 'reason', 'sig', 'note', 'kind', 'routed', 'bag', 'param', 'cutId', 'ink']) {
       if (detail[k] != null && detail[k] !== '') step[k] = String(detail[k]).slice(0, 64);
     }
     for (const k of ['from', 'to']) {
@@ -341,6 +343,30 @@ export function compactReportForStorage(entry) {
   };
 }
 
+const AMBIENT_PRINT_RE = /^(?:fluid|jets|waves|geodesics)$/i;
+
+export function resolvePrimaryAction({
+  actions = [], swipes = [], view = null, framePhase = null, fid = null, prevView = null, frames = 0, reason = '',
+} = {}) {
+  if (Array.isArray(actions) && actions.length > 0 && actions[0]) return String(actions[0]);
+  if (view?.playing || framePhase?.phase === 'play') return 'play';
+  const ph = String(framePhase?.phase || '');
+  if (ph === 'swipe' || ph === 'coast' || ph === 'glide') return 'coast';
+  if (ph === 'drag' || ph === 'paint' || ph === 'zoom' || ph === 'slide') return ph;
+  if (ph === 'surface') return 'surface-turn';
+  if (Array.isArray(swipes) && swipes.length > 0) {
+    const lastSw = swipes[swipes.length - 1];
+    if (lastSw?.coastMs > 0 && !lastSw.op) return 'coast';
+    if (lastSw?.op) return String(lastSw.op);
+  }
+  const fidSrc = String(fid?.source || '');
+  if (frames > 0 && (ph === 'fluid' || AMBIENT_PRINT_RE.test(String(view?.print || '')) || fidSrc.startsWith('fluid') || fidSrc === 'waves')) {
+    return 'ambient';
+  }
+  if (!prevView && (reason === 'visit' || reason === 'init')) return 'load';
+  return frames > 0 ? 'view' : (!prevView ? 'load' : 'view');
+}
+
 export function formatTopStages(raw) {
   if (!raw || typeof raw !== 'object') return [];
   const entries = Array.isArray(raw)
@@ -351,6 +377,21 @@ export function formatTopStages(raw) {
     if (!st || typeof st !== 'object') continue;
     const meanMs = round2(st.mean ?? st.meanMs ?? 0), p95Ms = round2(st.p95 ?? st.p95Ms ?? 0), maxMs = round2(st.max ?? st.maxMs ?? 0);
     if (Math.max(meanMs, p95Ms, maxMs) >= 0.3) list.push({ name: String(name).slice(0, 48), meanMs, p95Ms, maxMs });
+  }
+  if (list.length === 0) {
+    for (const [name, st] of entries) {
+      if (!st || typeof st !== 'object') continue;
+      const rawMean = Number(st.mean ?? st.meanMs ?? 0), rawP95 = Number(st.p95 ?? st.p95Ms ?? 0), rawMax = Number(st.max ?? st.maxMs ?? 0);
+      const count = Number(st.n ?? st.count ?? 0);
+      if (Math.max(rawMean, rawP95, rawMax) > 0 || count > 0) {
+        list.push({
+          name: String(name).slice(0, 48),
+          meanMs: round3(Math.max(0, rawMean)),
+          p95Ms: round3(Math.max(0, rawP95)),
+          maxMs: round3(Math.max(0, rawMax)),
+        });
+      }
+    }
   }
   list.sort((a, b) => (b.p95Ms - a.p95Ms) || (b.maxMs - a.maxMs) || (b.meanMs - a.meanMs));
   return list.slice(0, MAX_TOP_STAGES);
@@ -476,8 +517,10 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     const slowMatch = matchesSlowFrame(ev, newSlowFrames, episodeStartMs, episodeStartPerfMs);
     const isHeldOrLate = causeKey === 'shown-held' || causeKey === 'shown-lost' || causeKey === 'handover' || causeKey === 'clock'
       || !!kindsArr?.some((k) => k === 'held' || k === 'late');
+    const isCadence = causeKey === 'drag-cadence' || (!isScreen && !isGpu && !isHeldOrLate && !!kindsArr?.includes('cadence'));
 
     if (isScreen) skipBreakdown.displayExternal += weight;
+    else if (isCadence) skipBreakdown.inputCadence += weight;
     else if (compiled === true || isCompileJump) skipBreakdown.shaderCompile += weight;
     else if (resChanged === true || fboAlloc === true || isFboJump) skipBreakdown.fboAlloc += weight;
     else if (isGpu) skipBreakdown.gpuBackpressure += weight;
@@ -596,8 +639,10 @@ export function formatFidelityAndDiagnostics({
   const spVal = (k, def = 0) => round3(validSp ? sp[k] : def);
   const fidGrade = fid?.grade || 'sharp';
   const fidWorstGrade = (GRADE_RANK[episodeWorstGrade] || 0) >= (GRADE_RANK[fidGrade] || 0) ? episodeWorstGrade : fidGrade;
-  const fidPpt = fid && Number.isFinite(fid.ppt) ? round2(fid.ppt) : null;
-  const fidWorstPpt = episodeWorstPpt !== null ? episodeWorstPpt : (fid && Number.isFinite(fid.worstPpt) ? round2(fid.worstPpt) : fidPpt);
+  const fallbackPpt = fid ? (Number.isFinite(fid.drsScale) && fid.drsScale > 0 ? round2(1 / fid.drsScale) : 1) : null;
+  const fidPpt = fid && Number.isFinite(fid.ppt) && fid.ppt > 0 ? round2(fid.ppt) : fallbackPpt;
+  const fidWorstPpt = episodeWorstPpt !== null ? episodeWorstPpt : (fid && Number.isFinite(fid.worstPpt) && fid.worstPpt > 0 ? round2(fid.worstPpt) : fidPpt);
+  const simPptVal = fid && Number.isFinite(fid.simPpt) && fid.simPpt > 0 ? round2(fid.simPpt) : fidPpt;
 
   const shared = {
     simRes: fid && Number.isFinite(fid.simRes) ? Math.round(fid.simRes) : 0,
@@ -623,8 +668,8 @@ export function formatFidelityAndDiagnostics({
 
   const fidelitySummary = {
     grade: fidGrade, worstGrade: fidWorstGrade, ppt: fidPpt,
-    pptEma: fid && Number.isFinite(fid.pptEma) ? round2(fid.pptEma) : null,
-    worstPpt: fidWorstPpt, simPpt: fid && Number.isFinite(fid.simPpt) ? round2(fid.simPpt) : null,
+    pptEma: fid && Number.isFinite(fid.pptEma) && fid.pptEma > 0 ? round2(fid.pptEma) : fidPpt,
+    worstPpt: fidWorstPpt, simPpt: simPptVal,
     ...shared,
     childSpan: fid && Number.isFinite(fid.childSpan) ? round3(fid.childSpan) : 0,
     childBlend: fid && Number.isFinite(fid.childBlend) ? round3(fid.childBlend) : 0,
@@ -642,7 +687,9 @@ export function formatFidelityAndDiagnostics({
   const drawHz = pacer && Number.isFinite(pacer.drawHz) ? round1(pacer.drawHz) : (st.drawHz ? round1(st.drawHz) : 60);
   const skipBreakdown = makeEmptyBreakdown();
   for (const k of Object.keys(skipBreakdown)) skipBreakdown[k] = Number(rawSkipBreakdown?.[k]) || 0;
-  for (const an of anomaliesOut) if (an && CADENCE_JERK_KINDS.has(an.kind)) skipBreakdown.inputCadence += 1;
+  if ((Number(rawSkipBreakdown?.inputCadence) || 0) === 0) {
+    for (const an of anomaliesOut) if (an && CADENCE_JERK_KINDS.has(an.kind)) skipBreakdown.inputCadence += 1;
+  }
 
   const diagnostics = {
     govMode: gov?.mode ? String(gov.mode) : '', govReason: gov?.reason ? String(gov.reason) : '',

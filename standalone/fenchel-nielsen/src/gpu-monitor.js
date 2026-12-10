@@ -99,6 +99,7 @@ export function createGpuFrameMonitor(targetGl, {
     fboPasses: 0, drawCalls: 0, renderW: 0, renderH: 0,
     simRes: 0, dyeRes: 0, childActive: false, childRes: 0, cuspCount: 0, bloomLevels: 0, shutTaps: 0,
     compiledThisFrame: 0, fboAllocThisFrame: 0, totalCompiles: 0, totalFboAllocs: 0,
+    compiles: 0, fboAllocs: 0, timerSupported: false,
   };
 
   const hookSink = {
@@ -223,6 +224,8 @@ export function createGpuFrameMonitor(targetGl, {
     m.cuspCount = posNum(meta?.cuspCount); m.bloomLevels = posNum(meta?.bloomLevels); m.shutTaps = posNum(meta?.shutTaps);
     m.compiledThisFrame = frameCompiles; m.fboAllocThisFrame = frameFboAllocs;
     m.totalCompiles = totalCompilesCount; m.totalFboAllocs = totalFboAllocsCount;
+    m.compiles = totalCompilesCount; m.fboAllocs = totalFboAllocsCount;
+    m.timerSupported = Boolean(timerExt);
     return m;
   }
 

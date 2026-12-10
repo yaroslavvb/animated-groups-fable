@@ -29,7 +29,7 @@ const TAU = 2 * Math.PI;
 // And a curve needs fewer points than straight sides do: along a comma's two long sides, which turn 5 to 10 degrees
 // a point, every second or third point carries it (roundKeep), so a comma is some twenty curves where it was thirty
 // lines, and the picture paints as fast as it did.
-export const COMMA_ROUND_PX = 16;
+export const COMMA_ROUND_PX = 3.5;
 const ROUND_KEEP = new WeakMap(), ROUND_SHARP = (24 * Math.PI) / 180, ROUND_TURN = (15 * Math.PI) / 180;
 
 /**
@@ -519,7 +519,7 @@ export function createDiscPaint2D() {
           }
           if (k * size < 1.4 || (over && !selC.has(f))) continue; // a speck: its dot will do (over the pane: only the chosen ones, as outlines)
           const T = c.T, T0 = T[0], T1 = T[1], T2 = T[2], T3 = T[3], T4 = T[4], T5 = T[5], T6 = T[6], T7 = T[7], T8 = T[8];
-          const step = k * size < 9 ? 3 : 1, round = k * size >= COMMA_ROUND_PX;
+          const round = k * size >= COMMA_ROUND_PX, step = round ? 1 : (k * size < 2.2 ? 2 : 1);
           if (layer) { if (round) commaStats.round += polys.length; else commaStats.plain += polys.length; }
           for (let pi = 0; pi < pre.length; pi++) {
             const pr = pre[pi];

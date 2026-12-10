@@ -338,6 +338,11 @@ test('buildDomainBakeKey is view-invariant across pan/chart/zoom but tracks them
 
   const kTheta = buildDomainBakeKey({ kind: 'H', model: m, dark: true, colors: ['#111'], marks: true, theta: [0, 0.5833, -0.3333] }, d2, 1024, 1.0);
   assert.notEqual(k1, kTheta);
+
+  // Viewport RpxBase invariance across zoom (Rpx = RpxBase * zoom keeps identical bake key)
+  const kRpxZ1 = buildDomainBakeKey({ kind: 'H', model: m, dark: true, colors: ['#111'], marks: true, Rpx: 340, zoom: 1.0 }, d1, 2048, 1.5);
+  const kRpxZ3 = buildDomainBakeKey({ kind: 'H', model: m, dark: true, colors: ['#111'], marks: true, Rpx: 1020, zoom: 3.0, chart: 'klein' }, d2, 2048, 1.5);
+  assert.equal(kRpxZ1, kRpxZ3, 'Rpx / zoom = RpxBase stays zoom- and chart-invariant');
 });
 
 test('GLSL shaders include required WebGL2 constructs, textureGrad, and WallBlock UBO', () => {
@@ -510,4 +515,20 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   assert.equal(gl._stats().deletedFbos.length, 3);
   assert.equal(gl._stats().deletedProgs.length, 2);
   assert.equal(gl._stats().deletedBufs.length, 1);
+});
+
+test('colorSym (*238c) keeps canonical bake targetRpx >= 380 and zoom-invariant across z=1..24', () => {
+  const mSym = makeModel(parseSignature('*238c'));
+  const domSym = buildFluidDomain(mSym);
+  assert.ok(domSym && domSym.colorSym, '*238c domain carries colorSym');
+
+  const k1 = buildDomainBakeKey({ kind: 'H', model: mSym, Rpx: 268, zoom: 1, dark: true }, domSym, 2048, 5.5);
+  const k24 = buildDomainBakeKey({ kind: 'H', model: mSym, Rpx: 268 * 24, zoom: 24, dark: true }, domSym, 2048, 5.5);
+  assert.equal(k1, k24, 'colorSym bake key stays zoom-invariant across z=1..24');
+  assert.match(k1, /\|r=380$/, 'colorSym enforces targetRpx >= 380 on 900x760 viewport');
+
+  const mPlain = makeModel(parseSignature('3333'));
+  const domPlain = buildFluidDomain(mPlain);
+  const kp1 = buildDomainBakeKey({ kind: 'H', model: mPlain, Rpx: 268, zoom: 1, dark: true }, domPlain, 2048, 2.0);
+  assert.match(kp1, /\|r=268$/, 'non-colorSym matches baseRpx=268 for seamless chain-gl handoff');
 });

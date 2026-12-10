@@ -447,14 +447,15 @@ vec4 shadeFluidLod(vec4 dye, float dark, float rimCov, float rimSoft, float glob
     vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
     float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
     float lodFade = smoothstep(0.5, 2.5, lod);
-    // Adaptive filament relief sharpening when magnified, attenuated on minified pixels to prevent aliasing/moiré
-    float rGain = 18.0 * (1.0 + 0.55 * mag) * (1.0 - 0.72 * lodFade);
+    float crowdFade = 1.0 - smoothstep(4.2, 6.2, lod);
+    // Adaptive filament relief sharpening when magnified, attenuated on minified pixels and zeroed at horizon crowding
+    float rGain = 18.0 * (1.0 + 0.55 * mag) * (1.0 - 0.72 * lodFade) * crowdFade;
     vec3 nrm = normalize(vec3(-dx * rGain, dy * rGain, 1.0));
     float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
     float s2 = ndl * ndl;
     float s4 = s2 * s2;
     float s8 = s4 * s4;
-    float spec = s8 * s8 * s2 * specMask * (1.0 - 0.85 * lodFade);
+    float spec = s8 * s8 * s2 * specMask * (1.0 - 0.85 * lodFade) * crowdFade;
     // Subtle gradient-coupled micro-contrast along fine turbulent filaments under magnification
     float gradMag = clamp(length(vec2(dx, dy)) * 14.0, 0.0, 1.0) * mag * (1.0 - lodFade);
     if (dark > 0.5) {
@@ -508,7 +509,7 @@ vec4 sampleDyeClamped(sampler2D tex, vec2 uv, float res, int filt, float mag, fl
 float hypConformalLod(vec2 pos, int chart, vec4 uhp, vec2 center, float rpx, float dpr, vec2 uvDom, vec2 domCenter, vec2 domHalf, float res) {
   float screenMetric;
   if (chart == 1) {
-    screenMetric = 1.0 / max(1.0, uhp.x - pos.y);
+    screenMetric = 1.0 / max(0.12, uhp.x - pos.y);
   } else {
     vec2 p = (pos - center) / max(1.0, rpx);
     float r2 = min(dot(p, p), 0.9995);
@@ -521,15 +522,27 @@ float hypConformalLod(vec2 pos, int chart, vec4 uhp, vec2 center, float rpx, flo
   float maxLod = max(5.5, log2(max(2.0, res)));
   return texPerPhys > 1.0 ? clamp(log2(texPerPhys), 0.0, maxLod) : 0.0;
 }
+vec4 sampleDomainInteriorMean(sampler2D tex, float mipLod) {
+  return clamp(
+    0.36 * textureLod(tex, vec2(0.5, 0.5), mipLod)
+    + 0.16 * (
+      textureLod(tex, vec2(0.38, 0.5), mipLod)
+      + textureLod(tex, vec2(0.62, 0.5), mipLod)
+      + textureLod(tex, vec2(0.5, 0.38), mipLod)
+      + textureLod(tex, vec2(0.5, 0.62), mipLod)
+    ),
+    vec4(0.0), vec4(1.0)
+  );
+}
 vec4 sampleDyeClampedLod(sampler2D tex, vec2 uv, float res, int filt, float mag, float ppt, float simTime, float lod, float useMip) {
   if (uHasFunnel != 0 && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) return vec4(0.0);
   if (useMip > 0.5 && lod > 0.15) {
     float topLod = log2(max(2.0, res));
     float epsM = min(0.25, (0.5 * exp2(min(lod, 4.0))) / res);
-    vec4 mipCol = clamp(textureLod(tex, clamp(uv, vec2(epsM), vec2(1.0 - epsM)), lod), vec4(0.0), vec4(1.0));
-    if (lod > topLod - 2.0) {
-      vec4 topCol = clamp(textureLod(tex, vec2(0.5), topLod), vec4(0.0), vec4(1.0));
-      mipCol = mix(mipCol, topCol, smoothstep(topLod - 2.0, topLod, lod));
+    vec4 mipCol = clamp(textureLod(tex, clamp(uv, vec2(epsM), vec2(1.0 - epsM)), min(lod, topLod - 1.0)), vec4(0.0), vec4(1.0));
+    if (lod > topLod - 3.2) {
+      vec4 avgCol = sampleDomainInteriorMean(tex, max(2.0, topLod - 2.5));
+      mipCol = mix(mipCol, avgCol, smoothstep(topLod - 3.2, topLod - 0.8, lod));
     }
     if (lod >= 0.75 || filt == 1) return mipCol;
     vec4 baseCol = sampleDyeClamped(tex, uv, res, filt, mag, ppt, simTime);
@@ -716,7 +729,11 @@ const makeDisplayHRestGlsl = (linearOut = false) => `
     float lod = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvDom, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
     dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip), q);
     dye = applyHypChild(dye, pos, mag);
-    if (uColorSym != 0) dye = applyColorSym3(dye, permRest);
+    if (uColorSym != 0) {
+      dye = applyColorSym3(dye, permRest);
+      float symHorizon = smoothstep(float(uDyeRes > 512 ? 7.2 : 6.2), float(uDyeRes > 512 ? 9.4 : 8.4), lod);
+      if (symHorizon > 0.0) dye.rgb = mix(dye.rgb, vec3(dot(dye.rgb, vec3(0.3333333))), symHorizon);
+    }
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
     o = ${linearOut ? 'maybeLinearOut(shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag, lod), uDstLinear)' : 'shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag, lod)'};
     return;`;
@@ -770,7 +787,8 @@ void main() {` + rimSetupH(false, true) + `
   } else {` + makeDisplayHRestGlsl(false) + `
   }
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-  o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0);
+  float shutLod = uChart == 1 ? clamp(log2(max(1.0, 24.0 / max(0.12, uUhp.x - pos.y))), 0.0, 8.0) : 0.0;
+  o = shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0, shutLod);
 }`;
 
 export const DISPLAY_H_FAST_FS = DISPLAY_H_HEADER_GLSL + `
@@ -870,7 +888,8 @@ void main() {` + rimSetupH(true, true) + `
   } else {` + makeDisplayHRestGlsl(true) + `
   }
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-  o = maybeLinearOut(shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0), uDstLinear);
+  float shutLod = uChart == 1 ? clamp(log2(max(1.0, 24.0 / max(0.12, uUhp.x - pos.y))), 0.0, 8.0) : 0.0;
+  o = maybeLinearOut(shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0, shutLod), uDstLinear);
 }`;
 
 // Lazy-compiled 2-pass exact Lie-group hyperbolic flow blur for Fluid/Jets (Disc, UHP, Klein).
@@ -1277,14 +1296,25 @@ void main() {
     if (taps > 1) {
       vec2 xmP = xmOf(uVi0p, uVi1p, wpW, 1.0);
       vec2 uvP = vec2(uScreenToUvXp.x * gl_FragCoord.x + uScreenToUvXp.y * gl_FragCoord.y + uScreenToUvXp.z, uScreenToUvYp.x * gl_FragCoord.x + uScreenToUvYp.y * gl_FragCoord.y + uScreenToUvYp.z);
+      float wTap = 0.0;
+      vec2 d0 = uv0 - vec2(0.5), dP = uvP - vec2(0.5);
+      float dAng = uRosette.x > 0.0 ? atan(d0.x * dP.y - d0.y * dP.x, max(1e-8, dot(d0, dP))) : 0.0;
       for (int j = 0; j < 8; j++) {
         if (j >= taps) break;
         float tFrac = uOpen * (float(j) + ph) / float(taps);
-        vec2 uvRaw = mix(uv0, uvP, tFrac);
+        vec2 uvRaw;
+        if (uRosette.x > 0.0) {
+          float angJ = clamp(dAng * tFrac, -1.35, 1.35);
+          float cJ = cos(angJ), sJ = sin(angJ);
+          uvRaw = vec2(0.5) + vec2(cJ * d0.x - sJ * d0.y, sJ * d0.x + cJ * d0.y);
+        } else {
+          uvRaw = mix(uv0, uvP, tFrac);
+        }
         if (beyondRosette(uvRaw)) continue;
         dye += sampleTapE(fract(uvRaw), 0, uFilter, mix(xm, xmP, tFrac));
+        wTap += 1.0;
       }
-      dye /= float(taps);
+      dye = wTap > 0.0 ? (dye / wTap) : vec4(0.0);
     } else {
       dye = sampleUvAndChildE(uv0, xm, 0, uFilter, magE, pptE, uSimTime, true);
     }
