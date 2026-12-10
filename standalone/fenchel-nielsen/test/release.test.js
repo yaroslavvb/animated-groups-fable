@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { releaseKeep, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX } from '../src/release.js';
+import { releaseKeep, penThrowFrom, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX, PEN_LIFT, PEN_SPAN } from '../src/release.js';
 
 // His note of Sun 6 Dec 2026, 13:03, of a drag let go on 22∞: "When I drag and release, there is a little jerk, so
 // it basically stops and then starts going again. So this jerk is kind of noticeable, so I need to get rid of it".
@@ -109,6 +109,51 @@ test('C4: 240 Hz Apple Pencil stepFloor=12 preserves flick inertia across lift l
   const pen = releaseKeep(tr, f, up, { stepFloor: 12 });
   assert.ok(def.keep < 0.35, `default 240 Hz slack drops sharply after ${restMs} ms (got ${def.keep})`);
   assert.ok(pen.keep > 0.5, `stepFloor:12 keeps strong flick inertia at ${restMs} ms lift (got ${pen.keep})`);
+});
+
+// The rule above came with a second one in the figure's own code: a pencil that releaseKeep leaves all but nothing
+// runs on at its speed over its last 35 ms. It had no bound on how long the pencil had stood, so a pencil held still
+// for half a second and lifted threw the figure. Found Wed 9 Dec 2026 (the page's check of a pencil that rests before
+// it lets go had failed since the rule came); the rule is penThrowFrom now, with the bound.
+test('a pencil whose lift is heard of late runs on at its speed over its last 35 ms; one that stood a tenth of a second does not', () => {
+  const tr = hand(() => 0.8, { hz: 240, ms: 90 }), f = from90(tr), n = tr.length, step = 1000 / 240;
+  for (const late of [0, 28, 60, PEN_LIFT - 1]) {
+    const w = penThrowFrom(tr, f, 5000 + late, 0.08);
+    assert.ok(w >= 0 && w < n - 1, `heard of ${late} ms late: a throw (from ${w})`);
+    const span = tr[n - 1].s - tr[w].s;
+    assert.ok(span <= PEN_SPAN + 1e-9 && span > PEN_SPAN - step - 1e-9, `its speed is taken over ${span.toFixed(1)} ms`);
+    // (releaseKeep alone had kept little or none of the later ones: that is what the rule is for)
+    if (late >= 60) assert.equal(releaseKeep(tr, f, 5000 + late, { stepFloor: 12 }).keep, 0);
+  }
+  for (const stood of [PEN_LIFT, 150, 450, 5000]) assert.equal(penThrowFrom(tr, f, 5000 + stood, 0.08), -1, `stood ${stood} ms: no throw`);
+  // (a time of letting go that is no number: it let go as it made its last move)
+  assert.ok(penThrowFrom(tr, f, NaN, 0.08) >= 0);
+  assert.equal(PEN_LIFT, 100);
+  assert.equal(PEN_SPAN, 35);
+});
+
+test('a pencil that had all but stopped at its last places, or had turned back, is no throw of that kind', () => {
+  // (slower over its last 35 ms than the least a run is)
+  const slow = hand((u) => (u > -40 ? 0.05 : 0.8), { hz: 240, ms: 90 });
+  assert.equal(penThrowFrom(slow, from90(slow), 5000 + 28, 0.08), -1);
+  assert.ok(penThrowFrom(slow, from90(slow), 5000 + 28, 0.04) >= 0, 'against a lower least it is one');
+  // (back over its last 30 ms: against the way of its stroke, though fast enough)
+  const back = hand((u) => (u > -30 ? -0.3 : 0.8), { hz: 240, ms: 90 }), nb = back.length;
+  const wb = nb - 1 - 8, far = Math.hypot(back[nb - 1].x - back[wb].x, back[nb - 1].y - back[wb].y) / (back[nb - 1].s - back[wb].s);
+  assert.ok(far > 0.08, `it went ${far.toFixed(2)} px a ms over its last 35 ms`);
+  assert.equal(penThrowFrom(back, from90(back), 5000 + 28, 0.08), -1);
+  // (too few places, or none to take a speed over)
+  assert.equal(penThrowFrom([], 0, 5), -1);
+  assert.equal(penThrowFrom(null, 0, 5), -1);
+  assert.equal(penThrowFrom([{ x: 0, y: 0, s: 1 }], 0, 5), -1);
+  const two = [{ x: 0, y: 0, s: 1000 }, { x: 30, y: 0, s: 1002 }];
+  assert.equal(penThrowFrom(two, 0, 1010, 0.08), -1, 'two places 2 ms apart: no speed to take');
+  assert.equal(penThrowFrom(two, 1, 1010, 0.08), -1);
+  // (places 40 ms apart, as where frames are long: the one before the last; and places told by `t`)
+  const apart = [{ x: 0, y: 0, s: 1000 }, { x: 30, y: 0, s: 1040 }, { x: 60, y: 0, s: 1080 }];
+  assert.equal(penThrowFrom(apart, 0, 1090, 0.08), 1);
+  assert.equal(penThrowFrom(apart.map((q) => ({ x: q.x, y: q.y, t: q.s })), 0, 1090, 0.08), 1);
+  assert.equal(penThrowFrom(apart, 0, 1080 + PEN_LIFT, 0.08), -1);
 });
 
 test('the hand of the browser checks (ten moves 10 ms apart, let go 10 ms after the last) keeps all', () => {

@@ -25,7 +25,7 @@ import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, sub, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitPlate, emitTube, buildExtendedMesh } from './gl3-mesh.js';
-import { releaseKeep, stampOf } from './release.js';
+import { releaseKeep, penThrowFrom, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
@@ -1746,15 +1746,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (dt < 4) return false;
     // (the share of its mean speed the run sets out with: none where the hand had slowed to a stop, or had stood)
     let keep = releaseKeep(trail, from, up, isPen ? { stepFloor: 12 } : null).keep;
-    if (isPen && keep < 0.25 && trail.length >= 2) {
-      let wFrom = trail.length - 1;
-      for (let i = trail.length - 2; i >= 0 && end.s - trail[i].s <= 35; i--) wFrom = i;
-      if (wFrom === trail.length - 1) wFrom = trail.length - 2;
-      const wf = trail[wFrom], wdt = end.s - wf.s;
-      const wdx = end.x - wf.x, wdy = end.y - wf.y;
-      if (wdt >= 4 && Math.hypot(wdx, wdy) / wdt >= RUN_MIN && (end.x - first.x) * wdx + (end.y - first.y) * wdy > 0) {
-        first = wf; dt = wdt; keep = 1;
-      }
+    if (isPen && keep < 0.25) {
+      // (a pencil's lift is heard of late, so one that was still going at its last places is a throw: but not one
+      //  that had stood a tenth of a second since. release.js, penThrowFrom)
+      const w = penThrowFrom(trail, from, up, RUN_MIN);
+      if (w >= 0) { first = trail[w]; dt = end.s - first.s; keep = 1; }
     }
     let vx = (keep * (end.x - first.x)) / dt, vy = (keep * (end.y - first.y)) / dt;
     const s = Math.hypot(vx, vy);

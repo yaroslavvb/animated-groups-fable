@@ -63,3 +63,32 @@ export function releaseKeep(trail, from, up, opts = null) {
   const bySlope = Math.max(0, Math.min(1, slope / SLOW_SLACK));
   return { keep: byRest * bySlope, rest, step, slope };
 }
+
+/**
+ * A pencil's letting go is heard of late: its last move can be a few frames old when the page hears that it has left
+ * the glass, and by releaseKeep that is a hand that stood. So a pencil which releaseKeep leaves all but nothing runs
+ * on all the same, at its speed over its last PEN_SPAN ms, where over those it still went the way of its stroke at
+ * `runMin` px a ms or more (the other session's rule of Tue 8 Dec 2026, for his note of 13:55: "I'm controlling the
+ * surface with my pencil right now. There should be some inertia").
+ *
+ * Not where it had stood PEN_LIFT ms or more since its last move: no lift is heard of that late, and that is a hand
+ * which stopped, stood and let go. The rule came without this bound, and a pencil held still for half a second and
+ * then lifted sent the figure off at the speed it had before it stopped (found Wed 9 Dec 2026: a check of this page
+ * had failed since the rule came).
+ *
+ *   trail, from, up: as for releaseKeep.
+ * → the index of the place the run's speed is to be taken from (to the last of the trail); -1: no run of this kind.
+ */
+export const PEN_LIFT = 100, PEN_SPAN = 35;
+export function penThrowFrom(trail, from, up, runMin = 0) {
+  const n = trail ? trail.length : 0;
+  if (n < 2 || !(from >= 0) || from > n - 2) return -1;
+  const when = (q) => (Number.isFinite(q.s) ? q.s : q.t), end = trail[n - 1], first = trail[from], tEnd = when(end);
+  if (Number.isFinite(up) && up - tEnd >= PEN_LIFT) return -1;
+  let w = n - 1;
+  for (let i = n - 2; i >= 0 && tEnd - when(trail[i]) <= PEN_SPAN; i--) w = i;
+  if (w === n - 1) w = n - 2;                                              // (places that come far apart: the one before the last)
+  const dt = tEnd - when(trail[w]), dx = end.x - trail[w].x, dy = end.y - trail[w].y;
+  if (!(dt >= 4) || Math.hypot(dx, dy) / dt < runMin) return -1;
+  return (end.x - first.x) * dx + (end.y - first.y) * dy > 0 ? w : -1;
+}

@@ -1876,6 +1876,13 @@ section('his note on the iPad', async () => {
   await T.waitForTimeout(300);
   const e3r = await eyeOf();
   ok(near3(turnBy(e0, f3r.atLast), [0, 0.48, 0], 1e-9) && near3(turnBy(e0, e3r), [0, 0.48, 0], 1e-9) && !f3r.going, 'a mouse on the figure turns it at once and stops when rested before release', `(turned ${turnBy(e0, e3r)[1].toFixed(3)})`);
+  // (a lift that is heard of late is a pencil's alone: a mouse that stood 60 ms had stood. Wrong version: the
+  //  pencil's rule for every pointer)
+  await T.click('#reset3'); await rest(T);
+  const f3s = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63, hold: 50 });
+  await T.waitForTimeout(300);
+  const e3s = await eyeOf();
+  ok(near3(turnBy(e0, e3s), [0, 0.48, 0], 1e-9) && !f3s.going, 'a mouse that stood 60 ms before it let go throws nothing either (the lift heard of late is a pencil\'s alone)', `(turned ${turnBy(e0, e3s)[1].toFixed(3)})`);
   await T.click('#reset3'); await rest(T);
   const f3 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63 });
   await T.waitForTimeout(250);
@@ -1918,7 +1925,21 @@ section('his note on the iPad', async () => {
   const g2 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 450 });
   await rest(T);
   const eg = await eyeOf();
-  ok(!g2.going && near3(turnBy(e0, eg), [0, 0.48, 0], 1e-6) && Math.hypot(...turnBy(g2.atLast, eg)) > 0.01 && Math.hypot(...turnBy(g2.atUp, eg)) < 1e-9, 'and a pencil that rests before it lets go turns smoothly like a finger', `(turned ${turnBy(e0, eg)[1].toFixed(3)}; ${Math.hypot(...turnBy(g2.atLast, eg)).toFixed(3)} still to turn at the last move)`);
+  // (Under a pencil the figure turns at once, as under a mouse, since the other session's change of Tue 8 Dec 2026
+  //  for his note of 13:55, and a pencil's lift, which is heard of late, is a throw. That change sent the figure off
+  //  after a pencil that had stood half a second as well: this check said "turned 2.803" from then until Wed 9 Dec,
+  //  when the rule was given its bound. release.js, penThrowFrom.)
+  ok(!g2.going && near3(turnBy(e0, g2.atLast), [0, 0.48, 0], 1e-9) && near3(turnBy(e0, eg), [0, 0.48, 0], 1e-9), 'and a pencil that rests half a second before it lets go leaves the figure where its stroke put it: no run', `(turned ${turnBy(e0, eg)[1].toFixed(3)}; ${Math.hypot(...turnBy(g2.atLast, eg)).toExponential(1)} more after the pencil's last move)`);
+  await T.click('#reset3'); await rest(T);
+  const g3 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 50 });
+  await T.waitForTimeout(250);
+  const g3mid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
+  ok(g3.going && g3mid.going && turnBy(e0, g3mid.q)[1] > 0.48 + 0.3, 'a pencil whose lift is heard of 60 ms after its last move throws the figure still', `(a quarter of a second later it has turned ${turnBy(e0, g3mid.q)[1].toFixed(2)}; the stroke alone turns 0.48)`);
+  await rest(T); await T.click('#reset3'); await rest(T);
+  const g4 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 140 });
+  await rest(T);
+  const eg4 = await eyeOf();
+  ok(!g4.going && near3(turnBy(e0, eg4), [0, 0.48, 0], 1e-9), 'one that stood 150 ms throws nothing', `(turned ${turnBy(e0, eg4)[1].toFixed(3)})`);
   await T.click('#reset3'); await rest(T);
   const two = await T.evaluate(async () => {
     const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, fr = () => new Promise((f) => requestAnimationFrame(f));

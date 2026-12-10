@@ -14118,8 +14118,69 @@ their frame rates is not mine to say); `npm run test:120hz`, skipped at his word
 build from 16:11 (version `310af8fa901d`), the same to the character, and GitHub Pages byte for byte at 16:13.
 Against the Pages address the note's section passed, 17 of 17.
 
+## A pencil that stood before it let go no longer throws the figure (Wed 9 Dec 2026)
+
+His note of Tue 8 Dec, 13:55:
+
+> Um, the surface, I'm controlling the surface with my pencil right now. There should be some inertia similar to
+> how inertia is implemented for the spherical turbulence
+
+The other session built it that afternoon (`909702a4`): under a pencil the figure turns at once, as under a mouse,
+and runs on when the pencil lets go while it moves. A pencil's lift is heard of late, so the pencil was given two
+allowances: the rest that costs nothing is longer for it (a step of 12 ms at the least), and a pencil that the
+rule of standing leaves all but nothing runs on all the same, at its speed over its last 35 ms.
+
+**What was wrong.** The second allowance did not ask how long the pencil had stood. A pencil that stopped, stood
+half a second and was lifted threw the figure at the speed it had before it stopped: in the page's check the
+figure turned 2.80 where the stroke turns 0.48. That check (a pencil that rests before it lets go) has failed on
+main since that commit. I had counted it among the other session's failures in every whole run since without
+reading what it said, until I went over the older notes today.
+
+**Now** the allowance is a rule of its own with a bound (`src/release.js`, `penThrowFrom`): no run where the
+pencil had stood a tenth of a second or more since its last move (`PEN_LIFT`, 100 ms). A lift heard of less than
+that late is a throw, as the other session meant.
+
+| a pencil on the figure: ten moves 10 ms apart, then | before | now |
+|---|---|---|
+| it lets go 10 ms after the last | runs on | runs on |
+| its lift is heard of 60 ms after the last | runs on | runs on |
+| it stands 150 ms and lets go | runs on (turned 2.80) | stays where the stroke put it (0.48) |
+| it stands half a second and lets go | runs on (turned 2.80) | stays (0.48) |
+
+Whether his iPad showed this I cannot say. A pencil resting on the glass may go on sending moves, since its
+pressure changes; its trail then ends at rest and nothing was thrown. A pencil that sends nothing while it stands
+was thrown.
+
+The check had asked that a pencil turn the figure "smoothly like a finger", with a finger's lag. Under a pencil
+the figure has turned at once since `909702a4`, so it asks what holds now: the figure is where the stroke put it
+at the pencil's last move, and stays.
+
+**Checked.** Unit tests (`test/release.test.js`, 14, two of them new): a lift heard of 0, 28, 60 and 99 ms late
+is a throw, its speed taken over the last 35 ms; a pencil that stood 100, 150, 450 or 5000 ms throws nothing; nor
+does one that had all but stopped at its last places, or had turned back. In Chrome on the mini the section of
+his note on the iPad, alone: **23 of 23**, three checks new (a lift heard of 60 ms late still throws; a pencil
+that stood 150 ms does not; a mouse that stood 60 ms does not).
+
+The whole suite ran once, ten at a time, on the tree that ships (this change on main's `ace76304`): **2105 of
+2171**, unit tests 1329 of 1329 (17 checks do not apply on the mini). Before the other session's commit of 16:23
+(`ace76304`) came in, the same change had 2125 of 2172 on main's `5c1ecd5e`, the pencil's check no longer among
+the failing. Of the 64 names that fail now, 46 failed then; 17 are new with `ace76304` and fail the same on
+main's own tree (Unfold's frame and its drag, the catalog's counts and its swipes, the pencil's width as Monday's
+check has it: the next changes here); one, a timing of gray lines on ∗642 by night, comes and goes from run to run.
+
+**Wrong versions:** seven, each built and run in the browser, all refused: the bound gone (main as it was); the
+bound at 30 ms; at 300 ms; no allowance for a late lift at all; the rule not told when the pencil let go; the
+letting go's time read off a wrong clock; the pencil's rule given to every pointer. The first pass left the last
+of these: nothing asked what a mouse does after a short rest. A check does now.
+
+**Not tried:** in hand, with an Apple Pencil on his iPad; `npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- A pencil that stood before it let go no longer throws the figure (Wed 9 Dec 2026): the bound is a tenth of a
+  second. Shorter, and a lift that is heard of late would be no throw; whether an Apple Pencil's lift is ever
+  heard of later than that I have not measured. A pencil that slows to a crawl and lets go still runs on at the
+  crawl's speed (the other session's rule, left as it is).
 - Play's pace goes to sixteen times (Wed 9 Dec 2026): the slider keeps its scale and grows to the right, so the
   page's own pace is a third of the way along and not in the middle (a mark under the track shows it); the slow
   end stays a quarter; nothing was slowed for any surface or print, so at ×16 a sphere turns more than once a

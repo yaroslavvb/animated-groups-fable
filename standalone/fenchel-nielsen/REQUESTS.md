@@ -4218,6 +4218,24 @@ shows it); the slow end stays a quarter; nothing is slowed at ×16 on any surfac
 
 → **Not tried:** in hand; his phone and his iPad.
 
+## Tue 8 Dec 2026, 13:55, his note: the surface under a pencil should have inertia
+
+(Built by the other session, `909702a4`, Tue 8 Dec; its bound by session `cca6d512`, on the Intel, Wed 9 Dec.
+README: "A pencil that stood before it let go no longer throws the figure".)
+
+> Um, the surface, I'm controlling the surface with my pencil right now. There should be some inertia similar to
+> how inertia is implemented for the spherical turbulence
+
+→ **Built** by the other session (Tue 8 Dec 2026): under a pencil the figure turns at once and runs on when the
+pencil lets go while it moves, also where its lift is heard of late.
+
+→ **Repaired** (Wed 9 Dec 2026): a pencil that had stood before it let go threw the figure as well, at the speed
+of before it stopped. One that stood a tenth of a second or more now leaves the figure where it is.
+
+→ **His to judge:** the tenth of a second.
+
+→ **Not tried:** in hand, with an Apple Pencil.
+
 ## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
 
 (Session `11c0ea7a`, on the Intel. README: "Unfold on a surface with handles".)
