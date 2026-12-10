@@ -47,7 +47,8 @@ const state = {
   filterN: 0,      // 0 = All, or 2..6
   filterBucket: 'all', // 'all' | 'cyclic' | 'abelian' | 'normal-nonabelian' | 'non-normal'
   collapseAffine: true,
-  viewMode: 'lattice', // 'lattice' | 'cards'
+  viewMode: 'cards',   // 'cards' | 'lattice'
+  latticeModalOpen: false,
   latticeZoom: '100',  // 'fit' | '75' | '100' | '125'
   highlightedGen: null,
   walkerSteps: [], // [{ gen, word, perm }]
@@ -116,8 +117,8 @@ function saveHash() {
   if (state.genSetId && state.genSetId !== 'catalog') {
     params.set('gs', state.genSetId);
   }
-  if (state.viewMode === 'cards') {
-    params.set('v', 'cards');
+  if (state.viewMode === 'lattice') {
+    params.set('v', 'lattice');
   }
   try {
     window.history.replaceState(null, '', '#' + params.toString());
@@ -140,6 +141,7 @@ function selectGroup(fam, name) {
   state.fam = fam;
   state.groupName = name;
   state.genSetId = 'catalog';
+  state.latticeModalOpen = false;
   state.walkerSteps = [];
   state.highlightedGen = null;
   state.hoverWord = null;
@@ -487,6 +489,120 @@ function renderLatticeSvg(g, list, activeSub) {
     )
     .join('');
 
+  return {
+    W,
+    H,
+    svgW,
+    svgH,
+    isFit,
+    sampleEdges,
+    gs,
+    legendChips,
+    svgHtml: `
+      <svg class="lattice-svg${isFit ? ' is-fit' : ''}" viewBox="0 0 ${W} ${H}" width="${svgW}" height="${svgH}" role="region" aria-label="Subgroup inclusion lattice with Schreier graphs">
+        <defs>${renderLatticeMarkerDefs(sampleEdges)}</defs>
+        ${guides.join('')}
+        ${baseEdges.join('')}
+        ${hotEdges.join('')}
+        ${nodes.join('')}
+      </svg>
+    `,
+  };
+}
+
+function renderCompactLatticeSvg(g, list, activeSub) {
+  if (!list.length) {
+    return `<div class="empty-state">No subgroups match these filters. <button type="button" class="btn is-sm" id="btn-reset-filters">Reset filters</button></div>`;
+  }
+  const lat = getCachedLattice(g, list);
+  const rowsByN = new Map();
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i].n;
+    if (!rowsByN.has(n)) rowsByN.set(n, []);
+    rowsByN.get(n).push(i);
+  }
+  const ns = [1, ...Array.from(rowsByN.keys()).sort((a, b) => a - b)];
+  orderLatticeRows(ns, rowsByN, lat, list);
+
+  const rowH = 54;
+  const maxCols = Math.max(1, ...Array.from(rowsByN.values()).map((a) => a.length));
+  const W = Math.max(360, maxCols * 88 + 32);
+  const H = ns.length * rowH + 24;
+
+  const pos = new Map();
+  pos.set(-1, [W / 2, 24]);
+  ns.slice(1).forEach((n, rIdx) => {
+    const indices = rowsByN.get(n);
+    const y = 24 + (rIdx + 1) * rowH;
+    const gap = W / (indices.length + 1);
+    indices.forEach((subIdx, cIdx) => {
+      pos.set(subIdx, [gap * (cIdx + 1), y]);
+    });
+  });
+
+  const activeIdx = activeSub ? list.findIndex((s) => s.name === activeSub.name) : -1;
+  const relatedParents = new Set(activeIdx >= 0 ? lat.parentsOf[activeIdx] : []);
+  const relatedChildren = new Set(activeIdx >= 0 ? lat.childrenOf[activeIdx] : []);
+
+  const edges = [];
+  for (const childIdx of lat.topChildren) {
+    const [x1, y1] = pos.get(-1);
+    const [x2, y2] = pos.get(childIdx);
+    const hot = childIdx === activeIdx;
+    edges.push(
+      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${hot ? '#1d4ed8' : '#cbd5e1'}" stroke-width="${hot ? 2.2 : 1.2}"/>`
+    );
+  }
+  for (let i = 0; i < list.length; i++) {
+    const [x2, y2] = pos.get(i);
+    for (const pIdx of lat.parentsOf[i]) {
+      const [x1, y1] = pos.get(pIdx);
+      const hot = i === activeIdx || pIdx === activeIdx;
+      edges.push(
+        `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${hot ? '#1d4ed8' : '#cbd5e1'}" stroke-width="${hot ? 2.2 : 1.2}"/>`
+      );
+    }
+  }
+
+  const nodes = [];
+  const [gx, gy] = pos.get(-1);
+  nodes.push(
+    `<g><rect x="${(gx - 38).toFixed(1)}" y="${(gy - 13).toFixed(1)}" width="76" height="26" rx="13" fill="#18181b"/>` +
+      `<text x="${gx.toFixed(1)}" y="${(gy + 4).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--mono)" fill="#ffffff">${esc(dispSym(g.name))}</text></g>`
+  );
+
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    const [x, y] = pos.get(i);
+    const isSel = i === activeIdx;
+    const isRel = relatedParents.has(i) || relatedChildren.has(i);
+    const fill = isSel ? '#eff6ff' : isRel ? '#f8fafc' : '#ffffff';
+    const stroke = isSel ? '#1d4ed8' : isRel ? '#475569' : s.info.normal ? '#15805d' : '#c2410c';
+    const sw = isSel ? 2.4 : 1.4;
+    const label = dispSym(s.type) + `[${s.n}]` + (s.name.includes('#') ? '#' + s.name.split('#')[1] : '');
+    const rx = s.info.cyclic ? 13 : s.info.normal ? 8 : 4;
+    nodes.push(
+      `<g class="lat-node" data-sub="${esc(s.name)}" role="button" tabindex="0">` +
+        `<rect x="${(x - 40).toFixed(1)}" y="${(y - 14).toFixed(1)}" width="80" height="28" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>` +
+        `<text x="${x.toFixed(1)}" y="${(y + 1).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--mono)" fill="#18181b">${esc(label)}</text>` +
+        `<text x="${x.toFixed(1)}" y="${(y + 11).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#64748b">${esc(s.info.label)}${s.k > 1 ? ` · .1..${s.k}` : ''}</text>` +
+        `</g>`
+    );
+  }
+
+  return `
+    <div class="compact-lat-head">
+      <span class="filter-label" style="margin-right:0;">Hasse lattice</span>
+      <button type="button" class="btn is-sm" data-lattice-popout="open" title="Open large subgroup lattice with clickable Schreier graphs">Pop out ⤢</button>
+    </div>
+    <div class="lattice-wrap-compact">
+      <svg class="lattice-svg-compact" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${edges.join('')}${nodes.join('')}</svg>
+    </div>
+  `;
+}
+
+function renderLatticeModal(g, list, activeSub) {
+  const gs = activeGenSet(g);
   const genSetBar =
     g.genSets.length > 1
       ? `<div class="genset-bar">${g.genSets
@@ -509,26 +625,43 @@ function renderLatticeSvg(g, list, activeSub) {
     )
     .join('');
 
+  const body = !list.length
+    ? `<div class="empty-state">No subgroups match these filters. <button type="button" class="btn is-sm" id="btn-reset-filters">Reset filters</button></div>`
+    : (() => {
+        const rendered = renderLatticeSvg(g, list, activeSub);
+        return (
+          `<div class="lattice-legend">${rendered.legendChips}</div>` +
+          `<div class="lattice-wrap lattice-modal-wrap">${rendered.svgHtml}</div>`
+        );
+      })();
+
+  const selBadge = activeSub
+    ? `<span class="badge">${esc(dispSym(activeSub.name))}.${state.placementIdx + 1}</span>`
+    : '';
+
   return `
-    <div class="lattice-head">
-      <div>
-        <h2>Subgroup Inclusion Lattice</h2>
-        <span class="stage-hint">Click any card to select its subgroup · click any colored bead inside a Schreier graph to jump to its coset placement</span>
+    <div class="lattice-modal-backdrop" id="lattice-modal-backdrop" role="dialog" aria-modal="true" aria-label="Expanded subgroup lattice">
+      <div class="lattice-modal">
+        <div class="lattice-head">
+          <div>
+            <div class="hero-title-wrap">
+              <h2>Subgroup Inclusion Lattice — ${esc(dispSym(g.name))}</h2>
+              ${selBadge}
+            </div>
+            <span class="stage-hint">Click any Schreier graph card or colored bead to select and jump to tiling</span>
+          </div>
+          <div class="lattice-tools">
+            ${genSetBar}
+            <label class="toggle-check">
+              <input type="checkbox" id="chk-aff-modal" ${state.collapseAffine ? 'checked' : ''}>
+              <span>Collapse affine (#k)</span>
+            </label>
+            <div class="view-seg lattice-zoom" role="group" aria-label="Lattice zoom">${zoomBtns}</div>
+            <button type="button" class="btn is-sm" id="btn-lattice-close">Close ✕</button>
+          </div>
+        </div>
+        ${body}
       </div>
-      <div class="lattice-tools">
-        ${genSetBar}
-        <div class="view-seg lattice-zoom" role="group" aria-label="Lattice zoom">${zoomBtns}</div>
-      </div>
-    </div>
-    <div class="lattice-legend">${legendChips}</div>
-    <div class="lattice-wrap">
-      <svg class="lattice-svg${isFit ? ' is-fit' : ''}" viewBox="0 0 ${W} ${H}" width="${svgW}" height="${svgH}" role="region" aria-label="Subgroup inclusion lattice with Schreier graphs">
-        <defs>${renderLatticeMarkerDefs(sampleEdges)}</defs>
-        ${guides.join('')}
-        ${baseEdges.join('')}
-        ${hotEdges.join('')}
-        ${nodes.join('')}
-      </svg>
     </div>
   `;
 }
@@ -626,9 +759,12 @@ function renderAll() {
             <input type="checkbox" id="chk-aff" ${state.collapseAffine ? 'checked' : ''}>
             <span>Collapse affine (#k)</span>
           </label>
-          <div class="view-seg" role="group" aria-label="Browser view">
-            <button type="button" class="${state.viewMode === 'lattice' ? 'is-active' : ''}" data-view="lattice">Lattice</button>
-            <button type="button" class="${state.viewMode === 'cards' ? 'is-active' : ''}" data-view="cards">Cards</button>
+          <div class="toolbar-right">
+            <div class="view-seg" role="group" aria-label="Browser view">
+              <button type="button" class="${state.viewMode === 'cards' ? 'is-active' : ''}" data-view="cards">Cards</button>
+              <button type="button" class="${state.viewMode === 'lattice' ? 'is-active' : ''}" data-view="lattice">Lattice</button>
+            </div>
+            <button type="button" class="btn is-sm popout-trigger" data-lattice-popout="open" title="Open large subgroup lattice with clickable Schreier graphs" aria-label="Pop out large lattice" ${g.subs.length ? '' : 'disabled'}>⤢</button>
           </div>
         </div>
         <div class="sub-count">
@@ -636,12 +772,12 @@ function renderAll() {
         </div>
       </div>
 
-      <div class="panel${state.viewMode === 'lattice' ? ' lattice-panel' : ''}">
+      <div class="panel">
         ${
           !g.subs.length
             ? `<div class="empty-state"><strong>${esc(dispSym(g.name))}</strong> has no proper subgroups of index 2–6.<br><span style="font-size:12px;">For instance, the triangle group 237 is simple up to much higher index.</span></div>`
             : state.viewMode === 'lattice'
-              ? renderLatticeSvg(g, visibleSubs, sub)
+              ? renderCompactLatticeSvg(g, visibleSubs, sub)
               : !visibleSubs.length
                 ? `<div class="empty-state">No subgroups match these filters. <button type="button" class="btn is-sm" id="btn-reset-filters">Reset filters</button></div>`
                 : `<div class="sub-grid">${visibleSubs
@@ -682,17 +818,18 @@ function renderAll() {
     </aside>
   `;
 
-  const prevWrap = document.querySelector('.lattice-wrap');
+  const prevWrap = document.querySelector('.lattice-modal-wrap');
   const scrollSnap = prevWrap
     ? { key: `${state.fam}:${state.groupName}`, left: prevWrap.scrollLeft, top: prevWrap.scrollTop }
     : null;
 
   const stageHtml = sub ? renderStageHtml(g, sub) : renderEmptyStageHtml(g);
+  const modalHtml = state.latticeModalOpen && g.subs.length ? renderLatticeModal(g, visibleSubs, sub) : '';
 
-  root.innerHTML = `${topbar}<main class="workspace${state.viewMode === 'lattice' ? ' is-lattice' : ''}">${browserHtml}${stageHtml}</main>`;
+  root.innerHTML = `${topbar}<main class="workspace">${browserHtml}${stageHtml}</main>${modalHtml}`;
   bindEvents(g, sub);
-  if (state.viewMode === 'lattice') {
-    const newWrap = document.querySelector('.lattice-wrap');
+  if (state.latticeModalOpen && g.subs.length) {
+    const newWrap = document.querySelector('.lattice-modal-wrap');
     if (newWrap) {
       if (scrollSnap && scrollSnap.key === `${state.fam}:${state.groupName}`) {
         newWrap.scrollLeft = scrollSnap.left;
@@ -1079,6 +1216,14 @@ function bindEvents(g, sub) {
     });
   }
 
+  const chkAffModal = document.getElementById('chk-aff-modal');
+  if (chkAffModal) {
+    chkAffModal.addEventListener('change', () => {
+      state.collapseAffine = chkAffModal.checked;
+      renderAll();
+    });
+  }
+
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.viewMode = btn.getAttribute('data-view');
@@ -1086,6 +1231,31 @@ function bindEvents(g, sub) {
       renderAll();
     });
   });
+
+  document.querySelectorAll('[data-lattice-popout="open"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.latticeModalOpen = true;
+      renderAll();
+    });
+  });
+
+  const btnLatClose = document.getElementById('btn-lattice-close');
+  if (btnLatClose) {
+    btnLatClose.addEventListener('click', () => {
+      state.latticeModalOpen = false;
+      renderAll();
+    });
+  }
+
+  const backdrop = document.getElementById('lattice-modal-backdrop');
+  if (backdrop) {
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) {
+        state.latticeModalOpen = false;
+        renderAll();
+      }
+    });
+  }
 
   document.querySelectorAll('[data-lat-zoom]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1107,7 +1277,10 @@ function bindEvents(g, sub) {
     const go = (ev) => {
       ev.stopPropagation();
       const targetSub = g.subs.find((x) => x.name === el.getAttribute('data-lat-sub'));
-      if (targetSub) selectSubAndBead(targetSub, Number(el.getAttribute('data-lat-bead')));
+      if (targetSub) {
+        state.latticeModalOpen = false;
+        selectSubAndBead(targetSub, Number(el.getAttribute('data-lat-bead')));
+      }
     };
     el.addEventListener('click', go);
     el.addEventListener('keydown', (ev) => {
@@ -1121,7 +1294,10 @@ function bindEvents(g, sub) {
   document.querySelectorAll('[data-sub]').forEach((el) => {
     const go = () => {
       const target = g.subs.find((x) => x.name === el.getAttribute('data-sub'));
-      if (target) selectSub(target);
+      if (target) {
+        if (el.closest('.lattice-modal')) state.latticeModalOpen = false;
+        selectSub(target);
+      }
     };
     el.addEventListener('click', go);
     if (el.tagName !== 'BUTTON') {
@@ -1300,6 +1476,13 @@ window.addEventListener('resize', () => {
 window.addEventListener('hashchange', () => {
   loadHash();
   renderAll();
+});
+
+window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && state.latticeModalOpen) {
+    state.latticeModalOpen = false;
+    renderAll();
+  }
 });
 
 loadHash();
