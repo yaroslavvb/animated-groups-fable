@@ -1,0 +1,943 @@
+import catalogData from './catalog-data.json';
+import {
+  PALETTE,
+  dispSym,
+  parseCosets,
+  applyWord,
+  placementClasses,
+  classifyColorGroup,
+  analyzeGenerators,
+  buildLattice,
+  catalogEntryUrl,
+} from './math.js';
+import { renderSchreierGraph, renderMiniSchreier } from './schreier-svg.js';
+import { renderTiling, hitTestTiling } from './tiling.js';
+
+const groupByKey = new Map();
+for (const g of catalogData.groups) {
+  groupByKey.set(`${g.fam}:${g.name}`, g);
+}
+
+function enrichGroup(g) {
+  if (g._enriched) return g;
+  g._enriched = true;
+  for (const s of g.subs) {
+    s.genPerms = parseCosets(s.cosets, g.gens);
+    s.info = classifyColorGroup(s.genPerms, s.n);
+    s.classes = placementClasses(s.cosets, s.n);
+    s.genEdges = analyzeGenerators(g.gens, g.rels, s.genPerms);
+    s.affKey = s.aff || s.name;
+  }
+  return g;
+}
+
+const state = {
+  fam: 'hyperbolic',
+  groupName: '*238',
+  subName: '*238/*248[3]',
+  placementIdx: 0, // 0..K-1
+  activeBead: 0,   // specific bead index inside classes[placementIdx]
+  filterN: 0,      // 0 = All, or 2..6
+  filterBucket: 'all', // 'all' | 'cyclic' | 'abelian' | 'normal-nonabelian' | 'non-normal'
+  collapseAffine: true,
+  viewMode: 'cards', // 'cards' | 'lattice'
+  highlightedGen: null,
+  walkerWord: '',
+  hoverWord: null,
+  hoverBead: null,
+  hideSameSeams: false,
+  showHDomain: false,
+  showMotifs: true,
+  sphereRot: [0.42, -0.35],
+};
+
+function loadHash() {
+  const raw = (window.location.hash || '').replace(/^#/, '');
+  if (!raw) return;
+  const params = new URLSearchParams(raw);
+  const gName = params.get('g');
+  const fam = params.get('fam');
+  let targetGroup = null;
+  if (fam && gName && groupByKey.has(`${fam}:${gName}`)) {
+    targetGroup = groupByKey.get(`${fam}:${gName}`);
+  } else if (gName) {
+    targetGroup = catalogData.groups.find((x) => x.name === gName) || null;
+  }
+  if (targetGroup) {
+    state.fam = targetGroup.fam;
+    state.groupName = targetGroup.name;
+    enrichGroup(targetGroup);
+    const subName = params.get('sub');
+    const foundSub = targetGroup.subs.find((s) => s.name === subName) || targetGroup.subs[0] || null;
+    state.subName = foundSub ? foundSub.name : '';
+    const p = Number(params.get('p') || '1');
+    if (foundSub && p >= 1 && p <= foundSub.k) {
+      state.placementIdx = p - 1;
+      state.activeBead = foundSub.classes[state.placementIdx][0];
+    } else if (foundSub) {
+      state.placementIdx = 0;
+      state.activeBead = foundSub.classes[0][0];
+    }
+  }
+}
+
+function saveHash() {
+  const params = new URLSearchParams();
+  params.set('fam', state.fam);
+  params.set('g', state.groupName);
+  if (state.subName) {
+    params.set('sub', state.subName);
+    params.set('p', String(state.placementIdx + 1));
+  }
+  try {
+    window.history.replaceState(null, '', '#' + params.toString());
+  } catch {
+    // ignore in restricted embeds
+  }
+}
+
+function currentGroup() {
+  const g = groupByKey.get(`${state.fam}:${state.groupName}`) || catalogData.groups[0];
+  return enrichGroup(g);
+}
+
+function currentSub(g) {
+  if (!g.subs.length) return null;
+  return g.subs.find((s) => s.name === state.subName) || g.subs[0];
+}
+
+function selectGroup(fam, name) {
+  state.fam = fam;
+  state.groupName = name;
+  state.walkerWord = '';
+  state.hoverWord = null;
+  state.hoverBead = null;
+  const g = currentGroup();
+  const list = getFilteredSubs(g);
+  const pick = list[0] || g.subs[0] || null;
+  if (pick) {
+    state.subName = pick.name;
+    state.placementIdx = 0;
+    state.activeBead = pick.classes[0][0];
+  } else {
+    state.subName = '';
+    state.placementIdx = 0;
+    state.activeBead = 0;
+  }
+  saveHash();
+  renderAll();
+}
+
+function selectSub(sub) {
+  state.subName = sub.name;
+  state.placementIdx = 0;
+  state.activeBead = sub.classes[0][0];
+  state.walkerWord = '';
+  state.hoverWord = null;
+  state.hoverBead = null;
+  saveHash();
+  renderAll();
+}
+
+function selectBead(sub, bead) {
+  const pIdx = sub.classes.findIndex((c) => c.includes(bead));
+  state.placementIdx = pIdx >= 0 ? pIdx : 0;
+  state.activeBead = bead;
+  saveHash();
+  renderAll();
+}
+
+function getFilteredSubs(g) {
+  let list = g.subs;
+  if (state.filterN) list = list.filter((s) => s.n === state.filterN);
+  if (state.filterBucket !== 'all') list = list.filter((s) => s.info.bucket === state.filterBucket);
+  if (state.collapseAffine) {
+    const byAff = new Map();
+    for (const s of list) {
+      if (!byAff.has(s.affKey)) byAff.set(s.affKey, []);
+      byAff.get(s.affKey).push(s);
+    }
+    const collapsed = [];
+    for (const items of byAff.values()) {
+      const activeMatch = items.find((x) => x.name === state.subName);
+      const rep = activeMatch || items.find((x) => x.name === x.affKey) || items[0];
+      collapsed.push({ rep, siblings: items });
+    }
+    return collapsed.map((x) => x.rep);
+  }
+  return list;
+}
+
+function badgeClass(bucket) {
+  if (bucket === 'cyclic') return 'is-cyclic';
+  if (bucket === 'abelian') return 'is-abelian';
+  if (bucket === 'normal-nonabelian') return 'is-normal-na';
+  return 'is-nonnormal';
+}
+
+function bucketText(info) {
+  if (info.cyclic) return 'normal · cyclic';
+  if (info.normal) return 'normal';
+  return 'non-normal';
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function copyText(text, btn) {
+  let ok = false;
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;left:-9999px;top:0;font-size:16px;opacity:0;';
+    document.body.appendChild(area);
+    area.select();
+    ok = document.execCommand('copy');
+    document.body.removeChild(area);
+  } catch {
+    ok = false;
+  }
+  if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+  }
+  if (btn) {
+    const prev = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = prev; }, 1100);
+  }
+}
+
+let lastTilingHits = [];
+
+function renderLatticeSvg(g, list, activeSub) {
+  if (!list.length) {
+    return `<div class="empty-state">No subgroups match the current filter.</div>`;
+  }
+  const lat = buildLattice(list);
+  const rowsByN = new Map();
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i].n;
+    if (!rowsByN.has(n)) rowsByN.set(n, []);
+    rowsByN.get(n).push(i);
+  }
+  const ns = [1, ...Array.from(rowsByN.keys()).sort((a, b) => a - b)];
+  const rowH = 54;
+  const maxCols = Math.max(1, ...Array.from(rowsByN.values()).map((a) => a.length));
+  const W = Math.max(360, maxCols * 88 + 32);
+  const H = ns.length * rowH + 24;
+
+  const pos = new Map(); // idx (-1 for G) -> [x, y]
+  pos.set(-1, [W / 2, 24]);
+  ns.slice(1).forEach((n, rIdx) => {
+    const indices = rowsByN.get(n);
+    const y = 24 + (rIdx + 1) * rowH;
+    const gap = W / (indices.length + 1);
+    indices.forEach((subIdx, cIdx) => {
+      pos.set(subIdx, [gap * (cIdx + 1), y]);
+    });
+  });
+
+  const activeIdx = activeSub ? list.findIndex((s) => s.name === activeSub.name) : -1;
+  const relatedParents = new Set(activeIdx >= 0 ? lat.parentsOf[activeIdx] : []);
+  const relatedChildren = new Set(activeIdx >= 0 ? lat.childrenOf[activeIdx] : []);
+
+  const edges = [];
+  for (const childIdx of lat.topChildren) {
+    const [x1, y1] = pos.get(-1);
+    const [x2, y2] = pos.get(childIdx);
+    const hot = childIdx === activeIdx;
+    edges.push(
+      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${hot ? '#1d4ed8' : '#cbd5e1'}" stroke-width="${hot ? 2.2 : 1.2}"/>`
+    );
+  }
+  for (let i = 0; i < list.length; i++) {
+    const [x2, y2] = pos.get(i);
+    for (const pIdx of lat.parentsOf[i]) {
+      const [x1, y1] = pos.get(pIdx);
+      const hot = i === activeIdx || pIdx === activeIdx;
+      edges.push(
+        `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${hot ? '#1d4ed8' : '#cbd5e1'}" stroke-width="${hot ? 2.2 : 1.2}"/>`
+      );
+    }
+  }
+
+  const nodes = [];
+  // Top G/G[1] node
+  const [gx, gy] = pos.get(-1);
+  nodes.push(
+    `<g><rect x="${(gx - 38).toFixed(1)}" y="${(gy - 13).toFixed(1)}" width="76" height="26" rx="13" fill="#18181b"/>` +
+      `<text x="${gx.toFixed(1)}" y="${(gy + 4).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--mono)" fill="#ffffff">${esc(dispSym(g.name))}</text></g>`
+  );
+
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    const [x, y] = pos.get(i);
+    const isSel = i === activeIdx;
+    const isRel = relatedParents.has(i) || relatedChildren.has(i);
+    const fill = isSel ? '#eff6ff' : isRel ? '#f8fafc' : '#ffffff';
+    const stroke = isSel ? '#1d4ed8' : isRel ? '#475569' : s.info.normal ? '#15805d' : '#c2410c';
+    const sw = isSel ? 2.4 : 1.4;
+    const label = dispSym(s.type) + `[${s.n}]` + (s.name.includes('#') ? '#' + s.name.split('#')[1] : '');
+    const rx = s.info.cyclic ? 13 : s.info.normal ? 8 : 4;
+    nodes.push(
+      `<g class="lat-node" data-sub="${esc(s.name)}" role="button" tabindex="0">` +
+        `<rect x="${(x - 40).toFixed(1)}" y="${(y - 14).toFixed(1)}" width="80" height="28" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>` +
+        `<text x="${x.toFixed(1)}" y="${(y + 1).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--mono)" fill="#18181b">${esc(label)}</text>` +
+        `<text x="${x.toFixed(1)}" y="${(y + 11).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#64748b">${esc(s.info.label)}${s.k > 1 ? ` · .1..${s.k}` : ''}</text>` +
+        `</g>`
+    );
+  }
+
+  return `<div class="lattice-wrap"><svg class="lattice-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${edges.join('')}${nodes.join('')}</svg></div>`;
+}
+
+function renderAll() {
+  const root = document.getElementById('app');
+  const g = currentGroup();
+  const sub = currentSub(g);
+  const famGroups = catalogData.groups.filter((x) => x.fam === state.fam);
+  const visibleSubs = getFilteredSubs(g);
+
+  // Per-index counts in active group (before filterN, after filterBucket)
+  const bucketFiltered = state.filterBucket === 'all'
+    ? g.subs
+    : g.subs.filter((s) => s.info.bucket === state.filterBucket);
+  const countByN = new Map();
+  for (let n = 2; n <= 6; n++) countByN.set(n, 0);
+  const seenAffPerN = new Map();
+  for (const s of bucketFiltered) {
+    if (state.collapseAffine) {
+      const k = `${s.n}:${s.affKey}`;
+      if (seenAffPerN.has(k)) continue;
+      seenAffPerN.set(k, true);
+    }
+    countByN.set(s.n, (countByN.get(s.n) || 0) + 1);
+  }
+
+  // Affine siblings for currently selected subgroup
+  const affSiblings = sub ? g.subs.filter((s) => s.affKey === sub.affKey) : [];
+
+  const topbar = `
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <h1>Coset Schreier Graph</h1>
+          <span class="brand-sub">Subgroup selector · <a href="https://github.com/vbulatov2011/colorsym-catalog" target="_blank" rel="noopener">vbulatov2011/colorsym-catalog</a> (2–6 colors)</span>
+        </div>
+        <div class="fam-tabs" role="tablist" aria-label="Symmetry families">
+          ${catalogData.families
+            .map((f) => {
+              const cnt = catalogData.groups.filter((x) => x.fam === f.id).length;
+              return `<button type="button" class="fam-tab ${f.id === state.fam ? 'is-active' : ''}" data-fam="${esc(f.id)}">${esc(f.title)} <span class="cnt">${cnt}</span></button>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    </header>
+    <div class="group-rail-wrap">
+      <div class="group-rail" role="listbox" aria-label="Parent group">
+        ${famGroups
+          .map((fg) => {
+            const active = fg.name === g.name;
+            const cnt = fg.subs.length;
+            return (
+              `<button type="button" class="grp-pill ${active ? 'is-active' : ''} ${cnt === 0 ? 'is-empty' : ''}" data-group="${esc(fg.name)}">` +
+              `<span class="sym">${esc(dispSym(fg.name))}</span>` +
+              (fg.hm ? `<span class="hm">${esc(fg.hm)}</span>` : '') +
+              `<span class="gcnt">${cnt}</span>` +
+              `</button>`
+            );
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+
+  // Left browser column
+  const browserHtml = `
+    <aside class="browser-col">
+      <div class="panel filter-block">
+        <div class="filter-row">
+          <span class="filter-label">Colors</span>
+          <button type="button" class="pill ${state.filterN === 0 ? 'is-active' : ''}" data-fn="0">All</button>
+          ${[2, 3, 4, 5, 6]
+            .map((n) => {
+              const c = countByN.get(n) || 0;
+              return `<button type="button" class="pill ${state.filterN === n ? 'is-active' : ''}" data-fn="${n}" ${c === 0 ? 'disabled' : ''}>${n}<span class="mini-n">(${c})</span></button>`;
+            })
+            .join('')}
+        </div>
+        <div class="filter-row">
+          <span class="filter-label">Action</span>
+          ${[
+            ['all', 'All'],
+            ['cyclic', 'Cyclic Cₙ'],
+            ['abelian', 'V₄'],
+            ['normal-nonabelian', 'Normal D₃'],
+            ['non-normal', 'Non-normal'],
+          ]
+            .map(
+              ([id, lbl]) =>
+                `<button type="button" class="pill ${state.filterBucket === id ? 'is-active' : ''}" data-fb="${id}">${lbl}</button>`
+            )
+            .join('')}
+        </div>
+        <div class="toolbar-row">
+          <label class="toggle-check">
+            <input type="checkbox" id="chk-aff" ${state.collapseAffine ? 'checked' : ''}>
+            <span>Collapse affine (#k)</span>
+          </label>
+          <div class="view-seg" role="group" aria-label="Browser view">
+            <button type="button" class="${state.viewMode === 'cards' ? 'is-active' : ''}" data-view="cards">Cards</button>
+            <button type="button" class="${state.viewMode === 'lattice' ? 'is-active' : ''}" data-view="lattice">Lattice</button>
+          </div>
+        </div>
+        <div class="sub-count">
+          Showing <strong>${visibleSubs.length}</strong>${state.collapseAffine && visibleSubs.length < g.subs.length ? ` affine (${g.subs.length} total)` : ''} subgroup${visibleSubs.length === 1 ? '' : 's'} of <code>${esc(dispSym(g.name))}</code>
+        </div>
+      </div>
+
+      <div class="panel">
+        ${
+          !g.subs.length
+            ? `<div class="empty-state"><strong>${esc(dispSym(g.name))}</strong> has no proper subgroups of index 2–6.<br><span style="font-size:12px;">For instance, the triangle group 237 is simple up to much higher index.</span></div>`
+            : state.viewMode === 'lattice'
+              ? renderLatticeSvg(g, visibleSubs, sub)
+              : !visibleSubs.length
+                ? `<div class="empty-state">No subgroups match these filters. <button type="button" class="btn is-sm" id="btn-reset-filters">Reset filters</button></div>`
+                : `<div class="sub-grid">${visibleSubs
+                    .map((s) => {
+                      const active = sub && s.name === sub.name;
+                      const shortName = s.name.split('/')[1] || s.name;
+                      const sibCount = state.collapseAffine
+                        ? g.subs.filter((x) => x.affKey === s.affKey).length
+                        : 1;
+                      return (
+                        `<button type="button" class="sub-card ${active ? 'is-active' : ''}" data-sub="${esc(s.name)}">` +
+                        `<div class="sub-card-top">` +
+                        `<span class="sub-card-name" title="${esc(dispSym(s.name))}">${esc(dispSym(shortName))}</span>` +
+                        `<span class="badge ${badgeClass(s.info.bucket)}">${esc(s.info.label)}</span>` +
+                        `</div>` +
+                        renderMiniSchreier(s, s.genEdges, s.info, active, active ? state.activeBead : 0) +
+                        `<div class="sub-card-meta">` +
+                        `<span>${s.normal ? 'normal · .1' : `${s.k} placements`}</span>` +
+                        (sibCount > 1 ? `<span>×${sibCount} #k</span>` : `<span>|P|=${s.info.order}</span>`) +
+                        `</div>` +
+                        `</button>`
+                      );
+                    })
+                    .join('')}</div>`
+        }
+        ${
+          affSiblings.length > 1 && state.collapseAffine && sub
+            ? `<div class="aff-bar"><span class="filter-label">Orientation (#k)</span>${affSiblings
+                .map((sib) => {
+                  const tag = sib.name.includes('#') ? '#' + sib.name.split('#')[1] : '#1';
+                  return `<button type="button" class="rel-chip ${sib.name === sub.name ? 'is-active' : ''}" style="${sib.name === sub.name ? 'border-color:var(--accent);background:var(--accent-soft);font-weight:700;' : ''}" data-sub="${esc(sib.name)}">${esc(tag)}</button>`;
+                })
+                .join('')}</div>`
+            : ''
+        }
+      </div>
+    </aside>
+  `;
+
+  // Right stage column
+  const stageHtml = sub ? renderStageHtml(g, sub) : renderEmptyStageHtml(g);
+
+  root.innerHTML = `${topbar}<main class="workspace">${browserHtml}${stageHtml}</main>`;
+  bindEvents(g, sub);
+  drawTilingStage(g, sub);
+}
+
+function renderEmptyStageHtml(g) {
+  return `
+    <section class="stage-col">
+      <div class="panel">
+        <div class="hero-head">
+          <div class="hero-title-wrap">
+            <span class="hero-notation">${esc(dispSym(g.name))}</span>
+            <span class="badge">No index 2–6 colorings</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel stage-card" data-ss-id="tiling-stage">
+        <div class="stage-head">
+          <h2>Uncolored Fundamental Domain & Tiling</h2>
+          <span class="stage-hint">1 color (trivial subgroup)</span>
+        </div>
+        <div class="tiling-wrap">
+          <canvas id="tiling-canvas" class="tiling-canvas ${g.fam === 'polyhedral' ? 'is-sphere' : ''}"></canvas>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderStageHtml(g, sub) {
+  const fullNotation = `${dispSym(sub.name)}.${state.placementIdx + 1}`;
+  const catUrl = catalogEntryUrl(g, sub.name);
+  const walkerBead = state.walkerWord ? applyWord(state.walkerWord, state.activeBead, sub.genPerms) : null;
+  const activeCol = PALETTE[state.activeBead % PALETTE.length];
+  const silentAtHome = sub.genEdges.filter((ge) => ge.perm && ge.perm[state.activeBead] === state.activeBead).map((ge) => ge.gen);
+  const activeAtHome = sub.genEdges.filter((ge) => ge.perm && ge.perm[state.activeBead] !== state.activeBead).map((ge) => ge.gen);
+
+  // Lattice neighbors (supergroups & subgroups within g.subs)
+  const lat = buildLattice(g.subs);
+  const sIdx = g.subs.findIndex((s) => s.name === sub.name);
+  const parents = sIdx >= 0 ? lat.parentsOf[sIdx].map((i) => g.subs[i]) : [];
+  const children = sIdx >= 0 ? lat.childrenOf[sIdx].map((i) => g.subs[i]) : [];
+
+  return `
+    <section class="stage-col">
+      <div class="panel" data-ss-id="hero-banner">
+        <div class="hero-head">
+          <div class="hero-title-wrap">
+            <span class="hero-notation" id="hero-notation">${esc(fullNotation)}</span>
+            <span class="badge ${badgeClass(sub.info.bucket)}">${esc(sub.info.label)} · ${esc(bucketText(sub.info))}</span>
+            <span class="badge">${sub.n} colors</span>
+            <span class="badge">H = ${esc(dispSym(sub.type))}</span>
+          </div>
+          <div class="hero-actions">
+            <button type="button" class="btn is-sm" id="btn-copy">Copy notation</button>
+            <a class="btn is-sm" href="${esc(catUrl)}" target="_blank" rel="noopener">Catalog ↗</a>
+          </div>
+        </div>
+        <div class="placement-bar">
+          <span class="filter-label">Coset placement</span>
+          <div class="pl-pills" id="pl-pills">
+            ${sub.classes
+              .map((cls, idx) => {
+                const repBead = cls[0];
+                const isAct = idx === state.placementIdx;
+                const dotBead = isAct ? state.activeBead : repBead;
+                const col = PALETTE[dotBead % PALETTE.length];
+                return (
+                  `<button type="button" class="pl-pill ${isAct ? 'is-active' : ''}" data-pl="${idx}">` +
+                  `<span class="swatch-dot" style="background:${col.hex}"></span>` +
+                  `.${idx + 1}` +
+                  (cls.length > 1 ? ` <span style="opacity:.65;font-weight:500;">(${cls.join(',')})</span>` : '') +
+                  `</button>`
+                );
+              })
+              .join('')}
+          </div>
+          <span class="stage-hint">
+            ${
+              sub.k === 1
+                ? 'Normal subgroup: all colors share the same local stabilizer (.1 = .o).'
+                : `Non-normal: ${sub.k} distinct placements — home tile is color ${state.activeBead} (${activeCol.name}).`
+            }
+          </span>
+        </div>
+      </div>
+
+      <div class="dual-stage">
+        <div class="panel stage-card" data-ss-id="schreier-stage">
+          <div class="stage-head">
+            <h2>Coset Schreier Graph</h2>
+            <span class="stage-hint">Click any bead to switch placement</span>
+          </div>
+          <div class="schreier-box" id="schreier-box">
+            ${renderSchreierGraph({
+              sub,
+              genEdges: sub.genEdges,
+              info: sub.info,
+              activeBead: state.activeBead,
+              highlightedGen: state.highlightedGen,
+              walkerBead: state.hoverBead !== null ? state.hoverBead : walkerBead,
+              classes: sub.classes,
+            })}
+          </div>
+          <div class="gen-strip" id="gen-strip" title="Hover to highlight edges; click to step Word Walker">
+            <span class="filter-label">Step</span>
+            ${sub.genEdges
+              .map(
+                (ge) =>
+                  `<button type="button" class="gen-chip" data-step-gen="${esc(ge.gen)}">` +
+                  `<span class="g-dot" style="background:${ge.stroke}"></span>` +
+                  `<span>${esc(ge.gen)}</span>` +
+                  `<span class="g-cyc">${esc(ge.cycles)}</span>` +
+                  `</button>`
+              )
+              .join('')}
+          </div>
+          <div class="walker-bar" id="walker-bar">
+            <span>Word: <span class="walker-word" id="walker-word">${state.walkerWord ? esc(state.walkerWord.split('').join('·')) : 'e'}</span> → color <strong>${walkerBead !== null ? walkerBead : state.activeBead}</strong></span>
+            <span>
+              <button type="button" class="btn is-sm" id="btn-walk-undo" ${state.walkerWord ? '' : 'disabled'}>Undo</button>
+              <button type="button" class="btn is-sm" id="btn-walk-reset" ${state.walkerWord ? '' : 'disabled'}>Reset</button>
+            </span>
+          </div>
+        </div>
+
+        <div class="panel stage-card" data-ss-id="tiling-stage">
+          <div class="stage-head">
+            <h2>Live Coset Tiling</h2>
+            <span class="stage-hint">${g.fam === 'polyhedral' ? 'Drag sphere to rotate · tap tile' : 'Hover or tap any tile'}</span>
+          </div>
+          <div class="tiling-wrap">
+            <canvas id="tiling-canvas" class="tiling-canvas ${g.fam === 'polyhedral' ? 'is-sphere' : ''}"></canvas>
+          </div>
+          <div class="tiling-controls">
+            <div class="tiling-toggles">
+              <label class="toggle-check"><input type="checkbox" id="chk-seams" ${state.hideSameSeams ? 'checked' : ''}><span>Merge same-color</span></label>
+              <label class="toggle-check"><input type="checkbox" id="chk-hdom" ${state.showHDomain ? 'checked' : ''}><span>H-domain</span></label>
+              <label class="toggle-check"><input type="checkbox" id="chk-motifs" ${state.showMotifs ? 'checked' : ''}><span>Motifs</span></label>
+            </div>
+            <span class="tile-readout" id="tile-readout">Home: e → color ${state.activeBead}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel details-grid" data-ss-id="details-panel">
+        <div>
+          <table class="action-table" aria-label="Generator color permutation table">
+            <thead>
+              <tr>
+                <th style="text-align:left;">gen</th>
+                ${Array.from({ length: sub.n }, (_, i) => `<th><span class="sw-pill" style="background:${PALETTE[i].hex};color:${PALETTE[i].fg}">${i}</span></th>`).join('')}
+                <th style="text-align:left;">cycles</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${g.gens
+                .map((genChar) => {
+                  const p = sub.genPerms[genChar];
+                  const ge = sub.genEdges.find((x) => x.gen === genChar);
+                  const dot = ge ? `<span class="swatch-dot" style="background:${ge.stroke};margin-right:4px;"></span>` : '';
+                  const cells = p
+                    .map((img) => `<td><span class="sw-pill" style="background:${PALETTE[img].hex};color:${PALETTE[img].fg}">${img}</span></td>`)
+                    .join('');
+                  const cyc = ge ? ge.cycles : '';
+                  return `<tr><td class="gen-cell">${dot}${esc(genChar)}</td>${cells}<td class="cyc-cell">${esc(cyc)}</td></tr>`;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="facts-list">
+          <div class="facts-row">
+            <span class="facts-label">Relators</span>
+            <code>${esc(g.rels)}</code>
+          </div>
+          <div class="facts-row">
+            <span class="facts-label">At bead ${state.activeBead}</span>
+            <span>Silent (H-stabilizer): <code>${silentAtHome.length ? esc(silentAtHome.join(', ')) : 'none'}</code> · Active: <code>${activeAtHome.length ? esc(activeAtHome.join(', ')) : 'none'}</code></span>
+          </div>
+          ${
+            parents.length
+              ? `<div class="facts-row"><span class="facts-label">Supergroups</span>${parents
+                  .slice(0, 6)
+                  .map((p) => `<button type="button" class="rel-chip" data-sub="${esc(p.name)}">${esc(dispSym(p.name.split('/')[1]))}</button>`)
+                  .join('')}</div>`
+              : ''
+          }
+          ${
+            children.length
+              ? `<div class="facts-row"><span class="facts-label">Subgroups</span>${children
+                  .slice(0, 6)
+                  .map((c) => `<button type="button" class="rel-chip" data-sub="${esc(c.name)}">${esc(dispSym(c.name.split('/')[1]))}</button>`)
+                  .join('')}</div>`
+              : ''
+          }
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderWorkspaceOnly() {
+  // Fast update for bead/placement/walker/tiling interactions without rebuilding browser list
+  const g = currentGroup();
+  const sub = currentSub(g);
+  if (!sub) return;
+  const heroEl = document.getElementById('hero-notation');
+  if (heroEl) heroEl.textContent = `${dispSym(sub.name)}.${state.placementIdx + 1}`;
+  const schreierBox = document.getElementById('schreier-box');
+  const walkerBead = state.walkerWord ? applyWord(state.walkerWord, state.activeBead, sub.genPerms) : null;
+  if (schreierBox) {
+    schreierBox.innerHTML = renderSchreierGraph({
+      sub,
+      genEdges: sub.genEdges,
+      info: sub.info,
+      activeBead: state.activeBead,
+      highlightedGen: state.highlightedGen,
+      walkerBead: state.hoverBead !== null ? state.hoverBead : walkerBead,
+      classes: sub.classes,
+    });
+    bindSchreierBeads(sub);
+  }
+  const ww = document.getElementById('walker-word');
+  const wBar = document.getElementById('walker-bar');
+  if (ww && wBar) {
+    const wb = walkerBead !== null ? walkerBead : state.activeBead;
+    wBar.querySelector('span').innerHTML = `Word: <span class="walker-word" id="walker-word">${state.walkerWord ? esc(state.walkerWord.split('').join('·')) : 'e'}</span> → color <strong>${wb}</strong>`;
+    const u = document.getElementById('btn-walk-undo');
+    const r = document.getElementById('btn-walk-reset');
+    if (u) u.disabled = !state.walkerWord;
+    if (r) r.disabled = !state.walkerWord;
+  }
+  document.querySelectorAll('#pl-pills .pl-pill').forEach((btn) => {
+    const idx = Number(btn.getAttribute('data-pl'));
+    btn.classList.toggle('is-active', idx === state.placementIdx);
+  });
+  drawTilingStage(g, sub);
+}
+
+function drawTilingStage(g, sub) {
+  const canvas = document.getElementById('tiling-canvas');
+  if (!canvas) return;
+  const dummyPerms = Object.fromEntries(g.gens.map((ch) => [ch, [0]]));
+  const res = renderTiling(canvas, {
+    group: g,
+    sub: sub || { n: 1, f: [] },
+    genPerms: sub ? sub.genPerms : dummyPerms,
+    activeBead: sub ? state.activeBead : 0,
+    hideSameSeams: state.hideSameSeams,
+    showHDomain: state.showHDomain,
+    showMotifs: state.showMotifs,
+    walkerWord: state.walkerWord,
+    hoverWord: state.hoverWord,
+    sphereRot: state.sphereRot,
+  });
+  lastTilingHits = res.hitList;
+}
+
+function bindSchreierBeads(sub) {
+  document.querySelectorAll('#schreier-box .sg-bead').forEach((el) => {
+    const go = () => selectBead(sub, Number(el.getAttribute('data-bead')));
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        go();
+      }
+    });
+  });
+}
+
+function bindEvents(g, sub) {
+  document.querySelectorAll('.fam-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const fam = btn.getAttribute('data-fam');
+      const first = catalogData.groups.find((x) => x.fam === fam && x.subs.length > 0) || catalogData.groups.find((x) => x.fam === fam);
+      if (first) selectGroup(fam, first.name);
+    });
+  });
+
+  document.querySelectorAll('.grp-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectGroup(state.fam, btn.getAttribute('data-group'));
+    });
+  });
+
+  document.querySelectorAll('[data-fn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.filterN = Number(btn.getAttribute('data-fn'));
+      const list = getFilteredSubs(g);
+      if (list.length && (!sub || !list.some((x) => x.name === sub.name))) {
+        selectSub(list[0]);
+      } else {
+        renderAll();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-fb]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.filterBucket = btn.getAttribute('data-fb');
+      const list = getFilteredSubs(g);
+      if (list.length && (!sub || !list.some((x) => x.name === sub.name))) {
+        selectSub(list[0]);
+      } else {
+        renderAll();
+      }
+    });
+  });
+
+  const chkAff = document.getElementById('chk-aff');
+  if (chkAff) {
+    chkAff.addEventListener('change', () => {
+      state.collapseAffine = chkAff.checked;
+      renderAll();
+    });
+  }
+
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.viewMode = btn.getAttribute('data-view');
+      renderAll();
+    });
+  });
+
+  const resetFiltersBtn = document.getElementById('btn-reset-filters');
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener('click', () => {
+      state.filterN = 0;
+      state.filterBucket = 'all';
+      renderAll();
+    });
+  }
+
+  document.querySelectorAll('[data-sub]').forEach((el) => {
+    const go = () => {
+      const target = g.subs.find((x) => x.name === el.getAttribute('data-sub'));
+      if (target) selectSub(target);
+    };
+    el.addEventListener('click', go);
+    if (el.tagName !== 'BUTTON') {
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          go();
+        }
+      });
+    }
+  });
+
+  if (!sub) return;
+
+  bindSchreierBeads(sub);
+
+  document.querySelectorAll('#pl-pills .pl-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pIdx = Number(btn.getAttribute('data-pl'));
+      state.placementIdx = pIdx;
+      state.activeBead = sub.classes[pIdx][0];
+      saveHash();
+      renderAll();
+    });
+  });
+
+  const btnCopy = document.getElementById('btn-copy');
+  if (btnCopy) {
+    btnCopy.addEventListener('click', () => {
+      copyText(`${sub.name}.${state.placementIdx + 1}`, btnCopy);
+    });
+  }
+
+  document.querySelectorAll('[data-step-gen]').forEach((btn) => {
+    const gen = btn.getAttribute('data-step-gen');
+    btn.addEventListener('mouseenter', () => {
+      state.highlightedGen = gen;
+      renderWorkspaceOnly();
+    });
+    btn.addEventListener('mouseleave', () => {
+      state.highlightedGen = null;
+      renderWorkspaceOnly();
+    });
+    btn.addEventListener('click', () => {
+      state.walkerWord += gen;
+      renderWorkspaceOnly();
+    });
+  });
+
+  const undoBtn = document.getElementById('btn-walk-undo');
+  if (undoBtn) {
+    undoBtn.addEventListener('click', () => {
+      state.walkerWord = state.walkerWord.slice(0, -1);
+      renderWorkspaceOnly();
+    });
+  }
+  const resetWalkBtn = document.getElementById('btn-walk-reset');
+  if (resetWalkBtn) {
+    resetWalkBtn.addEventListener('click', () => {
+      state.walkerWord = '';
+      renderWorkspaceOnly();
+    });
+  }
+
+  const chkSeams = document.getElementById('chk-seams');
+  if (chkSeams) {
+    chkSeams.addEventListener('change', () => {
+      state.hideSameSeams = chkSeams.checked;
+      drawTilingStage(g, sub);
+    });
+  }
+  const chkHdom = document.getElementById('chk-hdom');
+  if (chkHdom) {
+    chkHdom.addEventListener('change', () => {
+      state.showHDomain = chkHdom.checked;
+      drawTilingStage(g, sub);
+    });
+  }
+  const chkMotifs = document.getElementById('chk-motifs');
+  if (chkMotifs) {
+    chkMotifs.addEventListener('change', () => {
+      state.showMotifs = chkMotifs.checked;
+      drawTilingStage(g, sub);
+    });
+  }
+
+  const canvas = document.getElementById('tiling-canvas');
+  if (canvas) {
+    let dragging = false;
+    let lastPt = null;
+    canvas.addEventListener('pointerdown', (ev) => {
+      if (g.fam === 'polyhedral') {
+        dragging = true;
+        lastPt = [ev.clientX, ev.clientY];
+        canvas.setPointerCapture(ev.pointerId);
+      }
+      const rect = canvas.getBoundingClientRect();
+      const hit = hitTestTiling(lastTilingHits, ev.clientX - rect.left, ev.clientY - rect.top);
+      if (hit) {
+        state.hoverWord = hit.word;
+        state.hoverBead = hit.color;
+        const ro = document.getElementById('tile-readout');
+        if (ro) ro.textContent = `Tile: ${hit.word || 'e'} → color ${hit.color}`;
+        renderWorkspaceOnly();
+      }
+    });
+    canvas.addEventListener('pointermove', (ev) => {
+      if (dragging && lastPt && g.fam === 'polyhedral') {
+        const dx = ev.clientX - lastPt[0];
+        const dy = ev.clientY - lastPt[1];
+        lastPt = [ev.clientX, ev.clientY];
+        state.sphereRot = [
+          state.sphereRot[0] + dx * 0.01,
+          Math.max(-1.45, Math.min(1.45, state.sphereRot[1] + dy * 0.01)),
+        ];
+        drawTilingStage(g, sub);
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const hit = hitTestTiling(lastTilingHits, ev.clientX - rect.left, ev.clientY - rect.top);
+      const nw = hit ? hit.word : null;
+      if (nw !== state.hoverWord) {
+        state.hoverWord = nw;
+        state.hoverBead = hit ? hit.color : null;
+        const ro = document.getElementById('tile-readout');
+        if (ro) ro.textContent = hit ? `Tile: ${hit.word || 'e'} → color ${hit.color}` : `Home: e → color ${state.activeBead}`;
+        renderWorkspaceOnly();
+      }
+    });
+    const endDrag = () => {
+      dragging = false;
+      lastPt = null;
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('mouseleave', () => {
+      endDrag();
+      if (state.hoverWord !== null) {
+        state.hoverWord = null;
+        state.hoverBead = null;
+        const ro = document.getElementById('tile-readout');
+        if (ro) ro.textContent = `Home: e → color ${state.activeBead}`;
+        renderWorkspaceOnly();
+      }
+    });
+  }
+}
+
+window.addEventListener('resize', () => {
+  const g = currentGroup();
+  drawTilingStage(g, currentSub(g));
+});
+
+loadHash();
+renderAll();

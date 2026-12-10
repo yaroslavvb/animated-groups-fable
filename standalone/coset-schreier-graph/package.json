@@ -1,0 +1,11 @@
+{
+  "name": "coset-schreier-graph",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "extract": "python3 tools/extract_catalog.py",
+    "build": "node build.mjs",
+    "test": "node --test test/math.test.js"
+  }
+}
