@@ -734,25 +734,31 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (highMotion && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
     pressureIters = Math.min(pressureIters, 5);
   }
-  if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
-    && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    pressureIters = Math.min(pressureIters, tierNow >= 2 ? 4 : 6);
-  }
   const kdIters2D = knobDefs()['fluid.pressureIters'];
   const kdAdv2D = knobDefs()['fluid.dyeAdvect'];
   const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
   const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
+  if (isPhone && unforcedIters2D) {
+    pressureIters = Math.min(pressureIters, tierNow >= 2 ? 4 : (tierNow >= 1 ? 5 : 8));
+  }
+  if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+    && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+    pressureIters = Math.min(pressureIters, tierNow >= 2 ? 4 : (isPhone ? 5 : 6));
+  }
   const cuspGL = ctx.cuspGL;
   const cuspCount = cuspGL ? cuspGL.count() : 0;
   const wallCount2D = currentDomain.walls ? currentDomain.walls.length : 0;
   const activeZoomChild = (hypZoomGL && hypZoomGL.isActive()) || (zoomGL && zoomGL.isActive());
-  if (unforcedIters2D && gpuClassNow === 'tablet_high' && (cuspCount >= 1 || wallCount2D >= 10 || ctx.DYE_RES >= 1024 || ctx.SIM_RES >= 224)) {
+  if (unforcedIters2D && gpuClassNow === 'tablet_high') {
     pressureIters = Math.min(pressureIters, 10);
+    if (ctx.lastShut && (ctx.lastRenderChart === 'uhp' || ctx.SIM_RES >= 224 || (ctx.lastCanvasW * ctx.lastCanvasH) > 2.0e6)) {
+      pressureIters = Math.min(pressureIters, 8);
+    }
   }
   if (unforcedIters2D && gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) {
     pressureIters = Math.min(pressureIters, 10);
   }
-  const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 2.2e6);
+  const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6);
   if (unforcedIters2D && tabletWideUhpShut) {
     pressureIters = Math.min(pressureIters, 8);
   }
@@ -760,7 +766,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     pressureIters = Math.min(pressureIters, 6);
   }
   if (unforcedIters2D && isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) {
-    pressureIters = Math.min(pressureIters, 8);
+    pressureIters = Math.min(pressureIters, 6);
   }
   if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
     pressureIters = Math.min(pressureIters, (isTouch && cuspCount >= 1) ? 4 : ((isTouch || cuspCount >= 1 || ctx.SIM_RES >= 224) ? 6 : 8));
@@ -779,7 +785,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   }
   const parentSemilagWithChild = !!(activeZoomChild && ctx.DYE_RES >= 512 && !(stepOpts && stepOpts.dyeAdvect));
   const parentSemilagActive1024 = activeMotion1024 && unforcedAdv2D;
-  const parentSemilagPhoneShut = !!(isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut && unforcedAdv2D);
+  const parentSemilagPhoneShut = !!(isPhone && ctx.DYE_RES >= 256 && !!ctx.lastShut && unforcedAdv2D);
   const parentSemilagTabletUhpShut = !!(tabletWideUhpShut && unforcedAdv2D);
   const parentSemilagGpuHot = !!(gpuHot && unforcedAdv2D);
   const kAdv = stepOpts && stepOpts.dyeAdvect

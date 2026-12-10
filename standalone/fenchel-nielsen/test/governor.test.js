@@ -820,15 +820,21 @@ test('mobile_mid adaptive governor: anticipates hard UHP motion, recovers to Hig
     assert.equal(knob('chain.blurPasses'), 2);
     assert.equal(gov.snapshot().learnedMotionTier, 1);
 
-    // 4. Subsequent motion on the learned workload engages Tier 1 immediately even without hardMotion hint
-    assert.equal(gov.noteMotion(2500, { workloadKey: '*552|uhp|chain', hardMotion: false }), true);
+    // 4. Subsequent motion on the learned workload engages Tier 1 immediately even without hardMotion hint;
+    //    Anti-thrash (motionFlipCount >= 2 after 1st cycle): holds Tier 1 across short rests until 12000 ms rest, then recovers cleanly.
+    const tRec1 = 1000 + GOVERNOR_CONSTANTS.REST_RECOVER_MS + 50;
+    const tMot2 = tRec1 + 500;
+    assert.equal(gov.noteMotion(tMot2, { workloadKey: '*552|uhp|chain', hardMotion: false }), true);
     assert.equal(gov.snapshot().tier, 1);
     assert.equal(gov.snapshot().reason, 'motion-learned');
 
-    // 5. Rest recovers again to Tier 0; switching to an easy workload stays at Tier 0
-    assert.equal(gov.noteRest(3500), true);
+    // Short rest (< 12000 ms) holds Tier 1 to avoid tier-change flicker across swipes; >= 12000 ms recovers to Tier 0.
+    assert.equal(gov.noteRest(tMot2 + GOVERNOR_CONSTANTS.REST_RECOVER_MS + 50), false);
+    assert.equal(gov.snapshot().tier, 1);
+    const tRec2 = tMot2 + 12100;
+    assert.equal(gov.noteRest(tRec2), true);
     assert.equal(gov.snapshot().tier, 0);
-    assert.equal(gov.noteMotion(4000, { workloadKey: '3333|disc|chain', hardMotion: false }), false);
+    assert.equal(gov.noteMotion(tRec2 + 500, { workloadKey: '3333|disc|chain', hardMotion: false }), false);
     assert.equal(gov.snapshot().tier, 0);
   } finally {
     gov.dispose();
@@ -1264,7 +1270,7 @@ test('governor.reclassify updates desktop_high -> desktop_igpu on late WebGL ini
   }
 });
 
-test('A1: M-series iPad (Apple GPU + highResTablet/16384) classifies as tablet_high with nonFluidMaxTier=0 and resetForSwitch unlatches', () => {
+test('A1: M-series iPad (Apple GPU + highResTablet/16384) classifies as tablet_high with nonFluidMaxTier=1, latches on extreme, and resetForSwitch unlatches', () => {
   resetFlags();
   registerStandardKnobs({ baseIters: 10 });
   const c = classifyGpu('Apple GPU', { isPhone: false, isTouch: true, highResTablet: true, maxTextureSize: 16384 });
@@ -1272,7 +1278,7 @@ test('A1: M-series iPad (Apple GPU + highResTablet/16384) classifies as tablet_h
   assert.equal(c.startTier, 0);
   assert.equal(c.floorTier, 0);
   assert.equal(c.maxTier, 1);
-  assert.equal(c.nonFluidMaxTier, 0);
+  assert.equal(c.nonFluidMaxTier, 1);
   assert.equal(c.lockDrsTier0, true);
 
   const gov = createGovernor({
@@ -1288,17 +1294,18 @@ test('A1: M-series iPad (Apple GPU + highResTablet/16384) classifies as tablet_h
     let frames = 0;
     let skips = 0;
     const sync = { stats: () => ({ frames, shown: frames, skips, inTimeSkips: skips, by: 'handover' }) };
-    // Non-fluid prints stay at Tier 0 on tablet_high even under handover skips
+    // Non-fluid prints (e.g. pebbles at 19.85%) step down at most to Tier 1 on tablet_high (never Tier 2)
     frames += 70; skips += 15;
-    assert.equal(gov.sample(1000, sync, { isFluid: false }), false);
-    assert.equal(gov.snapshot().tier, 0);
-    // Fluid prints can adaptively step down and latch after 2 drops
-    frames += 70; skips += 15;
-    assert.equal(gov.sample(2000, sync, { isFluid: true }), true);
+    assert.equal(gov.sample(1000, sync, { isFluid: false }), true);
     assert.equal(gov.snapshot().tier, 1);
     frames += 70; skips += 20;
-    assert.equal(gov.sample(25000, sync, { isFluid: true }), true);
+    assert.equal(gov.sample(25000, sync, { isFluid: false }), false);
+    assert.equal(gov.snapshot().tier, 1);
+    // Extreme GPU skips on fluid push Tier 1 -> 2 and latch immediately to stop Tier 1<->2 bounce
+    frames += 70; skips += 20;
+    assert.equal(gov.sample(26000, sync, { isFluid: true }), true);
     assert.equal(gov.snapshot().tier, 2);
+    assert.equal(gov.snapshot().reason, 'gpu-skips-extreme');
     assert.equal(gov.snapshot().latched, true);
     // Switching print/orbifold clears latch and restores floorTier 0
     assert.equal(gov.resetForSwitch(), true);
@@ -1324,4 +1331,28 @@ test('S17: iPadOS Safari with Magic Keyboard (coarse=false, Macintosh UA, maxTou
   assert.equal(dev.isTouch, true);
   assert.equal(dev.highResTablet, true);
   assert.equal(classifyGpu('Apple GPU', dev).gpuClass, 'tablet_high');
+});
+
+test('gpuShownSkips triggers Android mobile_mid step-down even when inTimeSkips=0', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 10 });
+  const gov = createGovernor({
+    renderer: 'ANGLE (Imagination Technologies, PowerVR DXT-48-1536, OpenGL ES 3.2)',
+    isPhone: true,
+    isTouch: true,
+    search: '',
+    hash: '',
+  });
+  try {
+    let frames = 0;
+    let skips = 0;
+    let gpuShownSkips = 0;
+    const sync = { stats: () => ({ frames, shown: frames, skips, inTimeSkips: 0, gpuShownSkips, by: 'shown' }) };
+    assert.equal(gov.sample(500, sync, { isFluid: true }), false);
+    frames += 30; skips += 4; gpuShownSkips += 4;
+    assert.equal(gov.sample(1600, sync, { isFluid: true }), true, 'gpuShownSkips steps down Tier 0 -> 1 even when handover was also delayed');
+    assert.equal(gov.snapshot().tier, 1);
+  } finally {
+    gov.dispose();
+  }
 });

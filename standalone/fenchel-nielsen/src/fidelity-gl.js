@@ -352,7 +352,7 @@ export function createFidelityGL({
     return true;
   }
 
-  function submitRedToPbo(g, meta, statsCurrIdx = -1) {
+  function submitRedToPbo(g, meta, statsCurrIdx = -1, pboOpts = null) {
     const slot = pboWriteSlot;
     if (pboPending[slot]) return false;
     g.bindFramebuffer(g.FRAMEBUFFER, redTarget.fbo);
@@ -360,8 +360,8 @@ export function createFidelityGL({
     g.readPixels(0, 0, BLK_SIZE, BLK_SIZE, g.RGBA, g.UNSIGNED_BYTE, 0);
     g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
     syncs[slot] = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (statsCurrIdx >= 0) submitStatsToPbo(g, statsCurrIdx, meta);
-    if (typeof g.flush === 'function') g.flush();
+    if (statsCurrIdx >= 0 && !(pboOpts && pboOpts.skipStats)) submitStatsToPbo(g, statsCurrIdx, meta);
+    if (!(pboOpts && pboOpts.flush === false) && typeof g.flush === 'function') g.flush();
     pboPending[slot] = true;
     pboSeq[slot] = nextPboSeq++;
     pboMeta[slot] = meta;
@@ -469,17 +469,21 @@ export function createFidelityGL({
         ? Math.max(1, Math.min(32, Math.round(opts.maxBatchFrames)))
         : 4;
 
+      const pboOpts = {
+        flush: opts.flushReadback ? true : (opts.flushPbo !== false),
+        skipStats: Boolean(opts.skipStats),
+      };
       if (deferReadback && batchCount > 0 && (
         curMoving !== batchMoving
         || curSliding !== batchSliding
         || curShuttering !== batchShuttering
         || curZooming !== batchZooming
-        || Math.abs(curSpeed - batchSpeedPx) > 12
+        || (Math.abs(curSpeed - batchSpeedPx) > 64 && batchCount >= 4)
         || Boolean(activeHint)
         || batchEpoch !== curEpoch
       )) {
         if (batchEpoch === curEpoch && !pboPending[pboWriteSlot]) {
-          submitRedToPbo(g, snapshotBatchMeta(), prevIdx);
+          submitRedToPbo(g, snapshotBatchMeta(), prevIdx, pboOpts);
         }
         resetBatch(curEpoch);
       }
@@ -573,7 +577,7 @@ export function createFidelityGL({
           || (!deferKick && (batchCount >= maxBatchFrames || Boolean(activeHint)))
           || Boolean(opts.flushReadback);
         if (shouldKick && !pboPending[pboWriteSlot]) {
-          if (submitRedToPbo(g, snapshotBatchMeta(), currIdx)) {
+          if (submitRedToPbo(g, snapshotBatchMeta(), currIdx, pboOpts)) {
             resetBatch(curEpoch);
           }
         }

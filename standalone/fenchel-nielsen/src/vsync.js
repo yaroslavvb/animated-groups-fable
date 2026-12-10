@@ -132,7 +132,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   let clockT = 0, clockPrev = 0;                   // (the last two times the frame clock came and the page had nothing to draw: idle())
   let streakFrom = 0;                              // (the number of the first frame of the stretch of motion that is running, or of the first frame after a reset)
   let n = 0, shown = 0, skips = 0, slow = 0, clockSkips = 0, lastSkipAt = -Infinity, lastSlowAt = -Infinity, worstWork = 0;
-  let inTime = 0, lastSkipScreen = false;          // (the skips with no lateness of the page near them; whether the last skip was the screen's own)
+  let inTime = 0, gpuShown = 0, lastSkipScreen = false; // (skips with no JS lateness / GPU backpressure on Android; screen's own)
   let gpuOverrunStreak = 0, gpuQueueStreak = 0, lastGpuSkipFrame = -1e9;
   let usualN = 0, usualHead = 0, usual = 0, latN = 0, latHead = 0;
   let events = [], beside = [], besideN = 0, slowFrames = [];
@@ -202,7 +202,16 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   const trusted = () => trust && timesComing();
   const reaches = (e, s) => s >= e.anchor - MERGE_FRAMES && s <= e.anchor + MERGE_FRAMES;
   const find = (list, s) => { for (let i = list.length - 1; i >= 0; i--) if (reaches(list[i], s)) return list[i]; return null; };
-  const blank = (s) => ({ at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [], handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, gpuMs: 0, gpuQueueMs: 0, handMs: -1, shown: false, open: false, _clockCounted: false });
+  const blank = (s) => ({ at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [], handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, gpuMs: 0, gpuQueueMs: 0, handMs: -1, shown: false, open: false, _clockCounted: false, _gpuShown: false });
+  const isGpuShownEvent = (e) => !e.kinds.includes('gpu') && (e.kinds.includes('held') || e.kinds.includes('lost') || e.shown) && (!e.kinds.includes('late') || (has(e.anchor) && work[e.anchor % ring] < 4.5));
+  function syncGpuShown(e) {
+    const next = isGpuShownEvent(e);
+    if (next !== e._gpuShown) {
+      e._gpuShown = next;
+      if (next) gpuShown++;
+      else if (gpuShown > 0) gpuShown--;
+    }
+  }
   /** What a skip says of itself: how late on the screen, how late the page was, and what the page was doing. */
   function describe(e) {
     if (!e.kinds.some((k) => k !== 'screen')) { e.cause = e.whys.join('; '); return; }      // (the screen's own words)
@@ -285,6 +294,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       if (counting) {
         unmarkClockSkipIfHanded(e);
         if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
+        syncGpuShown(e);
         counted(e, at);
       }
       return false;
@@ -307,6 +317,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (events.length > log) events.shift();
     skips++;
     if (!e.kinds.includes('late') && !e.kinds.includes('gpu')) inTime++;
+    syncGpuShown(e);
     if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
     counted(e, at);
     return true;
@@ -325,11 +336,12 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       beside.splice(k, 1); besideN--;
       b.open = false;
       const e = find(events, b.anchor);
-      if (e) { if (!e.kinds.includes('late') && !e.kinds.includes('gpu') && (b.kinds.includes('late') || b.kinds.includes('gpu'))) inTime--; merge(e, b); unmarkClockSkipIfHanded(e); continue; }
+      if (e) { if (!e.kinds.includes('late') && !e.kinds.includes('gpu') && (b.kinds.includes('late') || b.kinds.includes('gpu'))) inTime--; merge(e, b); unmarkClockSkipIfHanded(e); syncGpuShown(e); continue; }
       events.push(b);
       if (events.length > log) events.shift();
       skips++;
       if (!b.kinds.includes('late') && !b.kinds.includes('gpu')) inTime++;
+      syncGpuShown(b);
       markClockSkip(b, serial - lastHanded > 90);
       counted(b, b.at);
     }
@@ -728,7 +740,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     n = 0; shown = 0; skips = 0; slow = 0; clockSkips = 0; lastSkipAt = -Infinity; lastSlowAt = -Infinity; worstWork = 0;
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
     coldStartHitches = 0; coldStartEvents = [];
-    inTime = 0; lastSkipScreen = false;
+    inTime = 0; gpuShown = 0; lastSkipScreen = false;
     gpuOverrunStreak = 0; gpuQueueStreak = 0; lastGpuSkipFrame = -1e9;
     latN = 0; latHead = 0; answerN = 0; answerHead = 0; answerWorst = 0;
     lastShown = -1e9; lastHanded = -1e9;
@@ -789,6 +801,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       // still came in time (beside the count)
       shownLateMs: SHOWN_LATE_MS, trust,
       inTimeSkips: trust ? inTime : 0,
+      gpuShownSkips: trust ? gpuShown : 0,
       pageLate: trust ? { frames: besideN, events: beside.map(told) } : null,
       // the browser's own times for the frames, where it is asked: how many frames it gave a time for, and (where its
       // times stand beside the count: sync=probe) those it calls held or lost with no skip counted near them

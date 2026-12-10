@@ -313,7 +313,7 @@ export function createPageMeter(deps) {
     const disc = deps.getDisc();
     const nowMs = performance.now();
     const probeMinMs = ctx.moving
-      ? 90
+      ? (isMobileDevice() ? 500 : 90)
       : ((isMobileDevice() && isSteadyIdle()) ? FIDELITY_IDLE_NONFLUID_PROBE_MS : 480);
     const triggerNow = Boolean(
       wantNonFluidProbe
@@ -342,6 +342,7 @@ export function createPageMeter(deps) {
         stepPx: Number.isFinite(ctx.stepPx) ? ctx.stepPx : 0,
         zooming: !!ctx.zooming,
         sliding: !!ctx.sliding,
+        flush: !loop.isActive(),
         t: Number.isFinite(ctx.t) ? ctx.t : nowMs,
       };
       if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {

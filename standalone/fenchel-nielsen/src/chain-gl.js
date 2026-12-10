@@ -318,7 +318,7 @@ export function createChainGL(overlayCanvas) {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       probeSyncs[slot] = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (typeof gl.flush === 'function') gl.flush();
+      if (meta && meta.flush === true && typeof gl.flush === 'function') gl.flush();
       probeMeta[slot] = meta;
       probeSeq[slot] = nextProbeSeq++;
       probePending[slot] = true;

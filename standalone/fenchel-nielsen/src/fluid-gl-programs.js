@@ -34,7 +34,7 @@ export function detectDevice() {
 
 export function resolveMaxRenderArea(gpuClass, tier) {
   if (gpuClass === 'desktop_high') return tier === 0 ? 12.0e6 : 1.0e6;
-  if (gpuClass === 'tablet_high') return tier >= 2 ? 1.45e6 : 4.0e6;
+  if (gpuClass === 'tablet_high') return tier >= 2 ? 1.65e6 : 3.25e6;
   if (gpuClass === 'desktop_igpu') return tier === 0 ? 1.65e6 : 1.0e6;
   if (gpuClass === 'mobile_mid') return 1.45e6;
   return tier === 0 ? 1.45e6 : 0.95e6;

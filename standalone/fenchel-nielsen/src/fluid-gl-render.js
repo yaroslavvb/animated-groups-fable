@@ -466,7 +466,9 @@ export function renderSphericalBranch(ctx, frame) {
     ctx.setVp(0, 0);
   }
   if (ok && bloomActive) {
-    bp.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine });
+    const fastBloomS = (isPhone && (tierR >= 1 || mAlphaR > 0.25))
+      || (frame.gpuClassNow === 'tablet_high' && mAlphaR > 0.35 && wPx * hPx > 2.0e6);
+    bp.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine, fast: fastBloomS });
     ctx.lastSceneTex = bp.sceneTex();
   }
   const sChildBlendRaw = (ok && sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive())
@@ -1029,8 +1031,9 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const cuspCount = ctx.cuspGL ? ctx.cuspGL.count() : 0;
   const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;
   const deferDyeOnlyDiscH = isDyeOnlyH && !isUhpH && zoom <= 1.25;
-  const enterPptH = deferDyeOnlyDiscH ? 3.5 : (highCuspTabletUhp ? 1.95 : (isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : (isTouch ? 2.05 : 2.15)));
-  const stayPptH = deferDyeOnlyDiscH ? 3.0 : (highCuspTabletUhp ? 1.65 : (enterPptH - 0.30));
+  const phoneKleinTier2 = isPhone && tierR >= 2 && chart === 'klein' && zoom <= 1.25;
+  const enterPptH = phoneKleinTier2 ? 4.0 : (deferDyeOnlyDiscH ? 3.5 : (highCuspTabletUhp ? 1.95 : (isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : (isTouch ? 2.05 : 2.15))));
+  const stayPptH = phoneKleinTier2 ? 3.5 : (deferDyeOnlyDiscH ? 3.0 : (highCuspTabletUhp ? 1.65 : (enterPptH - 0.30)));
   const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
   const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;
   const hypCuspStayPpt = highCuspTabletUhp ? 1.65 : 1.22;
@@ -1611,11 +1614,13 @@ export function renderHyperbolicBranch(ctx, frame, out) {
 }
 
 export function finishTwoDRender(ctx, frame, out) {
-  const { wPx, hPx, dark, useBilinear, kindNow, zooming, resized2D, shut, bloomLevels, mAlphaR } = frame;
+  const { wPx, hPx, dark, useBilinear, kindNow, zooming, resized2D, shut, bloomLevels, mAlphaR, tierR, gpuClassNow } = frame;
   const gl = ctx.gl;
 
   if (out.bloomActive && out.bloomPassRef) {
-    out.bloomPassRef.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine });
+    const fastBloom2D = (ctx.isPhone && (tierR >= 1 || mAlphaR > 0.25))
+      || (gpuClassNow === 'tablet_high' && mAlphaR > 0.35 && wPx * hPx > 2.0e6);
+    out.bloomPassRef.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine, fast: fastBloom2D });
     ctx.setVp(0, 0);
     ctx.lastSceneTex = out.bloomPassRef.sceneTex();
   }

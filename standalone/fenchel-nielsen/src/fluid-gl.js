@@ -819,7 +819,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
     if (
       domain && domain.kind === 'H' && chart === 'klein'
-      && isPhone && tier <= 1
+      && isPhone && tier === 0
       && displayFilter !== 'bilinear' && stepRate !== 2
     ) {
       return Math.max(512, base);

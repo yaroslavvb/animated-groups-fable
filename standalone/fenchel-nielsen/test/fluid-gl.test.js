@@ -3462,3 +3462,64 @@ test('FLOW_PLANE_FAST_FS fast rosette spin populates all FLOW_MAX_TAPS slots wit
     env.restore();
   }
 });
+
+test('phone and tablet_high trim pressureIters, single-mip bloom keeps bloomLevels=2 & zero quality-switch transitions, and phone Klein drops back to 256 at Tier 1+', () => {
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env();
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.bloom': true, 'fluid.fusePasses': true });
+
+    // 1. Phone (*238c UHP + Klein)
+    globalThis.screen = { width: 412, height: 915 };
+    globalThis.window = { innerWidth: 412, innerHeight: 915, matchMedia: () => ({ matches: true }) };
+    const fPhone = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    fPhone.setVisible(true);
+    const m238c = makeModel(parseSignature('*238c'));
+    const d238c = buildFluidDomain(m238c);
+    fPhone.setDomain(d238c, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(m238c, d238c);
+
+    fPhone.step(1 / 60, { tier: 0, gpuClass: 'mobile_mid' });
+    fPhone.render({ W: 412, H: 600, dpr: 2.5, chart: 'uhp', picToDom: M0, tier: 0, gpuClass: 'mobile_mid' });
+    const gmP0 = fPhone.getGpuMetrics();
+    const fboP0 = gmP0.fboPasses;
+    fPhone.consumeTransitions();
+
+    fPhone.step(1 / 60, { tier: 1, gpuClass: 'mobile_mid' });
+    fPhone.render({ W: 412, H: 600, dpr: 2.5, chart: 'uhp', picToDom: M0, tier: 1, gpuClass: 'mobile_mid' });
+    const gmP1 = fPhone.getGpuMetrics();
+    const fboP1 = gmP1.fboPasses;
+    assert.equal(gmP1.bloomLevels, 2, 'phone single-mip bloom keeps bloomLevels=2 metadata');
+    assert.ok(fboP1 <= fboP0 - 3 && fboP1 <= 15, `phone Tier 1 trims pressure+bloom FBO passes cleanly (${fboP0} -> ${fboP1})`);
+    assert.equal(fPhone.consumeTransitions().some((x) => x && x.kind === 'quality-switch'), false, 'zero quality-switch transitions on single-mip bloom');
+
+    // Klein 1x on phone boosts dyeRes=512 at Tier 0 only, dropping back to 256 at Tier 1/2
+    fPhone.step(1 / 60, { tier: 0, gpuClass: 'mobile_mid' });
+    fPhone.render({ W: 412, H: 600, dpr: 2.5, chart: 'klein', zoom: 1, picToDom: M0, tier: 0, gpuClass: 'mobile_mid' });
+    assert.equal(fPhone.getGpuMetrics().dyeRes, 512);
+    fPhone.step(1 / 60, { tier: 1, gpuClass: 'mobile_mid' });
+    fPhone.render({ W: 412, H: 600, dpr: 2.5, chart: 'klein', zoom: 1, picToDom: M0, tier: 1, gpuClass: 'mobile_mid' });
+    assert.equal(fPhone.getGpuMetrics().dyeRes, 256);
+
+    // 2. Tablet high (iPad Pro *238c UHP)
+    globalThis.screen = { width: 1024, height: 1366 };
+    globalThis.window = { innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
+    const fTab = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high' });
+    fTab.setVisible(true);
+    fTab.setDomain(d238c, { preserve: false, burst: false });
+    fTab.step(1 / 60, { tier: 0, gpuClass: 'tablet_high' });
+    fTab.render({ W: 1236, H: 850, dpr: 2, chart: 'uhp', picToDom: M0, tier: 0, gpuClass: 'tablet_high' });
+    const gmT0 = fTab.getGpuMetrics();
+    assert.ok(gmT0.renderW * gmT0.renderH <= 3.26e6, `tablet_high Tier 0 caps fullscreen render area to 3.25M (${gmT0.renderW}x${gmT0.renderH})`);
+    assert.ok(gmT0.fboPasses <= 28, `tablet_high Tier 0 trims Jacobi passes cleanly (got ${gmT0.fboPasses})`);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});

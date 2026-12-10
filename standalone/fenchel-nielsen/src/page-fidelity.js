@@ -76,6 +76,7 @@ export function createPageFidelity(deps) {
   let prevProbeMoving = false;
   let prevProbeBlur = false;
   let prevProbeDrs = 1.0;
+  let mobileFidBatchSeq = 0;
 
   const isMobileFidelityDevice = () => {
     const fi = getFluidInitStats();
@@ -549,7 +550,9 @@ export function createPageFidelity(deps) {
             dtMs: (ctx.dtSec || 1 / 60) * 1000,
             deferReadback: true,
             deferKick: !!(mobileFid && !activeFidCapture && !hadQualityTransition),
-            maxBatchFrames: (mobileFid && !activeFidCapture) ? 16 : 8,
+            flushPbo: !(mobileFid && activeFidCapture),
+            skipStats: Boolean(mobileFid && activeFidCapture && !hadQualityTransition && ((++mobileFidBatchSeq % 3) !== 0)),
+            maxBatchFrames: mobileFid ? (activeFidCapture ? 24 : 16) : 8,
             skipCompare,
           });
           if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);

@@ -249,6 +249,14 @@ test('createFluidBloomPass uses KHR_parallel_shader_compile non-blockingly and c
   assert.equal(env.events.drawsByTag.get('BLOOM_DOWNSAMPLE_FS'), 1);
   assert.equal(env.events.drawsByTag.get('BLOOM_UPSAMPLE_FS'), 1);
 
+  // Fast single-mip bloom (mobile/tablet motion) skips downsample + upsample FBO passes cleanly
+  env.events.drawsByTag.clear();
+  assert.equal(bloom.endAndComposite({ dark: true, wPx: 1024, hPx: 768, levels: 2, motionAlpha: 0.5, fast: true }), true);
+  assert.equal(env.events.drawsByTag.get('BLOOM_PREFILTER_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('BLOOM_DOWNSAMPLE_FS') || 0, 0);
+  assert.equal(env.events.drawsByTag.get('BLOOM_UPSAMPLE_FS') || 0, 0);
+  assert.equal(env.events.drawsByTag.get('BLOOM_COMPOSITE_FS'), 1);
+
   bloom.dispose();
   assert.equal(env.events.deletedPrograms, 4);
   resetFlags();

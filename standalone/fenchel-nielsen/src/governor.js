@@ -46,7 +46,7 @@ export const GOVERNOR_CONSTANTS = Object.freeze({
   COOLDOWN_DROP1_MS: 20000,
   COOLDOWN_DROP2_MS: 60000,
   LATCH_DROPS: 2,
-  REST_RECOVER_MS: 650,
+  REST_RECOVER_MS: 4000,
 });
 
 function defaultNow() {
@@ -218,7 +218,7 @@ export function classifyGpu(renderer = '', device = {}) {
       floorTier: 0,
       maxTier: 1,
       extremeMaxTier: 2,
-      nonFluidMaxTier: 0,
+      nonFluidMaxTier: 1,
       lockDrsTier0: true,
       locked: false,
     };
@@ -382,6 +382,7 @@ export function createGovernor(opts = {}) {
   let prevShown = 0;
   let prevSkips = 0;
   let prevInTimeSkips = 0;
+  let prevGpuShownSkips = 0;
   let prevClockSkips = 0;
   let prevBy = '';
   let lastSampleAt = -Infinity;
@@ -596,6 +597,7 @@ export function createGovernor(opts = {}) {
     const curShown = st.shown | 0;
     const curSkips = st.skips | 0;
     const curInTime = st.inTimeSkips | 0;
+    const curGpuShown = Number.isFinite(st.gpuShownSkips) ? (st.gpuShownSkips | 0) : curInTime;
     const curClockSkips = Number.isFinite(st.clockSkips)
       ? (st.clockSkips | 0)
       : (st.causes && Number.isFinite(st.causes.clock) ? (st.causes.clock | 0) : 0);
@@ -606,6 +608,7 @@ export function createGovernor(opts = {}) {
       prevShown = curShown;
       prevSkips = curSkips;
       prevInTimeSkips = curInTime;
+      prevGpuShownSkips = curGpuShown;
       prevClockSkips = curClockSkips;
       prevBy = curBy;
       baselineSynced = true;
@@ -619,6 +622,7 @@ export function createGovernor(opts = {}) {
       prevShown = curShown;
       prevSkips = curSkips;
       prevInTimeSkips = curInTime;
+      prevGpuShownSkips = curGpuShown;
       prevClockSkips = curClockSkips;
       prevBy = curBy;
       clearRing();
@@ -635,14 +639,16 @@ export function createGovernor(opts = {}) {
     const dFrames = curFrames - prevFrames;
     const dShown = curShown - prevShown;
     const dSkips = curSkips - prevSkips;
-    // Note: vsync.js can decrement inTimeSkips by 1 when a late witness merges into an existing skip.
+    // Note: vsync.js can decrement inTimeSkips/gpuShownSkips by 1 when a late/heavy witness merges into an existing skip.
     const dInTimeSkips = curInTime > prevInTimeSkips ? curInTime - prevInTimeSkips : 0;
+    const dGpuShownSkips = curGpuShown > prevGpuShownSkips ? curGpuShown - prevGpuShownSkips : 0;
     const dClockSkips = curClockSkips > prevClockSkips ? curClockSkips - prevClockSkips : 0;
 
     prevFrames = curFrames;
     prevShown = curShown;
     prevSkips = curSkips;
     prevInTimeSkips = curInTime;
+    prevGpuShownSkips = curGpuShown;
     prevClockSkips = curClockSkips;
     prevBy = curBy;
     lastSampleAt = ts;
@@ -657,7 +663,7 @@ export function createGovernor(opts = {}) {
     const bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames;
     const bucketClockSkips = allowClock ? dClockSkips : 0;
     const bucketGpuSkips = byShown
-      ? dInTimeSkips
+      ? dGpuShownSkips
       : ((touchNow || isDesktopIgpu) ? (byHandover ? Math.max(dSkips, dClockSkips) : dClockSkips) : 0);
 
     bFrames[ringHead] = dFrames;
@@ -709,7 +715,7 @@ export function createGovernor(opts = {}) {
       tier = nextTier;
       motionOnlyDrop = false;
       transitions++;
-      dropCount++;
+      dropCount = extreme ? Math.max(dropCount + 1, C.LATCH_DROPS) : (dropCount + 1);
       cooldownUntil = ts + (dropCount >= C.LATCH_DROPS ? C.COOLDOWN_DROP2_MS : C.COOLDOWN_DROP1_MS);
       if (dropCount >= C.LATCH_DROPS) latched = true;
       reason = extreme ? 'gpu-skips-extreme' : (byShown ? 'gpu-skips' : (clockTriggered && !gpuTriggered ? 'clock-skips' : 'handover-skips'));
@@ -846,7 +852,8 @@ export function createGovernor(opts = {}) {
     const ts = Number.isFinite(t) ? t : nowFn();
     if (!force && latched) return false;
     if (!force && !motionOnlyDrop && ts < cooldownUntil) return false;
-    if (!force && lastMotionAt > -Infinity && ts - lastMotionAt < C.REST_RECOVER_MS) return false;
+    const reqRestMs = motionFlipCount >= 2 ? Math.max(C.REST_RECOVER_MS, 12000) : C.REST_RECOVER_MS;
+    if (!force && lastMotionAt > -Infinity && ts - lastMotionAt < reqRestMs) return false;
 
     if (curWorkloadKey) {
       const prevLearned = hardWorkloads.get(curWorkloadKey) || 0;

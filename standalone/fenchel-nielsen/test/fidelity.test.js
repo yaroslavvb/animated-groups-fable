@@ -2974,3 +2974,31 @@ test('Phase 4 telemetry: unblurredMarks ghosting on sphere and zoom-quality-pop 
   assert.equal(snap.anomalies[0].atlasPpt, 0.42);
   assert.equal(snap.anomalies[0].severity, 'high');
 });
+
+test('fidelity-gl flushPbo=false skips gl.flush(), skipStats=true halves readPixels, and <=64px speed drift keeps accumulating batch', () => {
+  let now = 8000;
+  const t = createFidelityTracker({ nowFn: () => now });
+  const gl = createMockWebGL2({ maxBlend: true });
+  let flushes = 0;
+  gl.flush = () => { flushes += 1; };
+  t.attachGL(gl, { id: 1 });
+  const tex = { id: 9 };
+
+  // Warm prev frame
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, maxBatchFrames: 8, speedPx: 100, moving: true, flushPbo: false, skipStats: true });
+  // Smooth flick deceleration (15 px/frame drops) stays accumulated without premature batch split
+  for (let i = 1; i <= 5; i++) {
+    now += 17;
+    t.sampleFrame(tex, 800, 600, { deferReadback: true, maxBatchFrames: 8, speedPx: 100 - i * 15, moving: true, flushPbo: false, skipStats: true });
+  }
+  assert.equal(gl.stats.readPixelsCalls.length, 0, 'speed delta <= 64 px/frame must accumulate without splitting batch');
+  assert.equal(flushes, 0);
+
+  // Reach maxBatchFrames=6 -> kicks red PBO only (skipStats=true), and skips mid-frame gl.flush() (flushPbo=false)
+  for (let i = 0; i < 3; i++) {
+    now += 17;
+    t.sampleFrame(tex, 800, 600, { deferReadback: true, maxBatchFrames: 6, speedPx: 30, moving: true, flushPbo: false, skipStats: true });
+  }
+  assert.equal(gl.stats.readPixelsCalls.length, 1, 'skipStats=true issues 1 PBO readPixels instead of 2');
+  assert.equal(flushes, 0, 'flushPbo=false suppresses mid-frame gl.flush()');
+});

@@ -1371,3 +1371,40 @@ test('targetHz=60 skip-budget floor evaluates clock, handover, shown, and GPU sk
     assert.equal(mon.stats().skips, 2);
   }
 });
+
+test('gpuShownSkips counts low-JS ["held","late"] GPU-backpressure skips while excluding heavy-JS skips', () => {
+  const T60 = 1000 / 60;
+  const mon = createSyncMonitor({ trust: true, targetHz: 60 });
+  const up4 = (ms) => Math.round(ms / 4) * 4;
+  let t = 1000;
+  for (let i = 0; i < 8; i++, t += T60) {
+    const s = mon.frame('pattern', t, 60, 1);
+    mon.ended(s, t + 1.2);
+    mon.handed(t + 1.0, 1.0);
+    mon.presented(s, up4(t + 70));
+  }
+  // Low-JS frame (1.2 ms) whose handover + presentation arrive late (GPU/compositor backpressure):
+  // inTimeSkips stays 0 (both held & late), while gpuShownSkips counts 1.
+  const sGpu = mon.frame('pattern', t, 60, 1);
+  mon.ended(sGpu, t + 1.2);
+  mon.handed(t + 7.5, 7.5);
+  mon.presented(sGpu, up4(t + 70 + 12));
+  assert.equal(mon.stats().skips, 1);
+  assert.equal(mon.stats().inTimeSkips, 0);
+  assert.equal(mon.stats().gpuShownSkips, 1);
+
+  // Advance past MERGE_FRAMES then test a genuinely heavy-JS frame (8.0 ms) that held & handed late:
+  t += T60;
+  for (let i = 0; i < 6; i++, t += T60) {
+    const s = mon.frame('pattern', t, 60, 1);
+    mon.ended(s, t + 1.2);
+    mon.handed(t + 1.0, 1.0);
+    mon.presented(s, up4(t + 70));
+  }
+  const sCpu = mon.frame('pattern', t, 60, 1);
+  mon.ended(sCpu, t + 8.0);
+  mon.handed(t + 9.0, 9.0);
+  mon.presented(sCpu, up4(t + 70 + 14));
+  assert.equal(mon.stats().skips, 2);
+  assert.equal(mon.stats().gpuShownSkips, 1, 'heavy-JS late frame (>= 4.5 ms) must not increment gpuShownSkips');
+});

@@ -308,7 +308,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
     sceneFbo: () => scene,
     sceneTex: () => (scene ? scene.tex : null),
 
-    endAndComposite({ dark = false, wPx = 0, hPx = 0, targetFbo = null, intensityScale = 1.0, levels = undefined, motionAlpha = 0, paintShine = null } = {}) {
+    endAndComposite({ dark = false, wPx = 0, hPx = 0, targetFbo = null, intensityScale = 1.0, levels = undefined, motionAlpha = 0, paintShine = null, fast = false } = {}) {
       if (failed || !scene || mips.length !== 4) return false;
       const outW = wPx > 0 ? Math.round(wPx) : scene.w;
       const outH = hPx > 0 ? Math.round(hPx) : scene.h;
@@ -316,9 +316,10 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       const scale = Number.isFinite(intensityScale) ? Math.max(0, intensityScale) : 1.0;
       const mAlpha = Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
       const baseLevels = Number.isFinite(levels)
-        ? Math.max(2, Math.min(4, Math.round(levels)))
+        ? Math.max(1, Math.min(4, Math.round(levels)))
         : 4;
-      const activeLevels = mAlpha > 0.35 ? 2 : baseLevels;
+      const singleMip = Boolean(fast) || (isPhone && mAlpha > 0.25) || (!isPhone && isTouch && mAlpha > 0.35 && outW * outH > 2.0e6);
+      const activeLevels = singleMip ? 1 : (mAlpha > 0.35 ? Math.min(2, baseLevels) : baseLevels);
       const startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0;
       const endIdx = Math.min(4, startIdx + activeLevels);
 
@@ -375,19 +376,21 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       }
 
       // 3. Tent upsample mips[endIdx - 1] -> ... -> mips[startIdx] (0.5/0.5 blend avoids RGBA8 clamping)
-      gl.enable(gl.BLEND);
-      gl.blendColor(0.5, 0.5, 0.5, 0.5);
-      gl.blendFunc(gl.CONSTANT_COLOR, gl.CONSTANT_COLOR);
-      gl.useProgram(upsampleP.prog);
-      for (let i = endIdx - 1; i >= startIdx + 1; i--) {
-        const src = mips[i];
-        const dst = mips[i - 1];
-        gl.uniform1i(upsampleP.u.uTex, bindUnit(src.tex, 0));
-        gl.uniform2f(upsampleP.u.uSrcTexelSize, 1 / src.w, 1 / src.h);
-        gl.uniform2f(upsampleP.u.uDstTexelSize, 1 / dst.w, 1 / dst.h);
-        drawPass(dst.fbo, dst.w, dst.h);
+      if (endIdx > startIdx + 1) {
+        gl.enable(gl.BLEND);
+        gl.blendColor(0.5, 0.5, 0.5, 0.5);
+        gl.blendFunc(gl.CONSTANT_COLOR, gl.CONSTANT_COLOR);
+        gl.useProgram(upsampleP.prog);
+        for (let i = endIdx - 1; i >= startIdx + 1; i--) {
+          const src = mips[i];
+          const dst = mips[i - 1];
+          gl.uniform1i(upsampleP.u.uTex, bindUnit(src.tex, 0));
+          gl.uniform2f(upsampleP.u.uSrcTexelSize, 1 / src.w, 1 / src.h);
+          gl.uniform2f(upsampleP.u.uDstTexelSize, 1 / dst.w, 1 / dst.h);
+          drawPass(dst.fbo, dst.w, dst.h);
+        }
+        gl.disable(gl.BLEND);
       }
-      gl.disable(gl.BLEND);
 
       // 4. Composite scene + mips[startIdx] -> targetFbo (default null), smoothly attenuating during fast motion
       const intensity = (dark ? 0.36 : 0.10) * scale * (1 - 0.65 * mAlpha);
