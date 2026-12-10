@@ -2923,3 +2923,54 @@ test('R2 fixes: clean monotonic wheel flick onset, steady-Play chroma-pop, nativ
     assert.equal(restRes.rebuilt, false, `rest scene after multi-epoch drag must not fullRebuild (${restRes.why})`);
   }
 });
+
+test('Phase 4 telemetry: unblurredMarks ghosting on sphere and zoom-quality-pop anomaly', () => {
+  const blurredAll = computePerceptualGhosting({
+    stepPx: 14,
+    dtMs: 16.67,
+    drawHz: 60,
+    blurActive: true,
+    unblurredMarks: false,
+    blurTaps: 16,
+    blurPasses: 2,
+    blurJitter: false,
+  });
+  const unblurredGen = computePerceptualGhosting({
+    stepPx: 14,
+    dtMs: 16.67,
+    drawHz: 60,
+    blurActive: true,
+    unblurredMarks: true,
+    blurTaps: 16,
+    blurPasses: 2,
+    blurJitter: false,
+  });
+  assert.ok(blurredAll.shutterAtten < 0.35, `expected strong shutter attenuation when marks are blurred, got ${blurredAll.shutterAtten}`);
+  assert.equal(unblurredGen.shutterAtten, 1.0, 'unblurred 2D marks over blurred sphere must not receive shutter attenuation');
+  assert.ok(unblurredGen.score >= 0.40, `expected unblurred fast sphere marks to score moderate/severe (>= 0.40), got ${unblurredGen.score}`);
+
+  let now = 1000;
+  const fid = createFidelityTracker({ now: () => now });
+  const tr = createFidelityTracker({ now: () => now });
+  for (let i = 0; i < 4; i++) {
+    now += 17;
+    tr.sampleGhosting({
+      stepPx: 20,
+      dtMs: 16.67,
+      drawHz: 60,
+      blurActive: true,
+      unblurredMarks: true,
+      blurTaps: 16,
+      blurPasses: 2,
+      t: now,
+    });
+  }
+  assert.ok(tr.get().ghost.ghostFrames >= 3, 'unblurred spherical marks must increment ghostFrames even when background blurActive=true');
+
+  fid.recordAnomaly('zoom-quality-pop', { fromPath: 'domain-gl', toPath: 'chain-gl', atlasPpt: 0.42, severity: 'high' });
+  const snap = fid.get();
+  assert.equal(snap.anomalies.length, 1);
+  assert.equal(snap.anomalies[0].kind, 'zoom-quality-pop');
+  assert.equal(snap.anomalies[0].atlasPpt, 0.42);
+  assert.equal(snap.anomalies[0].severity, 'high');
+});

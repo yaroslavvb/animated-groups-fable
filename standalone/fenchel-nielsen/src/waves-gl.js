@@ -334,12 +334,263 @@ void main() {
   o = water(rings(x, upp), cov, soft, globe);
 }`;
 
+const BLUR_HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uShutTex;
+uniform float uOpen;
+uniform int uTaps;
+uniform float uTurn;
+uniform float uDpr;
+uniform vec2 uSize;
+uniform vec2 uInvPxScale;
+uniform vec2 uCenter;
+uniform float uRpx;
+out vec4 o;
+float tapPhase() {
+  return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
+}
+vec4 sampleShutAt(vec2 posAt, out float valid) {
+  vec2 uv = vec2(posAt.x / uSize.x, 1.0 - posAt.y / uSize.y);
+  valid = step(0.001, uv.x) * step(uv.x, 0.999) * step(0.001, uv.y) * step(uv.y, 0.999);
+  if (valid <= 0.0) return vec4(0.0);
+  return texture(uShutTex, uv);
+}
+`;
+
+const BLUR_H = BLUR_HEAD + `
+uniform int uChart;
+uniform vec4 uUhp;
+uniform mat3 uPrevFromNow;
+void main() {
+  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
+  vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
+  if (base.a <= 0.002) discard;
+  vec3 baseCol = base.rgb / max(1e-4, base.a);
+  int taps = clamp(uTaps, 2, 12);
+  vec3 qPic;
+  if (uChart == 1) {
+    vec2 uhp = vec2((pos.x - uCenter.x) / uUhp.y, max(0.002, (uUhp.x - pos.y) / uUhp.y));
+    float r2 = dot(uhp, uhp);
+    float rx = uhp.x / uhp.y;
+    float ry = (r2 - 1.0) / (2.0 * uhp.y);
+    float pz = (r2 + 1.0) / (2.0 * uhp.y);
+    qPic = vec3(uUhp.z * rx + uUhp.w * ry, -uUhp.w * rx + uUhp.z * ry, pz);
+  } else if (uChart == 2) {
+    vec2 k = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(k, k);
+    if (r2 >= 0.9995) { k *= inversesqrt(r2) * sqrt(0.9995); r2 = 0.9995; }
+    float pz = inversesqrt(max(1e-4, 1.0 - r2));
+    qPic = vec3(k * pz, pz);
+  } else {
+    vec2 z = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(z, z);
+    if (r2 >= 0.9995) { z *= inversesqrt(r2) * sqrt(0.9995); r2 = 0.9995; }
+    float denom = 1.0 / max(1e-4, 1.0 - r2);
+    qPic = vec3(2.0 * z * denom, (1.0 + r2) * denom);
+  }
+  vec3 qPrev = uPrevFromNow * qPic;
+  qPrev.z = sqrt(1.0 + dot(qPrev.xy, qPrev.xy));
+  float ph = tapPhase();
+  vec3 acc = vec3(0.0);
+  float wSum = 0.0;
+  for (int j = 0; j < 12; j++) {
+    if (j >= taps) break;
+    float tau = uOpen * (float(j) + ph) / float(taps);
+    vec3 qt = mix(qPic, qPrev, tau);
+    qt.z = sqrt(1.0 + dot(qt.xy, qt.xy));
+    vec2 posAt;
+    float ok = 1.0;
+    if (uChart == 1) {
+      float rx = uUhp.z * qt.x - uUhp.w * qt.y;
+      float ry = uUhp.w * qt.x + uUhp.z * qt.y;
+      float uy = 1.0 / max(1e-4, qt.z - ry);
+      float ux = rx * uy;
+      if (uy <= 0.002) ok = 0.0;
+      posAt = vec2(uCenter.x + ux * uUhp.y, uUhp.x - uy * uUhp.y);
+    } else if (uChart == 2) {
+      vec2 k = qt.xy / max(1.0, qt.z);
+      if (dot(k, k) >= 0.999) ok = 0.0;
+      posAt = uCenter + vec2(k.x, -k.y) * uRpx;
+    } else {
+      vec2 z = qt.xy / max(1.0, 1.0 + qt.z);
+      if (dot(z, z) >= 0.999) ok = 0.0;
+      posAt = uCenter + vec2(z.x, -z.y) * uRpx;
+    }
+    float v;
+    vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
+    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { acc += s.rgb / s.a; wSum += 1.0; }
+    else { acc += baseCol; wSum += 1.0; }
+  }
+  o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
+}`;
+
+const BLUR_E = BLUR_HEAD + `
+uniform int uEuclidChart;
+uniform float uScaleE;
+uniform vec4 uEuclidParam;
+uniform vec4 uPrevVi0;
+uniform vec4 uPrevVi1;
+uniform mat3 uRiemannT;
+uniform mat3 uPrevRiemannT;
+uniform float uLpPanDelta;
+void main() {
+  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
+  vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
+  if (base.a <= 0.002) discard;
+  vec3 baseCol = base.rgb / max(1e-4, base.a);
+  int taps = clamp(uTaps, 2, 12);
+  vec2 wp;
+  vec3 pScreen = vec3(0.0, 0.0, 1.0);
+  if (uEuclidChart == 0) {
+    wp = vec2((pos.x - uCenter.x) / uScaleE, -(pos.y - uCenter.y) / uScaleE);
+  } else if (uEuclidChart == 1) {
+    vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(u, u);
+    if (r2 > 0.9994) { u *= inversesqrt(r2) * sqrt(0.9994); r2 = 0.9994; }
+    wp = uEuclidParam.x * u * inversesqrt(max(6e-4, 1.0 - r2));
+  } else if (uEuclidChart == 2) {
+    vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(u, u);
+    if (r2 >= 1.0) { u *= inversesqrt(r2) * 0.9999; r2 = dot(u, u); }
+    pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
+    vec3 qRiem = uRiemannT * pScreen;
+    wp = uEuclidParam.x * qRiem.xy / max(1e-4, 1.0 + qRiem.z);
+  } else if (uEuclidChart == 3) {
+    vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
+    float r = max(2.0, length(d));
+    wp = vec2(uEuclidParam.x * atan(d.x, d.y), uEuclidParam.x * log(r / uEuclidParam.y));
+  } else {
+    vec2 dLp = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
+    float theta = dLp.x / uEuclidParam.x;
+    float r = exp(clamp(uEuclidParam.y + dLp.y / uEuclidParam.x, -10.0, 6.0));
+    wp = vec2(r * sin(theta), r * cos(theta));
+  }
+  vec2 wpPrev = vec2(uPrevVi0.x * wp.x + uPrevVi0.y * wp.y + uPrevVi0.z, uPrevVi1.x * wp.x + uPrevVi1.y * wp.y + uPrevVi1.z);
+  float ph = tapPhase();
+  vec3 acc = vec3(0.0);
+  float wSum = 0.0;
+  for (int j = 0; j < 12; j++) {
+    if (j >= taps) break;
+    float tau = uOpen * (float(j) + ph) / float(taps);
+    vec2 wpAt = mix(wp, wpPrev, tau);
+    vec2 posAt;
+    float ok = 1.0;
+    if (uEuclidChart == 0) {
+      posAt = uCenter + vec2(wpAt.x, -wpAt.y) * uScaleE;
+    } else if (uEuclidChart == 1) {
+      vec2 wN = wpAt / max(1e-3, uEuclidParam.x);
+      vec2 u = wN * inversesqrt(1.0 + dot(wN, wN));
+      posAt = uCenter + vec2(u.x, -u.y) * uRpx;
+    } else if (uEuclidChart == 2) {
+      vec2 wN = wpAt / max(1e-3, uEuclidParam.x);
+      float w2 = dot(wN, wN);
+      vec3 qPrev = vec3(2.0 * wN, 1.0 - w2) / (1.0 + w2);
+      vec3 psPrev = uPrevRiemannT * qPrev;
+      if (psPrev.z <= 0.01) ok = 0.0;
+      posAt = uCenter + vec2(psPrev.x, -psPrev.y) * uRpx;
+    } else if (uEuclidChart == 3) {
+      float r = uEuclidParam.y * exp(wpAt.y / max(1e-3, uEuclidParam.x));
+      float th = wpAt.x / max(1e-3, uEuclidParam.x);
+      posAt = uCenter + vec2(r * sin(th), -r * cos(th));
+    } else {
+      float r = max(1e-4, length(wpAt));
+      float th = atan(wpAt.x, wpAt.y);
+      float lpY = mix(uEuclidParam.y, uEuclidParam.y + uLpPanDelta, tau);
+      posAt = vec2(uCenter.x + th * uEuclidParam.x, uCenter.y - (log(r) - lpY) * uEuclidParam.x);
+    }
+    float v;
+    vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
+    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { acc += s.rgb / s.a; wSum += 1.0; }
+    else { acc += baseCol; wSum += 1.0; }
+  }
+  o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
+}`;
+
+const BLUR_S = BLUR_HEAD + `
+uniform int uSphereChart;
+uniform float uSphereScale;
+uniform vec2 uPeircePan;
+uniform vec2 uPrevPeircePan;
+uniform mat3 uPrevFromNow;
+` + PEIRCE_GLSL + `
+void main() {
+  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
+  vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
+  if (base.a <= 0.002) discard;
+  vec3 baseCol = base.rgb / max(1e-4, base.a);
+  int taps = clamp(uTaps, 2, 12);
+  vec3 pScreen;
+  vec2 baseZ = vec2(0.0);
+  if (uSphereChart == 0) {
+    vec2 uv = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uv, uv);
+    if (r2 >= 1.0) { uv *= inversesqrt(r2) * 0.9999; r2 = dot(uv, uv); }
+    pScreen = vec3(uv, sqrt(max(0.0, 1.0 - r2)));
+  } else if (uSphereChart == 1) {
+    vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    float r2 = dot(uv, uv);
+    pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+  } else {
+    baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    pScreen = peirceToS2(baseZ - uPeircePan);
+  }
+  vec3 pPrev = normalize(uPrevFromNow * pScreen);
+  float ph = tapPhase();
+  vec3 acc = vec3(0.0);
+  float wSum = 0.0;
+  for (int j = 0; j < 12; j++) {
+    if (j >= taps) break;
+    float tau = uOpen * (float(j) + ph) / float(taps);
+    vec3 ps = normalize(mix(pScreen, pPrev, tau));
+    vec2 posAt;
+    float ok = 1.0;
+    if (uSphereChart == 0) {
+      if (ps.z <= 0.01) ok = 0.0;
+      posAt = uCenter + vec2(ps.x, -ps.y) * uRpx;
+    } else if (uSphereChart == 1) {
+      float denom = 1.0 + ps.z;
+      if (denom <= 0.01) ok = 0.0;
+      vec2 uv = ps.xy / max(0.01, denom);
+      posAt = uCenter + vec2(uv.x, -uv.y) * uSphereScale;
+    } else {
+      // Invert small 1-frame rotation + peircePan shift near baseZ
+      float eps = 0.002;
+      vec3 dpx = peirceToS2(baseZ - uPeircePan + vec2(eps, 0.0)) - pScreen;
+      vec3 dpy = peirceToS2(baseZ - uPeircePan + vec2(0.0, eps)) - pScreen;
+      vec3 dp = ps - pScreen;
+      float a00 = dot(dpx, dpx), a01 = dot(dpx, dpy), a11 = dot(dpy, dpy);
+      float det = a00 * a11 - a01 * a01;
+      vec2 dz = vec2(0.0);
+      if (det > 1e-12) {
+        float b0 = dot(dpx, dp), b1 = dot(dpy, dp);
+        dz = vec2((a11 * b0 - a01 * b1) / det, (a00 * b1 - a01 * b0) / det) * eps;
+      }
+      vec2 panAt = mix(uPeircePan, uPrevPeircePan, tau);
+      vec2 zAt = (baseZ - uPeircePan) + dz + panAt;
+      posAt = uCenter + vec2(zAt.x, -zAt.y) * uSphereScale;
+    }
+    float v;
+    vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
+    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { acc += s.rgb / s.a; wSum += 1.0; }
+    else { acc += baseCol; wSum += 1.0; }
+  }
+  o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
+}`;
+
 const SOURCES = { H: FS_H, E: FS_E, S: FS_S };
+const BLUR_SOURCES = { H: BLUR_H, E: BLUR_E, S: BLUR_S };
 const UNIFORMS = {
   all: ['uCount', 'uRing', 'uInk', 'uDark', 'uDpr', 'uSize', 'uInvPxScale', 'uCenter', 'uRpx', 'uLook'],
   H: ['uChart', 'uUhp', 'uPicToDom', 'uWallCount', 'uMaxFoldSteps', 'uInradiusCosh'],
   E: ['uScaleE', 'uVi0', 'uVi1', 'uInv', 'uE1', 'uE2', 'uFrieze', 'uStripHalf', 'uRosette', 'uEuclidChart', 'uEuclidParam', 'uRiemannT'],
   S: ['uSphereChart', 'uSphereScale', 'uPeircePan', 'uPicToDom'],
+};
+const BLUR_UNIFORMS = {
+  all: ['uShutTex', 'uOpen', 'uTaps', 'uTurn', 'uDpr', 'uSize', 'uInvPxScale', 'uCenter', 'uRpx'],
+  H: ['uChart', 'uUhp', 'uPrevFromNow'],
+  E: ['uEuclidChart', 'uScaleE', 'uEuclidParam', 'uPrevVi0', 'uPrevVi1', 'uRiemannT', 'uPrevRiemannT', 'uLpPanDelta'],
+  S: ['uSphereChart', 'uSphereScale', 'uPeircePan', 'uPrevPeircePan', 'uPrevFromNow'],
 };
 const EUCLID_ID = { plane: 0, proj: 1, riemann: 2, ring: 3, logpolar: 4 };
 const DEFAULT_RIEMANN = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -368,9 +619,10 @@ export function createWavesGL(overlayCanvas) {
 
   let gl = null, tried = false, ready = false, lost = false, active = false;
   let vao = null, wallUbo = null, srcUbo = null, last = null, wallsOf = null, wallCount = 0, inradiusCosh = 1;
-  const progs = {};
+  let shutFbo = null, shutTurn = 0;
+  const progs = {}, blurProgs = {};
   const A = new Float32Array(4 * WAVE_ROOM), B = new Float32Array(4 * WAVE_ROOM), src = new Float32Array(8 * WAVE_ROOM);
-  const wallBuf = new Float32Array(MAX_WALLS * 16), mat = new Float32Array(9), inkBuf = new Float32Array(3 * INKS), onePx = new Uint8Array(4);
+  const wallBuf = new Float32Array(MAX_WALLS * 16), mat = new Float32Array(9), mat2 = new Float32Array(9), inkBuf = new Float32Array(3 * INKS), onePx = new Uint8Array(4);
 
   function compile(type, text) {
     const sh = gl.createShader(type);
@@ -404,6 +656,45 @@ export function createWavesGL(overlayCanvas) {
     }
     return progs[kind];
   }
+  function blurProgramFor(kind) {
+    if (blurProgs[kind] !== undefined) return blurProgs[kind];
+    blurProgs[kind] = null;
+    try {
+      const prog = gl.createProgram(), vs = compile(gl.VERTEX_SHADER, VS), fs = compile(gl.FRAGMENT_SHADER, BLUR_SOURCES[kind]);
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      gl.deleteShader(vs); gl.deleteShader(fs);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'no log');
+      const u = {};
+      for (const name of [...BLUR_UNIFORMS.all, ...BLUR_UNIFORMS[kind]]) u[name] = gl.getUniformLocation(prog, name);
+      blurProgs[kind] = { prog, u };
+    } catch (err) {
+      if (typeof console !== 'undefined') console.warn('The Ripples blur shader did not build:', err);
+    }
+    return blurProgs[kind];
+  }
+  function ensureShutFbo(w, h) {
+    if (shutFbo && shutFbo.w === w && shutFbo.h === h) return shutFbo;
+    if (shutFbo) {
+      gl.deleteFramebuffer(shutFbo.fbo);
+      gl.deleteTexture(shutFbo.tex);
+      shutFbo = null;
+    }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    shutFbo = { fbo, tex, w, h };
+    return shutFbo;
+  }
   function init() {
     if (tried) return ready;
     tried = true;
@@ -423,8 +714,9 @@ export function createWavesGL(overlayCanvas) {
   }
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; ready = false; });
   canvas.addEventListener('webglcontextrestored', () => {
-    lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; wallsOf = null;
+    lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; wallsOf = null; shutFbo = null;
     for (const k of Object.keys(progs)) delete progs[k];
+    for (const k of Object.keys(blurProgs)) delete blurProgs[k];
     if (active && init() && last) api.render(last);
   });
 
@@ -478,7 +770,10 @@ export function createWavesGL(overlayCanvas) {
       const wPx = Math.max(2, Math.round(W * eff)), hPx = Math.max(2, Math.round(H * eff));
       if (canvas.width !== wPx || canvas.height !== hPx) { canvas.width = wPx; canvas.height = hPx; }
       const u = p.u;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const shut = args.shut;
+      const useShut = !!(shut && shut.open > 0 && shut.taps > 1 && shut.before && blurProgramFor(K));
+      const fbo = useShut ? ensureShutFbo(wPx, hPx) : null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo ? fbo.fbo : null);
       gl.viewport(0, 0, wPx, hPx);
       gl.disable(gl.BLEND);
       gl.clearColor(0, 0, 0, 0);
@@ -561,6 +856,94 @@ export function createWavesGL(overlayCanvas) {
       }
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (fbo) {
+        const bp = blurProgramFor(K);
+        const bu = bp.u;
+        const bef = shut.before;
+        shutTurn = (shutTurn + 1) % 1024;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, wPx, hPx);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(bp.prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, fbo.tex);
+        gl.uniform1i(bu.uShutTex, 0);
+        gl.uniform1f(bu.uOpen, shut.open);
+        gl.uniform1i(bu.uTaps, Math.max(2, Math.min(12, Math.round(shut.taps))));
+        gl.uniform1f(bu.uTurn, shutTurn);
+        gl.uniform1f(bu.uDpr, wPx / W);
+        gl.uniform2f(bu.uSize, W, H);
+        gl.uniform2f(bu.uInvPxScale, W / wPx, H / hPx);
+        if (K === 'H') {
+          const G = view.geom;
+          gl.uniform2f(bu.uCenter, G.cx, G.cy);
+          gl.uniform1f(bu.uRpx, G.Rpx);
+          gl.uniform1i(bu.uChart, G.chartId);
+          gl.uniform4f(bu.uUhp, G.y0, G.S, G.cosA, G.sinA);
+          const P = bef.M || picToDom.M, Q = picToDom.M;
+          const detP = (P[0] * (P[4] * P[8] - P[5] * P[7]) - P[1] * (P[3] * P[8] - P[5] * P[6]) + P[2] * (P[3] * P[7] - P[4] * P[6])) || 1;
+          const ip0 = (P[4] * P[8] - P[5] * P[7]) / detP, ip1 = (P[2] * P[7] - P[1] * P[8]) / detP, ip2 = (P[1] * P[5] - P[2] * P[4]) / detP;
+          const ip3 = (P[5] * P[6] - P[3] * P[8]) / detP, ip4 = (P[0] * P[8] - P[2] * P[6]) / detP, ip5 = (P[2] * P[3] - P[0] * P[5]) / detP;
+          const ip6 = (P[3] * P[7] - P[4] * P[6]) / detP, ip7 = (P[1] * P[6] - P[0] * P[7]) / detP, ip8 = (P[0] * P[4] - P[1] * P[3]) / detP;
+          mat[0] = ip0 * Q[0] + ip1 * Q[3] + ip2 * Q[6];
+          mat[1] = ip0 * Q[1] + ip1 * Q[4] + ip2 * Q[7];
+          mat[2] = ip0 * Q[2] + ip1 * Q[5] + ip2 * Q[8];
+          mat[3] = ip3 * Q[0] + ip4 * Q[3] + ip5 * Q[6];
+          mat[4] = ip3 * Q[1] + ip4 * Q[4] + ip5 * Q[7];
+          mat[5] = ip3 * Q[2] + ip4 * Q[5] + ip5 * Q[8];
+          mat[6] = ip6 * Q[0] + ip7 * Q[3] + ip8 * Q[6];
+          mat[7] = ip6 * Q[1] + ip7 * Q[4] + ip8 * Q[7];
+          mat[8] = ip6 * Q[2] + ip7 * Q[5] + ip8 * Q[8];
+          gl.uniformMatrix3fv(bu.uPrevFromNow, false, colMajor(mat));
+        } else if (K === 'E') {
+          const Ge = view.euclidGeom, Vi = picToDom.Vi, Vb = bef.Vi || Vi;
+          const id = Ge ? Ge.chartId : (EUCLID_ID[chart] || 0);
+          gl.uniform2f(bu.uCenter, Ge ? Ge.cx : view.cx, Ge ? Ge.cy : view.cy);
+          gl.uniform1f(bu.uRpx, Ge ? Ge.Rpx : view.Rpx);
+          gl.uniform1f(bu.uScaleE, view.scaleE);
+          gl.uniform1i(bu.uEuclidChart, id);
+          if (id === 1) gl.uniform4f(bu.uEuclidParam, Ge.projR, 0, 0, 0);
+          else if (id === 2) gl.uniform4f(bu.uEuclidParam, Ge.stereoR, 0, 0, 0);
+          else if (id === 3) gl.uniform4f(bu.uEuclidParam, Ge.ringKappa, Ge.ringMid, 0, 0);
+          else if (id === 4) gl.uniform4f(bu.uEuclidParam, Ge.lpScale, Ge.lpLogCenter, 0, 0);
+          else gl.uniform4f(bu.uEuclidParam, 0, 0, 0, 0);
+          const dV = (Vb[0] * Vb[4] - Vb[1] * Vb[3]) || 1;
+          const iv0 = Vb[4] / dV, iv1 = -Vb[1] / dV, iv3 = -Vb[3] / dV, iv4 = Vb[0] / dV;
+          const iDx = -(iv0 * Vb[2] + iv1 * Vb[5]), iDy = -(iv3 * Vb[2] + iv4 * Vb[5]);
+          gl.uniform4f(bu.uPrevVi0, iv0 * Vi[0] + iv1 * Vi[3], iv0 * Vi[1] + iv1 * Vi[4], iv0 * Vi[2] + iv1 * Vi[5] + iDx, 0);
+          gl.uniform4f(bu.uPrevVi1, iv3 * Vi[0] + iv4 * Vi[3], iv3 * Vi[1] + iv4 * Vi[4], iv3 * Vi[2] + iv4 * Vi[5] + iDy, 0);
+          mat.set((Ge && Ge.riemannView) || DEFAULT_RIEMANN);
+          gl.uniformMatrix3fv(bu.uRiemannT, false, mat);
+          const Rp = bef.riemannView || DEFAULT_RIEMANN;
+          mat2[0] = Rp[0]; mat2[1] = Rp[3]; mat2[2] = Rp[6];
+          mat2[3] = Rp[1]; mat2[4] = Rp[4]; mat2[5] = Rp[7];
+          mat2[6] = Rp[2]; mat2[7] = Rp[5]; mat2[8] = Rp[8];
+          gl.uniformMatrix3fv(bu.uPrevRiemannT, false, mat2);
+          gl.uniform1f(bu.uLpPanDelta, Number.isFinite(bef.lpPanY) && Ge && Number.isFinite(Ge.lpLogCenter) ? (bef.lpPanY - Ge.lpLogCenter) : 0);
+        } else {
+          const Gs = view.sphereGeom, V = picToDom.view, Vb = bef.view || V;
+          gl.uniform2f(bu.uCenter, Gs.cx, Gs.cy);
+          gl.uniform1f(bu.uRpx, Gs.Rpx);
+          gl.uniform1i(bu.uSphereChart, Gs.chartId);
+          gl.uniform1f(bu.uSphereScale, Gs.S);
+          gl.uniform2f(bu.uPeircePan, Gs.ox, Gs.oy);
+          const prevPan = bef.peircePan || [Gs.ox, Gs.oy];
+          gl.uniform2f(bu.uPrevPeircePan, prevPan[0], prevPan[1]);
+          // mat = V * Vb^T so GLSL mat * pScreen computes Vb * V^T * pScreen = pScreenPrev
+          mat[0] = V[0] * Vb[0] + V[1] * Vb[1] + V[2] * Vb[2];
+          mat[1] = V[0] * Vb[3] + V[1] * Vb[4] + V[2] * Vb[5];
+          mat[2] = V[0] * Vb[6] + V[1] * Vb[7] + V[2] * Vb[8];
+          mat[3] = V[3] * Vb[0] + V[4] * Vb[1] + V[5] * Vb[2];
+          mat[4] = V[3] * Vb[3] + V[4] * Vb[4] + V[5] * Vb[5];
+          mat[5] = V[3] * Vb[6] + V[4] * Vb[7] + V[5] * Vb[8];
+          mat[6] = V[6] * Vb[0] + V[7] * Vb[1] + V[8] * Vb[2];
+          mat[7] = V[6] * Vb[3] + V[7] * Vb[4] + V[8] * Vb[5];
+          mat[8] = V[6] * Vb[6] + V[7] * Vb[7] + V[8] * Vb[8];
+          gl.uniformMatrix3fv(bu.uPrevFromNow, false, mat);
+        }
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
       gl.bindVertexArray(null);
       // (for measuring: a pixel read back makes the frame's time the time the graphics card took over it)
       if (WAVE_TUNE.time) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePx);

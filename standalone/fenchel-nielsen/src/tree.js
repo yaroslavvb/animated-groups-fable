@@ -220,7 +220,7 @@ function buildBalancedPolygon(st, ends, T, makeCut) {
  *   defaultState({ orders, handles, mirrors, funnels, cross, halfFunnels, mirrorDouble, elementary, showArcs, halfFunnelLayout })
  */
 export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = null, halfFunnelsArg = 0) {
-  let cross = 0, halfFunnels = 0, showArcs = false, halfFunnelLayout = null;
+  let cross = 0, halfFunnels = 0, showArcs = false, halfFunnelLayout = null, colorSym = null;
   if (orders && !Array.isArray(orders) && typeof orders === 'object') {
     const o = orders;
     orders = o.orders || [];
@@ -231,6 +231,7 @@ export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = nul
     halfFunnels = o.halfFunnels || 0;
     showArcs = !!o.showArcs;
     halfFunnelLayout = o.halfFunnelLayout || null;
+    colorSym = o.colorSym || null;
   } else if (typeof opts === 'number') {
     cross = opts;
     halfFunnels = halfFunnelsArg || 0;
@@ -239,13 +240,18 @@ export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = nul
     halfFunnels = opts.halfFunnels || 0;
     showArcs = !!opts.showArcs;
     halfFunnelLayout = opts.halfFunnelLayout || null;
+    colorSym = opts.colorSym || null;
   }
   // (the funnels come first among the mirrors: the mirrors 0 .. F - 1 are open)
   const n = orders.length, F = funnels || 0, X = cross || 0, hf = halfFunnels || 0;
   const nonFunnelMirrors = mirrorsOf(mirrors);
   const list = [...Array.from({ length: F }, () => []), ...nonFunnelMirrors], B = list.length;
   if (!isHyperbolic(orders, H, list, F, X, hf)) throw new Error('defaultState: not a hyperbolic surface');
-  const st = { orders: orders.slice(), H, B, F, X, halfFunnels: hf, mirrorDouble: null, elementary: null, corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
+  const st = {
+    orders: orders.slice(), H, B, F, X, halfFunnels: hf, mirrorDouble: null, elementary: null,
+    ...(colorSym ? { colorSym, colorPerm: [0, 1, 2] } : {}),
+    corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0,
+  };
 
   // 1. Half-funnels (*|*|*, *2|*|*, *|*|*|*, etc.): mirrors ending at open half-funnels
   if (hf > 0) {
@@ -2752,9 +2758,104 @@ export function reroot(st, geo = null) {
   if (!t) return st;
   if (!out.funnel && !plain(t) && atBorder(geo, t, ORIGIN)) t = locate(geo, ORIGIN, null, 4000, plain) || t;
   // (tidy: a motion reached by a long walk back from far away is no longer exactly a motion; make it one again)
+  const oldView = st.view;
   if (t.par === 0) { st.root = t.y; st.view = tidy(t.M); }
   else { st.root = t.y; st.view = tidy(mul(t.M, geo.hex[t.y].refl[2])); }
+  if (st.colorSym === 'star238c') advanceStar238cPerm(st, geo, oldView, st.view);
   return st;
+}
+
+/** Apply a single non-normal 3-color right-swap (`1`: swap 0<->1, `2`: swap 1<->2, `0`: id) to `perm`. */
+export function applyColorSwap(perm, swap) {
+  if (swap === 1) return [perm[1], perm[0], perm[2]];
+  if (swap === 2) return [perm[0], perm[2], perm[1]];
+  return [perm[0], perm[1], perm[2]];
+}
+
+/**
+ * Assign 3-color coset swaps `[swap0, swap1, swap2]` to 3 *238 mirror matrices geometrically by pairwise angles:
+ * opposite 3-corner (pi/3) -> 0 (e), opposite 8-corner (pi/8) -> 1 (0 1), opposite 2-corner (pi/2) -> 2 (1 2).
+ */
+export function star238cWallSwapsFromMats(mats) {
+  if (!mats || mats.length !== 3) return [0, 0, 0];
+  const swaps = [0, 0, 0];
+  const targets = [
+    { targetAngle: Math.PI / 3, swap: 0 },
+    { targetAngle: Math.PI / 8, swap: 1 },
+    { targetAngle: Math.PI / 2, swap: 2 },
+  ];
+  const pairs = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 2, 0],
+  ];
+  const pairAngles = pairs.map(([i, j, opp]) => {
+    const a = mats[i], b = mats[j];
+    const tr = (a[0] * b[0] + a[1] * b[3] + a[2] * b[6])
+      + (a[3] * b[1] + a[4] * b[4] + a[5] * b[7])
+      + (a[6] * b[2] + a[7] * b[5] + a[8] * b[8]);
+    const cos2t = Math.max(-1, Math.min(1, 0.5 * (tr - 1)));
+    return { opp, angle: 0.5 * Math.acos(cos2t) };
+  });
+  const usedPairs = new Set();
+  for (const { targetAngle, swap } of targets) {
+    let bestIdx = -1;
+    let bestErr = Infinity;
+    for (let k = 0; k < pairAngles.length; k++) {
+      if (usedPairs.has(k)) continue;
+      const err = Math.abs(pairAngles[k].angle - targetAngle);
+      if (err < bestErr) {
+        bestErr = err;
+        bestIdx = k;
+      }
+    }
+    if (bestIdx >= 0) {
+      usedPairs.add(bestIdx);
+      swaps[pairAngles[bestIdx].opp] = swap;
+    }
+  }
+  return swaps;
+}
+
+/**
+ * Update `st.colorPerm` across a view rebase `oldView -> newView` in *238c so rendered 3-coloring stays globally fixed.
+ */
+export function advanceStar238cPerm(st, geo, oldView, newView) {
+  if (!st || st.colorSym !== 'star238c' || !geo || !geo.hex || !geo.hex[0]) return;
+  const h = geo.hex[0];
+  if (!h.refl || h.refl.length !== 3 || !h.sides || h.sides.length !== 3) return;
+  const gamma = mul(inv(oldView), newView);
+  let q = apply(gamma, h.centre);
+  const swaps = star238cWallSwapsFromMats(h.refl);
+  const sideNormals = h.refl.map((r) => {
+    let bestN = null;
+    for (let s = 0; s < 3; s++) {
+      const n = h.sides[s].n;
+      const rn = apply(r, n);
+      if (Math.hypot(rn[0] + n[0], rn[1] + n[1], rn[2] + n[2]) < 1e-4) {
+        bestN = mdot(h.centre, n) <= 0 ? n : [-n[0], -n[1], -n[2]];
+        break;
+      }
+    }
+    return bestN;
+  });
+  if (sideNormals.some((n) => !n)) return;
+  let perm = (st.colorPerm || [0, 1, 2]).slice();
+  for (let step = 0; step < 96; step++) {
+    let bestI = -1;
+    let bestDot = 1e-9;
+    for (let i = 0; i < 3; i++) {
+      const d = mdot(q, sideNormals[i]);
+      if (d > bestDot) {
+        bestDot = d;
+        bestI = i;
+      }
+    }
+    if (bestI < 0) break;
+    q = apply(h.refl[bestI], q);
+    perm = applyColorSwap(perm, swaps[bestI]);
+  }
+  st.colorPerm = perm;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

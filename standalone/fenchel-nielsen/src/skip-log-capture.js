@@ -485,7 +485,11 @@ export function createGestureCaptureController({
   noteInteractionStart,
   noteZoomSample,
   recordAction,
+  recordEvent = null,
   pushTrace,
+  getEventSeq = null,
+  getJsErrorCount = null,
+  getAddressHash = null,
   pushSwipe,
   getSwipeCount,
   getTierEventCount,
@@ -499,6 +503,8 @@ export function createGestureCaptureController({
   let wheelBatchTimer = null;
   let slideBatch = null;
   let slideBatchTimer = null;
+  let lastDragEndAt = -1e9;
+  const deadClickCleanups = new Set();
 
   function flushWheelBatch() {
     if (wheelBatchTimer !== null) { clearTimeout(wheelBatchTimer); wheelBatchTimer = null; }
@@ -776,6 +782,7 @@ export function createGestureCaptureController({
         const dist = Math.hypot(dx, dy);
         const pathLen = Math.max(dist, p.pathLen);
         if (flick || dist >= 0.012 || pathLen >= 0.015) {
+          lastDragEndAt = tNow;
           const straightness = pathLen > 1e-4 ? Math.min(1, dist / pathLen) : 1;
           const angleDeg = Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360);
           setOpenSwipe({
@@ -962,6 +969,60 @@ export function createGestureCaptureController({
       });
     }
 
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && typeof MutationObserver === 'function' && typeof recordEvent === 'function') {
+      const onClickCapture = (ev) => {
+        const target = ev && ev.target;
+        const btn = target && typeof target.closest === 'function' ? target.closest('button, [role="button"]') : null;
+        if (!btn || ev.defaultPrevented) return;
+        if (btn.disabled || (typeof btn.getAttribute === 'function' && btn.getAttribute('aria-disabled') === 'true')) return;
+        if (btn.isConnected === false) return;
+        const tClick = now();
+        if (tClick - lastDragEndAt < 120) return;
+        const seq0 = typeof getEventSeq === 'function' ? getEventSeq() : 0;
+        const hash0 = typeof getAddressHash === 'function' ? getAddressHash() : '';
+        const err0 = typeof getJsErrorCount === 'function' ? getJsErrorCount() : 0;
+        const rawLabel = (
+          (btn.id ? String(btn.id) : '')
+          || (typeof btn.getAttribute === 'function' ? (btn.getAttribute('data-action') || btn.getAttribute('aria-label') || '') : '')
+          || String(btn.textContent || '')
+        ).trim().slice(0, 32);
+        let mutCount = 0;
+        let obs = null;
+        const rootNode = document.body || document.documentElement;
+        if (!rootNode) return;
+        try {
+          obs = new MutationObserver(() => { mutCount++; });
+          obs.observe(rootNode, { subtree: true, childList: true, attributes: true, characterData: true });
+        } catch {
+          return;
+        }
+        let timerId = null;
+        const cancelDeadClick = () => {
+          if (timerId !== null) { clearTimeout(timerId); timerId = null; }
+          if (obs) { try { obs.disconnect(); } catch {} obs = null; }
+          deadClickCleanups.delete(cancelDeadClick);
+        };
+        timerId = setTimeout(() => {
+          timerId = null;
+          if (obs) { try { obs.disconnect(); } catch {} obs = null; }
+          deadClickCleanups.delete(cancelDeadClick);
+          const seq1 = typeof getEventSeq === 'function' ? getEventSeq() : seq0;
+          const hash1 = typeof getAddressHash === 'function' ? getAddressHash() : hash0;
+          const err1 = typeof getJsErrorCount === 'function' ? getJsErrorCount() : err0;
+          if (mutCount === 0 && seq1 === seq0 && hash1 === hash0 && err1 === err0) {
+            recordEvent('dead-click', { id: String(btn.id || '').slice(0, 32), label: rawLabel });
+          }
+        }, 280);
+        if (timerId && typeof timerId.unref === 'function') timerId.unref();
+        deadClickCleanups.add(cancelDeadClick);
+      };
+      document.addEventListener('click', onClickCapture, { capture: true, passive: true });
+      cleanupFns.push(() => {
+        document.removeEventListener('click', onClickCapture, { capture: true });
+        for (const fn of [...deadClickCleanups]) fn();
+      });
+    }
+
     return () => {
       while (cleanupFns.length) {
         const fn = cleanupFns.pop();
@@ -984,6 +1045,7 @@ export function createGestureCaptureController({
     close() {
       if (wheelBatchTimer !== null) { clearTimeout(wheelBatchTimer); wheelBatchTimer = null; }
       if (slideBatchTimer !== null) { clearTimeout(slideBatchTimer); slideBatchTimer = null; }
+      for (const fn of [...deadClickCleanups]) fn();
     },
   };
 }

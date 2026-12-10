@@ -457,7 +457,7 @@ export function formatUiEventStep(op, detail, tNow, episodeStartMs) {
     dt: Number.isFinite(detail?.dt) ? Math.max(0, Math.round(detail.dt)) : 0,
   };
   if (detail && typeof detail === 'object') {
-    for (const k of ['label', 'note', 'kind', 'routed', 'bag', 'param', 'cutId', 'ink']) {
+    for (const k of ['id', 'label', 'note', 'kind', 'routed', 'bag', 'param', 'cutId', 'ink']) {
       if (detail[k] !== undefined && detail[k] !== null && detail[k] !== '') {
         step[k] = String(detail[k]).slice(0, 64);
       }

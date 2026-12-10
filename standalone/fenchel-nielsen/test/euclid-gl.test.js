@@ -432,11 +432,11 @@ test('viewSplatRadius and strokeSplats handle curved Euclidean charts, ring 6-o-
   const rCenter = viewSplatRadius(domWp, [0, 0, 1], { targetPx: 2, euclidGeom: GeProj });
   const rRim = viewSplatRadius(domWp, [6, 0, 1], { targetPx: 2, euclidGeom: GeProj });
   assert.ok(rRim > rCenter, `proj radius near rim (${rRim}) > center (${rCenter})`);
-  // (a brush of 14 px there would be wider than an eighth of the tile's inradius: the tile's bound rules, at the middle and at the rim)
+  // (a brush of 24 px there is wider than FLAT_PEN * tile inradius: the tile's bound rules, at the middle and at the rim)
   const capWp = FLAT_PEN * flatTileInradius(domWp);
-  assert.ok(capWp > 0.05 && capWp < 0.1, `the bound of 2222's tile: ${capWp}`);
-  assert.ok(Math.abs(viewSplatRadius(domWp, [0, 0, 1], { targetPx: 14, euclidGeom: GeProj }) - capWp) < 1e-12);
-  assert.ok(Math.abs(viewSplatRadius(domWp, [6, 0, 1], { targetPx: 14, euclidGeom: GeProj }) - capWp) < 1e-12);
+  assert.ok(capWp > 0.1 && capWp < 0.2, `the bound of 2222's tile: ${capWp}`);
+  assert.ok(Math.abs(viewSplatRadius(domWp, [0, 0, 1], { targetPx: 24, euclidGeom: GeProj }) - capWp) < 1e-12);
+  assert.ok(Math.abs(viewSplatRadius(domWp, [6, 0, 1], { targetPx: 24, euclidGeom: GeProj }) - capWp) < 1e-12);
   assert.ok(Math.abs(euclidScaleAt(GeProj, [0, 0, 1]) - GeProj.originScale) < 1e-9);
 
   // 2. ring seam wrap across x = ±8 (period = 16)

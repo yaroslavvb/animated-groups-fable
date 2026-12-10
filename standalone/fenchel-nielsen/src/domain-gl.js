@@ -62,6 +62,9 @@ uniform float uDstLinear;
 uniform float uOpaqueRim;
 uniform vec3 uGroundLin;
 uniform vec3 uGroundSrgb;
+uniform int uColorSym;
+uniform vec3 uColorPerm0;
+uniform float uDark;
 out vec4 o;
 ` + SRGB_GLSL + `
 void screenToQPicWithDeriv(
@@ -163,6 +166,7 @@ void main() {
   vec3 vx = uPicToDom * dqDx;
   vec3 vy = uPicToDom * dqDy;
 
+  ivec3 perm = ivec3(uColorPerm0 + 0.5);
   for (int step = 0; step < 64; step++) {
     if (step >= uMaxFoldSteps || q.z <= uInradiusCosh) break;
     int best = worstWall(q, uWallCount);
@@ -172,6 +176,11 @@ void main() {
     q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
     vx = Ginv * vx;
     vy = Ginv * vy;
+    if (uColorSym != 0) {
+      int sw = int(uWallInv0[best].w + 0.5);
+      if (sw == 1) perm = perm.yxz;
+      else if (sw == 2) perm = perm.xzy;
+    }
   }
 
   vx += (vx.x * q.x + vx.y * q.y - vx.z * q.z) * q;
@@ -191,7 +200,23 @@ void main() {
   vec4 c = textureGrad(uBakeTex, uv, ddx, ddy);
   vec3 gCol = uBakeLinear > 0.5 ? uGroundLin : uGroundSrgb;
   c.rgb = clamp(c.rgb + gCol * (1.0 - c.a), 0.0, 1.0);
-  if (uBakeLinear > 0.5 && uDstLinear < 0.5) {
+  if (uColorSym != 0) {
+    if (uBakeLinear > 0.5) c.rgb = linToSrgb(c.rgb);
+    int cid = perm.x;
+    if (cid == 1) c.rgb = c.gbr;
+    else if (cid == 2) c.rgb = c.brg;
+    vec3 cosetTint = cid == 0
+      ? vec3(0.92, 0.44, 0.36)
+      : (cid == 1 ? vec3(0.24, 0.72, 0.56) : vec3(0.32, 0.54, 0.90));
+    float cMax = max(c.r, max(c.g, c.b));
+    float cMin = min(c.r, min(c.g, c.b));
+    float chroma = cMax - cMin;
+    float neutral = 1.0 - smoothstep(0.12, 0.50, chroma);
+    float inkKeep = uDark > 0.5 ? smoothstep(0.03, 0.14, cMax) : smoothstep(0.25, 0.75, cMin);
+    float mixW = (uDark > 0.5 ? 0.24 : 0.16) * neutral * inkKeep;
+    c.rgb = mix(c.rgb, cosetTint, mixW);
+    if (uDstLinear > 0.5) c.rgb = srgbToLin(c.rgb);
+  } else if (uBakeLinear > 0.5 && uDstLinear < 0.5) {
     c.rgb = linToSrgb(c.rgb);
   } else if (uBakeLinear < 0.5 && uDstLinear > 0.5) {
     c.rgb = srgbToLin(c.rgb);
@@ -497,7 +522,7 @@ export function packDomainWalls(domain, outBuf = null) {
     buf[stride1 + o + 0] = gInv[0];
     buf[stride1 + o + 1] = gInv[3];
     buf[stride1 + o + 2] = gInv[6];
-    buf[stride1 + o + 3] = 0.0;
+    buf[stride1 + o + 3] = wall.colorSwap || 0;
 
     buf[stride2 + o + 0] = gInv[1];
     buf[stride2 + o + 1] = gInv[4];
@@ -1531,6 +1556,10 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform1f(u.uDstLinear, dstLinear);
       gl.uniform3f(u.uGroundLin, groundLin[0], groundLin[1], groundLin[2]);
       gl.uniform3f(u.uGroundSrgb, groundSrgb[0], groundSrgb[1], groundSrgb[2]);
+      const permD = picToDom.colorPerm || [0, 1, 2];
+      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, domain.colorSym ? 1 : 0);
+      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, permD[0], permD[1], permD[2]);
+      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, opts.dark ? 1.0 : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (!targetFbo) psoWarmedE = true;
     } else {
@@ -1573,6 +1602,10 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       }
       gl.uniform3f(u.uGroundLin, groundLin[0], groundLin[1], groundLin[2]);
       gl.uniform3f(u.uGroundSrgb, groundSrgb[0], groundSrgb[1], groundSrgb[2]);
+      const permD = picToDom.colorPerm || [0, 1, 2];
+      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, domain.colorSym ? 1 : 0);
+      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, permD[0], permD[1], permD[2]);
+      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, opts.dark ? 1.0 : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (!targetFbo) psoWarmedH = true;
     }
@@ -1640,12 +1673,17 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     }
 
     const marksBaked = opts.marks !== false && !(domain.kind === 'H' && G.chartId === 1);
+    const atlasPptRaw = domain.kind === 'H'
+      ? (G.chartId === 1 ? 0 : (0.5 * entry.size * (entry.bakeZoom || 1)) / Math.max(1, G.Rpx * dpr))
+      : (Ge && Ge.chartId === 0 ? ((entry.bakeScaleE || 0) / Math.max(1, scaleE * dpr)) : 0);
+    const atlasPpt = Number.isFinite(atlasPptRaw) ? +atlasPptRaw.toFixed(3) : 0;
     return {
       rendered: true,
       kind: domain.kind,
       chart: domain.kind === 'H' ? G.chart : Ge.chart,
       cacheHit,
       bakeSize: entry.size,
+      atlasPpt,
       blurActive,
       blurPasses,
       passes: blurPasses,
@@ -1705,6 +1743,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       if (u.uOpaqueRim !== undefined && u.uOpaqueRim !== null) gl.uniform1f(u.uOpaqueRim, 0.0);
       gl.uniform3f(u.uGroundLin, 0.05, 0.07, 0.07);
       gl.uniform3f(u.uGroundSrgb, 0.1, 0.14, 0.13);
+      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, 0);
+      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, 0, 1, 2);
+      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disable(gl.SCISSOR_TEST);
       gl.bindVertexArray(null);
@@ -1748,6 +1789,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform1f(u.uDstLinear, 0.0);
       gl.uniform3f(u.uGroundLin, 0.05, 0.07, 0.07);
       gl.uniform3f(u.uGroundSrgb, 0.1, 0.14, 0.13);
+      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, 0);
+      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, 0, 1, 2);
+      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disable(gl.SCISSOR_TEST);
       gl.bindVertexArray(null);

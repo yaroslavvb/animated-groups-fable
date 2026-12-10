@@ -420,6 +420,7 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   });
   assert.equal(res1.rendered, true);
   assert.equal(res1.cacheHit, false);
+  assert.ok(Number.isFinite(res1.atlasPpt) && res1.atlasPpt > 0.7, `expected disc atlasPpt > 0.7, got ${res1.atlasPpt}`);
   assert.equal(bakeCalls, 1);
   assert.equal(Math.round(lastBakeOpts.W * lastBakeOpts.dpr), 2048);
   assert.equal(Math.round(lastBakeOpts.H * lastBakeOpts.dpr), 2048);

@@ -9,7 +9,7 @@ import { loop, request, later } from './loop.js';
 import { perf } from './perf.js';
 import { getFlags, onFlagsChange } from './flags.js';
 import { getKnobs, onKnobsChange } from './knobs.js';
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, CUSP_DEPTH_MAX_UHP, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { scene, playableNearH, pick, setSceneDefer } from './pattern.js';
 import { CELL_PRINTS } from './prints.js';
 import { sizesFor, cornerSizes, placesFor, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
@@ -243,7 +243,7 @@ const motionPacer = createMotionPacer(parseMotionConfig(INITIAL_SEARCH, INITIAL_
 loop.setPacer(motionPacer);
 motionPacer.probeDisplayHz(14);
 
-let eyeAt = null, guestEye = null, guestFrame = null, eyeSeen = null;
+let eyeAt = null, guestEye = null, guestFrame = null, guestOpaque3 = false, eyeSeen = null;
 let inTick = false, lastPanAddrAt = -Infinity, lastWheelAt = -Infinity, lastInputAt = 0, lastGestureTouch = false;
 const activeTouchPtrs = new Set(), activeAllPtrs = new Set();
 
@@ -720,7 +720,7 @@ function unfoldUp(at = null, quiet = false) {
       host: {
         figure: () => ({ pose: now3 ? pose(now3, viewOf()) : null, feats }),
         camera: () => (stage.camera ? stage.camera() : null),
-        frame: (f, shown) => { guestFrame = f; if (f) stage.frame(f.c, f.r, true, shown ? { cut: true } : { defer: true, cut: true }); else { dirty3 = true; request(); } },
+        frame: (f, shown) => { guestFrame = f; guestOpaque3 = !!(f && !shown); if (f && shown) stage.frame(f.c, f.r, true, { cut: true }); else if (!f) { guestOpaque3 = false; dirty3 = true; request(); } },
         theme: () => stage.theme,
         zoomBy: (k) => { if (stage.zoomBy) stage.zoomBy(k); },
         resetView: () => stage.resetView(),
@@ -920,7 +920,8 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   disc.carry(S); movedAt = performance.now();
   shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip += Math.acosh(Math.max(1, S[8])); moves++;
   if (!standing()) { back(); return false; }
-  if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
+  const cuspCap = chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX;
+  if (cuspDepth(m) > Math.max(cuspCap, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
     back();
     if (halved < 3) {
       if (step.part) {
@@ -1251,7 +1252,7 @@ pageLoop = createPageLoop({
   getTagsSeeded: () => tagsSeeded, setTagsSeeded: (v) => { tagsSeeded = v; },
   getDirty2: () => dirty2, setDirty2: (v) => { dirty2 = v; }, getDirty3: () => dirty3, setDirty3: (v) => { dirty3 = v; },
   getTwisting: () => twisting, getEyeAt: () => eyeAt, setEyeAt: (v) => { eyeAt = v; },
-  getGuestFrame: () => guestFrame, getCuffSet: () => cuffSet, setCuffSet: (v) => { cuffSet = v; },
+  getGuestFrame: () => guestFrame, isGuestOpaque3: () => guestOpaque3, getCuffSet: () => cuffSet, setCuffSet: (v) => { cuffSet = v; },
   getCutInkCached: () => cutInkCached, getActiveTouchPtrs: () => activeTouchPtrs, getLastGestureTouch: () => lastGestureTouch,
   getFlagsSnap: () => flagsSnap, getKnobsSnap: () => knobsSnap,
   ensureGeoFresh, ensureLayoutFresh, ensureCommas, layCorners, figureTheta, viewOf,

@@ -69,7 +69,7 @@ import {
   FLUID_SHADERS,
   SPARK_SHADERS,
 } from './fluid-shaders-display.js';
-import { FLOW_PLANE_FAST_FS } from './chain-gl-shaders.js';
+import { FLOW_PLANE_FAST_FS, FLOW_MAX_TAPS } from './chain-gl-shaders.js';
 import {
   SPARK_N,
   SPECK_N,
@@ -399,7 +399,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let displayHP, displayHFastP, bakeDisplayUvP, displayCachedHP, displayEP, flowFluidHP = null, flowPlaneFastP = null;
   let velFbo, dyeFbo, dyeTmpFbo, pressureFbo, divFbo, curlFbo, foldSimFbo, foldDyeFbo;
   let shutSharpFbo = null, shutTmpFbo = null, shutTmpSrgb = false;
-  const flowTapsBuf = new Float32Array(32 * 4);
+  const flowTapsBuf = new Float32Array(FLOW_MAX_TAPS * 4);
   const sparks = createSparkSystem({
     getGl: () => gl,
     isLost: () => lost,
@@ -800,7 +800,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (
       domain
       && (
-        (domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && ((dyeOnlyNow && Math.min(lastCanvasW, lastCanvasH) >= 1300) || (lastCanvasW >= 2500 && lastCanvasH >= 1900)))))
+        (domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && ((dyeOnlyNow && Math.min(lastCanvasW, lastCanvasH) >= 1000) || (lastCanvasW >= 2500 && lastCanvasH >= 1900)))))
         || (domain.kind === 'E' && domain.frieze && chart === 'ring' && lastCanvasW >= 1200 && lastCanvasH >= 1000)
       )
       && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0

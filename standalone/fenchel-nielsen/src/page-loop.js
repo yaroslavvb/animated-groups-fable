@@ -720,25 +720,47 @@ export function createPageLoop(deps) {
       } else {
         wv.W = null; wv.picked = null; wv.pile = null;
       }
+      const sphereDrawOpts = {
+        kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
+        sphereView: m.st.view, sphereCommas, sphereWeave,
+        woven: print.kind === 'kagome',
+        collar: wantCollar ? collar : [],
+        ribbon: ribOf(m),
+        colors: feats.map((x) => x.color),
+        orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
+        sel: { cones, cuts: new Set() },
+        names: feats.map((x) => (!decomposing ? null : x.name)),
+        dark: isDark(), motion,
+        fluid: fluidOn, marks: marksOn(), zoom: patZoom,
+      };
       perf.startSpan(spanDiscDraw);
       try {
-        disc.draw({
-          kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
-          sphereView: m.st.view, sphereCommas, sphereWeave,
-          woven: print.kind === 'kagome',
-          collar: wantCollar ? collar : [],
-          ribbon: ribOf(m),
-          colors: feats.map((x) => x.color),
-          orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
-          sel: { cones, cuts: new Set() },
-          names: feats.map((x) => (!decomposing ? null : x.name)),
-          dark: isDark(), motion,
-          fluid: fluidOn, marks: marksOn(), zoom: patZoom,
-        });
+        disc.draw(sphereDrawOpts);
       } finally {
         perf.endSpan(spanDiscDraw, finishChainGl);
       }
-      times.paint = performance.now() - t2;
+      if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
+      const tEndS = performance.now();
+      const restS = !disc.moving() && !disc.holding() && !glide && !playCtrl.getPlay() && !pendingSlide && tEndS - movedAt >= NAME_REST;
+      clearTimeout(restTimer); restTimer = 0;
+      if (disc.fading()) { setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }
+      else if (!restS) restTimer = setTimeout(() => { restTimer = 0; setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (tEndS - movedAt)) + 8);
+      if (restS && !fluidOn && marksOn() && disc.warmSphereMarks) {
+        const box2S = disc.rect();
+        const dprS = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+        const warmKeyS = `${encKey}|${print.kind}|${sphereChart}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2S.width)}|${Math.round(box2S.height)}|${dprS}`;
+        if (draw2.warmedKey !== warmKeyS) {
+          draw2.warmedKey = warmKeyS;
+          setTimeout(() => {
+            if (getModel() && draw2.warmedKey === warmKeyS && !disc.moving() && !getGlide() && !playCtrl.getPlay()) {
+              try { if (disc.prepareGLTargets) disc.prepareGLTargets(); } catch { /* ignore */ }
+              try { if (disc.warmSphereMarks) disc.warmSphereMarks(sphereDrawOpts); } catch { /* ignore */ }
+            }
+          }, 16);
+        }
+      }
+      if (restS && !playCtrl.hasWarmLine()) deps.schedulePlayWarm(380);
+      times.paint = tEndS - t2;
       return;
     }
 
@@ -790,7 +812,14 @@ export function createPageLoop(deps) {
     const hasRingOrderRest = !!(marksOn() && feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)));
     const hasElemRungsRest = !!(m.kind === 'H' && m.st && m.st.elementary && marksOn());
     const allowFiguredRest = !(rest && figured(print.kind) && !flag('commas.glRest'));
-    const useDomainGLNow = domainGLSupported && (!rest || movingOverlay || (allowFiguredRest && isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest) || (m.kind === 'E' && activeEuclidChart() !== 'plane'));
+    const zoomStretchedDom = !isDomainGLCrisp && ((m.kind === 'H' && chartNow !== 'uhp') || (m.kind === 'E' && activeEuclidChart() === 'plane'));
+    const useDomainGLNow = domainGLSupported && (
+      (!rest && !zoomStretchedDom)
+      || (movingOverlay && !zoomStretchedDom)
+      || (allowFiguredRest && isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest)
+      || (m.kind === 'H' && m.st && m.st.colorSym && isDomainGLCrisp)
+      || (m.kind === 'E' && activeEuclidChart() !== 'plane')
+    );
     const sharpAnchor = getSharpAnchor();
     if (
       !useDomainGLNow &&
@@ -1058,17 +1087,15 @@ export function createPageLoop(deps) {
     clearTimeout(restTimer); restTimer = 0;
     if (disc.fading()) { setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }
     else if (!rest) restTimer = setTimeout(() => { restTimer = 0; setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
-    if (rest && (domainGLSupported || disc.prepareGLTargets || (m && m.kind === 'S' && !fluidOn && marksOn() && disc.warmSphereMarks))) {
+    if (rest && (domainGLSupported || disc.prepareGLTargets)) {
       const warmKey = anchorKey;
       if (draw2.warmedKey !== warmKey) {
         draw2.warmedKey = warmKey;
         const warmOpts = domainGLSupported && !useDomainGLNow ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
-        const warmSphereOpts = m && m.kind === 'S' && !fluidOn && marksOn() ? drawOptsBase : null;
         setTimeout(() => {
           if (getModel() && draw2.warmedKey === warmKey && !disc.moving() && !getGlide() && !playCtrl.getPlay()) {
             try { if (disc.prepareGLTargets) disc.prepareGLTargets(); } catch { /* ignore */ }
             try { if (warmOpts && disc.warmDomainGL) disc.warmDomainGL(warmOpts); } catch { /* ignore */ }
-            try { if (warmSphereOpts && disc.warmSphereMarks) disc.warmSphereMarks(warmSphereOpts); } catch { /* ignore */ }
           }
         }, 16);
       }
@@ -1197,7 +1224,8 @@ export function createPageLoop(deps) {
       const dirty2 = getDirty2(), dirty3 = getDirty3();
       const patDirty = ((dirty2 || fluidDirty || lodGov.justRestored) && shown2()) || (dirty3 && shown3());
       const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
-      const st3 = shown3() ? stage.loopState(t) : null;
+      const surfOn = shown3() && !(deps.isGuestOpaque3 && deps.isGuestOpaque3());
+      const st3 = surfOn ? stage.loopState(t) : null;
       const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
       const surfWant = !!(st3 && st3.wantTick);
       const animating = patAnim || !!(st3 && st3.wantTick && st3.animating);
@@ -1259,7 +1287,7 @@ export function createPageLoop(deps) {
         cameraSnap: snapshotCamera(),
       });
 
-      const surfKeep = shown3() && stage.loopState(t).wantTick;
+      const surfKeep = shown3() && !(deps.isGuestOpaque3 && deps.isGuestOpaque3()) && stage.loopState(t).wantTick;
       _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (fidRes.lastActiveAt > 0 && fidRes.idleTicks < 2 && t - fidRes.lastActiveAt < 45) || surfKeep;
       _endInfo.flags = getFlagsSnap();
       _endInfo.knobs = getKnobsSnap();
@@ -1385,7 +1413,7 @@ export function createPageLoop(deps) {
   }, { order: 20, perfSpan: false });
 
   loop.registerStage('surface.render', (ctx) => {
-    if (!shown3()) return;
+    if (!shown3() || (deps.isGuestOpaque3 && deps.isGuestOpaque3())) return;
     if (getDirty3()) { setDirty3(false); draw3(ctx.t, ctx.pace); }
     else if (stage.loopState(ctx.t).wantTick) stage.tick(ctx.t, ctx.pace);
     if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();

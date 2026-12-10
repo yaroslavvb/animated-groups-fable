@@ -158,6 +158,10 @@ test('a line is travelled along once round each way, and sends its rays square t
   assert.equal(comb.length, RAY_TUNE.comb);
   const pole = rayPlace(s, comb[0], Math.PI / 2);
   for (const r of comb) assert.ok(far.S(rayPlace(s, r, Math.PI / 2), pole) < 1e-9, 'all at the pole');
+  // the flat torus `o` (point group order 1): a full symmetric star in one ink rather than two sheared nozzles
+  const oSet = setOf('o').set;
+  assert.equal(oSet.rays.length, RAY_TUNE.round, 'torus o radiates an evenly spaced order-1 star');
+  assert.ok(oSet.rays.every((r) => r.from === 'point' && r.ink === oSet.rays[0].ink), 'torus o uses one ink and point-star rays');
 });
 
 test('where a corner\'s wedge lies is read where the corner stood nearest, and kept from set to set of one surface', () => {

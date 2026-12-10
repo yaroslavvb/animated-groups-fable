@@ -282,6 +282,11 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
     setPerf(p) { perfHooks = p || null; },
     isReady: () => ready,
     pollReady,
+    warm(wPx = 64, hPx = 64) {
+      if (failed || !gl) return false;
+      if (!pollReady()) return false;
+      return ensureFbos(Math.max(16, wPx), Math.max(16, hPx));
+    },
 
     beginScene(wPx, hPx) {
       if (failed || !flag('fluid.bloom') || !gl || !(wPx > 0) || !(hPx > 0)) return false;

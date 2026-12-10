@@ -69,8 +69,8 @@ const OUTLINES = [
 test('with straight sides a comma shows the corners of its head; as a curve it has one corner, its tip', () => {
   for (const { name, poly, hyp } of OUTLINES) {
     const px = 120, raw = inPx(poly, hyp, px), keep = roundKeep(poly, hyp);
-    // straight sides: the round of the head is five corners of about 30 degrees, and the tip one more
-    const rawTurns = turns(raw), head = rawTurns.filter((t) => t >= 24 && t < 90).length, tips = rawTurns.filter((t) => t === 0).length;
+    // straight sides: the round of the head has 9 smooth turns of about 18 degrees, and the tip one more
+    const rawTurns = turns(raw), head = rawTurns.filter((t) => t >= 14 && t < 90).length, tips = rawTurns.filter((t) => t === 0).length;
     assert.ok(head >= 4, `${name}: ${head} corners of the head with straight sides`);
     assert.equal(tips, 2, `${name}: its tip is one point given twice`);
     // the curve: no corner anywhere but one
@@ -97,9 +97,9 @@ test('the curve is the same comma: nowhere 3 px from its outline at 120 px, and 
     assert.ok([...keep].every((k, i) => k >= 0 && k < poly.length && (i === 0 || k > keep[i - 1])), `${name}: the points kept are in order`);
     assert.equal(roundKeep(poly, hyp), keep, `${name}: worked out once for an outline`);
   }
-  // (the two long sides give up every second point or more: a comma of a cone point of order 2 or 3 is 19 curves where it was 31 lines)
-  assert.equal(roundKeep(commaPolys(2, SIZE, 'E')[1], false).length, 19);
-  assert.equal(roundKeep(commaPolys(3, SIZE, 'H')[2], true).length, 19);
+  // (the two long sides give up every second point or more: a comma of a cone point of order 2 or 3 is 25 curves where it was 43 lines)
+  assert.equal(roundKeep(commaPolys(2, SIZE, 'E')[1], false).length, 25);
+  assert.equal(roundKeep(commaPolys(3, SIZE, 'H')[2], true).length, 25);
 });
 
 test('below the size at which a copy is drawn as a curve its straight sides are too short to show a corner', () => {

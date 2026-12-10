@@ -304,12 +304,30 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   function ensure() {
     if (R) return;
     // (no layer of labels for the renderer: the points carry the page's marks, set down by placeMarks)
-    R = createRenderer(els.canvas, { labelLayer: null });
+    const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    R = createRenderer(els.canvas, { labelLayer: null, fast: coarse });
+    let paceLastT = -Infinity, paceSeq = 0;
+    const paceIds = new Map();
     timeline = createTimeline({
       slider: els.range, button: null, keyTarget: null,
-      // (the play runs on the page's frame clock: a frame is drawn straight after the browser's call, with its time)
-      raf: (f) => requestFrame((t) => { frameT = t; inFrame = true; try { f(); } finally { inFrame = false; } }),
-      caf: (h) => cancelFrame(h),
+      // (the play runs at 60 Hz on the page's frame clock so 120 Hz mobile displays never overdraw unfolding frames)
+      raf: (f) => {
+        const id = ++paceSeq;
+        const step = (t) => {
+          if (!paceIds.has(id)) return;
+          if (paceLastT > 0 && t - paceLastT < 13.0) {
+            paceIds.set(id, requestFrame(step));
+            return;
+          }
+          paceIds.delete(id);
+          paceLastT = t;
+          frameT = t; inFrame = true;
+          try { f(); } finally { inFrame = false; }
+        };
+        paceIds.set(id, requestFrame(step));
+        return id;
+      },
+      caf: (h) => { const rh = paceIds.get(h); if (rh !== undefined) { paceIds.delete(h); cancelFrame(rh); } },
       now: () => (inFrame ? frameT : performance.now()),
       toggle,
       onChange: (j) => onJourney(j),

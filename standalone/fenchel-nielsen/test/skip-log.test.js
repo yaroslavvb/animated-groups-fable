@@ -2369,3 +2369,84 @@ test('skip-log: stalled fetch aborts on timeout, caps inFlight=1, setEndpoint re
   assert.equal(calls, 3);
   logger.close();
 });
+
+test('skip-log: dead-click capture records enabled buttons with zero DOM/state/hash/telemetry change', async () => {
+  const prevDoc = globalThis.document;
+  const prevMO = globalThis.MutationObserver;
+  const docListeners = new Map();
+  let observerCb = null;
+
+  globalThis.MutationObserver = class FakeMutationObserver {
+    constructor(cb) { observerCb = cb; }
+    observe() {}
+    disconnect() { observerCb = null; }
+  };
+  globalThis.document = {
+    body: {},
+    documentElement: {},
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = docListeners.get(type);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
+    dispatchClick(ev) {
+      for (const fn of (docListeners.get('click') || []).slice()) fn(ev);
+    },
+  };
+
+  try {
+    let clock = 1000;
+    const logger = createSkipLogger({
+      storage: makeMemoryStorage(),
+      now: () => clock,
+      flushDelayMs: 0,
+      idleFlushDelayMs: 0,
+      attachLifecycle: false,
+      getSync: () => ({ skips: 0, frames: 120, clockHz: 60 }),
+      getView: () => ({ sig: '3333', kind: 'H', print: 'voronoi', chart: 'disc', zoom: 1, tier: 0, playing: false, url: '#k=3333' }),
+    });
+    const detach = logger.attachGestureCapture({});
+
+    const deadBtn = {
+      id: 'brokenBtn',
+      disabled: false,
+      isConnected: true,
+      textContent: 'Broken',
+      getAttribute: () => null,
+      closest: (sel) => (sel.includes('button') ? deadBtn : null),
+    };
+    const liveBtn = {
+      id: 'workingBtn',
+      disabled: false,
+      isConnected: true,
+      textContent: 'Working',
+      getAttribute: () => null,
+      closest: (sel) => (sel.includes('button') ? liveBtn : null),
+    };
+
+    // 1. Dead click -> fires dead-click trace + action after 280 ms
+    globalThis.document.dispatchClick({ target: deadBtn, defaultPrevented: false });
+    await new Promise((r) => setTimeout(r, 320));
+    const entry1 = logger.flush('manual');
+    assert.ok(entry1, 'expected telemetry entry after dead click');
+    assert.ok(entry1.trace.some((s) => s.op === 'dead-click' && s.id === 'brokenBtn' && s.label === 'brokenBtn'));
+
+    // 2. Click that mutates DOM -> must NOT fire dead-click
+    globalThis.document.dispatchClick({ target: liveBtn, defaultPrevented: false });
+    if (observerCb) observerCb([{ type: 'attributes' }]);
+    await new Promise((r) => setTimeout(r, 320));
+    const entry2 = logger.flush('manual');
+    assert.equal(entry2, null, 'live button click with DOM mutation must not log dead-click');
+
+    detach();
+    logger.close();
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.MutationObserver = prevMO;
+  }
+});

@@ -185,24 +185,50 @@ export function emitCrosscap(G, p, e, deco, th, beads, sel, coarseMesh = false) 
 export function emitPlate(G, p, deco, th, beads) {
   const pl = p.plate;
   if (!pl || !pl.contour || pl.contour.length < 3) return;
-  const contour = pl.contour, N = contour.length, red = mirrorCol(th), fCol = fadeCol(th);
+  const rawContour = pl.contour, rawN = rawContour.length, red = mirrorCol(th), fCol = fadeCol(th);
   const toW = (u, v, h) => [p.c[0] - u, p.c[1] + h, p.c[2] + v];
+  // Subdivide open ideal-corner mouth bridges locally in the 3D sheet contour so *iii avoids angular mouth crinkles
+  const hasMouths = rawContour.some((q) => q.ideal) || (pl.horns && pl.horns.length > 0);
+  const contour = [];
+  for (let j = 0; j < rawN; j++) {
+    const a = rawContour[j], b = rawContour[(j + 1) % rawN];
+    contour.push(a);
+    if (!pl.round && !pl.hemisphere && !a.mirror && a.ideal && b.ideal && a.halfFunnel === undefined) {
+      for (let sb = 1; sb < 16; sb++) {
+        const tb = sb / 16;
+        contour.push({ u: a.u + (b.u - a.u) * tb, v: a.v + (b.v - a.v) * tb, mirror: false });
+      }
+    }
+  }
+  const N = contour.length;
   // Check if there is a single centered interior cone (meshed directly into the polar dome for seamless underside too)
   const centerCone = pl.interiorCones.length === 1 && Math.hypot(pl.interiorCones[0].u, pl.interiorCones[0].v) < 1e-4 ? pl.interiorCones[0] : null;
   const cConeCol = centerCone ? (centerCone.f !== undefined && deco.color ? deco.color(centerCone.f) : th.ink) : th.ink;
   // (a piece of the sphere itself, `pl.round`: its rows run along the great circles from its middle to its edge,
   // and each point has the sphere's own normal)
   const ball = pl.round || null;
-  const M = ball ? 24 : centerCone ? 20 : 14;
+  const M = ball ? 24 : (centerCone || hasMouths) ? 24 : 14;
   const grid = Array.from({ length: M + 1 }, () => new Array(N));
+  const uGrid = Array.from({ length: M + 1 }, () => new Float64Array(N));
+  const vGrid = Array.from({ length: M + 1 }, () => new Float64Array(N));
+  const hGrid = Array.from({ length: M + 1 }, () => new Float64Array(N));
   const gridT = Array.from({ length: M + 1 }, () => new Array(N));
   const gridN = ball ? Array.from({ length: M + 1 }, () => new Array(N)) : null;
   const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax);
   let maxR2 = 0.25;
   for (const q of contour) maxR2 = Math.max(maxR2, q.u * q.u + q.v * q.v);
-  // (how much of MOUTH_LIFT each point of the edge has: all of it at a mouth, less over the six points to either side)
+  // (how much of MOUTH_LIFT each point of the edge has: all of it at a mouth, smoothly tapering to either side)
   const lift = new Float32Array(N);
-  for (let j = 0; j < N; j++) if (contour[j].ideal) for (let d = -6; d <= 6; d++) { const k = (j + d + N) % N, w = 1 - Math.abs(d) / 7; if (w > lift[k]) lift[k] = w * w * (3 - 2 * w); }
+  for (let j = 0; j < N; j++) {
+    if (contour[j].ideal || (!contour[j].mirror && contour[j].halfFunnel === undefined)) {
+      const span = contour[j].ideal ? 6 : 2;
+      for (let d = -span; d <= span; d++) {
+        const k = (j + d + N) % N, w = 1 - Math.abs(d) / (span + 1);
+        const s = w * w * (3 - 2 * w);
+        if (s > lift[k]) lift[k] = s;
+      }
+    }
+  }
 
   for (let i = 0; i <= M; i++) {
     const s = i / M;
@@ -220,10 +246,7 @@ export function emitPlate(G, p, deco, th, beads) {
         h = (Rcap * Math.cos(thA) - zOff) * (pl.dome / Math.max(0.1, Rcap - zOff));
       } else {
         u = r * bj.u; v = r * bj.v;
-        // Smooth radial-paraboloid dome tucked gently to 0 at boundary (avoids corner-ray shading creases)
         h = pl.dome * Math.max(0, 1 - 0.55 * ((u * u + v * v) / maxR2)) * (1 - Math.pow(r, 3.2));
-        // (at a mouth of a corner at infinity the sheet's edge rides MOUTH_LIFT over its two mirrors, and the horn's
-        // own sheet takes it on from there: so much of each mirror shows beside the sheet all the way out)
         if (lift[j] > 0 && r > 0.72) h += MOUTH_LIFT * lift[j] * Math.pow((r - 0.72) / 0.28, 2);
         if (centerCone) {
           const d = Math.hypot(u, v);
@@ -234,8 +257,40 @@ export function emitPlate(G, p, deco, th, beads) {
           }
         }
       }
-      grid[i][j] = toW(u, v, h);
+      uGrid[i][j] = u; vGrid[i][j] = v; hGrid[i][j] = h;
       gridT[i][j] = tv;
+    }
+  }
+  if (!ball && !pl.hemisphere && hasMouths) {
+    // Relax interior heights toward a C^2 harmonic field between the central dome and open mouths (eliminates radial creases)
+    const tmp = Array.from({ length: M + 1 }, (_, i) => new Float64Array(hGrid[i]));
+    for (let pass = 0; pass < 8; pass++) {
+      for (let i = 1; i < M; i++) {
+        for (let j = 0; j < N; j++) {
+          if (centerCone && gridT[i][j] < 0.999) { tmp[i][j] = hGrid[i][j]; continue; }
+          tmp[i][j] = 0.25 * (hGrid[i - 1][j] + hGrid[i + 1][j] + hGrid[i][(j + N - 1) % N] + hGrid[i][(j + 1) % N]);
+        }
+      }
+      for (let i = 1; i < M; i++) hGrid[i].set(tmp[i]);
+    }
+  }
+  for (let i = 0; i <= M; i++) {
+    for (let j = 0; j < N; j++) {
+      grid[i][j] = toW(uGrid[i][j], vGrid[i][j], hGrid[i][j]);
+    }
+  }
+  const nAccum = !ball ? Array.from({ length: M + 1 }, () => Array.from({ length: N }, () => [0, 0, 0])) : null;
+  if (nAccum) {
+    const addTriN = (ia, ja, ib, jb, ic, jc) => {
+      const c = cross(sub(grid[ib][jb], grid[ia][ja]), sub(grid[ic][jc], grid[ia][ja]));
+      nAccum[ia][ja][0] += c[0]; nAccum[ia][ja][1] += c[1]; nAccum[ia][ja][2] += c[2];
+      nAccum[ib][jb][0] += c[0]; nAccum[ib][jb][1] += c[1]; nAccum[ib][jb][2] += c[2];
+      nAccum[ic][jc][0] += c[0]; nAccum[ic][jc][1] += c[1]; nAccum[ic][jc][2] += c[2];
+    };
+    for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) {
+      const jn = (j + 1) % N;
+      addTriN(i, j, i + 1, j, i, jn);
+      addTriN(i, jn, i + 1, j, i + 1, jn);
     }
   }
   G.room((M + 1) * N, M * N * 6);
@@ -252,10 +307,7 @@ export function emitPlate(G, p, deco, th, beads) {
           nrm = safeNorm([(bj.u / bl) * sl, 1, -(bj.v / bl) * sl], [0, 1, 0]);
         } else nrm = [0, 1, 0];
       } else {
-        const pi0 = grid[Math.max(0, i - 1)][j], pi1 = grid[Math.min(M, i + 1)][j];
-        const pj0 = grid[i][(j + N - 1) % N], pj1 = grid[i][(j + 1) % N];
-        // Radial outward (pi1-pi0) x CCW (pj1-pj0) points toward +y (screen front!)
-        nrm = safeNorm(cross(sub(pi1, pi0), sub(pj1, pj0)), [0, 1, 0]);
+        nrm = safeNorm(nAccum[i][j], [0, 1, 0]);
       }
       G.put(grid[i][j], nrm, bodyCol, gridT[i][j], 0);
     }
@@ -305,29 +357,31 @@ export function emitPlate(G, p, deco, th, beads) {
     extrudeCurve(G, railR, false, 0.026, sel ? th.hi : red, 8);
   }
   // Bright red mirror boundary rim runs (automatically splits across open ideal tips & half-funnel mouths)
-  const allMirror = contour.every((q) => q.mirror);
+  const allMirror = rawContour.every((q) => q.mirror);
   if (allMirror) {
-    extrudeCurve(G, contour.map((q) => toW(q.u, q.v, q.h || 0)), true, 0.028, red, 8);
+    extrudeCurve(G, rawContour.map((q) => toW(q.u, q.v, q.h || 0)), true, 0.028, red, 8);
   } else {
     // (a run of mirror: the contour's points from `from` to `to`. Where it ends at a mouth of a corner at infinity it
     // runs on along that side of the horn, thinning: figure.js, hornsOf)
-    const RAIL = 0.028, hornAt = new Map((pl.horns || []).map((hn) => [hn.gap, hn]));
+    const RAIL = 0.028;
+    const hornBefore = new Map((pl.horns || []).map((hn) => [(hn.gap + 1) % rawN, hn]));
+    const hornAfter = new Map((pl.horns || []).map((hn) => [hn.gap, hn]));
     const rail = (from, count) => {
-      const pts = [], rs = [], to = (from + count) % N;
-      const before = hornAt.get((from + N - 1) % N), after = hornAt.get(to);
+      const pts = [], rs = [], to = (from + count) % rawN;
+      const before = hornBefore.get(from), after = hornAfter.get(to);
       if (before) for (let k = before.rows.length - 1; k >= 1; k--) { const w = before.rows[k]; pts.push(toW(w.b[0], w.b[1], 0)); rs.push(RAIL * w.thin); }
-      for (let k = 0; k <= count; k++) { const q = contour[(from + k) % N]; pts.push(toW(q.u, q.v, 0)); rs.push(RAIL); }
+      for (let k = 0; k <= count; k++) { const q = rawContour[(from + k) % rawN]; pts.push(toW(q.u, q.v, 0)); rs.push(RAIL); }
       if (after) for (let k = 1; k < after.rows.length; k++) { const w = after.rows[k]; pts.push(toW(w.a[0], w.a[1], 0)); rs.push(RAIL * w.thin); }
       if (pts.length >= 2) extrudeCurve(G, pts, false, rs, red, 8);
     };
     // (begun after a gap, so that no run is cut in two where the contour's count starts over)
     let j0 = 0;
-    while (j0 < N && contour[j0].mirror) j0++;
-    for (let s = 1; s <= N; ) {
-      const from = (j0 + s) % N;
-      if (!contour[from].mirror) { s++; continue; }
+    while (j0 < rawN && rawContour[j0].mirror) j0++;
+    for (let s = 1; s <= rawN; ) {
+      const from = (j0 + s) % rawN;
+      if (!rawContour[from].mirror) { s++; continue; }
       let count = 0;
-      while (count < N && contour[(from + count) % N].mirror) count++;
+      while (count < rawN && rawContour[(from + count) % rawN].mirror) count++;
       rail(from, count);
       s += count;
     }

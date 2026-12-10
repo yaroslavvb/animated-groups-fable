@@ -65,6 +65,7 @@ export function sigOfCard(id) {
   const r = parseSignature(c.ascii);
   return r && r.orders ? r : null;
 }
+const cardKey = (s) => (s && s.colorSym ? `${keyOfSig(s)}:${s.colorSym}` : keyOfSig(s));
 /**
  * The card of the surface a signature is, however it is written (732 is 237): describe.js's key of a signature, to
  * the first card of the list with that key (∗245 and ∗452 are one triangle and two cards: the first has the key).
@@ -75,11 +76,11 @@ export function cardIdOf(sig) {
     for (const id of Object.keys(CARDS)) {
       const r = sigOfCard(id);
       if (!r) continue;
-      const k = keyOfSig(r);
+      const k = cardKey(r);
       if (!byKey.has(k)) byKey.set(k, id);
     }
   }
-  try { return byKey.get(keyOfSig(sig)) || null; } catch { return null; }
+  try { return byKey.get(cardKey(sig)) || null; } catch { return null; }
 }
 /**
  * The card of a surface: { id, own }. `id` names a card of its own where it has one: the one asked for, if `want` is
@@ -89,7 +90,7 @@ export function cardIdOf(sig) {
 export function cardFor(sig, want = null) {
   if (want && CARDS[want] && CARDS[want].ascii) {
     const r = sigOfCard(want);
-    try { if (r && keyOfSig(r) === keyOfSig(sig)) return { id: want, own: true }; } catch { /* asked of the key below */ }
+    try { if (r && cardKey(r) === cardKey(sig)) return { id: want, own: true }; } catch { /* asked of the key below */ }
   }
   const id = cardIdOf(sig);
   if (id) return { id, own: true };
@@ -198,6 +199,7 @@ export function readingOf(sig) {
   }
   if (hf) out.push({ sym: '|'.repeat(Math.min(hf, 3)), text: `${cap(word(hf))} gap${hf === 1 ? '' : 's'} in the mirror, each an end that flares out for ever.` });
   if (X) out.push({ sym: '×'.repeat(X), text: X === 1 ? 'A crosscap: a way round the surface that brings the pattern back as its mirror image.' : `${cap(word(X))} crosscaps: ways round the surface that bring the pattern back as its mirror image.` });
+  if (sig.colorSym === 'star238c') out.push({ sym: 'c', text: 'Three colours swapped across the mirrors in a non-normal symmetry.' });
   return out;
 }
 

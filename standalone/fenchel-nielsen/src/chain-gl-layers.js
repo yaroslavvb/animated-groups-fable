@@ -235,8 +235,8 @@ function drawCommasLayer(ctx, frame) {
           if (_p3[0] < -pad || _p3[0] > W + pad || _p3[1] < -pad || _p3[1] > G.y0 + pad) continue;
         }
       }
-      if (k * size < 1.4) continue;
-      const useHi = !entry.lo || k * size >= 16;
+      if (k * size * Math.max(1, fboDpr) < 1.4) continue;
+      const useHi = !entry.lo || k * size * Math.max(1, fboDpr) >= 14;
       const T = c.T;
       const buf = useHi ? instBuf : loInstBuf;
       const o = (useHi ? hiCount++ : loCount++) * 9;

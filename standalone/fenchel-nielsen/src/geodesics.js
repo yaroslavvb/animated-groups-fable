@@ -301,6 +301,19 @@ export function buildRays(model, domain, sc = null, prev = null) {
       }
       continue;
     }
+    // (a flat torus `o` has point-group order 1 and no cone/corner wells: radiate a full order-1 star around its
+    // marked point in one ink instead of falling back to jets.js's two sheared off-center fluid nozzles)
+    if (K === 'E' && nz.kind === 'free' && frames.some((fr) => fr.kind === 'free')) {
+      const fr = frames.find((q) => q.kind === 'free' && q.fi === nz.fi) || frames.find((q) => q.kind === 'free');
+      const fId = 'free:' + fr.fi;
+      if (seen.has(fId)) continue;
+      seen.add(fId);
+      const m = Math.max(1, Math.round(RAY_TUNE.round)), gap = TAU / m;
+      for (let i = 0; i < m; i++) {
+        add(fr.D, gap * (i + RAY_TUNE.off), { fi: fr.fi, kind: 'free' }, 'point', 1);
+      }
+      continue;
+    }
     // (a line or a cusp has its own rays, above, however many nozzles the Jets have for it: a line that is all the
     // surface has carries several, each under a number of its own)
     if (lined.has(id) || lined.has(`${nz.kind}:${nz.fi}:0`) || (frames.length === 1 && lined.has(`${nz.kind}:${frames[0].fi}:0`))) continue;

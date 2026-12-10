@@ -16,6 +16,7 @@ import {
   computeViewportPptGrid,
 } from './fluid-quality.js';
 import { so21StepToPSU, genLog, psuMaxTravel, eLog, eMaxTravelPx, buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
+import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
 import { resolveBlurPlan } from './chain-gl-geom.js';
 import {
   applyMat3H,
@@ -546,8 +547,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
     const cScale = (uc && uc.z && euclidScaleAt(Ge, uc.z)) || ((2 * Rpx) / Math.max(1e-4, Ge.stereoR || 2.1));
     wantSpan = Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, cScale)));
   } else {
-    const rotated = Math.abs(Vi[1]) > 0.05;
-    const rawWantSpan = (rotated ? Math.hypot(W, H) * 1.06 : Math.max(W, H) * 1.12) / Math.max(1e-4, scaleE);
+    const rotT = Math.min(1, Math.max(0, (Math.abs(Vi[1]) - 0.02) / 0.12));
+    const spanCoef = 1.12 * Math.max(W, H) * (1 - rotT) + 1.06 * Math.hypot(W, H) * rotT;
+    const rawWantSpan = spanCoef / Math.max(1e-4, scaleE);
     wantSpan = euclidChartId === 0
       ? (currentDomain.rosette ? Math.min(eMax * 0.91, rawWantSpan) : rawWantSpan)
       : Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, Ge ? Ge.originScale : scaleE)));
@@ -571,12 +573,12 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const activePlayOrPaintE = !!(frame.playing || frame.painting);
   const ringR0 = (euclidChartId === 3 && Ge) ? (Ge.ringMid * Math.exp(-(currentDomain.stripHalf || 1.5) / Math.max(1e-4, Ge.ringKappa))) : 0;
   const ringOffscreen = euclidChartId === 3 && ringR0 > 0.5 * Math.hypot(W, H);
-  const canChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || wantSpan < eMax * 0.92);
-  const canStayChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.08 || wantSpan < eMax * 1.12);
+  const canChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || (!currentDomain.rosette && wantSpan < eMax * 0.92));
+  const canStayChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.08 || (!currentDomain.rosette && wantSpan < eMax * 1.12));
   const existingZoomGL = ctx.zoomGL;
   const zoomWasActive = !!(existingZoomGL && existingZoomGL.isActive());
   const enterChildPptE = euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD;
-  const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > enterChildPptE || (euclidChartId === 0 && currentDomain.rosette && wantSpan < eMax * 0.92));
+  const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > enterChildPptE);
   let zoomChildOn = false;
   if (wantChildE || (!lowTierE && zoomWasActive && canStayChildE)) {
     const needChild = existingZoomGL || canChildE;
@@ -826,12 +828,12 @@ export function renderEuclideanBranch(ctx, frame, out) {
         isTouch: isPhone || isTouch,
       });
       const T = planE.tentT || (shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen);
-      const n1 = isPhone
+      const n1 = Math.min(FLOW_MAX_TAPS, isPhone
         ? Math.max(2, Math.min(3, planE.taps1))
-        : (frame.fastTouchShut ? Math.max(2, Math.min(5, planE.taps1)) : planE.taps1);
-      const n2 = isPhone
+        : (frame.fastTouchShut ? Math.max(2, Math.min(5, planE.taps1)) : planE.taps1));
+      const n2 = Math.min(FLOW_MAX_TAPS, isPhone
         ? Math.max(2, Math.min(4, planE.taps2))
-        : (frame.fastTouchShut ? Math.max(2, Math.min(6, planE.taps2)) : planE.taps2);
+        : (frame.fastTouchShut ? Math.max(2, Math.min(6, planE.taps2)) : planE.taps2));
       ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel: flowTravelE };
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
@@ -1012,7 +1014,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     maxFoldSteps: ctx.MAX_FOLD_STEPS,
   });
   const parentPhysPptH = parentGridH.worstPpt;
-  const hypFlagOn = !!flag('fluid.hypZoom');
+  const hypFlagOn = !!flag('fluid.hypZoom') && !(currentDomain && currentDomain.colorSym);
   const existingHypZoom = ctx.hypZoomGL;
   const hypWasActive = !!(existingHypZoom && existingHypZoom.isActive());
   const isUhpH = chart === 'uhp';
@@ -1189,10 +1191,13 @@ function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, mes
   const anyCuspVis = showCusps ? anyCuspVisible(cuspState, cuspCount) : false;
   const displayUvCuspFmt = ctx.displayUvCuspFmt;
   const displayUvFmt = ctx.displayUvFmt;
+  const hasColorSym = !!(ctx.currentDomain && ctx.currentDomain.colorSym);
   const needCuspUv = showCusps && !!displayUvCuspFmt;
-  const canCacheUv = !showCusps
-    ? !!displayUvFmt
-    : (needCuspUv || (!anyCuspVis && !!displayUvFmt));
+  const canCacheUv = hasColorSym
+    ? false
+    : (!showCusps
+      ? !!displayUvFmt
+      : (needCuspUv || (!anyCuspVis && !!displayUvFmt)));
   const activeUvFmt = needCuspUv ? displayUvCuspFmt : displayUvFmt;
   if (uvCache.fbo && uvCache.fbo.isCusp !== needCuspUv) uvCache.valid = false;
 
@@ -1328,6 +1333,10 @@ export function renderHyperbolicShutterComposite(
     if (dispH.u.uDstLinear !== undefined && dispH.u.uDstLinear !== null) gl.uniform1f(dispH.u.uDstLinear, shutTmpSrgb ? 1.0 : 0.0);
     if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) gl.uniform4f(dispH.u.uFlowGen, 0, 0, 0, 0);
     if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
+    const hasColorSymFast = !!(ctx.currentDomain && ctx.currentDomain.colorSym);
+    const permFast = (frame.picToDom && frame.picToDom.colorPerm) || [0, 1, 2];
+    if (dispH.u.uColorSym !== undefined && dispH.u.uColorSym !== null) gl.uniform1i(dispH.u.uColorSym, hasColorSymFast ? 1 : 0);
+    if (dispH.u.uColorPerm0 !== undefined && dispH.u.uColorPerm0 !== null) gl.uniform3f(dispH.u.uColorPerm0, permFast[0], permFast[1], permFast[2]);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
     bindHypChildDisplay(ctx, dispH.u, hypChildOn, 0, 0);
     gl.bindVertexArray(ctx.emptyVao);
@@ -1353,8 +1362,8 @@ export function renderHyperbolicShutterComposite(
       minPass1 = 5; maxPass1 = lowBlur ? 13 : 20;
       n1Raw = 4 + (lowBlur ? 1.18 : 2.10) * Math.sqrt(Math.max(0, tentTravel));
     }
-    const n1 = Math.max(minPass1, Math.min(maxPass1, Math.round(n1Raw)));
-    const n2 = n1 + 1;
+    const n1 = Math.min(FLOW_MAX_TAPS - 1, Math.max(minPass1, Math.min(maxPass1, Math.round(n1Raw))));
+    const n2 = Math.min(FLOW_MAX_TAPS, n1 + 1);
     ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel };
     const fp = ctx.flowFluidHP;
     const fu = fp.u;
@@ -1434,6 +1443,10 @@ export function renderHyperbolicShutterComposite(
       }
     }
     if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
+    const hasColorSymH = !!(ctx.currentDomain && ctx.currentDomain.colorSym);
+    const permH = (frame.picToDom && frame.picToDom.colorPerm) || [0, 1, 2];
+    if (dispH.u.uColorSym !== undefined && dispH.u.uColorSym !== null) gl.uniform1i(dispH.u.uColorSym, hasColorSymH ? 1 : 0);
+    if (dispH.u.uColorPerm0 !== undefined && dispH.u.uColorPerm0 !== null) gl.uniform3f(dispH.u.uColorPerm0, permH[0], permH[1], permH[2]);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
     bindHypChildDisplay(ctx, dispH.u, hypChildOn, nTaps, mAlphaR, !!frame.playing);
     gl.bindVertexArray(ctx.emptyVao);
@@ -1491,7 +1504,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const uvCache = ctx.uvCache;
   if (!isUhp || meshYMax > 0) {
     const shownDyeFbo = ctx.shownDye();
-    const canMip = !!(shownDyeFbo && shownDyeFbo.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR && !hypChildOn && !(ctx.isPhone && ctx.activeMovingTouch) && !(ctx.isTouch && isUhp && shut) && frame.tierR < 2);
+    const canMip = !!(shownDyeFbo && shownDyeFbo.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR && (!hypChildOn || isUhp) && !(ctx.isPhone && ctx.activeMovingTouch) && frame.tierR < 2);
     let didMip = false;
     if (canMip) {
       gl.activeTexture(gl.TEXTURE0);
@@ -1603,11 +1616,11 @@ export function finishTwoDRender(ctx, frame, out) {
       : false;
     if (!warmedCore && ctx.renderCount >= 6) {
       ctx.warmLazyProgramsStep();
-      const shutSharpFbo = ctx.shutSharpFbo;
-      const shutTmpFbo = ctx.shutTmpFbo;
-      if (ctx.renderCount >= 8 && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx || shutSharpFbo.h < hPx)) {
-        ctx.ensureShutFbos(Math.max(64, wPx), Math.max(64, hPx));
-      }
+    }
+    const shutSharpFbo = ctx.shutSharpFbo;
+    const shutTmpFbo = ctx.shutTmpFbo;
+    if (ctx.renderCount >= 1 && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx || shutSharpFbo.h < hPx)) {
+      ctx.ensureShutFbos(Math.max(64, wPx), Math.max(64, hPx));
     }
   }
   const filterName = useBilinear ? 'bilinear' : 'catmull';

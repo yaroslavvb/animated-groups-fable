@@ -780,7 +780,7 @@ export function createFluidHypZoomGL(
           rt.blit(vel.write.fbo, SIM_RES);
           vel.swap();
         }
-        const useCoarseSplat = DYE_RES >= 1024 && ensureHiResSplatHelper();
+        const useCoarseSplat = !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper();
         const splatRes = useCoarseSplat ? splatTmpFbo.size : DYE_RES;
         gl.useProgram(splatDyeP.prog);
         gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
@@ -955,7 +955,8 @@ export function createFluidHypZoomGL(
       const iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.min(PRESSURE_ITERS, Math.round(pressureIters)) : PRESSURE_ITERS;
       const mNowCol = toColMajor3(curM, mat3Scratch);
       const lockFrac = lockFactorNow(st.detailTimer, DETAIL_TAU);
-      const anchorRate = multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate;
+      const oneScaleTaper = multiscale || curHalfR >= 0.15 ? 1.0 : Math.max(0.0, Math.min(1.0, (curHalfR - 0.03) / 0.12));
+      const anchorRate = (multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate) * oneScaleTaper;
       const { vel, dye } = rt.getFbos();
       const bindAnchorDye = (unit) => (parentDyeAnchorFbo ? parentDyeAnchorFbo.attach(unit) : rt.bindTex(parentDyeTex, unit));
 
@@ -972,7 +973,7 @@ export function createFluidHypZoomGL(
         curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU),
         vt,
         velLock: Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt),
-        dyeLock: Math.min(0.78, ((multiscale ? ANCHOR_LOCK : ONE_SCALE.anchorRate) + 12.0 * lockFrac) * dt),
+        dyeLock: Math.min(0.78, ((multiscale ? ANCHOR_LOCK : ONE_SCALE.anchorRate * oneScaleTaper) + 12.0 * lockFrac) * dt),
         anchorRate,
         simTime,
         dyeAdvect,

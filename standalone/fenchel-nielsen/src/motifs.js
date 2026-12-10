@@ -151,11 +151,11 @@ export function lift(poly, kind) {
 
 /** The comma of commas.js (commaPolys), the head on the x axis at the distance rh, the tail curling on anticlockwise. */
 function commaIn(p, rh, a, sweep, phi0 = 0) {
-  const N = p > 18 ? 5 : p > 9 ? 8 : 12, poly = [];
+  const N = p > 18 ? 7 : p > 9 ? 11 : 16, poly = [];
   const at = (r, phi) => [r * Math.cos(phi0 + phi), r * Math.sin(phi0 + phi)];
   for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, sweep * u)); }
   for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, sweep * u)); }
-  for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), Math.atan2(hy, hx))); }
+  for (let i = 1; i < 10; i++) { const t = Math.PI + (Math.PI * i) / 10, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), Math.atan2(hy, hx))); }
   return poly;
 }
 

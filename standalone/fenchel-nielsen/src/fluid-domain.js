@@ -3,9 +3,10 @@
 // for the Fluid print across all hyperbolic orbifolds and flat 2222. Pure ES module (zero DOM/WebGL).
 
 import { ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, toOrigin, tidy, horo } from './hyp.js';
-import { geometry, TileSet, areaOf, inCollar, keyOf, cusped, tx } from './tree.js';
+import { geometry, TileSet, areaOf, inCollar, keyOf, cusped, tx, star238cWallSwapsFromMats, applyColorSwap } from './tree.js';
 import { Seen, acquireSeen, releaseSeen, norm3, foldPoint } from './fluid-domain-splats.js';
 
+export { star238cWallSwapsFromMats, applyColorSwap };
 export {
   MAX_SPLAT_COPIES,
   foldPoint,
@@ -1386,6 +1387,12 @@ export function buildFluidDomain(model) {
     if (domainOut.cusps.length > 0 && finalPoly && finalPoly.P && finalPoly.P.length >= 3) {
       tightenCuspedCoreBox(domainOut, finalPoly);
     }
+  }
+
+  if (st.colorSym === 'star238c' && walls.length === 3) {
+    const wallSwaps = star238cWallSwapsFromMats(walls.map((w) => w.g));
+    for (let i = 0; i < 3; i++) walls[i].colorSwap = wallSwaps[i];
+    domainOut.colorSym = { mode: 1, name: 'star238c', wallSwaps };
   }
 
   return domainOut;

@@ -175,6 +175,7 @@ export function computePerceptualGhosting({
   isPhone = false,
   edgeContrast = 0.8,
   blurActive = false,
+  unblurredMarks = false,
   blurTaps = 0,
   blurPasses = 0,
   blurJitter = false,
@@ -193,9 +194,9 @@ export function computePerceptualGhosting({
   const sepVis = t * t * (3 - 2 * t);
   const effTaps = Number.isFinite(blurTaps) ? Math.max(0, blurTaps) : 0;
   const effPasses = Number.isFinite(blurPasses) ? Math.max(0, Math.round(blurPasses)) : 0;
-  const isSinglePassJitter = blurActive && effPasses === 1 && Boolean(blurJitter);
+  const isSinglePassJitter = blurActive && !unblurredMarks && effPasses === 1 && Boolean(blurJitter);
   let shutterAtten = 1.0;
-  if (blurActive && effTaps >= 2) {
+  if (blurActive && !unblurredMarks && effTaps >= 2) {
     const tapGap = step / Math.max(1, effTaps);
     const coverage = 1 - clampVal((tapGap - 1.5) / 1.5, 0, 1);
     const idealAtten = 1 / (1 + 0.30 * Math.min(effTaps, 48));

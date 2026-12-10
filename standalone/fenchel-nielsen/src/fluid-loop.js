@@ -1086,9 +1086,9 @@ export function createFluidLoop(deps) {
   }
 
   /** What the Ripples' renderer is handed for one frame of the picture as it stands (W, H: the picture's size). */
-  function wavesFrame(W, H, dpr) {
+  function wavesFrame(W, H, dpr, shut = null, pic = null) {
     const m = deps.getModel(), disc = deps.getDisc();
-    return { W, H, dpr, dark: deps.isDark(), set: jetSet, domain: fluidDomain, picToDom: picToDomMatrix(m, fluidDomain), view: disc.paintView(), tier: typeof deps.getTier === 'function' ? deps.getTier() : 0 };
+    return { W, H, dpr, dark: deps.isDark(), set: jetSet, domain: fluidDomain, picToDom: pic || picToDomMatrix(m, fluidDomain), view: disc.paintView(), tier: typeof deps.getTier === 'function' ? deps.getTier() : 0, shut };
   }
 
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
@@ -1105,11 +1105,12 @@ export function createFluidLoop(deps) {
     if (isWaves()) {
       // (the Ripples: the clock goes on by the frame's own step, and the frame is worked out whole)
       if (!jetSet || !jetSet.waves) return false;
-      const r = deps.getDisc().rect();
-      fluidWas = null;
-      lastShutHold = null;
+      const m = deps.getModel(), disc = deps.getDisc(), r = disc.rect();
+      const pic = picToDomMatrix(m, fluidDomain);
+      const shut = fluidShutter(pic, pace, r.width, r.height, frameMotion);
+      lastRenderedShut = !!shut;
       feedJets(stepSec);
-      wavesGL.render(wavesFrame(r.width, r.height, Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)));
+      wavesGL.render(wavesFrame(r.width, r.height, Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1), shut, pic));
       fluidNeedsRender = false;
       stepFrame++;
       return true;

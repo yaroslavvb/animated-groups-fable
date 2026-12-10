@@ -299,7 +299,7 @@ export const SIGNS = {
  */
 export function sigWidth(sig) {
   let w = 0;
-  for (const ch of String(sig)) w += ch === '∞' ? 1.55 : ch === '○' ? 1.4 : ch === ',' || ch === '|' ? 0.5 : ch === '•' ? 0.6 : ch === '∗' || ch === '*' ? 0.9 : ch === 'f' ? 0.7 : 1;
+  for (const ch of String(sig)) w += ch === '∞' ? 1.55 : ch === '○' ? 1.4 : ch === ',' || ch === '|' ? 0.5 : ch === '•' ? 0.6 : ch === '∗' || ch === '*' ? 0.9 : ch === 'c' ? 0.85 : ch === 'f' ? 0.7 : 1;
   return Math.round(w * 100) / 100;
 }
 /** The class of a symbol's width, 3 (three digits or fewer: the largest letters) to 8 (the smallest). */
@@ -444,13 +444,13 @@ export const BOARDS = {
     { id: 'none', sign: 'turn1', says: 'No turn', lines: [['wp-star-star', 'wp-star-cross'], ['wp-o', 'wp-xx']] },
   ],
   'hyperbolic-triangles': [
+    { id: 'hexagons', sign: 'gon6x', says: 'Hexagons, four at a corner', lines: [['star-642', '4-star-3', '2-star-32', 'star-3333'], ['642', null, null, null]] },
     { id: 'heptagons', sign: 'gon7', says: 'Heptagons, three at a corner', lines: [['star-237'], ['237']] },
-    { id: 'octagons', sign: 'gon8', says: 'Octagons, three at a corner', lines: [['star-238', '3-star-4', 'star-288'], ['238', '433', null]] },
+    { id: 'octagons', sign: 'gon8', says: 'Octagons, three at a corner', lines: [['star-238', 'star-238c', '3-star-4', 'star-288'], ['238', null, '433', null]] },
     { id: 'enneagons', sign: 'gon9', says: 'Nine-sided polygons, three at a corner', lines: [['star-239']], at: 'top' },
     { id: 'thirteen', sign: 'gon13', says: 'Polygons of 13 sides, three at a corner', lines: [['2-3-13']], at: 'bottom' },
     { id: 'thirty', sign: 'gon30', says: 'Polygons of 30 sides, three at a corner', lines: [['2-3-30']], at: 'bottom' },
     { id: 'pentagons', sign: 'gon5x', says: 'Pentagons, four at a corner', lines: [['star-245', 'star-452', 'star-552'], ['245', null, null]] },
-    { id: 'hexagons', sign: 'gon6x', says: 'Hexagons, four at a corner', lines: [['star-642', '4-star-3', '2-star-32', 'star-3333'], ['642', null, null, null]] },
   ],
   'modular-cusped': [
     { id: 'hecke', sign: 'modular', says: 'Two cone points and a cusp', lines: [['star-23i', null, null, null], ['23i', '24i', '25i', '26i']] },
@@ -553,7 +553,7 @@ function signSvg(name) {
  * (put it on the page), onOpen() (before the sheet comes up), from (what a closing sheet hands the focus back to).
  */
 /** A finger's sweep across an open bag (createFamous): how far across at least, how steep at most, how long at most. */
-export const SWIPE = { far: 56, slope: 0.6, ms: 700 };
+export const SWIPE = { far: 56, slope: 0.85, ms: 700 };
 /** Two-finger trackpad wheel swipe across an open bag: slop before engaging, gesture-end debounce (a stream that has
  *  stopped for so long is over), mid-flick commit fraction, and `again`: the least time after a swipe was taken
  *  before the next is (it waits for the push to be at rest as well: swipeWheel). Until Wed 9 Dec 2026 there were a
@@ -870,6 +870,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     //  finger let go. And scrolled as the board was: the room is at its top again once the next board is laid, and
     //  until then the copy jumped to its own top with it.)
     g.style.transform = ''; g.style.transition = ''; g.style.filter = '';
+    g.style.pointerEvents = 'auto';
     g.style.left = `${b.left - mx - o.left}px`; g.style.top = `${b.top - my - o.top}px`; g.style.width = `${b.width}px`;
     return g;
   }
@@ -886,6 +887,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     g.removeAttribute('id'); g.removeAttribute('data-from'); g.classList.add('famous-ghost');
     g.setAttribute('aria-hidden', 'true');
     g.style.transform = ''; g.style.transition = ''; g.style.filter = '';
+    g.style.pointerEvents = 'auto';
     g.style.left = `${b.left - mx - o.left}px`; g.style.top = `${b.top - my - o.top}px`; g.style.width = `${b.width}px`;
     g.append(...board.childNodes);
     return g;
@@ -1047,6 +1049,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       // (the two stand under the finger as a push has them: that kind is open from here, and the push goes on)
       ghost = pair.ghost; pair = null;
       ghost.inert = true;
+      ghost.style.pointerEvents = '';
       if (sliding) { const s = sliding; sliding = null; s.cancel(); }
       at = c.id; keepOn = by;
       head();
@@ -1564,11 +1567,17 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     } else {
       if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
       if (absX === 0 && absY > 0) return true;
+      const prevDir = wheelDx < 0 ? 1 : wheelDx > 0 ? -1 : 0;
       wheelDx += -dxDelta;
       wheelLastT = now;
       if (absX > wheelPeakStep) wheelPeakStep = absX;
-      wheelPts.push({ x: wheelDx, t: stamp(ev) });
-      if (wheelPts.length > 24) wheelPts.shift();
+      const curDir = wheelDx < 0 ? 1 : wheelDx > 0 ? -1 : 0;
+      if (prevDir !== 0 && curDir !== 0 && curDir !== prevDir) {
+        wheelPts = [{ x: wheelDx, t: stamp(ev) }];
+      } else {
+        wheelPts.push({ x: wheelDx, t: stamp(ev) });
+        if (wheelPts.length > 24) wheelPts.shift();
+      }
     }
 
     const width = els.body && els.body.clientWidth ? els.body.clientWidth : 0;

@@ -193,7 +193,7 @@ export function sigTextOf(sig) {
   } else {
     mirrorPart = mirrors.map((c) => '*' + c.map(orderText).join('')).join('');
   }
-  return 'o'.repeat(H) + orders.map(orderText).join('') + 'f'.repeat(F) + mirrorPart + '×'.repeat(X);
+  return 'o'.repeat(H) + orders.map(orderText).join('') + 'f'.repeat(F) + mirrorPart + '×'.repeat(X) + (sig.colorSym === 'star238c' ? 'c' : '');
 }
 
 /** Encode one order zone using only Spacesheep-safe characters [0-9i.]. */
@@ -230,7 +230,7 @@ export function sigTokenOf(sig) {
   } else {
     mirrorPart = mirrors.map((c) => '*' + zoneToken(c)).join('');
   }
-  return 'o'.repeat(H) + zoneToken(orders) + 'f'.repeat(F) + mirrorPart + 'x'.repeat(X);
+  return 'o'.repeat(H) + zoneToken(orders) + 'f'.repeat(F) + mirrorPart + 'x'.repeat(X) + (sig.colorSym === 'star238c' ? 'c' : '');
 }
 
 // ---- Exact Euclidean (frieze & wallpaper), Spherical, and Bad classification
@@ -634,6 +634,10 @@ export function parseSignature(text) {
   // A rosette: what stands at its point, and then a dot or a bullet at the very end (5. *5. . *. (12). and .12.)
   const rosette = parseRosette(norm);
   if (rosette) return rosette;
+
+  if (/^\*\s*2\s*3\s*8\s*c$/i.test(norm)) {
+    return { orders: [], handles: 0, mirrors: [[2, 3, 8]], colorSym: 'star238c' };
+  }
 
   // Reject any unexpected characters early (including '-', '!', letters other than o/x/f, stray '_', etc.)
   const badChar = norm.match(/[^0-9oxf*|∞()\s,;·.]/);

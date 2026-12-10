@@ -1477,7 +1477,7 @@ export function createFidelityTracker({
       edgeContrast: opts.edgeContrast !== undefined ? opts.edgeContrast : defaultContrast,
     });
     const sustained = step >= 1.5 && prevGhostStep >= 1.5;
-    const singleJump = !opts.blurActive && step >= 18;
+    const singleJump = (!opts.blurActive || !!opts.unblurredMarks) && step >= 18;
     const register = sustained || singleJump;
     const activeGhost = register && ghostT >= suppressUntil;
     prevGhostStep = step;

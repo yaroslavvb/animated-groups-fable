@@ -333,4 +333,9 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   assert.match(own, /(^|&)inks=own(&|$)/, own);
   assert.equal(lookOf('#' + own, m, opts).inks, 'own');
   assert.doesNotMatch(fullAddress({ ...base, waveInks: 'own', print: { kind: 'jets', theta: [0, 0, 0, 0] } }), /inks=/, 'said under the Ripples alone');
+
+  // Blur shaders must mask by base.a, preserve alpha, and compute UHP with uhp.y (not uUhp.y)
+  assert.equal((gl.match(/if \(base\.a <= 0\.002\) discard;/g) || []).length, 3, 'all 3 blur shaders discard transparent background pixels');
+  assert.equal((gl.match(/o = vec4\(\(acc \/ max\(1\.0, wSum\)\) \* base\.a, base\.a\);/g) || []).length, 3, 'all 3 blur shaders preserve disc/globe alpha');
+  assert.doesNotMatch(gl, /2\.0 \* uUhp\.y/, 'UHP blur shader uses uhp.y instead of uUhp.y');
 });

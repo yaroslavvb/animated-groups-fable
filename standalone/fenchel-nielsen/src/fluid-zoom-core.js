@@ -852,7 +852,7 @@ export function runZoomPdeStep({
     gl.uniform1f(advectDyeP.u.uDt, dyeDt);
     bindAdvectVelExtent(advectDyeP.u);
     gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
-    gl.uniform1i(advectDyeP.u.uAnchorParent, 1);
+    gl.uniform1i(advectDyeP.u.uAnchorParent, dyeOnly ? 0 : 1);
     setUniform1fIf(gl, advectDyeP.u.uDyeLock, dyeLock);
     setUniform1fIf(gl, advectDyeP.u.uAnchorRate, anchorRate);
     bindDyeAdvectExtra(advectDyeP.u, true);

@@ -107,7 +107,7 @@ export const WAVE_TUNE = {
   crests: 3,
   gap: 0.27,
   width: 0.042,
-  level: { H: 0.54, E: 0.63, S: 0.27 },
+  level: { H: 0.54, E: 0.63, S: 0.21 },
   fall: 0.58,
   rise: 0.09,
   fade: 0.55,
@@ -303,7 +303,7 @@ export function buildWaves(model, domain, sc = null, prev = null) {
     if (K === 'H') Q = foldPoint(domain, P, FOLDS).q;
     else if (K === 'S') { const n = Math.hypot(P[0], P[1], P[2]) || 1; Q = [P[0] / n, P[1] / n, P[2] / n]; }
     if (!Q.every(Number.isFinite)) return;
-    sites.push({ index: sites.length, fi: o.fi, kind: o.kind, from, cls: classOf(o.kind, o.order), P: Q, own: radiusOf(K, r0, own) });
+    sites.push({ index: sites.length, fi: o.fi, kind: o.kind, from, cls: classOf(o.kind, o.order), P: Q, own: radiusOf(K, r0, K === 'S' ? 1 : own) });
   };
   const row = Math.max(1, Math.round(WAVE_TUNE.row));
   const lined = new Set(), seen = new Set();
@@ -353,7 +353,7 @@ export function buildWaves(model, domain, sc = null, prev = null) {
   const gap = Math.max(1e-6, WAVE_TUNE.gap) * made, width = Math.min(0.45 * gap, Math.max(1e-6, WAVE_TUNE.width) * made);
   // (waves-gl.js draws a crest no wider than this either side of its line, however far off it is seen)
   const pad = 0.5 * gap;
-  const farMost = K === 'H' ? Math.max(0.2, WAVE_TUNE.far) : K === 'S' ? 0.92 * Math.PI : Infinity;
+  const farMost = K === 'H' ? Math.max(0.2, WAVE_TUNE.far) : K === 'S' ? Math.min(1.45, 0.50 * Math.PI) : Infinity;
   for (const s of sites) s.reach = Math.min(farMost, Math.max(0.05, WAVE_TUNE.reach) * s.own);
 
   // ---- the copies every pebble's rings are drawn from

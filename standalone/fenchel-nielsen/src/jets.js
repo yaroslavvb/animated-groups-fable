@@ -1095,9 +1095,12 @@ export function jetNozzles(model, domain, sc = null) {
       // streams follow one another round the boundary, and each corner is swept by the stream of the one before.
       // The frame may be a mirror image, and so may the copy of the ground this wedge is: both are asked.)
       const turned = mirrored(domain, at(D, probe, lo + w / 2)) !== (det3(D) < 0);
-      const { rj, rho } = fit(Math.sin((1 - lean) * w), slim(n));
+      // (a spherical corner of order 2 has mirrors at right angles: setting effLean away from the nearest mirror
+      // avoids collapsing the two mirrored jets onto each other at the corner well — fixing the 2*2 / 3*2 saddle pinch.)
+      const effLean = K === 'S' && n === 2 ? Math.max(lean, 0.44) : lean;
+      const { rj, rho } = fit(Math.sin((1 - effLean) * w), slim(n));
       // (`wedge`: where the corner's wedge lies in the frame's own measure, from lo to lo + w: geodesics.js sends its rays across it)
-      push(polar(D, rho, lo + (turned ? 1 - lean : lean) * w, (turned ? -1 : 1) * (lean < 0.5 ? TUNE.slant : 0)), { radius: rj, sway: Math.min(0.55, 0.42 * w + 0.12), gain: 1, wells: well, wedge: [lo, w] });
+      push(polar(D, rho, lo + (turned ? 1 - effLean : effLean) * w, (turned ? -1 : 1) * (effLean < 0.5 ? TUNE.slant : 0)), { radius: rj, sway: Math.min(0.55, 0.42 * w + 0.12), gain: 1, wells: well, wedge: [lo, w] });
     } else if (a.kind === 'cusp' && K === 'H') {
       // Two jets. One stands inside the horocycle of length 1, where no other feature can (the turns are e^-d
       // apart there), and blows up the cusp and a little round it; what goes up a dead end comes back down beside

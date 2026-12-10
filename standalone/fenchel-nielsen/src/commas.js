@@ -52,14 +52,14 @@ const up = (h) => [1, 0, 0, 0, Math.cosh(h), Math.sinh(h), 0, Math.sinh(h), Math
 /** The commas of one cone point: p of them, a head and a tail that curls on round the point. */
 export function commaPolys(order, size, kind) {
   const p = order, rh = 0.6 * size, a = Math.min(0.38 * rh, (1.9 * rh) / p), sweep = Math.min(2.0, (0.94 * 2 * Math.PI) / p), out = [];
-  const N = p > 18 ? 5 : p > 9 ? 8 : 12;
+  const N = p > 18 ? 7 : p > 9 ? 11 : 16;
   const at = (r, phi) => (kind === 'H' ? [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)] : [r * Math.cos(phi), r * Math.sin(phi), 1]);
   for (let k = 0; k < p; k++) {
     const base = (2 * Math.PI * k) / p, poly = [];
     // outer side from the head to the tip, then the inner side back, then the round of the head
     for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, base + sweep * u)); }
     for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, base + sweep * u)); }
-    for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6, hx = rh + a * Math.cos(t), hy = -a * 0.0 + a * Math.sin(t) * 0.9; const r = Math.hypot(hx, hy), phi = Math.atan2(hy, hx); poly.push(at(r, base + phi)); }
+    for (let i = 1; i < 10; i++) { const t = Math.PI + (Math.PI * i) / 10, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; const r = Math.hypot(hx, hy), phi = Math.atan2(hy, hx); poly.push(at(r, base + phi)); }
     out.push(poly);
   }
   return out;

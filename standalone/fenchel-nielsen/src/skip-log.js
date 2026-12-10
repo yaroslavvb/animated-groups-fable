@@ -234,6 +234,7 @@ export function createSkipLogger(deps = {}) {
   let episodeLongTasks = 0;
   let episodeMaxLongTaskMs = 0;
   let episodeJsErrors = 0;
+  let eventSeq = 0;
   const episodeJsErrorMsgs = [];
   const cleanupFns = [];
 
@@ -574,6 +575,7 @@ export function createSkipLogger(deps = {}) {
 
   function pushTrace(step) {
     if (!step || episodeTrace.length >= MAX_TRACE_STEPS) return;
+    if (step.op !== 'dead-click') eventSeq++;
     episodeTrace.push(step);
   }
 
@@ -1602,6 +1604,7 @@ export function createSkipLogger(deps = {}) {
 
   function recordAction(tag) {
     if (!tag || typeof tag !== 'string') return;
+    if (tag !== 'dead-click') eventSeq++;
     const tNow = now();
     noteActivity(tNow);
     consecutiveSmoothPeriodic = 0;
@@ -1775,6 +1778,7 @@ export function createSkipLogger(deps = {}) {
     hasUiEventInEpisode = true;
     recordAction(op);
     pushTrace(formatUiEventStep(op, detail, tNow, episodeStartMs));
+    if (op === 'dead-click') scheduleFlush();
     scheduleIdleFlush();
   }
 
@@ -1941,7 +1945,11 @@ export function createSkipLogger(deps = {}) {
     noteInteractionStart,
     noteZoomSample,
     recordAction,
+    recordEvent,
     pushTrace,
+    getEventSeq: () => eventSeq,
+    getJsErrorCount: () => episodeJsErrors,
+    getAddressHash: () => safeGetAddressHash(),
     pushSwipe: (item) => { episodeSwipes.push(item); },
     getSwipeCount: () => episodeSwipes.length,
     getTierEventCount: () => episodeTierEvents.length,

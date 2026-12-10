@@ -43,9 +43,9 @@ test('the cards on the page are what the files of cards/ give now, and nothing i
 });
 
 test('every surface of the list has a card of its own; so has every kind, and so have the two accounts', () => {
-  // (the showcase's 103 and this page's own 23 — 12 rosettes + 11 classics: famous-own.json)
-  assert.equal(LIST.length, 126);
-  assert.equal(LIST.filter((e) => e.local).length, 23);
+  // (the showcase's 103 and this page's own 24 — 12 rosettes + 12 classics: famous-own.json)
+  assert.equal(LIST.length, 127);
+  assert.equal(LIST.filter((e) => e.local).length, 24);
   assert.equal(LIST.filter((e) => e.local && e.cat === 'rosettes').length, 12);
   for (const e of LIST) {
     const c = CARDS[e.id];
@@ -68,7 +68,7 @@ test('every surface of the list has a card of its own; so has every kind, and so
   }
   assert.deepEqual(KINDS, KIND_IDS);
   assert.equal(KINDS.length, 12);
-  assert.equal(Object.keys(CARDS).length, 126 + KINDS.length + ACCOUNTS.length);
+  assert.equal(Object.keys(CARDS).length, 127 + KINDS.length + ACCOUNTS.length);
   // (a card of the page's own group says so, and no other does: about.js leaves the showcase's link off it)
   assert.deepEqual(Object.keys(CARDS).filter((id) => CARDS[id].local).sort(), LIST.filter((e) => e.local).map((e) => e.id).sort());
 });
@@ -133,7 +133,7 @@ test('the builder refuses what the brief forbids', () => {
   assert.match(said(() => {}, { klein: { ...person, died: 1850 } }), /lived 1 years\?/);
   // (with `full`, a surface, a kind or an account without a card is a thing to mend)
   const all = problemsOf({ cards: { 237: good() }, people: { klein: person } }, LIST, { full: true });
-  assert.equal(all.filter((x) => /has no card$/.test(x)).length, 125 + KINDS.length + ACCOUNTS.length);
+  assert.equal(all.filter((x) => /has no card$/.test(x)).length, 126 + KINDS.length + ACCOUNTS.length);
 });
 
 test('a source\'s address is held exactly as the page is built with it', () => {

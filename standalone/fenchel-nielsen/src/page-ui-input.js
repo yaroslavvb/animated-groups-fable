@@ -590,8 +590,8 @@ export function createCatalogAndBook(deps) {
       const CAT_SEL = '.famous-mini, .famous-sign:not(:disabled), .famous-tile, #famous-back, #famous-prev, #famous-next, #famous-key';
       installPenTapNormalizer({
         selector: CAT_SEL,
-        passiveDown: false,
-        preventDefaultOnDown: true,
+        passiveDown: true,
+        preventDefaultOnDown: false,
         maxTapPx: PEN_SLOP,
         maxTapMs: Infinity,
         isDisabled: (el) => !!el.disabled,

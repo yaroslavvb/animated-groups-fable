@@ -20,7 +20,7 @@ import {
 import {
   defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot,
   isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, homeRoot, conePoint, tileHere, locate,
-  isCross, isArc, isHalfFunnel, isElementary, isMirrorDouble,
+  isCross, isArc, isHalfFunnel, isElementary, isMirrorDouble, advanceStar238cPerm,
   LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL,
 } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
@@ -73,6 +73,7 @@ function normalizeSig(sig) {
       ...(sig.bad ? { bad: true } : {}),
       ...(sig.frieze ? { frieze: sig.frieze } : {}),
       ...(sig.rosette ? { rosette: true } : {}),
+      ...(sig.colorSym ? { colorSym: sig.colorSym } : {}),
       ...(sig.kind ? { kind: sig.kind } : {}),
     };
   }
@@ -152,6 +153,7 @@ export function sigOf(m) {
     ...(m.st.F ? { funnels: m.st.F } : {}),
     ...(m.st.X ? { cross: m.st.X } : {}),
     ...(m.st.halfFunnels ? { halfFunnels: m.st.halfFunnels } : {}),
+    ...(m.st.colorSym ? { colorSym: m.st.colorSym } : {}),
   };
 }
 
@@ -502,6 +504,8 @@ export function shift(m, S) {
  * How deep into a cusp the middle of the picture may go: this far inside the cusp's horocycle of length 1.
  */
 export const CUSP_DEPTH_MAX = 2;
+/** Deeper UHP ceiling so scrolling vertically into a cusp (e.g. 24∞) climbs smoothly up the horn while remaining within fluid-cusp-gl range. */
+export const CUSP_DEPTH_MAX_UHP = 5.5;
 
 /**
  * Hold the picture's middle out of the depths of a cusp, open funnel, or frieze open band.
@@ -611,11 +615,12 @@ export function restand(m, view, root, eps = 1e-4) {
     return true;
   }
   if (!Number.isInteger(root) || root < 0 || root >= st.pants.length) return false;
-  const was = { view: st.view, root: st.root, hint: m.geo._originRel }, at = apply(was.view, m.geo.hex[was.root].centre);
+  const was = { view: st.view, root: st.root, hint: m.geo._originRel, colorPerm: st.colorPerm ? st.colorPerm.slice() : null }, at = apply(was.view, m.geo.hex[was.root].centre);
   st.view = view.slice(); st.root = root; refreshView(m); m.geo._originRel = null;
   // (of the tiles that hold the middle of the old one, on a border there are several: the old one itself is asked for)
   const same = (q) => q.y === was.root && q.par === 0 && matDiff(q.M, was.view) < eps;
-  if (!locate(m.geo, at, null, 4000, same, 1e-7, true)) { st.view = was.view; st.root = was.root; refreshView(m); m.geo._originRel = was.hint; return false; }
+  if (!locate(m.geo, at, null, 4000, same, 1e-7, true)) { st.view = was.view; st.root = was.root; st.colorPerm = was.colorPerm; refreshView(m); m.geo._originRel = was.hint; return false; }
+  if (st.colorSym === 'star238c') advanceStar238cPerm(st, m.geo, was.view, st.view);
   m.geo._expectedView = st.view.slice(); m.geo._expectedRoot = st.root;
   return true;
 }
@@ -637,6 +642,7 @@ export function recentre(m) {
   // A state that a Cut or a Join has made is a new one and says nothing: a kaleidoscope with no neck is then stood
   // as it is built (tree.js, homeRoot), any other surface on its first pair, as a page opened on its address is.
   m.st.root = Number.isInteger(m.st.home) && m.st.home >= 0 && m.st.home < m.st.pants.length ? m.st.home : homeRoot(m.st);
+  if (m.st.colorSym) m.st.colorPerm = [0, 1, 2];
   centreView(m.st);
   if (!m.st.elementary) reroot(m.st);
   refreshView(m);
@@ -861,6 +867,7 @@ export function decode(text) {
       orders: sig.orders.slice(), H: sig.handles || 0,
       B: hf > 0 ? 1 : F + (sig.mirrors || []).length, F: hf > 0 ? 0 : F, X, halfFunnels: hf,
       mirrorDouble: md, elementary: null,
+      ...(sig.colorSym ? { colorSym: sig.colorSym, colorPerm: [0, 1, 2] } : {}),
       corners: [], crowns: [], pants: [], cuts: {},
       root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0,
     };

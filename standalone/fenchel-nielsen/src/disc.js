@@ -64,6 +64,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let c2RimKey = '';
   let lastUsedRimOnly = false;
   let lastRenderPath = '2d';
+  let lastUnblurredMarks = false;
   const chainGL = createChainGL(canvas);
   let domainGLPass = null;
   let customDomainGL = false;
@@ -358,6 +359,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   D.draw = (o) => {
     lastUsedRimOnly = false;
+    lastUnblurredMarks = false;
     D.kind = o.kind;
     commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [], maxSpanFrac: 0 };
     if (o.euclidSubtype !== undefined) D.setEuclidSubtype(o.euclidSubtype);
@@ -455,6 +457,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const sphereInfo = chainGL.blurInfo ? chainGL.blurInfo() : null;
           const sphereBlurActive = !!(sphereInfo && sphereInfo.blurActive && sphereInfo.marksInTex !== false);
           const skipMarksDraw = marksOff || sphereBlurActive;
+          lastUnblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);
           if (skipMarksDraw && !hasNamesS) {
             const sRimKey = `SGL|${W}|${H}|${dpr}`;
             if (c2RimKey !== sRimKey) {
@@ -1059,7 +1062,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     lastPatScale = 1.0;
     return true;
   };
-  D.blurInfo = () => lastDomainInfo || (chainGL && chainGL.isActive && chainGL.isActive() && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
+  D.blurInfo = () => {
+    const base = lastDomainInfo || (chainGL && chainGL.isActive && chainGL.isActive() && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
+    return lastUnblurredMarks ? { ...base, unblurredMarks: true } : base;
+  };
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
   D.renderPath = () => lastRenderPath;
   D.kickGlProbe = (meta = null) => (chainGL && typeof chainGL.kickPixelProbe === 'function' ? chainGL.kickPixelProbe(meta) : false);

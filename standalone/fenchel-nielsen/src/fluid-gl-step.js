@@ -21,10 +21,10 @@ export function warmInitial2DPso(ctx, kindHint) {
   const flowFluidHP = ctx.flowFluidHP;
   const displayHFastP = ctx.displayHFastP;
   const remapP = ctx.remapP;
-  // Warm up Apple Metal / ANGLE PSOs for FLOW_FLUID_H_FS, DISPLAY_H_FAST_FS (RGBA8), and REMAP_FS (RGBA16F)
-  // with 2x2 dummy draws so Safari never blocks 60+ ms compiling a Metal PSO on the first scroll or zoom.
+  // Warm up Apple Metal / ANGLE PSOs for FLOW_FLUID_H_FS, DISPLAY_H_FAST_FS, DISPLAY_E_FS, FLOW_PLANE_FAST_FS,
+  // and REMAP_FS with 2x2 dummy draws so Safari/iPad never blocks compiling a Metal PSO on the first scroll or zoom.
   try {
-    if (kindHint !== 'E' && flowFluidHP && displayHFastP && ctx.ensureShutFbos(2, 2)) {
+    if (ctx.ensureShutFbos(2, 2)) {
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.CULL_FACE);
@@ -40,36 +40,49 @@ export function warmInitial2DPso(ctx, kindHint) {
         gl.uniform1i(remapP.u.uSrc, dyeFbo.read.attach(0));
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      gl.useProgram(flowFluidHP.prog);
-      gl.uniform1i(flowFluidHP.u.uChart, 0);
-      gl.uniform4f(flowFluidHP.u.uRect, 1, 1, 1, 0);
-      gl.uniform4f(flowFluidHP.u.uUhp, 1, 1, 1, 0);
-      gl.uniform2f(flowFluidHP.u.uCssSize, 2, 2);
-      gl.uniform2f(flowFluidHP.u.uDstInv, 0.5, 0.5);
-      if (flowFluidHP.u.uSrcScale !== undefined && flowFluidHP.u.uSrcScale !== null) gl.uniform2f(flowFluidHP.u.uSrcScale, 1, 1);
-      gl.uniform1f(flowFluidHP.u.uDpr, 1);
-      gl.uniform1f(flowFluidHP.u.uSrcFlipY, 0);
-      gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
-      gl.uniform1f(flowFluidHP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
-      gl.uniform1f(flowFluidHP.u.uApplyRim, 0);
-      gl.uniform1i(flowFluidHP.u.uTaps, 1);
-      flowTapsBuf[0] = 1; flowTapsBuf[1] = 0; flowTapsBuf[2] = 0; flowTapsBuf[3] = 0;
-      gl.uniform4fv(flowFluidHP.u.uTapsMat, flowTapsBuf);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
-      gl.uniform1i(flowFluidHP.u.uSrc, shutSharpFbo.attach(0));
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
-      gl.uniform1i(flowFluidHP.u.uSrc, shutTmpFbo.attach(0));
-      gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
-      gl.uniform1f(flowFluidHP.u.uDstLinear, 0);
-      gl.uniform1f(flowFluidHP.u.uApplyRim, 1);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, 2, 2);
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, 0, 1, 1);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.disable(gl.SCISSOR_TEST);
+      if (kindHint !== 'E' && flowFluidHP && displayHFastP) {
+        gl.useProgram(flowFluidHP.prog);
+        gl.uniform1i(flowFluidHP.u.uChart, 0);
+        gl.uniform4f(flowFluidHP.u.uRect, 1, 1, 1, 0);
+        gl.uniform4f(flowFluidHP.u.uUhp, 1, 1, 1, 0);
+        gl.uniform2f(flowFluidHP.u.uCssSize, 2, 2);
+        gl.uniform2f(flowFluidHP.u.uDstInv, 0.5, 0.5);
+        if (flowFluidHP.u.uSrcScale !== undefined && flowFluidHP.u.uSrcScale !== null) gl.uniform2f(flowFluidHP.u.uSrcScale, 1, 1);
+        gl.uniform1f(flowFluidHP.u.uDpr, 1);
+        gl.uniform1f(flowFluidHP.u.uSrcFlipY, 0);
+        gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
+        gl.uniform1f(flowFluidHP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
+        gl.uniform1f(flowFluidHP.u.uApplyRim, 0);
+        gl.uniform1i(flowFluidHP.u.uTaps, 1);
+        flowTapsBuf[0] = 1; flowTapsBuf[1] = 0; flowTapsBuf[2] = 0; flowTapsBuf[3] = 0;
+        gl.uniform4fv(flowFluidHP.u.uTapsMat, flowTapsBuf);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
+        gl.uniform1i(flowFluidHP.u.uSrc, shutSharpFbo.attach(0));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
+        gl.uniform1i(flowFluidHP.u.uSrc, shutTmpFbo.attach(0));
+        gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
+        gl.uniform1f(flowFluidHP.u.uDstLinear, 0);
+        gl.uniform1f(flowFluidHP.u.uApplyRim, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, 2, 2);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, 1, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      const fpFast = ctx.flowPlaneFastP;
+      if (kindHint === 'E' && fpFast) {
+        gl.useProgram(fpFast.prog);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
+        gl.viewport(0, 0, 2, 2);
+        gl.uniform1i(fpFast.u.uSrc, shutSharpFbo.attach(0));
+        if (fpFast.u.uCssSize) gl.uniform2f(fpFast.u.uCssSize, 2, 2);
+        if (fpFast.u.uDstInv) gl.uniform2f(fpFast.u.uDstInv, 0.5, 0.5);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
       gl.bindVertexArray(null);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -102,7 +115,7 @@ export function uploadWalls(ctx, walls) {
     wallBuf[stride1 + o] = gInv[0];
     wallBuf[stride1 + o + 1] = gInv[3];
     wallBuf[stride1 + o + 2] = gInv[6];
-    wallBuf[stride1 + o + 3] = 0.0;
+    wallBuf[stride1 + o + 3] = wall.colorSwap || 0;
 
     wallBuf[stride2 + o] = gInv[1];
     wallBuf[stride2 + o + 1] = gInv[4];

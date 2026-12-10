@@ -3,7 +3,7 @@
 // starter splats, and unimodular lattice remaps. Pure ES module (zero DOM/WebGL).
 
 import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, dist, tidy } from './hyp.js';
-import { geometry } from './tree.js';
+import { geometry, applyColorSwap } from './tree.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 import { computeBrushNormalization } from './fluid-quality.js';
@@ -245,10 +245,11 @@ function interpS2(p0, p1, d, t) {
  * Float64 greedy Dirichlet descent folding `q` into `domain`.
  */
 const _fpM0 = new Float64Array(9), _fpM1 = new Float64Array(9);
-export function foldPoint(domain, q, maxSteps = 48) {
+export function foldPoint(domain, q, maxSteps = 48, colorPerm0 = null) {
   let q0 = q[0], q1 = q[1], q2 = Math.hypot(1, q0, q1);
   let flip = false;
   let steps = 0;
+  let colorPerm = domain.colorSym ? (colorPerm0 ? colorPerm0.slice() : [0, 1, 2]) : null;
   const walls = domain.walls || [];
   let mCur = _fpM0, mNxt = _fpM1;
   mCur[0] = 1; mCur[1] = 0; mCur[2] = 0;
@@ -277,6 +278,7 @@ export function foldPoint(domain, q, maxSteps = 48) {
     mulInto(mNxt, gi, mCur);
     const tmp = mCur; mCur = mNxt; mNxt = tmp;
     flip = flip !== bestWall.flip;
+    if (colorPerm && bestWall.colorSwap) colorPerm = applyColorSwap(colorPerm, bestWall.colorSwap);
     steps++;
   }
 
@@ -285,6 +287,7 @@ export function foldPoint(domain, q, maxSteps = 48) {
     M: [mCur[0], mCur[1], mCur[2], mCur[3], mCur[4], mCur[5], mCur[6], mCur[7], mCur[8]],
     flip,
     steps,
+    ...(colorPerm ? { colorId: colorPerm[0], colorPerm } : null),
   };
 }
 
@@ -305,6 +308,7 @@ export function picToDomMatrix(model, domain) {
   const geo = model.geo || geometry(model.st);
   let T = mul(domain.C0, inv(geo.M[domain.domPants]));
   const walls = domain.walls || [];
+  let colorPerm = domain.colorSym ? ((model.st && model.st.colorPerm) || [0, 1, 2]).slice() : null;
   for (let s = 0; s < 64; s++) {
     const o0 = T[2], o1 = T[5], o2 = T[8];
     let bestWall = null;
@@ -320,9 +324,10 @@ export function picToDomMatrix(model, domain) {
     }
     if (!bestWall || !(bestZn < o2 - 1e-9 * o2)) break;
     T = tidy(mul(bestWall.gInv, T));
+    if (colorPerm && bestWall.colorSwap) colorPerm = applyColorSwap(colorPerm, bestWall.colorSwap);
   }
   T = tidy(T);
-  return { kind: 'H', M: T, flip: det(T) < 0 };
+  return { kind: 'H', M: T, flip: det(T) < 0, ...(colorPerm ? { colorPerm } : null) };
 }
 
 /**
@@ -1068,7 +1073,7 @@ export function brushTargetPx(W, H) {
  * Of a tile's inradius, the most the brush's radius is on a flat pattern: the number the small hyperbolic tiles have
  * below (his note of Mon 7 Dec 2026, 16:04, painting 632 with a finger on a phone: "it's way too thick").
  */
-export const FLAT_PEN = 0.125;
+export const FLAT_PEN = 0.24;
 
 /**
  * The inradius of a flat pattern's tile, about: every tile is a triangle, a rectangle or the like of one area (the
@@ -1125,24 +1130,8 @@ export function viewSplatRadius(domain, p, opts = null) {
       domain._inradius = inrad;
     }
     const domRef = inrad > 0 ? Math.min(inrad, domain.rMaxP) : domain.rMaxP;
-    const domCap = Math.max(0.009, 0.125 * domRef) * Math.max(1, radiusScale);
+    const domCap = Math.max(0.012, 0.24 * domRef) * Math.max(1, radiusScale);
     if (domCap < rMax) rMax = domCap;
-  } else if (domain.kind === 'E' && !domain.frieze && !domain.rosette && domain.e1 && domain.e2) {
-    // High-order Euclidean wallpapers (632, *632, 333, *333, 442, *442, 3*3, 4*2): bound brush width
-    // against fundamental-domain inradius & cellScale so finger painting traces crisp ribbons instead of blobs.
-    const l1 = Math.hypot(domain.e1[0], domain.e1[1]);
-    const l2 = Math.hypot(domain.e2[0], domain.e2[1]);
-    const minLat = Math.min(l1, l2);
-    const area = domain.area > 0 ? domain.area : Math.abs(domain.e1[0] * domain.e2[1] - domain.e1[1] * domain.e2[0]);
-    const pg = Array.isArray(domain.syms) && domain.syms.length > 0 ? domain.syms.length : 1;
-    const effCellScale = area > 0 ? Math.min(1, 2 / Math.sqrt(area)) : 1;
-    if (effCellScale < 0.85 || pg >= 6) {
-      const fundArea = area > 0 ? area / pg : 2;
-      const eqInrad = Math.sqrt(fundArea / Math.PI);
-      const fundInrad = minLat > 0 ? Math.min(0.5 * minLat, eqInrad) : eqInrad;
-      const domCap = Math.max(0.024, 0.13 * fundInrad * effCellScale) * Math.max(1, radiusScale);
-      if (domCap < rMax) rMax = domCap;
-    }
   }
   // A flat pattern (a wallpaper, a frieze): at the scale it opens with, the brush the screen asks for is a quarter of
   // a tile wide, and every tile carries a copy of the stroke, so one stroke flooded the pattern. As on the small

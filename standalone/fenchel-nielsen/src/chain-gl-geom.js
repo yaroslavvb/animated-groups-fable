@@ -271,7 +271,7 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
     }
     const rawX = [], rawY = [];
     if (smooth && m >= 3) {
-      const SUB = 4;
+      const SUB = 8;
       for (let i = 0; i < m; i++) {
         const prev = i === 0 ? m - 1 : i - 1, next = i + 1 === m ? 0 : i + 1;
         const ax = 0.5 * (bx[prev] + bx[i]), ay = 0.5 * (by[prev] + by[i]);

@@ -72,6 +72,7 @@ export function createPageFidelity(deps) {
   let prevNonFluidPrint = '';
   let prevNonFluidPath = '';
   let prevProbeRenderPath = '';
+  let prevDomainAtlasPpt = 1;
   let prevProbeMoving = false;
   let prevProbeBlur = false;
   let prevProbeDrs = 1.0;
@@ -331,7 +332,6 @@ export function createPageFidelity(deps) {
       }
     }
     prevNonFluidDrs = sc;
-    fstate.drewNonFluid2 = false;
   }
 
   function afterFrameFidelity(ctx, { blurNow, activeDraw, camAcc, cameraSnap }) {
@@ -424,6 +424,7 @@ export function createPageFidelity(deps) {
           dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
           isPhone: !!(fluidInitStats && fluidInitStats.isPhone),
           blurActive: blurNow || fstate.fluidShutNow,
+          unblurredMarks: !fstate.fluidShutNow && !!(bInfo && bInfo.unblurredMarks),
           blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
           blurPasses: fstate.fluidShutNow ? fluidPasses : (bInfo ? (bInfo.blurPasses || 0) : 0),
           blurJitter: fstate.fluidShutNow ? fluidJitter : !!(bInfo && bInfo.blurJitter),
@@ -581,6 +582,23 @@ export function createPageFidelity(deps) {
           });
         }
         const renderPathNow = typeof disc.renderPath === 'function' ? disc.renderPath() : '2d';
+        const bInfoNow = disc.blurInfo ? disc.blurInfo() : null;
+        if (renderPathNow === 'domain-gl') {
+          if (bInfoNow && Number.isFinite(bInfoNow.atlasPpt) && bInfoNow.atlasPpt > 0) {
+            prevDomainAtlasPpt = bInfoNow.atlasPpt;
+          }
+        } else if (prevProbeRenderPath === 'domain-gl' && (renderPathNow === 'chain-gl' || renderPathNow === '2d')) {
+          if (prevDomainAtlasPpt > 0 && prevDomainAtlasPpt < 0.72) {
+            fidelity.recordAnomaly('zoom-quality-pop', {
+              fromPath: 'domain-gl',
+              toPath: renderPathNow,
+              atlasPpt: +prevDomainAtlasPpt.toFixed(3),
+              severity: prevDomainAtlasPpt < 0.5 ? 'high' : 'medium',
+              source: print ? print.kind : '',
+            });
+          }
+          prevDomainAtlasPpt = 1;
+        }
         const renderPathChanged = prevProbeRenderPath !== '' && renderPathNow !== prevProbeRenderPath;
         prevProbeRenderPath = renderPathNow;
         const movingNow = !!(fstate.didMove || fstate.zoomChanged || fstate.hadSlide || fstate.hadPhase);

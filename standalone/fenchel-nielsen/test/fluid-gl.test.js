@@ -2628,10 +2628,9 @@ test('632 high-order Euclidean brush cap draws crisp ribbons and computeBrushNor
   const r632 = viewSplatRadius(d632, [0, 0, 1], { targetPx: 16, scaleE: 80 });
   const rStar632 = viewSplatRadius(dStar632, [0, 0, 1], { targetPx: 16, scaleE: 80 });
   const r2222 = viewSplatRadius(d2222, [0, 0, 1], { targetPx: 16, scaleE: 80 });
-  // (2222 has a bound too since that evening, an eighth of its tile's inradius, so 632 is no longer under half of
-  //  it: test/pen-width.test.js. What holds is that the high order's own bound is the narrower one.)
-  assert.ok(r632 < 0.08 && r632 < r2222 * 0.75, `632 brush capped crisply (${r632} vs 2222=${r2222})`);
-  assert.ok(rStar632 < 0.06, `*632 brush capped crisply (${rStar632})`);
+  // (Since FLAT_PEN = 0.24, every wallpaper's tile inradius cap keeps zoomed-out strokes visible yet bounded inside the tile.)
+  assert.ok(r632 < 0.15 && Math.abs(r632 - r2222) < 1e-9, `632 brush capped cleanly at tile bound (${r632} vs 2222=${r2222})`);
+  assert.ok(rStar632 < 0.15, `*632 brush capped cleanly at tile bound (${rStar632})`);
 
   const screenWidths = [];
   for (const z of [1, 2, 4, 6]) {
@@ -2639,10 +2638,10 @@ test('632 high-order Euclidean brush cap draws crisp ribbons and computeBrushNor
     assert.ok(norm.scaleFactor > 0 && norm.scaleFactor <= 1.0);
     assert.ok(norm.alphaGain >= 1.0 && norm.alphaGain <= 1.48);
     assert.ok(norm.velGain >= 1.0 && norm.velGain <= 2.4);
-    const rZoom = viewSplatRadius(d632, [0, 0, 1], { targetPx: 14, scaleE: 200 * z });
-    screenWidths.push(rZoom * 200 * z);
+    const rZoom = viewSplatRadius(d632, [0, 0, 1], { targetPx: 14, scaleE: 90 * z });
+    screenWidths.push(rZoom * 90 * z);
   }
-  assert.ok(screenWidths[0] < 14, `zoom=1 large targetPx is capped crisply by 632 inradius (${screenWidths[0]} px)`);
+  assert.ok(screenWidths[0] < 14, `zoom=1 zoomed-out targetPx is capped by 632 inradius (${screenWidths[0]} px)`);
   assert.ok(Math.abs(screenWidths[1] - screenWidths[3]) < 1.0, `zoom=2..6 screen width stays uniform at 14px: ${screenWidths}`);
 });
 
@@ -3383,6 +3382,78 @@ test('shutSharpFbo uses SRGB8_ALPHA8 + linear Pass 0/1 handoff and bounds tablet
     f.step(1 / 60, { tier: 0, gpuClass: 'tablet_high', playing: true });
     assert.ok((drawsByTag.get('PRESSURE_FS') || 0) <= 8, `tablet wide UHP shutter caps pressureIters <= 8 (got ${drawsByTag.get('PRESSURE_FS')})`);
     assert.equal(drawsByTag.get('MACCORMACK_DYE_FS') || 0, 0, 'tablet wide UHP shutter uses single-pass semilag advection');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('FLOW_PLANE_FAST_FS fast rosette spin populates all FLOW_MAX_TAPS slots without zero-matrix origin flash', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const srcByProg = new Map();
+  let curTag = '';
+  const origShaderSource = env.gl.shaderSource.bind(env.gl);
+  const origAttachShader = env.gl.attachShader.bind(env.gl);
+  const origUseProgram = env.gl.useProgram.bind(env.gl);
+  const origUniform4fv = env.gl.uniform4fv.bind(env.gl);
+  const origUniform1i = env.gl.uniform1i.bind(env.gl);
+
+  const shaderSrc = new Map();
+  const tapWrites = [];
+  let lastTaps = 0;
+  env.gl.shaderSource = (s, src) => { shaderSrc.set(s, String(src)); return origShaderSource(s, src); };
+  env.gl.attachShader = (p, s) => {
+    const src = shaderSrc.get(s) || '';
+    if (src.includes('uPureTrans')) srcByProg.set(p, 'FLOW_PLANE_FAST_FS');
+    return origAttachShader(p, s);
+  };
+  env.gl.useProgram = (p) => { curTag = srcByProg.get(p) || ''; return origUseProgram(p); };
+  env.gl.uniform1i = (loc, v) => {
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uTaps') lastTaps = v;
+    return origUniform1i(loc, v);
+  };
+  env.gl.uniform4fv = (loc, arr) => {
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uTapsMat') {
+      tapWrites.push({ taps: lastTaps, len: arr.length, slice: Array.from(arr) });
+    }
+    return origUniform4fv(loc, arr);
+  };
+
+  try {
+    globalThis.screen = { width: 1280, height: 800 };
+    globalThis.window = { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.fastShutter': true });
+
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const dom = buildFluidDomain(makeModel(parseSignature('*3.')));
+    f.setDomain(dom, { preserve: false, burst: false });
+
+    const th = 0.85;
+    const c = Math.cos(th), s = Math.sin(th);
+    const V0 = { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+    const V1 = { kind: 'E', Vi: [c, -s, 0, s, c, 0, 0, 0, 1] };
+
+    assert.equal(f.render({
+      W: 798, H: 623, dpr: 2, chart: 'plane', subtype: 'rosette', scaleE: 97.3,
+      picToDom: V1, before: V0, open: 1.0, taps: 4, tier: 0, gpuClass: 'desktop_high',
+    }), true);
+
+    assert.ok(tapWrites.length >= 2, 'ran 2-pass FLOW_PLANE_FAST_FS shutter');
+    for (const w of tapWrites) {
+      assert.ok(w.len >= 44 * 4, `flowTapsBuf length ${w.len} covers all FLOW_MAX_TAPS=44`);
+      for (let j = 0; j < w.taps; j++) {
+        const mag = Math.hypot(w.slice[j * 4], w.slice[j * 4 + 1]);
+        assert.ok(mag > 0.9, `tap ${j}/${w.taps} rotation matrix is non-zero (mag=${mag})`);
+      }
+    }
   } finally {
     resetFlags();
     clearForcedKnobs();

@@ -258,12 +258,13 @@ function accumulateNormals(pos, tri, m, nrm) {
   return nrm;
 }
 
+const SORT_BINS = 4096;
 function makeSortScratch(n, m) {
-  return { vdep: new Float32Array(n), tdep: new Float32Array(m), key: new Uint16Array(m), count: new Uint32Array(65537) };
+  return { vdep: new Float32Array(n), tdep: new Float32Array(m), key: new Uint16Array(m), count: new Uint32Array(SORT_BINS + 1) };
 }
 /**
  * Triangles in back-to-front order along the direction (zx, zy, zz) (= the camera-space z axis in world
- * coordinates; larger = nearer the eye). One 16-bit counting sort on the centroid depth: O(n + m), stable.
+ * coordinates; larger = nearer the eye). One 12-bit counting sort on the centroid depth: O(n + m), L1-resident, stable.
  */
 function sortTriangles(pos, n, tri, m, zx, zy, zz, s, out) {
   const vdep = s.vdep, tdep = s.tdep, key = s.key, count = s.count;
@@ -275,14 +276,14 @@ function sortTriangles(pos, n, tri, m, zx, zy, zz, s, out) {
     if (d < lo) lo = d;
     if (d > hi) hi = d;
   }
-  const scale = hi > lo ? 65535 / (hi - lo) : 0;
+  const scale = hi > lo ? (SORT_BINS - 1) / (hi - lo) : 0;
   count.fill(0);
   for (let t = 0; t < m; t++) {
     const k = ((tdep[t] - lo) * scale) | 0;   // NaN -> 0
     key[t] = k;
     count[k + 1]++;
   }
-  for (let i = 0; i < 65536; i++) count[i + 1] += count[i];
+  for (let i = 0; i < SORT_BINS; i++) count[i + 1] += count[i];
   for (let t = 0, j = 0; t < m; t++, j += 3) {
     const p = 3 * count[key[t]]++;
     out[p] = tri[j]; out[p + 1] = tri[j + 1]; out[p + 2] = tri[j + 2];

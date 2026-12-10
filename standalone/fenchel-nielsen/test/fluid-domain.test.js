@@ -518,8 +518,8 @@ test('viewSplatRadius preserves backwards-compatible fallback and enforces caps'
   const dom237 = buildFluidDomain(makeModel(parseSignature('*237')));
   const geomDisc = chartGeom('disc', 1200, 900);
   const r237 = viewSplatRadius(dom237, p, { targetPx: brushTargetPx(1200, 900), geom: geomDisc });
-  assert.ok(r237 <= 0.013, `*237 disc brush radius ${r237} must stay crisp inside tiny (2,3,7) triangle (inradius ~0.09)`);
-  assert.ok(r237 >= 0.008, `*237 disc brush radius ${r237} remains visible`);
+  assert.ok(r237 <= 0.025, `*237 disc brush radius ${r237} must stay crisp inside tiny (2,3,7) triangle (inradius ~0.09)`);
+  assert.ok(r237 >= 0.015, `*237 disc brush radius ${r237} remains clearly visible`);
 });
 
 test('viewSplatRadius keeps constant CSS-pixel size across UHP height on 3333 and 23∞ (834x1194)', () => {
@@ -789,8 +789,8 @@ test('buildFluidDomain produces discrete exact walls across modified lengths and
   verifyCase('fff', [5.0, 5.0, 5.0], undefined);
 });
 
-test('FAMOUS 122 geometric orbifolds succeed (the 23 local groups among them) and the 4 bad orbifolds return null', () => {
-  assert.equal(FAMOUS.entries.length, 122);
+test('FAMOUS 123 geometric orbifolds succeed (the 24 local groups among them) and the 4 bad orbifolds return null', () => {
+  assert.equal(FAMOUS.entries.length, 123);
   let geomCount = 0;
   for (const entry of FAMOUS.entries) {
     const m = makeModel(parseSignature(entry.sig));
@@ -825,7 +825,7 @@ test('FAMOUS 122 geometric orbifolds succeed (the 23 local groups among them) an
       : strokeSplats(m, dom, { p: [0.02, 0.03, 1] }, { p: [0.14, 0.09, 1] }, [0.2, 0.7, 0.9], { scale: 200 });
     assert.ok(Array.isArray(stPkt) && stPkt.length >= 1 && stPkt[0].kind === m.kind, `${entry.sig}: strokeSplats failed`);
   }
-  assert.equal(geomCount, 122);
+  assert.equal(geomCount, 123);
   let badCount = 0;
   for (const sig of ['3', '23', '*3', '*23']) {
     const m = makeModel(parseSignature(sig));
