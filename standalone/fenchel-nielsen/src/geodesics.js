@@ -78,6 +78,7 @@
 //   RAY_TUNE, RAY_ENGINE
 
 import { jetNozzles, jetFrames, jetRadius, cellAt, JET_INKS } from './jets.js';
+import { pointSlots, permCode, mulPerm, invPerm } from './color-sym.js';
 import { rippleStep, RIPPLES } from './prints.js';
 import { sigText } from './model.js';
 import { foldPoint, foldSpherePoint, nearbySplatCopies, nearbySplatCopiesS, MAX_SPLAT_COPIES, ROSETTE_RIM } from './fluid-domain.js';
@@ -326,6 +327,17 @@ export function buildRays(model, domain, sc = null, prev = null) {
   if (!radii.length) radii.push(r0);
   const unit = radii.reduce((x, y) => x + y, 0) / radii.length;
   for (const r of rays) { r.reach = r.loop > 0 ? r.loop : Math.min(far, Math.max(0.05, RAY_TUNE.reach) * r.own) + (r.lead || 0); delete r.own; }
+  // A colour symmetry (color-sym.js; his notes of Wed 9 Dec 2026): the three inks are slots that the walls permute.
+  // A feature's rays are in the ink of one slot, `hue`, and each ray in that ink along all its way, across every
+  // wall (rayPackets sees to that). The spray from a corner stands on the corner: its slot is one that both of the
+  // corner's walls keep, where there is one, and the copies of the spray round the corner are then one star of one
+  // colour.
+  if (K === 'H' && domain.colorSym && domain.colorSym.inks) {
+    const first = new Map();
+    for (const r of rays) { const id = `${r.kind}:${r.fi}`; if (!first.has(id)) first.set(id, r); }
+    const ids = [...first.keys()], slots = pointSlots(domain, ids.map((id) => first.get(id).P));
+    for (const r of rays) { r.cslot = slots[ids.indexOf(`${r.kind}:${r.fi}`)]; r.hue = domain.colorSym.inks[r.cslot]; }
+  }
   return { kind: K, key: domain.key || '', topo, wedges, radius: jetRadius(domain), step: ripple, unit, rays, jets: [], wells: [] };
 }
 
@@ -479,7 +491,7 @@ export function rayPackets(set, domain) {
     if (!(wide > 0.04)) continue;
     travellerPlace(set, tr.ray, tr.s, X);
     if (!Number.isFinite(X[0] + X[1] + X[2])) continue;
-    const ink = JET_INKS[tr.ray.ink], ib = ink.b, ia = ink.a;
+    const ink = tr.ray.hue || JET_INKS[tr.ray.ink], ib = ink.b, ia = ink.a;
     // (the brighter of the ink's two tones as it sets out, the deeper as it goes)
     const c = tr.ray.loop > 0 ? 0.25 : smooth(clamp(tr.u / 0.6, 0, 1)), color = [ib[0] + (ia[0] - ib[0]) * c, ib[1] + (ia[1] - ib[1]) * c, ib[2] + (ia[2] - ib[2]) * c];
     const R = Math.max(RAY_TUNE.head * r0 * wide, least * Math.min(1, wide + 0.35));
@@ -502,7 +514,7 @@ export function rayPackets(set, domain) {
     }
     const copies = [];
     if (K === 'H') {
-      const q = foldPoint(domain, [X[0], X[1], Math.hypot(1, X[0], X[1])], FOLDS).q, sinhR = Math.sinh(R), near = Math.cosh(0.5 * R);
+      const home = foldPoint(domain, [X[0], X[1], Math.hypot(1, X[0], X[1])], FOLDS), q = home.q, sinhR = Math.sinh(R), near = Math.cosh(0.5 * R);
       // (most stand well inside the ground: the search for copies is for those by a wall of it)
       const cs = wholeOnGroundH(domain, q, sinhR) ? [] : nearbySplatCopies(domain, q, [0, 0], R, MAX_SPLAT_COPIES);
       for (const cp of cs) {
@@ -514,6 +526,10 @@ export function rayPackets(set, domain) {
         if (!dup) copies.push({ q: a, v: [0, 0] });
       }
       if (!copies.length) copies.push({ q, v: [0, 0] });
+      // (a colour symmetry: the traveller is in its ray's ink where it stands, in whatever copy of the ground that
+      // is. The fluid keeps its ink as the home ground would show it: so the ink is laid under the permutation that
+      // takes the traveller's place home, undone, and each copy of its disc across a wall under that wall's too.)
+      if (home.colorPerm && tr.ray.hue) { const back = invPerm(home.colorPerm); for (const cp of copies) cp.c = permCode(mulPerm(foldPoint(domain, cp.q).colorPerm, back)); }
     } else {
       const n = Math.hypot(X[0], X[1], X[2]) || 1, p = [X[0] / n, X[1] / n, X[2] / n];
       const sinR = Math.sin(Math.min(R, 1.5)), near = Math.cos(0.5 * R), q = foldSpherePoint(domain, p).q;

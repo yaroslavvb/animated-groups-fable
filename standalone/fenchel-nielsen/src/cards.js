@@ -199,7 +199,8 @@ export function readingOf(sig) {
   }
   if (hf) out.push({ sym: '|'.repeat(Math.min(hf, 3)), text: `${cap(word(hf))} gap${hf === 1 ? '' : 's'} in the mirror, each an end that flares out for ever.` });
   if (X) out.push({ sym: '×'.repeat(X), text: X === 1 ? 'A crosscap: a way round the surface that brings the pattern back as its mirror image.' : `${cap(word(X))} crosscaps: ways round the surface that bring the pattern back as its mirror image.` });
-  if (sig.colorSym === 'star238c') out.push({ sym: 'c', text: 'Three colours swapped across the mirrors in a non-normal symmetry.' });
+  // (∗238c, color-sym.js: the wall along the octagon's edge swaps two colours, the wall from its middle to a corner the other two, the third wall none)
+  if (sig.colorSym === 'star238c') out.push({ sym: 'c', text: 'Three colours that the mirrors permute: one mirror swaps two of them, another swaps the other two, and the third changes none.' });
   return out;
 }
 

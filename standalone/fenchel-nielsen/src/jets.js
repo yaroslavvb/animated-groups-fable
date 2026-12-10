@@ -134,6 +134,7 @@ import { featuresOf, sigOf } from './model.js';
 import { chiOf } from './signature.js';
 import { ROSETTE_CELL } from './euclidean.js';
 import { picToDomMatrix, foldPoint, foldSpherePoint, nearbySplatCopies, nearbySplatCopiesS, nearbySplatCopies2, nearbySplatCopiesS2, tangentBasis, MAX_SPLAT_COPIES } from './fluid-domain.js';
+import { slotsFor, permCode } from './color-sym.js';
 
 /** At most this many jets on one surface (each costs the engine two passes a frame). */
 export const MAX_JETS = 12;
@@ -1265,6 +1266,13 @@ export function buildJets(model, domain, sc = null) {
   };
   const nozzles = jetNozzles(model, domain, sc);
   const lost = [];
+  // (a colour symmetry, color-sym.js: a copy of a nozzle across the walls lays its ink with the slots permuted as
+  // those walls permute them. `c` is the number of that permutation: the one that carries the copy home.)
+  const sym = K === 'H' && domain.colorSym ? domain.colorSym : null;
+  const coded = (copies) => {
+    if (sym) for (const c of copies) c.c = permCode(foldPoint(domain, c.q).colorPerm);
+    return copies;
+  };
   // (a well: where its ink goes down, in the fluid's own domain. It has no push, so it needs no directions; and it
   // may stand where the grid is too coarse for a stream, as far up a cusp as the fluid's domain is drawn.)
   const wellAt = (wl) => {
@@ -1281,7 +1289,7 @@ export function buildJets(model, domain, sc = null) {
       const cs = nearbySplatCopies(domain, q, [0, 0], R, MAX_SPLAT_COPIES);
       // Deep cusp wells sit where the parabolic period e^-d is much smaller than 0.5*R: deduplicate only near-coincident copies so parabolic neighbors across the Dirichlet wall are preserved (no sawtooth edge).
       const dedupR = wl.deep ? 2e-3 : R;
-      return { radius: R, deep: wl.deep || 0, tone: wl.tone || 0, copies: distinctH(cs, dedupR, q).map((c) => ({ q: c.q, v: [0, 0] })) };
+      return { radius: R, deep: wl.deep || 0, tone: wl.tone || 0, copies: coded(distinctH(cs, dedupR, q).map((c) => ({ q: c.q, v: [0, 0] }))) };
     }
     if (K === 'E') {
       const [ia, ib, ic, id] = domain.inv, x = J[2], y = J[5];
@@ -1306,7 +1314,7 @@ export function buildJets(model, domain, sc = null) {
       const tb = tangentBasis(z), t = apply(f.M, [J[0], J[3], J[6]]), l = apply(f.M, [J[1], J[4], J[7]]);
       const ahead = [mdot(t, tb.e1), mdot(t, tb.e2)], left = [mdot(l, tb.e1), mdot(l, tb.e2)];
       const rawCopies = nearbySplatCopies2(domain, q, ahead, left, r, MAX_SPLAT_COPIES);
-      jets.push({ ...base, q, ahead, left, copies: distinctH(rawCopies, r, q) });
+      jets.push({ ...base, q, ahead, left, copies: coded(distinctH(rawCopies, r, q)) });
     } else if (K === 'E') {
       const [ia, ib, ic, id] = domain.inv, x = J[2], y = J[5];
       const u = wrap01(ia * x + ib * y), vRaw = domain.frieze ? 0.5 + ic * x + id * y : wrap01(ic * x + id * y);
@@ -1393,8 +1401,22 @@ export function buildJets(model, domain, sc = null) {
     w.name = `well:${w.key}:${n}`;
     w.ink = inkOf.has(w.key) ? inkOf.get(w.key) : own.has(w.fi) ? own.get(w.fi) : ((w.fi % JET_INKS.length) + JET_INKS.length) % JET_INKS.length;
   });
+  // A colour symmetry (color-sym.js; his notes of Wed 9 Dec 2026): the three inks are slots that the walls permute,
+  // and a jet's own is one that the wall it runs beside keeps, so that the jet and its mirror image, side by side
+  // along that wall, are one plume of one colour. `hue` is then the ink the jet is drawn in, in place of its own of
+  // JET_INKS, and `cslot` its slot.
+  if (sym && sym.inks) {
+    const first = new Map();
+    jets.forEach((j, i) => { if (!first.has(keyOf(j))) first.set(keyOf(j), i); });
+    const slots = slotsFor(domain, jets, wells.map((w) => ({ copies: w.copies, radius: w.radius, of: first.has(w.key) ? first.get(w.key) : -1 })));
+    jets.forEach((j, i) => { j.cslot = slots.jets[i]; j.beside = slots.walls[i]; j.hue = sym.inks[j.cslot]; });
+    wells.forEach((w, i) => { w.cslot = slots.wells[i]; w.hue = sym.inks[w.cslot]; });
+  }
   return { kind: K, key: domain.key || '', radius: jetRadius(domain), jets, wells };
 }
+
+/** The ink a jet or a well is drawn in: its own of JET_INKS, or under a colour symmetry the ink of its slot (buildJets). */
+export const inkOfJet = (jet) => jet.hue || JET_INKS[jet.ink % JET_INKS.length];
 
 /** How long a jet that has just appeared takes to come up to its full push, and how fast a nozzle's width follows a change (seconds). */
 export const FADE_SEC = 0.8, WIDTH_SEC = 0.35;
@@ -1447,13 +1469,13 @@ export const WELL_SEC = 11;
 
 /** The colour of a well at the time t: its feature's ink, drifting slowly between its two tones (a well that changed tone with the bands would blink). */
 export function wellColor(jet, t) {
-  const ink = JET_INKS[jet.ink % JET_INKS.length];
+  const ink = inkOfJet(jet);
   return mix3(ink.a, ink.b, 0.5 + (jet.tone ? -0.5 : 0.5) * Math.sin((TAU * t) / (WELL_SEC + 0.7 * (jet.fi || 0)) + 1.3 * (jet.fi || 0)));
 }
 
 /** The colour a jet's ink has at the time t (seconds). */
 export function jetColor(jet, t) {
-  const ink = JET_INKS[jet.ink % JET_INKS.length];
+  const ink = inkOfJet(jet);
   // two tones in turn, with a soft edge between the bands
   const ph = (t / TUNE.band + 0.37 * jet.index) % 2, tri = ph < 1 ? ph : 2 - ph;
   return mix3(ink.a, ink.b, smooth(clamp((tri - 0.3) / 0.4, 0, 1)));
@@ -1525,7 +1547,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
     const push = ((u * u) / (2 * r)) * step * wave * live;
     const ang = swayTune * j.sway * Math.sin(tauT / (SWAY_SEC + 0.83 * k) + 2.4 * k) + (j.turn ? 0.25 * j.turn * Math.sin(tauT * invSway26 + k) : 0);
     const ca = push * Math.cos(ang), sa = push * Math.sin(ang);
-    const ink = JET_INKS[j.ink % JET_INKS.length];
+    const ink = inkOfJet(j);
     const ph = (t * invBand + 0.37 * k) % 2, tri = ph < 1 ? ph : 2 - ph;
     const ct = smooth(clamp((tri - 0.3) / 0.4, 0, 1));
     const ia = ink.a, ib = ink.b;
@@ -1547,6 +1569,8 @@ export function jetPackets(set, t, dt = 1 / 60) {
       for (let ci = 0; ci < nc; ci++) {
         const c = jc[ci];
         copies[ci] = { q: c.q, v: [ca * c.a[0] + sa * c.l[0], ca * c.a[1] + sa * c.l[1]] };
+        // (under a colour symmetry: the permutation this copy lays its ink under, buildJets)
+        if (c.c !== undefined) copies[ci].c = c.c;
       }
       out[ji] = { kind: 'H', copies, color, radius: r, dyeRadius };
     } else if (kind === 'E') {
@@ -1603,7 +1627,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
         pk.sparkKick = TUNE.sparkWellKick * wl.radius;
         pk.sparkRho = 0.5 * wl.radius;
         pk.sparkSize = (TUNE.sparkSize * wl.radius) / Math.max(0.5, TUNE.well);
-        pk.sparkTint = sparkTint(JET_INKS[wl.ink % JET_INKS.length]);
+        pk.sparkTint = sparkTint(inkOfJet(wl));
       }
     }
   }

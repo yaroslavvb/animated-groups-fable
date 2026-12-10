@@ -10,6 +10,7 @@ import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { untwistRgb } from './color-sym.js';
 import { buildRays, rayPackets, rayPlan, stepRays, travellersAt, RAY_TUNE, RAY_ENGINE } from './geodesics.js';
 import { buildWaves, carryWaves, stepWaves, dropsAt, waveAt, groundPoint, WAVE_TUNE } from './waves.js';
 import { createWavesGL } from './waves-gl.js';
@@ -1344,6 +1345,8 @@ export function createFluidLoop(deps) {
     const idx = splats.length - 1;
     const pk = splats[idx];
     if (!pk || pk.kind === 'S') return;
+    // (a colour symmetry: the sparks are kept as the fluid's home triangle shows them, as the stroke's ink is)
+    const laid = pk.symPerm && fluidDomain && fluidDomain.colorSym && fluidDomain.colorSym.basis ? untwistRgb(tint, pk.symPerm, fluidDomain.colorSym.basis) : tint;
     let spd = 0;
     if (pk.kind === 'E' && pk.v) spd = Math.hypot(pk.v[0], pk.v[1]);
     else if (pk.kind === 'H' && pk.copies && pk.copies[0] && pk.copies[0].v) {
@@ -1353,7 +1356,7 @@ export function createFluidLoop(deps) {
     const count = isTap ? 5 : Math.max(2, Math.min(6, Math.round(1.1 + splats.length * 0.65 + spd * 0.3)));
     pk.sparks = count;
     pk.sparkFrom = slot;
-    pk.sparkTint = tint;
+    pk.sparkTint = laid;
     paintSpark = tint;
     pk.sparkSize = Math.max(0.006, Math.min(0.024, 0.20 * r));
     if (isTap) {
@@ -1670,7 +1673,7 @@ export function createFluidLoop(deps) {
       // (the Geodesics: its rays, and who is on the way now, each in the model's own coordinates)
       step: jetSet.step || 0,
       unit: jetSet.unit || 0,
-      rays: (jetSet.rays || []).map((r) => ({ f: r.fi, kind: r.kind, from: r.from, ink: r.ink, at: r.P.slice(), way: r.T.slice(), reach: r.reach, loop: r.loop || 0 })),
+      rays: (jetSet.rays || []).map((r) => ({ f: r.fi, kind: r.kind, from: r.from, ink: r.ink, ...(r.hue ? { slot: r.cslot, hue: r.hue.name } : null), at: r.P.slice(), way: r.T.slice(), reach: r.reach, loop: r.loop || 0 })),
       phase: jetSet.rays ? jetSet.phase || 0 : 0,
       travellers: jetSet.rays ? travellersAt(jetSet, jetSet.phase || 0, rayPlan(jetSet, fluidDomain).gap).map((tr) => ({ ray: tr.ray.index, s: tr.s, u: tr.u, k: tr.k })) : [],
       jets: jetSet.jets.map((j) => ({
@@ -1679,6 +1682,8 @@ export function createFluidLoop(deps) {
         order: j.order === Infinity ? 'inf' : j.order || 0,
         f: j.fi,
         ink: j.ink,
+        // (under a colour symmetry, color-sym.js: the jet's slot, the name of the ink it is drawn in, the wall it runs beside)
+        ...(j.hue ? { slot: j.cslot, hue: j.hue.name, beside: j.beside } : null),
         radius: j.radius,
         wide: j.wide === undefined ? j.radius : j.wide,
         live: j.live === undefined ? 1 : j.live,
@@ -1689,6 +1694,7 @@ export function createFluidLoop(deps) {
         name: w.name,
         f: w.fi,
         ink: w.ink,
+        ...(w.hue ? { slot: w.cslot, hue: w.hue.name } : null),
         radius: w.radius,
         deep: !!w.deep,
         live: w.live === undefined ? 1 : w.live,

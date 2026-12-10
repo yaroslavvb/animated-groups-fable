@@ -5,6 +5,7 @@
 import { ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, toOrigin, tidy, horo } from './hyp.js';
 import { geometry, TileSet, areaOf, inCollar, keyOf, cusped, tx, star238cWallSwapsFromMats, applyColorSwap } from './tree.js';
 import { Seen, acquireSeen, releaseSeen, norm3, foldPoint } from './fluid-domain-splats.js';
+import { SYM_INKS, inkBasis } from './color-sym.js';
 
 export { star238cWallSwapsFromMats, applyColorSwap };
 export {
@@ -1392,7 +1393,8 @@ export function buildFluidDomain(model) {
   if (st.colorSym === 'star238c' && walls.length === 3) {
     const wallSwaps = star238cWallSwapsFromMats(walls.map((w) => w.g));
     for (let i = 0; i < 3; i++) walls[i].colorSwap = wallSwaps[i];
-    domainOut.colorSym = { mode: 1, name: 'star238c', wallSwaps };
+    // (the three inks the swaps permute, and the matrices by which the fluid's shaders permute them: color-sym.js)
+    domainOut.colorSym = { mode: 1, name: 'star238c', wallSwaps, inks: SYM_INKS, basis: inkBasis(SYM_INKS) };
   }
 
   return domainOut;

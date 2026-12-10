@@ -15,6 +15,7 @@ import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/m
 import { blurOnsetRamp } from './chain-gl-geom.js';
 import { rgbToLin } from './gl-math.js';
 import { QUAD_VS, SRGB_GLSL, compileProgramWithUniforms, probeFormat } from './gl-utils.js';
+import { cornerSlots, hexOfRgb } from './color-sym.js';
 
 export const DOMAIN_MAX_WALLS = MAX_FLUID_WALLS;
 export const DOMAIN_CACHE_SLOTS = 8;
@@ -64,6 +65,8 @@ uniform vec3 uGroundLin;
 uniform vec3 uGroundSrgb;
 uniform int uColorSym;
 uniform vec3 uColorPerm0;
+uniform mat3 uInk;
+uniform mat3 uInkInv;
 uniform float uDark;
 out vec4 o;
 ` + SRGB_GLSL + `
@@ -199,12 +202,23 @@ void main() {
 
   vec4 c = textureGrad(uBakeTex, uv, ddx, ddy);
   vec3 gCol = uBakeLinear > 0.5 ? uGroundLin : uGroundSrgb;
+  if (uColorSym != 0 && c.a > 1e-4 && !(perm.x == 0 && perm.y == 1)) {
+    // (a colour symmetry, color-sym.js: the triangle this pixel lies in shows the slot k of the three inks in the
+    // ink perm[k]. The collars are baked in those inks (symCollarColors), and what is baked is the pattern's own
+    // colour over nothing: so the permutation is a linear map of that colour, as it is of the fluid's ink, and
+    // white lines stay white. Until Wed 9 Dec 2026 the colour's channels were turned by perm.x alone, the colour
+    // of the octagon: a collar that lies across an edge of the octagon came out in two colours.)
+    vec3 ink = c.rgb / c.a;
+    if (uBakeLinear > 0.5) ink = linToSrgb(ink);
+    vec3 parts = uInkInv * ink;
+    ink = clamp(uInk[perm.x] * parts.x + uInk[perm.y] * parts.y + uInk[perm.z] * parts.z, 0.0, 1.0);
+    if (uBakeLinear > 0.5) ink = srgbToLin(ink);
+    c.rgb = ink * c.a;
+  }
   c.rgb = clamp(c.rgb + gCol * (1.0 - c.a), 0.0, 1.0);
   if (uColorSym != 0) {
     if (uBakeLinear > 0.5) c.rgb = linToSrgb(c.rgb);
     int cid = perm.x;
-    if (cid == 1) c.rgb = c.gbr;
-    else if (cid == 2) c.rgb = c.brg;
     vec3 cosetTint = cid == 0
       ? vec3(0.92, 0.44, 0.36)
       : (cid == 1 ? vec3(0.24, 0.72, 0.56) : vec3(0.32, 0.54, 0.90));
@@ -580,6 +594,24 @@ function patternFingerprint(opts) {
 /**
  * Deterministic LRU bake cache key independent of viewport (st.view, st.root, chart, uhpAngle, zoom).
  */
+/**
+ * The collars' colours under a colour symmetry (color-sym.js; his notes of Wed 9 Dec 2026): a corner's collar is in
+ * the ink of the slot of what stands on that corner (cornerSlots), in place of the page's colour for it. A collar is
+ * whole round its corner where both of the corner's walls keep that slot: round the 8-corner in the colour of its
+ * octagon, round the 2-corner, across the octagon's edge, in the third colour. Round the 3-corner it is in all
+ * three. Null where there is no colour symmetry.
+ */
+export function symCollarColors(domain, opts) {
+  if (!domain || domain.kind !== 'H' || !domain.colorSym || !domain.colorSym.inks || !opts || !opts.model) return null;
+  let feats;
+  try { feats = featuresOf(opts.model); } catch { return null; }
+  const slots = cornerSlots(domain), base = Array.isArray(opts.colors) && opts.colors.length ? opts.colors : feats.map((x) => x.color);
+  return base.map((c, f) => {
+    const ft = feats[f], slot = ft && ft.kind === 'corner' ? slots.get(ft.order) : undefined;
+    return slot === undefined ? c : hexOfRgb(domain.colorSym.inks[slot].a);
+  });
+}
+
 export function buildDomainBakeKey(opts, domain, bakeSize, bakeZoom = 1.0) {
   const domKey = (domain && domain.key)
     || opts.domainKey
@@ -1281,9 +1313,12 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   }
 
   function getOrBakeEntry(opts, domain, bakeSize) {
-    const bakeInputOpts = (domain.kind === 'H' && opts && opts.chart === 'uhp' && opts.marks !== false)
+    let bakeInputOpts = (domain.kind === 'H' && opts && opts.chart === 'uhp' && opts.marks !== false)
       ? { ...opts, marks: false }
       : opts;
+    // (a colour symmetry: the collars are baked in its three inks, which the painter then permutes)
+    const symColors = symCollarColors(domain, bakeInputOpts);
+    if (symColors) bakeInputOpts = { ...bakeInputOpts, colors: symColors };
     const isTouch = !!(bakeInputOpts && bakeInputOpts.isTouch);
     const bakeZoom = domain.kind === 'H' ? computeHypBakeZoom(domain) : 1.0;
     const key = buildDomainBakeKey(bakeInputOpts, domain, bakeSize, bakeZoom);
@@ -1605,6 +1640,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       const permD = picToDom.colorPerm || [0, 1, 2];
       if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, domain.colorSym ? 1 : 0);
       if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, permD[0], permD[1], permD[2]);
+      const inkBasisD = domain.colorSym ? domain.colorSym.basis : null;
+      if (inkBasisD && u.uInk !== undefined && u.uInk !== null) gl.uniformMatrix3fv(u.uInk, false, inkBasisD.M);
+      if (inkBasisD && u.uInkInv !== undefined && u.uInkInv !== null) gl.uniformMatrix3fv(u.uInkInv, false, inkBasisD.Minv);
       if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, opts.dark ? 1.0 : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (!targetFbo) psoWarmedH = true;

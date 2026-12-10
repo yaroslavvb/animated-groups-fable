@@ -83,6 +83,25 @@ through J-STAGE (https://www.jstage.jst.go.jp/article/jmath1948/29/1/29_1_91/_pd
 ### Research errors
 - The research says this triangle "underlies the {8,3} topolectrical circuit-board experiments of Lenggenhager et al. (2022)". The paper (https://arxiv.org/abs/2109.01148) says "These considerations favour the {3, 7} tessellation ... with only 85 sites": the board is wired on the triangles of ∗237, and is told on that card.
 
+
+## star-238c
+
+Written anew on Wed 9 Dec 2026, when the colouring itself was redone (README, "The colour symmetry of ∗238c"): the card
+that came with the first try said which mirror swaps which colours the wrong way round and gave Dyck (1880) and Dunham
+(2006) statements about colourings that no source opened here has.
+
+- [own] The colouring: the page's own. Its three colours are the three cosets of the symmetries that keep one octagon's colour; the mirror along the octagon's edge swaps that colour with the neighbour's, the mirror from its middle to a corner swaps the other two, the mirror from its middle to the middle of an edge keeps all three (`src/tree.js`, star238cWallSwapsFromMats; `test/color-sym.test.js` and `test/color-sym-inks.test.js` hold it, the latter against the fold of the plane itself). The three swaps generate all six orders of three things.
+- [own] "No two that touch have the same": three octagons meet at every corner and the mirror along an edge swaps the colours of the two octagons it parts, so they differ.
+- Van der Waerden and Burckhardt, 1961: Wikipedia, Polychromatic symmetry: "In 1961 van der Waerden and Burckhardt built on the earlier work by showing that colour groups can be defined as follows: in a colour group of a pattern (or object) each of its geometric symmetry operations s is associated with a permutation σ of the k colours in such a way that all the pairs (s,σ) form a group", and "The Waerden-Burckhardt theory defines a k-colour group G(H) as being determined by a subgroup H of index k in the symmetry group G". Its reference: B. L. van der Waerden, J. J. Burckhardt, Farbgruppen, Z. Krist. 115 (1961), 231–234.
+- "In Zürich": Wikipedia, Bartel Leendert van der Waerden: "In 1951, he moved to the University of Zurich, where he spent the rest of his career"; Wikipedia, Johann Jakob Burckhardt: from "1945 until his retirement in 1970, Burckhardt was an Oberassistent (senior assistant) at the Mathematical Institute of the University of Zurich", and "At the University of Zurich, van der Waerden and Burckhardt later became colleagues".
+- People: van der Waerden, born 2 February 1903, died 12 January 1996 (the same page); Burckhardt, 13 July 1903 – 5 November 2006 (the same page).
+- Circle Limit III: Wikipedia, Circle Limit III: "The fish in Circle Limit III are depicted in four colors, allowing each string of fish to have a single color and each two adjacent fish to have different colors"; that it is drawn on the tiling by octagons and was cut in 1959 is on the card of ∗238 above.
+- [own] Kin 433: Circle Limit III without its colours (the card of ∗238 above).
+- [dropped] "Each colour stabilizer is congruent to a ∗248 triangle group of index three": true (three of the triangles make a triangle with corners 2, 4 and 8), but a signature that is not on the list; the first link says the same in words.
+- [dropped] Dyck 1880 "Eight mirrors meeting at an eightfold corner fix one colour ... crossing the opposite mirror swaps the other two": the last clause is wrong (the opposite mirror swaps the octagon's own colour with its neighbour's), and Dyck's paper has no colouring.
+- [dropped] Dunham 2006 "Three-colourings where no single reflection fixes all hues split symmetry into two conjugate subgroups": not in the paper as far as it was read, and not true of this colouring (one of its three mirrors keeps every colour, and the subgroups are three).
+- [dropped] Kin ∗288 "six of its triangles joined": true of the triangles, and nothing of the colouring.
+
 ## 238
 - [verified-story] Bolza described the surface in 1887, six years before Hurwitz's general bound; he was a student of Klein's who went to America and helped to build the mathematics department at Chicago; in 2021 the physicist Joseph Maciejko and the mathematician Steven Rayan took Bolza's surface as the repeating cell of a crystal in curved space, to ask how electrons would move in one (VERIFIED_STORY)
 - [own] "The next smallest without mirrors after 237": 237 has size 1/42, 238 1/24, 245 1/20, 239 1/18, and nothing with a cross-cap and no mirror is below 1/6

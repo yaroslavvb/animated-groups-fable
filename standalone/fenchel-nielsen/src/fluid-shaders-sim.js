@@ -87,6 +87,27 @@ layout(std140) uniform WallBlock {
   vec4 uWallInv2[48];
 };`;
 
+// A colour symmetry (color-sym.js; the Jets at ∗238c): the fluid holds a mixture of three inks, and a copy of the
+// domain across some walls holds them permuted as those walls permute them. So a texel beyond a wall is not the
+// plain image of the texel it folds to: it is that texel's ink with the slots permuted. The fold table says by
+// which permutation (its fourth number, the permutation's number over 16: 0 is the identity, and every table made
+// without a colour symmetry has 0 there), and inkTwist does it: uInk holds the three inks' colours, a column each,
+// and the ink the slot k stood for goes to the ink p[k]. With that the ink is one field on the whole plane, and
+// what crosses a wall, by a splat's skirt or by the grid's own blur, crosses in the colour it has beyond it.
+export const COLOR_TWIST_GLSL = `
+uniform int uColorSym;
+uniform mat3 uInk;
+uniform mat3 uInkInv;
+vec3 inkTwist(vec3 rgb, int code) {
+  if (code <= 0 || code > 5) return rgb;
+  ivec3 p = code == 1 ? ivec3(1, 0, 2) : code == 2 ? ivec3(0, 2, 1) : code == 3 ? ivec3(1, 2, 0) : code == 4 ? ivec3(2, 0, 1) : ivec3(2, 1, 0);
+  vec3 w = uInkInv * rgb;
+  return uInk[p.x] * w.x + uInk[p.y] * w.y + uInk[p.z] * w.z;
+}
+int foldCode(vec4 f) {
+  return int(f.w * 16.0 + 0.5);
+}`;
+
 export const BAKE_FOLD_LUT_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -165,6 +186,9 @@ void main() {
   mat3 Mfold = mat3(1.0);
   float detSign = 1.0;
   int steps = 0;
+  // (a colour symmetry: the walls crossed on the way home, each with its swap. A wall's swap is the fourth number
+  // of its first row, 0 where there is no colour symmetry: fluid-gl-step.js, uploadWalls.)
+  ivec3 perm = ivec3(0, 1, 2);
   for (int step = 0; step < 48; step++) {
     if (step >= uMaxFoldSteps || q.z <= uInradiusCosh) break;
     float bestZn = q.z * (1.0 - 1e-5);
@@ -182,6 +206,9 @@ void main() {
     if (uIsVel == 0) {
       vec2 qxy = uWallInv0[best].xy * q.x + uWallInv1[best].xy * q.y + uWallInv2[best].xy * q.z;
       q = vec3(qxy, sqrt(1.0 + dot(qxy, qxy)));
+      int sw = int(uWallInv0[best].w + 0.5);
+      if (sw == 1) perm = perm.yxz;
+      else if (sw == 2) perm = perm.xzy;
     } else {
       mat3 Ginv = mat3(uWallInv0[best].xyz, uWallInv1[best].xyz, uWallInv2[best].xyz);
       q = Ginv * q;
@@ -198,7 +225,8 @@ void main() {
     }
     vec2 zIn = toDisc(q);
     vec2 uvIn = zToUv(zIn, uDomCenter, uDomHalf);
-    o = vec4(uvIn, 0.0, 0.0);
+    int code = perm.x == 0 ? (perm.y == 2 ? 2 : 0) : perm.x == 1 ? (perm.y == 0 ? 1 : 3) : (perm.y == 0 ? 4 : 5);
+    o = vec4(uvIn, 0.0, float(code) / 16.0);
     return;
   }
   if (steps == 0) {
@@ -651,7 +679,7 @@ uniform vec2 uE2;
 uniform int uFrieze;
 uniform float uStripHalf;
 out vec4 o;
-` + HYP_GLSL + `
+` + HYP_GLSL + COLOR_TWIST_GLSL + `
 float batchSplatW(float arg, float hard) {
   if (hard > 0.5) return arg < 1.0 ? (1.0 - smoothstep(0.42, 1.0, arg)) : 0.0;
   return arg < 14.0 ? exp(-arg) : 0.0;
@@ -720,6 +748,28 @@ void main() {
       float r2Inv = 1.0 / max(1e-6, rEff * rEff);
       float isHard = uJetColor[j].w;
       float wSum = 0.0;
+      if (uColorSym != 0) {
+        // (a colour symmetry: a copy lays the jet's ink with its slots permuted, uBatchV[i].w says how. The copies
+        // of one permutation are laid together, as all of them are below; one after another, what is left of the
+        // ink underneath is the same as if they were laid at once.)
+        float wOf[6];
+        for (int c = 0; c < 6; c++) wOf[c] = 0.0;
+        for (int i = iStart; i < iEnd && i < ${MAX_BATCH_COPIES}; i++) {
+          vec3 qk = uBatchQ[i].xyz;
+          float ch = q.z * qk.z - q.x * qk.x - q.y * qk.y;
+          float arg = 2.0 * max(0.0, ch - 1.0) * r2Inv;
+          wOf[clamp(int(uBatchV[i].w + 0.5), 0, 5)] += batchSplatW(arg, isHard);
+        }
+        for (int c = 0; c < 6; c++) {
+          if (wOf[c] > 1e-5) {
+            float alpha = clamp(1.0 - exp(-min(1.2, wOf[c]) * (isHard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
+            vec3 srcRgb = clamp(inkTwist(uJetColor[j].rgb, c), 0.0, 1.0) * alpha;
+            cur.rgb = clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0);
+            cur.a = clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0);
+          }
+        }
+        continue;
+      }
       for (int i = iStart; i < iEnd && i < ${MAX_BATCH_COPIES}; i++) {
         vec3 qk = uBatchQ[i].xyz;
         float ch = q.z * qk.z - q.x * qk.x - q.y * qk.y;
@@ -735,6 +785,8 @@ void main() {
       }
     }
   }
+  // (a texel beyond the walls took the ink of the place it folds to: under a colour symmetry, with its slots permuted)
+  if (uColorSym != 0 && !isInterior) cur.rgb = inkTwist(cur.rgb, foldCode(f));
   o = cur;
 }`;
 
@@ -808,7 +860,7 @@ uniform vec4 uSymM[12];
 uniform vec2 uSymT[12];
 uniform int uFrieze;
 out vec4 o;
-` + ROSETTE_GLSL + `
+` + ROSETTE_GLSL + COLOR_TWIST_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   if (uMode == 1) {
@@ -849,6 +901,7 @@ void main() {
     return;
   }
   o = textureLod(uDye, f.xy, 0.0);
+  if (uColorSym != 0) o.rgb = inkTwist(o.rgb, foldCode(f));
 }`;
 
 export const CURL_FS = `#version 300 es
@@ -1226,17 +1279,19 @@ uniform float uSeepCap;
 uniform int uSeepReach;
 uniform int uHasFunnel;
 out vec4 o;
-` + HYP_GLSL + ROSETTE_GLSL + SAMPLE_IDX_GLSL + `
+` + HYP_GLSL + ROSETTE_GLSL + SAMPLE_IDX_GLSL + COLOR_TWIST_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
   ivec2 seepIj = ij;
   bool isHome = true;
+  int twist = 0;
   if (uFuseSync != 0) {
     vec4 fDye = texelFetch(uFoldDye, ij, 0);
     if (fDye.z <= 0.5) {
       isHome = false;
       uv = fDye.xy;
+      twist = foldCode(fDye);
       seepIj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
     }
   }
@@ -1286,6 +1341,8 @@ void main() {
     }
     outC *= fMask;
   }
+  // (a texel beyond the walls was worked out at the place it folds to: under a colour symmetry it holds that ink with its slots permuted)
+  if (uColorSym != 0 && twist > 0) outC.rgb = inkTwist(outC.rgb, twist);
   o = outC;
 }`;
 
@@ -1310,17 +1367,19 @@ uniform float uSeepCap;
 uniform int uSeepReach;
 uniform int uHasFunnel;
 out vec4 o;
-` + HYP_GLSL + ROSETTE_GLSL + SAMPLE_IDX_GLSL + `
+` + HYP_GLSL + ROSETTE_GLSL + SAMPLE_IDX_GLSL + COLOR_TWIST_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
   ivec2 seepIj = ij;
   bool isHome = true;
+  int twist = 0;
   if (uFuseSync != 0) {
     vec4 fDye = texelFetch(uFoldDye, ij, 0);
     if (fDye.z <= 0.5) {
       isHome = false;
       uv = fDye.xy;
+      twist = foldCode(fDye);
       seepIj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
     }
   }
@@ -1392,6 +1451,8 @@ void main() {
     }
     outC *= fMask;
   }
+  // (a texel beyond the walls was worked out at the place it folds to: under a colour symmetry it holds that ink with its slots permuted)
+  if (uColorSym != 0 && twist > 0) outC.rgb = inkTwist(outC.rgb, twist);
   o = outC;
 }`;
 

@@ -12,6 +12,7 @@ import {
   ROSETTE_GLSL,
   HYP_GLSL,
   WALL_UBO_GLSL,
+  COLOR_TWIST_GLSL,
   BAKE_FOLD_LUT_FS,
   REMAP_FS,
   SPLAT_VEL_FS,
@@ -417,11 +418,14 @@ uniform sampler2D uSpark;
 uniform sampler2D uFoldDye;
 uniform vec3 uRosette;
 out vec4 o;
+` + COLOR_TWIST_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec4 d = texelFetch(uDye, ij, 0);
   vec4 f = texelFetch(uFoldDye, ij, 0);
   vec4 s = f.z > 0.5 ? texelFetch(uSpark, ij, 0) : textureLod(uSpark, f.xy, 0.0);
+  // (a colour symmetry: beyond the walls a spark is in the ink its copy there has, as the ink under it is)
+  if (uColorSym != 0 && f.z <= 0.5) s.rgb = inkTwist(s.rgb, foldCode(f));
   // (a rosette's fluid is a round pool on its square, ending at uRosette.x of the square's side from its middle.
   // Beyond it there is no ink and no spark. The table has no image for a place there: a turn of the square's
   // corner leaves the square, and the table rolls it back in as on a wallpaper, onto a place of the pool that is
@@ -808,6 +812,8 @@ uniform float uSimTime;
 uniform float uUseMip;
 uniform int uColorSym;
 uniform vec3 uColorPerm0;
+uniform mat3 uInk;
+uniform mat3 uInkInv;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + HYP_CHILD_UNIFORMS_GLSL;
 
 const COLOR_SYM_H_GLSL = `
@@ -817,10 +823,14 @@ ivec3 stepColorPerm(ivec3 perm, int wallIdx) {
   if (sw == 2) return perm.xzy;
   return perm;
 }
-vec4 applyColorSym3(vec4 dye, int cid) {
-  if (cid == 1) return vec4(dye.gbr, dye.a);
-  if (cid == 2) return vec4(dye.brg, dye.a);
-  return dye;
+// (a colour symmetry, color-sym.js: the triangle a pixel lies in shows the slot k of the fluid's three inks in the
+// ink perm[k]. The ink is a mixture, so the permutation acts on it as a linear map of colours: uInk holds the three
+// inks' colours, a column each. Until Wed 9 Dec 2026 the colour's channels were turned by perm.x alone: that is no
+// permutation of the inks, and it cut every plume that runs along a mirror in two colours.)
+vec4 applyColorSym3(vec4 dye, ivec3 perm) {
+  if (perm.x == 0 && perm.y == 1) return dye;
+  vec3 w = uInkInv * dye.rgb;
+  return vec4(uInk[perm.x] * w.x + uInk[perm.y] * w.y + uInk[perm.z] * w.z, dye.a);
 }
 vec3 foldHypQColor(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, mat3 picToDom, int wallCount, int maxFoldSteps, float inradiusCosh, out ivec3 permOut) {
   vec3 qPic = screenToQPic(pos, chart, uhpParam, center, rpx);
@@ -849,7 +859,7 @@ const makeDisplayHRestGlsl = (linearOut = false) => `
     float lod = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvDom, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
     dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip), q);
     dye = applyHypChild(dye, pos, mag);
-    if (uColorSym != 0) dye = applyColorSym3(dye, permRest.x);
+    if (uColorSym != 0) dye = applyColorSym3(dye, permRest);
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
     o = ${linearOut ? 'maybeLinearOut(shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag, lod), uDstLinear)' : 'shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag, lod)'};
     return;`;
@@ -901,7 +911,7 @@ void main() {
       }
       vec2 uvTap = uHasFunnel != 0 ? ((toDisc(qs) - uDomCenter) / (2.0 * uDomHalf) + 0.5) : zToUv(toDisc(qs), uDomCenter, uDomHalf);
       float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
-      if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qs), permTap.x);
+      if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qs), permTap);
       else dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qs);
     }
     dye /= float(taps);
@@ -971,7 +981,7 @@ void main() {
       vec2 uvOnce = uHasFunnel != 0 ? ((toDisc(q) - uDomCenter) / (2.0 * uDomHalf) + 0.5) : zToUv(toDisc(q), uDomCenter, uDomHalf);
       float lodOnce = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvOnce, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
       dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvOnce, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodOnce, uUseMip), q);
-      if (uColorSym != 0) dye = applyColorSym3(dye, permFast.x);
+      if (uColorSym != 0) dye = applyColorSym3(dye, permFast);
     } else {
       vec2 endXY = mix(q.xy, qp.xy, uOpen);
       qp = vec3(endXY, sqrt(1.0 + dot(endXY, endXY)));
@@ -987,7 +997,7 @@ void main() {
           vec2 zTap = v.xy / (s + v.z);
           vec2 uvTap = uHasFunnel != 0 ? ((zTap - uDomCenter) / (2.0 * uDomHalf) + 0.5) : zToUv(zTap, uDomCenter, uDomHalf);
           float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
-          if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), v / s), permFast.x);
+          if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), v / s), permFast);
           else dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), v / s);
         }
       } else if (dot(uFlowGen.xyz, uFlowGen.xyz) > 1e-12) {
@@ -1011,7 +1021,7 @@ void main() {
           }
           vec2 uvTap = uHasFunnel != 0 ? ((toDisc(qj) - uDomCenter) / (2.0 * uDomHalf) + 0.5) : zToUv(toDisc(qj), uDomCenter, uDomHalf);
           float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
-          if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qj), permJ.x);
+          if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qj), permJ);
           else dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), qj);
         }
       } else {
@@ -1039,7 +1049,7 @@ void main() {
           }
           vec2 uvTap = uHasFunnel != 0 ? ((toDisc(q) - uDomCenter) / (2.0 * uDomHalf) + 0.5) : zToUv(toDisc(q), uDomCenter, uDomHalf);
           float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
-          if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), q), permFast.x);
+          if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), q), permFast);
           else dye += blendCuspInkH(sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip), q);
         }
       }

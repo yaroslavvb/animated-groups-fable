@@ -487,7 +487,8 @@ export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false) {
       splatUboBuf[OFF_V + o4] = (push && !dyeOnly) ? cp.v[0] : 0;
       splatUboBuf[OFF_V + o4 + 1] = (push && !dyeOnly) ? cp.v[1] : 0;
       splatUboBuf[OFF_V + o4 + 2] = dyeRadius;
-      splatUboBuf[OFF_V + o4 + 3] = 0;
+      // (a colour symmetry: the permutation of the inks this copy lays its ink under, color-sym.js; 0 is none)
+      splatUboBuf[OFF_V + o4 + 3] = cp.c || 0;
       copyCount++;
     }
     const j4 = jetCount * 4;

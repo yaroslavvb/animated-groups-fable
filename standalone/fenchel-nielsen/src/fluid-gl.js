@@ -1398,6 +1398,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (u.uMsCascade !== undefined && u.uMsCascade !== null) {
       gl.uniform1f(u.uMsCascade, multiscale ? 1.0 : 0.0);
     }
+    if (u.uColorSym !== undefined && u.uColorSym !== null) {
+      // (a colour symmetry, color-sym.js: its three inks, by which the dye's passes and the painter permute them.
+      // Off on every other domain.)
+      const basis = mode === 0 && currentDomain && currentDomain.colorSym ? currentDomain.colorSym.basis : null;
+      gl.uniform1i(u.uColorSym, basis ? 1 : 0);
+      if (basis && u.uInk !== undefined && u.uInk !== null) gl.uniformMatrix3fv(u.uInk, false, basis.M);
+      if (basis && u.uInkInv !== undefined && u.uInkInv !== null) gl.uniformMatrix3fv(u.uInkInv, false, basis.Minv);
+    }
     if (u.uRosette !== undefined && u.uRosette !== null) {
       // (a rosette: where its fluid ends and where its ink begins to thin, as radii in the measure of its square,
       // whose half side is 0.5; and how much ink goes in a step at the end. 0 0 0 on every other domain.)

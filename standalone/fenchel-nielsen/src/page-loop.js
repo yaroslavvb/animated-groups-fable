@@ -812,12 +812,17 @@ export function createPageLoop(deps) {
     const hasRingOrderRest = !!(marksOn() && feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)));
     const hasElemRungsRest = !!(m.kind === 'H' && m.st && m.st.elementary && marksOn());
     const allowFiguredRest = !(rest && figured(print.kind) && !flag('commas.glRest'));
-    const zoomStretchedDom = !isDomainGLCrisp && ((m.kind === 'H' && chartNow !== 'uhp') || (m.kind === 'E' && activeEuclidChart() === 'plane'));
+    // (a colour symmetry, color-sym.js: the folding painter is the one that knows which triangle shows which
+    // permutation of the inks. So it paints the pattern at every zoom and at rest too: where its picture of the
+    // ground is stretched it is a little soft, and still in the right colours. Until Wed 9 Dec 2026 the other
+    // painter took over there, and the colouring went out as the zoom came in.)
+    const symPainted = !!(m.kind === 'H' && m.st && m.st.colorSym);
+    const zoomStretchedDom = !isDomainGLCrisp && !symPainted && ((m.kind === 'H' && chartNow !== 'uhp') || (m.kind === 'E' && activeEuclidChart() === 'plane'));
     const useDomainGLNow = domainGLSupported && (
       (!rest && !zoomStretchedDom)
       || (movingOverlay && !zoomStretchedDom)
       || (allowFiguredRest && isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest)
-      || (m.kind === 'H' && m.st && m.st.colorSym && isDomainGLCrisp)
+      || symPainted
       || (m.kind === 'E' && activeEuclidChart() !== 'plane')
     );
     const sharpAnchor = getSharpAnchor();

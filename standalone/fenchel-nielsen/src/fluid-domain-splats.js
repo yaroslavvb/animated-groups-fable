@@ -4,6 +4,7 @@
 
 import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, dist, tidy } from './hyp.js';
 import { geometry, applyColorSwap } from './tree.js';
+import { permCode, untwistRgb } from './color-sym.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 import { computeBrushNormalization } from './fluid-quality.js';
@@ -1273,7 +1274,12 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
   const rMinStep = Math.min(r0, r1);
   const d = dist(p0, p1);
   const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
-  const { M: picM } = picToDomMatrix(model, domain);
+  const { M: picM, colorPerm: perm0 } = picToDomMatrix(model, domain);
+  // (a colour symmetry, color-sym.js: the stroke has the colour it is drawn in where it is drawn. The fluid keeps
+  // its ink as the home triangle would show it, so the colour is taken back by the permutation of the triangle
+  // under the hand; and each copy of the splat lays it under its own, as a jet's copies do. `symPerm`: that
+  // triangle's permutation, for what else is drawn there in the stroke's colour, its sparks.)
+  const sym = domain.colorSym && domain.colorSym.basis ? domain.colorSym : null;
   const out = [];
 
   for (let k = 1; k <= nSteps; k++) {
@@ -1284,7 +1290,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     const rStep = viewSplatRadius(domain, pB, o);
     const qRawA = apply(picM, pA);
     const qRawB = apply(picM, pB);
-    const folded = foldPoint(domain, qRawB);
+    const folded = foldPoint(domain, qRawB, 48, perm0);
     const qA = apply(folded.M, qRawA);
     qA[2] = Math.hypot(1, qA[0], qA[1]);
     const qB = folded.q;
@@ -1293,6 +1299,11 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     const conf = 2 / Math.max(0.04, 1 - (zB[0] * zB[0] + zB[1] * zB[1]));
     const [vx, vy] = clampSpeed((zB[0] - zA[0]) * conf * 14 * forceScale, (zB[1] - zA[1]) * conf * 14 * forceScale);
     const copies = nearbySplatCopies(domain, qB, [vx, vy], rStep);
+    if (sym) {
+      for (const c of copies) c.c = permCode(foldPoint(domain, c.q).colorPerm);
+      out.push({ kind: 'H', copies, color: untwistRgb(colorRgb, folded.colorPerm, sym.basis), radius: rStep, isBrush: true, alphaGain, symPerm: folded.colorPerm });
+      continue;
+    }
     out.push({ kind: 'H', copies, color: colorRgb, radius: rStep, isBrush: true, alphaGain });
   }
   return out;

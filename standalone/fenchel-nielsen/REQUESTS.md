@@ -4286,6 +4286,23 @@ One way to get what the note of 16:35 asks without colours that switch at the wa
 subgroup's own tile (the page draws `∗248` already; its tile is three of `∗238`'s), and set `∗238`'s features
 in it as emitters, each in the colour its place gives it.
 
+→ **Built** (Wed 9 Dec 2026, session `11c0ea7a`, on the Intel, at his word there: "implement the color symmetry
+note (from voice notes), there's one at *238c but I think it's incorrect, so do *238c properly". README: "The
+colour symmetry of ∗238c"). The three inks are slots that the mirrors permute, and a permutation acts on the ink
+as a map of the inks, not as a turn of the colour's channels. A jet takes a slot the mirror it runs beside keeps,
+so the jet and its image are one plume of one colour; a copy of a jet is in the ink the word that carries it there
+gives. The fluid lives in one triangle as before, and its ink is one field on the whole plane: beyond a wall it is
+the ink at home with its slots permuted. A stroke of the pencil, the Geodesics' rays and the chainmail's collars
+follow the same rule. The card and the chip are written anew.
+
+→ **His to judge:** the three inks (the green is not the page's emerald); which jet has which slot (an octagon's
+eight plumes are in its neighbours' two colours by turns); the 3-corner's well in three colours; the Geodesics'
+and the chainmail's slots; the card's words. The list is in the README's section.
+
+→ **Not built:** the commas, the Ripples and the 3D figure have no colours at `∗238c`; one colouring of one group,
+in three colours; the selector of his note of 17:18.
+
+→ **Not tried:** in hand; his phone, his iPad, Safari. Chrome on the mini, by night and by day.
 
 ## Tue 8 Dec 2026, 13:57 and 14:30, his notes: the transition into Unfold on `2*22` and `4*2` is kind of bad
 
@@ -4335,6 +4352,10 @@ engine's, and the other session has it. The selector itself is this session's.
 - the catalog's key `∗238c` becomes `∗238` with that row set.
 
 What a colouring can and cannot do for the Jets is in the entry of 15:05 and 16:35 above.
+
+(Wed 9 Dec 2026, session `11c0ea7a`: the colouring of `∗238c` is redone, see the entry of 15:05 and 16:35. Its rule
+is in `src/color-sym.js`: three colours, and for each wall of the tile a swap of two of them or none. A selector
+needs the same for any subgroup and any number of colours. Not started.)
 
 ## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
 

@@ -693,65 +693,54 @@
       ]
     },
     "star-238c": {
-      "name": "Three-colour octagon tiling",
-      "hook": "Triangles coloured in three hues: mirrors through an eightfold corner fix one colour and swap the other two.",
+      "name": "The octagons in three colours",
+      "hook": "The octagon kaleidoscope, with three colours that its mirrors permute: every octagon has one, and no two that touch have the same.",
       "family": "kind-triangle",
       "events": [
         {
-          "y": 1880,
+          "y": 1961,
           "who": [
-            "dyck"
+            "vanderwaerden",
+            "burckhardt"
           ],
-          "head": "Sixteen triangles at each octagon",
-          "text": "Eight mirrors meeting at an eightfold corner fix one colour throughout all sixteen triangles, while crossing the opposite mirror swaps the other two."
-        },
-        {
-          "y": 2006,
-          "who": [
-            "dunham"
-          ],
-          "head": "Non-normal colourings of tilings",
-          "text": "Three-colourings where no single reflection fixes all hues split symmetry into two conjugate subgroups rather than a normal quotient."
+          "head": "A colouring is a smaller group",
+          "text": "In Zürich, Bartel van der Waerden and Johann Jakob Burckhardt describe every pattern whose symmetries permute its colours: each is fixed by a subgroup, with as many copies in the whole group as there are colours. Here there are three."
         }
       ],
       "links": [
+        {
+          "field": "algebra",
+          "head": "All six orders of three colours",
+          "text": "The mirror along an octagon’s edge swaps that octagon’s colour with its neighbour’s. The mirror from its middle to a corner swaps the other two, and the mirror to the middle of an edge changes none. Between them they make all six orders."
+        },
         {
           "field": "art",
           "y": 1959,
           "who": [
             "escher"
           ],
-          "head": "Colour symmetry in hyperbolic prints",
-          "text": "M. C. Escher balanced interlocking hyperbolic creatures with three or four hues so every reflection pairs congruences while permuting colours."
-        },
-        {
-          "field": "algebra",
-          "head": "Index-three non-normal subgroup",
-          "text": "Each colour stabilizer is congruent to a ∗248 triangle group of index three whose cosets permute as all six ways to order three colours."
+          "head": "Escher’s fish in four colours",
+          "text": "Circle Limit III, cut in 1959 on the tiling by octagons, has its fish in four colours: each string of fish is of one colour, and no two fish that touch are of the same."
         }
       ],
       "kin": [
         {
           "id": "star-238",
-          "why": "the same without colour swaps"
+          "why": "the same without the colours"
         },
         {
-          "id": "238",
-          "why": "direct symmetries only"
-        },
-        {
-          "id": "star-288",
-          "why": "six of its triangles joined"
+          "id": "433",
+          "why": "under Escher’s four-colour fish"
         }
       ],
       "sources": [
         {
-          "t": "Bolza surface (Wikipedia)",
-          "u": "https://en.wikipedia.org/wiki/Bolza_surface"
+          "t": "Polychromatic symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Polychromatic_symmetry"
         },
         {
-          "t": "D. Dunham, More “Circle Limit III” patterns (Bridges, 2006)",
-          "u": "https://www.d.umn.edu/~ddunham/dunbrid06.pdf"
+          "t": "Circle Limit III (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Circle_Limit_III"
         }
       ]
     },
@@ -1950,6 +1939,18 @@
       "born": null,
       "died": 2012,
       "tag": "mathematician, Aberdeen"
+    },
+    "vanderwaerden": {
+      "name": "Bartel van der Waerden",
+      "born": 1903,
+      "died": 1996,
+      "tag": "mathematician, Zürich"
+    },
+    "burckhardt": {
+      "name": "Johann Jakob Burckhardt",
+      "born": 1903,
+      "died": 2006,
+      "tag": "mathematician, Zürich"
     }
   }
 }

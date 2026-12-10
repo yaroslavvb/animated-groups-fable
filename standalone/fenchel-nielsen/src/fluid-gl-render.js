@@ -92,6 +92,13 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, acti
   }
 }
 
+/** A colour symmetry's three inks for the painter (color-sym.js, inkBasis): what its applyColorSym3 permutes. */
+function bindInkBasis(gl, u, basis) {
+  if (!basis) return;
+  if (u.uInk !== undefined && u.uInk !== null) gl.uniformMatrix3fv(u.uInk, false, basis.M);
+  if (u.uInkInv !== undefined && u.uInkInv !== null) gl.uniformMatrix3fv(u.uInkInv, false, basis.Minv);
+}
+
 function bindCuspDisplay(gl, cuspGL, u, hasCusps, show = true) {
   if (hasCusps && show) {
     cuspGL.bindForDisplay(u, 0);
@@ -1337,6 +1344,7 @@ export function renderHyperbolicShutterComposite(
     const permFast = (frame.picToDom && frame.picToDom.colorPerm) || [0, 1, 2];
     if (dispH.u.uColorSym !== undefined && dispH.u.uColorSym !== null) gl.uniform1i(dispH.u.uColorSym, hasColorSymFast ? 1 : 0);
     if (dispH.u.uColorPerm0 !== undefined && dispH.u.uColorPerm0 !== null) gl.uniform3f(dispH.u.uColorPerm0, permFast[0], permFast[1], permFast[2]);
+    bindInkBasis(gl, dispH.u, hasColorSymFast ? ctx.currentDomain.colorSym.basis : null);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
     bindHypChildDisplay(ctx, dispH.u, hypChildOn, 0, 0);
     gl.bindVertexArray(ctx.emptyVao);
@@ -1447,6 +1455,7 @@ export function renderHyperbolicShutterComposite(
     const permH = (frame.picToDom && frame.picToDom.colorPerm) || [0, 1, 2];
     if (dispH.u.uColorSym !== undefined && dispH.u.uColorSym !== null) gl.uniform1i(dispH.u.uColorSym, hasColorSymH ? 1 : 0);
     if (dispH.u.uColorPerm0 !== undefined && dispH.u.uColorPerm0 !== null) gl.uniform3f(dispH.u.uColorPerm0, permH[0], permH[1], permH[2]);
+    bindInkBasis(gl, dispH.u, hasColorSymH ? ctx.currentDomain.colorSym.basis : null);
     bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
     bindHypChildDisplay(ctx, dispH.u, hypChildOn, nTaps, mAlphaR, !!frame.playing);
     gl.bindVertexArray(ctx.emptyVao);
