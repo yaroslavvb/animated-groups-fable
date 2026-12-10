@@ -445,18 +445,42 @@ export function createPlayController(deps) {
     return out;
   }
   const lineNow = (opts = null) => { const line = goLine(opts); return isOwnPath(path) ? line : applyPath(line, path, pathCtx()); };
+  /** A hyperbolic line turned round: the same line, gone along the other way (play-path.js, applyPath). */
+  const turnedRound = (line) => applyPath({ F: line.F, Fi: line.Fi || inv(line.F), len: line.len }, { rate: -1, dir: null }, { kind: 'H' });
   const getPath = () => ({ rate: path.rate, dir: path.dir });
   /** Set Play's path. A slide that goes on takes it at once: its pace now, its line when the picture is at rest. */
   function setPath(p, quiet = false) {
     const next = normPath(p);
     if (next.rate === path.rate && next.dir === path.dir) return false;
+    // (what of a path changes the line itself: its sense, where the picture can be turned round, and on a wallpaper
+    // its direction. A pace alone is the same line gone along faster or slower.)
+    const can = pathCan(pathCtx(false));
+    const turned = can.reverse && (next.rate < 0) !== (path.rate < 0), aimed = can.dir && next.dir !== path.dir;
     path = next;
-    lastStoppedLine = null;
+    // The line of a stop (a hyperbolic surface's) is kept: turned round where the path now goes the other way.
+    // Until Wed 9 Dec 2026 any change of the path let it go, and so did every pace but the page's own (goOn): at
+    // four times, or after the pace's slider had been touched, 433 set out another way at each press. His note of
+    // Tue 8 Dec 2026, 13:35: "Every time I press play and stop, it starts scrolling in a different direction".
+    if (lastStoppedLine && turned) lastStoppedLine = { ...lastStoppedLine, ...turnedRound(lastStoppedLine) };
+    // (a heading the visitor has changed himself is no flip for the record of Play's headings)
+    if (lastPlayHeading && (turned || aimed)) lastPlayHeading.dirDeg = null;
     if (play && play.kind === 'go') {
       if (!play.customV) play.v = goSpeed();
-      play.lap = null;
-      play.resync = true;
-      play.why = 'path';                                                     // (the line as the path now has it, whichever way the slide was going)
+      const m = deps.getModel();
+      if (m && m.kind === 'H' && play.F && play.len > 0 && !play.lead && !play.blend && !play.resync) {
+        // (a hyperbolic slide that goes on keeps its line too: it looked for one anew at every change, which on 433
+        // was another line as soon as a stop had told the picture from another tile)
+        if (turned) {
+          const r = turnedRound(play);
+          play.F = r.F; play.Fi = r.Fi;
+          play.dirDeg = computePlayDirDeg(play, m.kind);
+          lapFrom(play);
+        }
+      } else {
+        play.lap = null;
+        play.resync = true;
+        play.why = 'path';                                                   // (the line as the path now has it, whichever way the slide was going)
+      }
     }
     if (!quiet) { deps.address(); deps.request(); }
     return true;
@@ -736,6 +760,11 @@ export function createPlayController(deps) {
     if (!play) return;
     const prevPlay = play;
     const m = deps.getModel();
+    play = null;
+    if (m && m.kind === 'E' && m.euclid) deps.fenceFlat();
+    // (the picture is settled before the line is kept: it is then told from the tile under its middle, other numbers
+    // for the same picture, and those are the numbers it rests with)
+    deps.settleAll();
     if (prevPlay.kind === 'go' && m) {
       const liveDir = computePlayDirDeg(prevPlay, m.kind);
       const vk = playViewKey(m);
@@ -747,10 +776,14 @@ export function createPlayController(deps) {
         hadDrag: !!prevPlay.hadDrag,
       };
       if (m.kind === 'H' && prevPlay.F && !prevPlay.hadDrag) {
+        // (the line is one of the screen's: it holds for as long as the picture has not moved. What says so is the
+        // page's record of the picture's motion, which only a motion changes. Until Wed 9 Dec 2026 it was the
+        // picture's own numbers, root and view, read before the stop settled them: on 433 every stop told the
+        // picture from another tile, the line was let go, and the next press looked for a line anew. His note of
+        // Tue 8 Dec 2026, 13:35: "Every time I press play and stop, it starts scrolling in a different direction".)
         lastStoppedLine = {
           viewKey: vk,
-          poseSig: ps,
-          at: encode(m),
+          gone: deps.getGone().slice(),
           F: prevPlay.F.slice(),
           Fi: (prevPlay.Fi || inv(prevPlay.F)).slice(),
           len: prevPlay.len || 0,
@@ -761,9 +794,6 @@ export function createPlayController(deps) {
     } else {
       lastStoppedLine = null;
     }
-    play = null;
-    if (m && m.kind === 'E' && m.euclid) deps.fenceFlat();
-    deps.settleAll();
     if (!deps.isInTick()) deps.panePush(false);
     deps.refreshPreview();
     deps.fluidMarkDirty();
@@ -1146,15 +1176,15 @@ export function createPlayController(deps) {
     deps.finishMoves();
     let line = null;
     const stopVk = playViewKey(m);
-    const stopPs = playPoseSig(m);
+    // (the line Play stopped on is taken up again where the surface, the chart and the picture are what they were:
+    // the picture has not moved if the page's record of its motion is the one of the stop, number for number)
+    const goneNow = deps.getGone();
     if (
       m.kind === 'H'
       && lastStoppedLine
-      && lastStoppedLine.at === encode(m)
       && lastStoppedLine.viewKey === stopVk
-      && lastStoppedLine.poseSig === stopPs
+      && lastStoppedLine.gone.every((v, i) => v === goneNow[i])
       && !(lastPlayHeading && lastPlayHeading.hadDrag)
-      && isOwnPath(path)
     ) {
       line = {
         F: lastStoppedLine.F.slice(),

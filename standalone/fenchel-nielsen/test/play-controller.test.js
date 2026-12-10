@@ -21,6 +21,7 @@ import {
   lapAlts,
   orthonormalize3,
   createPlayController,
+  computePlayDirDeg,
 } from '../src/play-controller.js';
 
 function makeControllerFor(sig, overrides = {}) {
@@ -164,7 +165,7 @@ test('goSpeed scales Peirce fluidy and flat ink prints per PLAY constants', () =
   assert.ok(Math.abs(cFlat.goSpeed() - PLAY.V * PLAY.INK_FLAT) < 1e-12);
 });
 
-function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null } = {}) {
+function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null, onPlayDirFlip = null } = {}) {
   const m = makeModel(parseSignature(sig));
   let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   let hand = false;
@@ -241,6 +242,7 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     unslide: () => {},
     finishMoves: () => {},
     looseWeave: () => looseWeave(m),
+    ...(onPlayDirFlip ? { onPlayDirFlip } : {}),
   });
   return {
     m,
@@ -557,4 +559,235 @@ test('C2: hyperbolic Stop -> Play without drag preserves live heading across sym
   assert.ok(afterResume && Number.isFinite(afterResume.dirDeg));
   const diff = Math.abs(((afterResume.dirDeg - beforeStop.dirDeg + 540) % 360) - 180);
   assert.ok(diff < 5, `resumed Play heading ${afterResume.dirDeg} must match pre-stop heading ${beforeStop.dirDeg} (diff=${diff})`);
+});
+
+test('Play pressed, stopped and pressed again goes the way it went, where the stop tells the picture from another tile (433, ∗433)', () => {
+  // His note of Tue 8 Dec 2026, 13:35, on 433: "Every time I press play and stop, it starts scrolling in a different
+  // direction". The page settles the picture when Play stops: it is then told from the tile under the middle, other
+  // numbers for the same picture. The line Play stopped on was kept with the numbers of before that, and was let go
+  // as soon as the two differed. On this rig the stop settles as the page's does (the rig of 'C2' above never moves).
+  for (const sig of ['433', '*433']) {
+    const rig = makePageRig(sig);
+    const dirs = [];
+    let t = 0, retold = 0;
+    for (let k = 0; k < 5; k++) {
+      assert.equal(rig.ctrl.goOn(true), true, `${sig}: press ${k + 1}`);
+      const set = rig.ctrl.playSummary().dirDeg;
+      assert.ok(Number.isFinite(set), `${sig}: a heading at press ${k + 1}`);
+      dirs.push(set);
+      for (let i = 0; i < 110; i++) { t += 16.67; assert.equal(rig.ctrl.stepPlay(t, 16.67), true); }
+      const root = rig.m.st.root, view = rig.m.st.view.slice();
+      rig.ctrl.stopPlay();
+      if (rig.m.st.root !== root || rig.m.st.view.some((v, i) => Math.abs(v - view[i]) > 1e-9)) retold++;
+    }
+    // (the premise: at some stop the picture was told anew; else this test says nothing)
+    assert.ok(retold >= 1, `${sig}: no stop told the picture from another tile (${retold})`);
+    const spread = Math.max(...dirs.map((d) => Math.abs(((d - dirs[0] + 540) % 360) - 180)));
+    assert.ok(spread < 1, `${sig}: the headings of five presses ${dirs.join(', ')} (${retold} of the stops told the picture anew)`);
+    // The line Play goes on is a closed line of the picture as it stands: one whole length on, the picture is the one
+    // it was (told by the same tile and the same numbers, once settled). So after the stops, where the line of
+    // before is taken up; and so after the page has moved the picture between a stop and a press by a step that is
+    // no hand's: the line of the stop is then no line of this picture, and Play has to look anew.
+    const lap = (what) => {
+      assert.equal(rig.ctrl.goOn(true), true, `${sig}, ${what}: a press`);
+      const len = rig.ctrl.getPlay().len;
+      rig.ctrl.stopPlay();
+      const was = { root: rig.m.st.root, view: rig.m.st.view.slice() };
+      assert.equal(rig.ctrl.goOn(true, len), true, `${sig}, ${what}: a press for one length`);
+      let n = 0;
+      while (rig.ctrl.getPlay() && n++ < 20000) { t += 16.67; rig.ctrl.stepPlay(t, 16.67); }
+      const off = Math.max(...was.view.map((v, i) => Math.abs(v - rig.m.st.view[i])));
+      assert.ok(len > 0.5 && !rig.ctrl.getPlay() && rig.m.st.root === was.root && off < 1e-6,
+        `${sig}, ${what}: one length of Play's line (${len.toFixed(4)}) on, the picture is not the one it was (told from tile ${rig.m.st.root}, it was ${was.root}; its numbers ${off.toExponential(1)} off; ${n} steps)`);
+    };
+    lap('after five stops');
+    const co = Math.cos(0.65), si = Math.sin(0.65);
+    rig.moveStep({ S: [co, -si, 0, si, co, 0, 0, 0, 1] });
+    lap('after the page turned the picture between a stop and a press');
+    // a hand on the picture between a stop and a press: the line is let go, and Play looks for its line anew
+    rig.ctrl.handOnPlay();
+    assert.equal(rig.ctrl.goOn(true), true);
+    assert.ok(Number.isFinite(rig.ctrl.playSummary().dirDeg), `${sig}: a heading after a hand`);
+    rig.ctrl.stopPlay();
+  }
+});
+
+test('at a pace of its card, and the other way, Play pressed again goes the way it went; a pace set between two presses or while the slide goes keeps the line, and the other way turns the slide round on that line (433)', () => {
+  // The same note (Tue 8 Dec 2026, 13:35), at the paces of the card under the Play key held (his note of Wed 9 Dec
+  // 2026, 13:41, took them to sixteen times). Until Wed 9 Dec the line of a stop was taken up only at the page's own
+  // pace, and any change of the path let it go, also under a slide that went on: at four times, or after the slider
+  // had been touched, 433 set out a new way at each press.
+  const apart = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  const run = (rig, clock, n = 110) => { for (let i = 0; i < n; i++) { clock.t += 16.67; assert.equal(rig.ctrl.stepPlay(clock.t, 16.67), true); } };
+  const heading = (rig) => computePlayDirDeg(rig.ctrl.getPlay(), 'H');
+  /** Stop, and whether the stop told the picture anew. */
+  const stop = (rig) => { const root = rig.m.st.root, view = rig.m.st.view.slice(); rig.ctrl.stopPlay(); return rig.m.st.root !== root || rig.m.st.view.some((v, i) => Math.abs(v - view[i]) > 1e-9); };
+  /** One whole length of the line Play is on: the picture is then the one it was. */
+  const lap = (rig, clock, what) => {
+    assert.equal(rig.ctrl.goOn(true), true, `${what}: a press`);
+    const len = rig.ctrl.getPlay().len;
+    rig.ctrl.stopPlay();
+    const was = { root: rig.m.st.root, view: rig.m.st.view.slice() };
+    assert.equal(rig.ctrl.goOn(true, len), true, `${what}: a press for one length`);
+    let n = 0;
+    while (rig.ctrl.getPlay() && n++ < 20000) { clock.t += 16.67; rig.ctrl.stepPlay(clock.t, 16.67); }
+    const off = Math.max(...was.view.map((v, i) => Math.abs(v - rig.m.st.view[i])));
+    assert.ok(len > 0.5 && !rig.ctrl.getPlay() && rig.m.st.root === was.root && off < 1e-6,
+      `${what}: one length of Play's line (${len.toFixed(4)}) on, the picture is not the one it was (told from tile ${rig.m.st.root}, it was ${was.root}; its numbers ${off.toExponential(1)} off; ${n} steps)`);
+  };
+
+  // (1) five presses at a pace that is not the page's own, and the other way
+  for (const rate of [4, 0.25, -1, -16]) {
+    const rig = makePageRig('433'), clock = { t: 0 }, dirs = [];
+    rig.ctrl.setPath({ rate, dir: null }, true);
+    let retold = 0;
+    for (let k = 0; k < 5; k++) {
+      assert.equal(rig.ctrl.goOn(true), true, `rate ${rate}: press ${k + 1}`);
+      dirs.push(heading(rig));
+      run(rig, clock, Math.abs(rate) < 1 ? 440 : Math.abs(rate) > 4 ? 30 : 110);
+      if (stop(rig)) retold++;
+    }
+    assert.ok(retold >= 1, `rate ${rate}: no stop told the picture from another tile`);
+    const spread = Math.max(...dirs.map((d) => apart(d, dirs[0])));
+    assert.ok(dirs.every(Number.isFinite) && spread < 1, `433 at ${rate} times the page's pace: the headings of five presses ${dirs.join(', ')} (${retold} of the stops told the picture anew)`);
+    lap(rig, clock, `433 at ${rate} times`);
+  }
+
+  // (2) the path set between a stop and a press: a pace keeps the line; the other way is the same line, turned round
+  {
+    const flips = [];
+    const rig = makePageRig('433', { onPlayDirFlip: (d) => flips.push(d) }), clock = { t: 0 };
+    assert.equal(rig.ctrl.goOn(true), true);
+    const h0 = heading(rig);
+    run(rig, clock);
+    assert.ok(stop(rig), 'the premise: the stop told the picture from another tile');
+    rig.ctrl.setPath({ rate: 4, dir: null }, true);
+    assert.equal(rig.ctrl.goOn(true), true);
+    const h1 = heading(rig);
+    run(rig, clock, 30);
+    stop(rig);
+    rig.ctrl.setPath({ rate: -4, dir: null }, true);
+    assert.equal(rig.ctrl.goOn(true), true);
+    const h2 = heading(rig);
+    run(rig, clock, 30);
+    stop(rig);
+    rig.ctrl.setPath({ rate: 1, dir: null }, true);
+    assert.equal(rig.ctrl.goOn(true), true);
+    const h3 = heading(rig);
+    rig.ctrl.stopPlay();
+    assert.ok(apart(h1, h0) < 1 && apart(h2, h0 + 180) < 1 && apart(h3, h0) < 1,
+      `433, the path set between presses: at the page's pace ${h0}, then at four times ${h1} (the same), then the other way ${h2} (a half turn from it), then the page's own again ${h3} (as at first)`);
+    // (the page's record of Play's headings, which the telemetry sends as "play-dir-flip": a way the visitor has
+    // changed himself is no flip)
+    assert.equal(flips.length, 0, `433: the visitor's own "the other way" was recorded as ${flips.length} flips of Play's heading (${flips.map((d) => d.deltaDeg).join(', ')})`);
+    lap(rig, clock, '433, after the path was set between presses');
+  }
+
+  // (4) the record of Play's headings is not blind across a stop that tells the picture anew. Where the line of a
+  // stop is lost with nothing having moved the picture (here: taken away, as a page that forgets it would), Play
+  // looks anew, and on 433 it sets out another way; the record then says so. Until Wed 9 Dec 2026 the record kept
+  // the picture's numbers of before the stop settled them, found other numbers at the press, took the picture for
+  // moved and said nothing: this fault never showed in it.
+  {
+    const flips = [];
+    const rig = makePageRig('433', { onPlayDirFlip: (d) => flips.push(d) }), clock = { t: 0 };
+    const turns = [];
+    let retold = 0;
+    for (let k = 0; k < 4; k++) {
+      assert.equal(rig.ctrl.goOn(true), true);
+      const h = heading(rig);
+      run(rig, clock);
+      if (stop(rig)) retold++;
+      rig.ctrl.clearPlay();                                                  // (the line of the stop is gone; the picture stands as it stood)
+      assert.equal(rig.ctrl.goOn(true), true);
+      turns.push(apart(heading(rig), h));
+      rig.ctrl.stopPlay();
+      rig.ctrl.clearPlay();
+    }
+    const big = turns.filter((d) => d > 20).length;
+    // (the premise: without the line of the stop, 433 does set out another way; if a later change makes the search
+    // itself come out the same from every tile, this case says nothing any more and wants another surface)
+    assert.ok(retold >= 1 && big >= 1, `433: the premise: the search set out another way at none of four presses (turns ${turns.map((d) => d.toFixed(1)).join(', ')}; ${retold} stops told the picture anew)`);
+    assert.equal(flips.length, big, `433: ${big} presses set out another way with nothing between (turns ${turns.map((d) => d.toFixed(1)).join(', ')}), and the record of headings holds ${flips.length} flips`);
+  }
+
+  // (5) in the half-plane a slide is not turned round (play-path.js, pathCan: its slide is the chart's own, up an
+  // upright line), and neither is the line of a stop: a path that says "the other way" leaves it as it is, and the
+  // press after it goes on at once, with no turn of the picture to head the line up again
+  {
+    const rig = makePageRig('433', { chartKind: 'uhp' }), clock = { t: 0 };
+    assert.equal(rig.ctrl.goOn(true), true);
+    let n = 0;
+    while (rig.ctrl.getPlay() && rig.ctrl.getPlay().lead && n++ < 2000) { clock.t += 16.67; rig.ctrl.stepPlay(clock.t, 16.67); }
+    run(rig, clock, 60);
+    const h0 = heading(rig);
+    stop(rig);
+    rig.ctrl.setPath({ rate: -1, dir: null }, true);
+    assert.equal(rig.ctrl.goOn(true), true);
+    const q = rig.ctrl.getPlay(), h1 = heading(rig);
+    assert.ok(Number.isFinite(h0) && !q.lead && apart(h1, h0) < 1,
+      `433 in the half-plane, "the other way" set between a stop and a press: it went ${h0}, now ${h1}${q.lead ? `, after a turn of the picture (${q.lead.ms} ms)` : ''}`);
+    // (and under the slide that goes on: the path's sense set back and forth leaves the slide going up its line)
+    run(rig, clock, 10);
+    rig.ctrl.setPath({ rate: 1, dir: null }, true);
+    run(rig, clock, 10);
+    const h2 = heading(rig);
+    rig.ctrl.setPath({ rate: -2, dir: null }, true);
+    run(rig, clock, 10);
+    const h3 = heading(rig);
+    assert.ok(apart(h2, h0) < 1 && apart(h3, h0) < 1 && !rig.ctrl.getPlay().lead,
+      `433 in the half-plane, the path's sense set under a slide that goes on: it went ${h0}, then ${h2}, then ${h3}`);
+    rig.ctrl.stopPlay();
+  }
+
+  // (3) the path set while the slide goes on, on a line taken up from a stop: a pace keeps the line and changes the
+  // pace; the other way turns the slide round on that line
+  {
+    const rig = makePageRig('433'), clock = { t: 0 };
+    assert.equal(rig.ctrl.goOn(true), true);
+    run(rig, clock);
+    assert.ok(stop(rig), 'the premise: the stop told the picture from another tile');
+    assert.equal(rig.ctrl.goOn(true), true);
+    run(rig, clock, 20);
+    const h0 = heading(rig), v0 = rig.ctrl.getPlay().v;
+    rig.ctrl.setPath({ rate: 2, dir: null }, true);
+    run(rig, clock, 20);
+    const h1 = heading(rig), v1 = rig.ctrl.getPlay().v;
+    rig.ctrl.setPath({ rate: -2, dir: null }, true);
+    run(rig, clock, 20);
+    const h2 = heading(rig), v2 = rig.ctrl.getPlay().v;
+    assert.ok(apart(h1, h0) < 1 && apart(h2, h0 + 180) < 1 && Math.abs(v1 / v0 - 2) < 1e-9 && Math.abs(v2 / v0 - 2) < 1e-9,
+      `433, the path set under a slide that goes on: it went ${h0}; at twice the pace ${h1} (the same; ${(v1 / v0).toFixed(3)} times as fast); the other way ${h2} (a half turn from it; ${(v2 / v0).toFixed(3)} times as fast)`);
+    // The slide turned round goes on past two lengths of its line, and at every step the picture moves by Play's own
+    // step and by nothing else: the cone points near the middle are those of the step before, moved by that step.
+    // (The lap that was running when the slide was turned ends a whole length from where it began, which the
+    // slide, going back, never reaches: a lap kept would set the picture there.)
+    const near = () => scene(rig.m, 3.2, { cache: false }).cones.filter((c) => !c.port && c.p[2] < Math.cosh(2.6)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]);
+    const len = rig.ctrl.getPlay().len, steps = Math.ceil((2.3 * len) / (rig.ctrl.getPlay().v * 0.01667));
+    let worst = 0, seen = 0, at = -1, laps0 = rig.ctrl.getPlay().laps;
+    rig.popLastS();
+    for (let i = 0; i < steps; i++) {
+      const before = near();
+      clock.t += 16.67;
+      assert.equal(rig.ctrl.stepPlay(clock.t, 16.67), true);
+      const S = rig.popLastS();
+      assert.ok(S, `433: a step of Play at step ${i}`);
+      const after = near();
+      for (const q of after) {
+        if (q[3] > Math.cosh(1.4)) continue;
+        let best = Infinity;
+        for (const p of before) {
+          if (p[0] !== q[0]) continue;
+          const x = apply(S, [p[1], p[2], p[3]]);
+          best = Math.min(best, Math.hypot(x[0] - q[1], x[1] - q[2], x[2] - q[3]));
+        }
+        seen++;
+        if (best > worst) { worst = best; at = i; }
+      }
+    }
+    assert.ok(seen > steps && rig.ctrl.getPlay().laps > laps0 && worst < 1e-6,
+      `433, a slide turned round and gone on for ${steps} steps (2.3 lengths; ${rig.ctrl.getPlay().laps - laps0} laps told anew): the picture left the way of Play's own steps by ${worst.toExponential(1)} at step ${at} (${seen} cone points followed)`);
+    stop(rig);
+    lap(rig, clock, '433, after the path was set under a slide');
+  }
 });

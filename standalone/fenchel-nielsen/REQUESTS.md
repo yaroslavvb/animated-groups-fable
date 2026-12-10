@@ -4357,6 +4357,27 @@ What a colouring can and cannot do for the Jets is in the entry of 15:05 and 16:
 is in `src/color-sym.js`: three colours, and for each wall of the tile a swap of two of them or none. A selector
 needs the same for any subgroup and any number of colours. Not started.)
 
+## Tue 8 Dec 2026, 13:35, his note: Play starts in a different direction every time on `433`
+
+(Session `cca6d512`, on the Intel, Wed 9 Dec. README: "Play pressed again goes the way it went".)
+
+> looking at four three three. Every time I press play and stop, it starts scrolling in a different direction
+
+→ The other session answered it on Tue 8 Dec: a stop kept Play's line. **It did not hold.** Five presses on the
+page as it was went −91.6, −147.3, 156.6, 100.4 and 100.4 degrees: the line was kept with the picture's numbers
+of before the stop settled them, and was let go at the next press.
+
+→ **Repaired** (Wed 9 Dec 2026): the line is kept by the page's record of the picture's motion, and at every
+pace of the card, not only the page's own. Five presses: −91.6, −91.6, −91.6, −91.6, −91.6.
+
+→ **Built with it:** the pace's slider moved under a slide that goes on changes the pace and keeps the line;
+"The other way" turns the slide round on its line. Both made the slide look for a line anew.
+
+→ **His to judge:** after a hand has moved the picture, or Centre, Play still looks anew and may set out
+another way.
+
+→ **Not tried:** in hand.
+
 ## Wed 9 Dec 2026, 12:13, his note typed in the session: Unfold for the groups with handles
 
 (Session `11c0ea7a`, on the Intel. README: "Unfold on a surface with handles".)

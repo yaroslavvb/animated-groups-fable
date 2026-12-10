@@ -14361,6 +14361,11 @@ cone; the half left bare).
 **Not tried:** in hand, or on his iPad. I saw the leg as stills scrubbed along the rail, not as it plays.
 `npm run test:120hz`, skipped at his word of 3 Dec.
 
+**Live.** `fdcc64c5` and its bundles `f3ddc598` were pushed together at 17:51. The Spacesheep space served the
+build from 17:52 (version `8d83f2ee4bc9`), the same to the character, and GitHub Pages byte for byte at 17:54.
+Against the Pages address the section passed, 15 of 15 (run at 18:47, when Pages served the next build,
+`2c64088`, which holds this one).
+
 ## The colour symmetry of ∗238c (Wed 9 Dec 2026)
 
 His notes of 15:05 and 16:35 (REQUESTS.md has both, word for word), and then his ask in this session: "implement the
@@ -14531,8 +14536,98 @@ the 45 copies are bright at the moment of the reading (32, where I had asked for
 half. Both copies, opened and left alone for seven seconds, have the Jets of `3333`, `∗238` and `∗238c` lit. The
 one message in the console of the Spacesheep copy is its missing `favicon.ico`, as before.
 
+## Play pressed again goes the way it went (Wed 9 Dec 2026)
+
+**His note** of Tue 8 Dec 2026, 13:35, on `433`: "Every time I press play and stop, it starts scrolling in a
+different direction".
+
+**What was there.** The other session answered the note on Tue 8 Dec: a stop kept the line Play was on, and the
+next press took it up again if the picture was still the picture of the stop. It did not hold.
+
+- The picture was known by its numbers (the tile it is told from, and where that tile stands), read before the
+  stop settled it. The stop then tells the picture from the tile under its middle: other numbers for the same
+  picture. At the next press the numbers differed, the line was let go, and Play looked for a line anew; and on
+  `433` the search comes out with another line when it starts from another tile.
+- The line was taken up only at the page's own pace. At any pace set on the card of Play's path (to sixteen
+  times since this afternoon) every press looked anew.
+- Any change of the path let the line go. Under a slide that went on, every change of the path made the slide
+  look for its line anew, each step of the pace's slider among them.
+- The page's record of Play's headings, which the telemetry sends as `play-dir-flip`, compared the same numbers
+  of before the settle. After such a stop it took the picture for moved and said nothing: this fault could not
+  show in it. And the unit test written for the note ('C2') runs on a rig that never moves the picture and
+  never settles it.
+
+| five presses of the key, a stop after each: the way the picture went, in degrees | before | now |
+|---|---|---|
+| `433` | −91.6, −147.3, 156.6, 100.4, 100.4 | −91.6, −91.6, −91.6, −91.6, −91.6 |
+| `∗433` | 176.2, 111.1, −127.5, −127.5, 175.6 | 176.2, 176.2, 176.2, 176.2, 176.2 |
+| `433` at four times the pace (before: the page's word on the unit rig) | −92.7, −148.8, 154.4, 97.6, 97.6 | −92.7 five times by the page's word; the picture −91.6, −91.4, −91.6, −91.6, −91.6 |
+
+**Now** (`src/play-controller.js`).
+
+- A stop settles the picture first, and then keeps the line together with the page's record of the picture's
+  motion, which only a motion changes. A press takes the line up if the surface and the chart are the same and
+  that record is the same, number for number. A hand on the picture, Centre, a tap that plays a turn: each
+  moves the picture, and Play looks anew, as before.
+- At every pace. A pace is the same line gone along faster or slower. "The other way" is the same line turned
+  round, and the line of a stop is turned with it. In the half-plane a slide is not turned round, and neither
+  is the line.
+- A slide that goes on keeps its line when the path is set: the pace's slider changes the pace and nothing
+  else, and "The other way" turns the slide round on its line and begins its lap there. A slide still in its
+  lead, turning away from a cusp or waiting for a hand to let go looks anew as it did; a wallpaper's and a
+  sphere's slides are as they were.
+- The record of headings reads the picture's numbers after the settle, so it sees a heading that changes with
+  nothing between. A way the visitor has changed himself ("The other way", a wallpaper's line) is no flip.
+
+**Checked.** Unit tests (`test/play-controller.test.js`, 13 of 13, two of them new) on a rig that settles the
+picture as the page does. Five presses on `433` and on `∗433` have one heading, and at least one of the stops
+told the picture anew (asserted, or the test says nothing). The same at ×4, ×¼, ×−1 and ×−16. One whole length
+of the line on, the picture is the one it was: after the stops, and after the page turned the picture between
+a stop and a press, where the line of the stop is no line of the picture and Play has to look anew. The path
+set between two presses, and under a slide that goes on. A slide turned round goes on for 2.3 lengths, and at
+every step the cone points near the middle are those of the step before, moved by Play's own step. The
+half-plane. The record of headings: no flip for the visitor's own change of way, and a flip where the line of a
+stop is taken away and Play sets out another way.
+
+In Chrome on the mini, a new section: **9 of 9**. On `433` and `∗433` the key is pressed and stopped five times,
+and the heading is one by the page's word and by where the picture goes (three of the five stops on `433` and all five on `∗433` told the picture from another tile). After a hand, and after
+Centre, the picture slides. At four times the pace, set on the card: one heading. "The other way" pressed
+between a stop and a press: a half turn (it went −92.7 degrees by the page's word, then 87.3). Under a slide that goes on, the slider moved from four times
+to twice keeps the line and halves the pace, and "The other way" turns the slide round on it (0.50 of the pace it had, then 0.54).
+
+The whole suite ran once, ten at a time, on the tree that ships but for two files of the checks: **2169 of
+2217** (16 checks do not apply on the mini). The run before had 2134 of 2183; the 34 checks more are this
+section's nine and those of the section on `∗238c`'s colours, which came to main in between. 48 names fail where
+49 did. Three are gone and two are new, both of them timings that have failed in a whole run before and not
+alone: a glide's first tenth of a second (1.08 of the hand's speed) and the scissors' cuffs (3004 ms for 360
+frames). Their sections, run again two at a time with the new one: 67 of 67.
+
+The unit tests in that run: 1343 of 1344. The one was an older test of mine (`test/play-keep.test.js`) that
+held a slide to the old way: a line looked for anew when the path is turned about. It now asks for the same
+line, turned round. The unit suite again, whole: **1344 of 1344**. And after the whole run I widened the new
+section's bounds for half the pace: under ten workers it read 0.43, with 0.4 the bound (a tenth of a second at
+four times is six frames, and one late frame is a sixth of the way).
+
+Seven checks of the older Play sections fail on main, before this change and after it. Six of them say that
+the picture after Play's line was gone along, or after a turn a tap plays, "is not the one it began as", by the
+cone points the page's scene lists; the seventh is the shutter on the flat `632`. The picture itself is the one
+it began as: a still before and a still after one length of Play's line, and after two, are the same pixel for
+pixel on `oo`, `3333`, `433` and `23∞`. What those checks read is not looked into here.
+
+**Wrong versions.** Fifteen against the unit tests. The first run refused fourteen. The fifteenth turned the
+line round in the half-plane too; for the line of a stop nothing shows of that (the half-plane heads a line up
+whichever way it is given), so the case I added is a slide that goes on. Second run: 15 of 15. Seven of them
+were built and run in the browser as well: 7 of 7 refused.
+
+**Not tried:** in hand; his iPad, his phone, Safari. `npm run test:120hz`, skipped at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- Play after a hand (Wed 9 Dec 2026): a stop keeps Play's line only while the picture stands. After a hand has
+  moved the picture, or Centre, Play looks for its line anew, and on `433` it may then set out another way. A
+  slide that is going rides along with a hand since Mon 7 Dec; a stopped one does not.
+- "The other way" under a slide that goes on (Wed 9 Dec 2026): the slide turns round at once, where it is. It
+  does not slow down first.
 - The colour symmetry of `∗238c` (Wed 9 Dec 2026): the three inks (the emerald is a yellower, paler green, so that
   the three add up to a grey, and a plume's bands go from an ink to a paler tint of it); the slots (the octagon's
   eight plumes in its neighbours' two colours by turns, its corners' plumes and its well in its own, the edges'

@@ -482,10 +482,13 @@ test('the path turned about while a slide goes on: the slide turns about, whiche
   const h = rig('*237');
   h.ctrl.goOn(true);
   h.frames(5);
-  const q = h.ctrl.getPlay(), way0 = flowAt(q.F);
+  const q = h.ctrl.getPlay(), way0 = flowAt(q.F), F0 = q.F.slice();
   assert.equal(h.ctrl.setPath({ rate: -1 }), true);
-  assert.ok(q.resync && q.why === 'path');
-  // (a step of the picture before the path's line is taken: it is no hand's, and nothing rides)
+  // (the slide turns about at once, on the line it is on. Until Wed 9 Dec 2026 it waited for a line looked for
+  // anew, `resync` with why 'path': on 433 that was another line as soon as a stop had told the picture from
+  // another tile. His note of Tue 8 Dec 2026, 13:35; test/play-controller.test.js has the rest.)
+  assert.ok(!q.resync && q.why !== 'path' && sameLine(reversed(F0).F, q.F, 1e-12), 'the same line, turned round, with nothing looked for');
+  // (a step of the picture that is no hand's: nothing rides)
   { const was = q.F.slice(); h.ctrl.ride(ty(0.1)); assert.ok(!q.rode && q.F.every((v, i) => v === was[i])); }
   h.frames(1);
   const way1 = flowAt(q.F);
