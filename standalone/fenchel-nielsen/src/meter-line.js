@@ -1,20 +1,4 @@
-// meter-line.js — how the parts of the meter's line at the top of the page are placed (page.js, paintLatency).
-//
-// His note of Sun 6 Dec 2026, 15:54: "the top line which gives the hertz and frames per second, um, I don't want it
-// to jerk when it switches from sixty to one hundred and twenty hertz, so pad it properly so that they don't slide
-// around. And also the quality, maybe, uh, shorten the quality indicator. Right now it says high, low, medium
-// quality, and just writes it out in words. Maybe shorten, uh, shorten that part."
-//
-// And his note of that day, 18:29: "The top bar, which has skips, pops, and soft, uh, add padding so that it's not
-// jumping around. Uh, I don't want like, uh, if the skips increases, I don't want this to affect the text after. So
-// pre-allocate some space, uh, for this stuff."
-//
-// A part of the line is [text, kind, colour, slot]. With no slot it takes its own width. A slot that is a number is
-// so many digits wide, and the text stands at its right; a slot that is a list of words is as wide as the widest of
-// them, and the text stands at its left. So what stands after a slot keeps its place whatever is written in it: the
-// rate and the Hertz have three digits each (60 or 120, 9.5 or 59), the counts of skips and of pops three each (a
-// count grows toward the left, into the room kept for it, up to 999), and the word of the sharpness the room of the
-// widest of its three. A text wider than its slot takes its own width: nothing is ever written over.
+// meter-line.js — Fixed-slot layout and two-letter quality marks for the top FPS/sync telemetry bar.
 
 /** The level of detail in two letters: what the line says where it said "high quality", "medium quality", "low quality". */
 export const QUALITY_MARKS = { high: 'HQ', medium: 'MQ', low: 'LQ' };

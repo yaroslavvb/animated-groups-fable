@@ -1,25 +1,5 @@
-// ahead.js — frames drawn ahead of the screen's deadline.
-//
-// His ask of Fri 4 Dec 2026: "add a vsync functionality ... Aiming for 60 hz sync on all devices", and his case: Play
-// on the Dell showed "micro jerks once every couple of seconds" while the frame rate read 60. Test UFO and the vsync
-// tester looked good to him on the same screen.
-//
-// What the recordings of that screen showed (tools/frame-truth, 4 Dec 2026): the browser asks the page for a frame
-// (requestAnimationFrame) at the start of a refresh, and what the page hands back has to be on its way to the screen
-// about 5 ms later, or it is shown a refresh late and the frame after it takes its place (with frames held up on
-// purpose: handed over up to 4.2 ms after the frame's time, always shown; from 6.4 ms, never). This page computed its
-// picture inside that call, for 3 to 5 ms, and the drawing still had to be carried out after it: a frame whose script
-// ran one millisecond longer than usual was lost. In one session, in stretches of 15 s taken in turn, the screen
-// never showed 1.9 frames a second that way, and 0.14 a second when the same drawing was done before the call (in a
-// second session of five minutes, 0.07 to 0.11). A page that draws next to nothing in a frame (Test UFO) is always
-// in time.
-//
-// So the page's frame loops ask through requestFrame(). The callback runs in a task of its own, straight after the
-// frame in which the browser called (and with that frame's time): what it draws is finished some 12 ms before the
-// next frame begins, and that frame has nothing to do but hand it over, which takes it under 1 ms. The price is one
-// refresh between a hand's move and its picture: 2.5 refreshes from a frame's time to the screen, which is what the
-// old way took in its good sessions (it ran at 1.5, 2.5 or 3.5, and lost frames at 1.5).
-// setFramesAhead(false) (`sync=direct` in the address) is the old way: inside the call.
+// ahead.js — Draw-ahead frame scheduler (requestFrame/cancelFrame): runs callbacks in a post-rAF task so heavy
+// rendering completes before the next BeginMainFrame deadline; setFramesAhead(false) reverts to direct rAF.
 
 let on = true;                    // false: a callback runs inside requestAnimationFrame, as the browser calls it
 let port = null, posted = false, queue = [], nextId = 1;

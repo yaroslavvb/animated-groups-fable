@@ -40,6 +40,8 @@ export const speckLifePart = (k) => 0.7 + 0.6 * ((k * 0.6180339887) % 1);
 /**
  * Create the GPU spark & speck state/pool controller bound to a `createFluidGL` instance.
  */
+const clampNum = (x, d, lo, hi) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
+
 export function createSparkSystem(deps) {
   let sparkUpdateP = null;
   let sparkDrawP = null;
@@ -100,43 +102,34 @@ export function createSparkSystem(deps) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  function kill(keepSpecks = false) {
+  function uploadDeadRows(clearSparks, clearSpecks) {
     const gl = deps.getGl();
-    const lost = deps.isLost();
-    sparkPendingN = 0;
-    sparkLit = false;
-    sparkAliveUntil = 0;
-    sparkGlowUntil = 0;
-    sparkDeath.fill(0);
-    if (!sparkOk || !gl || lost) return;
-    for (let i = 0; i < SPARK_N; i++) {
-      sparkNewBuf[4 * i] = 0;
-      sparkNewBuf[4 * i + 1] = 0;
-      sparkNewBuf[4 * i + 2] = SPARK_DEAD;
-      sparkNewBuf[4 * i + 3] = 0;
-    }
-    const pair = [sparkStateFbo.read, sparkStateFbo.write];
+    if (!sparkOk || !gl || deps.isLost() || !sparkStateFbo) return;
     for (let i = 0; i < 2; i++) {
-      gl.bindTexture(gl.TEXTURE_2D, pair[i].tex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPARK_N, 1, gl.RGBA, gl.FLOAT, sparkNewBuf);
-      if (!keepSpecks) gl.texSubImage2D(gl.TEXTURE_2D, 0, SPARK_N, 0, SPECK_N, 1, gl.RGBA, gl.FLOAT, speckOffBuf);
+      gl.bindTexture(gl.TEXTURE_2D, i === 0 ? sparkStateFbo.read.tex : sparkStateFbo.write.tex);
+      if (clearSparks) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPARK_N, 1, gl.RGBA, gl.FLOAT, sparkNewBuf);
+      if (clearSpecks) gl.texSubImage2D(gl.TEXTURE_2D, 0, SPARK_N, 0, SPECK_N, 1, gl.RGBA, gl.FLOAT, speckOffBuf);
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  function kill(keepSpecks = false) {
+    const gl = deps.getGl();
+    sparkPendingN = 0;
+    sparkLit = false;
+    sparkAliveUntil = sparkGlowUntil = 0;
+    sparkDeath.fill(0);
+    if (!sparkOk || !gl || deps.isLost()) return;
+    for (let i = 0; i < SPARK_N; i++) {
+      sparkNewBuf[4 * i] = sparkNewBuf[4 * i + 1] = sparkNewBuf[4 * i + 3] = 0;
+      sparkNewBuf[4 * i + 2] = SPARK_DEAD;
+    }
+    uploadDeadRows(true, !keepSpecks);
     if (!keepSpecks) speckSeed = (speckSeed + 0.6180339887) % 1;
     inkWipe();
   }
 
-  function speckOff() {
-    const gl = deps.getGl();
-    const lost = deps.isLost();
-    if (!sparkOk || !gl || lost || !sparkStateFbo) return;
-    const pair = [sparkStateFbo.read, sparkStateFbo.write];
-    for (let i = 0; i < 2; i++) {
-      gl.bindTexture(gl.TEXTURE_2D, pair[i].tex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, SPARK_N, 0, SPECK_N, 1, gl.RGBA, gl.FLOAT, speckOffBuf);
-    }
-    gl.bindTexture(gl.TEXTURE_2D, null);
-  }
+  const speckOff = () => uploadDeadRows(false, true);
 
   function spawn(pkt) {
     const d = deps.getDomain();
@@ -148,28 +141,19 @@ export function createSparkSystem(deps) {
     const spread = Number.isFinite(pkt.sparkSpread) ? pkt.sparkSpread : 0.5;
     const tint = pkt.sparkTint || [1, 1, 1];
     sparkKickBuf[e] = Number.isFinite(pkt.sparkKick) ? pkt.sparkKick : 0;
-    sparkTintBuf[4 * e] = tint[0];
-    sparkTintBuf[4 * e + 1] = tint[1];
-    sparkTintBuf[4 * e + 2] = tint[2];
-    sparkTintBuf[4 * e + 3] = 1;
+    sparkTintBuf[4 * e] = tint[0]; sparkTintBuf[4 * e + 1] = tint[1]; sparkTintBuf[4 * e + 2] = tint[2]; sparkTintBuf[4 * e + 3] = 1;
     sparkRadBuf[e] = Number.isFinite(pkt.sparkSize) && pkt.sparkSize > 0 ? pkt.sparkSize : 0.19 * (pkt.radius || d.splatRadius || 0.1);
     const flat = d.kind === 'E';
-    let x0 = 0;
-    let y0 = 0;
-    let th0 = null;
-    let v = null;
+    let x0 = 0, y0 = 0, th0 = null, v = null;
     if (flat) {
       if (!pkt.uv) return;
-      x0 = pkt.uv[0];
-      y0 = pkt.uv[1];
+      [x0, y0] = pkt.uv;
       v = pkt.v;
     } else {
       const c0 = pkt.copies && pkt.copies[0];
       if (!c0 || !c0.q) return;
       const k = 1 / (1 + c0.q[2]);
-      x0 = c0.q[0] * k;
-      y0 = c0.q[1] * k;
-      v = c0.v;
+      x0 = c0.q[0] * k; y0 = c0.q[1] * k; v = c0.v;
     }
     if (!pkt.sparkRadial && v && Math.hypot(v[0], v[1]) > 1e-9) th0 = Math.atan2(v[1], v[0]);
     const { domCx, domCy, domHx, domHy } = deps.getDomBox();
@@ -283,21 +267,12 @@ export function createSparkSystem(deps) {
     gl.useProgram(sparkFadeP.prog);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     sparkInkDirty = true;
+    let ta = (2 * domHx) / DYE_RES, tb = 0, tc = 0, td = (2 * domHy) / DYE_RES;
     if (alive || specks) {
       const p = sparkDrawP;
-      let ta, tb, tc, td;
       if (currentDomain.kind === 'E') {
-        const e1 = currentDomain.e1;
-        const e2 = currentDomain.e2;
-        ta = e1[0] / DYE_RES;
-        tb = e1[1] / DYE_RES;
-        tc = e2[0] / DYE_RES;
-        td = e2[1] / DYE_RES;
-      } else {
-        ta = (2 * domHx) / DYE_RES;
-        tb = 0;
-        tc = 0;
-        td = (2 * domHy) / DYE_RES;
+        const [e1, e2] = [currentDomain.e1, currentDomain.e2];
+        ta = e1[0] / DYE_RES; tb = e1[1] / DYE_RES; tc = e2[0] / DYE_RES; td = e2[1] / DYE_RES;
       }
       const det = Math.abs(ta * td - tb * tc);
       const q = 0.5 * (ta * ta + tb * tb + tc * tc + td * td);
@@ -312,15 +287,14 @@ export function createSparkSystem(deps) {
       gl.uniform4fv(p.u.uTint, sparkTintBuf);
       gl.uniform1fv(p.u.uRad, sparkRadBuf);
       gl.uniform1i(p.u.uSpeckFrom, SPARK_N);
+      const drawPts = (off, n, scale, gain) => {
+        gl.uniform1f(p.u.uScale, scale);
+        gl.uniform1f(p.u.uGain, gain);
+        gl.drawArrays(gl.POINTS, off, n);
+      };
       if (alive) {
-        if (sparkHalo > 0) {
-          gl.uniform1f(p.u.uScale, 3.5 * sparkSize);
-          gl.uniform1f(p.u.uGain, sparkHalo);
-          gl.drawArrays(gl.POINTS, 0, SPARK_N);
-        }
-        gl.uniform1f(p.u.uScale, sparkSize);
-        gl.uniform1f(p.u.uGain, 1);
-        gl.drawArrays(gl.POINTS, 0, SPARK_N);
+        if (sparkHalo > 0) drawPts(0, SPARK_N, 3.5 * sparkSize, sparkHalo);
+        drawPts(0, SPARK_N, sparkSize, 1);
       }
       if (specks) {
         const max = typeof gl.blendEquation === 'function' && gl.MAX !== undefined;
@@ -330,16 +304,9 @@ export function createSparkSystem(deps) {
         gl.uniform4f(p.u.uSpeckTint, speckTint[0], speckTint[1], speckTint[2], speckRest);
         gl.uniform1f(p.u.uSpeckRad, speckRad);
         gl.uniform1f(p.u.uTime, simTime);
-        if (speckHalo > 0) {
-          gl.uniform1f(p.u.uSpeckHalo, 1);
-          gl.uniform1f(p.u.uScale, 4);
-          gl.uniform1f(p.u.uGain, speckHalo);
-          gl.drawArrays(gl.POINTS, SPARK_N, speckN);
-        }
+        if (speckHalo > 0) { gl.uniform1f(p.u.uSpeckHalo, 1); drawPts(SPARK_N, speckN, 4, speckHalo); }
         gl.uniform1f(p.u.uSpeckHalo, 0);
-        gl.uniform1f(p.u.uScale, 1);
-        gl.uniform1f(p.u.uGain, 1);
-        gl.drawArrays(gl.POINTS, SPARK_N, speckN);
+        drawPts(SPARK_N, speckN, 1, 1);
         if (max) gl.blendEquation(gl.FUNC_ADD);
       }
     }
@@ -473,30 +440,28 @@ export function createSparkSystem(deps) {
   }
 
   function setSparkLook(o = null) {
-    const num = (x, d, lo, hi) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
     if (o) {
-      sparkLife = num(o.life, sparkLife, 0.1, 6);
-      sparkTau = num(o.tau, sparkTau, 0.02, 3);
-      sparkSize = num(o.size, sparkSize, 0.2, 6);
-      sparkTrail = num(o.trail, sparkTrail, 0, 0.99);
-      sparkHalo = num(o.halo, sparkHalo, 0, 1);
+      sparkLife = clampNum(o.life, sparkLife, 0.1, 6);
+      sparkTau = clampNum(o.tau, sparkTau, 0.02, 3);
+      sparkSize = clampNum(o.size, sparkSize, 0.2, 6);
+      sparkTrail = clampNum(o.trail, sparkTrail, 0, 0.99);
+      sparkHalo = clampNum(o.halo, sparkHalo, 0, 1);
       if (o.show !== undefined) sparkShow = !!o.show;
     }
     return { life: sparkLife, tau: sparkTau, size: sparkSize, trail: sparkTrail, halo: sparkHalo, show: sparkShow ? 1 : 0 };
   }
 
   function setSpecks(o = null) {
-    const num = (x, d, lo, hi) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
     if (o) {
       const was = speckN;
-      speckWant = num(o.n, speckWant, 0, SPECK_N);
+      speckWant = clampNum(o.n, speckWant, 0, SPECK_N);
       speckN = Math.ceil(speckWant - 1e-9);
-      speckLife = num(o.life, speckLife, 0.5, 600);
-      speckRad = num(o.size, speckRad, 0, 1);
-      speckRest = num(o.rest, speckRest, 0, 1);
-      speckHalo = num(o.halo, speckHalo, 0, 1);
+      speckLife = clampNum(o.life, speckLife, 0.5, 600);
+      speckRad = clampNum(o.size, speckRad, 0, 1);
+      speckRest = clampNum(o.rest, speckRest, 0, 1);
+      speckHalo = clampNum(o.halo, speckHalo, 0, 1);
       if (Array.isArray(o.tint) && o.tint.length >= 3) {
-        for (let i = 0; i < 3; i++) speckTint[i] = num(o.tint[i], speckTint[i], 0, 1);
+        for (let i = 0; i < 3; i++) speckTint[i] = clampNum(o.tint[i], speckTint[i], 0, 1);
       }
       if (was > 0 && speckN === 0) speckOff();
     }
@@ -521,22 +486,11 @@ export function createSparkSystem(deps) {
     return out;
   }
 
-  function resetOnInit() {
+  function resetState() {
     sparkOk = false;
     sparkLit = false;
     sparkUpdateP = sparkDrawP = sparkFadeP = sparkLitP = null;
     sparkStateFbo = sparkInkFbo = litFbo = null;
-  }
-
-  function onContextLost() {
-    sparkOk = false;
-    sparkLit = false;
-    sparkStateFbo = sparkInkFbo = litFbo = null;
-  }
-
-  function wrapTextures(list) {
-    if (litFbo) list.push(litFbo);
-    if (sparkInkFbo) list.push(sparkInkFbo);
   }
 
   return {
@@ -546,9 +500,12 @@ export function createSparkSystem(deps) {
     remapOldInk,
     remapH,
     remapE,
-    resetOnInit,
-    onContextLost,
-    wrapTextures,
+    resetOnInit: resetState,
+    onContextLost: resetState,
+    wrapTextures(list) {
+      if (litFbo) list.push(litFbo);
+      if (sparkInkFbo) list.push(sparkInkFbo);
+    },
     kill,
     inkWipe,
     spawn,

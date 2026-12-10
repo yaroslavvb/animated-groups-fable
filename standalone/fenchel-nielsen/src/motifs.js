@@ -1,43 +1,6 @@
-// motifs.js — the figures of the prints that put ONE FIGURE ROUND EVERY FEATURE, each in the feature's colour, as
-// bands with a dark edge on the theme's own ground: the prints that stand in the list where the commas stood.
-//
-// His note (Sat 5 Dec 2026, 22:23, with the page open): "The commas doesn't look good because now I'm using black
-// mode by default ... It looks overly bright. So I wanna figure out some other pattern to use instead of commas and
-// make it a uniform setting across by defaults, because right now the commas sometimes it's, there's blue commas and
-// sometimes it's other commas. Make it in the style of, um, Kagome and Voronoi. But I want some interesting
-// asymmetric pattern. So maybe give me, um, a couple of choices of the pattern that I use, uh, so that it should be
-// something that allows me to use chirality, and it should also respect the dark and light theme." And at 23:50: "I
-// really need a good pattern to replace comma, because if I'm gonna introduce the unfolding, I wanna be able to match
-// the unfolding to the pattern in the curve on the surface".
-//
-// What the commas had right is kept, and it is what an unfolding needs: a figure is RIGID and TIED TO ITS FEATURE
-// (commas.js: one angle per feature, laid once, then only moved), it has no symmetry of its own, and round a cone
-// point of order p stand p of it, a p-th of a turn apart. So the print's symmetries are the surface's and no others:
-// the hand of every figure is the hand of the surface there, and a mirror or a glide shows as figures of the other
-// hand. What is new is the figure, and how it is painted: by this page itself on every surface (the commas were laid
-// by the pane of "Two features, two handles" on some, pale green, and by this page on the others), in the feature's
-// colour with a dark edge on the theme's ground, as the bands of the Voronoi chainmail and of the Kagome weave are.
-//
-//   'scrolls'    a band that runs in and curls up into a spiral (a scroll, a fiddlehead): round a point of order p,
-//                p of them, all curling the same way
-//   'pinwheels'  straight planks laid round the point as the bands of a weave lie round it: each one's near end cut
-//                against the side of the plank before it, its far end running out free
-//   'drops'      the comma itself (commas.js), with the edge: in the list it keeps the name Commas
-//
-// Every figure is made in the TANGENT PLANE at its feature ([x, y]; lengths along the rays from the feature are
-// true), and carried to the surface by the map that keeps those rays (lift): so p figures a p-th of a turn apart in
-// the plane are exactly that on the surface. A figure of size s round a cone point of order p keeps within
-// reachOf(p) * s of the point, edge and all, and round a corner within cornerReachOf(p) * s: the room the commas
-// have (commas.js: coneReach, cornerReach), so the sizes found for the commas hold for every one of these.
-// A corner that a polygon's side ends at is given TWICE running: both drawers (disc.js roundKeep, chain-gl.js) round
-// an outline off between its points and keep a corner where a point stands twice.
-//
-//   figure(style, order, size)   -> { fill: [polygon, ...], edge: [polygon, ...] }   round a cone point (order 1: a lone figure)
-//   kaleido(style, order, size)  -> the same round a corner of order p: one figure in each of its 2p wedges, each the
-//                                   mirror image of its neighbours
-//   lone(style, radius)          -> a lone figure within that radius of the origin
-//   lift(polygon, kind)          -> the polygon on the surface: [x, y, z] (kind 'H': the hyperboloid; 'S': the
-//                                   sphere; else the plane, z = 1)
+// motifs.js — rigid feature motifs ('scrolls', 'pinwheels', 'drops') in tangent coordinates with dark outlines.
+//   figure(style, order, size), kaleido(style, order, size), lone(style, radius) -> { fill, edge }
+//   lift(polygon, kind) -> [x, y, z] on H^2, S^2, or R^2; sharp corners are duplicated for roundKeep rounding.
 
 const TAU = 2 * Math.PI;
 
@@ -149,14 +112,19 @@ export function lift(poly, kind) {
 // each of its figures: a p-th of a turn round a cone point of order p, a 2p-th round a corner of order p (less what
 // keeps it clear of the two mirrors). A lone figure (a handle's end, a cusp, a plane with no symmetry) has the disc.
 
+/** Tapered curved comma polygon (outer/inner sides + rounded head) evaluated via `at(r, phi)`. */
+export function buildCommaPoly(N, headSteps, rh, a, sweep, hand, at, base = 0) {
+  const poly = [];
+  for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, base + hand * sweep * u)); }
+  for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, base + hand * sweep * u)); }
+  for (let i = 1; i < headSteps; i++) { const t = Math.PI + (Math.PI * i) / headSteps, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), base + hand * Math.atan2(hy, hx))); }
+  return poly;
+}
+
 /** The comma of commas.js (commaPolys), the head on the x axis at the distance rh, the tail curling on anticlockwise. */
 function commaIn(p, rh, a, sweep, phi0 = 0) {
-  const N = p > 18 ? 7 : p > 9 ? 11 : 16, poly = [];
-  const at = (r, phi) => [r * Math.cos(phi0 + phi), r * Math.sin(phi0 + phi)];
-  for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, sweep * u)); }
-  for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, sweep * u)); }
-  for (let i = 1; i < 10; i++) { const t = Math.PI + (Math.PI * i) / 10, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), Math.atan2(hy, hx))); }
-  return poly;
+  const N = p > 18 ? 7 : p > 9 ? 11 : 16;
+  return buildCommaPoly(N, 10, rh, a, sweep, 1, (r, phi) => [r * Math.cos(phi0 + phi), r * Math.sin(phi0 + phi)]);
 }
 
 /** How many times a scroll's band goes round its eye, and how much nearer the eye it ends than it began. */

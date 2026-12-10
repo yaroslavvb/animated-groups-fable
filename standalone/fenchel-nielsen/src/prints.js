@@ -1,27 +1,5 @@
-// prints.js — the other prints made of the features' cells (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a
-// clickable thing ... I should be able to click it and select other patterns. Figure out maybe five other compelling
-// patterns. For ideas, maybe look at bands and rings").
-//
-// The chainmail is one way of drawing a feature's cell, the part of the surface that lies nearer to it than to any
-// other feature (pattern.js, rims): its rim, pushed out so that neighbours link. These are others. Each is made of
-// the same measurement, how far the cell reaches along every ray from its feature, so each has what the chainmail
-// has: it is the same however the surface is cut and wherever the picture stands, and it moves continuously with
-// every Length and Twist.
-//
-//   rings    the largest round ring that fits inside a feature's link of mail: a circle about a cone point, a curve
-//            at one distance beside a line, a horocycle about a cusp ("Cone circles" of the Spherical pillow playground)
-//   pebbles  the cell itself, drawn in a little from its walls, its corners rounded, filled in the feature's colour
-//   ripples  the level curves of the distance to the nearest feature, a fixed step apart: round every feature the
-//            rings of one radius after another, each as far as the cell goes, where the next feature's take over
-//
-// An entry is a list of strands with { strands: true, reach }; a strand is a list of points with
-//   open     an open run (else closed)
-//   h, i0    how far apart its points stand, and how its points are counted (as a rim's: pattern.js, rims)
-//   look     'mail' (a ribbon with a dark edge, the default), 'plain' (a line in the feature's colour), 'fill' (its
-//            inside, in the feature's colour), 'edge' (a thin line in the dark of the feature's colour)
-//   rib, wmax   half its width on the surface, and its width on the screen at most (px)
-//   half     for a 'fill' made of a rim and its way back along the feature's line: how many points the rim has
-//   level    for a ripple: which ring it is (a picture drawn small leaves out every second, or more)
+// prints.js — cell-based prints (rings, pebbles, ripples) derived from feature Voronoi/collar radii.
+// Each entry is `{ strands: true, reach }` containing strands (`open`, `h`, `i0`, `look`, `rib`, `wmax`, `half`, `level`).
 
 import { rims, collars, OVERLAP } from './pattern.js';
 import { areaOf } from './tree.js';
@@ -143,25 +121,20 @@ export function voronoiOutlineOf(model, starts) {
  */
 export function runsBeyond(rs, n, rho, closed) {
   const v = (k) => rs[((k % n) + n) % n] - rho, out = [];
+  let k0 = 0, start = null;
   if (closed) {
-    let k0 = -1;
+    k0 = -1;
     for (let k = 0; k < n; k++) if (!(v(k) > 0)) { k0 = k; break; }
     if (k0 < 0) return [[0, n, true]];
-    let start = null;
-    for (let i = 1; i <= n; i++) {
-      const k = k0 + i, a = v(k - 1), b = v(k);
-      if (!(a > 0) && b > 0) start = k - 1 + a / (a - b);
-      else if (a > 0 && !(b > 0)) { if (start !== null) out.push([start, k - 1 + a / (a - b)]); start = null; }
-    }
-    return out;
+  } else if (v(0) > 0) {
+    start = 0;
   }
-  let start = v(0) > 0 ? 0 : null;
-  for (let k = 1; k <= n; k++) {
-    const a = v(k - 1), b = v(k);
+  for (let i = 1; i <= n; i++) {
+    const k = k0 + i, a = v(k - 1), b = v(k);
     if (!(a > 0) && b > 0) start = k - 1 + a / (a - b);
-    else if (a > 0 && !(b > 0)) { if (start !== null) out.push([start, k - 1 + a / (a - b)]); start = null; }
+    else if (a > 0 && !(b > 0) && start !== null) { out.push([start, k - 1 + a / (a - b)]); start = null; }
   }
-  if (start !== null) out.push([start, n]);
+  if (!closed && start !== null) out.push([start, n]);
   return out;
 }
 
@@ -256,18 +229,26 @@ function hasAdjacentFlippedPointSite(m, f) {
  * point site shares its feature index `f` with an adjacent `flip: false` point site (e.g. `3*3`, `2*22`),
  * so touching pebbles across a mirror never share the same color in 2D or WebGL2.
  */
-function tagEuclidPebbleFlipColors(model, out) {
-  const m = modelOfEuclid(model.st);
-  const mAlt = model.st && model.st.key === '2*22' ? modelOfEuclid({ ...model.st, len: 1.4 }) : null;
+function tagFlipColors(out, hasFlip) {
   let nextSlot = out.length;
   for (let f = 0; f < out.length; f++) {
     const entry = out[f];
-    if (!entry) continue;
-    if (hasAdjacentFlippedPointSite(m, f) || (mAlt && hasAdjacentFlippedPointSite(mAlt, f))) {
+    if (entry && hasFlip(f)) {
       entry.flipColor = COLORS[nextSlot % COLORS.length];
       nextSlot++;
     }
   }
+}
+
+/**
+ * Tag Euclidean Pebble entries with a distinct `flipColor` whenever a `site.flip && !site.corner`
+ * point site shares its feature index `f` with an adjacent `flip: false` point site (e.g. `3*3`, `2*22`),
+ * so touching pebbles across a mirror never share the same color in 2D or WebGL2.
+ */
+function tagEuclidPebbleFlipColors(model, out) {
+  const m = modelOfEuclid(model.st);
+  const mAlt = model.st && model.st.key === '2*22' ? modelOfEuclid({ ...model.st, len: 1.4 }) : null;
+  tagFlipColors(out, (f) => hasAdjacentFlippedPointSite(m, f) || (mAlt && hasAdjacentFlippedPointSite(mAlt, f)));
 }
 
 function hasAdjacentFlippedSphereSite(sc, f) {
@@ -301,15 +282,7 @@ function hasAdjacentFlippedSphereSite(sc, f) {
 
 function tagSpherePebbleFlipColors(model, out) {
   const sc = sceneSphere({ ...model.st, view: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
-  let nextSlot = out.length;
-  for (let f = 0; f < out.length; f++) {
-    const entry = out[f];
-    if (!entry) continue;
-    if (hasAdjacentFlippedSphereSite(sc, f)) {
-      entry.flipColor = COLORS[nextSlot % COLORS.length];
-      nextSlot++;
-    }
-  }
+  tagFlipColors(out, (f) => hasAdjacentFlippedSphereSite(sc, f));
 }
 
 export function printOf(model, starts, kind) {

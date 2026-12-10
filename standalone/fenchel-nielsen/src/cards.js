@@ -1,20 +1,4 @@
-// cards.js — the ⓘ's card: which card a surface has, who is on it, how its signature is read. No page, no document.
-//
-// His ask, Fri 4 Dec 2026, late: "Do a deep pass on the information cards ... when clicking on i, it should pop up
-// some information explaining why that orbifold is significant. Maybe make it a larger card, which pops up on the
-// screen and has compelling lay out explaining why it's significant, personal connections, maybe connections with
-// other fields ... interactive, so it pops up, and then people can click to view more things ... It shouldn't be very
-// heavy on text, but heavy on history, connection, and people." And, while it was being made: "current information
-// cards have information based on the earlier Fenchel-Nielsen about cutting into pairs of pants, but the focus has
-// shifted. The Fenchel-Nielsen functionality is advanced, so it's hidden away, and instead they should have more
-// generally available information there."
-//
-// So a card is not prose. It is a hook, a line of people, a timeline of dated events, connections to other fields and
-// relatives among the other surfaces: each a few words that open into a sentence or two (cards-data.js, made from
-// the files of cards/). Every surface of the famous list has its own, however it is written (732 is 237); any other
-// surface has its kind's. A person and a field have a page each, made here from the cards they stand on, so that one
-// can go from a surface to Klein, from Klein to the other surfaces he is on, from one of those to chemistry.
-// about.js is the card on the screen; this file is what it asks.
+// cards.js — Lookup, person/field indexing, and cross-linking for the ⓘ info card data (`cards-data.js`).
 
 import { CARDS, PEOPLE } from './cards-data.js';
 import { parseSignature, classifySignature } from './signature.js';

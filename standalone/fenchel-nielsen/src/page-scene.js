@@ -9,32 +9,14 @@ import { framesOf, commasEuclid } from './commas.js';
 import { chartGeom } from './chart.js';
 import { keyOf } from './tree.js';
 
-/**
- * The weave (his ask of Wed 2 Dec 2026: "I want the weave"): a band along every short simple closed geodesic of the
- * surface (weave.js), each in the colour of what it parts (weaving.js). While a slider moves, the classes at hand
- * are read anew for the new numbers (a tenth of a millisecond), and a search for classes that have come near is made
- * as soon as one may be in sight (W.stale reaches 1): a class then comes in with no width, and the picture is a
- * matter of the numbers alone. A search takes 1 to 4 ms on a surface of up to five features. Where it is dear (six
- * cone points: 20 ms) it waits until the hand rests, or until a band could be a tenth of its width (stale 3); a
- * class found already in sight grows to its width.
- */
+/** Weave bands along short simple closed geodesics; rigid 3-feature surfaces show shortest closed geodesics instead. */
 export const WEAVE = { W0: 0.055 };
-const GROW_MS = 320, SEARCH_CHEAP = 8;
-// A surface of three features (a sphere with three cone points or cusps) is rigid and has no simple closed geodesic:
-// there is no cut to make. Its shortest closed geodesics are shown instead, which cross themselves; they are many
-// (109 on three cusps under the rule for simple ones), so only those up to 1.4 times the shortest, full to 1.15.
+const GROW_MS = 320, SEARCH_CHEAP = 8, WEAVE_NARROW = 0.032, LOOSE_SEEN = 0.25;
 const WEAVE_LOOSE = { simple: false, CUT: 1.4, FADE0: 1.15 };
-// Where that shows the classes of one length only (237 and 23∞: the next are 1.76 and 1.37 times as long), the
-// weave is of one colour, which he called out (Wed 2 Dec 2026: "Right now it's using single color. It should use
-// multiple colors"). There the cut is moved out to take the next length in too, at its full width: LOOSE_NEXT times
-// that length. A length counts as shown if its band has LOOSE_SEEN of the full width; the next length is looked for
-// as far as LOOSE_WIDE. Only on a surface with no cut, so no slider: nothing there can jump.
-const LOOSE_WIDE = { simple: false, CUT: 2.2, FADE0: 2.1 }, LOOSE_NEXT = { CUT: 1.12, FADE0: 1.02 }, LOOSE_SEEN = 0.25;
-// A band is no wider than this share of the shortest class's length (half its width): on a small surface (237: 0.98)
-// bands as wide as on a large one would leave little else to see.
-const WEAVE_NARROW = 0.032;
+const LOOSE_WIDE = { simple: false, CUT: 2.2, FADE0: 2.1 }, LOOSE_NEXT = { CUT: 1.12, FADE0: 1.02 };
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const hyp0 = (W) => W.kind === 'H' && W.lmin > 0;
+const projPt = (T, C) => [T[0] * C[2] + T[1] * C[5] + T[2] * C[8], T[3] * C[2] + T[4] * C[5] + T[5] * C[8], T[6] * C[2] + T[7] * C[5] + T[8] * C[8]];
 
 export function looseWeave(m) {
   const all = weave(m, null, { ...WEAVE, ...WEAVE_LOOSE });
@@ -126,6 +108,21 @@ export function createSceneHelper(deps) {
     if (tag !== kagomeSaid) { kagomeSaid = tag; deps.say(); }
   }
 
+  function collectWeavePts(raw, lim, hyp) {
+    const pts = [], wit = [];
+    for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
+    for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+    if (wv.cornerAt.size) for (const c of raw.corners || []) { const j = wv.cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+    if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
+    return { pts, wit };
+  }
+
+  function emptyKagome(print, key, st) {
+    if (print.kind === 'kagome') setKagomeState(st, key, false);
+    wv.picked = print.kind === 'kagome' ? [] : null;
+    wv.pile = print.kind === 'kagome' ? [] : null;
+  }
+
   function evalKagomeStatus(quiet = true) {
     const m = deps.getModel();
     if (!m) return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
@@ -144,16 +141,10 @@ export function createSceneHelper(deps) {
       const stW = kagomeStaticStatus(m, W);
       if (stW) { setKagomeState(stW, key, quiet); return stW; }
     }
-    const hyp = m.kind === 'H';
+    const hyp = m.kind === 'H', R = 4.6, raw = scene(m, R);
     const k0 = hyp0(W) ? Math.min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0;
-    const R = 4.6;
-    const raw = scene(m, R);
     const lines = hyp ? linesOf(m, W, raw.tiles || [], R) : linesOf(m, W, null, R);
-    const lim = Math.cosh(R - 0.05), pts = [], wit = [];
-    for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
-    for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-    if (wv.cornerAt.size) for (const c of raw.corners || []) { const j = wv.cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-    if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
+    const { pts, wit } = collectWeavePts(raw, Math.cosh(R - 0.05), hyp);
     const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
     const groups = kagomeOf(W, lines, pts, wv.nF, new Map(), { ...kagomeKinds(wit), draw, width: () => k0, rate: rateOf(m, W) });
     const st = kagomeStatus(m, W, groups);
@@ -189,26 +180,23 @@ export function createSceneHelper(deps) {
     const feats = deps.getFeats();
     const times = deps.getTimes();
     if (m.kind === 'B' || m.kind === 'S') {
-      if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, null), encode(m), false);
-      wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null; return null;
+      emptyKagome(print, encode(m), kagomeStaticStatus(m, null));
+      return null;
     }
     const now = performance.now(), key = encode(m);
     let W = wv.W;
     if (!W || wv.at !== key) {
       const hasFunnel = m.kind === 'H' && ((m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0);
-      const weaveOpts = hasFunnel ? { ...WEAVE, CUT: 2.35, FADE0: 1.55 } : WEAVE;
-      W = weave(m, W, weaveOpts);
+      W = weave(m, W, hasFunnel ? { ...WEAVE, CUT: 2.35, FADE0: 1.55 } : WEAVE);
       if (W.fresh) {
         wv.memo = new Map(); wv.born = new Map(); wv.loose = false;
-        // (a surface of three features has no simple closed geodesic: its shortest closed geodesics are shown instead)
         const needLoose = m.kind === 'H' && !m.st.elementary && (!(W.lmin > 0) || (m.st.pants && m.st.pants.length === 1 && W.classes.length <= 1));
         if (needLoose) { const all = looseWeave(m); if (all.lmin > 0) { W = all; wv.loose = true; } }
       }
       wv.W = W; wv.at = key;
     }
     if (m.kind === 'E' && m.euclid) {
-      const lines = linesOf(m, W, null, disc.radius());
-      const byK = new Map();
+      const lines = linesOf(m, W, null, disc.radius()), byK = new Map();
       for (const l of lines) {
         let g = byK.get(l.k);
         if (!g) {
@@ -218,16 +206,13 @@ export function createSceneHelper(deps) {
         }
         g.lines.push({ p: l.p, t: l.t, half: l.half, a: l.a, b: l.b });
       }
-      if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, W), key, false);
-      wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null;
+      emptyKagome(print, key, kagomeStaticStatus(m, W));
       times.bands = lines.length;
       return [...byK.values()].reverse();
     }
     if (m.kind === 'H' && m.st.elementary) {
-      const lines = linesOf(m, W, [], disc.radius());
-      const half = bandOf(W, 0).half || WEAVE.W0;
-      if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, W), key, false);
-      wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null;
+      const lines = linesOf(m, W, [], disc.radius()), half = bandOf(W, 0).half || WEAVE.W0;
+      emptyKagome(print, key, kagomeStaticStatus(m, W));
       times.bands = lines.length;
       return lines.length ? [{ color: feats[0] ? feats[0].color : COLORS[0], lines: lines.map((l) => ({ n: l.n, half })), on: lit.has('1'), over: [] }] : [];
     }
@@ -239,32 +224,18 @@ export function createSceneHelper(deps) {
       } else if (!wv.timer) wv.timer = setTimeout(() => { wv.timer = 0; if (deps.woven()) deps.markDirty2AndRequest(); }, 170);
     }
     const wide = hyp0(W) ? Math.min(1, (WEAVE_NARROW * W.lmin) / (W.W0 || WEAVE.W0)) : 1;
-    // (the Kagome's bands are wider than the Weave's: lines are listed as far out as a band of its width can be seen)
     const k0 = print.kind === 'kagome' ? (hyp0(W) ? Math.min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0) : 0;
     const hyp = m.kind === 'H', R = hyp ? Math.min(sceneRadius(), disc.sightOf(k0 || (W.W0 || WEAVE.W0) * wide)) : disc.radius();
     const lines = hyp ? linesOf(m, W, raw.tiles || [], R) : linesOf(m, W, null, R);
-    // (the copies of the point features that every line between them and the middle is listed for)
-    const lim = Math.cosh(R - 0.05), pts = [];
-    for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
-    for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-    // (and, of a polygon of mirrors, the copies of its corners: load, wv.cornerAt)
-    if (wv.cornerAt.size) for (const c of raw.corners || []) { const j = wv.cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
-    // (and the places on the handles' waists, once a turn: what tells that a band runs round a handle)
-    const wit = [];
-    if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
+    const { pts, wit } = collectWeavePts(raw, Math.cosh(R - 0.05), hyp);
     let growing = false;
     const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
     const kinds = { ...kagomeKinds(wit.length ? wit : null, lit), loose: wv.loose };
     let groups;
     if (print.kind === 'kagome' && wv.loose) {
-      // (a surface of three features has no simple closed geodesic, and its closed geodesics cross themselves: no band
-      // of the kagome weave can be drawn there, which never lets a band of one colour cross one of its own)
       groups = []; wv.picked = []; wv.pile = [];
       setKagomeState(kagomeStaticStatus(m, { ...W, lmin: 0 }), key, false);
     } else if (print.kind === 'kagome') {
-      // (the kagome weave: one band of each colour, woven over and under by colour; weaving.js kagomeOf. Its bands are
-      // wider than the Weave's, as there are fewer; on the flat pillow they lie half way between the rows of cone
-      // points, where no three meet, and take the colours of their lines through them: the study's proposal 4)
       const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
       groups = kagomeOf(W, lines, pts, wv.nF, wv.memo, { ...kinds, draw, width: () => k0, born: wv.born.size ? (c) => grow(c.key) / (wide || 1) : null, rate: rateOf(m, W) });
       wv.picked = groups.picked;
@@ -449,36 +420,13 @@ export function createSceneHelper(deps) {
         if (rawRows && rawRows.length) {
           for (let i = 0; i < rawRows.length; i++) {
             const r = rawRows[i], x = featAt.get(keyOf(r)) || featAt.get('c' + r.c);
-            if (!x) continue;
-            const T = r.F, C = frames[x.i] || ID;
-            const c2 = C[2], c5 = C[5], c8 = C[8];
-            conesOut.push({
-              f: x.i,
-              T,
-              p: [
-                T[0] * c2 + T[1] * c5 + T[2] * c8,
-                T[3] * c2 + T[4] * c5 + T[5] * c8,
-                T[6] * c2 + T[7] * c5 + T[8] * c8,
-              ],
-              port: true,
-            });
+            if (x) conesOut.push({ f: x.i, T: r.F, p: projPt(r.F, frames[x.i] || ID), port: true });
           }
         }
         if (rawCusps && rawCusps.length) {
           for (let i = 0; i < rawCusps.length; i++) {
-            const r = rawCusps[i], T = r.F, C = frames[r.f] || ID;
-            const c2 = C[2], c5 = C[5], c8 = C[8];
-            conesOut.push({
-              f: r.f,
-              T,
-              p: [
-                T[0] * c2 + T[1] * c5 + T[2] * c8,
-                T[3] * c2 + T[4] * c5 + T[5] * c8,
-                T[6] * c2 + T[7] * c5 + T[8] * c8,
-              ],
-              port: true,
-              cusp: true,
-            });
+            const r = rawCusps[i];
+            conesOut.push({ f: r.f, T: r.F, p: projPt(r.F, frames[r.f] || ID), port: true, cusp: true });
           }
         }
         if (rawCorners && rawCorners.length) {

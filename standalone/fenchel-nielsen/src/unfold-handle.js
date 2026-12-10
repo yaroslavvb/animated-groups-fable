@@ -1,47 +1,4 @@
-// unfold-handle.js — Unfold for a surface with handles: the handles are cut and drawn back, the ball that is left opens
-// like a book into its tile, and the tile makes its pattern in the Poincaré disc.
-//
-// His note, Wed 9 Dec 2026, typed in the session: "Inspired by the unfolding example of "The Twist of O," can you
-// also add more unfolding visualizations to groups with O symmetry? Groups with handles, uh, I want to have ability
-// to click unfold and visualize the unfolding for them."
-//
-// The Twist of o cuts a torus twice, each cut where the eye sees it: along a loop into a tube, along a line into the
-// tile. A torus with a cone point, or a surface with two handles, is a hyperbolic surface, and it is cut the same
-// way here, in the shape the page already draws such a surface in (figure.js: a ball with handles and spikes, all in
-// one plane):
-//
-//   the cell     B, a polygon of the hyperbolic plane: the ball's front, and its back. Round its rim, in order: a
-//                corner of the angle π/n for a cone point of order n (the spike), and for each handle three sides
-//                with right angles between them: a MOUTH, a short stretch of rim, a mouth (the handle's two feet).
-//                Of all polygons with these angles it is the one whose sides touch one circle (kaleido.js,
-//                tangentialPolygon): the roundest, as the cells of unfold-hyp.js are.
-//   the surface  two copies of B, front and back, sewn along the rim, each handle a tube from one mouth to the other.
-//   the cuts     every handle round its middle (its cuff: the loop), and the rim (the line), all but the stretch
-//                under the first handle: that one is the hinge.
-//   the tile     B and its mirror image in the hinge: a polygon of 8g − 4 + 2k sides for g handles and k cone
-//                points, all its corners right angles but the cone points'. Every side pairing is a slide.
-//   the motion   t = 1 the surface. First each cut handle is drawn back into the rim it grew from (the half tube
-//                uncurls and shortens: its sheet is the strip of B along its mouth, which a handle stretches); then
-//                the front turns over the hinge, a rigid half-turn of hyperbolic space as every flap of
-//                unfold-hyp.js makes, while the puff goes out of both: t = 0, the flat tile in the Poincaré disc.
-//                The eye of the ball model glides with it: the ball is seen from its own middle, the tile from the
-//                middle of its hinge.
-//
-// Nothing is an isometry on the way but the half-turn (a closed surface with a handle has no place in space where
-// it is one): the handles are shown, not measured. The shape is the roundest the angles allow, not the one the
-// Length and Twist cards have set: Unfold shows the surface's kind, as it does everywhere on the page.
-//
-// A scene made here has the shape of unfold.js's, with `hyp` set, so unfold-hyp.js plays its pattern (tiling.js of
-// The Folding: hyperbolic) and unfold.js its first leg, its look and its eye; unfold-hyp.js hands over to this file
-// for the scene and for the map. Pure: no DOM, no WebGL (test/unfold-handle.test.js runs it in node).
-//
-//   handleUnfoldKey(sig)        the key of a surface by its signature (model.js, sigOf): 'h:o2', 'h:o3.3', 'h:oo';
-//                               null for a surface this cannot unfold (a cusp, a mirror, a funnel, a cross-cap; the
-//                               flat torus is unfold.js's own)
-//   canUnfoldHandle(key)        is the key one of them?
-//   buildUnfoldHandle(key)   -> a scene, not yet mapped; null if it cannot be made
-//   mapUnfoldHandle(scene, t)   t = 1 the surface, 0 the flat tile
-//   handleWorld(key)            the geometry alone (the cell, the tile, the mouths): for tests and tools
+// unfold-handle.js — Unfold for orientable surfaces with handles: cut handles open, ball unfolds like a book into a hyperbolic tile and Poincaré disc tiling. Pure: no DOM, no WebGL.
 
 import { form, onSheet, mul, apply, inv, ident, reflection, rotation, boost, toDisc, toKlein, fromKlein, dist, classify, lineThrough, footOn, polygonArea, angleAt } from '../../the-folding/hyperbolic/src/h2.js';
 import { rotLine } from '../../the-folding/hyperbolic/src/h3.js';
@@ -52,41 +9,81 @@ import { hingeSchedule } from '../../the-folding/src/folds/hinge.js';
 import { classColor, hexToRgb } from '../../the-folding/src/palette.js';
 
 const PI = Math.PI;
-const clamp01 = (v) => { const x = Number(v); return x > 0 ? (x < 1 ? x : 1) : 0; };
-const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+export const clamp01 = (v) => { const x = Number(v); return x > 0 ? (x < 1 ? x : 1) : 0; };
+export const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const smoother = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (10 + x * (6 * x - 15)));
 const wrap = (a) => { let x = a % (2 * PI); if (x > PI) x -= 2 * PI; else if (x <= -PI) x += 2 * PI; return x; };
 
-/**
- * The numbers of the picture.
- *   depth    how far in from a mouth the strip reaches that a handle is made of, in mouths' lengths
- *   round    a handle's tube, as wide as this share of its foot
- *   hole     the room under a handle, in its tube's widths
- *   lean     the most a handle's tube points off the handle's own axis where it sets out (the feet of a ball with
- *            one handle face nearly opposite ways, 72 degrees off the axis each, and a tube that left each squarely
- *            would be a loop far wider than the ball: there it leaves its mouth at a slant)
- *   bend     the least radius of a handle's middle line, in its tube's radii
- *   round0   the share of a half handle over which its section goes from the mouth's lens to the tube's circle
- *   inward   a tube is narrower than its foot: of the difference, the share by which the tube stands toward the
- *            handle's own hole (0: over the middle of the foot; 1: its inner side runs straight on from the rim)
- *   open     a cut half handle stays a round tube until this share of it is left out; then it opens into the mouth
- *   plump    the ball's height at its highest point, in inradii of the cell (fold.js, PLUMP)
- *   book     the share of the fold that is the half-turn (the rest, from the surface, is the handles)
- *   seconds  the whole fold
- *   most     handles and sides at most (the cell of seven handles already fills the disc)
- */
 export const HANDLE = Object.freeze({
   depth: 0.27, round: 0.42, hole: 1.8, lean: (48 * PI) / 180, bend: 1.7, round0: 0.4, inward: 0.55, open: 0.5, plump: 0.56, book: 0.6, seconds: 7.6,
   handlesMost: 8, sidesMost: 44, orderMost: 99,
 });
-/**
- * Rings of the cell's mesh (per / sqrt(sides), between least and most); rows of a handle's strip, from its mouth to
- * where it joins the ball.
- */
 export const RINGS = Object.freeze({ least: 12, most: 24, per: 72, rows: 16 });
 const NF = 48;
-/** The print's texture, texels a side (unfold-hyp.js, PRINT_SIZE). */
-const PRINT_SIZE = Object.freeze({ small: 512, large: 1024 });
+
+// Shared constants & helpers across unfold-handle.js, unfold-hyp.js, and unfold.js.
+export const PRINT_SIZE = Object.freeze({ small: 512, large: 1024 });
+export const UNFOLD_WIDTHS = Object.freeze({ edge: 4.5, crease: 1.6, axis: 2.2, cut: 1.9, copy: 1.1, copyMoving: 2.6, copyMirror: 2.2, rim: 1.3 });
+export const EDGE_XRAY = 0.42, KALEIDO_EDGE_XRAY = 0.85, CREASE_GONE = 0.07;
+export const EYE_PACE = 2.2, EYE_STEPS = 240, EYE_START = 0.015;
+export const bakeDiscSize = (D) => (Math.tanh((Math.acosh(Math.max(1, D.centre[2])) + D.radius) / 2) > 0.55 ? PRINT_SIZE.large : PRINT_SIZE.small);
+
+export function frameOf(pos, n, size) {
+  if (!n) return null;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let k = 0; k < 3 * n; k += 3) {
+    const px = pos[k], py = pos[k + 1], pz = pos[k + 2];
+    if (px < x0) x0 = px; if (px > x1) x1 = px;
+    if (py < y0) y0 = py; if (py > y1) y1 = py;
+    if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+  }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+  let r2 = 0;
+  for (let k = 0; k < 3 * n; k += 3) {
+    const dx = pos[k] - cx, dy = pos[k + 1] - cy, dz = pos[k + 2] - cz, d = dx * dx + dy * dy + dz * dz;
+    if (d > r2) r2 = d;
+  }
+  return { center: [cx, cy, cz], radius: Math.sqrt(r2) || size };
+}
+
+export function initHypScene(scene, mapFn) {
+  mapFn(scene, 0);
+  scene.hyp.flat = { center: scene.frame.center.slice(), radius: scene.frame.radius };
+  scene.size = scene.frame.radius / 0.7;
+  return scene;
+}
+
+export function pushBaseEdges(lines, scene, k, look, seamColour) {
+  const mx = scene.group.fold === 'disc' ? KALEIDO_EDGE_XRAY : EDGE_XRAY;
+  const ink = look.ink || [0.1, 0.1, 0.12];
+  for (const e of scene.edges) if (!e.mirror) lines.push({ points: e.out, color: seamColour(e), width: UNFOLD_WIDTHS.edge * k, xray: EDGE_XRAY });
+  for (const e of scene.edges) if (e.mirror) lines.push({ points: e.out, color: look.mirror || ink, width: UNFOLD_WIDTHS.edge * k, xray: mx });
+}
+
+export function finalizeEyeWay(eye, F0, F1) {
+  const dc = [F1.c[0] - F0.c[0], F1.c[1] - F0.c[1], F1.c[2] - F0.c[2]], dl = Math.hypot(dc[0], dc[1], dc[2]);
+  const dr = Math.max(F1.r, F0.r + dl) - F0.r, rho = (F0.r + dr) / F0.r;
+  eye.F0 = F0; eye.dc = dc; eye.dr = dr; eye.rho = rho;
+  return { dl, dr, rho, A: dl * dl - dr * dr, lg: Math.log(rho) };
+}
+
+export function smoothEyeWay(eye) {
+  const g = eye.g, raw = Float32Array.from(g);
+  for (let i = EYE_STEPS - 1; i >= 0; i--) g[i] = Math.max(g[i], g[i + 1] - EYE_PACE / EYE_STEPS);
+  let M = 0;
+  for (let i = 1; i <= EYE_STEPS; i++) { const u = i / EYE_STEPS; M = Math.max(M, (raw[i] * (u + EYE_START)) / (u * u)); }
+  for (let i = 0; i <= EYE_STEPS; i++) { const u = i / EYE_STEPS; g[i] = Math.min(g[i], (M * u * u) / (u + EYE_START)); }
+  eye.pace = M;
+  return eye;
+}
+
+export function evalEyeFrame(E, place, u) {
+  const x = clamp01(u) * EYE_STEPS, i = Math.min(EYE_STEPS - 1, Math.floor(x));
+  const g = E.g[i] + (E.g[i + 1] - E.g[i]) * (x - i);
+  if (!(g > 0)) return E.F0.home ? { c: place.home.c.slice(), r: place.home.r } : { c: place.toWorld(E.F0.c), r: E.F0.r * E.k * place.sc };
+  const lam = E.rho > 1 + 1e-9 ? (Math.pow(E.rho, g) - 1) / (E.rho - 1) : g;
+  return { c: place.toWorld([E.F0.c[0] + lam * E.dc[0], E.F0.c[1] + lam * E.dc[1], E.F0.c[2] + lam * E.dc[2]]), r: (E.F0.r + lam * E.dr) * E.k * place.sc };
+}
 
 // ---- the key ---------------------------------------------------------------------------------------------------------
 const KEY = /^h:(o+)((?:\d+(?:\.\d+)*)?)$/;
@@ -296,7 +293,8 @@ function designHandles(W) {
     };
     const q = [0, 0, 0];
     for (const [M, sgn] of [[Ma, 1], [Mb, -1]]) {
-      M.p1x = new Float64Array(NF + 1); M.p1y = new Float64Array(NF + 1); M.a1 = new Float64Array(NF + 1); M.L = L;
+      const f64 = () => new Float64Array(NF + 1);
+      M.p1x = f64(); M.p1y = f64(); M.a1 = f64(); M.L = L;
       for (let i = 0; i <= NF; i++) {
         local((i / NF) * L, q);
         const x = sgn * q[0], y = q[1], hx = sgn * Math.cos(q[2]), hy = Math.sin(q[2]);
@@ -304,9 +302,8 @@ function designHandles(W) {
         const raw = Math.atan2(hx * ex[1] + hy * o[1], hx * ex[0] + hy * o[0]);
         M.a1[i] = i ? M.a1[i - 1] + wrap(raw - M.a1[i - 1]) : M.a0[0] + wrap(raw - M.a0[0]);
       }
-      // (the sums the middle line is made of at any share of the way, exact at both ends)
-      M.T0x = new Float64Array(NF + 1); M.T0y = new Float64Array(NF + 1); M.T1x = new Float64Array(NF + 1); M.T1y = new Float64Array(NF + 1);
-      M.Cx = new Float64Array(NF + 1); M.Cy = new Float64Array(NF + 1); M.al = new Float64Array(NF + 1); M.at = -1;
+      M.T0x = f64(); M.T0y = f64(); M.T1x = f64(); M.T1y = f64();
+      M.Cx = f64(); M.Cy = f64(); M.al = f64(); M.at = -1;
       lineAt(M, 0, M.T0x, M.T0y, null);
       lineAt(M, 1, M.T1x, M.T1y, null);
     }
@@ -413,19 +410,13 @@ function put(W, rec, st, out, o) {
 
 // ---- the mesh --------------------------------------------------------------------------------------------------------
 const alongSide = (x) => (1 - Math.cos(PI * x)) / 2;
-/**
- * A fan of the cell about the middle of its circle, in its own frame (Klein coordinates: its sides are straight).
- * Ring j of the N has j steps along each side, crowding toward the corners; the rings at even steps of the Poincaré
- * disc's radius.
- */
-function fan(W, N) {
-  const { cell } = W, k = cell.k, VK = cell.VK, kr = Math.tanh(cell.rho), frac = new Float64Array(N + 1), pc = Math.tanh(cell.rho / 2);
-  for (let j = 0; j <= N; j++) { const p = pc * (j / N); frac[j] = j === N ? 1 : (2 * p) / (1 + p * p) / kr; }
-  const count = 1 + (k * N * (N + 1)) / 2, P = new Float64Array(2 * count);
+
+function buildFanMesh(k, N, frac, rimFn, nb = null) {
+  const fanCount = 1 + (k * N * (N + 1)) / 2, P = new Float64Array(2 * (nb ?? fanCount));
   const id = (j, i, m) => (j === 0 ? 0 : 1 + (k * j * (j - 1)) / 2 + ((i * j + m) % (k * j)));
   for (let j = 1; j <= N; j++) for (let i = 0; i < k; i++) for (let m = 0; m < j; m++) {
-    const s = alongSide(m / j), a = VK[i], b = VK[(i + 1) % k], r = frac[j], o = 2 * id(j, i, m);
-    P[o] = r * (a[0] + s * (b[0] - a[0])); P[o + 1] = r * (a[1] + s * (b[1] - a[1]));
+    const q = rimFn(i, alongSide(m / j)), r = frac[j], o = 2 * id(j, i, m);
+    P[o] = r * q[0]; P[o + 1] = r * q[1];
   }
   const tri = [];
   const add = (a, b, c) => {
@@ -436,55 +427,53 @@ function fan(W, N) {
     add(id(j, i, m), id(j + 1, i, m), id(j + 1, i, m + 1));
     if (m < j) add(id(j, i, m), id(j + 1, i, m + 1), id(j, i, m + 1));
   }
-  return { count, P, tri, id, N };
+  return { count: fanCount, P, tri, id, add, N };
 }
-/** The points of the cell's side s, corner to corner, in its own frame: `steps` steps, crowding toward the corners. */
+
+function fan(W, N) {
+  const { cell } = W, k = cell.k, VK = cell.VK, kr = Math.tanh(cell.rho), frac = new Float64Array(N + 1), pc = Math.tanh(cell.rho / 2);
+  for (let j = 0; j <= N; j++) { const p = pc * (j / N); frac[j] = j === N ? 1 : (2 * p) / (1 + p * p) / kr; }
+  return buildFanMesh(k, N, frac, (i, s) => {
+    const a = VK[i], b = VK[(i + 1) % k];
+    return [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])];
+  });
+}
+
 function sidePoints(W, s, steps) {
   const { VK, k } = W.cell, a = VK[s], b = VK[(s + 1) % k], out = [];
   for (let m = 0; m <= steps; m++) { const t = alongSide(m / steps); out.push(fromKlein(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))); }
   return out;
 }
-/**
- * A plain mesh of the tile, for the flat pattern: the cell's fan and its mirror image.
- *   rings   of the fan;  steps: along each side of the outline
- * -> { n, X, U, uv, piece, tri, boundary: [{ edge, kind, cls, X, U, piece }], density } (U: each vertex in the cell's frame)
- */
+
 export function tileMesh(W, rings, steps = 0) {
   const F = fan(W, rings), onHinge = new Uint8Array(F.count);
   for (let m = 0; m <= rings; m++) onHinge[F.id(rings, W.cell.hinge, m)] = 1;
   return sheetOf(W, { count: F.count, P: F.P, tri: F.tri, onHinge }, rings, steps || Math.max(12, rings));
 }
 
-/** The point of the cell's side s at the distance d from its first corner, toward its second (the cell's frame). */
-function onSide(W, s, d) {
-  const { verts, k } = W.cell, A = verts[s], B = verts[(s + 1) % k], L = dist(A, B), cL = Math.cosh(L), sL = Math.sinh(L), cd = Math.cosh(d), sd = Math.sinh(d);
-  return onSheet([cd * A[0] + (sd * (B[0] - cL * A[0])) / sL, cd * A[1] + (sd * (B[1] - cL * A[1])) / sL, cd * A[2] + (sd * (B[2] - cL * A[2])) / sL]);
+function geodesicAt(A, B, L, d) {
+  const cL = Math.cosh(L), sL = Math.sinh(L), cd = Math.cosh(d), sd = Math.sinh(d);
+  return [cd * A[0] + (sd * (B[0] - cL * A[0])) / sL, cd * A[1] + (sd * (B[1] - cL * A[1])) / sL, cd * A[2] + (sd * (B[2] - cL * A[2])) / sL];
 }
-/** A mouth's strip: the point over the share sig of the mouth (from its inner end), at the depth d. */
+
+function onSide(W, s, d) {
+  const { verts, k } = W.cell, A = verts[s], B = verts[(s + 1) % k];
+  return onSheet(geodesicAt(A, B, dist(A, B), d));
+}
+
 function stripPoint(M, sig, d) {
-  const L = M.len, cL = Math.cosh(L), sL = Math.sinh(L), a = sig * L, ca = Math.cosh(a), sa = Math.sinh(a), A = M.Pin, B = M.Pout;
-  const y = [ca * A[0] + (sa * (B[0] - cL * A[0])) / sL, ca * A[1] + (sa * (B[1] - cL * A[1])) / sL, ca * A[2] + (sa * (B[2] - cL * A[2])) / sL];
-  const cd = Math.cosh(d), sd = Math.sinh(d);
+  const y = geodesicAt(M.Pin, M.Pout, M.len, sig * M.len), cd = Math.cosh(d), sd = Math.sinh(d);
   return onSheet([cd * y[0] + sd * M.n[0], cd * y[1] + sd * M.n[1], cd * y[2] + sd * M.n[2]]);
 }
-/**
- * The mesh the tile is folded with. A handle's strip is stretched ten times along the tube it becomes, so its
- * triangles have to run along the tube and round it: each strip is a grid, `rows` rows from the mouth to the depth
- * where it joins the ball (evenly by the share of the handle they are), a column for each of the `rings` steps round.
- * What is left of the cell, the ball's own part, is a fan about the middle of its circle whose rim is the rim's
- * stretches (as far as no strip runs along them) and the strips' inner ends, ring j with j steps along each.
- * -> as tileMesh.
- */
+
 export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
-  const { cell, D, mouths, depth } = W, k = cell.k, N = rings, hinge = cell.hinge, sides = cell.sides;
+  const { cell, mouths, depth } = W, k = cell.k, N = rings, hinge = cell.hinge, sides = cell.sides;
   const mouthOf = new Map(mouths.map((m) => [m.side, m]));
-  // the rim of the ball's part, side by side: (i, t) -> Klein point
   const ends = [];
   for (let s = 0; s < k; s++) {
     if (sides[s].type === 'cuff') { ends.push(null); continue; }
     const L = dist(cell.verts[s], cell.verts[(s + 1) % k]);
-    const a = toKlein(onSide(W, s, sides[(s + k - 1) % k].type === 'cuff' ? depth : 0)), b = toKlein(onSide(W, s, L - (sides[(s + 1) % k].type === 'cuff' ? depth : 0)));
-    ends.push([a, b]);
+    ends.push([toKlein(onSide(W, s, sides[(s + k - 1) % k].type === 'cuff' ? depth : 0)), toKlein(onSide(W, s, L - (sides[(s + 1) % k].type === 'cuff' ? depth : 0)))]);
   }
   const rim = (i, t) => {
     const M = mouthOf.get(i);
@@ -494,22 +483,8 @@ export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
   };
   const kr = Math.tanh(cell.rho), pin = Math.tanh(cell.rho / 2), frac = new Float64Array(N + 1);
   for (let j = 0; j <= N; j++) { const p = pin * (1 - (1 - j / N) ** 1.7); frac[j] = (2 * p) / (1 + p * p) / kr; }
-  const fanCount = 1 + (k * N * (N + 1)) / 2, per = N + 1, nb = fanCount + mouths.length * rows * per, P = new Float64Array(2 * nb);
-  const id = (j, i, m) => (j === 0 ? 0 : 1 + (k * j * (j - 1)) / 2 + ((i * j + m) % (k * j)));
-  for (let j = 1; j <= N; j++) for (let i = 0; i < k; i++) for (let m = 0; m < j; m++) {
-    const q = rim(i, alongSide(m / j)), o = 2 * id(j, i, m);
-    P[o] = frac[j] * q[0]; P[o + 1] = frac[j] * q[1];
-  }
-  const tri = [];
-  const add = (a, b, c) => {
-    const d = (P[2 * b] - P[2 * a]) * (P[2 * c + 1] - P[2 * a + 1]) - (P[2 * b + 1] - P[2 * a + 1]) * (P[2 * c] - P[2 * a]);
-    if (d >= 0) tri.push(a, b, c); else tri.push(a, c, b);
-  };
-  for (let j = 0; j < N; j++) for (let i = 0; i < k; i++) for (let m = 0; m <= j; m++) {
-    add(id(j, i, m), id(j + 1, i, m), id(j + 1, i, m + 1));
-    if (m < j) add(id(j, i, m), id(j + 1, i, m + 1), id(j, i, m + 1));
-  }
-  // the strips: row 0 is the fan's own rim there
+  const fanCount = 1 + (k * N * (N + 1)) / 2, per = N + 1, nb = fanCount + mouths.length * rows * per;
+  const { P, tri, id, add } = buildFanMesh(k, N, frac, rim, nb);
   const onHinge = new Uint8Array(nb);
   for (let m = 0; m <= N; m++) onHinge[id(N, hinge, m)] = 1;
   mouths.forEach((M, mi) => {
@@ -517,11 +492,9 @@ export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
     for (let r = 1; r <= rows; r++) for (let c = 0; c <= N; c++) {
       const t = alongSide(c / N), q = toKlein(stripPoint(M, M.role === 'a' ? 1 - t : t, depth * (1 - r / rows) ** 2)), o = 2 * at(r, c);
       P[o] = q[0]; P[o + 1] = q[1];
-      // (the strip's inner edge runs along the stretch under its handle: the first handle's is the hinge)
       if (M.unit === 0 && c === (M.role === 'a' ? N : 0)) onHinge[at(r, c)] = 1;
     }
     for (let r = 0; r < rows; r++) for (let c = 0; c < N; c++) {
-      // (the diagonal that runs toward the nearer edge of the strip: the two halves of a tube are meshed alike)
       if (c < N / 2) { add(at(r, c), at(r, c + 1), at(r + 1, c)); add(at(r, c + 1), at(r + 1, c + 1), at(r + 1, c)); }
       else { add(at(r, c), at(r, c + 1), at(r + 1, c + 1)); add(at(r, c), at(r + 1, c + 1), at(r + 1, c)); }
     }
@@ -751,30 +724,8 @@ function bakePrintOf(W, size) {
 }
 
 // ---- the scene -------------------------------------------------------------------------------------------------------
-function frameOf(pos, n, size) {
-  if (!n) return null;
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-  for (let k = 0; k < 3 * n; k += 3) {
-    const px = pos[k], py = pos[k + 1], pz = pos[k + 2];
-    if (px < x0) x0 = px; if (px > x1) x1 = px;
-    if (py < y0) y0 = py; if (py > y1) y1 = py;
-    if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
-  }
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
-  let r2 = 0;
-  for (let k = 0; k < 3 * n; k += 3) {
-    const dx = pos[k] - cx, dy = pos[k + 1] - cy, dz = pos[k + 2] - cz, d = dx * dx + dy * dy + dz * dz;
-    if (d > r2) r2 = d;
-  }
-  return { center: [cx, cy, cz], radius: Math.sqrt(r2) || size };
-}
-/** How many rings the cell's mesh has: fewer for a cell of many sides. */
 export const ringsFor = (k) => Math.max(RINGS.least, Math.min(RINGS.most, Math.round(RINGS.per / Math.sqrt(k))));
 
-/**
- * Everything of the unfolding that does not depend on the time, in the shape of unfold.js's scene. null where the key
- * is not one of these surfaces. It is not mapped: unfold.js maps it.
- */
 export function buildUnfoldHandle(key) {
   const W = handleWorld(key);
   if (!W) return null;
@@ -789,9 +740,7 @@ export function buildUnfoldHandle(key) {
     seamOf.set(b.edge, b.hue);
     return { edge: b.edge, mirror: false, color: hexToRgb(classColor(b.hue)), seam: b.hue, X: b.X, cells: b.piece, recs: rs, out: new Float32Array(3 * m) };
   });
-  // the hinge: the one line the tile bends along
   const hp = sidePoints(W, cell.hinge, 16), creases = [{ X: null, cell: 1, recs: hp.map((u) => recOf(W, u, 1)), out: new Float32Array(3 * hp.length) }];
-  // the cone points: the corners of the cell that are spikes, and their mirror images (one point of the surface each)
   const cones = [];
   W.sides.forEach((s, i) => {
     if (s.cone < 0) return;
@@ -801,15 +750,10 @@ export function buildUnfoldHandle(key) {
     }
   });
   let print = null;
-  try {
-    const flatR = Math.tanh((Math.acosh(Math.max(1, D.centre[2])) + D.radius) / 2);
-    print = bakePrintOf(W, flatR > 0.55 ? PRINT_SIZE.large : PRINT_SIZE.small);
-  } catch { print = null; }
+  try { print = bakePrintOf(W, bakeDiscSize(D)); } catch { print = null; }
   const book = HANDLE.book, stops = [{ t: 0, label: 'flat' }, { t: book, label: 'handles cut' }, { t: 1, label: 'closed' }];
   const scene = {
     id: key,
-    // (fold: the kind unfoldview.js names its note's words by; unfold.js has no motion of its own for it, so the
-    // page's figure fades into the closed ball)
     group: { id: key, fold: 'handle', shape: W.shape },
     domain: D,
     fold: { still: false, stops, duration: HANDLE.seconds, creaseAlpha: (t) => 1 - smooth((clamp01(t) / book - 0.45) / 0.55) },
@@ -817,31 +761,18 @@ export function buildUnfoldHandle(key) {
     pos: new Float32Array(3 * n), edges, creases, cuts: [], cutsFlat: [], cones,
     stops, duration: HANDLE.seconds,
     axis: [], frame: null, nonFinite: 0, t: -1, tiling: null, seenTop: 0,
-    // (how the closed ball stands in the page's figure's place: its handles where the figure's are, unfold.js,
-    // placeOnFigure; with nothing to go by, its first handle on top)
     standTurn: PI / 2, anchors: W.units.map((u) => ({ kind: 'handle', xy: [u.apex[0], u.apex[1]] })),
     hyp: {
       O, D, mesh, def: { shape: W.shape }, flat: null, fold: null,
       handle: { W, recs, state: newState() },
       map: mapUnfoldHandle,
-      // (the pattern's copies, collected here: growCopies; and how high a copy slides over the paper: tiling.js
-      // lifts it by a share of its size at its middle, and the corners of a tile this large would rise many times
-      // that: here they rise half a unit at most)
       limits: { grow: () => growCopies(W), over: Math.min(OVER * Math.sqrt(D.area), Math.asinh(CORNER_RISE / Math.cosh(D.radius))) },
-      // (the pattern's own meshes, coarse to fine: tiling.js asks for them by their density)
       meshOf: (density) => tileMesh(W, Math.max(1, Math.round(density)), Math.max(4, 2 * Math.round(density))),
     },
   };
-  mapUnfoldHandle(scene, 0);
-  scene.hyp.flat = { center: scene.frame.center.slice(), radius: scene.frame.radius };
-  scene.size = scene.frame.radius / 0.7;
-  return scene;
+  return initHypScene(scene, mapUnfoldHandle);
 }
 
-/**
- * The scene at t (1 the surface, 0 the flat tile), in the Poincaré ball: fills scene.pos, every line's `out`, every
- * mark's `p` and scene.frame.
- */
 export function mapUnfoldHandle(scene, t) {
   t = clamp01(t);
   const { W, recs, state } = scene.hyp.handle, { pos, n } = scene;
@@ -850,15 +781,13 @@ export function mapUnfoldHandle(scene, t) {
   for (let v = 0; v < n; v++) put(W, recs[v], state, pos, 3 * v);
   for (let k = 0; k < 3 * n; k++) if (!Number.isFinite(pos[k])) { bad++; pos[k] = 0; }
   scene.frame = frameOf(pos, n, scene.size);
-  const line = (rs, out) => {
-    for (let i = 0; i < rs.length; i++) {
-      put(W, rs[i], state, out, 3 * i);
-      if (!Number.isFinite(out[3 * i] + out[3 * i + 1] + out[3 * i + 2])) { bad++; out[3 * i] = out[3 * i + 1] = out[3 * i + 2] = 0; }
-    }
+  const putZero = (rec, arr, o) => {
+    put(W, rec, state, arr, o);
+    if (!Number.isFinite(arr[o] + arr[o + 1] + arr[o + 2])) { bad++; arr[o] = arr[o + 1] = arr[o + 2] = 0; }
   };
-  for (const e of scene.edges) line(e.recs, e.out);
-  for (const c of scene.creases) line(c.recs, c.out);
-  for (const c of scene.cones) { put(W, c.rec, state, c.p, 0); if (!Number.isFinite(c.p[0] + c.p[1] + c.p[2])) { bad++; c.p[0] = c.p[1] = c.p[2] = 0; } }
+  for (const e of scene.edges) for (let i = 0; i < e.recs.length; i++) putZero(e.recs[i], e.out, 3 * i);
+  for (const c of scene.creases) for (let i = 0; i < c.recs.length; i++) putZero(c.recs[i], c.out, 3 * i);
+  for (const c of scene.cones) putZero(c.rec, c.p, 0);
   scene.axis = [];
   scene.nonFinite = bad;
   scene.t = t;

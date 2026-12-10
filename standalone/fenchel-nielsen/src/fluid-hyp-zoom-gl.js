@@ -6,31 +6,16 @@ import { deleteFbo, cleanupStagedPrograms } from './gl-utils.js';
 import { apply, det as hypDet, inv as hypInv, mul as hypMul } from './hyp.js';
 import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
+import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
 import {
-  QUAD_VS,
-  ZOOM_NOISE_GLSL,
-  buildSampleCrispGLSL,
-  buildZoomCurlFS,
-  buildZoomVorticityCascadeFS,
-  buildZoomDivFS,
-  buildZoomPressureFS,
-  buildZoomGradSubFS,
-  buildZoomAdvectVelFS,
-  buildZoomAdvectDyeFS,
-  buildZoomMacCormackDyeFS,
-  createSquareFbo,
-  createZoomRuntime,
-  createZoomState,
-  runZoomPdeStep,
-  evaluateSyncGate,
-  buildDyeAnchorBlock,
-  ZOOM_SPLAT_INK_GLSL,
-  lockFactorNow,
-  smoothCurlScale,
-  advanceBlend,
-  setUniform1fIf,
-  resolveViscosityTuning,
+  QUAD_VS, GLSL_HDR, clampVelGLSL, ZOOM_NOISE_GLSL, buildSampleCrispGLSL,
+  buildZoomCurlDiffGLSL, buildZoomVelBoxGLSL, buildZoomCoreShaders,
+  createSquareFbo, createNearestDataTex, createZoomRuntime, createZoomState,
+  assignZoomCoreProgs, bindZoomShiftExtras, prepareZoomStep, packSplatPktMeta,
+  finishZoomReproject, buildZoomSplatPktLoopGLSL, advanceEnterRamp, runZoomPdeStep,
+  evaluateSyncGate, buildDyeAnchorBlock, ZOOM_SPLAT_INK_GLSL,
+  lockFactorNow, smoothCurlScale, setUniform1fIf, snapHalfSpan,
 } from './fluid-zoom-core.js';
 
 export const HYP_ZOOM_FLAG = defineFlag('fluid.hypZoom', true, {
@@ -44,35 +29,25 @@ const WALL_TEX_H = 4;
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 const HYP_COMMON_GLSL = `
-vec3 fromDisc(vec2 z) {
+float clampDiscZ(inout vec2 z) {
   float r2 = dot(z, z);
-  if (r2 >= 0.996) {
-    z *= inversesqrt(r2) * sqrt(0.996);
-    r2 = dot(z, z);
-  }
-  float k = 1.0 / max(1e-5, 1.0 - r2);
-  return vec3(2.0 * z.x * k, 2.0 * z.y * k, (1.0 + r2) * k);
+  if (r2 >= 0.996) { z *= inversesqrt(r2) * sqrt(0.996); r2 = dot(z, z); }
+  return r2;
+}
+vec3 fromDisc(vec2 z) {
+  float k = 1.0 / max(1e-5, 1.0 - clampDiscZ(z));
+  return vec3(2.0 * z.x * k, 2.0 * z.y * k, (1.0 + dot(z, z)) * k);
 }
 vec2 toDisc(vec3 p) {
   float k = 1.0 / max(1.0, 1.0 + p.z);
   return p.xy * k;
 }
 vec3 e1Vec(vec2 z) {
-  float r2 = dot(z, z);
-  if (r2 >= 0.996) {
-    z *= inversesqrt(r2) * sqrt(0.996);
-    r2 = dot(z, z);
-  }
-  float s = 1.0 / max(1e-5, 1.0 - r2);
+  float s = 1.0 / max(1e-5, 1.0 - clampDiscZ(z));
   return vec3(s * (1.0 + z.x * z.x - z.y * z.y), s * (2.0 * z.x * z.y), s * (2.0 * z.x));
 }
 vec3 e2Vec(vec2 z) {
-  float r2 = dot(z, z);
-  if (r2 >= 0.996) {
-    z *= inversesqrt(r2) * sqrt(0.996);
-    r2 = dot(z, z);
-  }
-  float s = 1.0 / max(1e-5, 1.0 - r2);
+  float s = 1.0 / max(1e-5, 1.0 - clampDiscZ(z));
   return vec3(s * (2.0 * z.x * z.y), s * (1.0 - z.x * z.x + z.y * z.y), s * (2.0 * z.y));
 }
 float mdot(vec3 a, vec3 b) { return a.x * b.x + a.y * b.y - a.z * b.z; }
@@ -180,12 +155,8 @@ vec2 hSymCurlNoise(
   mat3 Mnow, float MnowDet,
   sampler2D wallTex, int wallCount, int maxFoldSteps, float inradiusCosh
 ) {
-  float pL = hSymPsi(z - vec2(epsZ, 0.0), freq, t, seamWidth, Mnow, MnowDet, wallTex, wallCount, maxFoldSteps, inradiusCosh);
-  float pR = hSymPsi(z + vec2(epsZ, 0.0), freq, t, seamWidth, Mnow, MnowDet, wallTex, wallCount, maxFoldSteps, inradiusCosh);
-  float pB = hSymPsi(z - vec2(0.0, epsZ), freq, t, seamWidth, Mnow, MnowDet, wallTex, wallCount, maxFoldSteps, inradiusCosh);
-  float pT = hSymPsi(z + vec2(0.0, epsZ), freq, t, seamWidth, Mnow, MnowDet, wallTex, wallCount, maxFoldSteps, inradiusCosh);
   float lam = lamHZ(z);
-  return vec2(pT - pB, -(pR - pL)) / max(1e-5, 2.0 * epsZ * lam * freq);
+${buildZoomCurlDiffGLSL('hSymPsi', 'z', 'epsZ', ', freq, t, seamWidth, Mnow, MnowDet, wallTex, wallCount, maxFoldSteps, inradiusCosh', ' * lam')}
 }
 vec2 hSymCurlFast(
   vec2 z, mat3 Mtot, float detTot, float minD,
@@ -210,9 +181,7 @@ uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
 `;
 
-const HYP_ZOOM_SHIFT_INIT_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const HYP_ZOOM_SHIFT_INIT_FS = GLSL_HDR + `
 uniform sampler2D uSelf;
 uniform sampler2D uParent;
 ${H_WALL_UNIFORMS}uniform int uRes;
@@ -250,11 +219,9 @@ void main() {
         return;
       }
       vec2 vPrev = textureLod(uSelf, prevUv, 0.0).xy;
-      vec2 vNow = pullBackVel(uShiftM, uShiftDet, z, zPrev, vPrev);
-      float sp = length(vNow);
-      if (!(sp >= 0.0)) vNow = vec2(0.0);
-      else if (sp > 28.0) vNow *= 28.0 / sp;
-      o = vec4(vNow, 0.0, 1.0);
+      vec2 vel = pullBackVel(uShiftM, uShiftDet, z, zPrev, vPrev);
+` + clampVelGLSL('vel') + `
+      o = vec4(vel, 0.0, 1.0);
       return;
     }
   }
@@ -269,89 +236,38 @@ void main() {
   vec2 pUv = zToDomUv(zIn, uDomCenter, uDomHalf);
   if (uIsVel != 0) {
     vec2 vPar = textureLod(uParent, pUv, 0.0).xy;
-    if (uVelBox > 0.0) {
-      vPar = vec2(0.0);
-      for (int j = -1; j <= 1; j++) {
-        for (int i = -1; i <= 1; i++) {
-          vPar += textureLod(uParent, pUv + vec2(float(i), float(j)) * (uVelBox / 3.0), 0.0).xy;
-        }
-      }
-      vPar /= 9.0;
-    }
+${buildZoomVelBoxGLSL('vec2', 'vPar', 'textureLod(uParent, pUv + vec2(float(i), float(j)) * (uVelBox / 3.0), 0.0).xy')}
     mat3 Mtot = Mfold * uMNow;
     float detTot = detFold * uMNowDet;
     vec2 v = pullBackVel(Mtot, detTot, z, zIn, vPar);
     float spd = length(v);
     if (spd > 1e-3 && uCascadeAmp > 0.0) {
       float freq = clamp(7.0 / max(0.02, uHalfR), 8.0, 220.0);
-      vec2 cn = hSymCurlNoise(z, freq, uTime, 0.004 * uHalfR, 0.04, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh);
-      v += cn * (0.12 * spd * uCascadeAmp);
+      v += hSymCurlNoise(z, freq, uTime, 0.004 * uHalfR, 0.04, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh) * (0.12 * spd * uCascadeAmp);
     }
-    float sp = length(v);
-    if (!(sp >= 0.0)) v = vec2(0.0);
-    else if (sp > 28.0) v *= 28.0 / sp;
+` + clampVelGLSL('v') + `
     o = vec4(v, 0.0, 1.0);
     return;
   }
   o = sampleDyeCrisp(uParent, pUv, uParentRes, uParentCrisp);
 }`;
 
-const HYP_ZOOM_CURL_FS = buildZoomCurlFS({ commonGlsl: HYP_COMMON_GLSL, lamFn: 'lamHUv' });
-
-const HYP_ZOOM_VORTICITY_CASCADE_FS = buildZoomVorticityCascadeFS({
-  commonGlsl: HYP_COMMON_GLSL,
-  extraGlsl: WALL_FOLD_GLSL + HYP_SYM_CURL_GLSL,
-  extraUniforms: `uniform sampler2D uParentVel;\n${H_WALL_UNIFORMS}uniform float uHalfR;\nuniform float uMNowDet;\nuniform vec2 uDomCenter;\nuniform vec2 uDomHalf;\n`,
+const H_DYE_ANCHOR_UNIFORMS = `uniform float uDyeLock;\nuniform float uAnchorRate;\n`;
+const {
+  curl: HYP_ZOOM_CURL_FS, vorticity: HYP_ZOOM_VORTICITY_CASCADE_FS, div: HYP_ZOOM_DIV_FS, pressure: HYP_ZOOM_PRESSURE_FS,
+  gradSub: HYP_ZOOM_GRAD_SUB_FS, advectVel: HYP_ZOOM_ADVECT_VEL_FS, advectDye: HYP_ZOOM_ADVECT_DYE_FS, macCormackDye: HYP_ZOOM_MACCORMACK_DYE_FS,
+} = buildZoomCoreShaders({
+  commonGlsl: HYP_COMMON_GLSL, extraVorticityGlsl: WALL_FOLD_GLSL + HYP_SYM_CURL_GLSL, lamFn: 'lamHUv', sizeUniform: 'int uRes', damped: true,
+  extraVorticityUniforms: `uniform sampler2D uParentVel;\n${H_WALL_UNIFORMS}uniform float uHalfR;\nuniform float uMNowDet;\nuniform vec2 uDomCenter;\nuniform vec2 uDomHalf;\n`,
   coordInit: '  vec2 z = uvToZ(uv, uHalfR);',
-  parentVelBlock: `  vec3 pDom = uMNow * fromDisc(z);
-  vec3 q;
-  mat3 Mfold;
-  float detFold;
-  float minD;
-  foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, true, needCascade, q, Mfold, detFold, minD);
-  vec2 zIn = toDisc(q);
-  vec2 pUv = zToDomUv(zIn, uDomCenter, uDomHalf);
-  mat3 Mtot = Mfold * uMNow;
-  float detTot = detFold * uMNowDet;
-  vec2 vParDom = textureLod(uParentVel, pUv, 0.0).xy;
-  vec2 parentVel = pullBackVel(Mtot, detTot, z, zIn, vParDom);`,
+  parentVelBlock: `  vec3 pDom = uMNow * fromDisc(z);\n  vec3 q; mat3 Mfold; float detFold, minD;\n  foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, true, needCascade, q, Mfold, detFold, minD);\n  vec2 zIn = toDisc(q), pUv = zToDomUv(zIn, uDomCenter, uDomHalf);\n  mat3 Mtot = Mfold * uMNow; float detTot = detFold * uMNowDet;\n  vec2 parentVel = pullBackVel(Mtot, detTot, z, zIn, textureLod(uParentVel, pUv, 0.0).xy);`,
   lazyNeighbors: true,
-  cascadeBody: `      float freq = clamp(14.0 / max(0.02, uHalfR), 16.0, 240.0);
-      vec2 cn = hSymCurlFast(z, Mtot, detTot, minD, freq, uTime, 0.004 * uHalfR, 0.04, uWallCount);`,
-});
-
-const HYP_ZOOM_DIV_FS = buildZoomDivFS({ commonGlsl: HYP_COMMON_GLSL, lamFn: 'lamHUv' });
-const HYP_ZOOM_PRESSURE_FS = buildZoomPressureFS({ sizeUniform: 'int uRes', damped: true });
-const HYP_ZOOM_GRAD_SUB_FS = buildZoomGradSubFS({ commonGlsl: HYP_COMMON_GLSL, lamFn: 'lamHUv' });
-const HYP_ZOOM_ADVECT_VEL_FS = buildZoomAdvectVelFS({ commonGlsl: HYP_COMMON_GLSL, lamFn: 'lamHUv' });
-
-const H_DYE_ANCHOR_UNIFORMS = `uniform float uDyeLock;
-uniform float uAnchorRate;
-`;
-
-function hDyeAnchorBody(smoothTex) {
-  return buildDyeAnchorBlock({
+  cascadeBody: `      float freq = clamp(14.0 / max(0.02, uHalfR), 16.0, 240.0);\n      vec2 cn = hSymCurlFast(z, Mtot, detTot, minD, freq, uTime, 0.004 * uHalfR, 0.04, uWallCount);`,
+  anchorUniforms: H_DYE_ANCHOR_UNIFORMS,
+  anchorBody: (smoothTex) => buildDyeAnchorBlock({
     guardAndSample: '    vec4 parentCol = texture(uParentDye, uv);',
-    smoothTex,
-    blurRadius: '10.0 * uTexelSize',
-    edgeWidth: '0.025',
-    edgeMix: '0.25',
-  });
-}
-
-const HYP_ZOOM_ADVECT_DYE_FS = buildZoomAdvectDyeFS({
-  commonGlsl: HYP_COMMON_GLSL,
-  lamFn: 'lamHUv',
-  anchorUniforms: H_DYE_ANCHOR_UNIFORMS,
-  anchorBody: hDyeAnchorBody('uDye'),
-});
-
-const HYP_ZOOM_MACCORMACK_DYE_FS = buildZoomMacCormackDyeFS({
-  commonGlsl: HYP_COMMON_GLSL,
-  lamFn: 'lamHUv',
-  sizeUniform: 'int uRes',
-  anchorUniforms: H_DYE_ANCHOR_UNIFORMS,
-  anchorBody: hDyeAnchorBody('uDyeHat'),
+    smoothTex, blurRadius: '10.0 * uTexelSize', edgeWidth: '0.025', edgeMix: '0.25',
+  }),
 });
 
 export const HYP_ZOOM_SHADERS = Object.freeze({
@@ -367,9 +283,7 @@ export const HYP_ZOOM_SHADERS = Object.freeze({
   HYP_ZOOM_MACCORMACK_DYE_FS,
 });
 
-const HYP_ZOOM_SPLAT_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const HYP_ZOOM_SPLAT_VEL_FS = GLSL_HDR + `
 uniform sampler2D uTarget;
 ${H_WALL_UNIFORMS}uniform int uRes;
 uniform float uHalfR;
@@ -406,18 +320,12 @@ void main() {
     float arg = 2.0 * max(0.0, ch - 1.0) / max(1e-6, rEff * rEff);
     if (arg < 14.0) vDomAdd += exp(-arg) * vr.xy;
   }
-  if (dot(vDomAdd, vDomAdd) > 1e-12) {
-    vel += pullBackVel(Mfold * uMNow, detFold * uMNowDet, z, zIn, vDomAdd);
-  }
-  float sp = length(vel);
-  if (!(sp >= 0.0)) vel = vec2(0.0);
-  else if (sp > 28.0) vel *= 28.0 / sp;
+  if (dot(vDomAdd, vDomAdd) > 1e-12) vel += pullBackVel(Mfold * uMNow, detFold * uMNowDet, z, zIn, vDomAdd);
+` + clampVelGLSL('vel') + `
   o = vec4(vel, 0.0, 1.0);
 }`;
 
-const HYP_ZOOM_SPLAT_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const HYP_ZOOM_SPLAT_DYE_FS = GLSL_HDR + `
 uniform sampler2D uTarget;
 ${H_WALL_UNIFORMS}uniform int uRes;
 uniform float uHalfR;
@@ -438,21 +346,14 @@ void main() {
   vec3 q; mat3 dummyM; float dummyDet, dummyD;
   foldHypDomain(uMNow * fromDisc(z), uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, false, false, q, dummyM, dummyDet, dummyD);
   float minR = 0.85 * (2.0 * uHalfR / float(uRes)) * lamHZ(z);
-  for (int p = 0; p < 12; p++) {
-    if (p >= uPktCount) break;
-    vec2 rng = uPktRange[p]; int i0 = int(rng.x + 0.5), i1 = int(rng.y + 0.5);
-    vec4 colH = uPktColor[p];
-    float isHard = colH.w >= 0.5 ? 1.0 : 0.0, wSum = 0.0;
-    int iEnd = min(i1, uCopyCount);
-    for (int i = i0; i < iEnd && i < 48; i++) {
-      if (i < 0) continue;
-      vec4 qr = uSplatQR[i];
-      float rEff = max(qr.w, minR), arg = 2.0 * max(0.0, q.z * qr.z - q.x * qr.x - q.y * qr.y - 1.0) / max(1e-6, rEff * rEff);
-      if (isHard > 0.5) { if (arg < 1.0) wSum += 1.0 - smoothstep(0.42, 1.0, arg); }
-      else if (arg < 14.0) wSum += exp(-arg);
-    }
-    cur = zBlendSplatInk(cur, min(1.2, wSum), colH, 1.05, 0.50);
-  }
+` + buildZoomSplatPktLoopGLSL({
+  maxPkt: 12,
+  maxCopy: 48,
+  pktRangeCond: 'i < i0 || i >= i1 || i >= uCopyCount',
+  argExpr: '2.0 * max(0.0, q.z * uSplatQR[i].z - q.x * uSplatQR[i].x - q.y * uSplatQR[i].y - 1.0) / max(1e-6, max(uSplatQR[i].w, minR) * max(uSplatQR[i].w, minR))',
+  boostScale: '1.05',
+  boostCap: '0.50',
+}) + `
   o = cur;
 }`;
 
@@ -461,9 +362,7 @@ export const HYP_ZOOM_SPLAT_SHADERS = Object.freeze({
   HYP_ZOOM_SPLAT_DYE_FS,
 });
 
-const SPLAT_BLIT_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const SPLAT_BLIT_FS = GLSL_HDR + `
 uniform sampler2D uSrc;
 uniform vec2 uDstInv;
 out vec4 o;
@@ -489,17 +388,7 @@ export function hypToPoincare(p) {
 }
 
 /** Pure half-octave Poincaré-disc half-extent quantizer with hysteresis (exported for unit tests). */
-export function snapHypSpan(wantHalfR, prevHalfR = 0) {
-  const MIN_HALF = 0.011;
-  const MAX_HALF = 0.92;
-  const safeWant = Math.max(MIN_HALF, Math.min(MAX_HALF, Number.isFinite(wantHalfR) ? wantHalfR : 0.5));
-  if (Number.isFinite(prevHalfR) && prevHalfR > 0.01 && prevHalfR <= MAX_HALF) {
-    if (safeWant <= prevHalfR * 1.03 && safeWant >= prevHalfR * 0.56) return prevHalfR;
-    if (prevHalfR >= MAX_HALF - 1e-6 && safeWant >= MAX_HALF * 0.56) return MAX_HALF;
-  }
-  const step = Math.ceil(6 * Math.log2(safeWant));
-  return Math.max(MIN_HALF, Math.min(MAX_HALF, Math.pow(2, step / 6)));
-}
+export const snapHypSpan = (wantHalfR, prevHalfR = 0) => snapHalfSpan(wantHalfR, prevHalfR, 6, 1.03, 0.5);
 
 const DISC_PROBES = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]];
 const HYP_PROBES = DISC_PROBES.map(([x, y]) => poincareToHyp([x, y]));
@@ -574,18 +463,6 @@ export function createFluidHypZoomGL(
   let splatTmpFbo = null;
   let wallTex = null;
 
-  function createWallTex() {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, WALL_TEX_W, WALL_TEX_H, 0, gl.RGBA, gl.FLOAT, wallData);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return tex;
-  }
-
   const rt = createZoomRuntime(gl, {
     label: 'fluid-hyp-zoom-gl',
     coreFsList: [
@@ -593,22 +470,9 @@ export function createFluidHypZoomGL(
       HYP_ZOOM_PRESSURE_FS, HYP_ZOOM_GRAD_SUB_FS, HYP_ZOOM_ADVECT_VEL_FS, HYP_ZOOM_ADVECT_DYE_FS, HYP_ZOOM_MACCORMACK_DYE_FS,
     ],
     getSplatFsList: () => (DYE_RES > 1024 ? [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS, SPLAT_BLIT_FS] : [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]),
-    simRes: SIM_RES,
-    dyeRes: DYE_RES,
-    velFmt,
-    dyeFmt,
-    scalarFmt,
-    emptyVao,
-    perf,
-    staggered,
-    splatBudget: 3,
-    queueSplatEarly: true,
-    onAssignCore: (c) => {
-      [
-        progs.shiftInitP, progs.curlP, progs.vorticityP, progs.divP, progs.pressureP,
-        progs.gradSubP, progs.advectVelP, progs.advectDyeP, progs.macCormackDyeP,
-      ] = c;
-    },
+    simRes: SIM_RES, dyeRes: DYE_RES, velFmt, dyeFmt, scalarFmt, emptyVao, perf, staggered,
+    splatBudget: 3, queueSplatEarly: true,
+    onAssignCore: (c) => assignZoomCoreProgs(progs, c),
     onAssignSplat: (idx, compiled) => {
       if (idx === 0) splatVelP = compiled;
       else if (idx === 1) splatDyeP = compiled;
@@ -618,7 +482,7 @@ export function createFluidHypZoomGL(
     onAllocateExtraFbos: () => {
       parentDyeAnchorFbo = createSquareFbo(gl, anchorRes, dyeFmt);
       if (DYE_RES > 1024 && !splatTmpFbo) splatTmpFbo = createSquareFbo(gl, 512, dyeFmt, gl.LINEAR);
-      wallTex = createWallTex();
+      wallTex = createNearestDataTex(gl, WALL_TEX_W, WALL_TEX_H, wallData);
       return { fbos: [parentDyeAnchorFbo, splatTmpFbo].filter(Boolean), textures: [wallTex] };
     },
   });
@@ -667,22 +531,10 @@ export function createFluidHypZoomGL(
 
   function uploadDomainWalls(domain) {
     const walls = Array.isArray(domain.walls) ? domain.walls : [];
-    const count = Math.min(MAX_HYP_ZOOM_WALLS, walls.length);
+    const { count, inradiusCosh } = packHypWallBuf(walls, MAX_HYP_ZOOM_WALLS, WALL_TEX_W * 4, wallData);
     cachedWalls = walls;
     cachedWallCount = count;
-    wallData.fill(0);
-    const rowStride = WALL_TEX_W * 4;
-    let minWz = Infinity;
-    for (let i = 0; i < count; i++) {
-      const { w, gInv, flip } = walls[i];
-      if (w[2] < minWz) minWz = w[2];
-      const o = i * 4;
-      wallData[o] = w[0]; wallData[o + 1] = w[1]; wallData[o + 2] = w[2]; wallData[o + 3] = flip ? -1.0 : 1.0;
-      wallData[rowStride + o] = gInv[0]; wallData[rowStride + o + 1] = gInv[3]; wallData[rowStride + o + 2] = gInv[6];
-      wallData[2 * rowStride + o] = gInv[1]; wallData[2 * rowStride + o + 1] = gInv[4]; wallData[2 * rowStride + o + 2] = gInv[7];
-      wallData[3 * rowStride + o] = gInv[2]; wallData[3 * rowStride + o + 1] = gInv[5]; wallData[3 * rowStride + o + 2] = gInv[8];
-    }
-    cachedInradiusCosh = count === 0 ? 1e9 : Math.max(1.0, Math.sqrt(0.5 * (1.0 + Math.max(1.0, minWz))) - 1e-3);
+    cachedInradiusCosh = inradiusCosh;
     const r = domain.rBox || 0.96;
     cachedDomCenter = domain.domCenter ? [domain.domCenter[0], domain.domCenter[1]] : [0, 0];
     cachedDomHalf = domain.domHalf ? [domain.domHalf[0], domain.domHalf[1]] : [r, r];
@@ -695,18 +547,18 @@ export function createFluidHypZoomGL(
   }
 
   function bindDomainUniforms(u, wallUnit) {
-    if (u.uWallTex !== undefined && u.uWallTex !== null) gl.uniform1i(u.uWallTex, rt.bindTex(wallTex, wallUnit));
-    if (u.uWallCount !== undefined && u.uWallCount !== null) gl.uniform1i(u.uWallCount, cachedWallCount);
-    if (u.uMaxFoldSteps !== undefined && u.uMaxFoldSteps !== null) gl.uniform1i(u.uMaxFoldSteps, MAX_FOLD_STEPS);
+    if (u.uWallTex != null) gl.uniform1i(u.uWallTex, rt.bindTex(wallTex, wallUnit));
+    if (u.uWallCount != null) gl.uniform1i(u.uWallCount, cachedWallCount);
+    if (u.uMaxFoldSteps != null) gl.uniform1i(u.uMaxFoldSteps, MAX_FOLD_STEPS);
     setUniform1fIf(gl, u.uInradiusCosh, cachedInradiusCosh);
-    if (u.uDomCenter !== undefined && u.uDomCenter !== null) gl.uniform2f(u.uDomCenter, cachedDomCenter[0], cachedDomCenter[1]);
-    if (u.uDomHalf !== undefined && u.uDomHalf !== null) gl.uniform2f(u.uDomHalf, cachedDomHalf[0], cachedDomHalf[1]);
+    if (u.uDomCenter != null) gl.uniform2f(u.uDomCenter, cachedDomCenter[0], cachedDomCenter[1]);
+    if (u.uDomHalf != null) gl.uniform2f(u.uDomHalf, cachedDomHalf[0], cachedDomHalf[1]);
   }
 
-  function runShiftInit(targetDbl, parentTex, size, forceInit, isVel, parentRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime, plain = false) {
+  function runShiftInit(target, parentTex, size, forceInit, isVel, parentRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime, plain = false, selfRead = target.read) {
     const p = progs.shiftInitP;
     gl.useProgram(p.prog);
-    gl.uniform1i(p.u.uSelf, targetDbl.read.attach(0));
+    gl.uniform1i(p.u.uSelf, selfRead.attach(0));
     gl.uniform1i(p.u.uParent, rt.bindTex(parentTex, 1));
     bindDomainUniforms(p.u, 2);
     gl.uniform1i(p.u.uRes, size);
@@ -715,23 +567,17 @@ export function createFluidHypZoomGL(
     gl.uniform1f(p.u.uParentRes, parentRes);
     gl.uniform1f(p.u.uHalfR, nextHalfR);
     gl.uniform1f(p.u.uPrevHalfR, prevHalfR);
-    gl.uniformMatrix3fv(p.u.uShiftM, false, toColMajor3(shiftM, mat3Scratch));
+    gl.uniformMatrix3fv(p.u.uShiftM, false, shiftM === I3 ? IDENTITY_COL3 : toColMajor3(shiftM, mat3Scratch));
     gl.uniform1f(p.u.uShiftDet, shiftDet);
     gl.uniformMatrix3fv(p.u.uMNow, false, toColMajor3(nextM, mat3Scratch));
     gl.uniform1f(p.u.uMNowDet, nextMDet);
-    setUniform1fIf(gl, p.u.uCurlScale, smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU));
-    setUniform1fIf(gl, p.u.uParentCrisp, parentCrispNow());
-    if (p.u.uVelBox !== undefined && p.u.uVelBox !== null) {
-      const pw = (parentTex && (parentTex.w || parentTex.width || parentTex.size)) || 0;
-      gl.uniform1f(p.u.uVelBox, (isVel && !multiscale && ONE_SCALE.velBox > 0 && pw > 0) ? ONE_SCALE.velBox / pw : 0);
-    }
-    if (p.u.uCascadeAmp !== undefined && p.u.uCascadeAmp !== null) {
-      const vtInit = resolveViscosityTuning({ velFade: st.curBaseVelFade, curl: st.curBaseCurl, viscosity: st.curViscosity, simRes: SIM_RES });
-      gl.uniform1f(p.u.uCascadeAmp, (plain || !multiscale) ? 0 : vtInit.cascadeScale);
-    }
-    gl.uniform1f(p.u.uTime, simTime);
-    rt.blit(targetDbl.write.fbo, size);
-    targetDbl.swap();
+    const pw = (parentTex && (parentTex.w || parentTex.width || parentTex.size)) || 0;
+    bindZoomShiftExtras(gl, p.u, st, {
+      isVel, multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: pw, parentCrisp: parentCrispNow(),
+      simRes: SIM_RES, plain, curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), cascadeCurlScale: 1, simTime,
+    });
+    rt.blit(target.write ? target.write.fbo : target.fbo, size);
+    if (target.swap) target.swap();
   }
 
   const baseMethods = methods(rt, () => { curHalfR = 0; curM = I3.slice(); curMDet = 1; curCinv = I3.slice(); });
@@ -827,7 +673,6 @@ export function createFluidHypZoomGL(
         if (pktCount >= 12 || copyCount + cnt > 48) flushChunk();
         const push = !pkt.inkOnly;
         if (push) hasPush = true;
-        const col = pkt.color || [0.3, 0.85, 0.8];
         const start = copyCount;
         for (let i = 0; i < cnt; i++) {
           const cp = copies[i];
@@ -838,11 +683,7 @@ export function createFluidHypZoomGL(
           splatQRBuf[o4] = cp.q[0]; splatQRBuf[o4 + 1] = cp.q[1]; splatQRBuf[o4 + 2] = cp.q[2]; splatQRBuf[o4 + 3] = dr;
           copyCount++;
         }
-        const p4 = pktCount * 4;
-        const p2 = pktCount * 2;
-        splatColBuf[p4] = col[0]; splatColBuf[p4 + 1] = col[1]; splatColBuf[p4 + 2] = col[2];
-        splatColBuf[p4 + 3] = push ? Math.min(0.48, Math.max(-0.4, (pkt.alphaGain || 1) - 1)) : 1.0;
-        splatRngBuf[p2] = start; splatRngBuf[p2 + 1] = copyCount;
+        packSplatPktMeta(splatColBuf, splatRngBuf, pktCount, pkt, push, start, copyCount);
         pktCount++;
       }
       if (pktCount > 0) flushChunk();
@@ -901,9 +742,7 @@ export function createFluidHypZoomGL(
         else if (octaveChanged && nextHalfR > curHalfR) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.60);
       }
       st.targetBlend = 1;
-      const rampStep = safeDt > 0 ? 1 - Math.exp(-safeDt / HYP_ZOOM_TAU_S) : 0;
-      st.blendAlpha = st.blendAlpha + (1 - st.blendAlpha) * rampStep;
-      st.detailTimer = Math.min(DETAIL_TAU, st.detailTimer + safeDt);
+      advanceEnterRamp(st, safeDt, HYP_ZOOM_TAU_S, DETAIL_TAU);
 
       const prevHalfR = curHalfR;
       const wasValid = st.valid;
@@ -914,20 +753,12 @@ export function createFluidHypZoomGL(
       else if (octaveChanged) st.pendingTransition = { kind: 'octave', prevSpan: 2 * prevHalfR, newSpan: 2 * curHalfR, abrupt: false };
 
       if (needReproject && parentVelTex && parentDyeTex) {
-        const { vel, dye, pressure } = rt.getFbos();
-        rt.setPassState();
-        if (!dyeOnly) {
-          runShiftInit(vel, parentVelTex, SIM_RES, coldInit, true, parentDyeRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime);
-        } else if (coldInit) {
-          rt.clearFbo(vel.read.fbo, SIM_RES);
-          rt.clearFbo(vel.write.fbo, SIM_RES);
-        }
-        runShiftInit(dye, parentDyeTex, DYE_RES, coldInit, false, parentDyeRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime);
-        if (coldInit) {
-          rt.clearFbo(pressure.read.fbo, SIM_RES);
-          rt.clearFbo(pressure.write.fbo, SIM_RES);
-        }
-        st.needsStepAfterShift = true;
+        const { vel, dye } = rt.getFbos();
+        finishZoomReproject(
+          rt, st, SIM_RES, coldInit, coldInit,
+          dyeOnly ? null : () => runShiftInit(vel, parentVelTex, SIM_RES, coldInit, true, parentDyeRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime),
+          () => runShiftInit(dye, parentDyeTex, DYE_RES, coldInit, false, parentDyeRes, shiftM, shiftDet, prevHalfR, nextHalfR, nextM, nextMDet, simTime),
+        );
       }
       st.valid = true;
       return true;
@@ -939,20 +770,15 @@ export function createFluidHypZoomGL(
       dyeAdvect = 'maccormack', pressureIters = undefined, dyeOnly = false,
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0)) return false;
-      st.needsStepAfterShift = false;
-      if (Number.isFinite(viscosity)) st.curViscosity = Math.max(0, Math.min(1, viscosity));
-      st.curBaseVelFade = velFade;
-      st.curBaseCurl = curlStrength;
-      const vt = resolveViscosityTuning({ velFade, curl: curlStrength, viscosity: st.curViscosity, simRes: SIM_RES });
-      const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
-      advanceBlend(st, safeDt, HYP_ZOOM_TAU_S, DETAIL_TAU, 0.5);
-      if (st.targetBlend <= 0 && st.blendAlpha <= 0.002) {
-        st.blendAlpha = 0; st.active = false; st.valid = false;
-        return false;
-      }
+      const ps = prepareZoomStep(st, {
+        dt, clampDt: true, velFade, dyeFade, curlStrength, viscosity,
+        simRes: SIM_RES, blendTau: HYP_ZOOM_TAU_S, detailTau: DETAIL_TAU, targetThreshold: 0.5,
+        maxPressureIters: PRESSURE_ITERS, pressureIters, fadeAlphaCut: 0.002, fadeInclusive: true,
+      });
+      if (!ps) { st.blendAlpha = 0; st.active = false; st.valid = false; return false; }
       rt.setPassState();
 
-      const iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.min(PRESSURE_ITERS, Math.round(pressureIters)) : PRESSURE_ITERS;
+      const { iters, vt, velDissip, dyeDissip } = ps;
       const mNowCol = toColMajor3(curM, mat3Scratch);
       const lockFrac = lockFactorNow(st.detailTimer, DETAIL_TAU);
       const oneScaleTaper = multiscale || curHalfR >= 0.15 ? 1.0 : Math.max(0.0, Math.min(1.0, (curHalfR - 0.03) / 0.12));
@@ -961,17 +787,8 @@ export function createFluidHypZoomGL(
       const bindAnchorDye = (unit) => (parentDyeAnchorFbo ? parentDyeAnchorFbo.attach(unit) : rt.bindTex(parentDyeTex, unit));
 
       runZoomPdeStep({
-        gl,
-        rt,
-        progs,
-        simRes: SIM_RES,
-        dyeRes: DYE_RES,
-        iters,
-        dt,
-        velDissip: Math.pow(vt.velFade, dt * 60.0),
-        dyeDissip: Math.pow(dyeFade, dt * 60.0),
-        curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU),
-        vt,
+        gl, rt, progs, simRes: SIM_RES, dyeRes: DYE_RES, iters, dt, velDissip, dyeDissip,
+        curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), vt,
         velLock: Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt),
         dyeLock: Math.min(0.78, ((multiscale ? ANCHOR_LOCK : ONE_SCALE.anchorRate * oneScaleTaper) + 12.0 * lockFrac) * dt),
         anchorRate,
@@ -991,29 +808,8 @@ export function createFluidHypZoomGL(
         },
         bindPressureSize: (u, sz) => { gl.uniform1i(u.uRes, sz); },
         onBeforeDyeAnchor: () => {
-          if (dyeOnly) return;
-          if (parentDyeTex && parentDyeAnchorFbo) {
-            const p = progs.shiftInitP;
-            gl.useProgram(p.prog);
-            gl.uniform1i(p.u.uSelf, dye.read.attach(0));
-            gl.uniform1i(p.u.uParent, rt.bindTex(parentDyeTex, 1));
-            bindDomainUniforms(p.u, 2);
-            gl.uniform1i(p.u.uRes, anchorRes);
-            gl.uniform1i(p.u.uForceInit, 1);
-            gl.uniform1i(p.u.uIsVel, 0);
-            gl.uniform1f(p.u.uParentRes, parentDyeRes);
-            gl.uniform1f(p.u.uHalfR, curHalfR);
-            gl.uniform1f(p.u.uPrevHalfR, curHalfR);
-            gl.uniformMatrix3fv(p.u.uShiftM, false, IDENTITY_COL3);
-            gl.uniform1f(p.u.uShiftDet, 1.0);
-            gl.uniformMatrix3fv(p.u.uMNow, false, mNowCol);
-            gl.uniform1f(p.u.uMNowDet, curMDet);
-            setUniform1fIf(gl, p.u.uCurlScale, 0.0);
-            setUniform1fIf(gl, p.u.uCascadeAmp, 0.0);
-            setUniform1fIf(gl, p.u.uParentCrisp, parentCrispNow());
-            setUniform1fIf(gl, p.u.uVelBox, 0);
-            gl.uniform1f(p.u.uTime, simTime);
-            rt.blit(parentDyeAnchorFbo.fbo, anchorRes);
+          if (!dyeOnly && parentDyeTex && parentDyeAnchorFbo) {
+            runShiftInit(parentDyeAnchorFbo, parentDyeTex, anchorRes, true, false, parentDyeRes, I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true, dye.read);
           }
         },
         bindDyeAdvectExtra: (u) => {

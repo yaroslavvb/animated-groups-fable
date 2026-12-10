@@ -1,13 +1,5 @@
-// round-plate.js: the mirror polygon of a spherical group, as the piece of the sphere it is.
-//
-// A group of the sphere whose mirrors bound its surface (∗, ∗nn, ∗22n, ∗332, ∗432, ∗532) has for its surface one
-// room of the kaleidoscope: half the sphere for ∗, the lune between two meridians π/n apart for ∗nn, and for
-// ∗pqr the triangle whose corners have the angles π/p, π/q, π/r. Its sides are arcs of great circles, so the
-// piece is known to the last digit, and the Surface tab can draw the piece itself, where it used to draw a flat
-// sheet with as many corners (his note of Sat 5 Dec 2026, 16:25: "the star two two two, I think it's in a sphere,
-// but the surface shows a triangular sheath").
-//
-// No imports, and nothing of the page: the test reads this file alone (test/round-plate.test.js).
+// round-plate.js — spherical mirror fundamental domains (*, *nn, *pqr) mapped onto 3D surface-tab plates.
+// Self-contained (zero imports; tested directly by test/round-plate.test.js).
 
 const TAU = 2 * Math.PI;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

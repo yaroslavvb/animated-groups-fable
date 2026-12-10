@@ -31,6 +31,32 @@ const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 const crossProfile = (th) => 1 - 2 * Math.pow(Math.abs(Math.sin(th)), 3.2);
 const OVER_EXT = 0.006;
 
+function triGrid(G, base, rows, cols, closedU = false, closedV = false, flip = false) {
+  const maxI = closedU ? rows : rows - 1;
+  const maxJ = closedV ? cols : cols - 1;
+  for (let i = 0; i < maxI; i++) {
+    const i1 = closedU ? (i + 1) % rows : i + 1;
+    for (let j = 0; j < maxJ; j++) {
+      const j1 = closedV ? (j + 1) % cols : j + 1;
+      const p00 = base + i * cols + j, p01 = base + i * cols + j1;
+      const p10 = base + i1 * cols + j, p11 = base + i1 * cols + j1;
+      if (flip) { G.tri(p00, p01, p10); G.tri(p01, p11, p10); }
+      else { G.tri(p00, p10, p01); G.tri(p01, p10, p11); }
+    }
+  }
+}
+
+function emitOpenGrid(G, rows, cols, atFn, col4, tFn, kind) {
+  G.room(rows * cols, (rows - 1) * (cols - 1) * 6);
+  const b0 = G.pn();
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const pk0 = atFn(Math.max(0, i - 1), j), pk1 = atFn(Math.min(rows - 1, i + 1), j);
+    const ps0 = atFn(i, Math.max(0, j - 1)), ps1 = atFn(i, Math.min(cols - 1, j + 1));
+    G.put(atFn(i, j), safeNorm(cross(sub(pk1, pk0), sub(ps1, ps0)), [0, 1, 0]), col4, tFn(i, j), kind);
+  }
+  triGrid(G, b0, rows, cols);
+}
+
 const SECTOR_TABLES = new Map();
 export function sectorTable(n) {
   let t = SECTOR_TABLES.get(n);
@@ -88,10 +114,7 @@ function extrudeCurve(G, rawPts, closed, r, col, sides = 8) {
       G.put([p[0] + u[0] * rk, p[1] + u[1] * rk, p[2] + u[2] * rk], u, c4, 0, 3);
     }
   }
-  for (let i = 0; i + 1 < rings; i++) for (let j = 0; j < sides; j++) {
-    const p0 = base + i * sides + j, p1 = base + i * sides + ((j + 1) % sides), q0 = p0 + sides, q1 = p1 + sides;
-    G.tri(p0, p1, q0); G.tri(p1, q1, q0);
-  }
+  triGrid(G, base, rings, sides, false, true, true);
 }
 
 /** Emit a revolved local spike or cusp horn seated at `base` pointing along unit `dir`. */
@@ -123,10 +146,7 @@ export function emitLocalSpike(G, base, dir, r0, h, col, cusp = false) {
     G.put([base[0] + dir[0] * rg.A + u[0] * rg.B, base[1] + dir[1] * rg.A + u[1] * rg.B, base[2] + dir[2] * rg.A + u[2] * rg.B],
       safeNorm([dir[0] * rg.nA + u[0] * rg.nB, dir[1] * rg.nA + u[1] * rg.nB, dir[2] * rg.nA + u[2] * rg.nB], dir), c4, rg.t, 0);
   }
-  for (let k = 0; k + 1 < rings.length; k++) for (let j = 0; j < sectors; j++) {
-    const p0 = v0 + k * sectors + j, p1 = v0 + k * sectors + ((j + 1) % sectors), q0 = p0 + sectors, q1 = p1 + sectors;
-    G.tri(p0, q0, p1); G.tri(p1, q0, q1);
-  }
+  triGrid(G, v0, rings.length, sectors, false, true);
 }
 
 /**
@@ -166,10 +186,7 @@ export function emitCrosscap(G, p, e, deco, th, beads, sel, coarseMesh = false) 
       G.put(pt, nrm, c4, Math.min(1, Math.min(1, t) * 2.0), 1);
     }
   }
-  for (let i = 0; i + 1 < rings; i++) for (let j = 0; j < N; j++) {
-    const p0 = base + i * N + j, p1 = base + i * N + ((j + 1) % N), q0 = p0 + N, q1 = p1 + N;
-    G.tri(p0, q0, p1); G.tri(p1, q0, q1);
-  }
+  triGrid(G, base, rings, N, false, true);
   // Crisp red/accent self-intersection seam capsule & pinch-point beads
   const sA = add(p.c, scale(dir, R + H - kAmp)), sB = add(p.c, scale(dir, R + H + kAmp));
   const seamR = Math.max(0.024, 0.056 * rc);
@@ -312,10 +329,7 @@ export function emitPlate(G, p, deco, th, beads) {
       G.put(grid[i][j], nrm, bodyCol, gridT[i][j], 0);
     }
   }
-  for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) {
-    const p0 = base + i * N + j, p1 = base + i * N + ((j + 1) % N), q0 = p0 + N, q1 = p1 + N;
-    G.tri(p0, q0, p1); G.tri(p1, q0, q1);
-  }
+  triGrid(G, base, M + 1, N, false, true);
   // Off-center interior cone spikes
   for (const ic of pl.interiorCones) {
     if (ic === centerCone) continue;
@@ -340,18 +354,7 @@ export function emitPlate(G, p, deco, th, beads) {
         if (sIdx === Ns) railR.push(pt);
       }
     }
-    G.room((Kbell + 1) * (Ns + 1), Kbell * Ns * 6);
-    const b0 = G.pn(), fc4 = [fCol[0], fCol[1], fCol[2], 1];
-    for (let k = 0; k <= Kbell; k++) for (let sIdx = 0; sIdx <= Ns; sIdx++) {
-      const pk0 = bellGrid[Math.max(0, k - 1)][sIdx], pk1 = bellGrid[Math.min(Kbell, k + 1)][sIdx];
-      const ps0 = bellGrid[k][Math.max(0, sIdx - 1)], ps1 = bellGrid[k][Math.min(Ns, sIdx + 1)];
-      const nrm = safeNorm(cross(sub(pk1, pk0), sub(ps1, ps0)), [0, 1, 0]);
-      G.put(bellGrid[k][sIdx], nrm, fc4, 1 - k / Kbell, 2);
-    }
-    for (let k = 0; k < Kbell; k++) for (let sIdx = 0; sIdx < Ns; sIdx++) {
-      const a = b0 + k * (Ns + 1) + sIdx, b = a + 1, c = a + (Ns + 1), d = c + 1;
-      G.tri(a, c, b); G.tri(b, c, d);
-    }
+    emitOpenGrid(G, Kbell + 1, Ns + 1, (k, sIdx) => bellGrid[k][sIdx], [fCol[0], fCol[1], fCol[2], 1], (k) => 1 - k / Kbell, 2);
     const sel = deco.selected && deco.selected.has(hf.key);
     extrudeCurve(G, railL, false, 0.026, sel ? th.hi : red, 8);
     extrudeCurve(G, railR, false, 0.026, sel ? th.hi : red, 8);
@@ -391,16 +394,7 @@ export function emitPlate(G, p, deco, th, beads) {
   for (const hn of pl.horns || []) {
     const rows = hn.rows, K = rows.length - 1, S = 8;
     const at = (k, i) => { const w = rows[k], th = (Math.PI * i) / S, x = Math.cos(th); return toW(w.mid[0] + hn.side[0] * w.half * x, w.mid[1] + hn.side[1] * w.half * x, MOUTH_LIFT * (1 - w.curl) + w.half * Math.sin(th) * w.curl); };
-    G.room((K + 1) * (S + 1), K * S * 6);
-    const b0 = G.pn(), body = [th.ink[0], th.ink[1], th.ink[2], 0];
-    for (let k = 0; k <= K; k++) for (let i = 0; i <= S; i++) {
-      const pk0 = at(Math.max(0, k - 1), i), pk1 = at(Math.min(K, k + 1), i), ps0 = at(k, Math.max(0, i - 1)), ps1 = at(k, Math.min(S, i + 1));
-      G.put(at(k, i), safeNorm(cross(sub(pk1, pk0), sub(ps1, ps0)), [0, 1, 0]), body, 1, 0);
-    }
-    for (let k = 0; k < K; k++) for (let i = 0; i < S; i++) {
-      const a = b0 + k * (S + 1) + i, b = a + 1, c = a + (S + 1), d = c + 1;
-      G.tri(a, c, b); G.tri(b, c, d);
-    }
+    emitOpenGrid(G, K + 1, S + 1, at, [th.ink[0], th.ink[1], th.ink[2], 0], () => 1, 0);
   }
   // Corner beads on finite corners
   for (const cp of pl.cornerPts || []) {
@@ -437,12 +431,7 @@ export function emitTube(G, p, deco, th, beads) {
       const nrm = safeNorm(cross(sub(pts[i1][j], pts[i0][j]), sub(pts[i][j1], pts[i][j0])), [0, 1, 0]);
       G.put(pts[i][j], nrm, colFn(i, j), tFn(i, j), kind);
     }
-    const maxI = closedU ? NU : NU - 1, maxJ = closedV ? NV : NV - 1;
-    for (let i = 0; i < maxI; i++) for (let j = 0; j < maxJ; j++) {
-      const inxt = (i + 1) % NU, jnxt = (j + 1) % NV;
-      const a = base + i * NV + j, b = base + inxt * NV + j, c = base + i * NV + jnxt, d = base + inxt * NV + jnxt;
-      G.tri(a, b, c); G.tri(b, d, c);
-    }
+    triGrid(G, base, NU, NV, closedU, closedV);
   };
 
   if (tb.variant === 'hyperboloid') {
@@ -653,10 +642,7 @@ export function emitTube(G, p, deco, th, beads) {
       G.room(NU * rows, NU * (rows - 1) * 6);
       const base = G.pn();
       for (let i = 0; i < NU; i++) for (let j = ja; j <= jb; j++) G.put(pts[i][j], nrmAt(i, j), colFn(i, j), tFn(i, j), kind);
-      for (let i = 0; i < NU; i++) for (let j = 0; j + 1 < rows; j++) {
-        const a = base + i * rows + j, b = base + ((i + 1) % NU) * rows + j;
-        G.tri(a, b, a + 1); G.tri(b, b + 1, a + 1);
-      }
+      triGrid(G, base, NU, rows, true, false);
     };
     const earOf = (i, j) => { let best = null, bd = Infinity; for (const e of ears) { const q = loc[i][j], d = Math.hypot(q[0] - e.tip[0], q[1] - e.tip[1], q[2] - e.tip[2]); if (d < bd) { bd = d; best = e; } } return best ? { e: best, d: bd } : null; };
     part(0, J0, 0, (i, j) => { const n = earOf(i, j); return n ? [n.e.col[0], n.e.col[1], n.e.col[2], 1] : fc4; }, (i, j) => { const n = earOf(i, j); return n ? Math.min(1, n.d / EAR_TINT) : 1; });

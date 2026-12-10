@@ -7,63 +7,14 @@
 import { projectEuclidInto, euclidScaleAt, euclidMarkAngle } from './euclid-chart.js';
 import { BAND, ROSETTE_VIEW } from './euclidean.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
-import { edgeOf } from './sphere-draw.js';
+import { xform3, clipS2Runs } from './sphere-draw.js';
+import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_MIN, EDGE_FLOOR } from './disc-paint-2d.js';
 import { subdivideE2 } from './smooth.js';
 
 const TAU = 2 * Math.PI;
-const EDGE_MIN = 0.8;
-const EDGE_FLOOR = 0.2;
 const PROJ_MAX_R = 18;
 const RING_HALF = 8; // Math.PI * (8 / Math.PI)
 const NONE = Object.freeze([]);
-const DEFAULT_COMMA_ROUND_PX = 16;
-
-const mixHex = (a, b, t) => {
-  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
-  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
-  const ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
-  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
-};
-
-// Local fallbacks if caller omits roundKeep / roundOutline
-const ROUND_KEEP_FALLBACK = new WeakMap();
-const ROUND_SHARP = (24 * Math.PI) / 180;
-const ROUND_TURN = (15 * Math.PI) / 180;
-
-function roundKeepFallback(poly) {
-  let keep = ROUND_KEEP_FALLBACK.get(poly);
-  if (keep) return keep;
-  const n = poly.length, X = new Float64Array(n), Y = new Float64Array(n), out = [];
-  for (let i = 0; i < n; i++) { X[i] = poly[i][0]; Y[i] = poly[i][1]; }
-  let acc = 0;
-  for (let i = 0; i < n; i++) {
-    const a = i === 0 ? n - 1 : i - 1, b = i + 1 === n ? 0 : i + 1;
-    const ux = X[i] - X[a], uy = Y[i] - Y[a], vx = X[b] - X[i], vy = Y[b] - Y[i];
-    const lu = ux * ux + uy * uy, lv = vx * vx + vy * vy;
-    const twice = !(lu > 1e-18) || !(lv > 1e-18);
-    const t = twice ? 0 : Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
-    if (twice || t >= ROUND_SHARP || acc + t > ROUND_TURN) { out.push(i); acc = 0; } else acc += t;
-  }
-  keep = out.length >= 3 ? Int16Array.from(out) : Int16Array.from({ length: n }, (_, i) => i);
-  ROUND_KEEP_FALLBACK.set(poly, keep);
-  return keep;
-}
-
-function roundOutlineFallback(path, xs, ys, n) {
-  if (n < 3) {
-    for (let i = 0; i < n; i++) { if (i) path.lineTo(xs[i], ys[i]); else path.moveTo(xs[i], ys[i]); }
-    if (n > 1) path.closePath();
-    return;
-  }
-  const mx0 = (xs[0] + xs[1]) / 2, my0 = (ys[0] + ys[1]) / 2;
-  path.moveTo(mx0, my0);
-  for (let i = 1; i < n; i++) {
-    const j = i + 1 === n ? 0 : i + 1;
-    path.quadraticCurveTo(xs[i], ys[i], (xs[i] + xs[j]) / 2, (ys[i] + ys[j]) / 2);
-  }
-  path.quadraticCurveTo(xs[0], ys[0], mx0, my0);
-  path.closePath();
-}
 
 // Reusable scratch buffers
 let scX = new Float64Array(256), scY = new Float64Array(256), scK = new Float64Array(256);
@@ -94,81 +45,37 @@ function signedArea2D(pts) {
  * Lift a 2D Euclidean point (x, y) to unit sphere S^2 in Riemann view space: [px, py, pz].
  */
 function euclidToS2View(G, x, y) {
-  const ax = x / G.stereoR;
-  const ay = y / G.stereoR;
-  const inv = 1 / (1 + ax * ax + ay * ay);
-  const qx = 2 * ax * inv;
-  const qy = 2 * ay * inv;
-  const qz = (1 - (ax * ax + ay * ay)) * inv;
-  const R = G.riemannView;
-  return [
-    R[0] * qx + R[1] * qy + R[2] * qz,
-    R[3] * qx + R[4] * qy + R[5] * qz,
-    R[6] * qx + R[7] * qy + R[8] * qz,
-  ];
+  const ax = x / G.stereoR, ay = y / G.stereoR, inv = 1 / (1 + ax * ax + ay * ay);
+  return xform3(G.riemannView, [2 * ax * inv, 2 * ay * inv, (1 - (ax * ax + ay * ay)) * inv]);
 }
 
-function rotS2(R, q) {
-  return [
-    R[0] * q[0] + R[1] * q[1] + R[2] * q[2],
-    R[3] * q[0] + R[4] * q[1] + R[5] * q[2],
-    R[6] * q[0] + R[7] * q[1] + R[8] * q[2],
-  ];
+function traceS2Runs(path, runs, cx, cy, Rpx, closeRuns = false) {
+  for (const run of runs) {
+    const rp = run.pts;
+    if (rp.length < 2) continue;
+    for (let i = 0; i < rp.length; i++) {
+      const px = cx + Rpx * rp[i][0], py = cy - Rpx * rp[i][1];
+      if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+    }
+    if (closeRuns && run.closed) path.closePath();
+  }
 }
 
-/**
- * Clip an S^2 polyline (already in view space) against pz >= zCut, returning contiguous runs.
- */
-function clipS2Runs(w, closed, zCut = 0) {
-  const m = w.length;
-  if (m < 2) return [];
-  let anyIn = false, allIn = true;
-  for (let i = 0; i < m; i++) {
-    if (w[i][2] >= zCut) anyIn = true; else allIn = false;
-  }
-  if (!anyIn) return [];
-  if (allIn) return [{ pts: w, closed }];
-
-  const runs = [];
-  let cur = null;
-  const total = closed ? m : m - 1;
-  const rXY = Math.sqrt(Math.max(0, 1 - zCut * zCut));
-  const cutPt = (a, b) => {
-    const t = (zCut - a[2]) / (b[2] - a[2]);
-    const ix = a[0] + t * (b[0] - a[0]), iy = a[1] + t * (b[1] - a[1]);
-    const l = Math.hypot(ix, iy) || 1;
-    return [(ix / l) * rXY, (iy / l) * rXY, zCut];
-  };
-  for (let i = 0; i < total; i++) {
-    const a = w[i], b = w[(i + 1) % m];
-    const inA = a[2] >= zCut, inB = b[2] >= zCut;
-    if (!inA && !inB) {
-      if (cur) { runs.push({ pts: cur, closed: false }); cur = null; }
-      continue;
+function traceS2ProjSpan(path, pts, cx, cy, Rpx, minDim, commaStats) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const px = cx + Rpx * pts[i][0], py = cy - Rpx * pts[i][1];
+    if (commaStats && Number.isFinite(px) && Number.isFinite(py)) {
+      if (px < minX) minX = px; if (px > maxX) maxX = px;
+      if (py < minY) minY = py; if (py > maxY) maxY = py;
     }
-    if (inA && inB) {
-      if (!cur) cur = [a];
-      cur.push(b);
-    } else if (!inA && inB) {
-      cur = [cutPt(a, b), b];
-    } else {
-      const p1 = cutPt(a, b);
-      if (!cur) cur = [a];
-      cur.push(p1);
-      runs.push({ pts: cur, closed: false });
-      cur = null;
-    }
+    if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
   }
-  if (cur && cur.length >= 2) {
-    if (closed && runs.length > 0 && w[0][2] >= zCut) {
-      const first = runs[0].pts;
-      cur.pop();
-      runs[0].pts = cur.concat(first);
-    } else {
-      runs.push({ pts: cur, closed: false });
-    }
+  if (commaStats && maxX >= minX && maxY >= minY) {
+    const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
+    if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
   }
-  return runs;
+  path.closePath();
 }
 
 /**
@@ -187,22 +94,7 @@ export function traceS2Fill(path, wCCW, G, commaStats = null) {
   const { cx, cy, Rpx, W, H } = G;
   const minDim = Math.max(1, Math.min(W || (2 * cx), H || (2 * cy)));
   if (allIn) {
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i < m; i++) {
-      const px = cx + Rpx * wCCW[i][0], py = cy - Rpx * wCCW[i][1];
-      if (commaStats && Number.isFinite(px) && Number.isFinite(py)) {
-        if (px < minX) minX = px;
-        if (px > maxX) maxX = px;
-        if (py < minY) minY = py;
-        if (py > maxY) maxY = py;
-      }
-      if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-    }
-    if (commaStats && maxX >= minX && maxY >= minY) {
-      const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
-      if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
-    }
-    path.closePath();
+    traceS2ProjSpan(path, wCCW, cx, cy, Rpx, minDim, commaStats);
     return true;
   }
   const cutPt = (a, b) => {
@@ -221,14 +113,12 @@ export function traceS2Fill(path, wCCW, G, commaStats = null) {
       curRun = { pts: [en, b], enAng: Math.atan2(en[1], en[0]), exAng: 0 };
     } else if (inA && inB) {
       if (curRun) curRun.pts.push(b);
-    } else if (inA && !inB) {
-      if (curRun) {
-        const ex = cutPt(a, b);
-        curRun.pts.push(ex);
-        curRun.exAng = Math.atan2(ex[1], ex[0]);
-        runs.push(curRun);
-        curRun = null;
-      }
+    } else if (inA && !inB && curRun) {
+      const ex = cutPt(a, b);
+      curRun.pts.push(ex);
+      curRun.exAng = Math.atan2(ex[1], ex[0]);
+      runs.push(curRun);
+      curRun = null;
     }
   }
   if (!runs.length) return false;
@@ -292,22 +182,7 @@ export function traceS2Fill(path, wCCW, G, commaStats = null) {
       if (r === start) break;
     }
     if (sub.length < 3) continue;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i < sub.length; i++) {
-      const px = cx + Rpx * sub[i][0], py = cy - Rpx * sub[i][1];
-      if (commaStats && Number.isFinite(px) && Number.isFinite(py)) {
-        if (px < minX) minX = px;
-        if (px > maxX) maxX = px;
-        if (py < minY) minY = py;
-        if (py > maxY) maxY = py;
-      }
-      if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-    }
-    if (commaStats && maxX >= minX && maxY >= minY) {
-      const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
-      if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
-    }
-    path.closePath();
+    traceS2ProjSpan(path, sub, cx, cy, Rpx, minDim, commaStats);
     drew = true;
   }
   return drew;
@@ -319,14 +194,12 @@ export function traceS2Fill(path, wCCW, G, commaStats = null) {
 function sampleLineRiemannS2(p, t, G, N = 56) {
   const tl = Math.hypot(t[0], t[1]) || 1;
   const ux = t[0] / tl, uy = t[1] / tl;
-  // Closest point on line to origin
   const dot = p[0] * ux + p[1] * uy;
   const px0 = p[0] - dot * ux, py0 = p[1] - dot * uy;
   const r0 = Math.hypot(px0, py0) / G.stereoR;
   const sScale = G.stereoR * Math.sqrt(1 + r0 * r0);
   const pts = new Array(N + 1);
-  const R = G.riemannView;
-  const south = rotS2(R, [0, 0, -1]);
+  const south = xform3(G.riemannView, [0, 0, -1]);
   pts[0] = south;
   for (let i = 1; i < N; i++) {
     const u = -Math.PI + (TAU * i) / N;
@@ -453,9 +326,9 @@ export function createEuclidDrawer() {
       }
     }
 
-    const rKeep = o.roundKeep || roundKeepFallback;
-    const rOutline = o.roundOutline || roundOutlineFallback;
-    const roundPx = o.COMMA_ROUND_PX || DEFAULT_COMMA_ROUND_PX;
+    const rKeep = o.roundKeep || roundKeep;
+    const rOutline = o.roundOutline || roundOutline;
+    const roundPx = o.COMMA_ROUND_PX || COMMA_ROUND_PX;
 
     const markStats = o.markStats || { n: {}, big: {}, dots: 0 };
     markStats.n = {}; markStats.big = {}; markStats.dots = 0;
@@ -583,15 +456,7 @@ export function createEuclidDrawer() {
         for (let i = 0; i < src.length; i++) sPts[i] = euclidToS2View(G, src[i][0], src[i][1]);
         if (fillMode) return traceS2Fill(path, sPts, G);
         const runs = clipS2Runs(sPts, closed, 0);
-        for (const run of runs) {
-          const rp = run.pts;
-          if (rp.length < 2) continue;
-          for (let i = 0; i < rp.length; i++) {
-            const px = cx + Rpx * rp[i][0], py = cy - Rpx * rp[i][1];
-            if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-          }
-          if (run.closed) path.closePath();
-        }
+        traceS2Runs(path, runs, cx, cy, Rpx, true);
         return runs.length > 0;
       }
       // logpolar
@@ -675,19 +540,15 @@ export function createEuclidDrawer() {
         const px0 = l.p[0] - dot * ux, py0 = l.p[1] - dot * uy;
         const r0 = Math.hypot(px0, py0) / G.stereoR;
         const sScale = G.stereoR * Math.sqrt(1 + r0 * r0);
-        const N = 40;
-        const sPts = [];
-        const south = rotS2(G.riemannView, [0, 0, -1]);
-        sPts.push(south);
+        const N = 40, south = xform3(G.riemannView, [0, 0, -1]);
+        const sPts = [south];
         for (let i = 1; i < N; i++) {
-          const u = -Math.PI + (TAU * i) / N;
-          const s = sScale * Math.tan(0.5 * u);
+          const s = sScale * Math.tan(0.5 * (-Math.PI + (TAU * i) / N));
           sPts.push(euclidToS2View(G, px0 + s * ux - nx * half, py0 + s * uy - ny * half));
         }
         sPts.push(south);
         for (let i = N - 1; i >= 1; i--) {
-          const u = -Math.PI + (TAU * i) / N;
-          const s = sScale * Math.tan(0.5 * u);
+          const s = sScale * Math.tan(0.5 * (-Math.PI + (TAU * i) / N));
           sPts.push(euclidToS2View(G, px0 + s * ux + nx * half, py0 + s * uy + ny * half));
         }
         return sPts; // already in S^2 view space!
@@ -1066,10 +927,12 @@ export function createEuclidDrawer() {
 
         const buckets = new Map(), lines = new Map(), plains = new Map();
         let body = null;
-        const bucketIn = (map, w) => {
-          const b = Math.round(Math.log(w) * invLn2);
-          let entry = map.get(b);
-          if (!entry) { entry = { b, w: Math.pow(2, b / bucketStep), d: new Path2D() }; map.set(b, entry); }
+        const bucketIn = (map, w) => bucketInMap(map, w, invLn2, bucketStep);
+        const emitBucketSeg = (map, prevEntry, prevEnd, a, b2, ax, ay, bx, by, kk, look, wFloor, wmax, rib) => {
+          const w = look === 'edge' ? Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * kk)) : Math.max(wFloor, Math.min(wmax, rib * 2 * kk));
+          const entry = bucketIn(map, w);
+          if (entry === prevEntry && prevEnd === a) entry.d.lineTo(bx, by);
+          else { entry.d.moveTo(ax, ay); entry.d.lineTo(bx, by); }
           return entry;
         };
 
@@ -1139,17 +1002,7 @@ export function createEuclidDrawer() {
                     const qzA = G.riemannView[2] * a[0] + G.riemannView[5] * a[1] + G.riemannView[8] * a[2];
                     const kk = ((G.Rpx / G.stereoR) * (1 + qzA)) * (0.82 + 0.18 * pzAvg);
                     if (kk < kMinMail && dPx < 0.2) { prevEntry = null; prevEnd = -1; continue; }
-                    const w = look === 'edge'
-                      ? Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * kk))
-                      : Math.max(wFloor, Math.min(wmax, rib * 2 * kk));
-                    const entry = bucketIn(map, w);
-                    if (entry === prevEntry && prevEnd === j) {
-                      entry.d.lineTo(sxB, syB);
-                    } else {
-                      entry.d.moveTo(sxA, syA);
-                      entry.d.lineTo(sxB, syB);
-                    }
-                    prevEntry = entry;
+                    prevEntry = emitBucketSeg(map, prevEntry, prevEnd, j, (j + 1) % rm, sxA, syA, sxB, syB, kk, look, wFloor, wmax, rib);
                     prevEnd = (j + 1) % rm;
                   }
                 }
@@ -1197,17 +1050,7 @@ export function createEuclidDrawer() {
                     const sxB = G.cx + G.lpScale * (scTh[b2] + shift);
                     const syB = G.cy - G.lpScale * (Math.log(scR[b2]) - G.lpLogCenter);
                     const kk = G.lpScale / Math.max(0.05, 0.5 * (scR[a] + scR[b2]));
-                    const w = look === 'edge'
-                      ? Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * kk))
-                      : Math.max(wFloor, Math.min(wmax, rib * 2 * kk));
-                    const entry = bucketIn(map, w);
-                    if (entry === prevEntry && prevEnd === a) {
-                      entry.d.lineTo(sxB, syB);
-                    } else {
-                      entry.d.moveTo(sxA, syA);
-                      entry.d.lineTo(sxB, syB);
-                    }
-                    prevEntry = entry;
+                    prevEntry = emitBucketSeg(map, prevEntry, prevEnd, a, b2, sxA, syA, sxB, syB, kk, look, wFloor, wmax, rib);
                     prevEnd = b2;
                   }
                 }
@@ -1238,54 +1081,14 @@ export function createEuclidDrawer() {
                 const a = j, b2 = (j + 1) % smE;
                 const kk = 0.5 * (scK[a] + scK[b2]);
                 if (kk < kMinMail && chartId === 1) { prevEntry = null; prevEnd = -1; continue; }
-                const w = look === 'edge'
-                  ? Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * kk))
-                  : Math.max(wFloor, Math.min(wmax, rib * 2 * kk));
-                const entry = bucketIn(map, w);
-                if (entry === prevEntry && prevEnd === a) {
-                  entry.d.lineTo(scX[b2], scY[b2]);
-                } else {
-                  entry.d.moveTo(scX[a], scY[a]);
-                  entry.d.lineTo(scX[b2], scY[b2]);
-                }
-                prevEntry = entry;
+                prevEntry = emitBucketSeg(map, prevEntry, prevEnd, a, b2, scX[a], scY[a], scX[b2], scY[b2], kk, look, wFloor, wmax, rib);
                 prevEnd = b2;
               }
             }
           }
         }
 
-        const on = selC.has(f), col = colors[f] || '#0072B2';
-        if (on) {
-          ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
-          for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(4, p.w * 0.9); ctx.stroke(p.d); }
-          for (const p of lines.values()) { ctx.lineWidth = p.w + 5; ctx.stroke(p.d); }
-          for (const p of plains.values()) { ctx.lineWidth = p.w + 4; ctx.stroke(p.d); }
-        }
-        if (body) { ctx.fillStyle = col; ctx.fill(body); }
-        ctx.strokeStyle = mixHex(col, edge, 0.62);
-        const fineF = !!got.fine;
-        let curAlpha = 1;
-        const setAlpha = (a) => { if (a !== curAlpha) { curAlpha = a; ctx.globalAlpha = a; } };
-        for (const p of buckets.values()) {
-          const w = Math.max(0.5, p.w);
-          setAlpha(fineF ? Math.min(1, p.w / 0.5) : 1);
-          ctx.lineWidth = w + (fineF ? Math.max(w * 0.34, Math.min(1.1, 0.55 * p.w)) : Math.max(1.1, w * 0.34));
-          ctx.stroke(p.d);
-        }
-        for (const p of lines.values()) {
-          ctx.lineWidth = Math.max(EDGE_MIN, p.w);
-          setAlpha(Math.min(1, p.w / EDGE_MIN));
-          ctx.stroke(p.d);
-        }
-        ctx.strokeStyle = col;
-        for (const p of buckets.values()) {
-          setAlpha(fineF ? Math.min(1, p.w / 0.5) : 1);
-          ctx.lineWidth = Math.max(0.5, p.w);
-          ctx.stroke(p.d);
-        }
-        setAlpha(1);
-        for (const p of plains.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
+        paintCollarTierPaths(ctx, { sel: selC.has(f), col: colors[f] || '#0072B2', flipCol: null, edge, dark, buckets, lines, linesFlip: null, plains, body, bodyFlip: null, fine: !!got.fine });
       }
     }
     };
@@ -1323,17 +1126,7 @@ export function createEuclidDrawer() {
         return;
       }
       if (chartId === 2) {
-        const sPts = sampleLineRiemannS2(p, [ux, uy], G, 56);
-        const runs = clipS2Runs(sPts, true, 0);
-        for (const run of runs) {
-          const rp = run.pts;
-          if (rp.length < 2) continue;
-          for (let i = 0; i < rp.length; i++) {
-            const px = cx + Rpx * rp[i][0], py = cy - Rpx * rp[i][1];
-            if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-          }
-          if (run.closed) path.closePath();
-        }
+        traceS2Runs(path, clipS2Runs(sampleLineRiemannS2(p, [ux, uy], G, 56), true, 0), cx, cy, Rpx, true);
         return;
       }
       if (chartId === 1) {
@@ -1371,15 +1164,7 @@ export function createEuclidDrawer() {
           const t = i / N;
           sPts[i] = euclidToS2View(G, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]));
         }
-        const runs = clipS2Runs(sPts, false, 0);
-        for (const run of runs) {
-          const rp = run.pts;
-          if (rp.length < 2) continue;
-          for (let i = 0; i < rp.length; i++) {
-            const px = cx + Rpx * rp[i][0], py = cy - Rpx * rp[i][1];
-            if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-          }
-        }
+        traceS2Runs(path, clipS2Runs(sPts, false, 0), cx, cy, Rpx, false);
         return;
       }
       if (chartId === 4) {
@@ -1408,56 +1193,36 @@ export function createEuclidDrawer() {
       //  strip: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator". Until then it was dashed.
       //  The tint beyond the band, above, is what shows where the band ends.)
 
-      if (chartId === 4) {
-        // Log-polar: radial mirror lines passing through rosAt appear as vertical dashed lines at α + πk up to r = ROSETTE_VIEW
-        const syTop = Math.max(0, G.cy - G.lpScale * (Math.log(ROSETTE_VIEW) - G.lpLogCenter));
-        const seenRays = new Set();
-        const thMin = (-8 - G.cx) / G.lpScale;
-        const thMax = (W + 8 - G.cx) / G.lpScale;
-        for (const l of linesShown || NONE) {
-          if (!l || !l.p || !l.t) continue;
-          const ox = l.p[0] - rosAt[0], oy = l.p[1] - rosAt[1];
-          const tl = Math.hypot(l.t[0], l.t[1]) || 1;
+      const syTop = chartId === 4 ? Math.max(0, G.cy - G.lpScale * (Math.log(ROSETTE_VIEW) - G.lpLogCenter)) : 0;
+      const seenRays = chartId === 4 ? new Set() : null;
+      const thMin = chartId === 4 ? (-8 - G.cx) / G.lpScale : 0, thMax = chartId === 4 ? (W + 8 - G.cx) / G.lpScale : 0;
+      for (const l of linesShown || NONE) {
+        if (!l || !l.p || !l.t) continue;
+        if (chartId === 4 && l.mirror && syTop < H) {
+          const ox = l.p[0] - rosAt[0], oy = l.p[1] - rosAt[1], tl = Math.hypot(l.t[0], l.t[1]) || 1;
           const ux = l.t[0] / tl, uy = l.t[1] / tl;
-          const perpDist = Math.abs(ox * uy - oy * ux);
-          if (l.mirror && perpDist < 1e-3 && syTop < H) {
-            const alpha = Math.atan2(ux, uy);
-            const target = selK.has(l.c) ? new Path2D() : mirP;
-            const kMin = Math.floor((thMin - alpha) / Math.PI);
-            const kMax = Math.ceil((thMax - alpha) / Math.PI);
+          if (Math.abs(ox * uy - oy * ux) < 1e-3) {
+            const alpha = Math.atan2(ux, uy), target = selK.has(l.c) ? new Path2D() : mirP;
+            const kMin = Math.floor((thMin - alpha) / Math.PI), kMax = Math.ceil((thMax - alpha) / Math.PI);
             for (let k = kMin; k <= kMax; k++) {
-              const th = alpha + Math.PI * k;
-              const key = Math.round(th * 1e5);
+              const th = alpha + Math.PI * k, key = Math.round(th * 1e5);
               if (seenRays.has(key) && target === mirP) continue;
               if (target === mirP) seenRays.add(key);
               const sx = G.cx + G.lpScale * th;
-              if (sx < -8 || sx > W + 8) continue;
-              target.moveTo(sx, syTop);
-              target.lineTo(sx, H);
+              if (sx >= -8 && sx <= W + 8) { target.moveTo(sx, syTop); target.lineTo(sx, H); }
             }
             if (target === mirP) hasMir = true; else selMirrors.push(target);
-          } else if (l.mirror) {
-            const target = selK.has(l.c) ? new Path2D() : mirP;
-            traceLineInto(target, l.p, l.t);
-            if (target === mirP) hasMir = true; else selMirrors.push(target);
-          } else if (l.cross) {
-            const target = selK.has(l.c) ? new Path2D() : crossP;
-            traceLineInto(target, l.p, l.t);
-            if (target === crossP) hasCr = true; else selMirrors.push(target);
+            continue;
           }
         }
-      } else {
-        for (const l of linesShown || NONE) {
-          if (!l || !l.p || !l.t) continue;
-          if (l.mirror) {
-            const target = selK.has(l.c) ? new Path2D() : mirP;
-            traceLineInto(target, l.p, l.t);
-            if (target === mirP) hasMir = true; else selMirrors.push(target);
-          } else if (l.cross) {
-            const target = selK.has(l.c) ? new Path2D() : crossP;
-            traceLineInto(target, l.p, l.t);
-            if (target === crossP) hasCr = true; else selMirrors.push(target);
-          }
+        if (l.mirror) {
+          const target = selK.has(l.c) ? new Path2D() : mirP;
+          traceLineInto(target, l.p, l.t);
+          if (target === mirP) hasMir = true; else selMirrors.push(target);
+        } else if (l.cross) {
+          const target = selK.has(l.c) ? new Path2D() : crossP;
+          traceLineInto(target, l.p, l.t);
+          if (target === crossP) hasCr = true; else selMirrors.push(target);
         }
       }
 
@@ -1611,14 +1376,12 @@ export function createEuclidDrawer() {
         const rr = big ? rBase * 0.8 : rBase;
         if (isRingOrder(ord) && rr >= MARK_BADGE_R) {
           ringBadges.push({ n: ord, x: px, y: py, r: rr, f: c.f, fade });
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || rr > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r: rr, ang: 0, corner: !!c.corner };
+          recordMarkStat(markStats, ord, px, py, rr, 0, c.corner);
           return;
         }
         if (marked(ord) && rr >= MARK_SHAPE_MIN && c.T) {
           const ang = euclidMarkAngle(G, pForAng, dirOf(c));
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || rr > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r: rr, ang, corner: !!c.corner };
+          recordMarkStat(markStats, ord, px, py, rr, ang, c.corner);
           if (!glDrewCones) {
             const pth = fade >= 0.85 ? (hasFull = true, fadeBuckets[2]) : fade >= 0.45 ? (hasFade1 = true, fadeBuckets[1]) : (hasFade0 = true, fadeBuckets[0]);
             markShape(pth, ord, px, py, rr, ang);
@@ -1669,8 +1432,7 @@ export function createEuclidDrawer() {
         ctx.beginPath();
         if (marked(ord) && R2 >= MARK_SHAPE_MIN && c.T) {
           const ang = euclidMarkAngle(G, pForAng, dirOf(c));
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || R2 > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r: R2, ang, corner: !!c.corner };
+          recordMarkStat(markStats, ord, px, py, R2, ang, c.corner);
           markShape(ctx, ord, px, py, R2, ang);
         } else {
           markStats.dots++;
@@ -1717,7 +1479,6 @@ export function createEuclidDrawer() {
       ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const textWidth = (t) => { let w = textWidths.get(t); if (w === undefined) { w = ctx.measureText(t).width; textWidths.set(t, w); } return w; };
       for (let f = 0; f < n; f++) {
         const text = o.names[f];
         if (!text) continue;
@@ -1763,14 +1524,7 @@ export function createEuclidDrawer() {
         }
         if (!best) continue;
         const ringOff = ords && isRingOrder(ords[f]) ? 22 : (over ? 19 : 14);
-        const px = best[0], py = best[1] - ringOff;
-        const w = textWidth(text) + 8;
-        ctx.fillStyle = plate;
-        ctx.beginPath();
-        ctx.roundRect(px - w / 2, py - 9, w, 18, 5);
-        ctx.fill();
-        ctx.fillStyle = selC.has(f) ? ink : (colors[f] || ink);
-        ctx.fillText(text, px, py + 0.5);
+        drawNamePill(ctx, text, best[0], best[1] - ringOff, plate, selC.has(f) ? ink : (colors[f] || ink), textWidths);
       }
     }
 

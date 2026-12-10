@@ -1,155 +1,62 @@
 // skip-log.js — zero-UI smooth & skip telemetry recorder for Fenchel-Nielsen.
-// Records smooth and skipped motion episodes (count, frames, orbifold/print/chart/zoom/tier,
-// recent user actions, gesture trace, rendering delays, top perf stages, and device/GPU info)
-// into a localStorage ring buffer and optionally beacons them to a collector endpoint.
-// Zero-overhead fast path when idle/inside rAF: all summary/JSON/beacon work runs at flush time only.
 
 import {
-  SKIP_LOG_DEVICE_ID_KEY,
-  SKIP_LOG_DEVICE_NAME_KEY,
-  SKIP_LOG_MAX_ENTRIES,
-  MAX_ACTIONS_PER_EPISODE,
-  MAX_TRACE_STEPS,
-  MAX_SWIPES_PER_EPISODE,
-  MAX_TIER_EVENTS,
-  GRADE_RANK,
-  safeStorageGet,
-  safeStorageSet,
-  readParam,
-  normalizeEndpoint,
-  classifyHost,
-  randomToken,
-  round1,
-  round2,
-  round3,
-  shortGpuLabel,
-  collectDeviceInfo,
-  normalizeViewSnapshot,
-  formatUiEventStep,
-  formatTopStages,
-  relMsFromEventTime,
-  formatSwipeEntry,
-  formatTierEventEntry,
-  createSlowNotesCollector,
-  formatSkipEventsBatch,
-  formatPopAndNearMissBatch,
-  formatAnomaliesBatch,
-  formatFidelityAndDiagnostics,
-  summarizeSkipReports,
+  SKIP_LOG_DEVICE_ID_KEY, SKIP_LOG_DEVICE_NAME_KEY, SKIP_LOG_MAX_ENTRIES,
+  MAX_ACTIONS_PER_EPISODE, MAX_TRACE_STEPS, MAX_SWIPES_PER_EPISODE, MAX_TIER_EVENTS, GRADE_RANK,
+  safeStorageGet, safeStorageSet, readParam, normalizeEndpoint, classifyHost, randomToken,
+  round1, round2, round3, shortGpuLabel, collectDeviceInfo, normalizeViewSnapshot,
+  formatUiEventStep, formatTopStages, relMsFromEventTime, formatSwipeEntry, formatTierEventEntry,
+  createSlowNotesCollector, formatSkipEventsBatch, formatPopAndNearMissBatch,
+  formatAnomaliesBatch, formatFidelityAndDiagnostics, summarizeSkipReports,
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
 
 export {
-  DEFAULT_TELEMETRY_ENDPOINT,
-  DEFAULT_DASHBOARD_URL,
-  SKIP_LOG_STORAGE_KEY,
-  SKIP_LOG_ENDPOINT_KEY,
-  SKIP_LOG_DISABLED_KEY,
-  SKIP_LOG_DEVICE_ID_KEY,
-  SKIP_LOG_DEVICE_NAME_KEY,
-  SKIP_LOG_MAX_ENTRIES,
-  parseSkipLogParam,
-  normalizeEndpoint,
-  summarizeSkipReports,
+  DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL, SKIP_LOG_STORAGE_KEY, SKIP_LOG_ENDPOINT_KEY,
+  SKIP_LOG_DISABLED_KEY, SKIP_LOG_DEVICE_ID_KEY, SKIP_LOG_DEVICE_NAME_KEY, SKIP_LOG_MAX_ENTRIES,
+  parseSkipLogParam, normalizeEndpoint, summarizeSkipReports,
 } from './skip-log-format.js';
 
 const PERSIST_IDLE_MS = 800;
 const ACTION_WINDOW_MS = 12_000;
+const GPU_SAMPLE_CAP = 64;
+const LAST_HIDDEN_KEY = 'fn.lastHidden';
 
-/**
- * Create a lightweight smooth + skip telemetry recorder bound to `syncMon` and page view state.
- *
- * `deps`:
- *  - `getSync()`: returns sync stats `{ skips, frames, clockHz, displayHz, by, handoverMs, usualMs, worstMs, latencyMs, slowFrames, events }`
- *  - `getView()`: returns `{ sig, kind, print, chart, mode, jetsLook, zoom, tier, toy, decomposing, playing, url }`
- *  - `getLatency?()`: returns `latencyMeter.stats()` `{ recentFps, medianMs, p95Ms, p99Ms, worstMs }`
- *  - `getPerfStages?()`: returns `perf.summary(...).stages`
- *  - `getAddressHash?()`: returns current canonical hash string
- *  - `app?`: `'cut' | 'simple'`
- *  - `defaultEndpoint?`: fallback collector URL on allowlisted live hosts
- *  - `getDeviceClass?()`: optional device tier/class string
- *  - `getGpuRenderer?()`: optional WebGL GPU renderer string
- *  - `getGpuMetrics?()`: optional GPU metrics snapshot `{ gpuMs, gpuMsP95, gpuMsMax, fboPasses, drawCalls, renderW, renderH, simRes, dyeRes, childActive, childRes, cuspCount, bloomLevels, shutTaps, compiledThisFrame, fboAllocThisFrame, totalCompiles, totalFboAllocs }`
- *  - `getFramePhase?()`: optional frame phase snapshot `{ phase, jsMs, stage, resChanged }`
- *  - `storage?`: Storage implementation (defaults to `globalThis.localStorage`)
- *  - `send?`: custom sender `(endpoint, jsonString, entry) => void` (defaults to `sendBeacon` / `fetch`)
- *  - `now?`: epoch ms clock (defaults to `Date.now`)
- *  - `perfNow?`: monotonic ms clock (defaults to `performance.now`)
- *  - `search?`, `hash?`, `hostname?`, `protocol?`, `origin?`, `webdriver?`, `navigator?`: overrides for tests
- *  - `flushDelayMs?`: debounce after skip/pop/anomaly burst (default `12000`)
- *  - `idleFlushDelayMs?`: idle flush after motion ends (default `8000`)
- *  - `maxEpisodeMs?`: periodic flush interval for active motion (default `60000`)
- *  - `smoothPeriodicMs?`: initial periodic interval for zero-issue smooth Play (default `maxEpisodeMs`, `60000`, backing off to `180000` after `maxConsecutiveSmoothPeriodic`)
- *  - `batchDelayMs?`: client-side `{ episodes: [...] }` batching window (default `15000` for network transport, `0` when custom `deps.send` is injected)
- */
-/** The device's store, or none. Inside another site's frame a browser may refuse the very read of `localStorage`
- *  (Chrome, where the frame may keep nothing: "Failed to read the 'localStorage' property from 'Window': Access is
- *  denied for this document"), and `typeof` does not shield from that: the page did not start there (found Mon 7 Dec
- *  2026, framing the page for his note of 21:16). */
-function ownStorage() {
-  try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
-}
+const ownStorage = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
+const tryCall = (fn, fallback = null) => { if (typeof fn !== 'function') return fallback; try { return fn() ?? fallback; } catch { return fallback; } };
 
 export function createSkipLogger(deps = {}) {
-  const storage = deps.storage !== undefined
-    ? deps.storage
-    : ownStorage();
+  const storage = deps.storage !== undefined ? deps.storage : ownStorage();
   const now = typeof deps.now === 'function' ? deps.now : () => Date.now();
-  const perfNow = typeof deps.perfNow === 'function'
-    ? deps.perfNow
-    : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : now());
+  const perfNow = typeof deps.perfNow === 'function' ? deps.perfNow : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : now());
   const flushDelayMs = Number.isFinite(deps.flushDelayMs) ? deps.flushDelayMs : 12000;
   const idleFlushDelayMs = Number.isFinite(deps.idleFlushDelayMs) ? deps.idleFlushDelayMs : 8000;
-  const visitDwellMs = Number.isFinite(deps.visitDwellMs)
-    ? Math.max(0, deps.visitDwellMs)
-    : (deps.attachLifecycle === false ? 0 : 2000);
+  const visitDwellMs = Number.isFinite(deps.visitDwellMs) ? Math.max(0, deps.visitDwellMs) : (deps.attachLifecycle === false ? 0 : 2000);
   const persistIdleMs = Number.isFinite(deps.persistIdleMs) ? deps.persistIdleMs : PERSIST_IDLE_MS;
   const maxEpisodeMs = Number.isFinite(deps.maxEpisodeMs) ? deps.maxEpisodeMs : 60000;
   const smoothPeriodicMs = Number.isFinite(deps.smoothPeriodicMs) ? deps.smoothPeriodicMs : maxEpisodeMs;
   const maxConsecutiveSmoothPeriodic = Number.isFinite(deps.maxConsecutiveSmoothPeriodic) ? deps.maxConsecutiveSmoothPeriodic : 2;
-  const batchDelayMs = Number.isFinite(deps.batchDelayMs)
-    ? Math.max(0, deps.batchDelayMs)
-    : (typeof deps.send === 'function' ? 0 : 15000);
+  const batchDelayMs = Number.isFinite(deps.batchDelayMs) ? Math.max(0, deps.batchDelayMs) : (typeof deps.send === 'function' ? 0 : 15000);
   const batchMaxItems = Number.isFinite(deps.batchMaxItems) ? Math.max(1, deps.batchMaxItems) : 5;
   const batchMaxBytes = Number.isFinite(deps.batchMaxBytes) ? Math.max(1024, deps.batchMaxBytes) : 28000;
   const maxEntries = Number.isFinite(deps.maxEntries) ? Math.min(SKIP_LOG_MAX_ENTRIES, Math.max(1, deps.maxEntries)) : SKIP_LOG_MAX_ENTRIES;
   const defaultEndpoint = normalizeEndpoint(deps.defaultEndpoint || '');
   const nav = deps.navigator !== undefined ? deps.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   const loc = deps.location !== undefined ? deps.location : (typeof location !== 'undefined' ? location : null);
-  const hostname = String(deps.hostname !== undefined ? deps.hostname : (loc && loc.hostname) || '');
-  const protocol = String(deps.protocol !== undefined ? deps.protocol : (loc && loc.protocol) || '');
-  const origin = String(deps.origin !== undefined ? deps.origin : (loc && loc.origin && loc.origin !== 'null' ? loc.origin : '') || '');
-  const isWebdriver = !!(deps.webdriver !== undefined ? deps.webdriver : (nav && nav.webdriver));
-  const host = classifyHost(hostname, protocol);
-  const app = String(deps.app || 'cut');
+  const hostname = String(deps.hostname !== undefined ? deps.hostname : (loc?.hostname || ''));
+  const protocol = String(deps.protocol !== undefined ? deps.protocol : (loc?.protocol || ''));
+  const origin = String(deps.origin !== undefined ? deps.origin : (loc?.origin && loc.origin !== 'null' ? loc.origin : '') || '');
+  const isWebdriver = !!(deps.webdriver !== undefined ? deps.webdriver : nav?.webdriver);
+  const host = classifyHost(hostname, protocol), app = String(deps.app || 'cut');
+  const searchStr = deps.search !== undefined ? deps.search : (typeof loc?.search === 'string' ? loc.search : '');
+  const hashStr = deps.hash !== undefined ? deps.hash : (typeof loc?.hash === 'string' ? loc.hash : '');
 
-  const searchStr = deps.search !== undefined ? deps.search : (loc && typeof loc.search === 'string' ? loc.search : '');
-  const hashStr = deps.hash !== undefined ? deps.hash : (loc && typeof loc.hash === 'string' ? loc.hash : '');
-
-  let paused = !!deps.paused;
-  let lastActivityAt = now();
+  let paused = !!deps.paused, lastActivityAt = now();
   const transport = createTelemetryTransport({
-    storage,
-    maxEntries,
-    defaultEndpoint,
-    searchStr,
-    hashStr,
-    hostname,
-    isWebdriver,
-    persistIdleMs,
-    batchDelayMs,
-    batchMaxItems,
-    batchMaxBytes,
-    now,
-    getLastActivityAt: () => lastActivityAt,
-    isPaused: () => paused,
-    customSend: deps.send,
-    fetchFn: deps.fetch,
-    sendBeaconFn: deps.sendBeacon,
-    random: deps.random,
-    requestTimeoutMs: deps.requestTimeoutMs,
-    backoffBaseMs: deps.backoffBaseMs,
-    backoffMaxMs: deps.backoffMaxMs,
+    storage, maxEntries, defaultEndpoint, searchStr, hashStr, hostname, isWebdriver, persistIdleMs,
+    batchDelayMs, batchMaxItems, batchMaxBytes, now, getLastActivityAt: () => lastActivityAt, isPaused: () => paused,
+    customSend: deps.send, fetchFn: deps.fetch, sendBeaconFn: deps.sendBeacon, random: deps.random,
+    requestTimeoutMs: deps.requestTimeoutMs, backoffBaseMs: deps.backoffBaseMs, backoffMaxMs: deps.backoffMaxMs,
     maxConsecutiveFailures: deps.maxConsecutiveFailures,
   });
 
@@ -164,180 +71,62 @@ export function createSkipLogger(deps = {}) {
   const paramDev = readParam('device', searchStr, hashStr);
   if (paramDev !== null) {
     const cleanDev = paramDev.trim().slice(0, 64);
-    if (!cleanDev || /^(off|none|clear)$/i.test(cleanDev)) {
-      safeStorageSet(storage, SKIP_LOG_DEVICE_NAME_KEY, null);
-      deviceName = '';
-    } else {
-      safeStorageSet(storage, SKIP_LOG_DEVICE_NAME_KEY, cleanDev);
-      deviceName = cleanDev;
-    }
+    if (!cleanDev || /^(off|none|clear)$/i.test(cleanDev)) { safeStorageSet(storage, SKIP_LOG_DEVICE_NAME_KEY, null); deviceName = ''; }
+    else { safeStorageSet(storage, SKIP_LOG_DEVICE_NAME_KEY, cleanDev); deviceName = cleanDev; }
   } else {
     deviceName = String(safeStorageGet(storage, SKIP_LOG_DEVICE_NAME_KEY) || deps.deviceName || '').slice(0, 64);
   }
 
   let reports = transport.loadStoredReports();
+  let lastReportedFrames = 0, lastReportedSkips = 0, lastReportedSyncSerial = -1, lastReportedPops = 0;
+  let lastReportedGhostSerial = -1, lastReportedGhostMax = 0, lastReportedReadbacks = 0;
+  const eventCursor = { idx: 0, serial: -1, key: 'first' }, slowCursor = { idx: 0, serial: -1, key: 'frame' };
+  const popCursor = { idx: 0, serial: -1, key: 'seq' }, nearCursor = { idx: 0, serial: -1, key: 'seq' }, anomCursor = { idx: 0, serial: -1, key: 'seq' };
 
-  let lastReportedFrames = 0;
-  let lastReportedSkips = 0;
-  const eventCursor = { idx: 0, serial: -1, key: 'first' };
-  const slowCursor = { idx: 0, serial: -1, key: 'frame' };
-  let lastReportedSyncSerial = -1;
-  let lastReportedPops = 0;
-  const popCursor = { idx: 0, serial: -1, key: 'seq' };
-  const nearCursor = { idx: 0, serial: -1, key: 'seq' };
-  const anomCursor = { idx: 0, serial: -1, key: 'seq' };
-  let lastReportedGhostSerial = -1;
-  let lastReportedGhostMax = 0;
-  let lastReportedReadbacks = 0;
-  let episodeStartMs = now();
-  let episodeStartPerfMs = perfNow();
-  let episodeStartHash = safeGetAddressHash();
-  let currentView = null;
-  let currentUiState = null;
-  let flushTimer = null;
-  let idleTimer = null;
-  let visitTimer = null;
-  let periodicTimer = null;
-  let visitLoggedForView = false;
-  let hasUiEventInEpisode = false;
-  let prevViewSnapshot = null;
-  let episodeZoomStart = null;
-  let episodeZoomMin = null;
-  let episodeZoomMax = null;
-  let episodeZoomEnd = null;
-  let paintStartStrokes = 0;
-  let sameViewAnomOnlyBursts = 0;
-  let sameViewGhostOnlyBursts = 0;
-  let consecutiveSmoothPeriodic = 0;
-  let cachedDevice = null;
-  let uaHints = null;
-  const recentActions = []; // [{ tag, at }]
-  const episodeTrace = [];  // up to MAX_TRACE_STEPS
-  const episodeSwipes = []; // up to MAX_SWIPES_PER_EPISODE
-  const episodeTierEvents = []; // up to MAX_TIER_EVENTS
-  let openSwipe = null;
-  let episodeTierMin = null;
-  let episodeTierMax = null;
-  let episodeWorstGrade = 'sharp';
-  let episodeWorstPpt = null;
-  let epGhostMax = 0;
-  let epGhostFrames = 0;
-  let epGhostStepPx = 0;
-  let epGhostCopies = 1;
-  let epMprtBlurPx = 0;
-  let epScrollVelPx = 0;
-  let epShutterCoveredPct = 100;
-  let epGhostSamples = 0;
-  let epGhostLastSerial = -1;
-  let epGhostBaseFrames = 0;
-  let episodeViewSwitchMs = 0;
-  let episodeLongTasks = 0;
-  let episodeMaxLongTaskMs = 0;
-  let episodeJsErrors = 0;
-  let eventSeq = 0;
-  const episodeJsErrorMsgs = [];
-  const cleanupFns = [];
+  let episodeStartMs = now(), episodeStartPerfMs = perfNow(), episodeStartHash = safeGetAddressHash();
+  let currentView = null, currentUiState = null, flushTimer = null, idleTimer = null, visitTimer = null, periodicTimer = null;
+  let visitLoggedForView = false, hasUiEventInEpisode = false, prevViewSnapshot = null;
+  let episodeZoomStart = null, episodeZoomMin = null, episodeZoomMax = null, episodeZoomEnd = null, paintStartStrokes = 0;
+  let sameViewAnomOnlyBursts = 0, sameViewGhostOnlyBursts = 0, consecutiveSmoothPeriodic = 0;
+  let cachedDevice = null, uaHints = null, openSwipe = null, episodeTierMin = null, episodeTierMax = null;
+  let episodeWorstGrade = 'sharp', episodeWorstPpt = null;
+  let epGhostMax = 0, epGhostFrames = 0, epGhostStepPx = 0, epGhostCopies = 1, epMprtBlurPx = 0, epScrollVelPx = 0;
+  let epShutterCoveredPct = 100, epGhostSamples = 0, epGhostLastSerial = -1, epGhostBaseFrames = 0;
+  let episodeViewSwitchMs = 0, episodeLongTasks = 0, episodeMaxLongTaskMs = 0, episodeJsErrors = 0, eventSeq = 0;
+  const recentActions = [], episodeTrace = [], episodeSwipes = [], episodeTierEvents = [], episodeJsErrorMsgs = [], cleanupFns = [];
 
-  const GPU_SAMPLE_CAP = 64;
-  const epGpuSamples = new Float64Array(GPU_SAMPLE_CAP);
-  const epGpuScratch = new Float64Array(GPU_SAMPLE_CAP);
-  let epGpuCount = 0;
-  let epGpuHead = 0;
-  let epGpuMax = 0;
-  let epGpuP95Hint = 0;
-  let epGpuQueueMsMax = 0;
-  let epGpuInFlightMax = 0;
-  let epGpuSource = '';
-  let epFboPassesMax = 0;
-  let epDrawCallsMax = 0;
-  let epSimRes = 0;
-  let epDyeRes = 0;
-  let epChildActive = false;
-  let epChildRes = 0;
-  let epCuspCount = 0;
-  let epBloomLevels = 0;
-  let epShutTaps = 0;
-  let epRenderW = 0;
-  let epRenderH = 0;
-  let epHasGpuSample = false;
-  let epStartTotalCompiles = null;
-  let epStartTotalFboAllocs = null;
-  let epLastTotalCompiles = null;
-  let epLastTotalFboAllocs = null;
-  let epCompileHits = 0;
-  let epFboAllocHits = 0;
-  let lastCapturedTotalCompiles = null;
-  let lastCapturedTotalFboAllocs = null;
-  let lastCapturedEventFirst = -1;
-  let lastCapturedEventIdx = 0;
+  const epGpuSamples = new Float64Array(GPU_SAMPLE_CAP), epGpuScratch = new Float64Array(GPU_SAMPLE_CAP);
+  let epGpuCount = 0, epGpuHead = 0, epGpuMax = 0, epGpuP95Hint = 0, epGpuQueueMsMax = 0, epGpuInFlightMax = 0, epGpuSource = '';
+  let epFboPassesMax = 0, epDrawCallsMax = 0, epSimRes = 0, epDyeRes = 0, epChildActive = false, epChildRes = 0;
+  let epCuspCount = 0, epBloomLevels = 0, epShutTaps = 0, epRenderW = 0, epRenderH = 0, epHasGpuSample = false;
+  let epStartTotalCompiles = null, epStartTotalFboAllocs = null, epLastTotalCompiles = null, epLastTotalFboAllocs = null;
+  let epCompileHits = 0, epFboAllocHits = 0, lastCapturedTotalCompiles = null, lastCapturedTotalFboAllocs = null;
+  let lastCapturedEventFirst = -1, lastCapturedEventIdx = 0;
   const skipContextMap = new Map();
 
-  let zoomBatch = null;
-  let zoomBatchTimer = null;
-  let viscBatch = null;
-  let viscBatchTimer = null;
-
-  const LAST_HIDDEN_KEY = 'fn.lastHidden';
-  // (in a frame that Chrome refuses its store, the read of `sessionStorage` itself throws, `typeof` included: the
-  // page did not start there. tools/check.mjs, "a page that is refused every read of its two stores")
+  let zoomBatch = null, zoomBatchTimer = null, viscBatch = null, viscBatchTimer = null;
   let sStorage = null;
   if (deps.sessionStorage !== undefined) sStorage = deps.sessionStorage;
   else { try { sStorage = typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { sStorage = null; } }
-  let firstInteractionPending = true;
-  let firstInteractionStartPerf = 0;
-  let firstInteractionStartFrames = 0;
-  let episodeFirstInteractionMs = null;
-  let tabReturnPendingPerf = 0;
-  let tabReturnStartFrames = 0;
-  let episodeTabReturnMs = null;
-  let pendingBootTabReturnStep = null;
+  let firstInteractionPending = true, firstInteractionStartPerf = 0, firstInteractionStartFrames = 0, episodeFirstInteractionMs = null;
+  let tabReturnPendingPerf = 0, tabReturnStartFrames = 0, episodeTabReturnMs = null, pendingBootTabReturnStep = null;
 
   function curLocationUrl() {
-    if (typeof deps.getLocationUrl === 'function') {
-      try { return String(deps.getLocationUrl() || ''); } catch { return ''; }
-    }
-    if (loc) return `${loc.origin || ''}${loc.pathname || ''}${loc.search || ''}${loc.hash || ''}`;
-    return '';
+    if (typeof deps.getLocationUrl === 'function') return String(tryCall(deps.getLocationUrl, '') || '');
+    return loc ? `${loc.origin || ''}${loc.pathname || ''}${loc.search || ''}${loc.hash || ''}` : '';
   }
-
   function readLastHidden() {
     if (!sStorage || typeof sStorage.getItem !== 'function') return null;
-    try {
-      const raw = sStorage.getItem(LAST_HIDDEN_KEY);
-      if (!raw) return null;
-      const obj = JSON.parse(raw);
-      return obj && typeof obj === 'object' ? obj : null;
-    } catch {
-      return null;
-    }
+    try { const raw = sStorage.getItem(LAST_HIDDEN_KEY); const obj = raw ? JSON.parse(raw) : null; return obj && typeof obj === 'object' ? obj : null; } catch { return null; }
   }
-
-  function writeLastHidden(rec) {
-    if (!sStorage || typeof sStorage.setItem !== 'function') return;
-    try { sStorage.setItem(LAST_HIDDEN_KEY, JSON.stringify(rec)); } catch { /* ignore */ }
-  }
-
-  function clearLastHidden() {
-    if (!sStorage || typeof sStorage.removeItem !== 'function') return;
-    try { sStorage.removeItem(LAST_HIDDEN_KEY); } catch { /* ignore */ }
-  }
-
-  function currentSyncFrames() {
-    if (typeof deps.getSync !== 'function') return 0;
-    try {
-      const st = deps.getSync();
-      return st ? (Number(st.frames) || 0) : 0;
-    } catch {
-      return 0;
-    }
-  }
+  const writeLastHidden = (rec) => { if (sStorage?.setItem) try { sStorage.setItem(LAST_HIDDEN_KEY, JSON.stringify(rec)); } catch {} };
+  const clearLastHidden = () => { if (sStorage?.removeItem) try { sStorage.removeItem(LAST_HIDDEN_KEY); } catch {} };
+  const currentSyncFrames = () => { const st = tryCall(deps.getSync); return st ? (Number(st.frames) || 0) : 0; };
 
   function noteInteractionStart(op) {
     if (!firstInteractionPending || episodeFirstInteractionMs !== null || firstInteractionStartPerf > 0) return;
     if (op !== 'drag' && op !== 'wheel' && op !== 'zoom' && op !== 'play' && op !== 'surface-turn' && op !== 'paint') return;
-    firstInteractionPending = false;
-    firstInteractionStartPerf = perfNow();
-    firstInteractionStartFrames = currentSyncFrames();
+    firstInteractionPending = false; firstInteractionStartPerf = perfNow(); firstInteractionStartFrames = currentSyncFrames();
   }
 
   function samplePendingLatencies(ptNow = perfNow()) {
@@ -345,63 +134,41 @@ export function createSkipLogger(deps = {}) {
     const framesNow = currentSyncFrames();
     gestureCapture.sampleWheelLatency(framesNow, ptNow);
     if (firstInteractionStartPerf > 0 && episodeFirstInteractionMs === null && framesNow > firstInteractionStartFrames) {
-      episodeFirstInteractionMs = Math.max(0, ptNow - firstInteractionStartPerf);
-      firstInteractionStartPerf = 0;
+      episodeFirstInteractionMs = Math.max(0, ptNow - firstInteractionStartPerf); firstInteractionStartPerf = 0;
     }
     if (tabReturnPendingPerf > 0 && episodeTabReturnMs === null && framesNow > tabReturnStartFrames) {
-      episodeTabReturnMs = Math.max(0, ptNow - tabReturnPendingPerf);
-      tabReturnPendingPerf = 0;
+      episodeTabReturnMs = Math.max(0, ptNow - tabReturnPendingPerf); tabReturnPendingPerf = 0;
     }
   }
 
   function snapshotSurfaceDiag() {
-    if (typeof deps.getSurfaceStats !== 'function') return null;
-    try {
-      const s = deps.getSurfaceStats();
-      if (!s || typeof s !== 'object') return null;
-      return {
-        nonFiniteVerts: Math.max(0, Math.round(Number(s.nonFiniteVerts) || 0)),
-        zeroAreaTris: Math.max(0, Math.round(Number(s.zeroAreaTris) || 0)),
-        maxCuffGap: round3(Math.max(0, Number(s.maxCuffGap) || 0)),
-        glErr: Math.max(0, Math.round(Number(s.glErr) || 0)),
-      };
-    } catch {
-      return null;
-    }
+    const s = tryCall(deps.getSurfaceStats);
+    if (!s || typeof s !== 'object') return null;
+    return {
+      nonFiniteVerts: Math.max(0, Math.round(Number(s.nonFiniteVerts) || 0)),
+      zeroAreaTris: Math.max(0, Math.round(Number(s.zeroAreaTris) || 0)),
+      maxCuffGap: round3(Math.max(0, Number(s.maxCuffGap) || 0)),
+      glErr: Math.max(0, Math.round(Number(s.glErr) || 0)),
+    };
   }
 
-  // Non-blocking high-entropy UA hints query to recover exact Pixel/Android model names.
-  if (nav && nav.userAgentData && typeof nav.userAgentData.getHighEntropyValues === 'function') {
+  if (nav?.userAgentData?.getHighEntropyValues) {
     try {
       Promise.resolve(nav.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion', 'fullVersionList']))
-        .then((hints) => {
-          if (hints && typeof hints === 'object') {
-            uaHints = hints;
-            cachedDevice = null; // rebuild lazily at next flush
-          }
-        })
+        .then((hints) => { if (hints && typeof hints === 'object') { uaHints = hints; cachedDevice = null; } })
         .catch(() => {});
-    } catch { /* ignore */ }
+    } catch {}
   }
 
   function safeGetAddressHash() {
-    if (typeof deps.getAddressHash === 'function') {
-      try {
-        const h = deps.getAddressHash();
-        return typeof h === 'string' ? h.slice(0, 480) : '';
-      } catch { /* ignore */ }
-    }
-    if (loc && typeof loc.hash === 'string') return loc.hash.slice(0, 480);
-    return '';
+    const h = tryCall(deps.getAddressHash);
+    if (typeof h === 'string') return h.slice(0, 480);
+    return typeof loc?.hash === 'string' ? loc.hash.slice(0, 480) : '';
   }
 
   function readCurrentZoom(fallback = null) {
-    if (typeof deps.getZoom === 'function') {
-      try {
-        const z = Number(deps.getZoom());
-        if (Number.isFinite(z) && z > 0) return z;
-      } catch { /* ignore */ }
-    }
+    const z = Number(tryCall(deps.getZoom, NaN));
+    if (Number.isFinite(z) && z > 0) return z;
     return Number.isFinite(fallback) && fallback > 0 ? fallback : null;
   }
 
@@ -417,7 +184,7 @@ export function createSkipLogger(deps = {}) {
     if (!c) return '';
     if (typeof c === 'string') return c.slice(0, 24);
     if (Array.isArray(c) && c.length >= 3) {
-      const r0 = Number(c[0]), g0 = Number(c[1]), b0 = Number(c[2]);
+      const [r0, g0, b0] = c.map(Number);
       if (!Number.isFinite(r0) || !Number.isFinite(g0) || !Number.isFinite(b0)) return '';
       const scale = (r0 <= 1 && g0 <= 1 && b0 <= 1 && (r0 !== Math.round(r0) || g0 !== Math.round(g0) || b0 !== Math.round(b0) || Math.max(r0, g0, b0) <= 1)) ? 255 : 1;
       const toHex = (v) => Math.max(0, Math.min(255, Math.round(v * scale))).toString(16).padStart(2, '0');
@@ -427,150 +194,90 @@ export function createSkipLogger(deps = {}) {
   }
 
   function snapshotUiState() {
-    if (typeof deps.getUiState !== 'function') return null;
-    try {
-      const raw = deps.getUiState();
-      if (!raw || typeof raw !== 'object') return null;
-      const out = {};
-      if (raw.mainTab) out.mainTab = String(raw.mainTab).slice(0, 16);
-      if (raw.theme) out.theme = String(raw.theme).slice(0, 12);
-      if (raw.framed) out.framed = true;
-      if (raw.marksOn !== undefined) out.marksOn = !!raw.marksOn;
-      if (raw.full) out.full = true;
-      if (Number.isFinite(Number(raw.visc))) out.visc = round3(Number(raw.visc));
-      // (the Jets' Multiscale box, said whichever way it stands: until Tue 8 Dec 2026, 22:39, the page opened with it
-      // ticked and a record said `multiscale: false` only while it was not; it opens unticked since)
-      if (typeof raw.multiscale === 'boolean') out.multiscale = raw.multiscale;
-      if (raw.fluidMode) out.fluidMode = String(raw.fluidMode).slice(0, 16);
-      if (raw.toplineOn !== undefined) out.toplineOn = !!raw.toplineOn;
-      if (raw.quality) out.quality = String(raw.quality).slice(0, 20);
-      if (raw.cssPx) out.cssPx = String(raw.cssPx).slice(0, 24);
-      if (raw.catalogOpen) {
-        out.catalogOpen = true;
-        if (raw.catalogCat) out.catalogCat = String(raw.catalogCat).slice(0, 32);
-      }
-      if (raw.printMenuOpen) out.printMenuOpen = true;
-      if (raw.printTuning) out.printTuning = true;
-      if (raw.viewsNoteOpen) out.viewsNoteOpen = true;
-      if (raw.infoOpen) out.infoOpen = true;
-      if (raw.zipOpen) out.zipOpen = true;
-      if (raw.unfoldOpen) out.unfoldOpen = true;
-      if (raw.focused !== undefined) out.focused = !!raw.focused;
-      if (raw.hidden) out.hidden = true;
-      if (raw.idleSleep) out.idleSleep = true;
-      return Object.keys(out).length ? out : null;
-    } catch {
-      return null;
-    }
+    const raw = tryCall(deps.getUiState);
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    if (raw.mainTab) out.mainTab = String(raw.mainTab).slice(0, 16);
+    if (raw.theme) out.theme = String(raw.theme).slice(0, 12);
+    if (raw.framed) out.framed = true;
+    if (raw.marksOn !== undefined) out.marksOn = !!raw.marksOn;
+    if (raw.full) out.full = true;
+    if (Number.isFinite(Number(raw.visc))) out.visc = round3(Number(raw.visc));
+    if (typeof raw.multiscale === 'boolean') out.multiscale = raw.multiscale;
+    if (raw.fluidMode) out.fluidMode = String(raw.fluidMode).slice(0, 16);
+    if (raw.toplineOn !== undefined) out.toplineOn = !!raw.toplineOn;
+    if (raw.quality) out.quality = String(raw.quality).slice(0, 20);
+    if (raw.cssPx) out.cssPx = String(raw.cssPx).slice(0, 24);
+    if (raw.catalogOpen) { out.catalogOpen = true; if (raw.catalogCat) out.catalogCat = String(raw.catalogCat).slice(0, 32); }
+    for (const k of ['printMenuOpen', 'printTuning', 'viewsNoteOpen', 'infoOpen', 'zipOpen', 'unfoldOpen', 'hidden', 'idleSleep']) if (raw[k]) out[k] = true;
+    if (raw.focused !== undefined) out.focused = !!raw.focused;
+    return Object.keys(out).length ? out : null;
   }
 
   function snapshotPlaySummary(view, actions) {
-    if (typeof deps.getPlaySummary !== 'function') return null;
-    if (!(view && view.playing) && !(Array.isArray(actions) && actions.includes('play'))) return null;
-    try {
-      const p = deps.getPlaySummary();
-      if (!p || typeof p !== 'object') return null;
-      const out = {};
-      if (p.kind) out.kind = String(p.kind).slice(0, 24);
-      if (Number.isFinite(Number(p.v))) out.v = round3(Number(p.v));
-      if (Number.isFinite(Number(p.spin)) && Math.abs(Number(p.spin)) > 1e-4) out.spin = round3(Number(p.spin));
-      if (Number.isFinite(Number(p.pan)) && Math.abs(Number(p.pan)) > 1e-4) out.pan = round3(Number(p.pan));
-      if (Number.isFinite(Number(p.kept))) out.kept = Math.round(Number(p.kept));
-      if (Number.isFinite(Number(p.anew))) out.anew = Math.round(Number(p.anew));
-      if (Number.isFinite(Number(p.slipped)) && Number(p.slipped) > 0) out.slipped = Math.round(Number(p.slipped));
-      if (p.avoiding) out.avoiding = true;
-      if (p.blocked) out.blocked = true;
-      if (Number.isFinite(Number(p.laps)) && Number(p.laps) > 0) out.laps = Math.round(Number(p.laps));
-      if (p.led && typeof p.led === 'object' && Number.isFinite(Number(p.led.turn))) {
-        out.ledTurn = round2(Number(p.led.turn));
-      }
-      if (Number.isFinite(Number(p.dirDeg))) out.dirDeg = round1(Number(p.dirDeg));
-      return Object.keys(out).length ? out : null;
-    } catch {
-      return null;
-    }
+    if (!view?.playing && !(Array.isArray(actions) && actions.includes('play'))) return null;
+    const p = tryCall(deps.getPlaySummary);
+    if (!p || typeof p !== 'object') return null;
+    const out = {};
+    if (p.kind) out.kind = String(p.kind).slice(0, 24);
+    if (Number.isFinite(Number(p.v))) out.v = round3(Number(p.v));
+    if (Number.isFinite(Number(p.spin)) && Math.abs(Number(p.spin)) > 1e-4) out.spin = round3(Number(p.spin));
+    if (Number.isFinite(Number(p.pan)) && Math.abs(Number(p.pan)) > 1e-4) out.pan = round3(Number(p.pan));
+    if (Number.isFinite(Number(p.kept))) out.kept = Math.round(Number(p.kept));
+    if (Number.isFinite(Number(p.anew))) out.anew = Math.round(Number(p.anew));
+    if (Number.isFinite(Number(p.slipped)) && Number(p.slipped) > 0) out.slipped = Math.round(Number(p.slipped));
+    if (p.avoiding) out.avoiding = true;
+    if (p.blocked) out.blocked = true;
+    if (Number.isFinite(Number(p.laps)) && Number(p.laps) > 0) out.laps = Math.round(Number(p.laps));
+    if (p.led && typeof p.led === 'object' && Number.isFinite(Number(p.led.turn))) out.ledTurn = round2(Number(p.led.turn));
+    if (Number.isFinite(Number(p.dirDeg))) out.dirDeg = round1(Number(p.dirDeg));
+    return Object.keys(out).length ? out : null;
   }
 
   function snapshotPaintState(force = false) {
-    if (typeof deps.getPaintState !== 'function') return null;
-    try {
-      const p = deps.getPaintState();
-      if (!p || typeof p !== 'object') return null;
-      const strokes = Number(p.strokes) || 0;
-      if (!force && strokes <= paintStartStrokes) return null;
-      const out = { strokes: Math.max(0, Math.round(strokes - paintStartStrokes)) };
-      if (Number.isFinite(Number(p.radius)) && Number(p.radius) > 0) out.radius = round2(Number(p.radius));
-      if (Number.isFinite(Number(p.force)) && Number(p.force) > 0) out.force = round2(Number(p.force));
-      if (Number.isFinite(Number(p.speed)) && Number(p.speed) > 0) out.speed = round1(Number(p.speed));
-      const seenHex = formatRgbHex(p.seen);
-      const inkHex = formatRgbHex(p.ink);
-      if (seenHex) out.seen = seenHex;
-      if (inkHex) out.ink = inkHex;
-      if (p.last && typeof p.last === 'object' && Number.isFinite(Number(p.last.radius))) {
-        out.lastRadius = round2(Number(p.last.radius));
-      }
-      return out;
-    } catch {
-      return null;
-    }
+    const p = tryCall(deps.getPaintState);
+    if (!p || typeof p !== 'object') return null;
+    const strokes = Number(p.strokes) || 0;
+    if (!force && strokes <= paintStartStrokes) return null;
+    const out = { strokes: Math.max(0, Math.round(strokes - paintStartStrokes)) };
+    if (Number.isFinite(Number(p.radius)) && Number(p.radius) > 0) out.radius = round2(Number(p.radius));
+    if (Number.isFinite(Number(p.force)) && Number(p.force) > 0) out.force = round2(Number(p.force));
+    if (Number.isFinite(Number(p.speed)) && Number(p.speed) > 0) out.speed = round1(Number(p.speed));
+    const seenHex = formatRgbHex(p.seen), inkHex = formatRgbHex(p.ink);
+    if (seenHex) out.seen = seenHex;
+    if (inkHex) out.ink = inkHex;
+    if (p.last && typeof p.last === 'object' && Number.isFinite(Number(p.last.radius))) out.lastRadius = round2(Number(p.last.radius));
+    return out;
   }
 
   function compactPrevView(view, ui, reason) {
     if (!view) return null;
     const out = {};
-    if (view.sig) out.sig = view.sig;
-    if (view.print) out.print = view.print;
-    if (view.chart) out.chart = view.chart;
-    if (view.mode) out.mode = view.mode;
-    if (ui && ui.mainTab) out.mainTab = ui.mainTab;
+    for (const k of ['sig', 'print', 'chart', 'mode']) if (view[k]) out[k] = view[k];
+    if (ui?.mainTab) out.mainTab = ui.mainTab;
     if (Number.isFinite(view.zoom)) out.zoom = round2(view.zoom);
     if (reason) out.reason = String(reason).slice(0, 24);
     return Object.keys(out).length ? out : null;
   }
 
-  function refreshDevice() {
-    cachedDevice = collectDeviceInfo(deps, uaHints);
-    return cachedDevice;
-  }
-
   function getDevice() {
-    if (!cachedDevice) {
-      cachedDevice = collectDeviceInfo(deps, uaHints);
-    } else if (typeof deps.getGpuRenderer === 'function' && !(cachedDevice.gpuRenderer || cachedDevice.gpu)) {
-      try {
-        const gpu = String(deps.getGpuRenderer() || '').slice(0, 120);
-        if (gpu) {
-          cachedDevice.gpu = gpu;
-          cachedDevice.gpuRenderer = gpu;
-          const gpuShort = shortGpuLabel(gpu);
-          cachedDevice.gpuLabel = gpuShort;
-          if (typeof deps.getDeviceClass === 'function') {
-            try {
-              const cls = deps.getDeviceClass();
-              if (cls) {
-                cachedDevice.deviceClass = cls;
-                cachedDevice.gpuClass = cls;
-              }
-            } catch { /* ignore */ }
-          }
-          cachedDevice.autoName = [cachedDevice.model || cachedDevice.os, cachedDevice.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96);
-        }
-      } catch { /* ignore */ }
+    if (!cachedDevice) cachedDevice = collectDeviceInfo(deps, uaHints);
+    else if (typeof deps.getGpuRenderer === 'function' && !(cachedDevice.gpuRenderer || cachedDevice.gpu)) {
+      const gpu = String(tryCall(deps.getGpuRenderer, '') || '').slice(0, 120);
+      if (gpu) {
+        cachedDevice.gpu = gpu; cachedDevice.gpuRenderer = gpu; cachedDevice.gpuLabel = shortGpuLabel(gpu);
+        const cls = tryCall(deps.getDeviceClass);
+        if (cls) { cachedDevice.deviceClass = cls; cachedDevice.gpuClass = cls; }
+        cachedDevice.autoName = [cachedDevice.model || cachedDevice.os, cachedDevice.browser, cachedDevice.gpuLabel].filter(Boolean).join(' · ').slice(0, 96);
+      }
     }
     return cachedDevice;
   }
 
+  const EMPTY_VIEW = { sig: '', kind: '', print: '', chart: '', mode: '', jetsLook: '', zoom: 1, tier: 0, toy: false, decomposing: false, playing: false, url: '' };
   function snapshotView() {
-    const empty = {
-      sig: '', kind: '', print: '', chart: '', mode: '', jetsLook: '',
-      zoom: 1, tier: 0, toy: false, decomposing: false, playing: false, url: '',
-    };
-    if (typeof deps.getView !== 'function') return empty;
-    try {
-      return normalizeViewSnapshot(deps.getView());
-    } catch {
-      return empty;
-    }
+    if (typeof deps.getView !== 'function') return { ...EMPTY_VIEW };
+    try { return normalizeViewSnapshot(deps.getView()); } catch { return { ...EMPTY_VIEW }; }
   }
 
   function pushTrace(step) {
@@ -579,185 +286,88 @@ export function createSkipLogger(deps = {}) {
     episodeTrace.push(step);
   }
 
-  function readCurrentGhostSerial() {
-    if (typeof deps.getGhostWindowMax !== 'function') return null;
-    try {
-      const gw0 = deps.getGhostWindowMax(Infinity);
-      return gw0 && Number.isFinite(gw0.serial) ? gw0.serial : null;
-    } catch {
-      return null;
-    }
-  }
+  const readCurrentGhostSerial = () => {
+    const gw0 = typeof deps.getGhostWindowMax === 'function' ? tryCall(() => deps.getGhostWindowMax(Infinity)) : null;
+    return gw0 && Number.isFinite(gw0.serial) ? gw0.serial : null;
+  };
 
   function flushZoomBatch() {
     if (zoomBatchTimer !== null) { clearTimeout(zoomBatchTimer); zoomBatchTimer = null; }
     if (!zoomBatch) return;
-    const b = zoomBatch;
-    zoomBatch = null;
+    const b = zoomBatch; zoomBatch = null;
     if (!Number.isFinite(b.from) || !Number.isFinite(b.to) || Math.abs(b.to - b.from) < 1e-3) return;
-    pushTrace(formatUiEventStep('zoom-pinch', {
-      from: round2(b.from),
-      to: round2(b.to),
-      dt: Math.max(0, Math.round(b.lastAt - b.t0)),
-      x: b.x,
-      y: b.y,
-    }, b.t0, episodeStartMs));
+    pushTrace(formatUiEventStep('zoom-pinch', { from: round2(b.from), to: round2(b.to), dt: Math.max(0, Math.round(b.lastAt - b.t0)), x: b.x, y: b.y }, b.t0, episodeStartMs));
   }
 
   function flushViscBatch() {
     if (viscBatchTimer !== null) { clearTimeout(viscBatchTimer); viscBatchTimer = null; }
     if (!viscBatch) return;
-    const b = viscBatch;
-    viscBatch = null;
-    pushTrace(formatUiEventStep('visc', {
-      from: round3(b.from),
-      to: round3(b.to),
-      dt: Math.max(0, Math.round(b.lastAt - b.t0)),
-    }, b.t0, episodeStartMs));
+    const b = viscBatch; viscBatch = null;
+    pushTrace(formatUiEventStep('visc', { from: round3(b.from), to: round3(b.to), dt: Math.max(0, Math.round(b.lastAt - b.t0)) }, b.t0, episodeStartMs));
   }
 
   function scheduleVisitBreadcrumb() {
     if (visitDwellMs <= 0 || visitLoggedForView) return;
     if (visitTimer !== null) { clearTimeout(visitTimer); visitTimer = null; }
-    visitTimer = setTimeout(() => {
-      visitTimer = null;
-      if (!visitLoggedForView) flush('visit');
-    }, visitDwellMs);
+    visitTimer = setTimeout(() => { visitTimer = null; if (!visitLoggedForView) flush('visit'); }, visitDwellMs);
     if (visitTimer && typeof visitTimer.unref === 'function') visitTimer.unref();
   }
 
-  function noteActivity(t = now()) {
-    if (t > lastActivityAt) lastActivityAt = t;
-  }
+  const noteActivity = (t = now()) => { if (t > lastActivityAt) lastActivityAt = t; };
 
   function activeActionsList(tNow, view) {
     const cutoff = tNow - ACTION_WINDOW_MS;
     while (recentActions.length && recentActions[0].at < cutoff) recentActions.shift();
-    const seen = new Set();
-    const out = [];
-    for (let i = recentActions.length - 1; i >= 0; i--) {
-      const tag = recentActions[i].tag;
-      if (!seen.has(tag)) {
-        seen.add(tag);
-        out.push(tag);
-      }
-    }
-    for (let i = episodeTrace.length - 1; i >= 0; i--) {
-      const op = episodeTrace[i] && episodeTrace[i].op;
-      if (op && !seen.has(op)) {
-        seen.add(op);
-        out.push(op);
-      }
-    }
-    if (view && view.playing && !seen.has('play')) out.push('play');
+    const seen = new Set(), out = [];
+    for (let i = recentActions.length - 1; i >= 0; i--) if (!seen.has(recentActions[i].tag)) { seen.add(recentActions[i].tag); out.push(recentActions[i].tag); }
+    for (let i = episodeTrace.length - 1; i >= 0; i--) { const op = episodeTrace[i]?.op; if (op && !seen.has(op)) { seen.add(op); out.push(op); } }
+    if (view?.playing && !seen.has('play')) out.push('play');
     return out;
   }
 
   function sliceNewRing(list, cursorObj, maxItems = Infinity) {
     if (!Array.isArray(list) || list.length === 0) return [];
     const key = cursorObj.key;
-    const hasSerial = list[0] && typeof list[0][key] === 'number';
     let sliced;
-    if (hasSerial) {
+    if (list[0] && typeof list[0][key] === 'number') {
       const out = [];
       let maxSerial = cursorObj.serial;
-      for (let i = 0; i < list.length; i++) {
-        const item = list[i];
-        if (item && item[key] > cursorObj.serial) {
-          out.push(item);
-          if (item[key] > maxSerial) maxSerial = item[key];
-        }
-      }
-      cursorObj.serial = maxSerial;
-      cursorObj.idx = list.length;
-      sliced = out;
+      for (const item of list) if (item && item[key] > cursorObj.serial) { out.push(item); if (item[key] > maxSerial) maxSerial = item[key]; }
+      cursorObj.serial = maxSerial; cursorObj.idx = list.length; sliced = out;
     } else {
       const startIdx = cursorObj.idx <= list.length ? cursorObj.idx : 0;
-      cursorObj.idx = list.length;
-      sliced = list.slice(startIdx);
+      cursorObj.idx = list.length; sliced = list.slice(startIdx);
     }
-    return Number.isFinite(maxItems) && sliced.length > maxItems
-      ? sliced.slice(-maxItems)
-      : sliced;
+    return Number.isFinite(maxItems) && sliced.length > maxItems ? sliced.slice(-maxItems) : sliced;
   }
 
-  function syncRingCursor(cursorObj, list) {
-    const arr = Array.isArray(list) ? list : [];
-    cursorObj.idx = arr.length;
-    cursorObj.serial = arr.length && typeof arr[arr.length - 1][cursorObj.key] === 'number'
-      ? arr[arr.length - 1][cursorObj.key]
-      : -1;
-  }
+  const syncRingCursor = (c, list) => { const arr = Array.isArray(list) ? list : []; c.idx = arr.length; c.serial = arr.length && typeof arr[arr.length - 1][c.key] === 'number' ? arr[arr.length - 1][c.key] : -1; };
+  const resetRingCursor = (c) => { c.idx = 0; c.serial = -1; };
 
-  function resetRingCursor(cursorObj) {
-    cursorObj.idx = 0;
-    cursorObj.serial = -1;
-  }
-
-  function computeTopStages() {
-    if (typeof deps.getPerfStages !== 'function') return [];
-    let raw = null;
-    try { raw = deps.getPerfStages(); } catch { raw = null; }
-    return formatTopStages(raw);
-  }
-
-  function snapshotFidelity() {
-    if (typeof deps.getFidelity !== 'function') return null;
-    try { return deps.getFidelity() || null; } catch { return null; }
-  }
-
-  function snapshotGovernor() {
-    if (typeof deps.getGovernor !== 'function') return null;
-    try { return deps.getGovernor() || null; } catch { return null; }
-  }
-
-  function snapshotPacer() {
-    if (typeof deps.getPacer !== 'function') return null;
-    try { return deps.getPacer() || null; } catch { return null; }
-  }
-
-  function snapshotFluidStats() {
-    if (typeof deps.getFluidStats !== 'function') return null;
-    try { return deps.getFluidStats() || null; } catch { return null; }
-  }
-
-  function snapshotGpuMetrics() {
-    if (typeof deps.getGpuMetrics !== 'function') return null;
-    try { return deps.getGpuMetrics() || null; } catch { return null; }
-  }
-
-  function snapshotFramePhase() {
-    if (typeof deps.getFramePhase !== 'function') return null;
-    try { return deps.getFramePhase() || null; } catch { return null; }
-  }
+  const snapshotFidelity = () => tryCall(deps.getFidelity);
+  const snapshotGovernor = () => tryCall(deps.getGovernor);
+  const snapshotPacer = () => tryCall(deps.getPacer);
+  const snapshotFluidStats = () => tryCall(deps.getFluidStats);
+  const snapshotGpuMetrics = () => tryCall(deps.getGpuMetrics);
+  const snapshotFramePhase = () => tryCall(deps.getFramePhase);
 
   function sampleGpuMetrics(gm = snapshotGpuMetrics()) {
     if (!gm || typeof gm !== 'object') return null;
     epHasGpuSample = true;
     const gms = Number(gm.gpuMs);
     if (Number.isFinite(gms) && gms >= 0) {
-      epGpuSamples[epGpuHead] = gms;
-      epGpuHead = (epGpuHead + 1) % GPU_SAMPLE_CAP;
+      epGpuSamples[epGpuHead] = gms; epGpuHead = (epGpuHead + 1) % GPU_SAMPLE_CAP;
       if (epGpuCount < GPU_SAMPLE_CAP) epGpuCount++;
       if (gms > epGpuMax) epGpuMax = gms;
     }
-    const gMax = Number(gm.gpuMsMax);
-    if (Number.isFinite(gMax) && gMax > epGpuMax) epGpuMax = gMax;
-    const gP95 = Number(gm.gpuMsP95);
-    if (Number.isFinite(gP95) && gP95 > epGpuP95Hint) epGpuP95Hint = gP95;
+    const gMax = Number(gm.gpuMsMax); if (Number.isFinite(gMax) && gMax > epGpuMax) epGpuMax = gMax;
+    const gP95 = Number(gm.gpuMsP95); if (Number.isFinite(gP95) && gP95 > epGpuP95Hint) epGpuP95Hint = gP95;
     if (gm.source) epGpuSource = String(gm.source).slice(0, 24);
-    const qMs = Number(gm.gpuQueueMs);
-    if (Number.isFinite(qMs) && qMs > epGpuQueueMsMax) epGpuQueueMsMax = qMs;
-    const qMax = Number(gm.gpuQueueMsMax);
-    if (Number.isFinite(qMax) && qMax > epGpuQueueMsMax) epGpuQueueMsMax = qMax;
-    const inFl = Number(gm.gpuInFlight);
-    if (Number.isFinite(inFl) && inFl > epGpuInFlightMax) epGpuInFlightMax = inFl;
-
-    const fbo = Number(gm.fboPasses);
-    if (Number.isFinite(fbo) && fbo > epFboPassesMax) epFboPassesMax = fbo;
-    const dc = Number(gm.drawCalls);
-    if (Number.isFinite(dc) && dc > epDrawCallsMax) epDrawCallsMax = dc;
-
+    const qMs = Number(gm.gpuQueueMs); if (Number.isFinite(qMs) && qMs > epGpuQueueMsMax) epGpuQueueMsMax = qMs;
+    const qMax = Number(gm.gpuQueueMsMax); if (Number.isFinite(qMax) && qMax > epGpuQueueMsMax) epGpuQueueMsMax = qMax;
+    const inFl = Number(gm.gpuInFlight); if (Number.isFinite(inFl) && inFl > epGpuInFlightMax) epGpuInFlightMax = inFl;
+    const fbo = Number(gm.fboPasses); if (Number.isFinite(fbo) && fbo > epFboPassesMax) epFboPassesMax = fbo;
+    const dc = Number(gm.drawCalls); if (Number.isFinite(dc) && dc > epDrawCallsMax) epDrawCallsMax = dc;
     if (Number.isFinite(Number(gm.simRes)) && Number(gm.simRes) > 0) epSimRes = Math.round(Number(gm.simRes));
     if (Number.isFinite(Number(gm.dyeRes)) && Number(gm.dyeRes) > 0) epDyeRes = Math.round(Number(gm.dyeRes));
     if (gm.childActive !== undefined) epChildActive = !!gm.childActive;
@@ -775,7 +385,6 @@ export function createSkipLogger(deps = {}) {
       if (epStartTotalCompiles === null) epStartTotalCompiles = Math.max(0, tc - compHit);
       epLastTotalCompiles = tc;
     }
-
     const allocHit = gm.fboAllocThisFrame ? (typeof gm.fboAllocThisFrame === 'number' ? gm.fboAllocThisFrame : 1) : 0;
     if (allocHit > 0) epFboAllocHits += allocHit;
     if (Number.isFinite(Number(gm.totalFboAllocs))) {
@@ -788,169 +397,91 @@ export function createSkipLogger(deps = {}) {
 
   function summarizeGpuMetrics() {
     if (!epHasGpuSample) return null;
-    let p50 = 0;
-    let p95 = 0;
+    let p50 = 0, p95 = 0;
     if (epGpuCount > 0) {
       for (let i = 0; i < epGpuCount; i++) epGpuScratch[i] = epGpuSamples[i];
       const sub = epGpuScratch.subarray(0, epGpuCount);
       sub.sort();
       p50 = (epGpuCount & 1) ? sub[(epGpuCount - 1) >> 1] : 0.5 * (sub[(epGpuCount >> 1) - 1] + sub[epGpuCount >> 1]);
-      const p95Idx = Math.max(0, Math.min(epGpuCount - 1, Math.ceil(epGpuCount * 0.95) - 1));
-      const sampledP95 = sub[p95Idx];
+      const sampledP95 = sub[Math.max(0, Math.min(epGpuCount - 1, Math.ceil(epGpuCount * 0.95) - 1))];
       p95 = epGpuCount >= 4 ? sampledP95 : (epGpuP95Hint > 0 ? epGpuP95Hint : sampledP95);
-    } else if (epGpuP95Hint > 0) {
-      p95 = epGpuP95Hint;
-    }
-    const hasTotalCompiles = epLastTotalCompiles !== null && epStartTotalCompiles !== null;
-    const compilesInEpisode = hasTotalCompiles
-      ? Math.max(0, epLastTotalCompiles - epStartTotalCompiles)
-      : epCompileHits;
-    const hasTotalAllocs = epLastTotalFboAllocs !== null && epStartTotalFboAllocs !== null;
-    const fboAllocsInEpisode = hasTotalAllocs
-      ? Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs)
-      : epFboAllocHits;
+    } else if (epGpuP95Hint > 0) p95 = epGpuP95Hint;
     return {
       ...(epGpuSource ? { source: epGpuSource } : {}),
-      gpuMsP50: round2(p50),
-      gpuMsP95: round2(p95),
-      gpuMsMax: round2(epGpuMax),
-      ...(epGpuQueueMsMax > 0 || epGpuInFlightMax > 0 ? {
-        gpuQueueMsMax: round2(epGpuQueueMsMax),
-        gpuInFlightMax: Math.round(epGpuInFlightMax),
-      } : {}),
-      fboPassesMax: Math.round(epFboPassesMax),
-      drawCallsMax: Math.round(epDrawCallsMax),
-      simRes: epSimRes,
-      dyeRes: epDyeRes,
-      childActive: epChildActive,
-      childRes: epChildRes,
-      cuspCount: epCuspCount,
-      bloomLevels: epBloomLevels,
-      shutTaps: epShutTaps,
-      compilesInEpisode,
-      fboAllocsInEpisode,
-      renderW: epRenderW,
-      renderH: epRenderH,
+      gpuMsP50: round2(p50), gpuMsP95: round2(p95), gpuMsMax: round2(epGpuMax),
+      ...(epGpuQueueMsMax > 0 || epGpuInFlightMax > 0 ? { gpuQueueMsMax: round2(epGpuQueueMsMax), gpuInFlightMax: Math.round(epGpuInFlightMax) } : {}),
+      fboPassesMax: Math.round(epFboPassesMax), drawCallsMax: Math.round(epDrawCallsMax),
+      simRes: epSimRes, dyeRes: epDyeRes, childActive: epChildActive, childRes: epChildRes,
+      cuspCount: epCuspCount, bloomLevels: epBloomLevels, shutTaps: epShutTaps,
+      compilesInEpisode: (epLastTotalCompiles !== null && epStartTotalCompiles !== null) ? Math.max(0, epLastTotalCompiles - epStartTotalCompiles) : epCompileHits,
+      fboAllocsInEpisode: (epLastTotalFboAllocs !== null && epStartTotalFboAllocs !== null) ? Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs) : epFboAllocHits,
+      renderW: epRenderW, renderH: epRenderH,
     };
   }
 
   function resetGpuEpisodeStats() {
-    epGpuCount = 0;
-    epGpuHead = 0;
-    epGpuMax = 0;
-    epGpuP95Hint = 0;
-    epGpuQueueMsMax = 0;
-    epGpuInFlightMax = 0;
-    epGpuSource = '';
-    epFboPassesMax = 0;
-    epDrawCallsMax = 0;
-    epSimRes = 0;
-    epDyeRes = 0;
-    epChildActive = false;
-    epChildRes = 0;
-    epCuspCount = 0;
-    epBloomLevels = 0;
-    epShutTaps = 0;
-    epRenderW = 0;
-    epRenderH = 0;
-    epHasGpuSample = false;
-    epStartTotalCompiles = epLastTotalCompiles;
-    epStartTotalFboAllocs = epLastTotalFboAllocs;
-    epCompileHits = 0;
-    epFboAllocHits = 0;
+    epGpuCount = epGpuHead = epGpuMax = epGpuP95Hint = epGpuQueueMsMax = epGpuInFlightMax = 0; epGpuSource = '';
+    epFboPassesMax = epDrawCallsMax = epSimRes = epDyeRes = epChildRes = epCuspCount = epBloomLevels = epShutTaps = epRenderW = epRenderH = 0;
+    epChildActive = epHasGpuSample = false;
+    epStartTotalCompiles = epLastTotalCompiles; epStartTotalFboAllocs = epLastTotalFboAllocs;
+    epCompileHits = epFboAllocHits = 0;
     skipContextMap.clear();
   }
 
   function sampleSwipeRuntime(sw, ptNow = perfNow()) {
     if (!sw) return;
-    const st = typeof deps.getSync === 'function' ? (() => { try { return deps.getSync(); } catch { return null; } })() : null;
-    const fid = snapshotFidelity();
-    const fl = snapshotFluidStats();
+    const st = tryCall(deps.getSync), fid = snapshotFidelity(), fl = snapshotFluidStats();
     const framesNow = st ? (Number(st.frames) || 0) : sw.startFrames;
-    if (sw.firstFrameMs === null && framesNow > sw.startFrames) {
-      sw.firstFrameMs = Math.max(0, ptNow - sw.startPerfT);
-    }
-    if (sw.startGhostSerial !== null && sw.startGhostSerial !== undefined && typeof deps.getGhostWindowMax === 'function') {
-      try {
-        const gw = deps.getGhostWindowMax(sw.startGhostSerial);
-        const gwMax = Number(gw && gw.maxScore) || 0;
-        const gwFrames = Math.max(0, Math.round(Number(gw && gw.ghostFrames) || 0));
+    if (sw.firstFrameMs === null && framesNow > sw.startFrames) sw.firstFrameMs = Math.max(0, ptNow - sw.startPerfT);
+    if (sw.startGhostSerial != null && typeof deps.getGhostWindowMax === 'function') {
+      const gw = tryCall(() => deps.getGhostWindowMax(sw.startGhostSerial));
+      if (gw) {
+        const gwMax = Number(gw.maxScore) || 0, gwFrames = Math.max(0, Math.round(Number(gw.ghostFrames) || 0));
         if (gwMax > sw.ghostMax) sw.ghostMax = gwMax;
         if (gwFrames > sw.ghostFrames) sw.ghostFrames = gwFrames;
-      } catch { /* ignore */ }
+      }
     } else {
-      const gScore = Number(fid && fid.ghost && fid.ghost.score) || 0;
-      const gMaxNow = Number(fid && fid.ghost && fid.ghost.maxScore) || Number(fid && fid.ghostMax) || 0;
-      const gFrDelta = Math.max(0, Math.round((Number(fid && fid.ghost && fid.ghost.ghostFrames) || 0) - (sw.startGhostFrames || 0)));
+      const gScore = Number(fid?.ghost?.score) || 0, gMaxNow = Number(fid?.ghost?.maxScore) || Number(fid?.ghostMax) || 0;
+      const gFrDelta = Math.max(0, Math.round((Number(fid?.ghost?.ghostFrames) || 0) - (sw.startGhostFrames || 0)));
       if (gScore > sw.ghostMax) sw.ghostMax = gScore;
       if (gMaxNow > sw.startGhostMax && gMaxNow > sw.ghostMax) sw.ghostMax = gMaxNow;
       if (gFrDelta > sw.ghostFrames) sw.ghostFrames = gFrDelta;
     }
-    if (fl && (fl.swipeSurrogateActive || (Number(fl.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0))) {
-      sw.surrogate = true;
-    }
+    if (fl && (fl.swipeSurrogateActive || (Number(fl.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0))) sw.surrogate = true;
   }
 
   function finalizeOpenSwipe(closeT = now()) {
     if (!openSwipe) return;
-    const sw = openSwipe;
-    openSwipe = null;
-    const st = typeof deps.getSync === 'function' ? (() => { try { return deps.getSync(); } catch { return null; } })() : null;
-    const fid = snapshotFidelity();
-    const fl = snapshotFluidStats();
+    const sw = openSwipe; openSwipe = null;
+    const st = tryCall(deps.getSync), fid = snapshotFidelity(), fl = snapshotFluidStats();
     sampleSwipeRuntime(sw, perfNow());
-
-    const endFrames = st ? (Number(st.frames) || 0) : sw.startFrames;
-    const endSkips = st ? (Number(st.skips) || 0) : sw.startSkips;
-    const endPops = fid ? (Number(fid.pops) || 0) : sw.startPops;
-    const frames = Math.max(0, endFrames - sw.startFrames);
-    const skips = Math.max(0, endSkips - sw.startSkips);
-    const pops = Math.max(0, endPops - sw.startPops);
+    const frames = Math.max(0, (st ? (Number(st.frames) || 0) : sw.startFrames) - sw.startFrames);
+    const skips = Math.max(0, (st ? (Number(st.skips) || 0) : sw.startSkips) - sw.startSkips);
+    const pops = Math.max(0, (fid ? (Number(fid.pops) || 0) : sw.startPops) - sw.startPops);
     const tierChanges = Math.max(0, episodeTierEvents.length - sw.startTierEventsIdx);
-
     let handedMaxMs = sw.handedMaxMs;
-    const events = st && Array.isArray(st.events) ? st.events : [];
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
-      if (!ev) continue;
-      if (relMsFromEventTime(ev.at, episodeStartMs, episodeStartPerfMs) >= sw.startRelMs) {
+    for (const ev of (Array.isArray(st?.events) ? st.events : [])) {
+      if (ev && relMsFromEventTime(ev.at, episodeStartMs, episodeStartPerfMs) >= sw.startRelMs) {
         const hm = Number(ev.handedMs ?? ev.handoverMs ?? ev.lateMs ?? ev.ms ?? 0);
         if (Number.isFinite(hm) && hm > handedMaxMs) handedMaxMs = hm;
       }
     }
-    const slows = st && Array.isArray(st.slowFrames) ? st.slowFrames : [];
-    for (let i = 0; i < slows.length; i++) {
-      const sf = slows[i];
-      if (!sf) continue;
-      if (sf.at !== undefined && relMsFromEventTime(sf.at, episodeStartMs, episodeStartPerfMs) < sw.startRelMs) continue;
+    for (const sf of (Array.isArray(st?.slowFrames) ? st.slowFrames : [])) {
+      if (!sf || (sf.at !== undefined && relMsFromEventTime(sf.at, episodeStartMs, episodeStartPerfMs) < sw.startRelMs)) continue;
       const sms = Number(sf.ms ?? 0);
       if (Number.isFinite(sms) && sms > handedMaxMs && sf.frame > sw.startFrames) handedMaxMs = sms;
     }
     if (frames > 0 && st && typeof st.handoverMs === 'object' && st.handoverMs !== null) {
-      const wMs = Number(st.handoverMs.worst ?? 0);
-      const uMs = Number(st.handoverMs.usual ?? 0);
+      const wMs = Number(st.handoverMs.worst ?? 0), uMs = Number(st.handoverMs.usual ?? 0);
       if (Number.isFinite(wMs) && wMs > sw.startHandoverWorst && wMs > handedMaxMs) handedMaxMs = wMs;
       if (handedMaxMs === 0 && Number.isFinite(uMs) && uMs > 0) handedMaxMs = uMs;
     }
-
-    let firstFrameMs = sw.firstFrameMs;
-    if (firstFrameMs === null && frames > 0 && handedMaxMs > 0) {
-      firstFrameMs = handedMaxMs;
-    }
-
-    let coastMs = Math.max(0, Math.round(closeT - sw.upT));
-    if (coastMs > 3000) coastMs = 3000;
-
+    const firstFrameMs = sw.firstFrameMs === null && frames > 0 && handedMaxMs > 0 ? handedMaxMs : sw.firstFrameMs;
+    const coastMs = Math.min(3000, Math.max(0, Math.round(closeT - sw.upT)));
     if (episodeSwipes.length < MAX_SWIPES_PER_EPISODE) {
       episodeSwipes.push(formatSwipeEntry(sw, {
-        frames,
-        skips,
-        pops,
-        tierChanges,
-        coastMs,
-        firstFrameMs,
-        handedMaxMs,
-        surrogate: !!(sw.surrogate || (fl && (fl.swipeSurrogateActive || (Number(fl.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0)))),
+        frames, skips, pops, tierChanges, coastMs, firstFrameMs, handedMaxMs,
+        surrogate: !!(sw.surrogate || fl?.swipeSurrogateActive || (Number(fl?.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0)),
       }));
     }
   }
@@ -959,137 +490,68 @@ export function createSkipLogger(deps = {}) {
     if (typeof deps.getGhostWindowMax === 'function') {
       try {
         let gw = deps.getGhostWindowMax(epGhostLastSerial);
-        if (gw && Number.isFinite(gw.serial) && gw.serial < epGhostLastSerial) {
-          epGhostLastSerial = -1;
-          gw = deps.getGhostWindowMax(-1);
-        }
+        if (gw && Number.isFinite(gw.serial) && gw.serial < epGhostLastSerial) { epGhostLastSerial = -1; gw = deps.getGhostWindowMax(-1); }
         if (gw && gw.samples > 0) {
           epGhostSamples += Number(gw.samples) || 0;
-          const gMax = Number(gw.maxScore) || 0;
-          const gFrames = Math.max(0, Math.round(Number(gw.ghostFrames) || 0));
-          const gStep = Number(gw.stepPx) || 0;
-          const gCopies = Number(gw.copies) || 1;
-          const gMprt = Number(gw.mprtBlurPx) || 0;
-          const gVel = Number(gw.scrollVelPx) || 0;
-          if (gMax > epGhostMax) epGhostMax = gMax;
-          epGhostFrames += gFrames;
-          if (gStep > epGhostStepPx) epGhostStepPx = gStep;
-          if (gCopies > epGhostCopies) epGhostCopies = gCopies;
-          if (gMprt > epMprtBlurPx) epMprtBlurPx = gMprt;
-          if (gVel > epScrollVelPx) epScrollVelPx = gVel;
-          if (Number.isFinite(gw.shutterCoveredPct)) {
-            epShutterCoveredPct = Math.min(epShutterCoveredPct, Math.round(gw.shutterCoveredPct));
-          }
+          if ((Number(gw.maxScore) || 0) > epGhostMax) epGhostMax = Number(gw.maxScore) || 0;
+          epGhostFrames += Math.max(0, Math.round(Number(gw.ghostFrames) || 0));
+          if ((Number(gw.stepPx) || 0) > epGhostStepPx) epGhostStepPx = Number(gw.stepPx) || 0;
+          if ((Number(gw.copies) || 1) > epGhostCopies) epGhostCopies = Number(gw.copies) || 1;
+          if ((Number(gw.mprtBlurPx) || 0) > epMprtBlurPx) epMprtBlurPx = Number(gw.mprtBlurPx) || 0;
+          if ((Number(gw.scrollVelPx) || 0) > epScrollVelPx) epScrollVelPx = Number(gw.scrollVelPx) || 0;
+          if (Number.isFinite(gw.shutterCoveredPct)) epShutterCoveredPct = Math.min(epShutterCoveredPct, Math.round(gw.shutterCoveredPct));
         }
-        if (gw && Number.isFinite(gw.serial)) {
-          epGhostLastSerial = gw.serial;
-        }
-      } catch { /* ignore */ }
+        if (gw && Number.isFinite(gw.serial)) epGhostLastSerial = gw.serial;
+      } catch {}
     }
-    if (fid && fid.ghost) {
+    if (fid?.ghost) {
       const fFrames = Math.max(0, Math.round(Number(fid.ghost.ghostFrames) || 0));
       if (fFrames < epGhostBaseFrames) epGhostBaseFrames = 0;
-      const deltaFramesGhost = Math.max(0, fFrames - epGhostBaseFrames);
-      if (deltaFramesGhost > epGhostFrames) epGhostFrames = deltaFramesGhost;
-      const fScore = Number(fid.ghost.score) || 0;
-      const fMax = Number(fid.ghost.maxScore) || Number(fid.ghostMax) || 0;
+      if (fFrames - epGhostBaseFrames > epGhostFrames) epGhostFrames = fFrames - epGhostBaseFrames;
+      const fScore = Number(fid.ghost.score) || 0, fMax = Number(fid.ghost.maxScore) || Number(fid.ghostMax) || 0;
       if (fScore > epGhostMax) epGhostMax = fScore;
-      if ((fMax > lastReportedGhostMax || epGhostFrames > 0) && fMax > epGhostMax) {
-        epGhostMax = fMax;
-      }
+      if ((fMax > lastReportedGhostMax || epGhostFrames > 0) && fMax > epGhostMax) epGhostMax = fMax;
     }
   }
 
   function updateEpisodeFidelityExtremes(fid) {
     if (!fid) return;
     const g = fid.grade || 'sharp';
-    if ((GRADE_RANK[g] || 0) > (GRADE_RANK[episodeWorstGrade] || 0)) {
-      episodeWorstGrade = g;
-    }
+    if ((GRADE_RANK[g] || 0) > (GRADE_RANK[episodeWorstGrade] || 0)) episodeWorstGrade = g;
     const wp = Number(fid.worstPpt ?? fid.ppt);
-    if (Number.isFinite(wp) && wp > 0 && (episodeWorstPpt === null || wp > episodeWorstPpt)) {
-      episodeWorstPpt = round2(wp);
-    }
+    if (Number.isFinite(wp) && wp > 0 && (episodeWorstPpt === null || wp > episodeWorstPpt)) episodeWorstPpt = round2(wp);
     sampleGhostExtremes(fid);
   }
 
   function syncCursors(st, fid = null) {
-    if (st) {
-      lastReportedSkips = Number(st.skips) || 0;
-      lastReportedFrames = Number(st.frames) || 0;
-      syncRingCursor(eventCursor, st.events);
-      syncRingCursor(slowCursor, st.slowFrames);
-    }
+    if (st) { lastReportedSkips = Number(st.skips) || 0; lastReportedFrames = Number(st.frames) || 0; syncRingCursor(eventCursor, st.events); syncRingCursor(slowCursor, st.slowFrames); }
     if (fid) {
-      lastReportedPops = Number(fid.pops) || 0;
-      lastReportedReadbacks = Number(fid.readbacks) || 0;
-      syncRingCursor(popCursor, fid.events);
-      syncRingCursor(nearCursor, fid.nearMisses);
-      syncRingCursor(anomCursor, fid.anomalies);
-      lastReportedGhostMax = Number(fid.ghost && fid.ghost.maxScore) || Number(fid.ghostMax) || 0;
+      lastReportedPops = Number(fid.pops) || 0; lastReportedReadbacks = Number(fid.readbacks) || 0;
+      syncRingCursor(popCursor, fid.events); syncRingCursor(nearCursor, fid.nearMisses); syncRingCursor(anomCursor, fid.anomalies);
+      lastReportedGhostMax = Number(fid.ghost?.maxScore) || Number(fid.ghostMax) || 0;
     }
-    if (typeof deps.getGhostWindowMax === 'function') {
-      try {
-        const gw = deps.getGhostWindowMax(Infinity);
-        if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
-      } catch { /* ignore */ }
-    }
+    const gw = typeof deps.getGhostWindowMax === 'function' ? tryCall(() => deps.getGhostWindowMax(Infinity)) : null;
+    if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
     epGhostLastSerial = lastReportedGhostSerial;
-    epGhostBaseFrames = Math.max(0, Math.round(Number(fid && fid.ghost && fid.ghost.ghostFrames) || 0));
-    if (typeof deps.getSyncWindowMax === 'function') {
-      try {
-        const wm = deps.getSyncWindowMax(lastReportedSyncSerial);
-        if (wm && Number.isFinite(wm.serial)) lastReportedSyncSerial = wm.serial;
-      } catch { /* ignore */ }
-    }
+    epGhostBaseFrames = Math.max(0, Math.round(Number(fid?.ghost?.ghostFrames) || 0));
+    const wm = typeof deps.getSyncWindowMax === 'function' ? tryCall(() => deps.getSyncWindowMax(lastReportedSyncSerial)) : null;
+    if (wm && Number.isFinite(wm.serial)) lastReportedSyncSerial = wm.serial;
   }
 
   function resetEpisodeWindow(nextHash = '') {
-    episodeStartMs = now();
-    episodeStartPerfMs = perfNow();
-    episodeStartHash = nextHash || safeGetAddressHash();
-    episodeTrace.length = 0;
-    episodeSwipes.length = 0;
+    episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
+    episodeTrace.length = episodeSwipes.length = recentActions.length = episodeTierEvents.length = episodeJsErrorMsgs.length = 0;
     openSwipe = null;
-    recentActions.length = 0;
-    episodeTierEvents.length = 0;
     const vNow = snapshotView();
-    episodeTierMin = Number.isFinite(vNow.tier) ? vNow.tier : null;
-    episodeTierMax = Number.isFinite(vNow.tier) ? vNow.tier : null;
-    episodeWorstGrade = 'sharp';
-    episodeWorstPpt = null;
-    epGhostMax = 0;
-    epGhostFrames = 0;
-    epGhostStepPx = 0;
-    epGhostCopies = 1;
-    epMprtBlurPx = 0;
-    epScrollVelPx = 0;
-    epShutterCoveredPct = 100;
-    epGhostSamples = 0;
-    epGhostLastSerial = lastReportedGhostSerial;
-    const fidReset = snapshotFidelity();
-    epGhostBaseFrames = Math.max(0, Math.round(Number(fidReset && fidReset.ghost && fidReset.ghost.ghostFrames) || 0));
-    episodeViewSwitchMs = 0;
-    episodeLongTasks = 0;
-    episodeMaxLongTaskMs = 0;
-    episodeJsErrors = 0;
-    episodeJsErrorMsgs.length = 0;
-    episodeFirstInteractionMs = null;
-    episodeTabReturnMs = null;
-    hasUiEventInEpisode = false;
-    const zInit = readCurrentZoom(vNow.zoom);
-    episodeZoomStart = zInit;
-    episodeZoomMin = zInit;
-    episodeZoomMax = zInit;
-    episodeZoomEnd = zInit;
-    if (typeof deps.getPaintState === 'function') {
-      try {
-        const ps = deps.getPaintState();
-        paintStartStrokes = Number(ps && ps.strokes) || 0;
-      } catch { paintStartStrokes = 0; }
-    } else {
-      paintStartStrokes = 0;
-    }
+    episodeTierMin = episodeTierMax = Number.isFinite(vNow.tier) ? vNow.tier : null;
+    episodeWorstGrade = 'sharp'; episodeWorstPpt = null;
+    epGhostMax = epGhostFrames = epGhostStepPx = epMprtBlurPx = epScrollVelPx = epGhostSamples = 0;
+    epGhostCopies = 1; epShutterCoveredPct = 100; epGhostLastSerial = lastReportedGhostSerial;
+    epGhostBaseFrames = Math.max(0, Math.round(Number(snapshotFidelity()?.ghost?.ghostFrames) || 0));
+    episodeViewSwitchMs = episodeLongTasks = episodeMaxLongTaskMs = episodeJsErrors = 0;
+    episodeFirstInteractionMs = episodeTabReturnMs = null; hasUiEventInEpisode = false;
+    episodeZoomStart = episodeZoomMin = episodeZoomMax = episodeZoomEnd = readCurrentZoom(vNow.zoom);
+    paintStartStrokes = Number(tryCall(deps.getPaintState)?.strokes) || 0;
     resetGpuEpisodeStats();
   }
 
@@ -1103,13 +565,9 @@ export function createSkipLogger(deps = {}) {
     if (periodicTimer !== null || maxEpisodeMs <= 0 || deps.attachLifecycle === false) return;
     periodicTimer = setTimeout(() => {
       periodicTimer = null;
-      if (typeof deps.getSync !== 'function') return;
-      const st = deps.getSync();
+      const st = typeof deps.getSync === 'function' ? deps.getSync() : null;
       if (!st) return;
-      const fid = snapshotFidelity();
-      const frames = Number(st.frames) || 0;
-      const skips = Number(st.skips) || 0;
-      const popsNow = fid ? (Number(fid.pops) || 0) : 0;
+      const fid = snapshotFidelity(), frames = Number(st.frames) || 0, skips = Number(st.skips) || 0, popsNow = Number(fid?.pops) || 0;
       const deltaFrames = frames < lastReportedFrames ? frames : frames - lastReportedFrames;
       const deltaSkips = skips < lastReportedSkips ? skips : skips - lastReportedSkips;
       const deltaPops = popsNow < lastReportedPops ? popsNow : popsNow - lastReportedPops;
@@ -1117,463 +575,159 @@ export function createSkipLogger(deps = {}) {
       sampleGhostExtremes(fid);
       let hasGhosting = epGhostMax >= 0.40;
       if (!hasGhosting && typeof deps.getGhostWindowMax === 'function') {
-        try {
-          const gwPeek = deps.getGhostWindowMax(lastReportedGhostSerial);
-          if (gwPeek && (Number(gwPeek.maxScore) || 0) >= 0.40) hasGhosting = true;
-        } catch { /* ignore */ }
+        const gwPeek = tryCall(() => deps.getGhostWindowMax(lastReportedGhostSerial));
+        if ((Number(gwPeek?.maxScore) || 0) >= 0.40) hasGhosting = true;
       }
       if (!hasGhosting && fid) {
-        const curGhostMax = Number(fid.ghost && fid.ghost.maxScore) || Number(fid.ghostMax) || 0;
+        const curGhostMax = Number(fid.ghost?.maxScore) || Number(fid.ghostMax) || 0;
         if (curGhostMax >= 0.40 && curGhostMax > lastReportedGhostMax) hasGhosting = true;
       }
-      const hasIssuesOrSwipes = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting;
-      const elapsed = now() - episodeStartMs;
-      if (hasIssuesOrSwipes) {
-        consecutiveSmoothPeriodic = 0;
-        flush('periodic');
+      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting) {
+        consecutiveSmoothPeriodic = 0; flush('periodic');
       } else if (deltaFrames >= 60) {
-        const smoothInterval = consecutiveSmoothPeriodic < maxConsecutiveSmoothPeriodic
-          ? smoothPeriodicMs
-          : Math.max(smoothPeriodicMs * 3, 180000);
-        if (elapsed >= smoothInterval * 0.85) {
-          consecutiveSmoothPeriodic += 1;
-          flush('periodic');
-        }
+        const smoothInterval = consecutiveSmoothPeriodic < maxConsecutiveSmoothPeriodic ? smoothPeriodicMs : Math.max(smoothPeriodicMs * 3, 180000);
+        if (now() - episodeStartMs >= smoothInterval * 0.85) { consecutiveSmoothPeriodic += 1; flush('periodic'); }
       }
-      const view = snapshotView();
-      if (view.playing || deltaFrames > 0) armPeriodic();
+      if (snapshotView().playing || deltaFrames > 0) armPeriodic();
     }, maxEpisodeMs);
     if (periodicTimer && typeof periodicTimer.unref === 'function') periodicTimer.unref();
   }
 
   function flush(reason = 'auto', viewOverride = null) {
-    clearTimers();
-    gestureCapture.flushWheelBatch();
-    gestureCapture.flushSlideBatch();
-    flushZoomBatch();
-    flushViscBatch();
-    finalizeOpenSwipe(now());
+    clearTimers(); gestureCapture.flushWheelBatch(); gestureCapture.flushSlideBatch(); flushZoomBatch(); flushViscBatch(); finalizeOpenSwipe(now());
     if (typeof deps.getSync !== 'function') return null;
     const st = deps.getSync();
     if (!st) return null;
-
-    const totalSkips = Number(st.skips) || 0;
-    const totalFrames = Number(st.frames) || 0;
+    const totalSkips = Number(st.skips) || 0, totalFrames = Number(st.frames) || 0;
     if (totalSkips < lastReportedSkips || totalFrames < lastReportedFrames) {
-      lastReportedSkips = 0;
-      lastReportedFrames = 0;
-      resetRingCursor(eventCursor);
-      resetRingCursor(slowCursor);
-      lastReportedSyncSerial = -1;
+      lastReportedSkips = lastReportedFrames = 0; resetRingCursor(eventCursor); resetRingCursor(slowCursor); lastReportedSyncSerial = -1;
     }
-
     const fid = snapshotFidelity();
     updateEpisodeFidelityExtremes(fid);
-    const totalPops = fid ? (Number(fid.pops) || 0) : 0;
-    if (fid && totalPops < lastReportedPops) {
-      lastReportedPops = 0;
-      resetRingCursor(popCursor);
-      resetRingCursor(nearCursor);
-    }
+    const totalPops = Number(fid?.pops) || 0;
+    if (fid && totalPops < lastReportedPops) { lastReportedPops = 0; resetRingCursor(popCursor); resetRingCursor(nearCursor); }
 
-    let gw = null;
-    if (typeof deps.getGhostWindowMax === 'function') {
-      try {
-        gw = deps.getGhostWindowMax(lastReportedGhostSerial);
-        if (gw && Number.isFinite(gw.serial) && gw.serial < lastReportedGhostSerial) {
-          lastReportedGhostSerial = gw.serial;
-        }
-      } catch { gw = null; }
-    }
-    const curGhostMax = Number(fid && fid.ghost && fid.ghost.maxScore) || Number(fid && fid.ghostMax) || 0;
+    let gw = typeof deps.getGhostWindowMax === 'function' ? tryCall(() => deps.getGhostWindowMax(lastReportedGhostSerial)) : null;
+    if (gw && Number.isFinite(gw.serial) && gw.serial < lastReportedGhostSerial) lastReportedGhostSerial = gw.serial;
+    const curGhostMax = Number(fid?.ghost?.maxScore) || Number(fid?.ghostMax) || 0;
     if (curGhostMax < lastReportedGhostMax) lastReportedGhostMax = 0;
-    const hasGhosting = !!(
-      epGhostMax >= 0.40
-      || (gw && (Number(gw.maxScore) || 0) >= 0.40)
-      || (curGhostMax >= 0.40 && curGhostMax > lastReportedGhostMax)
-    );
+    const hasGhosting = !!(epGhostMax >= 0.40 || (Number(gw?.maxScore) || 0) >= 0.40 || (curGhostMax >= 0.40 && curGhostMax > lastReportedGhostMax));
 
-    const deltaSkips = Math.max(0, totalSkips - lastReportedSkips);
-    const deltaFrames = Math.max(0, totalFrames - lastReportedFrames);
-    const deltaPops = Math.max(0, totalPops - lastReportedPops);
-    const tNow = now();
-    const liveView = snapshotView();
-    const view = viewOverride || liveView;
+    const deltaSkips = Math.max(0, totalSkips - lastReportedSkips), deltaFrames = Math.max(0, totalFrames - lastReportedFrames), deltaPops = Math.max(0, totalPops - lastReportedPops);
+    const tNow = now(), liveView = snapshotView(), view = viewOverride || liveView;
     currentView = liveView;
     noteZoomSample(readCurrentZoom(view.zoom));
     const actions = activeActionsList(tNow, view);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
-    const hasNewAnom = fid && Array.isArray(fid.anomalies) && fid.anomalies.length > anomCursor.idx;
+    const hasNewAnom = !!(fid && Array.isArray(fid.anomalies) && fid.anomalies.length > anomCursor.idx);
     const hasAnyIssueOrSwipe = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting;
-    const elapsedForVisit = Math.max(0, tNow - episodeStartMs);
-    const allowStaticVisit = reason === 'visit'
-      || hasUiEventInEpisode
-      || episodeJsErrors > 0
-      || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && elapsedForVisit >= 1200);
+    const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
 
     if (!hasAnyIssueOrSwipe && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace))) {
-      if (reason === 'hidden' || reason === 'pagehide' || reason === 'idle-sleep') {
-        transport.flushSendQueue({ preferBeacon: reason === 'hidden' || reason === 'pagehide' });
-      }
+      if (reason === 'hidden' || reason === 'pagehide' || reason === 'idle-sleep') transport.flushSendQueue({ preferBeacon: reason === 'hidden' || reason === 'pagehide' });
       return null;
     }
 
-    const gmFlush = sampleGpuMetrics();
-    const fpFlush = snapshotFramePhase();
-    const gpuMetricsSummary = summarizeGpuMetrics();
-    const newEvents = sliceNewRing(st.events, eventCursor);
-    const newSlowFrames = sliceNewRing(st.slowFrames, slowCursor);
-    const by = st.by || '';
-
+    const gmFlush = sampleGpuMetrics(), fpFlush = snapshotFramePhase(), gpuMetricsSummary = summarizeGpuMetrics();
+    const newEvents = sliceNewRing(st.events, eventCursor), newSlowFrames = sliceNewRing(st.slowFrames, slowCursor), by = st.by || '';
     const { slowNotes, addSlowNote } = createSlowNotesCollector();
-    const {
-      causes,
-      skipBreakdown,
-      maxHandoverMs: rawMaxHandoverMs,
-      maxShownLateMs,
-      maxSlowFrameMs,
-      skipEvents,
-    } = formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStartMs, episodeStartPerfMs, addSlowNote, {
-      skipContextMap,
-      fallbackPhase: fpFlush,
-      fallbackGpu: gmFlush,
-      fallbackTier: Number.isFinite(view.tier) ? view.tier : null,
-      compilesInEpisode: gpuMetricsSummary ? gpuMetricsSummary.compilesInEpisode : 0,
-      fboAllocsInEpisode: gpuMetricsSummary ? gpuMetricsSummary.fboAllocsInEpisode : 0,
-    });
-    let maxHandoverMs = rawMaxHandoverMs;
-
-    const handoverUsualMs = typeof st.handoverMs === 'object' && st.handoverMs !== null
-      ? round2(st.handoverMs.usual ?? 0)
-      : 0;
-    let hasWindowMax = false;
-    let windowWorkMaxMs = 0;
-    if (typeof deps.getSyncWindowMax === 'function') {
-      try {
-        const wm = deps.getSyncWindowMax(lastReportedSyncSerial);
-        if (wm && Number.isFinite(wm.serial)) {
-          hasWindowMax = true;
-          lastReportedSyncSerial = wm.serial;
-          if (Number.isFinite(wm.handoverMaxMs) && wm.handoverMaxMs > maxHandoverMs) {
-            maxHandoverMs = wm.handoverMaxMs;
-          }
-          if (Number.isFinite(wm.workMaxMs)) {
-            windowWorkMaxMs = wm.workMaxMs;
-          }
-        }
-      } catch { /* ignore */ }
+    const { causes, skipBreakdown, maxHandoverMs: rawMaxHandoverMs, maxShownLateMs, maxSlowFrameMs, skipEvents } = formatSkipEventsBatch(
+      newEvents, newSlowFrames, by, episodeStartMs, episodeStartPerfMs, addSlowNote,
+      { skipContextMap, fallbackPhase: fpFlush, fallbackGpu: gmFlush, fallbackTier: Number.isFinite(view.tier) ? view.tier : null, compilesInEpisode: gpuMetricsSummary?.compilesInEpisode || 0, fboAllocsInEpisode: gpuMetricsSummary?.fboAllocsInEpisode || 0 },
+    );
+    let maxHandoverMs = rawMaxHandoverMs, hasWindowMax = false, windowWorkMaxMs = 0;
+    const handoverUsualMs = typeof st.handoverMs === 'object' && st.handoverMs !== null ? round2(st.handoverMs.usual ?? 0) : 0;
+    const wm = typeof deps.getSyncWindowMax === 'function' ? tryCall(() => deps.getSyncWindowMax(lastReportedSyncSerial)) : null;
+    if (wm && Number.isFinite(wm.serial)) {
+      hasWindowMax = true; lastReportedSyncSerial = wm.serial;
+      if (Number.isFinite(wm.handoverMaxMs) && wm.handoverMaxMs > maxHandoverMs) maxHandoverMs = wm.handoverMaxMs;
+      if (Number.isFinite(wm.workMaxMs)) windowWorkMaxMs = wm.workMaxMs;
     }
     if (!hasWindowMax) {
-      const stHandoverWorst = typeof st.handoverMs === 'object' && st.handoverMs !== null
-        ? Number(st.handoverMs.worst ?? st.handoverMs.usual ?? 0)
-        : Number(st.handoverMs ?? 0);
-      if (Number.isFinite(stHandoverWorst) && stHandoverWorst > maxHandoverMs) {
-        maxHandoverMs = stHandoverWorst;
-      }
-    } else if (maxHandoverMs === 0 && handoverUsualMs > 0) {
-      maxHandoverMs = handoverUsualMs;
-    }
+      const stHandoverWorst = typeof st.handoverMs === 'object' && st.handoverMs !== null ? Number(st.handoverMs.worst ?? st.handoverMs.usual ?? 0) : Number(st.handoverMs ?? 0);
+      if (Number.isFinite(stHandoverWorst) && stHandoverWorst > maxHandoverMs) maxHandoverMs = stHandoverWorst;
+    } else if (maxHandoverMs === 0 && handoverUsualMs > 0) maxHandoverMs = handoverUsualMs;
 
     const frameWorkUsualMs = round2(st.usualMs ?? 0);
-    const frameWorkMaxMs = round2(
-      hasWindowMax
-        ? Math.max(windowWorkMaxMs, maxSlowFrameMs, st.usualMs ?? 0)
-        : (Number.isFinite(Number(st.worstMs)) ? Number(st.worstMs) : Math.max(maxSlowFrameMs, st.usualMs ?? 0))
+    const frameWorkMaxMs = round2(hasWindowMax ? Math.max(windowWorkMaxMs, maxSlowFrameMs, st.usualMs ?? 0) : (Number.isFinite(Number(st.worstMs)) ? Number(st.worstMs) : Math.max(maxSlowFrameMs, st.usualMs ?? 0)));
+    const { popEvents, nearMissPops, maxPopScore, maxPopDL, maxPopDHF, maxPopDFine } = formatPopAndNearMissBatch(
+      fid ? sliceNewRing(fid.events, popCursor) : [], fid ? sliceNewRing(fid.nearMisses, nearCursor) : [],
+      view.tier, fid, deltaFrames, episodeStartMs, episodeStartPerfMs,
     );
 
-    const newPopEventsRaw = fid ? sliceNewRing(fid.events, popCursor) : [];
-    const newNearMissRaw = fid ? sliceNewRing(fid.nearMisses, nearCursor) : [];
-    const {
-      popEvents,
-      nearMissPops,
-      maxPopScore,
-      maxPopDL,
-      maxPopDHF,
-      maxPopDFine,
-    } = formatPopAndNearMissBatch(
-      newPopEventsRaw,
-      newNearMissRaw,
-      view.tier,
-      fid,
-      deltaFrames,
-      episodeStartMs,
-      episodeStartPerfMs,
-    );
+    const totalReadbacks = Number(fid?.readbacks) || 0;
+    const deltaReadbacks = totalReadbacks < lastReportedReadbacks ? totalReadbacks : totalReadbacks - lastReportedReadbacks;
+    lastReportedPops = totalPops; lastReportedReadbacks = totalReadbacks;
+    const lat = tryCall(deps.getLatency);
+    const fpsRaw = Number.isFinite(st.fps) && st.fps > 0 ? st.fps : (Number.isFinite(lat?.recentFps) && lat.recentFps > 0 ? lat.recentFps : (Number.isFinite(lat?.medianFps) ? lat.medianFps : 0));
+    const hzRaw = Number.isFinite(st.clockHz) && st.clockHz > 0 ? st.clockHz : (Number.isFinite(st.displayHz) && st.displayHz > 0 ? st.displayHz : 0);
+    const slowFramesCount = Array.isArray(st.slowFrames) ? (newSlowFrames.length || (lastReportedFrames === 0 ? st.slowFrames.length : 0)) : (Number(st.slowFrames) || 0);
+    lastReportedSkips = totalSkips; lastReportedFrames = totalFrames;
 
-    const totalReadbacks = fid ? (Number(fid.readbacks) || 0) : 0;
-    const deltaReadbacks = totalReadbacks < lastReportedReadbacks
-      ? totalReadbacks
-      : totalReadbacks - lastReportedReadbacks;
-    lastReportedPops = totalPops;
-    lastReportedReadbacks = totalReadbacks;
-
-    const lat = typeof deps.getLatency === 'function' ? (() => { try { return deps.getLatency(); } catch { return null; } })() : null;
-    const fpsRaw = Number.isFinite(st.fps) && st.fps > 0
-      ? st.fps
-      : (lat && Number.isFinite(lat.recentFps) && lat.recentFps > 0 ? lat.recentFps : (lat && Number.isFinite(lat.medianFps) ? lat.medianFps : 0));
-    const hzRaw = Number.isFinite(st.clockHz) && st.clockHz > 0
-      ? st.clockHz
-      : (Number.isFinite(st.displayHz) && st.displayHz > 0 ? st.displayHz : 0);
-
-    const slowFramesCount = Array.isArray(st.slowFrames)
-      ? (newSlowFrames.length || (lastReportedFrames === 0 ? st.slowFrames.length : 0))
-      : (Number(st.slowFrames) || 0);
-
-    lastReportedSkips = totalSkips;
-    lastReportedFrames = totalFrames;
-
-    const gov = snapshotGovernor();
-    const pacer = snapshotPacer();
-    const buildId = typeof deps.getBuildId === 'function'
-      ? (() => { try { return String(deps.getBuildId() || '').slice(0, 48); } catch { return ''; } })()
-      : '';
-    const markFace = typeof deps.getMarkFace === 'function'
-      ? (() => { try { return String(deps.getMarkFace() || '').slice(0, 120); } catch { return ''; } })()
-      : '';
-
+    const gov = snapshotGovernor(), pacer = snapshotPacer();
+    const buildId = String(tryCall(deps.getBuildId, '') || '').slice(0, 48);
+    const markFace = String(tryCall(deps.getMarkFace, '') || '').slice(0, 120);
     const tierVal = Number.isFinite(view.tier) ? view.tier : 0;
     const tierMin = episodeTierMin === null ? tierVal : Math.min(episodeTierMin, tierVal);
     const tierMax = episodeTierMax === null ? tierVal : Math.max(episodeTierMax, tierVal);
     const tierEventsOut = episodeTierEvents.slice(0, MAX_TIER_EVENTS);
-
-    const newAnomsRaw = fid ? sliceNewRing(fid.anomalies, anomCursor) : [];
     const durationMsNow = Math.max(0, Math.round(tNow - episodeStartMs));
-    const anomaliesOut = formatAnomaliesBatch(newAnomsRaw, tierEventsOut, durationMsNow, tNow, episodeStartMs, episodeStartPerfMs);
-
+    const anomaliesOut = formatAnomaliesBatch(fid ? sliceNewRing(fid.anomalies, anomCursor) : [], tierEventsOut, durationMsNow, tNow, episodeStartMs, episodeStartPerfMs);
     if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
     lastReportedGhostMax = Math.max(lastReportedGhostMax, curGhostMax);
 
-    const gwEffective = (epGhostMax > 0 || epGhostFrames > 0)
-      ? {
-          serial: gw && Number.isFinite(gw.serial) ? gw.serial : epGhostLastSerial,
-          samples: Math.max(Number(gw && gw.samples) || 0, epGhostSamples, epGhostFrames > 0 ? 1 : 0),
-          maxScore: Math.max(Number(gw && gw.maxScore) || 0, epGhostMax),
-          ghostFrames: Math.max(Number(gw && gw.ghostFrames) || 0, epGhostFrames),
-          stepPx: Math.max(Number(gw && gw.stepPx) || 0, epGhostStepPx),
-          copies: Math.max(Number(gw && gw.copies) || 1, epGhostCopies),
-          mprtBlurPx: Math.max(Number(gw && gw.mprtBlurPx) || 0, epMprtBlurPx),
-          scrollVelPx: Math.max(Number(gw && gw.scrollVelPx) || 0, epScrollVelPx),
-          shutterCoveredPct: gw && gw.samples > 0 && Number.isFinite(gw.shutterCoveredPct)
-            ? Math.min(Math.round(gw.shutterCoveredPct), epShutterCoveredPct)
-            : epShutterCoveredPct,
-        }
-      : gw;
+    const gwEffective = (epGhostMax > 0 || epGhostFrames > 0) ? {
+      serial: gw && Number.isFinite(gw.serial) ? gw.serial : epGhostLastSerial,
+      samples: Math.max(Number(gw?.samples) || 0, epGhostSamples, epGhostFrames > 0 ? 1 : 0),
+      maxScore: Math.max(Number(gw?.maxScore) || 0, epGhostMax), ghostFrames: Math.max(Number(gw?.ghostFrames) || 0, epGhostFrames),
+      stepPx: Math.max(Number(gw?.stepPx) || 0, epGhostStepPx), copies: Math.max(Number(gw?.copies) || 1, epGhostCopies),
+      mprtBlurPx: Math.max(Number(gw?.mprtBlurPx) || 0, epMprtBlurPx), scrollVelPx: Math.max(Number(gw?.scrollVelPx) || 0, epScrollVelPx),
+      shutterCoveredPct: gw && gw.samples > 0 && Number.isFinite(gw.shutterCoveredPct) ? Math.min(Math.round(gw.shutterCoveredPct), epShutterCoveredPct) : epShutterCoveredPct,
+    } : gw;
 
     samplePendingLatencies();
-    const uiState = snapshotUiState();
-    const playSummary = snapshotPlaySummary(view, actions);
-    const lastPaint = snapshotPaintState(actions.includes('paint'));
-    const surfaceDiag = snapshotSurfaceDiag();
     const zoomRange = (episodeZoomStart !== null && episodeZoomMin !== null && episodeZoomMax !== null && episodeZoomEnd !== null
       && (Math.abs(episodeZoomMax - episodeZoomMin) > 0.01 || Math.abs(episodeZoomStart - 1) > 0.02 || Math.abs(episodeZoomEnd - 1) > 0.02))
-      ? {
-          start: round2(episodeZoomStart),
-          min: round2(episodeZoomMin),
-          max: round2(episodeZoomMax),
-          end: round2(episodeZoomEnd),
-        }
-      : null;
+      ? { start: round2(episodeZoomStart), min: round2(episodeZoomMin), max: round2(episodeZoomMax), end: round2(episodeZoomEnd) } : null;
 
-    const {
-      fidelitySummary,
-      diagnostics,
-      pacerDiv,
-      drawHz,
-      fidGrade,
-      fidWorstGrade,
-      fidPpt,
-      fidWorstPpt,
-      dyeRes,
-      simRes,
-      drsScale,
-      childActive,
-      gpuReady,
-      fidSource,
-      canvasPx,
-      displayFilter,
-      bloomLevels,
-      ghostMax,
-      ghostFrames,
-      ghostGrade,
-      ghostStepPx,
-      ghostCopies,
-      mprtBlurPx,
-      scrollVelPx,
-      shutterCoveredPct,
-      imgSharpness,
-      centerSharpness,
-      edgeSharpness,
-      centerBlurRatio,
-      lumaMean,
-      lumaStd,
-      flatFrac,
-      whiteFrac,
-      blackFrac,
-      seamScore,
-      blankFrames,
-      viewSwitchMs,
-      anomalyCount,
-    } = formatFidelityAndDiagnostics({
-      fid,
-      st,
-      gw: gwEffective,
-      gov,
-      pacer,
-      episodeWorstGrade,
-      episodeWorstPpt,
-      deltaReadbacks,
-      maxPopScore,
-      maxPopDL,
-      maxPopDHF,
-      maxPopDFine,
-      nearMissPops,
-      tierEventsOut,
-      tierMin,
-      tierMax,
-      deltaPops,
-      anomaliesOut,
-      episodeViewSwitchMs,
-      episodeLongTasks,
-      episodeMaxLongTaskMs,
-      episodeJsErrors,
-      jsErrorMsgs: episodeJsErrorMsgs,
-      uiState,
-      prevView: prevViewSnapshot,
-      zoomRange,
-      playSummary,
-      lastPaint,
-      addSlowNote,
-      skipBreakdown,
-      gpuMetrics: gpuMetricsSummary,
-      firstInteractionMs: episodeFirstInteractionMs,
-      tabReturnMs: episodeTabReturnMs,
-      surfaceDiag,
+    const { fidelitySummary, diagnostics, ...fdFields } = formatFidelityAndDiagnostics({
+      fid, st, gw: gwEffective, gov, pacer, episodeWorstGrade, episodeWorstPpt, deltaReadbacks,
+      maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, nearMissPops, tierEventsOut, tierMin, tierMax, deltaPops,
+      anomaliesOut, episodeViewSwitchMs, episodeLongTasks, episodeMaxLongTaskMs, episodeJsErrors, jsErrorMsgs: episodeJsErrorMsgs,
+      uiState: snapshotUiState(), prevView: prevViewSnapshot, zoomRange, playSummary: snapshotPlaySummary(view, actions),
+      lastPaint: snapshotPaintState(actions.includes('paint')), addSlowNote, skipBreakdown, gpuMetrics: gpuMetricsSummary,
+      firstInteractionMs: episodeFirstInteractionMs, tabReturnMs: episodeTabReturnMs, surfaceDiag: snapshotSurfaceDiag(),
     });
 
-    const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS);
-    const swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
-    const startHash = episodeStartHash || view.url || safeGetAddressHash();
-    const currentHash = safeGetAddressHash() || view.url || startHash;
+    const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS), swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
+    const startHash = episodeStartHash || view.url || safeGetAddressHash(), currentHash = safeGetAddressHash() || view.url || startHash;
     const roundedHandoverMax = round2(maxHandoverMs);
 
     const entry = {
-      ts: tNow,
-      episodeStartTs: episodeStartMs,
-      durationMs: Math.max(0, Math.round(tNow - episodeStartMs)),
-      sessionId,
-      deviceId,
-      deviceName,
-      host,
-      origin,
-      app,
-      buildId,
-      markFace,
-      pacerDiv,
-      drawHz,
-      reason,
-      sig: view.sig,
-      kind: view.kind,
-      print: view.print,
-      chart: view.chart,
-      mode: view.mode,
-      jetsLook: view.jetsLook,
-      zoom: view.zoom,
-      tier: tierVal,
-      tierMin,
-      tierMax,
-      tierChanges: tierEventsOut.length,
-      tierEvents: tierEventsOut,
-      toy: view.toy,
-      decomposing: view.decomposing,
-      playing: view.playing,
-      startUrlHash: startHash,
-      url: currentHash,
-      frames: deltaFrames,
-      skips: deltaSkips,
-      totalSkips,
-      pops: deltaPops,
-      totalPops,
-      popReadbacks: deltaReadbacks,
-      maxPopScore,
-      maxPopDL,
-      maxPopDHF,
-      maxPopDFine,
-      popEvents,
-      nearMissPops,
-      fidGrade,
-      fidWorstGrade,
-      fidPpt,
-      fidWorstPpt,
-      dyeRes,
-      simRes,
-      drsScale,
-      childActive,
-      gpuReady,
-      fidSource,
-      canvasPx,
-      displayFilter,
-      bloomLevels,
-      ghostMax,
-      ghostFrames,
-      ghostGrade,
-      ghostStepPx,
-      ghostCopies,
-      mprtBlurPx,
-      scrollVelPx,
-      shutterCoveredPct,
-      imgSharpness,
-      centerSharpness,
-      edgeSharpness,
-      centerBlurRatio,
-      lumaMean,
-      lumaStd,
-      flatFrac,
-      whiteFrac,
-      blackFrac,
-      seamScore,
-      blankFrames,
-      viewSwitchMs,
-      anomalyCount,
-      anomalies: anomaliesOut,
-      fidelity: fidelitySummary,
-      diagnostics,
+      ts: tNow, episodeStartTs: episodeStartMs, durationMs: durationMsNow, sessionId, deviceId, deviceName, host, origin, app, buildId, markFace,
+      pacerDiv: fdFields.pacerDiv, drawHz: fdFields.drawHz, reason, sig: view.sig, kind: view.kind, print: view.print, chart: view.chart,
+      mode: view.mode, jetsLook: view.jetsLook, zoom: view.zoom, tier: tierVal, tierMin, tierMax, tierChanges: tierEventsOut.length,
+      tierEvents: tierEventsOut, toy: view.toy, decomposing: view.decomposing, playing: view.playing,
+      startUrlHash: startHash, url: currentHash, frames: deltaFrames, skips: deltaSkips, totalSkips,
+      pops: deltaPops, totalPops, popReadbacks: deltaReadbacks, maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, popEvents, nearMissPops,
+      ...fdFields, anomalies: anomaliesOut, fidelity: fidelitySummary, diagnostics,
       ...(gpuMetricsSummary ? { gpuMetrics: gpuMetricsSummary } : {}),
-      by,
-      fps: Number.isFinite(fpsRaw) ? +fpsRaw.toFixed(1) : 0,
-      hz: Math.round(hzRaw),
-      slowFrames: slowFramesCount,
-      handoverUsualMs,
-      handoverMaxMs: roundedHandoverMax,
-      maxHandoverMs: roundedHandoverMax,
-      frameWorkUsualMs,
-      frameWorkMaxMs,
-      intervalP50Ms: round2(lat ? lat.medianMs : 0),
-      intervalP95Ms: round2(lat ? lat.p95Ms : 0),
-      intervalP99Ms: round2(lat ? lat.p99Ms : 0),
-      intervalWorstMs: round2(lat ? lat.worstMs : 0),
-      shownLatencyMs: round2(st.latencyMs ?? (st.browser && st.browser.latencyMs) ?? 0),
-      maxShownLateMs: round2(maxShownLateMs),
-      primaryAction: actions[0] || '',
-      actions,
-      causes,
-      slowNotes,
-      topStages: computeTopStages(),
-      skipEvents,
-      trace: traceOut,
-      swipes: swipesOut,
-      device: getDevice(),
+      by, fps: Number.isFinite(fpsRaw) ? +fpsRaw.toFixed(1) : 0, hz: Math.round(hzRaw), slowFrames: slowFramesCount,
+      handoverUsualMs, handoverMaxMs: roundedHandoverMax, maxHandoverMs: roundedHandoverMax, frameWorkUsualMs, frameWorkMaxMs,
+      intervalP50Ms: round2(lat ? lat.medianMs : 0), intervalP95Ms: round2(lat ? lat.p95Ms : 0),
+      intervalP99Ms: round2(lat ? lat.p99Ms : 0), intervalWorstMs: round2(lat ? lat.worstMs : 0),
+      shownLatencyMs: round2(st.latencyMs ?? st.browser?.latencyMs ?? 0), maxShownLateMs: round2(maxShownLateMs),
+      primaryAction: actions[0] || '', actions, causes, slowNotes, topStages: formatTopStages(tryCall(deps.getPerfStages)),
+      skipEvents, trace: traceOut, swipes: swipesOut, device: getDevice(),
     };
 
     if (reason === 'burst' && deltaSkips === 0 && deltaPops === 0 && tierEventsOut.length === 0 && swipesOut.length === 0) {
-      if (anomalyCount > 0) sameViewAnomOnlyBursts += 1;
+      if (fdFields.anomalyCount > 0) sameViewAnomOnlyBursts += 1;
       if (hasGhosting) sameViewGhostOnlyBursts += 1;
     } else if (deltaSkips > 0 || deltaPops > 0 || tierEventsOut.length > 0 || swipesOut.length > 0) {
-      sameViewAnomOnlyBursts = 0;
-      sameViewGhostOnlyBursts = 0;
+      sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = 0;
     }
-    if (reason !== 'periodic' || hasAnyIssueOrSwipe) {
-      consecutiveSmoothPeriodic = 0;
-    }
+    if (reason !== 'periodic' || hasAnyIssueOrSwipe) consecutiveSmoothPeriodic = 0;
     visitLoggedForView = true;
     reports.push(entry);
     if (reports.length > maxEntries) reports.splice(0, reports.length - maxEntries);
@@ -1587,608 +741,300 @@ export function createSkipLogger(deps = {}) {
   function scheduleFlush(delayOverride = null) {
     const delay = Number.isFinite(delayOverride) ? delayOverride : flushDelayMs;
     if (flushTimer !== null || delay <= 0) return;
-    flushTimer = setTimeout(() => {
-      flushTimer = null;
-      flush('burst');
-    }, delay);
+    flushTimer = setTimeout(() => { flushTimer = null; flush('burst'); }, delay);
   }
-
+  function scheduleBurstFlush(burstCount) {
+    if (!(flushDelayMs > 0)) return;
+    if (burstCount === 0) scheduleFlush(flushDelayMs);
+    else if (burstCount === 1) scheduleFlush(Math.max(flushDelayMs, 30000));
+    else if (burstCount === 2) scheduleFlush(Math.max(flushDelayMs, 60000));
+  }
   function scheduleIdleFlush() {
     if (idleFlushDelayMs <= 0) return;
     if (idleTimer !== null) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      idleTimer = null;
-      flush('idle');
-    }, idleFlushDelayMs);
+    idleTimer = setTimeout(() => { idleTimer = null; flush('idle'); }, idleFlushDelayMs);
   }
 
   function recordAction(tag) {
     if (!tag || typeof tag !== 'string') return;
     if (tag !== 'dead-click') eventSeq++;
     const tNow = now();
-    noteActivity(tNow);
-    consecutiveSmoothPeriodic = 0;
+    noteActivity(tNow); consecutiveSmoothPeriodic = 0;
     updateEpisodeFidelityExtremes(snapshotFidelity());
     const last = recentActions[recentActions.length - 1];
-    if (last && last.tag === tag && tNow - last.at < 350) {
-      last.at = tNow;
-    } else {
-      recentActions.push({ tag, at: tNow });
-      if (recentActions.length > MAX_ACTIONS_PER_EPISODE) recentActions.shift();
-    }
+    if (last && last.tag === tag && tNow - last.at < 350) last.at = tNow;
+    else { recentActions.push({ tag, at: tNow }); if (recentActions.length > MAX_ACTIONS_PER_EPISODE) recentActions.shift(); }
     armPeriodic();
   }
 
   function recordGhosting() {
-    currentView = snapshotView();
-    noteActivity();
-    sampleGpuMetrics();
+    currentView = snapshotView(); noteActivity(); sampleGpuMetrics();
     updateEpisodeFidelityExtremes(snapshotFidelity());
-    if (flushDelayMs > 0) {
-      if (sameViewGhostOnlyBursts === 0) {
-        scheduleFlush(flushDelayMs);
-      } else if (sameViewGhostOnlyBursts === 1) {
-        scheduleFlush(Math.max(flushDelayMs, 30000));
-      } else if (sameViewGhostOnlyBursts === 2) {
-        scheduleFlush(Math.max(flushDelayMs, 60000));
-      }
-    }
-    armPeriodic();
+    scheduleBurstFlush(sameViewGhostOnlyBursts); armPeriodic();
   }
 
   function onSkipsChanged() {
-    currentView = snapshotView();
-    noteActivity();
-    const gm = sampleGpuMetrics();
-    const fp = snapshotFramePhase();
+    currentView = snapshotView(); noteActivity();
+    const gm = sampleGpuMetrics(), fp = snapshotFramePhase();
     const compJumped = !!(gm && Number.isFinite(Number(gm.totalCompiles)) && lastCapturedTotalCompiles !== null && Number(gm.totalCompiles) > lastCapturedTotalCompiles);
     const allocJumped = !!(gm && Number.isFinite(Number(gm.totalFboAllocs)) && lastCapturedTotalFboAllocs !== null && Number(gm.totalFboAllocs) > lastCapturedTotalFboAllocs);
     if (gm && Number.isFinite(Number(gm.totalCompiles))) lastCapturedTotalCompiles = Number(gm.totalCompiles);
     if (gm && Number.isFinite(Number(gm.totalFboAllocs))) lastCapturedTotalFboAllocs = Number(gm.totalFboAllocs);
     if ((gm || fp || currentView) && typeof deps.getSync === 'function') {
-      try {
-        const st = deps.getSync();
-        const events = st && Array.isArray(st.events) ? st.events : [];
-        if (events.length > 0 && skipContextMap.size < 32) {
-          const hasSerial = events[0] && typeof events[0].first === 'number';
-          const ctxSnapshot = {
-            phase: fp && fp.phase ? String(fp.phase) : '',
-            jsMs: fp && Number.isFinite(Number(fp.jsMs)) ? Number(fp.jsMs) : undefined,
-            stage: fp && fp.stage ? String(fp.stage) : '',
-            gpuMs: gm && Number.isFinite(Number(gm.gpuMs)) ? Number(gm.gpuMs) : undefined,
-            fboPasses: gm && Number.isFinite(Number(gm.fboPasses)) ? Number(gm.fboPasses) : undefined,
-            compiled: gm ? !!(gm.compiledThisFrame || compJumped) : undefined,
-            fboAlloc: gm ? !!(gm.fboAllocThisFrame || allocJumped) : undefined,
-            resChanged: fp && fp.resChanged !== undefined ? !!fp.resChanged : undefined,
-            tier: currentView && Number.isFinite(currentView.tier) ? currentView.tier : undefined,
-          };
-          if (hasSerial) {
-            for (let i = 0; i < events.length; i++) {
-              const ev = events[i];
-              if (ev && typeof ev.first === 'number' && ev.first > lastCapturedEventFirst) {
-                lastCapturedEventFirst = ev.first;
-                if (!skipContextMap.has(ev.first)) skipContextMap.set(ev.first, ctxSnapshot);
-              }
-            }
-          } else {
-            const start = lastCapturedEventIdx <= events.length ? lastCapturedEventIdx : 0;
-            for (let i = start; i < events.length; i++) {
-              const ev = events[i];
-              if (ev && !skipContextMap.has(ev)) skipContextMap.set(ev, ctxSnapshot);
-            }
-            lastCapturedEventIdx = events.length;
+      const st = tryCall(deps.getSync), events = Array.isArray(st?.events) ? st.events : [];
+      if (events.length > 0 && skipContextMap.size < 32) {
+        const ctxSnapshot = {
+          phase: fp?.phase ? String(fp.phase) : '', jsMs: Number.isFinite(Number(fp?.jsMs)) ? Number(fp.jsMs) : undefined,
+          stage: fp?.stage ? String(fp.stage) : '', gpuMs: Number.isFinite(Number(gm?.gpuMs)) ? Number(gm.gpuMs) : undefined,
+          fboPasses: Number.isFinite(Number(gm?.fboPasses)) ? Number(gm.fboPasses) : undefined,
+          compiled: gm ? !!(gm.compiledThisFrame || compJumped) : undefined, fboAlloc: gm ? !!(gm.fboAllocThisFrame || allocJumped) : undefined,
+          resChanged: fp?.resChanged !== undefined ? !!fp.resChanged : undefined,
+          tier: currentView && Number.isFinite(currentView.tier) ? currentView.tier : undefined,
+        };
+        if (events[0] && typeof events[0].first === 'number') {
+          for (const ev of events) if (ev && typeof ev.first === 'number' && ev.first > lastCapturedEventFirst) {
+            lastCapturedEventFirst = ev.first;
+            if (!skipContextMap.has(ev.first)) skipContextMap.set(ev.first, ctxSnapshot);
           }
+        } else {
+          for (let i = (lastCapturedEventIdx <= events.length ? lastCapturedEventIdx : 0); i < events.length; i++) {
+            if (events[i] && !skipContextMap.has(events[i])) skipContextMap.set(events[i], ctxSnapshot);
+          }
+          lastCapturedEventIdx = events.length;
         }
-      } catch { /* ignore */ }
+      }
     }
-    scheduleFlush();
-    armPeriodic();
-  }
-
-  function tick() {
-    samplePendingLatencies();
-    sampleGpuMetrics();
-    updateEpisodeFidelityExtremes(snapshotFidelity());
-  }
-
-  function noteFrameRendered() {
-    samplePendingLatencies();
+    scheduleFlush(); armPeriodic();
   }
 
   function onPopsChanged() {
-    currentView = snapshotView();
-    noteActivity();
-    sampleGpuMetrics();
+    currentView = snapshotView(); noteActivity(); sampleGpuMetrics();
     updateEpisodeFidelityExtremes(snapshotFidelity());
-    scheduleFlush();
-    armPeriodic();
+    scheduleFlush(); armPeriodic();
   }
-
   function onAnomalyChanged() {
-    currentView = snapshotView();
-    noteActivity();
-    sampleGpuMetrics();
-    // Exponential backoff for repeated anomaly-only bursts on the same view
-    // (prevents persistent spatial anomalies like center-pixelated from spamming 13 POSTs/min).
-    if (flushDelayMs > 0) {
-      if (sameViewAnomOnlyBursts === 0) {
-        scheduleFlush(flushDelayMs);
-      } else if (sameViewAnomOnlyBursts === 1) {
-        scheduleFlush(Math.max(flushDelayMs, 30000));
-      } else if (sameViewAnomOnlyBursts === 2) {
-        scheduleFlush(Math.max(flushDelayMs, 60000));
-      }
-      // >= 3: let subsequent identical anomalies accumulate into periodic/view-change flush
-    }
-    armPeriodic();
+    currentView = snapshotView(); noteActivity(); sampleGpuMetrics();
+    scheduleBurstFlush(sameViewAnomOnlyBursts); armPeriodic();
   }
-
-  function recordViewSwitchMs(ms) {
-    const v = Number(ms);
-    if (Number.isFinite(v) && v >= 0) {
-      episodeViewSwitchMs = Math.max(episodeViewSwitchMs, v);
-    }
-  }
-
   function recordTierChange(ev = {}) {
     if (!ev || typeof ev !== 'object') return;
-    const tNow = now();
-    noteActivity(tNow);
-    const liveView = snapshotView();
-    currentView = liveView;
-    const fid = snapshotFidelity();
-    updateEpisodeFidelityExtremes(fid);
+    const tNow = now(); noteActivity(tNow);
+    const liveView = snapshotView(); currentView = liveView;
+    const fid = snapshotFidelity(); updateEpisodeFidelityExtremes(fid);
     const fromT = Number.isFinite(ev.fromTier) ? Math.round(ev.fromTier) : null;
-    const toT = Number.isFinite(ev.toTier)
-      ? Math.round(ev.toTier)
-      : (Number.isFinite(ev.tier) ? Math.round(ev.tier) : liveView.tier);
-    if (fromT !== null) {
-      episodeTierMin = episodeTierMin === null ? fromT : Math.min(episodeTierMin, fromT);
-      episodeTierMax = episodeTierMax === null ? fromT : Math.max(episodeTierMax, fromT);
+    const toT = Number.isFinite(ev.toTier) ? Math.round(ev.toTier) : (Number.isFinite(ev.tier) ? Math.round(ev.tier) : liveView.tier);
+    for (const tVal of [fromT, toT]) if (Number.isFinite(tVal)) {
+      episodeTierMin = episodeTierMin === null ? tVal : Math.min(episodeTierMin, tVal);
+      episodeTierMax = episodeTierMax === null ? tVal : Math.max(episodeTierMax, tVal);
     }
-    if (Number.isFinite(toT)) {
-      episodeTierMin = episodeTierMin === null ? toT : Math.min(episodeTierMin, toT);
-      episodeTierMax = episodeTierMax === null ? toT : Math.max(episodeTierMax, toT);
-    }
-    if (episodeTierEvents.length < MAX_TIER_EVENTS) {
-      episodeTierEvents.push(formatTierEventEntry(ev, fid, toT, fromT, tNow, episodeStartMs));
-    }
-    scheduleFlush();
-    armPeriodic();
+    if (episodeTierEvents.length < MAX_TIER_EVENTS) episodeTierEvents.push(formatTierEventEntry(ev, fid, toT, fromT, tNow, episodeStartMs));
+    scheduleFlush(); armPeriodic();
   }
-
   function recordMarker(note = 'user-mark') {
-    const tNow = now();
-    noteActivity(tNow);
-    pushTrace({
-      op: 'mark',
-      t: Math.max(0, Math.round(tNow - episodeStartMs)),
-      dt: 0,
-      note: String(note || 'user-mark').slice(0, 64),
-    });
+    const tNow = now(); noteActivity(tNow);
+    pushTrace({ op: 'mark', t: Math.max(0, Math.round(tNow - episodeStartMs)), dt: 0, note: String(note || 'user-mark').slice(0, 64) });
     return flush('marker');
   }
-
   function recordEvent(op, detail = {}) {
     if (!op || typeof op !== 'string') return;
-    const tNow = now();
-    noteActivity(tNow);
-    if (op === 'play' && detail && detail.to === 'on') noteInteractionStart('play');
-    consecutiveSmoothPeriodic = 0;
-    hasUiEventInEpisode = true;
-    recordAction(op);
-    pushTrace(formatUiEventStep(op, detail, tNow, episodeStartMs));
+    const tNow = now(); noteActivity(tNow);
+    if (op === 'play' && detail?.to === 'on') noteInteractionStart('play');
+    consecutiveSmoothPeriodic = 0; hasUiEventInEpisode = true;
+    recordAction(op); pushTrace(formatUiEventStep(op, detail, tNow, episodeStartMs));
     if (op === 'dead-click') scheduleFlush();
     scheduleIdleFlush();
   }
-
   function recordZoom(zoomVal, x = null, y = null) {
     const z = Number(zoomVal);
     if (!Number.isFinite(z) || z <= 0) return;
-    const tNow = now();
-    const prevZ = episodeZoomEnd !== null ? episodeZoomEnd : readCurrentZoom(z);
-    noteZoomSample(z);
-    noteActivity(tNow);
-    // Avoid duplicating wheel-driven zoom, which already captures from/to zoom on the wheel step.
+    const tNow = now(), prevZ = episodeZoomEnd !== null ? episodeZoomEnd : readCurrentZoom(z);
+    noteZoomSample(z); noteActivity(tNow);
     if (gestureCapture.isWheelRecentlyActive(tNow)) return;
     if (!zoomBatch || tNow - zoomBatch.lastAt > 280) {
       if (zoomBatch) flushZoomBatch();
-      zoomBatch = {
-        t0: tNow,
-        lastAt: tNow,
-        from: prevZ !== null ? prevZ : z,
-        to: z,
-        x: Number.isFinite(Number(x)) ? round3(Number(x)) : undefined,
-        y: Number.isFinite(Number(y)) ? round3(Number(y)) : undefined,
-      };
-    } else {
-      zoomBatch.to = z;
-      zoomBatch.lastAt = tNow;
-    }
+      zoomBatch = { t0: tNow, lastAt: tNow, from: prevZ ?? z, to: z, x: Number.isFinite(Number(x)) ? round3(Number(x)) : undefined, y: Number.isFinite(Number(y)) ? round3(Number(y)) : undefined };
+    } else { zoomBatch.to = z; zoomBatch.lastAt = tNow; }
     if (zoomBatchTimer !== null) clearTimeout(zoomBatchTimer);
-    zoomBatchTimer = setTimeout(() => { flushZoomBatch(); }, 280);
+    zoomBatchTimer = setTimeout(flushZoomBatch, 280);
     if (zoomBatchTimer && typeof zoomBatchTimer.unref === 'function') zoomBatchTimer.unref();
-    hasUiEventInEpisode = true;
-    recordAction('zoom-pinch');
-    onMotionEnd();
+    hasUiEventInEpisode = true; recordAction('zoom-pinch'); onMotionEnd();
   }
-
   function recordViscosity(fromVal, toVal) {
-    const f = Number(fromVal);
-    const t = Number(toVal);
+    const f = Number(fromVal), t = Number(toVal);
     if (!Number.isFinite(t)) return;
-    const tNow = now();
-    noteActivity(tNow);
+    const tNow = now(); noteActivity(tNow);
     if (!viscBatch || tNow - viscBatch.lastAt > 360) {
       if (viscBatch) flushViscBatch();
-      viscBatch = {
-        t0: tNow,
-        lastAt: tNow,
-        from: Number.isFinite(f) ? f : t,
-        to: t,
-      };
-    } else {
-      viscBatch.to = t;
-      viscBatch.lastAt = tNow;
-    }
+      viscBatch = { t0: tNow, lastAt: tNow, from: Number.isFinite(f) ? f : t, to: t };
+    } else { viscBatch.to = t; viscBatch.lastAt = tNow; }
     if (viscBatchTimer !== null) clearTimeout(viscBatchTimer);
-    viscBatchTimer = setTimeout(() => { flushViscBatch(); }, 360);
+    viscBatchTimer = setTimeout(flushViscBatch, 360);
     if (viscBatchTimer && typeof viscBatchTimer.unref === 'function') viscBatchTimer.unref();
-    hasUiEventInEpisode = true;
-    recordAction('visc');
-    onMotionEnd();
+    hasUiEventInEpisode = true; recordAction('visc'); onMotionEnd();
   }
-
-  function onMotionEnd() {
-    samplePendingLatencies();
-    currentView = snapshotView();
-    scheduleIdleFlush();
-  }
+  function onMotionEnd() { samplePendingLatencies(); currentView = snapshotView(); scheduleIdleFlush(); }
 
   function onViewChange(reason = 'view') {
     const next = snapshotView();
-    const changed = currentView && (
-      reason === 'tab' ||
-      currentView.sig !== next.sig ||
-      currentView.print !== next.print ||
-      currentView.chart !== next.chart ||
-      currentView.mode !== next.mode ||
-      currentView.jetsLook !== next.jetsLook
-    );
+    const changed = currentView && (reason === 'tab' || currentView.sig !== next.sig || currentView.print !== next.print || currentView.chart !== next.chart || currentView.mode !== next.mode || currentView.jetsLook !== next.jetsLook);
     if (changed) {
-      const leavingView = currentView;
-      const leavingUi = currentUiState || snapshotUiState();
-      sameViewAnomOnlyBursts = 0;
-      sameViewGhostOnlyBursts = 0;
-      consecutiveSmoothPeriodic = 0;
-      const tNow = now();
-      const elapsed = Math.max(0, tNow - episodeStartMs);
-      const st = typeof deps.getSync === 'function' ? deps.getSync() : null;
-      const fid = snapshotFidelity();
+      const leavingView = currentView, leavingUi = currentUiState || snapshotUiState();
+      sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = consecutiveSmoothPeriodic = 0;
+      const elapsed = Math.max(0, now() - episodeStartMs), st = tryCall(deps.getSync), fid = snapshotFidelity();
       sampleGhostExtremes(fid);
-      const totalSkips = st ? (Number(st.skips) || 0) : 0;
-      const totalFrames = st ? (Number(st.frames) || 0) : 0;
-      const totalPops = fid ? (Number(fid.pops) || 0) : 0;
-      const curGhostMax = Number(fid && fid.ghost && fid.ghost.maxScore) || Number(fid && fid.ghostMax) || 0;
+      const curGhostMax = Number(fid?.ghost?.maxScore) || Number(fid?.ghostMax) || 0;
       const hasDeltaGhost = epGhostMax >= 0.40 || (curGhostMax >= 0.40 && curGhostMax > lastReportedGhostMax);
-      const deltaSkips = Math.max(0, totalSkips - lastReportedSkips);
-      const deltaFrames = Math.max(0, totalFrames - lastReportedFrames);
-      const deltaPops = Math.max(0, totalPops - lastReportedPops);
+      const deltaSkips = Math.max(0, (Number(st?.skips) || 0) - lastReportedSkips);
+      const deltaFrames = Math.max(0, (Number(st?.frames) || 0) - lastReportedFrames);
+      const deltaPops = Math.max(0, (Number(fid?.pops) || 0) - lastReportedPops);
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
         flush(reason, { ...currentView, tier: next.tier ?? currentView.tier });
-      } else {
-        clearTimers();
-        syncCursors(st, fid);
-      }
+      } else { clearTimers(); syncCursors(st, fid); }
       prevViewSnapshot = compactPrevView(leavingView, leavingUi, reason);
-      visitLoggedForView = false;
-      firstInteractionPending = true;
-      firstInteractionStartPerf = 0;
-      resetEpisodeWindow(safeGetAddressHash() || next.url || '');
-      scheduleVisitBreadcrumb();
+      visitLoggedForView = false; firstInteractionPending = true; firstInteractionStartPerf = 0;
+      resetEpisodeWindow(safeGetAddressHash() || next.url || ''); scheduleVisitBreadcrumb();
     } else if (!currentView) {
-      visitLoggedForView = false;
-      resetEpisodeWindow(safeGetAddressHash() || next.url || '');
-      if (pendingBootTabReturnStep) {
-        pushTrace(pendingBootTabReturnStep);
-        hasUiEventInEpisode = true;
-        pendingBootTabReturnStep = null;
-      }
+      visitLoggedForView = false; resetEpisodeWindow(safeGetAddressHash() || next.url || '');
+      if (pendingBootTabReturnStep) { pushTrace(pendingBootTabReturnStep); hasUiEventInEpisode = true; pendingBootTabReturnStep = null; }
       scheduleVisitBreadcrumb();
     }
-    currentView = next;
-    currentUiState = snapshotUiState();
+    currentView = next; currentUiState = snapshotUiState();
     noteZoomSample(readCurrentZoom(next.zoom));
-    if (episodeTierMin === null && Number.isFinite(next.tier)) {
-      episodeTierMin = next.tier;
-      episodeTierMax = next.tier;
-    }
+    if (episodeTierMin === null && Number.isFinite(next.tier)) episodeTierMin = episodeTierMax = next.tier;
     if (next.playing) armPeriodic();
   }
 
   function onSyncReset() {
     flush('reset');
-    lastReportedSkips = 0;
-    lastReportedFrames = 0;
-    resetRingCursor(eventCursor);
-    resetRingCursor(slowCursor);
-    lastReportedSyncSerial = -1;
-    lastReportedPops = 0;
-    resetRingCursor(popCursor);
-    resetRingCursor(nearCursor);
-    resetRingCursor(anomCursor);
-    lastReportedGhostSerial = -1;
+    lastReportedSkips = lastReportedFrames = lastReportedPops = sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = lastCapturedEventIdx = 0;
+    lastReportedSyncSerial = lastReportedGhostSerial = lastCapturedEventFirst = -1;
     lastReportedGhostMax = 0;
-    sameViewAnomOnlyBursts = 0;
-    sameViewGhostOnlyBursts = 0;
-    lastCapturedEventFirst = -1;
-    lastCapturedEventIdx = 0;
+    for (const c of [eventCursor, slowCursor, popCursor, nearCursor, anomCursor]) resetRingCursor(c);
     resetEpisodeWindow(safeGetAddressHash());
   }
 
   const gestureCapture = createGestureCaptureController({
-    now,
-    perfNow,
-    cleanupFns,
-    getEpisodeStartMs: () => episodeStartMs,
-    getEpisodeStartPerfMs: () => episodeStartPerfMs,
-    getSync: () => (typeof deps.getSync === 'function' ? (() => { try { return deps.getSync(); } catch { return null; } })() : null),
-    snapshotFidelity,
-    snapshotFluidStats,
-    snapshotPaintState,
-    getGhostWindowMax: deps.getGhostWindowMax,
-    readCurrentZoom,
-    readCurrentGhostSerial,
-    getWheelKind: deps.getWheelKind,
-    noteActivity,
-    noteInteractionStart,
-    noteZoomSample,
-    recordAction,
-    recordEvent,
-    pushTrace,
-    getEventSeq: () => eventSeq,
-    getJsErrorCount: () => episodeJsErrors,
-    getAddressHash: () => safeGetAddressHash(),
-    pushSwipe: (item) => { episodeSwipes.push(item); },
-    getSwipeCount: () => episodeSwipes.length,
-    getTierEventCount: () => episodeTierEvents.length,
-    samplePendingLatencies,
-    sampleSwipeRuntime,
-    finalizeOpenSwipe,
-    setOpenSwipe: (sw) => { openSwipe = sw; },
-    onMotionEnd,
+    now, perfNow, cleanupFns, getEpisodeStartMs: () => episodeStartMs, getEpisodeStartPerfMs: () => episodeStartPerfMs,
+    getSync: () => tryCall(deps.getSync), snapshotFidelity, snapshotFluidStats, snapshotPaintState,
+    getGhostWindowMax: deps.getGhostWindowMax, readCurrentZoom, readCurrentGhostSerial, getWheelKind: deps.getWheelKind,
+    noteActivity, noteInteractionStart, noteZoomSample, recordAction, recordEvent, pushTrace,
+    getEventSeq: () => eventSeq, getJsErrorCount: () => episodeJsErrors, getAddressHash: () => safeGetAddressHash(),
+    pushSwipe: (item) => { episodeSwipes.push(item); }, getSwipeCount: () => episodeSwipes.length,
+    getTierEventCount: () => episodeTierEvents.length, samplePendingLatencies, sampleSwipeRuntime, finalizeOpenSwipe,
+    setOpenSwipe: (sw) => { openSwipe = sw; }, onMotionEnd,
   });
-
-  function clear() {
-    reports = [];
-    episodeSwipes.length = 0;
-    openSwipe = null;
-    transport.persistNow(reports);
-  }
 
   const onVisibility = () => {
     if (typeof document === 'undefined') return;
     if (document.visibilityState === 'hidden') {
       const vNow = currentView || snapshotView();
-      writeLastHidden({
-        ts: now(),
-        sig: vNow.sig || '',
-        print: vNow.print || '',
-        url: curLocationUrl(),
-        sessionId,
-      });
-      const flushed = flush('hidden');
-      if (!flushed && transport.isPersistDirty()) transport.persistNow(reports);
+      writeLastHidden({ ts: now(), sig: vNow.sig || '', print: vNow.print || '', url: curLocationUrl(), sessionId });
+      if (!flush('hidden') && transport.isPersistDirty()) transport.persistNow(reports);
     } else if (document.visibilityState === 'visible') {
       const prev = readLastHidden();
       if (prev && Number.isFinite(prev.ts)) {
         const hiddenMs = Math.max(0, Math.round(now() - prev.ts));
         clearLastHidden();
         if (hiddenMs <= 30000) {
-          tabReturnPendingPerf = perfNow();
-          tabReturnStartFrames = currentSyncFrames();
-          episodeTabReturnMs = null;
-          if (typeof deps.onTabReturn === 'function') {
-            try {
-              deps.onTabReturn({
-                kind: 'tab-return',
-                reload: false,
-                hiddenMs,
-                prevSig: prev.sig || '',
-                prevPrint: prev.print || '',
-              });
-            } catch { /* ignore */ }
-          }
+          tabReturnPendingPerf = perfNow(); tabReturnStartFrames = currentSyncFrames(); episodeTabReturnMs = null;
+          if (typeof deps.onTabReturn === 'function') try { deps.onTabReturn({ kind: 'tab-return', reload: false, hiddenMs, prevSig: prev.sig || '', prevPrint: prev.print || '' }); } catch {}
           recordEvent('tab-return', { ms: hiddenMs, tabReturnMs: hiddenMs });
         }
       }
     }
   };
 
-  // Detect WKWebView/browser cold reload within 30s of tab hide on the same URL.
   {
     const prevHidden = readLastHidden();
     if (prevHidden && Number.isFinite(prevHidden.ts) && prevHidden.sessionId && prevHidden.sessionId !== sessionId) {
-      const hiddenMs = now() - prevHidden.ts;
-      const curUrl = curLocationUrl();
-      const sameUrl = !prevHidden.url || !curUrl || prevHidden.url === curUrl;
+      const hiddenMs = now() - prevHidden.ts, curUrl = curLocationUrl();
       clearLastHidden();
-      if (sameUrl && hiddenMs >= 0 && hiddenMs <= 30000) {
+      if ((!prevHidden.url || !curUrl || prevHidden.url === curUrl) && hiddenMs >= 0 && hiddenMs <= 30000) {
         const roundedMs = Math.round(hiddenMs);
-        tabReturnPendingPerf = perfNow();
-        tabReturnStartFrames = currentSyncFrames();
-        episodeTabReturnMs = null;
+        tabReturnPendingPerf = perfNow(); tabReturnStartFrames = currentSyncFrames(); episodeTabReturnMs = null;
         const step = formatUiEventStep('tab-return-reload', { ms: roundedMs, tabReturnMs: roundedMs }, now(), episodeStartMs);
-        pushTrace(step);
-        pendingBootTabReturnStep = step;
-        hasUiEventInEpisode = true;
-        if (typeof deps.onTabReturn === 'function') {
-          try {
-            deps.onTabReturn({
-              kind: 'tab-return-reload',
-              reload: true,
-              hiddenMs: roundedMs,
-              prevSig: prevHidden.sig || '',
-              prevPrint: prevHidden.print || '',
-            });
-          } catch { /* ignore */ }
-        }
+        pushTrace(step); pendingBootTabReturnStep = step; hasUiEventInEpisode = true;
+        if (typeof deps.onTabReturn === 'function') try { deps.onTabReturn({ kind: 'tab-return-reload', reload: true, hiddenMs: roundedMs, prevSig: prevHidden.sig || '', prevPrint: prevHidden.print || '' }); } catch {}
       }
     }
   }
-  const onPageHide = () => {
-    const flushed = flush('pagehide');
-    if (!flushed && transport.isPersistDirty()) transport.persistNow(reports);
-  };
+  const onPageHide = () => { if (!flush('pagehide') && transport.isPersistDirty()) transport.persistNow(reports); };
 
-  if (deps.attachLifecycle !== false && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-    document.addEventListener('visibilitychange', onVisibility);
-  }
+  if (deps.attachLifecycle !== false && typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', onVisibility);
   if (deps.attachLifecycle !== false && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('pagehide', onPageHide);
-  }
-  if (deps.attachLifecycle !== false && typeof PerformanceObserver === 'function') {
-    try {
-      const sup = Array.isArray(PerformanceObserver.supportedEntryTypes) ? PerformanceObserver.supportedEntryTypes : [];
-      if (sup.includes('longtask')) {
-        const ltObs = new PerformanceObserver((list) => {
-          for (const e of list.getEntries()) {
-            const dur = Number(e && e.duration) || 0;
-            episodeLongTasks++;
-            if (dur > episodeMaxLongTaskMs) episodeMaxLongTaskMs = dur;
-          }
-        });
-        ltObs.observe({ type: 'longtask', buffered: false });
-        cleanupFns.push(() => { try { ltObs.disconnect(); } catch {} });
-      }
-    } catch { /* ignore */ }
-  }
-  if (deps.attachLifecycle !== false && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     const onErr = (ev) => {
       episodeJsErrors++;
       try {
         let msg = '';
-        if (ev && typeof ev.message === 'string' && ev.message) {
-          const src = ev.filename ? String(ev.filename).split('/').pop() : '';
-          msg = src ? `${ev.message} @${src}:${ev.lineno || 0}` : ev.message;
-        } else if (ev && ev.reason !== undefined) {
-          msg = ev.reason && typeof ev.reason.message === 'string' ? ev.reason.message : String(ev.reason);
-        }
+        if (ev?.message) { const src = ev.filename ? String(ev.filename).split('/').pop() : ''; msg = src ? `${ev.message} @${src}:${ev.lineno || 0}` : ev.message; }
+        else if (ev && ev.reason !== undefined) msg = typeof ev.reason?.message === 'string' ? ev.reason.message : String(ev.reason);
         const clean = msg.replace(/\s+/g, ' ').trim().slice(0, 120);
-        if (clean && episodeJsErrorMsgs.length < 3 && !episodeJsErrorMsgs.includes(clean)) {
-          episodeJsErrorMsgs.push(clean);
-        }
-      } catch { /* ignore */ }
+        if (clean && episodeJsErrorMsgs.length < 3 && !episodeJsErrorMsgs.includes(clean)) episodeJsErrorMsgs.push(clean);
+      } catch {}
       scheduleFlush();
     };
-    window.addEventListener('error', onErr);
-    window.addEventListener('unhandledrejection', onErr);
-    cleanupFns.push(() => {
-      window.removeEventListener('error', onErr);
-      window.removeEventListener('unhandledrejection', onErr);
-    });
+    window.addEventListener('error', onErr); window.addEventListener('unhandledrejection', onErr);
+    cleanupFns.push(() => { window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); });
+  }
+  if (deps.attachLifecycle !== false && typeof PerformanceObserver === 'function') {
+    try {
+      if (Array.isArray(PerformanceObserver.supportedEntryTypes) && PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+        const ltObs = new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) { const dur = Number(e?.duration) || 0; episodeLongTasks++; if (dur > episodeMaxLongTaskMs) episodeMaxLongTaskMs = dur; }
+        });
+        ltObs.observe({ type: 'longtask', buffered: false });
+        cleanupFns.push(() => { try { ltObs.disconnect(); } catch {} });
+      }
+    } catch {}
   }
 
-  function setDeviceName(name) {
-    const clean = typeof name === 'string' ? name.trim().slice(0, 64) : '';
-    deviceName = clean;
-    safeStorageSet(storage, SKIP_LOG_DEVICE_NAME_KEY, clean || null);
+  const refreshDevice = () => (cachedDevice = collectDeviceInfo(deps, uaHints));
+  const tick = () => { samplePendingLatencies(); sampleGpuMetrics(); updateEpisodeFidelityExtremes(snapshotFidelity()); };
+  const clear = () => { reports = []; episodeSwipes.length = 0; openSwipe = null; transport.persistNow(reports); };
+  const listFn = () => reports.slice();
+  const swipesFn = () => {
+    const out = [];
+    for (const r of reports) if (Array.isArray(r?.swipes)) out.push(...r.swipes);
+    if (episodeSwipes.length) out.push(...episodeSwipes);
+    return out;
+  };
+  const summaryFn = () => summarizeSkipReports(reports);
+  const setDeviceName = (name) => {
+    deviceName = typeof name === 'string' ? name.trim().slice(0, 64) : '';
+    safeStorageSet(storage, SKIP_LOG_DEVICE_NAME_KEY, deviceName || null);
     return deviceName;
-  }
-
-  function close() {
-    transport.close();
-    clearTimers();
-    if (periodicTimer !== null) { clearTimeout(periodicTimer); periodicTimer = null; }
-    gestureCapture.close();
-    if (zoomBatchTimer !== null) { clearTimeout(zoomBatchTimer); zoomBatchTimer = null; }
-    if (viscBatchTimer !== null) { clearTimeout(viscBatchTimer); viscBatchTimer = null; }
-    while (cleanupFns.length) {
-      const fn = cleanupFns.pop();
-      try { fn(); } catch { /* ignore */ }
-    }
-    if (deps.attachLifecycle !== false && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-      document.removeEventListener('visibilitychange', onVisibility);
-    }
-    if (deps.attachLifecycle !== false && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-      window.removeEventListener('pagehide', onPageHide);
-    }
-  }
+  };
+  const recordViewSwitchMs = (ms) => { const v = Number(ms); if (Number.isFinite(v) && v >= 0) episodeViewSwitchMs = Math.max(episodeViewSwitchMs, v); };
+  const setPaused = (v) => { paused = !!v; };
+  const isPaused = () => paused;
+  const getDeviceName = () => deviceName, getDeviceId = () => deviceId, getSessionId = () => sessionId;
 
   return {
-    recordAction,
-    recordEvent,
-    recordZoom,
-    recordViscosity,
-    onSkipsChanged,
-    onPopsChanged,
-    onAnomalyChanged,
-    recordGhosting,
-    recordTierChange,
-    recordViewSwitchMs,
-    recordMarker,
-    onMotionEnd,
-    onViewChange,
-    onSyncReset,
-    refreshDevice,
-    tick,
-    noteFrameRendered,
-    flush,
-    clear,
-    setEndpoint: transport.setEndpoint,
-    getEndpoint: transport.getEndpoint,
-    hasExplicitEndpointParam: transport.hasExplicitEndpointParam,
-    getTransportState: transport.getTransportState,
-    setPaused: (v) => { paused = !!v; },
-    isPaused: () => paused,
-    setDeviceName,
-    getDeviceName: () => deviceName,
-    getDeviceId: () => deviceId,
-    getSessionId: () => sessionId,
-    getHost: () => host,
-    attachGestureCapture: gestureCapture.attachGestureCapture,
-    list: () => reports.slice(),
-    swipes: () => {
-      const out = [];
-      for (const r of reports) {
-        if (r && Array.isArray(r.swipes)) out.push(...r.swipes);
-      }
-      if (episodeSwipes.length) out.push(...episodeSwipes);
-      return out;
+    recordAction, recordEvent, recordZoom, recordViscosity, onSkipsChanged, onPopsChanged, onAnomalyChanged,
+    recordGhosting, recordTierChange, recordViewSwitchMs, recordMarker, onMotionEnd, onViewChange, onSyncReset,
+    refreshDevice, tick, noteFrameRendered: () => samplePendingLatencies(), flush, clear,
+    setEndpoint: transport.setEndpoint, getEndpoint: transport.getEndpoint,
+    hasExplicitEndpointParam: transport.hasExplicitEndpointParam, getTransportState: transport.getTransportState,
+    setPaused, isPaused, setDeviceName, getDeviceName, getDeviceId, getSessionId, getHost: () => host,
+    attachGestureCapture: gestureCapture.attachGestureCapture, list: listFn, swipes: swipesFn, summary: summaryFn,
+    close() {
+      transport.close(); clearTimers();
+      if (periodicTimer !== null) { clearTimeout(periodicTimer); periodicTimer = null; }
+      gestureCapture.close();
+      if (zoomBatchTimer !== null) { clearTimeout(zoomBatchTimer); zoomBatchTimer = null; }
+      if (viscBatchTimer !== null) { clearTimeout(viscBatchTimer); viscBatchTimer = null; }
+      while (cleanupFns.length) try { cleanupFns.pop()(); } catch {}
+      if (deps.attachLifecycle !== false && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') document.removeEventListener('visibilitychange', onVisibility);
+      if (deps.attachLifecycle !== false && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('pagehide', onPageHide);
     },
-    summary: () => summarizeSkipReports(reports),
-    close,
     api: () => ({
-      list: () => reports.slice(),
-      swipes: () => {
-        const out = [];
-        for (const r of reports) {
-          if (r && Array.isArray(r.swipes)) out.push(...r.swipes);
-        }
-        if (episodeSwipes.length) out.push(...episodeSwipes);
-        return out;
-      },
-      summary: () => summarizeSkipReports(reports),
-      refreshDevice,
-      tick,
-      flush: (reason = 'manual') => flush(reason),
-      mark: (note = 'user-mark') => recordMarker(note),
-      clear,
-      setEndpoint: transport.setEndpoint,
-      getEndpoint: transport.getEndpoint,
-      getTransportState: transport.getTransportState,
-      setPaused: (v) => { paused = !!v; },
-      isPaused: () => paused,
-      setDeviceName,
-      getDeviceName: () => deviceName,
-      getDeviceId: () => deviceId,
-      getSessionId: () => sessionId,
-      recordAction,
-      recordEvent,
-      recordZoom,
-      recordViscosity,
-      recordViewSwitchMs,
+      list: listFn, swipes: swipesFn, summary: summaryFn, refreshDevice, tick,
+      flush: (reason = 'manual') => flush(reason), mark: (note = 'user-mark') => recordMarker(note), clear,
+      setEndpoint: transport.setEndpoint, getEndpoint: transport.getEndpoint, getTransportState: transport.getTransportState,
+      setPaused, isPaused, setDeviceName, getDeviceName, getDeviceId, getSessionId,
+      recordAction, recordEvent, recordZoom, recordViscosity, recordViewSwitchMs,
     }),
   };
 }

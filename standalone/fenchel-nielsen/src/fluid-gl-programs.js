@@ -172,6 +172,23 @@ export function fillFlowTapMatsH(outBuf, X, tau0, tau1, taps, isUhp, cosA, sinA)
   }
 }
 
+export function packHypWallBuf(walls, maxWalls, rowStride, out) {
+  const count = Math.min(maxWalls, Array.isArray(walls) ? walls.length : 0);
+  out.fill(0);
+  let minWz = Infinity;
+  for (let i = 0; i < count; i++) {
+    const { w, gInv, flip, colorSwap } = walls[i];
+    if (w[2] < minWz) minWz = w[2];
+    const o = i * 4;
+    out[o] = w[0]; out[o + 1] = w[1]; out[o + 2] = w[2]; out[o + 3] = flip ? -1.0 : 1.0;
+    out[rowStride + o] = gInv[0]; out[rowStride + o + 1] = gInv[3]; out[rowStride + o + 2] = gInv[6]; out[rowStride + o + 3] = colorSwap || 0;
+    out[2 * rowStride + o] = gInv[1]; out[2 * rowStride + o + 1] = gInv[4]; out[2 * rowStride + o + 2] = gInv[7];
+    out[3 * rowStride + o] = gInv[2]; out[3 * rowStride + o + 1] = gInv[5]; out[3 * rowStride + o + 2] = gInv[8];
+  }
+  const inradiusCosh = count === 0 ? 1e9 : Math.max(1.0, Math.sqrt(0.5 * (1.0 + Math.max(1.0, minWz))) - 1e-3);
+  return { count, inradiusCosh };
+}
+
 const uhpProbeScratch = new Float64Array(12);
 
 export function uhpFlowTravelPx(G, W, H, X, open) {

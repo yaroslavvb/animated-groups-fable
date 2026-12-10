@@ -1,41 +1,4 @@
-// unfoldview.js — "Unfold": a flat surface opened into its tile, and the tile into its pattern, on one scrubber,
-// in the Surface's own box.
-//
-// His note, Sat 5 Dec 2026, 23:29 (unfold.js has all of it): "in the upper right corner there should be an unfold
-// button with an appropriate icon ... the folding has the unfolding for all the wallpaper group [orbifolds], so
-// incorporate it into this app ... when I click it, it will just unfold, show how it unfolds and forms a tile ...
-// maybe there should be a way to go next and do the tile. Yeah, so just give me some appropriate interface for this."
-//
-// The first version was a view over the whole screen, with The Folding's own colours and words. His notes of Sun 6
-// Dec 2026 on it:
-//   about 12:30, typed: "For the Folding/Unfolding integrations, try to match the style of existing surfaces."
-//   15:39, of Zip it up: "the interface doesn't look uniform with the rest of the application, so it needs to be
-//          redesigned. Maybe have a little question mark where people can click to figure out what the zip it up
-//          functionality actually doing."
-//   17:23: "Right now when I do the cut, it kind of switches to a different view. I think it would be nicer if the
-//          fold unfold would actually stay in the same view, so maybe it would nicely transform from, uh, the sphere
-//          to the pillow and then do the cut and then do the tiling. So I wanna make this more intuitive"
-//
-// So it plays where the Surface's figure is, and nothing covers the page:
-//   - The picture is drawn on a canvas of its own laid over the Surface's, and seen through the Surface's camera
-//     (unfold.js, eyeFor: The Folding's coordinates lie on the page's figure by one similarity). The hand turns the
-//     Surface's canvas under it, as always: the page's turning, its zoom, its round arrow and its address are this
-//     view's too, and nothing here listens to a pointer on the picture.
-//   - The journey has a first leg (unfold.js, placeOnFigure, mapLead): from the page's own figure, as it stands, to
-//     the surface The Folding cuts; then The Folding's own fold, backwards, to the flat tile; then its copies. The
-//     page's figure fades as the sheet comes up on it.
-//   - What the camera holds is a function of the scrubber alone (frameFor, frameOverPattern): the page's own frame
-//     while the picture is inside it, grown as the sheet opens; and over the pattern the eye backs away along one
-//     line, never faster than a set pace, ahead of the copies.
-//   - The controls are one strip at the foot of the box, made of the page's keys (page.css, .jbar): a key back, the
-//     rail from the surface through the tile to the pattern, a key on, and a question mark that says what this is.
-//     The Folding's transport is under them unchanged (he settled it there on 15 Nov 2026: "maybe the Unfold and Tile
-//     buttons should be in the same place so I can first unfold and then tile"): back folds all the way, on goes to
-//     the next place (the tile, then the pattern; at the pattern, the copies once more). No word stands on a key:
-//     the rail names its three places, a pointer held over a key is told what it does, and a screen reader hears it.
-//
-// The motion, the print and the copies are The Folding's modules (unfold.js); the renderer is The Folding's, the copy
-// this page has already for Zip it up; the scrubber is its timeline.js.
+// unfoldview.js — "Unfold" overlay view inside the Surface's stage: opens a surface into its tile and planar/hyperbolic pattern.
 
 import { createRenderer, __test as R3 } from '../../classification-of-surfaces/src/vendor/the-folding/render3d.js';
 import { createTimeline } from '../../the-folding/src/timeline.js';
@@ -47,20 +10,16 @@ import {
   placeOnFigure, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
 } from './unfold.js';
 
-// (The Folding's: how much faster the copies are gathered than made)
 const GATHER = 3.2, KALEIDO_GATHER = 1.5, REPLAY_GATHER = 7;
-/** How long the surface is shown before it begins to unfold by itself. */
 export const OPEN_HOLD_MS = 450;
-/** The least room The Folding leaves round its picture (its FIT_MARGIN), and the room the page's camera leaves (gl3.js). */
 const ROOM_FOLDING = 1.1, ROOM_PAGE = 1.02;
-/** A mark's size on the screen, px (the page's fig-mark is 13: these stand alone, with no spike under them). */
 const MARK_PX = 20;
-/** How long the picture takes to give way to the page's figure when the view is shut part-way, ms. */
 const SHUT_MS = 220;
 const RN = { fovY: R3.FOV_Y, margin: R3.FIT_MARGIN, zoomMin: R3.ZOOM_MIN, zoomMax: R3.ZOOM_MAX };
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const hexRgb = (h) => { const v = String(h || '').replace('#', ''), n = parseInt(v, 16); return v.length === 6 && Number.isFinite(n) ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : null; };
 const css = (c) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+const focusQuiet = (el) => { if (el && typeof el.focus === 'function') try { el.focus({ preventScroll: true }); } catch {} };
 
 /**
  * createUnfoldView(els, opts) -> { open, close, isOpen, pos, busy, to, play, pause, eye, theme, state }
@@ -230,12 +189,14 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     els.root.dataset.playing = playing ? '1' : '0';
     els.root.dataset.stop = stopOf(lay, j) || '';
   }
-  /** Where the scrubber stands, drawn. */
-  function onJourney(j) {
+  function applyJourney(j) {
     const now = stateWithLead(L, j);
     state.t = now.t; state.tile = now.tile; state.w = now.w;
     draw();
     syncTransport();
+  }
+  function onJourney(j) {
+    applyJourney(j);
     if (timeline.isPlaying()) { wasPlaying = true; if (onFrame && inFrame) onFrame(frameT); }
   }
   function rest() {
@@ -243,11 +204,10 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     say();
     onChange();
   }
-  /** One leg: to `target` at the speed of its half of the journey (the copies are gathered `gather` times as fast). */
   function startLeg(target, gather = 1) {
     const j = timeline.get();
     if (Math.abs(target - j) < 1e-9) return false;
-    if (still()) { timeline.set(target); onJourney(target); return false; }      // (nothing moves by itself: the leg is its end)
+    if (still()) { timeline.set(target); onJourney(target); return false; }
     timeline.setDuration(Math.max(0.2, segmentSeconds(lay, j, target, gather)) / Math.abs(target - j));
     leg = target;
     plays++;
@@ -261,7 +221,6 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     rest();
   }
   function playRoute(pts, toward) { route = pts.slice(); going = toward; lead = toward; stepRoute(); }
-  /** A play ended: at the end of its leg (the next leg, or done), or paused part-way, or the thumb was taken. */
   function afterPlay() {
     if (!timeline || timeline.isPlaying()) return;
     if (leg !== null && Math.abs(timeline.get() - leg) < 1e-9) { stepRoute(); return; }
@@ -270,7 +229,6 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     rest();
   }
   function pausePlay() { route = []; timeline.stop(); }
-  /** Fold (toward 'surface': all the way) or Unfold / Tile (toward 'pattern': to the next stop; at the pattern: again). */
   function playToward(dir) {
     if (!timeline || !lay) return;
     cancelHold();
@@ -288,15 +246,11 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   }
   const toggle = () => { if (!timeline) return; cancelHold(); if (timeline.isPlaying()) pausePlay(); else playToward(restLead()); };
   function cancelHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } }
-  /** The journey set from outside (an address, a check): no play. */
   function setJourney(j) {
     cancelHold();
     route = []; going = null; leg = null;
     timeline.set(Math.max(0, Math.min(1, Number(j) || 0)));
-    const now = stateWithLead(L, timeline.get());
-    state.t = now.t; state.tile = now.tile; state.w = now.w;
-    draw();
-    syncTransport();
+    applyJourney(timeline.get());
     rest();
   }
 
@@ -409,18 +363,13 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       route = []; going = null; leg = null; lead = 'pattern';
       const j0 = at === null || at === undefined || !Number.isFinite(Number(at)) ? 0 : Math.max(0, Math.min(1, Number(at)));
       timeline.set(j0);
-      const now = stateWithLead(L, timeline.get());
-      state.t = now.t; state.tile = now.tile; state.w = now.w;
-      draw();
-      syncTransport();
+      applyJourney(timeline.get());
       say();
       onChange();
-      try { els.next.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ }
-      // "when I click it, it will just unfold": after a look at the surface. An address that names a place stays there.
+      focusQuiet(els.next);
       if ((at === null || at === undefined) && !still() && R.ok !== false) holdTimer = setTimeout(() => { holdTimer = 0; if (open && !timeline.isPlaying() && timeline.get() <= AT_STOP) playToward('pattern'); }, OPEN_HOLD_MS);
       return true;
     },
-    /** Shut. focus: give the keyboard back to the key that opened it; now: with no fade (another view takes the box). */
     close({ focus = true, now = false } = {}) {
       if (!open) return;
       cancelHold();
@@ -437,7 +386,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       shownFrame = null;
       if (host.frame) host.frame(null, true);
       onChange();
-      if (focus && back && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch { /* no matter */ } }
+      if (focus) focusQuiet(back);
     },
     isOpen: () => open,
     /** Where the scrubber stands, 0 .. 1 (0 the page's figure, 1 the pattern). */

@@ -67,13 +67,7 @@ export const WALLPAPER_INFO = {
 
 export const WALLPAPERS = Object.keys(WALLPAPER_INFO);
 
-// ---- Rosettes: the groups of the plane that keep a point (his ask, Sat 5 Dec 2026: "add the rosette groups ...
-// Maybe it could just use the dot "." notation"). Conway writes them n• and ∗n•: the turns about one point (the cyclic
-// group of order n), and the same with n mirrors through it (the dihedral group of order 2n). The • stands for what
-// is left of the sphere's second pole once the sphere has been opened out into the plane: nn becomes n•, ∗nn becomes
-// ∗n•. Here a signature that ENDS in a dot or a bullet is a rosette: `5.`, `*5.`, `.` (the plane with no symmetry
-// at all), `*.` (one mirror), `(12).`; and in an address `.12.`. A parsed rosette carries what stands at the point in
-// the usual fields (orders [n], or mirrors [[n]]) and `rosette: true` for the dot.
+// Rosette signatures ending in `.` or `•` represent point groups n• / *n•; stored in orders[0] or mirrors[0][0] with rosette: true.
 
 /** What a parsed signature says of a rosette: { n, mirror, key } (key: '5.', '*5.', '.', '*.'), or null. */
 export function rosetteOf(sig) {
@@ -174,27 +168,7 @@ export function deficitOf(sig) {
 export const orderText = (p) => (p === Infinity ? '∞' : p >= 10 ? `(${p})` : String(p));
 
 /** Canonical display signature text (ASCII '*', Unicode '∞' and '×', '|' for half-funnels, '(N)' for orders >= 10). */
-export function sigTextOf(sig) {
-  if (!sig) return '';
-  const orders = sig.orders || [];
-  const H = sig.handles || 0;
-  const mirrors = sig.mirrors || [];
-  const F = sig.funnels || 0;
-  const X = sig.cross || 0;
-  const hf = sig.halfFunnels || 0;
-  const ro = rosetteOf(sig);
-  if (ro) return (ro.mirror ? '*' : '') + (ro.n > 1 ? orderText(ro.n) : '') + '•';
-  if (sig.trivial || (!H && !orders.length && !F && !mirrors.length && !X && !hf)) return '1';
-  let mirrorPart;
-  if (hf > 0) {
-    const first = mirrors[0] || [];
-    mirrorPart = '*' + first.map(orderText).join('') + '|*'.repeat(hf - 1)
-      + mirrors.slice(1).map((c) => '*' + c.map(orderText).join('')).join('');
-  } else {
-    mirrorPart = mirrors.map((c) => '*' + c.map(orderText).join('')).join('');
-  }
-  return 'o'.repeat(H) + orders.map(orderText).join('') + 'f'.repeat(F) + mirrorPart + '×'.repeat(X) + (sig.colorSym === 'star238c' ? 'c' : '');
-}
+export const sigTextOf = (sig) => formatSig(sig, false);
 
 /** Encode one order zone using only Spacesheep-safe characters [0-9i.]. */
 function zoneToken(arr) {
@@ -202,35 +176,30 @@ function zoneToken(arr) {
   const hasBig = arr.some((p) => Number.isFinite(p) && p >= 10);
   const fmt = (p) => (p === Infinity ? 'i' : String(p));
   if (!hasBig) return arr.map(fmt).join('');
-  if (arr.length === 1) return '.' + fmt(arr[0]);
-  return arr.map(fmt).join('.');
+  return (arr.length === 1 ? '.' : '') + arr.map(fmt).join('.');
 }
 
 /**
  * Spacesheep-safe URL token for #k= (uses only [A-Za-z0-9_.*], round-tripable by parseSignature):
  *   ∞ -> i, × -> x, | -> _ (before *), multi-digit zones -> dot-separated (2.3.13) or .N (o.12).
  */
-export function sigTokenOf(sig) {
+export const sigTokenOf = (sig) => formatSig(sig, true);
+
+function formatSig(sig, token) {
   if (!sig) return '';
-  const orders = sig.orders || [];
-  const H = sig.handles || 0;
-  const mirrors = sig.mirrors || [];
-  const F = sig.funnels || 0;
-  const X = sig.cross || 0;
-  const hf = sig.halfFunnels || 0;
-  // (a rosette: its order, then the dot. An order of two digits has a dot before it too, as everywhere in a token)
+  const orders = sig.orders || [], mirrors = sig.mirrors || [];
+  const H = sig.handles || 0, F = sig.funnels || 0, X = sig.cross || 0, hf = sig.halfFunnels || 0;
   const ro = rosetteOf(sig);
-  if (ro) return (ro.mirror ? '*' : '') + (ro.n >= 10 ? '.' + ro.n : ro.n > 1 ? String(ro.n) : '') + '.';
-  if (sig.trivial || (!H && !orders.length && !F && !mirrors.length && !X && !hf)) return '1';
-  let mirrorPart;
-  if (hf > 0) {
-    const first = mirrors[0] || [];
-    mirrorPart = '*' + zoneToken(first) + '_*'.repeat(hf - 1)
-      + mirrors.slice(1).map((c) => '*' + zoneToken(c)).join('');
-  } else {
-    mirrorPart = mirrors.map((c) => '*' + zoneToken(c)).join('');
+  if (ro) {
+    const ord = ro.n > 1 ? (token ? (ro.n >= 10 ? '.' + ro.n : String(ro.n)) : orderText(ro.n)) : '';
+    return (ro.mirror ? '*' : '') + ord + (token ? '.' : '•');
   }
-  return 'o'.repeat(H) + zoneToken(orders) + 'f'.repeat(F) + mirrorPart + 'x'.repeat(X) + (sig.colorSym === 'star238c' ? 'c' : '');
+  if (sig.trivial || (!H && !orders.length && !F && !mirrors.length && !X && !hf)) return '1';
+  const zFn = token ? zoneToken : (arr) => arr.map(orderText).join('');
+  const mirrorPart = hf > 0
+    ? '*' + zFn(mirrors[0] || []) + (token ? '_*' : '|*').repeat(hf - 1) + mirrors.slice(1).map((c) => '*' + zFn(c)).join('')
+    : mirrors.map((c) => '*' + zFn(c)).join('');
+  return 'o'.repeat(H) + zFn(orders) + 'f'.repeat(F) + mirrorPart + (token ? 'x' : '×').repeat(X) + (sig.colorSym === 'star238c' ? 'c' : '');
 }
 
 // ---- Exact Euclidean (frieze & wallpaper), Spherical, and Bad classification
@@ -264,16 +233,13 @@ function friezeOfParsed(sig) {
   return null;
 }
 
+const WP_CONES = { '2,2,2,2': '2222', '6,3,2': '632', '4,4,2': '442', '3,3,3': '333' };
+const WP_MIRROR = { '2,2|': '22*', '|2,2,2,2': '*2222', '2|2,2': '2*22', '|6,3,2': '*632', '|4,4,2': '*442', '4|2': '4*2', '|3,3,3': '*333', '3|3': '3*3' };
+
 /** Wallpaper key ('2222', 'o', '*632', ...) of a parsed signature object, or null. */
 export function wallpaperOf(sig) {
-  const orders = sig.orders || [];
-  const H = sig.handles || 0;
-  const X = sig.cross || 0;
-  const mirrors = sig.mirrors || [];
-  const F = sig.funnels || 0;
-  const hf = sig.halfFunnels || 0;
-  if (F || hf) return null;
-  if (orders.includes(Infinity) || mirrors.some((m) => m.includes(Infinity))) return null;
+  const orders = sig.orders || [], H = sig.handles || 0, X = sig.cross || 0, mirrors = sig.mirrors || [];
+  if (sig.funnels || sig.halfFunnels || orders.includes(Infinity) || mirrors.some((m) => m.includes(Infinity))) return null;
   const [cn, cd] = costBig(sig);
   if (cn !== 2n * cd) return null;
   if (H === 1 && !X && !orders.length && !mirrors.length) return 'o';
@@ -283,37 +249,23 @@ export function wallpaperOf(sig) {
   const c = orders.slice().sort(descOrd).join(',');
   if (mirrors.length === 0 && !H) {
     if (X === 1 && c === '2,2') return '22x';
-    if (!X) {
-      if (c === '2,2,2,2') return '2222';
-      if (c === '6,3,2') return '632';
-      if (c === '4,4,2') return '442';
-      if (c === '3,3,3') return '333';
-    }
-    return null;
+    return !X ? (WP_CONES[c] || null) : null;
   }
-  if (mirrors.length === 1 && !H && !X) {
-    const m = mirrors[0].slice().sort(descOrd).join(',');
-    if (c === '2,2' && m === '') return '22*';
-    if (c === '' && m === '2,2,2,2') return '*2222';
-    if (c === '2' && m === '2,2') return '2*22';
-    if (c === '' && m === '6,3,2') return '*632';
-    if (c === '' && m === '4,4,2') return '*442';
-    if (c === '4' && m === '2') return '4*2';
-    if (c === '' && m === '3,3,3') return '*333';
-    if (c === '3' && m === '3') return '3*3';
-  }
+  if (mirrors.length === 1 && !H && !X) return WP_MIRROR[`${c}|${mirrors[0].slice().sort(descOrd).join(',')}`] || null;
   return null;
 }
 
+const POLY_INFO = {
+  '3,3,2': { family: '332', groupOrder: 12, schoenflies: 'T', mirOrder: 24, mirSch: 'T_d' },
+  '4,3,2': { family: '432', groupOrder: 24, schoenflies: 'O', mirOrder: 48, mirSch: 'O_h' },
+  '5,3,2': { family: '532', groupOrder: 60, schoenflies: 'I', mirOrder: 120, mirSch: 'I_h' },
+};
+
 /** Identify spherical family (when cost < 2, no funnels/half-funnels, no ∞), or null if bad. */
 function sphereInfoOf(sig) {
-  const orders = sig.orders || [];
-  const H = sig.handles || 0;
-  const X = sig.cross || 0;
-  const mirrors = sig.mirrors || [];
-  const F = sig.funnels || 0;
-  const hf = sig.halfFunnels || 0;
-  if (H || F || hf || X + mirrors.length > 1) return null;
+  const orders = sig.orders || [], mirrors = sig.mirrors || [];
+  const H = sig.handles || 0, X = sig.cross || 0;
+  if (H || sig.funnels || sig.halfFunnels || X + mirrors.length > 1) return null;
   if (orders.includes(Infinity) || mirrors.some((m) => m.includes(Infinity))) return null;
 
   if (X === 1) {
@@ -327,11 +279,9 @@ function sphereInfoOf(sig) {
       if (cs.length === 0) return { subtype: 'axial', family: '*', groupOrder: 2, schoenflies: 'C_s' };
       if (cs.length === 2 && cs[0] === cs[1]) return { subtype: 'axial', family: '*nn', n: cs[0], groupOrder: 2 * cs[0], schoenflies: `C_${cs[0]}v` };
       if (cs.length === 3) {
-        const [a, b, c] = cs;
-        if (b === 2 && c === 2) return { subtype: 'axial', family: '*22n', n: a, groupOrder: 4 * a, schoenflies: `D_${a}h` };
-        if (a === 3 && b === 3 && c === 2) return { subtype: 'polyhedral', family: '*332', groupOrder: 24, schoenflies: 'T_d' };
-        if (a === 4 && b === 3 && c === 2) return { subtype: 'polyhedral', family: '*432', groupOrder: 48, schoenflies: 'O_h' };
-        if (a === 5 && b === 3 && c === 2) return { subtype: 'polyhedral', family: '*532', groupOrder: 120, schoenflies: 'I_h' };
+        if (cs[1] === 2 && cs[2] === 2) return { subtype: 'axial', family: '*22n', n: cs[0], groupOrder: 4 * cs[0], schoenflies: `D_${cs[0]}h` };
+        const p = POLY_INFO[cs.join(',')];
+        if (p) return { subtype: 'polyhedral', family: '*' + p.family, groupOrder: p.mirOrder, schoenflies: p.mirSch };
       }
       return null;
     }
@@ -339,24 +289,20 @@ function sphereInfoOf(sig) {
       const p = orders[0];
       if (cs.length === 0) return { subtype: 'axial', family: 'n*', n: p, groupOrder: 2 * p, schoenflies: `C_${p}h` };
       if (cs.length === 1) {
-        const q = cs[0];
-        if (p === 2) return { subtype: 'axial', family: '2*n', n: q, groupOrder: 4 * q, schoenflies: `D_${q}d` };
-        if (p === 3 && q === 2) return { subtype: 'polyhedral', family: '3*2', groupOrder: 24, schoenflies: 'T_h' };
+        if (p === 2) return { subtype: 'axial', family: '2*n', n: cs[0], groupOrder: 4 * cs[0], schoenflies: `D_${cs[0]}d` };
+        if (p === 3 && cs[0] === 2) return { subtype: 'polyhedral', family: '3*2', groupOrder: 24, schoenflies: 'T_h' };
       }
       return null;
     }
     return null;
   }
-  // X === 0, mirrors.length === 0
   if (orders.length === 0) return { subtype: 'trivial', family: '1', groupOrder: 1, schoenflies: 'C_1' };
   const cs = orders.slice().sort(descOrd);
   if (cs.length === 2 && cs[0] === cs[1]) return { subtype: 'axial', family: 'nn', n: cs[0], groupOrder: cs[0], schoenflies: `C_${cs[0]}` };
   if (cs.length === 3) {
-    const [a, b, c] = cs;
-    if (b === 2 && c === 2) return { subtype: 'axial', family: '22n', n: a, groupOrder: 2 * a, schoenflies: `D_${a}` };
-    if (a === 3 && b === 3 && c === 2) return { subtype: 'polyhedral', family: '332', groupOrder: 12, schoenflies: 'T' };
-    if (a === 4 && b === 3 && c === 2) return { subtype: 'polyhedral', family: '432', groupOrder: 24, schoenflies: 'O' };
-    if (a === 5 && b === 3 && c === 2) return { subtype: 'polyhedral', family: '532', groupOrder: 60, schoenflies: 'I' };
+    if (cs[1] === 2 && cs[2] === 2) return { subtype: 'axial', family: '22n', n: cs[0], groupOrder: 2 * cs[0], schoenflies: `D_${cs[0]}` };
+    const p = POLY_INFO[cs.join(',')];
+    if (p) return { subtype: 'polyhedral', family: p.family, groupOrder: p.groupOrder, schoenflies: p.schoenflies };
   }
   return null;
 }

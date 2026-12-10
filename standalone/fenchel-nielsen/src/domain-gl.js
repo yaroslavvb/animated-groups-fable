@@ -12,9 +12,12 @@ import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
-import { blurOnsetRamp } from './chain-gl-geom.js';
-import { rgbToLin } from './gl-math.js';
-import { QUAD_VS, SRGB_GLSL, compileProgramWithUniforms, probeFormat } from './gl-utils.js';
+import { blurOnsetRamp, uhpMaxTravelPx } from './chain-gl-geom.js';
+import { rgbToLin, safeHexRgb, toColMajor3 } from './gl-math.js';
+import {
+  GLSL_HEAD, QUAD_VS, SRGB_GLSL,
+  compileProgramWithUniforms, createGlBuffer, createTex2D, probeFormat,
+} from './gl-utils.js';
 import { cornerSlots, hexOfRgb } from './color-sym.js';
 
 export const DOMAIN_MAX_WALLS = MAX_FLUID_WALLS;
@@ -40,10 +43,13 @@ layout(std140) uniform WallBlock {
   vec4 uWallInv2[48];
 };`;
 
-export const DOMAIN_H_FS = `#version 300 es
-precision highp float;
-precision highp int;
-` + WALL_UBO_GLSL + `
+const CONVERT_BAKE_SRGB_GLSL = `if (uBakeLinear > 0.5 && uDstLinear < 0.5) {
+    c.rgb = linToSrgb(c.rgb);
+  } else if (uBakeLinear < 0.5 && uDstLinear > 0.5) {
+    c.rgb = srgbToLin(c.rgb);
+  }`;
+
+export const DOMAIN_H_FS = `${GLSL_HEAD}` + WALL_UBO_GLSL + `
 uniform sampler2D uBakeTex;
 uniform int uChart;        // 0: Disc, 1: UHP, 2: Klein
 uniform vec4 uUhp;         // (y0, S, cosA, sinA) in CSS px Y-down
@@ -230,17 +236,11 @@ void main() {
     float mixW = (uDark > 0.5 ? 0.24 : 0.16) * neutral * inkKeep;
     c.rgb = mix(c.rgb, cosetTint, mixW);
     if (uDstLinear > 0.5) c.rgb = srgbToLin(c.rgb);
-  } else if (uBakeLinear > 0.5 && uDstLinear < 0.5) {
-    c.rgb = linToSrgb(c.rgb);
-  } else if (uBakeLinear < 0.5 && uDstLinear > 0.5) {
-    c.rgb = srgbToLin(c.rgb);
-  }
+  } else ${CONVERT_BAKE_SRGB_GLSL}
   o = (uOpaqueRim > 0.5 && uChart != 1) ? vec4(c.rgb, 1.0) : vec4(c.rgb * rimCov, rimCov);
 }`;
 
-export const DOMAIN_E_FS = `#version 300 es
-precision highp float;
-precision highp int;
+export const DOMAIN_E_FS = `${GLSL_HEAD}
 uniform sampler2D uBakeTex;
 uniform vec2 uCenter;
 uniform float uScaleE;
@@ -335,11 +335,7 @@ void main() {
   if (edgeFade < 1.0) {
     c.rgb = mix(gCol, c.rgb, edgeFade);
   }
-  if (uBakeLinear > 0.5 && uDstLinear < 0.5) {
-    c.rgb = linToSrgb(c.rgb);
-  } else if (uBakeLinear < 0.5 && uDstLinear > 0.5) {
-    c.rgb = srgbToLin(c.rgb);
-  }
+  ${CONVERT_BAKE_SRGB_GLSL}
   if (globeShade != 1.0) {
     c.rgb = clamp(c.rgb * globeShade, 0.0, 1.0);
   }
@@ -348,55 +344,12 @@ void main() {
 
 // ---- Pure Helper Functions ----
 
-function safeHexRgb(hex, fallback) {
-  if (typeof hex !== 'string' || hex.length < 7 || hex[0] !== '#') return fallback;
-  const n = parseInt(hex.slice(1, 7), 16);
-  if (!Number.isFinite(n)) return fallback;
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
 function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) {
   const G = chartGeom(chart || 'disc', W, H, uhpAngle || 0, zoom || 1);
   if (cx !== undefined) G.cx = cx;
   if (cy !== undefined) G.cy = cy;
   if (Rpx !== undefined) G.Rpx = Rpx;
   return G;
-}
-
-function uhpMaxTravelPx(G, gW, gH, X, open) {
-  const k = X.k || 0, br = X.br || 0, bi = X.bi || 0;
-  const d = (br * br + bi * bi - k * k) * open * open;
-  let c, s;
-  if (d > 1e-7) { const th = Math.sqrt(d); c = Math.cosh(th); s = Math.sinh(th) / th; }
-  else if (d < -1e-7) { const th = Math.sqrt(-d); c = Math.cos(th); s = Math.sin(th) / th; }
-  else { c = 1 + 0.5 * d; s = 1 + d / 6; }
-  s *= open;
-  const g0 = c, g1 = s * k, g2 = s * br, g3 = s * bi;
-  const pr = G.cosA * g2 - G.sinA * g3;
-  const pi = G.sinA * g2 + G.cosA * g3;
-  const m = [g0 + pi, pr + g1, pr - g1, g0 - pi];
-  const uSpan = gW / (2 * G.S), vTop = Math.max(0.2, (G.y0 - 4) / G.S);
-  const probes = [
-    [0, Math.min(1, 0.5 * vTop)],
-    [0, 0.9 * vTop],
-    [-0.85 * uSpan, 0.85 * vTop],
-    [0.85 * uSpan, 0.85 * vTop],
-    [-0.85 * uSpan, 0.15 * vTop],
-    [0.85 * uSpan, 0.15 * vTop],
-  ];
-  let best = 0;
-  for (let i = 0; i < probes.length; i++) {
-    const u = probes[i][0], v = probes[i][1];
-    const dr = m[2] * u + m[3], di = m[2] * v;
-    const den = dr * dr + di * di;
-    if (!(den > 1e-12)) continue;
-    const nr = m[0] * u + m[1];
-    const u2 = (nr * dr + m[0] * v * di) / den;
-    const v2 = v / den;
-    const distPx = Math.hypot(u2 - u, v2 - v) * G.S;
-    if (distPx > best && Number.isFinite(distPx)) best = distPx;
-  }
-  return best;
 }
 
 /**
@@ -1171,10 +1124,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       }
       progH = compile(DOMAIN_H_VS, DOMAIN_H_FS);
       progE = compile(DOMAIN_E_VS, DOMAIN_E_FS);
-      wallUbo = gl.createBuffer();
-      gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
-      gl.bufferData(gl.UNIFORM_BUFFER, wallBuf.byteLength, gl.DYNAMIC_DRAW);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+      wallUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, wallBuf.byteLength, gl.DYNAMIC_DRAW);
       srgbFboCap = null;
       ready = true;
     } catch {
@@ -1215,16 +1165,14 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   function createBakeTarget(size) {
     const fbo = gl.createFramebuffer();
     totalFboAllocs += 1;
-    let tex = gl.createTexture();
     let isSrgb = srgbFboCap !== false;
+    let tex = null;
 
     const alloc = (srgb) => {
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      tex = createTex2D(
+        gl, size, size, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8,
+        gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE, gl.LINEAR,
+      );
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       if (srgbFboCap === null && srgb) {
@@ -1236,7 +1184,6 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
     if (!alloc(isSrgb)) {
       gl.deleteTexture(tex);
-      tex = gl.createTexture();
       isSrgb = false;
       alloc(false);
     }
@@ -1265,13 +1212,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     const makeFboTex = () => {
       const fbo = gl.createFramebuffer();
       totalFboAllocs += 1;
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, rw, rh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const tex = createTex2D(gl, rw, rh, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       return { fbo, tex, srgb };
@@ -1279,7 +1220,6 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     const sharp = makeFboTex();
     const tmp = makeFboTex();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
     fallbackSlot = {
       w: rw, h: rh,
       sharpFbo: sharp.fbo, sharpTex: sharp.tex, sharpSrgb: sharp.srgb,
@@ -1409,6 +1349,99 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       return bakeScaleE >= 0.72 * scaleE * dpr;
     }
     return true;
+  }
+
+  function beginDomainDrawState(fbo, w, h, clearTarget, tex) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, w, h);
+    if (clearTarget) {
+      gl.disable(gl.SCISSOR_TEST);
+    } else {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, 1, 1);
+    }
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    if (clearTarget) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+  }
+
+  function submitDomainHPass(domain, entry, p) {
+    const { wallCount, inradiusCosh } = packDomainWalls(domain, wallBuf);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, wallBuf);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, wallUbo);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+
+    const u = progH.u;
+    gl.useProgram(progH.prog);
+    gl.uniform1i(u.uBakeTex, 0);
+    gl.uniform1i(u.uChart, p.chartId);
+    gl.uniform4f(u.uUhp, p.y0, p.S, p.cosA, p.sinA);
+    gl.uniform2f(u.uCenter, p.cx, p.cy);
+    gl.uniform1f(u.uRpx, p.Rpx);
+    gl.uniform1f(u.uDpr, p.fboDpr);
+    gl.uniform2f(u.uSize, p.W, p.H);
+    gl.uniform2f(u.uInvPxScale, p.invPxScaleX, p.invPxScaleY);
+    gl.uniformMatrix3fv(u.uPicToDom, false, mat3Buf);
+    gl.uniform1i(u.uWallCount, wallCount);
+    gl.uniform1i(u.uMaxFoldSteps, foldStepsForWalls(wallCount));
+    gl.uniform1f(u.uInradiusCosh, inradiusCosh);
+    gl.uniform1f(u.uBakeSize, entry.size);
+    gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
+    gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
+    gl.uniform1f(u.uDstLinear, p.dstLinear);
+    if (u.uOpaqueRim !== undefined && u.uOpaqueRim !== null) gl.uniform1f(u.uOpaqueRim, p.opaqueRim);
+    gl.uniform3f(u.uGroundLin, p.groundLin[0], p.groundLin[1], p.groundLin[2]);
+    gl.uniform3f(u.uGroundSrgb, p.groundSrgb[0], p.groundSrgb[1], p.groundSrgb[2]);
+    if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, p.colorSym ? 1 : 0);
+    if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, p.permD[0], p.permD[1], p.permD[2]);
+    if (p.inkBasisD && u.uInk !== undefined && u.uInk !== null) gl.uniformMatrix3fv(u.uInk, false, p.inkBasisD.M);
+    if (p.inkBasisD && u.uInkInv !== undefined && u.uInkInv !== null) gl.uniformMatrix3fv(u.uInkInv, false, p.inkBasisD.Minv);
+    if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, p.dark ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function submitDomainEPass(domain, entry, p) {
+    const u = progE.u;
+    gl.useProgram(progE.prog);
+    gl.uniform1i(u.uBakeTex, 0);
+    gl.uniform2f(u.uCenter, p.cx, p.cy);
+    gl.uniform1f(u.uScaleE, p.scaleE);
+    if (u.uEuclidChart !== undefined && u.uEuclidChart !== null) gl.uniform1i(u.uEuclidChart, p.chartId);
+    if (u.uEuclidParam !== undefined && u.uEuclidParam !== null) {
+      if (p.chartId === 1) gl.uniform4f(u.uEuclidParam, p.projR, 0, 0, 0);
+      else if (p.chartId === 2) gl.uniform4f(u.uEuclidParam, p.stereoR, 0, 0, 0);
+      else gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
+    }
+    if (u.uRpx !== undefined && u.uRpx !== null) gl.uniform1f(u.uRpx, p.Rpx);
+    if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, p.fboDpr);
+    if (u.uRiemannT !== undefined && u.uRiemannT !== null) {
+      mat3Buf.set(p.riemannView || defaultRiemannView('wallpaper'));
+      gl.uniformMatrix3fv(u.uRiemannT, false, mat3Buf);
+    }
+    gl.uniform2f(u.uSize, p.W, p.H);
+    gl.uniform2f(u.uInvPxScale, p.invPxScaleX, p.invPxScaleY);
+    gl.uniform3f(u.uVi0, p.Vi[0], p.Vi[1], p.Vi[2]);
+    gl.uniform3f(u.uVi1, p.Vi[3], p.Vi[4], p.Vi[5]);
+    gl.uniform4f(u.uInvLat, domain.inv[0], domain.inv[1], domain.inv[2], domain.inv[3]);
+    gl.uniform2f(u.uE1, domain.e1[0], domain.e1[1]);
+    gl.uniform2f(u.uE2, domain.e2[0], domain.e2[1]);
+    gl.uniform1f(u.uBakeScaleRatio, entry.bakeScaleE / entry.size);
+    gl.uniform1f(u.uBakeSize, entry.size);
+    gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
+    gl.uniform1f(u.uDstLinear, p.dstLinear);
+    gl.uniform3f(u.uGroundLin, p.groundLin[0], p.groundLin[1], p.groundLin[2]);
+    gl.uniform3f(u.uGroundSrgb, p.groundSrgb[0], p.groundSrgb[1], p.groundSrgb[2]);
+    if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, p.colorSym ? 1 : 0);
+    if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, p.permD[0], p.permD[1], p.permD[2]);
+    if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, p.dark ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   function render(opts) {
@@ -1541,112 +1574,40 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       chainGL.beginGpuFrame(Boolean(motion && motion.open > 0));
     }
     try {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
-      gl.viewport(0, 0, targetW, targetH);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+      beginDomainDrawState(targetFbo, targetW, targetH, true, entry.tex);
+      gl.bindVertexArray(emptyVao);
 
-    gl.bindVertexArray(emptyVao);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-
-    if (domain.kind === 'E') {
-      const Vi = picToDom.Vi;
-      if (!Vi) {
-        gl.bindVertexArray(null);
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        return fail('missing-vi');
-      }
-      const u = progE.u;
-      gl.useProgram(progE.prog);
-      gl.uniform1i(u.uBakeTex, 0);
-      gl.uniform2f(u.uCenter, Ge.cx, Ge.cy);
-      gl.uniform1f(u.uScaleE, scaleE);
-      if (u.uEuclidChart !== undefined && u.uEuclidChart !== null) gl.uniform1i(u.uEuclidChart, Ge.chartId);
-      if (u.uEuclidParam !== undefined && u.uEuclidParam !== null) {
-        if (Ge.chartId === 1) gl.uniform4f(u.uEuclidParam, Ge.projR, 0, 0, 0);
-        else if (Ge.chartId === 2) gl.uniform4f(u.uEuclidParam, Ge.stereoR, 0, 0, 0);
-        else gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
-      }
-      if (u.uRpx !== undefined && u.uRpx !== null) gl.uniform1f(u.uRpx, Ge.Rpx);
-      if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, fboDpr);
-      if (u.uRiemannT !== undefined && u.uRiemannT !== null) {
-        mat3Buf.set(Ge.riemannView || defaultRiemannView('wallpaper'));
-        gl.uniformMatrix3fv(u.uRiemannT, false, mat3Buf);
-      }
-      gl.uniform2f(u.uSize, W, H);
-      gl.uniform2f(u.uInvPxScale, invPxScaleX, invPxScaleY);
-      gl.uniform3f(u.uVi0, Vi[0], Vi[1], Vi[2]);
-      gl.uniform3f(u.uVi1, Vi[3], Vi[4], Vi[5]);
-      gl.uniform4f(u.uInvLat, domain.inv[0], domain.inv[1], domain.inv[2], domain.inv[3]);
-      gl.uniform2f(u.uE1, domain.e1[0], domain.e1[1]);
-      gl.uniform2f(u.uE2, domain.e2[0], domain.e2[1]);
-      gl.uniform1f(u.uBakeScaleRatio, entry.bakeScaleE / entry.size);
-      gl.uniform1f(u.uBakeSize, entry.size);
-      gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
-      gl.uniform1f(u.uDstLinear, dstLinear);
-      gl.uniform3f(u.uGroundLin, groundLin[0], groundLin[1], groundLin[2]);
-      gl.uniform3f(u.uGroundSrgb, groundSrgb[0], groundSrgb[1], groundSrgb[2]);
       const permD = picToDom.colorPerm || [0, 1, 2];
-      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, domain.colorSym ? 1 : 0);
-      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, permD[0], permD[1], permD[2]);
-      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, opts.dark ? 1.0 : 0.0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!targetFbo) psoWarmedE = true;
-    } else {
-      const M = picToDom.M;
-      if (!M) {
-        gl.bindVertexArray(null);
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        return fail('missing-M');
+      if (domain.kind === 'E') {
+        const Vi = picToDom.Vi;
+        if (!Vi) {
+          gl.bindVertexArray(null);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          return fail('missing-vi');
+        }
+        submitDomainEPass(domain, entry, {
+          cx: Ge.cx, cy: Ge.cy, scaleE, chartId: Ge.chartId, projR: Ge.projR, stereoR: Ge.stereoR,
+          Rpx: Ge.Rpx, fboDpr, riemannView: Ge.riemannView, W, H, invPxScaleX, invPxScaleY,
+          Vi, dstLinear, groundLin, groundSrgb, colorSym: domain.colorSym, permD, dark: opts.dark,
+        });
+        if (!targetFbo) psoWarmedE = true;
+      } else {
+        const M = picToDom.M;
+        if (!M) {
+          gl.bindVertexArray(null);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          return fail('missing-M');
+        }
+        toColMajor3(M, mat3Buf);
+        submitDomainHPass(domain, entry, {
+          chartId: G.chartId, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
+          cx: G.cx, cy: G.cy, Rpx: G.Rpx, fboDpr, W, H, invPxScaleX, invPxScaleY, dstLinear,
+          opaqueRim: (useBlur && G.chartId !== 1) ? 1.0 : 0.0,
+          groundLin, groundSrgb, colorSym: domain.colorSym, permD,
+          inkBasisD: domain.colorSym ? domain.colorSym.basis : null, dark: opts.dark,
+        });
+        if (!targetFbo) psoWarmedH = true;
       }
-      const { wallCount, inradiusCosh } = packDomainWalls(domain, wallBuf);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, wallBuf);
-      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, wallUbo);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-
-      mat3Buf[0] = M[0]; mat3Buf[1] = M[3]; mat3Buf[2] = M[6];
-      mat3Buf[3] = M[1]; mat3Buf[4] = M[4]; mat3Buf[5] = M[7];
-      mat3Buf[6] = M[2]; mat3Buf[7] = M[5]; mat3Buf[8] = M[8];
-
-      const u = progH.u;
-      gl.useProgram(progH.prog);
-      gl.uniform1i(u.uBakeTex, 0);
-      gl.uniform1i(u.uChart, G.chartId);
-      gl.uniform4f(u.uUhp, G.y0, G.S, G.cosA, G.sinA);
-      gl.uniform2f(u.uCenter, G.cx, G.cy);
-      gl.uniform1f(u.uRpx, G.Rpx);
-      gl.uniform1f(u.uDpr, fboDpr);
-      gl.uniform2f(u.uSize, W, H);
-      gl.uniform2f(u.uInvPxScale, invPxScaleX, invPxScaleY);
-      gl.uniformMatrix3fv(u.uPicToDom, false, mat3Buf);
-      gl.uniform1i(u.uWallCount, wallCount);
-      gl.uniform1i(u.uMaxFoldSteps, foldStepsForWalls(wallCount));
-      gl.uniform1f(u.uInradiusCosh, inradiusCosh);
-      gl.uniform1f(u.uBakeSize, entry.size);
-      gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
-      gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
-      gl.uniform1f(u.uDstLinear, dstLinear);
-      if (u.uOpaqueRim !== undefined && u.uOpaqueRim !== null) {
-        gl.uniform1f(u.uOpaqueRim, (useBlur && G.chartId !== 1) ? 1.0 : 0.0);
-      }
-      gl.uniform3f(u.uGroundLin, groundLin[0], groundLin[1], groundLin[2]);
-      gl.uniform3f(u.uGroundSrgb, groundSrgb[0], groundSrgb[1], groundSrgb[2]);
-      const permD = picToDom.colorPerm || [0, 1, 2];
-      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, domain.colorSym ? 1 : 0);
-      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, permD[0], permD[1], permD[2]);
-      const inkBasisD = domain.colorSym ? domain.colorSym.basis : null;
-      if (inkBasisD && u.uInk !== undefined && u.uInk !== null) gl.uniformMatrix3fv(u.uInk, false, inkBasisD.M);
-      if (inkBasisD && u.uInkInv !== undefined && u.uInkInv !== null) gl.uniformMatrix3fv(u.uInkInv, false, inkBasisD.Minv);
-      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, opts.dark ? 1.0 : 0.0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!targetFbo) psoWarmedH = true;
-    }
 
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1739,102 +1700,40 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     };
   }
 
+  const WARM_GLIN = [0.05, 0.07, 0.07];
+  const WARM_GSRGB = [0.1, 0.14, 0.13];
+  const WARM_PERM = [0, 1, 2];
+  const WARM_VI = [1, 0, 0, 0, 1, 0];
+  const WARM_I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
   function warmScreenPso(domain, entry, emptyVao) {
     if (!domain || !entry || !entry.tex || !emptyVao) return;
-    if (domain.kind === 'H') {
-      if (psoWarmedH) return;
-      psoWarmedH = true;
-      const { wallCount, inradiusCosh } = packDomainWalls(domain, wallBuf);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, wallBuf);
-      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, wallUbo);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, Math.max(2, gl.canvas ? gl.canvas.width : 2), Math.max(2, gl.canvas ? gl.canvas.height : 2));
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, 0, 1, 1);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
-      gl.bindVertexArray(emptyVao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-      const u = progH.u;
-      gl.useProgram(progH.prog);
-      gl.uniform1i(u.uBakeTex, 0);
-      gl.uniform1i(u.uChart, 0);
-      gl.uniform4f(u.uUhp, 2, 1, 1, 0);
-      gl.uniform2f(u.uCenter, 1, 1);
-      gl.uniform1f(u.uRpx, 1);
-      gl.uniform1f(u.uDpr, 1);
-      gl.uniform2f(u.uSize, 2, 2);
-      gl.uniform2f(u.uInvPxScale, 1, 1);
-      mat3Buf.set([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-      gl.uniformMatrix3fv(u.uPicToDom, false, mat3Buf);
-      gl.uniform1i(u.uWallCount, wallCount);
-      gl.uniform1i(u.uMaxFoldSteps, foldStepsForWalls(wallCount));
-      gl.uniform1f(u.uInradiusCosh, inradiusCosh);
-      gl.uniform1f(u.uBakeSize, entry.size);
-      gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
-      gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
-      gl.uniform1f(u.uDstLinear, 0.0);
-      if (u.uOpaqueRim !== undefined && u.uOpaqueRim !== null) gl.uniform1f(u.uOpaqueRim, 0.0);
-      gl.uniform3f(u.uGroundLin, 0.05, 0.07, 0.07);
-      gl.uniform3f(u.uGroundSrgb, 0.1, 0.14, 0.13);
-      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, 0);
-      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, 0, 1, 2);
-      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, 0.0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.disable(gl.SCISSOR_TEST);
-      gl.bindVertexArray(null);
-      gl.bindTexture(gl.TEXTURE_2D, null);
-    } else if (domain.kind === 'E') {
-      if (psoWarmedE) return;
-      psoWarmedE = true;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, Math.max(2, gl.canvas ? gl.canvas.width : 2), Math.max(2, gl.canvas ? gl.canvas.height : 2));
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, 0, 1, 1);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
-      gl.bindVertexArray(emptyVao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-      const u = progE.u;
-      gl.useProgram(progE.prog);
-      gl.uniform1i(u.uBakeTex, 0);
-      gl.uniform2f(u.uCenter, 1, 1);
-      gl.uniform1f(u.uScaleE, 1);
-      if (u.uEuclidChart !== undefined && u.uEuclidChart !== null) gl.uniform1i(u.uEuclidChart, 0);
-      if (u.uEuclidParam !== undefined && u.uEuclidParam !== null) gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
-      if (u.uRpx !== undefined && u.uRpx !== null) gl.uniform1f(u.uRpx, 1);
-      if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, 1);
-      if (u.uRiemannT !== undefined && u.uRiemannT !== null) {
-        mat3Buf.set([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-        gl.uniformMatrix3fv(u.uRiemannT, false, mat3Buf);
-      }
-      gl.uniform2f(u.uSize, 2, 2);
-      gl.uniform2f(u.uInvPxScale, 1, 1);
-      gl.uniform3f(u.uVi0, 1, 0, 0);
-      gl.uniform3f(u.uVi1, 0, 1, 0);
-      gl.uniform4f(u.uInvLat, domain.inv[0], domain.inv[1], domain.inv[2], domain.inv[3]);
-      gl.uniform2f(u.uE1, domain.e1[0], domain.e1[1]);
-      gl.uniform2f(u.uE2, domain.e2[0], domain.e2[1]);
-      gl.uniform1f(u.uBakeScaleRatio, entry.bakeScaleE / entry.size);
-      gl.uniform1f(u.uBakeSize, entry.size);
-      gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
-      gl.uniform1f(u.uDstLinear, 0.0);
-      gl.uniform3f(u.uGroundLin, 0.05, 0.07, 0.07);
-      gl.uniform3f(u.uGroundSrgb, 0.1, 0.14, 0.13);
-      if (u.uColorSym !== undefined && u.uColorSym !== null) gl.uniform1i(u.uColorSym, 0);
-      if (u.uColorPerm0 !== undefined && u.uColorPerm0 !== null) gl.uniform3f(u.uColorPerm0, 0, 1, 2);
-      if (u.uDark !== undefined && u.uDark !== null) gl.uniform1f(u.uDark, 0.0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.disable(gl.SCISSOR_TEST);
-      gl.bindVertexArray(null);
-      gl.bindTexture(gl.TEXTURE_2D, null);
+    const isH = domain.kind === 'H';
+    if (isH ? psoWarmedH : domain.kind === 'E' ? psoWarmedE : true) return;
+    if (isH) psoWarmedH = true; else psoWarmedE = true;
+    const cw = Math.max(2, gl.canvas ? gl.canvas.width : 2);
+    const ch = Math.max(2, gl.canvas ? gl.canvas.height : 2);
+    beginDomainDrawState(null, cw, ch, false, entry.tex);
+    gl.bindVertexArray(emptyVao);
+    if (isH) {
+      mat3Buf.set(WARM_I3);
+      submitDomainHPass(domain, entry, {
+        chartId: 0, y0: 2, S: 1, cosA: 1, sinA: 0, cx: 1, cy: 1, Rpx: 1, fboDpr: 1,
+        W: 2, H: 2, invPxScaleX: 1, invPxScaleY: 1, dstLinear: 0.0, opaqueRim: 0.0,
+        groundLin: WARM_GLIN, groundSrgb: WARM_GSRGB, colorSym: false, permD: WARM_PERM,
+        inkBasisD: null, dark: false,
+      });
+    } else {
+      submitDomainEPass(domain, entry, {
+        cx: 1, cy: 1, scaleE: 1, chartId: 0, projR: 0, stereoR: 0, Rpx: 1, fboDpr: 1,
+        riemannView: WARM_I3, W: 2, H: 2, invPxScaleX: 1, invPxScaleY: 1, Vi: WARM_VI,
+        dstLinear: 0.0, groundLin: WARM_GLIN, groundSrgb: WARM_GSRGB, colorSym: false,
+        permD: WARM_PERM, dark: false,
+      });
     }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
   function warm(opts) {

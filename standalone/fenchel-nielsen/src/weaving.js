@@ -119,28 +119,27 @@ export function partOf(lines, k, pts, nF, wit = []) {
   const sb = own.map((l) => side(l.n, base) > 0);
   const par = new Int8Array(nF).fill(-1);
   let on = 0, sep = true, any = false;
+  const lineParity = (v) => {
+    let odd = 0;
+    for (let j = 0; j < own.length; j++) {
+      const s = side(own[j].n, v);
+      if (Math.abs(s) < 1e-7 * Math.max(1, v[2])) return -1;
+      if ((s > 0) !== sb[j]) odd ^= 1;
+    }
+    return odd;
+  };
   for (const q of pts) {
     const v = q.p || q.X;
     if (!v || q.f >= nF) continue;
-    let odd = 0, lies = false;
-    for (let j = 0; j < own.length; j++) {
-      const s = side(own[j].n, v);
-      if (Math.abs(s) < 1e-7 * Math.max(1, v[2])) { lies = true; break; }
-      if ((s > 0) !== sb[j]) odd ^= 1;
-    }
+    const odd = lineParity(v);
     any = true;
-    if (lies) { on |= 1 << q.f; continue; }
+    if (odd < 0) { on |= 1 << q.f; continue; }
     if (par[q.f] < 0) par[q.f] = odd; else if (par[q.f] !== odd) sep = false;
   }
   const seen = new Map();
   for (const q of wit) {
-    let odd = 0, lies = false;
-    for (let j = 0; j < own.length; j++) {
-      const s = side(own[j].n, q.p);
-      if (Math.abs(s) < 1e-7 * Math.max(1, q.p[2])) { lies = true; break; }
-      if ((s > 0) !== sb[j]) odd ^= 1;
-    }
-    if (lies) continue;
+    const odd = lineParity(q.p);
+    if (odd < 0) continue;
     any = true;
     const was = seen.get(q.g);
     if (was === undefined) seen.set(q.g, odd); else if (was !== odd) sep = false;
@@ -315,60 +314,22 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
     const gk = paint + '@' + z;
     let g = groups.get(gk);
     if (!g) groups.set(gk, g = { color: paint, z, lines: [] });
-    const glines = g.lines;
-    const isLit = !!(opts.lit && opts.lit(c));
-    if (isLit) {
-      const mine = new Array(ls.length);
-      for (let i = 0; i < ls.length; i++) {
-        const l = ls[i];
-        const entry = l.n ? { n: l.n, half } : { p: l.p, t: l.t, half };
-        mine[i] = entry;
-        glines.push(entry);
-      }
-      lit.push({ color: paint, z, on: true, lines: mine });
-    } else {
-      for (let i = 0; i < ls.length; i++) {
-        const l = ls[i];
-        glines.push(l.n ? { n: l.n, half } : { p: l.p, t: l.t, half });
-      }
+    const glines = g.lines, isLit = !!(opts.lit && opts.lit(c));
+    const mine = isLit ? new Array(ls.length) : null;
+    for (let i = 0; i < ls.length; i++) {
+      const l = ls[i];
+      const entry = l.n ? { n: l.n, half } : { p: l.p, t: l.t, half };
+      glines.push(entry);
+      if (mine) mine[i] = entry;
     }
+    if (mine) lit.push({ color: paint, z, on: true, lines: mine });
   }
   const out = [...groups.values()].sort((a, b) => a.z - b.z || (a.color < b.color ? -1 : 1));
   return lit.length ? out.concat(lit) : out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The kagome weave (his ask of Thu 3 Dec 2026: "Implement the weave suggestions for the fenchel Nielsen visualizer
-// ... patterns where I don't have ... strands of the same color intersecting at one place. And I like this
-// Kagome-style layering where things go over and under"; the suggestions are those of the study "Orbifold weaves in
-// depth", #recommendations).
-//
-// WHICH BANDS. One band of each colour: of the classes of one colour, the shortest, and no other that crosses it
-// (two of one colour that do not cross, such as the waists of two handles, are both drawn). So no two bands of one
-// colour cross, and on a sphere with four point features the picture is three bands, one of each way of pairing them,
-// woven as a kagome is. The colours are those of the Weave (groupsOf), but for the ramp of the bands through a handle:
-// a colour here says only what a band parts or runs through.
-//
-// TIES. Two classes of one colour can be equally long: on every sphere with four point features as a page opens it
-// (Twist 0, where the surface is its own mirror image), the two shortest of the third colour are mirror images. A rule
-// that drew the shorter would jump there, and one that drew both would cross them. Here one of the two is chosen,
-// the same at every such tie, and from the surface alone, so that a Cut changes nothing: the one that a twist along
-// the bands of the other colours shortens, the first colour in the ring counting by far the most (`rate`, Wolpert's
-// formula: the mirror image of a band is lengthened by the twist that shortens it).
-// It stays drawn until the other is shorter by about EPS of their length, and over MU the two then trade places: the
-// one narrows to nothing, and only then does the other widen, so that no jump is made and two bands of one colour that
-// cross are never drawn at once (for a moment, in the middle of the change, neither is). A cut of the page is chosen
-// before any band that ties with it, and where two lean alike, the one first by name.
-//
-// OVER AND UNDER. By colour alone, so that nothing a slider does can turn a crossing over: the colours stand in a
-// ring, CYCLE (the eight hues, then gray), and a band of one colour lies over a band of another when the second
-// stands an odd number of steps after the first, round the ring. Every colour lies over four and under four; on a
-// sphere with four point features this is the study's colour cycle, blue over vermilion over purple over blue, the
-// kagome's own layering. Where three bands of three colours share a point it cannot be drawn (each lies over the next):
-// there the picture is painted in a fixed order, which moves with the bands as smoothly as they move.
-//
-// No DOM here and no drawing: disc.js paints what kagomeOf says (the groups bottom first, and over each the groups
-// above it in the pile that it lies over, which it is painted over again).
+// Clearance-gated Kagome weave: one active band per color, cyclic over/under layering, and minimax triple separation.
 
 /** The ring of colours the over and under reads: a band of colour a lies over one of colour b when b stands an odd number of steps after a. */
 export const CYCLE = [...PARTS, PLAIN].map((h) => h.toUpperCase());
@@ -564,6 +525,33 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
     return Math.abs(a[0] - s * b[0]) < 1e-6 && Math.abs(a[1] - s * b[1]) < 1e-6 && Math.abs(a[2] - s * b[2]) < 1e-6;
   };
 
+  const recordCross = (a, b, list, P, zLim) => {
+    const pk = pKeyOf(a.k, b.k), g = mdotL(a.n, b.n);
+    if (Math.abs(g) >= 1 - 1e-12) {
+      const d = Math.acosh(Math.max(1, Math.abs(g))), prev = pairDisj.get(pk);
+      if (prev === undefined || d < prev) pairDisj.set(pk, d);
+      return;
+    }
+    if (P && !b.inBase) return;
+    const c = mcrossL(a.n, b.n), cc = -mdotL(c, c);
+    if (!(cc > 0)) return;
+    const invC = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * invC, c[1] * invC, c[2] * invC];
+    if (P) {
+      for (let si = 0; si < P.real.length; si++) if (mdotL(X, P.sn[P.real[si]]) > 1e-5) return;
+    } else if (X[2] > zLim) {
+      return;
+    }
+    pairCross.add(pk);
+    const sin12 = Math.sqrt(Math.max(1e-8, 1 - g * g));
+    const maxSh = Math.sinh(Math.min(6, Math.asinh(shH / sin12) + 2 * Hmax));
+    for (let lIdx = 0; lIdx < list.length; lIdx++) {
+      const l = list[lIdx];
+      if (l === a || l === b || Math.abs(mdotL(X, l.n)) > maxSh) continue;
+      const r = hypTripleClearance(a.n, b.n, l.n, X), tk = tKeyOf(a.k, b.k, l.k), prev = tripleClr.get(tk);
+      if (prev === undefined || r < prev) tripleClr.set(tk, r);
+    }
+  };
+
   if (rings) {
     for (let ri = 0; ri < rings.length; ri++) {
       const { P, nodes } = rings[ri];
@@ -596,29 +584,7 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
         for (let j = 0; j < envLs.length; j++) {
           const b = envLs[j];
           if (b === a || (b.inBase && a.idx > b.idx)) continue;
-          const pk = pKeyOf(a.k, b.k), g = mdotL(a.n, b.n);
-          if (Math.abs(g) >= 1 - 1e-12) {
-            const d = Math.acosh(Math.max(1, Math.abs(g))), prev = pairDisj.get(pk);
-            if (prev === undefined || d < prev) pairDisj.set(pk, d);
-            continue;
-          }
-          if (!b.inBase) continue;
-          const c = mcrossL(a.n, b.n), cc = -mdotL(c, c);
-          if (!(cc > 0)) continue;
-          const invC = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * invC, c[1] * invC, c[2] * invC];
-          let inside = true;
-          for (let si = 0; si < P.real.length; si++) if (mdotL(X, P.sn[P.real[si]]) > 1e-5) { inside = false; break; }
-          if (!inside) continue;
-          pairCross.add(pk);
-          const sin12 = Math.sqrt(Math.max(1e-8, 1 - g * g));
-          const maxSh = Math.sinh(Math.min(6, Math.asinh(shH / sin12) + 2 * Hmax));
-          for (let lIdx = 0; lIdx < envLs.length; lIdx++) {
-            const l = envLs[lIdx];
-            if (l === a || l === b) continue;
-            if (Math.abs(mdotL(X, l.n)) > maxSh) continue;
-            const r = hypTripleClearance(a.n, b.n, l.n, X), tk = tKeyOf(a.k, b.k, l.k), prev = tripleClr.get(tk);
-            if (prev === undefined || r < prev) tripleClr.set(tk, r);
-          }
+          recordCross(a, b, envLs, P, 0);
         }
       }
     }
@@ -631,29 +597,7 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
       if (Math.abs(n[2]) <= Math.sinh(Rcheck + 0.8)) ls.push({ k: l.k, n });
     }
     for (let i = 0; i < ls.length; i++) {
-      const a = ls[i];
-      for (let j = i + 1; j < ls.length; j++) {
-        const b = ls[j], pk = pKeyOf(a.k, b.k), g = mdotL(a.n, b.n);
-        if (Math.abs(g) >= 1 - 1e-12) {
-          const d = Math.acosh(Math.max(1, Math.abs(g))), prev = pairDisj.get(pk);
-          if (prev === undefined || d < prev) pairDisj.set(pk, d);
-          continue;
-        }
-        const c = mcrossL(a.n, b.n), cc = -mdotL(c, c);
-        if (!(cc > 0)) continue;
-        const invC = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * invC, c[1] * invC, c[2] * invC];
-        if (X[2] > zLim) continue;
-        pairCross.add(pk);
-        const sin12 = Math.sqrt(Math.max(1e-8, 1 - g * g));
-        const maxSh = Math.sinh(Math.min(6, Math.asinh(shH / sin12) + 2 * Hmax));
-        for (let m = 0; m < ls.length; m++) {
-          if (m === i || m === j) continue;
-          const l = ls[m];
-          if (Math.abs(mdotL(X, l.n)) > maxSh) continue;
-          const r = hypTripleClearance(a.n, b.n, l.n, X), tk = tKeyOf(a.k, b.k, l.k), prev = tripleClr.get(tk);
-          if (prev === undefined || r < prev) tripleClr.set(tk, r);
-        }
-      }
+      for (let j = i + 1; j < ls.length; j++) recordCross(ls[i], ls[j], ls, null, zLim);
     }
   }
   const res = { tripleClr, pairDisj, pairCross };

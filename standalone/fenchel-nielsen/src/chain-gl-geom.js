@@ -2,8 +2,8 @@
 // and comma/ribbon polygon tessellation helpers for chain-gl.
 
 import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
-import { srgbChanToLin, rgbToLin, parseHexRgb } from './gl-math.js';
-export { srgbChanToLin, rgbToLin, parseHexRgb };
+import { srgbChanToLin, rgbToLin, parseHexRgb, safeHexRgb } from './gl-math.js';
+export { srgbChanToLin, rgbToLin, parseHexRgb, safeHexRgb };
 
 /** Pure shutter-plan solver for 1-pass / 2-pass / coprime-tent GPU motion blur (exported for unit tests). */
 export function resolveBlurPlan(motion, travelPx, {
@@ -89,12 +89,13 @@ export function rgbaOverGroundToLin(rgba, gRgb, gLin) {
   const den = d0 * d0 + d1 * d1 + d2 * d2;
   const aBest = den > 1e-12 ? (e0 * d0 + e1 * d1 + e2 * d2) / den : a;
   let aMin = 1e-4;
-  if (g0 > 1e-6) { const lo = 1 - m0 / g0; if (lo > aMin) aMin = lo; }
-  if (g0 < 1 - 1e-6) { const hi = (m0 - g0) / (1 - g0); if (hi > aMin) aMin = hi; }
-  if (g1 > 1e-6) { const lo = 1 - m1 / g1; if (lo > aMin) aMin = lo; }
-  if (g1 < 1 - 1e-6) { const hi = (m1 - g1) / (1 - g1); if (hi > aMin) aMin = hi; }
-  if (g2 > 1e-6) { const lo = 1 - m2 / g2; if (lo > aMin) aMin = lo; }
-  if (g2 < 1 - 1e-6) { const hi = (m2 - g2) / (1 - g2); if (hi > aMin) aMin = hi; }
+  const boundA = (m, g) => {
+    if (g > 1e-6) aMin = Math.max(aMin, 1 - m / g);
+    if (g < 1 - 1e-6) aMin = Math.max(aMin, (m - g) / (1 - g));
+  };
+  boundA(m0, g0);
+  boundA(m1, g1);
+  boundA(m2, g2);
   const aL = Math.max(aMin, Math.min(1, aBest));
   const clamp01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
   return [
@@ -343,24 +344,14 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
   return { data: new Float32Array(verts), vertCount: verts.length / 8 };
 }
 
-export function safeHexRgb(hex, fallback) {
-  if (typeof hex === 'string' && hex.length >= 7 && hex[0] === '#') return parseHexRgb(hex);
-  return fallback;
-}
-
 export function parseCssColor(col, fallback) {
-  if (!col) return fallback;
-  if (typeof col === 'string') {
-    if (col[0] === '#' && col.length >= 7) {
-      const rgb = parseHexRgb(col);
-      return [rgb[0], rgb[1], rgb[2], 1];
-    }
-    const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(col);
-    if (m) {
-      return [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
-    }
+  if (typeof col !== 'string') return fallback;
+  if (col[0] === '#' && col.length >= 7) {
+    const rgb = parseHexRgb(col);
+    return [rgb[0], rgb[1], rgb[2], 1];
   }
-  return fallback;
+  const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(col);
+  return m ? [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]] : fallback;
 }
 
 export function mixRgb(a, b, t) {

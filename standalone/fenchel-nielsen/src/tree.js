@@ -1,52 +1,4 @@
-// tree.js — a sphere with cone points as a tree of pairs of pants, and its pattern as a tiling by their hexagons.
-//
-// THE STATE (plain data, the whole shape):
-//   orders  [p0, p1, ...]            the cone points: feature f has order orders[f] (Infinity: a cusp, pants.js)
-//   H                                the number of handles (0 on a sphere)
-//   pants   [[e, e, e], ...]         each end { f } (a cone point), { c } (a cut) or { c, s } (one END of a handle: side
-//                                    s = 0, "o-", or 1, "o+", of its waist), counter-clockwise round the hexagon
-//   cuts    { id: { len, tw, vis } } a cut's length, its twist in turns, and vis = 0 (hidden: a coordinate the page
-//                                    holds still) or 1, 2, 3 ... (cut by the person, in that order)
-//                                    A handle's WAIST (the curve round its tube) is a cut with o = the handle's
-//                                    number: it is there from the start, always visible, and both of its sides are
-//                                    features (his words, 27 Nov 2026: "labeling features like o-, o+ for the handle
-//                                    points"). With every waist cut open the surface is a sphere with holes, so each
-//                                    piece is planar and every other cut parts it in two.
-//   B                                the number of mirrors. A MIRROR is a cut with mir = its number: a closed geodesic
-//                                    the surface ends at, with the pattern's own reflection in it. It has a length and
-//                                    no twist, ONE side (one end of one pair of pants), is there from the start, and is
-//                                    a feature like a cone point.
-//   F                                the number of OPEN FUNNELS (his ask, Wed 2 Dec 2026: "Find way to incorporate
-//                                    specifying open funnels ... as a valid input"). A funnel is an end where the
-//                                    surface runs out to infinity, flaring: beyond a closed geodesic, its CUFF, lies
-//                                    nothing more of the pattern. It is built as a mirror that reflects nothing: the
-//                                    first F of the B mirrors are funnels, their cuts marked open: 1 (a length and no
-//                                    twist, ONE side, a feature). Across such a cuff a tile has no neighbour.
-//   corners [m0, m1, ...]            the corner points of the crowns. A CROWN is a mirror with corners (his words,
-//                                    29 Nov 2026: "mirror with corner points is a crown"): where two mirror lines meet
-//                                    at the angle pi / m (m = Infinity: at no angle, at a point of the rim; in the
-//                                    double that is a cusp, and pants.js builds it as one). It hangs on the surface by a NECK, a cut with crown = its
-//                                    number (two sides, a length and a twist, there from the start; from the surface's
-//                                    side it is a feature), and behind the neck lies its COLLAR, built here as the
-//                                    double of what it is: pairs of pants whose own mirror images make up the rest.
-//                                      - the collar's top pants is [neck, neck's twin, x]: end 1 = { c: neck, twin: 1 }
-//                                        leads to the MIRROR IMAGE of what lies across the neck (the pants are
-//                                        symmetric in the line between the two, and that line is the mirror);
-//                                      - a corner is an end { k } (a cone point of the double, of order corners[k]);
-//                                        the other collar pants have corners and hidden cuts for ends, and their
-//                                        SEAMS are mirrors (a hidden cut there is an arc square to the mirror, twice).
-//   root, view                       the pair of pants whose standard position the motion `view` carries into the picture
-//
-// Every cut, hidden or not, is a Fenchel-Nielsen coordinate pair; the hidden ones complete the visible ones to a full
-// set, so that moving one slider says what stays put.
-//
-//   defaultState(orders)             the double of the polygon with those corner angles that has an inscribed circle
-//   geometry(state) -> geo           hexagons, neighbours of every tile, where each pair of pants stands
-//   tilesWithin(geo, zmax)           the hexagon tiles whose centre is within acosh(zmax) of the picture's centre
-//   pieces(state)                    what the visible cuts part the surface into
-//
-// A TILE is { y, par, M }: the hexagon of pants y (par 0) or its mirror image (par 1), carried by the motion M
-// (orientation-reversing when par is 1) from the standard position of pants y.
+// tree.js — hyperbolic orbifolds as trees of pairs of pants and their tile walks.
 
 import { I3, mul, mulAll, mulInto, apply, applyInto, inv, invInto, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy, tidyInto, reflect, det, horo, footOn } from './hyp.js';
 import { hexagon, glue, exists } from './pants.js';
@@ -57,23 +9,12 @@ defineFlag('uhp.frustumPrune', true, { desc: 'Prune hyperbolic tile walks and sc
 export const TW_HALF = 0.5;
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 export const LEN_MIN = 0.6, LEN_MAX = 7;
-/**
- * What a length may be at all. A cut is made as long as it comes out (up to 12, and as short as two near cone points
- * give), so its slider reaches beyond 0.6 .. 7 to where it stands; and the engine must take every value of that
- * slider. (It held every length to 0.6 .. 7 until Mon 30 Nov 2026: a cut made 7.38 long snapped to 7 at the first
- * touch of its Length slider.)
- */
 export const LEN_FLOOR = 0.05, LEN_CEIL = 13;
 export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
 
-/** The name of an end, the same wherever it is met: f3, c7, or c7- / c7+ for the two ends of a handle. */
 export const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.twin ? '~' : e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
 export const sameEnd = (a, b) => keyOf(a) === keyOf(b);
 
-/**
- * Minus the Euler characteristic: cone points, handles and mirrors (B: how many, or the list of their corners:
- * a corner of order m counts half of what a cone point of that order does). Positive: the surface is hyperbolic.
- */
 const mirrorsOf = (B) => (Array.isArray(B) ? B : Array.from({ length: B || 0 }, () => []));
 const deficit = (orders, H = 0, B = 0, X = 0, halfFunnels = 0) => {
   const ms = mirrorsOf(B), hf = halfFunnels || 0;
@@ -82,14 +23,7 @@ const deficit = (orders, H = 0, B = 0, X = 0, halfFunnels = 0) => {
     : ms.reduce((s, cs) => s + 1 + cs.reduce((t, m) => t + (1 - 1 / m) / 2, 0), 0);
   return orders.reduce((s, p) => s + 1 - 1 / p, 0) + 2 * H + (X || 0) + mirrorCost - 2;
 };
-/**
- * F: how many of the mirrors are open funnels (a funnel counts as a mirror does). With a funnel, a surface whose
- * count comes to exactly nothing still stands: two cone points of order 2 and a funnel (22f), a pair of pants squeezed
- * onto the segment between the two, with the funnel all round it. (With a mirror in the funnel's place that is the
- * flat 22*; with a cusp, the frieze 22∞.)
- * Also accepts crosscaps (X), half-funnels (halfFunnels), neck-less hyperbolic mirror doubles (*237, 3*4, *3*, ...),
- * and elementary 2-feature funnel cylinders (ff, f*, f×), or a signature options object.
- */
+
 export function isHyperbolic(orders, H = 0, B = 0, F = 0, X = 0, halfFunnels = 0) {
   if (orders && !Array.isArray(orders) && typeof orders === 'object') {
     const o = orders, f = o.funnels ?? o.F ?? 0;
@@ -106,33 +40,23 @@ export function isHyperbolic(orders, H = 0, B = 0, F = 0, X = 0, halfFunnels = 0
   return false;
 }
 export const areaOf = (orders, H = 0, B = 0, X = 0, halfFunnels = 0) => 2 * Math.PI * deficit(orders, H, B, X, halfFunnels);
-/**
- * The lengths a surface with handles opens with: its waists, and its hidden cuts. Thin handles in roomy pieces:
- * with every cut as long as the cuff of a regular pair of pants (2.63) the cut round one end of each of two handles
- * would be 8 to 11 long; with these it is 5 to 9, and can be made.
- */
 export const WAIST0 = 2.0, HIDDEN0 = 3.6;
-/** The length a mirror opens with; a crown's neck; the closed curve of an arc across a crown's collar; a crosscap's core. */
 export const MIRROR0 = 2.4, NECK0 = 2.4, ARC0 = 2.4, CROSS0 = 2.4;
-/** The length an open funnel's cuff opens with. */
 export const FUNNEL0 = 2.4;
 
-/** The inradius and the corners' directions of the polygon with angles pi / p_i that has an inscribed circle. */
 export function tangential(orders) {
   const al = orders.map((p) => Math.PI / (2 * p));
   const sum = (r) => al.reduce((s, a) => s + Math.asin(Math.min(1, Math.cos(a) / Math.cosh(r))), 0);
-  let lo = 0, hi = 30;                         // sum decreases from (n pi - sum of the angles) / 2 > pi to 0
+  let lo = 0, hi = 30;
   for (let it = 0; it < 200; it++) { const mid = (lo + hi) / 2; if (sum(mid) > Math.PI) lo = mid; else hi = mid; }
   const r = (lo + hi) / 2, phi = al.map((a) => Math.asin(Math.min(1, Math.cos(a) / Math.cosh(r))));
   const theta = [0];
   for (let i = 1; i < orders.length; i++) theta.push(theta[i - 1] + phi[i - 1] + phi[i]);
-  // side i joins corners i and i + 1 and touches the circle at theta_i + phi_i
   const touch = theta.map((t, i) => t + phi[i]);
   const gap = (i, j) => { const c = Math.sinh(r) ** 2 - Math.cosh(r) ** 2 * Math.cos(touch[i] - touch[j]); return Math.acosh(Math.max(1, c)); };
   return { r, phi, theta, touch, gap };
 }
 
-/** Pick the first non-flat pair of pants in st (falling back to 0). */
 function firstNonFlat(st) {
   for (let y = 0; y < st.pants.length; y++) {
     if (!hexagon(st.pants[y].map((e) => endSpec(st, e))).flat) return y;
@@ -140,30 +64,14 @@ function firstNonFlat(st) {
   return 0;
 }
 
-/**
- * The pair of pants a kaleidoscope with no neck stands on as it is built (defaultState: the four kinds of
- * mirrorDouble), found again from the state alone. Centre (model.js, recentre) stands a state on the pair of pants
- * its page opened on, which the state says (st.home); a state that says nothing, one a Cut or a Join has just made,
- * is stood on this one. Until Fri 4 Dec 2026 Centre stood every surface on its first pair of pants, and one built on
- * another (∗2223, whose first is flat; 2∗222; ∗22∗22) came back standing otherwise than it had opened. Where the
- * middle is a corner or a cone point, several tiles hold it, and which of them the tree is stood on next (reroot)
- * follows from where it stood: from the same pair of pants the view's numbers come out the same too.
- * (Any other surface: its first pair of pants.)
- */
 export function homeRoot(st) {
   if (st.elementary || !st.mirrorDouble) return 0;
   if (st.mirrorDouble === 'half-funnel' || st.mirrorDouble === 'poly') return firstNonFlat(st);
-  // (a collar's top pair of pants: [the cone point, its twin, the rest] or [the neck, its twin, the rest]; the first there is)
   const top = st.pants.findIndex((p) => p[1].twin && ((p[0].f !== undefined && p[1].f === p[0].f) || (p[0].c !== undefined && p[1].c === p[0].c)));
   if (st.mirrorDouble === 'cone-crown') return top >= 0 && !hexagon(st.pants[top].map((e) => endSpec(st, e))).flat ? top : firstNonFlat(st);
   return top >= 0 ? top : 0;
 }
 
-/**
- * The pair of pants in the middle of a state's tree: the one whose farthest pair is the nearest (the first such). Two
- * pairs are neighbours where they share a curve. 0 where the first pair is as near to all the others as any is: a
- * tree of one pair or two, and a tree in two parts.
- */
 export function middlePair(st) {
   const n = st.pants.length;
   if (n < 3) return 0;
@@ -182,70 +90,65 @@ export function middlePair(st) {
   return best;
 }
 
-/**
- * Does the state stand on the middle pair of its tree, as a surface of handles and ends with a funnel among them is
- * built standing (defaultState has the reason)? Such a surface stands on the closed geodesic nearest that pair's
- * middle (funnelView). y: the pair asked about; the page asks of st.home, the pair the state was built standing on.
- */
 export function standsMid(st, y = st ? st.root : 0) {
   return !!(st && st.H > 0 && st.F > 0 && !st.orders.length && !st.mirrorDouble && !st.elementary && !(st.corners && st.corners.length)
     && st.H + st.B + st.X <= 5 && y !== 0 && y === middlePair(st));
 }
 
-/** Build a balanced binary triangulation of an n-gon (n >= 9) from its tangential polygon T. */
-function buildBalancedPolygon(st, ends, T, makeCut) {
-  const n = ends.length;
+function buildBalancedTree(st, units, makeCut, leftLean = false) {
   const buildSub = (lo, hi) => {
-    if (lo === hi) return ends[lo];
-    const mid = (lo + hi) >> 1;
+    if (lo === hi) return units[lo];
+    const mid = leftLean ? (lo + hi - 1) >> 1 : (lo + hi) >> 1;
     const L = buildSub(lo, mid), R = buildSub(mid + 1, hi);
-    const id = makeCut(2 * T.gap((lo - 1 + n) % n, hi));
+    const id = makeCut(lo, hi);
     st.pants.push([L, R, { c: id }]);
     return { c: id };
   };
-  const a = Math.floor(n / 3), b = Math.floor((2 * n) / 3);
-  const g0 = buildSub(0, a - 1);
-  const g1 = buildSub(a, b - 1);
-  const g2 = buildSub(b, n - 1);
+  const n = units.length, a = Math.floor(n / 3), b = Math.floor((2 * n) / 3);
+  const g0 = buildSub(0, a - 1), g1 = buildSub(a, b - 1), g2 = buildSub(b, n - 1);
   st.root = st.pants.length;
   st.pants.push([g0, g1, g2]);
 }
 
-/**
- * Build the default hyperbolic state.
- * Backward-compatible signatures:
- *   defaultState(orders, H = 0, mirrors = 0, funnels = 0)
- *   defaultState(orders, H, mirrors, funnels, cross, halfFunnels)
- *   defaultState(orders, H, mirrors, funnels, { cross, halfFunnels, mirrorDouble, elementary, showArcs, halfFunnelLayout })
- *   defaultState({ orders, handles, mirrors, funnels, cross, halfFunnels, mirrorDouble, elementary, showArcs, halfFunnelLayout })
- */
+function buildFanChain(st, units, makeCut) {
+  const n = units.length;
+  if (n === 3) { st.pants.push([units[0], units[1], units[2]]); return; }
+  let c = makeCut(1);
+  st.pants.push([units[0], units[1], { c }]);
+  for (let j = 2; j <= n - 3; j++) { const d = makeCut(j); st.pants.push([{ c }, units[j], { c: d }]); c = d; }
+  st.pants.push([{ c }, units[n - 2], units[n - 1]]);
+}
+
+function addCollarChain(st, topEnd, cs, arcIdx, visStep) {
+  const first = st.corners.length;
+  st.corners.push(...cs);
+  let last = { k: first };
+  for (let j = 1; j < cs.length; j++) {
+    const id = st.nextCut++, vis = visStep ? visStep() : 0;
+    st.cuts[id] = { len: ARC0, tw: j === cs.length - 1 ? 0.25 : 0, vis, arc: arcIdx };
+    st.pants.push([last, { k: first + j }, { c: id }]);
+    last = { c: id };
+  }
+  const topIdx = st.pants.length;
+  st.pants.push([topEnd, { ...topEnd, twin: 1 }, last]);
+  return { first, topIdx };
+}
+
 export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = null, halfFunnelsArg = 0) {
   let cross = 0, halfFunnels = 0, showArcs = false, halfFunnelLayout = null, colorSym = null;
   if (orders && !Array.isArray(orders) && typeof orders === 'object') {
     const o = orders;
-    orders = o.orders || [];
-    H = o.handles ?? o.H ?? 0;
-    mirrors = o.mirrors ?? o.B ?? 0;
-    funnels = o.funnels ?? o.F ?? 0;
-    cross = o.cross ?? o.X ?? 0;
-    halfFunnels = o.halfFunnels || 0;
-    showArcs = !!o.showArcs;
-    halfFunnelLayout = o.halfFunnelLayout || null;
-    colorSym = o.colorSym || null;
+    orders = o.orders || []; H = o.handles ?? o.H ?? 0; mirrors = o.mirrors ?? o.B ?? 0; funnels = o.funnels ?? o.F ?? 0;
+    cross = o.cross ?? o.X ?? 0; halfFunnels = o.halfFunnels || 0;
+    showArcs = !!o.showArcs; halfFunnelLayout = o.halfFunnelLayout || null; colorSym = o.colorSym || null;
   } else if (typeof opts === 'number') {
-    cross = opts;
-    halfFunnels = halfFunnelsArg || 0;
+    cross = opts; halfFunnels = halfFunnelsArg || 0;
   } else if (opts && typeof opts === 'object') {
-    cross = opts.cross ?? opts.X ?? 0;
-    halfFunnels = opts.halfFunnels || 0;
-    showArcs = !!opts.showArcs;
-    halfFunnelLayout = opts.halfFunnelLayout || null;
-    colorSym = opts.colorSym || null;
+    cross = opts.cross ?? opts.X ?? 0; halfFunnels = opts.halfFunnels || 0;
+    showArcs = !!opts.showArcs; halfFunnelLayout = opts.halfFunnelLayout || null; colorSym = opts.colorSym || null;
   }
-  // (the funnels come first among the mirrors: the mirrors 0 .. F - 1 are open)
   const n = orders.length, F = funnels || 0, X = cross || 0, hf = halfFunnels || 0;
-  const nonFunnelMirrors = mirrorsOf(mirrors);
-  const list = [...Array.from({ length: F }, () => []), ...nonFunnelMirrors], B = list.length;
+  const nonFunnelMirrors = mirrorsOf(mirrors), list = [...Array.from({ length: F }, () => []), ...nonFunnelMirrors], B = list.length;
   if (!isHyperbolic(orders, H, list, F, X, hf)) throw new Error('defaultState: not a hyperbolic surface');
   const st = {
     orders: orders.slice(), H, B, F, X, halfFunnels: hf, mirrorDouble: null, elementary: null,
@@ -253,60 +156,29 @@ export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = nul
     corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0,
   };
 
-  // 1. Half-funnels (*|*|*, *2|*|*, *|*|*|*, etc.): mirrors ending at open half-funnels
   if (hf > 0) {
-    st.mirrorDouble = 'half-funnel';
-    st.B = 1;
-    st.F = 0;
-    st.halfFunnels = hf;
-    const cs = nonFunnelMirrors.length ? nonFunnelMirrors[0] : [];
-    const ends = [];
+    st.mirrorDouble = 'half-funnel'; st.B = 1; st.F = 0; st.halfFunnels = hf;
+    const cs = nonFunnelMirrors.length ? nonFunnelMirrors[0] : [], ends = [];
+    const pushHF = (hIdx) => { const id = st.nextCut++; st.cuts[id] = { len: FUNNEL0, tw: 0, vis: id, mir: hIdx, open: 1, halfFunnel: hIdx }; ends.push({ c: id }); };
     if (Array.isArray(halfFunnelLayout) && halfFunnelLayout.length) {
       let hIdx = 0;
       for (const tok of halfFunnelLayout) {
-        if (tok === '|') {
-          const id = st.nextCut++;
-          st.cuts[id] = { len: FUNNEL0, tw: 0, vis: id, mir: hIdx, open: 1, halfFunnel: hIdx };
-          hIdx++;
-          ends.push({ c: id });
-        } else {
-          const kIdx = st.corners.length;
-          st.corners.push(tok);
-          ends.push({ k: kIdx });
-        }
+        if (tok === '|') pushHF(hIdx++);
+        else { ends.push({ k: st.corners.length }); st.corners.push(tok); }
       }
       st.born = hIdx;
     } else {
-      for (let j = 0; j < cs.length; j++) {
-        st.corners.push(cs[j]);
-        ends.push({ k: j });
-      }
-      for (let j = 0; j < hf; j++) {
-        const id = st.nextCut++;
-        st.cuts[id] = { len: FUNNEL0, tw: 0, vis: id, mir: j, open: 1, halfFunnel: j };
-        ends.push({ c: id });
-      }
+      cs.forEach((c, j) => { st.corners.push(c); ends.push({ k: j }); });
+      for (let j = 0; j < hf; j++) pushHF(j);
       st.born = hf;
     }
     if (st.corners.length) st.crowns = [{ neck: 0, corners: st.corners.map((_, j) => j) }];
-    const N = ends.length;
-    if (N === 3) {
-      st.pants.push([ends[0], ends[1], ends[2]]);
-    } else {
-      const makeArc = () => { const id = st.nextCut++; st.born++; st.cuts[id] = { len: ARC0, tw: 0, vis: st.born, arc: 0 }; return id; };
-      let c = makeArc();
-      st.pants.push([ends[0], ends[1], { c }]);
-      for (let j = 2; j <= N - 3; j++) { const d = makeArc(); st.pants.push([{ c }, ends[j], { c: d }]); c = d; }
-      st.pants.push([{ c }, ends[N - 2], ends[N - 1]]);
-    }
+    buildFanChain(st, ends, () => { const id = st.nextCut++; st.cuts[id] = { len: ARC0, tw: 0, vis: ++st.born, arc: 0 }; return id; });
     st.root = firstNonFlat(st);
-    centreView(st);
-    return st;
+    return centreView(st);
   }
 
   const feats = n + 2 * H + X + B;
-
-  // 2. Elementary hyperbolic 2-funnel cylinder / 1-funnel tubes: ff, f*, f×
   if (feats === 2 && F > 0 && n === 0 && H === 0 && !list.some((cs) => cs.length > 0)) {
     const elem = F === 2 ? 'ff' : X === 1 ? 'fx' : 'f*';
     st.elementary = elem;
@@ -315,136 +187,68 @@ export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = nul
       : elem === 'f*'
       ? { len: MIRROR0, tw: 0, vis: 1, mir: 0, elementary: 'f*' }
       : { len: CROSS0, tw: 0, vis: 1, cross: 0, elementary: 'fx' };
-    st.nextCut = 2;
-    st.born = 1;
-    st.view = I3.slice();
+    st.nextCut = 2; st.born = 1; st.view = I3.slice();
     return st;
   }
 
-  // 3. Neck-less hyperbolic mirror doubles (< 3 features with at least one crown):
-  //    'poly' (*237, *3333, *22222, *23∞, *∞∞∞), 'cone-crown' (3*4, 4*3, 2*32, 2*222, 3*∞),
-  //    'two-border' (*3*, *22*22, *2×, *2f, *2*3)
   if (feats < 3 && list.some((cs) => cs.length > 0)) {
     if (n === 0 && H === 0 && X === 0 && B === 1) {
-      // Case 'poly': *a_1 ... a_m (m >= 3)
       st.mirrorDouble = 'poly';
-      const cs = list[0], m = cs.length;
+      const cs = list[0], m = cs.length, ends = cs.map((_, j) => ({ k: j }));
       st.corners = cs.slice();
       st.crowns = [{ neck: 0, corners: cs.map((_, j) => j) }];
-      if (m === 3) {
-        st.pants.push([{ k: 0 }, { k: 1 }, { k: 2 }]);
-      } else {
+      if (m === 3) st.pants.push(ends);
+      else {
         const T = tangential(cs);
         if (m <= 8) {
-          for (let j = 1; j <= m - 3; j++) st.cuts[j] = { len: 2 * T.gap(j, m - 1), tw: 0, vis: j, arc: 0 };
-          st.nextCut = m - 2;
-          st.born = m - 3;
-          st.pants.push([{ k: 0 }, { k: 1 }, { c: 1 }]);
-          for (let j = 1; j <= m - 4; j++) st.pants.push([{ c: j }, { k: j + 1 }, { c: j + 1 }]);
-          st.pants.push([{ c: m - 3 }, { k: m - 2 }, { k: m - 1 }]);
+          buildFanChain(st, ends, (j) => { const id = st.nextCut++; st.cuts[id] = { len: 2 * T.gap(j, m - 1), tw: 0, vis: ++st.born, arc: 0 }; return id; });
         } else {
-          const ends = cs.map((_, j) => ({ k: j }));
-          buildBalancedPolygon(st, ends, T, (len) => {
-            const id = st.nextCut++;
-            st.born++;
-            st.cuts[id] = { len, tw: 0, vis: st.born, arc: 0 };
-            return id;
-          });
+          buildBalancedTree(st, ends, (lo, hi) => { const id = st.nextCut++; st.cuts[id] = { len: 2 * T.gap((lo - 1 + m) % m, hi), tw: 0, vis: ++st.born, arc: 0 }; return id; });
         }
       }
       st.root = firstNonFlat(st);
-      centreView(st);
-      return st;
+      return centreView(st);
     }
 
     if (n === 1 && H === 0 && X === 0 && B === 1) {
-      // Case 'cone-crown': p*a_1 ... a_m (m >= 1)
       st.mirrorDouble = 'cone-crown';
-      const cs = list[0], m = cs.length;
-      st.corners = cs.slice();
+      const cs = list[0];
       st.crowns = [{ neck: 0, corners: cs.map((_, j) => j) }];
-      let last = { k: 0 };
-      for (let j = 1; j < m; j++) {
-        const id = st.nextCut++;
-        st.born++;
-        st.cuts[id] = { len: ARC0, tw: j === m - 1 ? 0.25 : 0, vis: st.born, arc: 0 };
-        st.pants.push([last, { k: j }, { c: id }]);
-        last = { c: id };
-      }
-      const topIdx = st.pants.length;
-      st.pants.push([{ f: 0 }, { f: 0, twin: 1 }, last]);
+      const { topIdx } = addCollarChain(st, { f: 0 }, cs, 0, () => ++st.born);
       st.root = hexagon(st.pants[topIdx].map((e) => endSpec(st, e))).flat ? firstNonFlat(st) : topIdx;
-      centreView(st);
-      return st;
+      return centreView(st);
     }
 
-    // Case 'two-border': 1 crown + 1 plain border (*, f, ×), OR 2 crowns (*a... *b...)
     st.mirrorDouble = 'two-border';
     const crownIndices = [];
     for (let k = 0; k < B; k++) if (list[k].length) crownIndices.push(k);
+    st.nextCut = 2; st.born = 1;
     if (crownIndices.length === 1) {
       const ci = crownIndices[0], cs = list[ci];
-      st.cuts[1] = X === 1
-        ? { len: CROSS0, tw: 0, vis: 1, cross: 0 }
-        : F === 1
-        ? { len: FUNNEL0, tw: 0, vis: 1, mir: 0, open: 1 }
+      st.cuts[1] = X === 1 ? { len: CROSS0, tw: 0, vis: 1, cross: 0 }
+        : F === 1 ? { len: FUNNEL0, tw: 0, vis: 1, mir: 0, open: 1 }
         : { len: MIRROR0, tw: 0, vis: 1, mir: 1 - ci };
-      st.nextCut = 2;
-      st.born = 1;
-      st.corners = cs.slice();
       st.crowns[ci] = { neck: 1, corners: cs.map((_, j) => j) };
-      let last = { k: 0 };
-      for (let j = 1; j < cs.length; j++) {
-        const id = st.nextCut++;
-        st.born++;
-        st.cuts[id] = { len: ARC0, tw: j === cs.length - 1 ? 0.25 : 0, vis: st.born, arc: ci };
-        st.pants.push([last, { k: j }, { c: id }]);
-        last = { c: id };
-      }
-      const topIdx = st.pants.length;
-      st.pants.push([{ c: 1 }, { c: 1, twin: 1 }, last]);
-      st.root = topIdx;
-      centreView(st);
-      return st;
+      st.root = addCollarChain(st, { c: 1 }, cs, ci, () => ++st.born).topIdx;
     } else {
-      // Two crowns joined by closed geodesic neck c1 (Length + Twist)
       st.cuts[1] = { len: NECK0, tw: 0, vis: 1, crown: 0 };
-      st.nextCut = 2;
-      st.born = 1;
-      for (let idx = 0; idx < crownIndices.length; idx++) {
-        const ci = crownIndices[idx], cs = list[ci], first = st.corners.length;
-        st.corners.push(...cs);
+      crownIndices.forEach((ci, idx) => {
+        const cs = list[ci], { first, topIdx } = addCollarChain(st, { c: 1 }, cs, ci, () => ++st.born);
         st.crowns[ci] = { neck: 1, corners: cs.map((_, j) => first + j) };
-        let last = { k: first };
-        for (let j = 1; j < cs.length; j++) {
-          const id = st.nextCut++;
-          st.born++;
-          st.cuts[id] = { len: ARC0, tw: j === cs.length - 1 ? 0.25 : 0, vis: st.born, arc: ci };
-          st.pants.push([last, { k: first + j }, { c: id }]);
-          last = { c: id };
-        }
-        const topIdx = st.pants.length;
-        st.pants.push([{ c: 1 }, { c: 1, twin: 1 }, last]);
         if (idx === 0) st.root = topIdx;
-      }
-      centreView(st);
-      return st;
+      });
     }
+    return centreView(st);
   }
 
-  // 4. Standard hyperbolic surface with >= 3 features (handles, mirrors, funnels, crowns, crosscaps)
   if (H > 0 || B > 0 || X > 0) {
-    // every handle is cut open along its waist (cuts 1 .. H), every mirror is a cut with one side (H + 1 .. H + B),
-    // and every crosscap is a 1-sided cut (H + B + 1 .. H + B + X), all there from the start; what is left is a sphere
-    // whose features are the cone points, the two ends of each handle, the mirrors and the crosscaps.
     for (let k = 0; k < H; k++) st.cuts[k + 1] = { len: WAIST0, tw: 0, vis: k + 1, o: k };
-    // (a mirror with corners: the cut is its neck, with two sides and a twist; its collar is added below)
     for (let k = 0; k < B; k++) st.cuts[H + k + 1] = list[k].length ? { len: NECK0, tw: 0, vis: H + k + 1, crown: k } : k < F ? { len: FUNNEL0, tw: 0, vis: H + k + 1, mir: k, open: 1 } : { len: MIRROR0, tw: 0, vis: H + k + 1, mir: k };
     for (let k = 0; k < X; k++) st.cuts[H + B + k + 1] = { len: CROSS0, tw: 0, vis: H + B + k + 1, cross: k };
     st.nextCut = H + B + X + 1; st.born = H + B + X;
     const hidden = () => { const id = st.nextCut++; st.cuts[id] = { len: HIDDEN0, tw: 0, vis: 0 }; return id; };
     const ends = (k) => [{ c: k + 1, s: 0 }, { c: k + 1, s: 1 }];
-    const plain = [];                                              // the features that are one end each
+    const plain = [];
     for (let f = 0; f < n; f++) plain.push({ f });
     for (let k = 0; k < B; k++) plain.push({ c: H + k + 1 });
     for (let k = 0; k < X; k++) plain.push({ c: H + B + k + 1 });
@@ -453,101 +257,31 @@ export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = nul
       for (let k = 0; k < H; k++) { const c = hidden(); st.pants.push([...ends(k), { c }]); units.push({ c }); }
       units.push(...plain);
       const M = units.length;
-      if (M === 3) st.pants.push(units);
-      else if (M <= 5) {
-        let c = hidden();
-        st.pants.push([units[0], units[1], { c }]);
-        for (let j = 2; j <= M - 3; j++) { const d = hidden(); st.pants.push([{ c }, units[j], { c: d }]); c = d; }
-        st.pants.push([{ c }, units[M - 2], units[M - 1]]);
-      } else {
-        // Balanced binary pants tree for M >= 6 (cuts matrix-product depth from M-2 to ceil(log2(M/3))+1, e.g. ooooooo!)
-        const buildSub = (arr) => {
-          if (arr.length === 1) return arr[0];
-          if (arr.length === 2) { const c = hidden(); st.pants.push([arr[0], arr[1], { c }]); return { c }; }
-          const mid = arr.length >> 1;
-          const L = buildSub(arr.slice(0, mid)), R = buildSub(arr.slice(mid));
-          const c = hidden();
-          st.pants.push([L, R, { c }]);
-          return { c };
-        };
-        const a = Math.floor(M / 3), b = Math.floor((2 * M) / 3);
-        const g0 = buildSub(units.slice(0, a));
-        const g1 = buildSub(units.slice(a, b));
-        const g2 = buildSub(units.slice(b));
-        st.root = st.pants.length;
-        st.pants.push([g0, g1, g2]);
-      }
-      // A surface of handles and ends with a funnel among them, and no cone point, stands on the pair in the middle
-      // of its tree, as one of six features and more does above. His note of Sun 6 Dec 2026, 13:24, at oof (two
-      // handles and a funnel): "the default view is actually the animation is quite blurry and seems to have wrong
-      // scale ... either improve the rendering or change the, the default starting position for that shape when I
-      // switch to that shape". It stood on its first pair, which is its first handle's own: the middle of the
-      // picture was inside that handle, with the handle's two ends large on either side of it and the second handle
-      // and the funnel small at the rim. On the pair that the two handles and the funnel all open from, each of
-      // them is as near as the others.
-      // Left as they open: a surface with cone points (the picture is centred on their middle whatever pair it
-      // stands on: centreView), and a closed surface of handles alone or with mirrors (ooo, oooo, oo∗). Those are
-      // drawn through the shared pane, which cuts its tile about a point of the pair the picture stands on
-      // (pane.js, tileOf): about the middle pair of ooo, whose three cuffs are equal, that tile comes out with 28
-      // edges for 30 and six of them not on their partners. A surface with a funnel has no such tile.
+      if (M <= 5) buildFanChain(st, units, hidden);
+      else buildBalancedTree(st, units, hidden, true);
       if (H > 0 && F > 0 && M <= 5 && !n && !list.some((cs) => cs && cs.length)) st.root = middlePair(st);
     } else if (H === 2) { const c = hidden(); st.pants.push([...ends(0), { c }], [{ c }, ...ends(1)]); }
     else st.pants.push([...ends(0), plain[0]]);
-    // the collars: behind each crown's neck. Corners a, b, c, ...: the pants [a, b, arc], [arc, c, arc'], ... whose
-    // seams are the mirror, then the top pants [neck, twin, last arc] (with one corner: [neck, twin, corner]). Where
-    // two collar pants meet their mirrors must meet: seams on seams (twist 0), and the top pants' own mirror, the line
-    // through the middle of its side, on a seam of the one below (a quarter turn).
     for (let k = 0; k < B; k++) {
       const cs = list[k], neck = H + k + 1;
       if (!cs.length) continue;
-      const first = st.corners.length;
-      st.corners.push(...cs);
+      const { first } = addCollarChain(st, { c: neck }, cs, k, showArcs ? () => ++st.born : null);
       st.crowns[k] = { neck, corners: cs.map((_, j) => first + j) };
-      let last = { k: first };
-      for (let j = 1; j < cs.length; j++) {
-        const id = st.nextCut++;
-        const vis = showArcs ? ++st.born : 0;
-        st.cuts[id] = { len: ARC0, tw: j === cs.length - 1 ? 0.25 : 0, vis, arc: k };
-        st.pants.push([last, { k: first + j }, { c: id }]);
-        last = { c: id };
-      }
-      st.pants.push([{ c: neck }, { c: neck, twin: 1 }, last]);
     }
-    centreView(st);
-    return st;
+    return centreView(st);
   }
 
-  // 5. Pure cone sphere (H = 0, B = 0, X = 0, n >= 3)
-  if (n === 3) st.pants.push([{ f: 0 }, { f: 1 }, { f: 2 }]);
-  else if (n <= 8) {
+  // Pure cone sphere (H = 0, B = 0, X = 0, n >= 3)
+  const coneEnds = orders.map((_, f) => ({ f }));
+  if (n === 3) st.pants.push(coneEnds);
+  else {
     const T = tangential(orders);
-    for (let j = 1; j <= n - 3; j++) st.cuts[j] = { len: 2 * T.gap(j, n - 1), tw: 0, vis: 0 };
-    st.nextCut = n - 2;
-    st.pants.push([{ f: 0 }, { f: 1 }, { c: 1 }]);
-    for (let j = 1; j <= n - 4; j++) st.pants.push([{ c: j }, { f: j + 1 }, { c: j + 1 }]);
-    st.pants.push([{ c: n - 3 }, { f: n - 2 }, { f: n - 1 }]);
-  } else {
-    const T = tangential(orders), ends = orders.map((_, f) => ({ f }));
-    buildBalancedPolygon(st, ends, T, (len) => {
-      const id = st.nextCut++;
-      st.cuts[id] = { len, tw: 0, vis: 0 };
-      return id;
-    });
+    if (n <= 8) buildFanChain(st, coneEnds, (j) => { const id = st.nextCut++; st.cuts[id] = { len: 2 * T.gap(j, n - 1), tw: 0, vis: 0 }; return id; });
+    else buildBalancedTree(st, coneEnds, (lo, hi) => { const id = st.nextCut++; st.cuts[id] = { len: 2 * T.gap((lo - 1 + n) % n, hi), tw: 0, vis: 0 }; return id; });
   }
-  centreView(st);
-  return st;
+  return centreView(st);
 }
 
-/**
- * The way up of a sphere with a half-turn point, a cusp and one feature more (2 q ∞: 2 3 ∞ is the modular surface,
- * the others Hecke's, and 2 ∞ ∞ their limit): the half-turn point in the middle and its cusp straight up, or null for
- * any other surface. His note of Thu 3 Dec 2026 on 2 3 ∞: "it's not really centered, so I need a nicer canonical
- * orientation ... Maybe there's like four infinity points, so maybe make them in the center." The half-turn swaps
- * the cusp above with one straight below; the third feature's nearest copies then lie level with the middle, left
- * and right, and on 2 3 ∞ (and 2 ∞ ∞) the next two cusps are due east and west: four at the compass points. The upper
- * half-plane, which sends the nearest cusp to its top (chart.js, defaultUhpAngle), then draws the picture of the
- * books: the cusp at ∞ over i.
- */
 function halfTurnView(st, geo) {
   if (st.orders.length !== 3 || st.H || st.B || st.F || st.X || st.halfFunnels || st.mirrorDouble || st.elementary || (st.corners && st.corners.length)) return null;
   const f2 = st.orders.indexOf(2), fi = st.orders.indexOf(Infinity);
@@ -557,34 +291,11 @@ function halfTurnView(st, geo) {
   return mul(rot(Math.PI / 2 - Math.atan2(X[1], X[0])), V);
 }
 
-/**
- * The way up of a kaleidoscope that is a polygon (a disc whose edge is one mirror with corners: ∗246, ∗2223, ∗237,
- * ∗∞∞∞), or null for any other surface. His notes of Fri 4 Dec 2026: "the star 2223, when I click reload, it's not
- * really centered. So I want to make sure that reload chooses the canonical, locations in the [Poincaré] disk at
- * least", and of ∗246, "clicking reload doesn't place it in a nice way, so need some kind of canonical centering
- * view". Until then such a surface stood with the middle of a pair of pants in the middle: of a triangle that is the
- * middle of its three corners, where the pattern has no point of its own; and a polygon of four corners or more is
- * cut into triangles by its arcs, and it opened on one of them and came back, at Centre, on another (∗2223: the first
- * is flat, and it opened on the second).
- *
- * Now a CORNER stands in the middle and a side of the polygon runs from it straight up. Every line of the mirror
- * through that corner is then a line through the middle, so the picture turns onto itself about its middle and is
- * its own mirror image left to right, whatever the polygon's shape.
- *   Which corner: the one of the highest order (of several, the first in the signature). ∗2 q ∞ stands as 2 q ∞
- *   does (halfTurnView), the corner of order 2 in the middle and the corner at infinity straight up: then its corners
- *   at infinity are at the compass points, as he asked of 2 3 ∞.
- *   Which side: the one to the neighbouring corner of the higher order, a corner at infinity before any other; where
- *   the two are alike, to the next corner in the signature.
- *   With every corner at infinity (∗∞∞∞) no corner can stand in the middle: the middle is that of the corners'
- *   horocycles, and the first corner is straight up.
- * None of this asks which pair of pants the tree stands on: opening and Centre give one picture.
- */
 function kaleidoscopeView(st, geo) {
   if (st.mirrorDouble !== 'poly') return null;
   const cs = st.corners || [], m = cs.length;
   if (m < 3) return null;
   for (let k = 0; k < m; k++) if (!geo.corner[k]) return null;
-  // (a corner as the plane has it: its point; at infinity, the vector of its ideal point)
   const at = (k) => { const h = geo.corner[k], e = geo.hex[h.y].end[h.i]; return apply(geo.M[h.y], e.kind === 'cusp' ? e.X : e.P); };
   let mid = -1, up = 0;
   if (m === 3 && cs.includes(2) && cs.includes(Infinity) && cs[3 - cs.indexOf(2) - cs.indexOf(Infinity)] > 2) { mid = cs.indexOf(2); up = cs.indexOf(Infinity); }
@@ -599,23 +310,10 @@ function kaleidoscopeView(st, geo) {
   return mul(rot(Math.PI / 2 - Math.atan2(X[1], X[0])), V);
 }
 
-/**
- * The closed geodesics near the middle of the picture, each as the motion that slides the pattern along it onto
- * itself: [{ len, n, to, from }]. len is how far that motion slides; n the line (hyp.js: the points X with
- * mdot(X, n) = 0), of length 1; to and from its two ends on the rim, as vectors [cos, sin, 1]: `to` is where the
- * motion carries everything, `from` where it comes from.
- * They are read off the tiles: a tile that is the standing one over again is the standing one moved by a motion of
- * the pattern (of a mirror image the motion is taken twice: a slide along a line with the plane turned over, a
- * glide, is then the plain slide along that line by twice as far). Motions that turn about a point slide along no
- * line and are passed over. One line comes up several times, slid along once, twice, by another tile: the shortest
- * slide is kept. reach: how far off a tile may stand (the slides are no longer than that, and their lines no
- * farther from the middle than about half of what is left).
- */
 export function closedLines(geo, reach = 5.5) {
   const st = geo.st;
   if (st.elementary) return [];
   const root = st.root, M0i = inv(geo.M[root]), byLine = new Map();
-  // (a column of (g - a)(g - b): the direction g multiplies by its third factor)
   const kept = (g, a, b) => {
     const A = g.slice(), B = g.slice();
     A[0] -= a; A[4] -= a; A[8] -= a; B[0] -= b; B[4] -= b; B[8] -= b;
@@ -636,26 +334,13 @@ export function closedLines(geo, reach = 5.5) {
     if (!(Math.abs(to[2]) > 1e-12) || !(Math.abs(from[2]) > 1e-12) || !(nn > 1e-12)) continue;
     const e1 = [to[0] / to[2], to[1] / to[2], 1], e0 = [from[0] / from[2], from[1] / from[2], 1], h = 1 / Math.sqrt(nn);
     const a1 = Math.atan2(e1[1], e1[0]), a0 = Math.atan2(e0[1], e0[0]);
-    // (one line, whichever way it is slid along)
     const key = (a1 < a0 ? [a1, a0] : [a0, a1]).map((a) => Math.round(a * 1e7)).join(':');
     const had = byLine.get(key);
     if (!had || len < had.len - 1e-9) byLine.set(key, { len, n: [n[0] * h, n[1] * h, n[2] * h], to: e1, from: e0 });
   }
   return [...byLine.values()];
 }
-/**
- * For a surface built standing on its middle pair (standsMid): how near that pair's middle a closed geodesic must
- * pass to count as going through the pair's body, how long it may be, and how far round the lines are looked for.
- * Every line that near and no longer is seen from the middle within that reach: a tile slid by L along a line d off
- * stands acosh(cosh² d cosh L - sinh² d) away, which is 6.96 for 0.25 and 6.9.
- */
 export const MID = { NEAR: 0.25, LONG: 6.9, REACH: 7 };
-/**
- * The line through the body of the pair the picture stands on. geo: a geometry with that pair's middle in the middle
- * of the picture. Of the closed geodesics that pass within MID.NEAR of it, are no longer than MID.LONG and run along
- * no funnel, the shortest; of several as short, the nearest (of two alike, mirror images in the pair's own symmetry,
- * the first listed). null when there is none.
- */
 export function bodyLine(geo) {
   let best = null;
   for (const l of closedLines(geo, MID.REACH)) {
@@ -665,11 +350,6 @@ export function bodyLine(geo) {
   }
   return best;
 }
-/**
- * The closed geodesic under the middle of the picture: of those through it that run along no funnel, the shortest;
- * null when the middle stands on none (seen within MID.REACH). A surface built standing on its middle pair opens on
- * one, and the slide that goes on runs along it from there (page.js, goLine).
- */
 export function lineUnder(geo) {
   let best = null;
   for (const l of closedLines(geo, MID.REACH)) {
@@ -678,78 +358,40 @@ export function lineUnder(geo) {
   }
   return best;
 }
-/**
- * Does the line l (of closedLines) run along the edge of an open funnel: is there no pattern close beside it, on one
- * hand or the other, where it passes nearest to `mid`? A funnel's cuff is such a line.
- */
 export function alongFunnel(geo, l, mid = ORIGIN) {
   if (!funnelled(geo.st)) return false;
   const foot = footOn(mid, l.n), ch = Math.cosh(0.08), sh = Math.sinh(0.08);
   const beside = (sg) => unitPt([ch * foot[0] + sg * sh * l.n[0], ch * foot[1] + sg * sh * l.n[1], ch * foot[2] + sg * sh * l.n[2]]);
   return !!(funnelAt(geo, beside(1)) || funnelAt(geo, beside(-1)));
 }
-/**
- * How a surface with an open funnel and no cusp opens: the view that has the middle of the picture ON a closed
- * geodesic, and that geodesic upright, one end straight up and the other straight down; null where there is none to
- * be had. V is the view that has the middle of the cone points in the middle (centreView).
- * His note of Sat 5 Dec 2026, 10:53, of the torus with a funnel: "for the OF ... If I keep scrolling up, I hit the
- * funnel and make it so that the default orientation is made so that I keep scrolling up forever without hitting
- * this funnel edge". Such a surface stood with the middle of a pair of pants in the middle, whichever way that pair
- * came out: `of` with its funnel straight above, two units off. On a surface with a funnel almost every way leads
- * into one in the end: the ways that do not are a set of no width at all. The ends of the closed geodesics are
- * among them: a line from anywhere to such an end runs ever nearer to that geodesic, and a closed geodesic goes
- * round the surface for ever and into no funnel. A way that is to go on for ever BOTH ways must have such an end at
- * each end, and the closed geodesic itself is the one such line to be had by rule: so the middle goes onto it (to
- * the foot of where it stood: the nearest point of the line), and whichever way "up" is scrolled, the fingers' way
- * or the eye's, the picture goes along it.
- *   Which geodesic: the shortest (the line the page plays along: page.js, goLine); of several as short, the line
- *   nearest the middle. Not one that runs along a funnel's cuff: the middle would go along the funnel's edge.
- *   On a surface built standing on the middle pair of its tree (standsMid: oof, two handles and a funnel), the line
- *   through that pair's body instead (bodyLine): the shortest closed geodesic that passes within a quarter of a
- *   unit of the pair's middle. On oof it is 5.59 long, passes 0.004 from that middle and goes round through both
- *   handles. The shortest of all is a handle's waist, two units from there: on it the middle of the picture is
- *   inside that handle, with the rest of the surface small at the rim (his note of Sun 6 Dec 2026, 13:24: "seems to
- *   have wrong scale ... change the default starting position for that shape"). Where no such line is seen (the
- *   pair's cuffs drawn long), the shortest of all, as on the others.
- *   Which end up: the one that asks for the smaller turn.
- * A surface with a way up of its own (halfTurnView, kaleidoscopeView) keeps it, and so does one with a cusp, which
- * stands as the books draw it.
- */
+
+function alignToVertical(pt, l) {
+  const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+  const W = toOrigin(footOn(pt, l.n)), Y = apply(W, l.to);
+  if (!Y.every(Number.isFinite)) return null;
+  const a = wrap(Math.PI / 2 - Math.atan2(Y[1], Y[0]));
+  return mul(rot(Math.abs(a) <= Math.PI / 2 ? a : wrap(a + Math.PI)), W);
+}
+
 function funnelView(st, geo, V) {
   if (!funnelled(st) || cusped(st) || st.elementary) return null;
   const mid = apply(inv(V), ORIGIN);
-  const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
   if (standsMid(st)) {
-    // (the lines are listed from the pair's middle: which are seen depends on where they are looked for from)
     const l = bodyLine(geometry({ ...st, view: V }));
-    if (l) {
-      const W = toOrigin(footOn(ORIGIN, l.n)), Y = apply(W, l.to);
-      if (Y.every(Number.isFinite)) {
-        const a = wrap(Math.PI / 2 - Math.atan2(Y[1], Y[0]));
-        return mul(mul(rot(Math.abs(a) <= Math.PI / 2 ? a : wrap(a + Math.PI)), W), V);
-      }
-    }
+    const A = l && alignToVertical(ORIGIN, l);
+    if (A) return mul(A, V);
   }
-  // (three funnels and nothing else, fff: the shortest closed geodesic that is no cuff goes round two of them and is
-  // 5.6 long as the surface opens, so the look is widened once where the first finds none)
   for (const reach of [5.5, 7]) {
     const lines = closedLines(geo, reach).map((l) => ({ ...l, off: Math.abs(mdot(mid, l.n)) })).sort((a, b) => (Math.abs(a.len - b.len) > 1e-6 ? a.len - b.len : a.off - b.off));
     for (const l of lines.slice(0, 24)) {
       if (alongFunnel(geo, l, mid)) continue;
-      const W = toOrigin(footOn(mid, l.n)), Y = apply(W, l.to);
-      if (!Y.every(Number.isFinite)) continue;
-      const a = wrap(Math.PI / 2 - Math.atan2(Y[1], Y[0]));
-      return mul(rot(Math.abs(a) <= Math.PI / 2 ? a : wrap(a + Math.PI)), W);
+      const A = alignToVertical(mid, l);
+      if (A) return A;
     }
   }
   return null;
 }
 
-/**
- * Put the middle of the cone points (with none: of the standing pair of pants) at the picture's centre; a surface
- * with a way up of its own (halfTurnView, kaleidoscopeView) stands that way, and one with an open funnel and no
- * cusp stands on its shortest closed geodesic, upright (funnelView). The pattern itself is not changed by a view.
- */
 export function centreView(st) {
   st.view = I3.slice();
   if (st.elementary) return st;
@@ -843,73 +485,57 @@ export function checkState(st) {
  *   hex[y], M[y] (where pants y stands), nb[y][par] = [{ M, y, par, via }] the tiles next to a tile of pants y
  *   (multiply the tile's motion by M on the right); via = { seam } or { cut }.
  */
+function spreadRootMatrices(st, sides, glueOf) {
+  const M = new Array(st.pants.length).fill(null);
+  M[st.root] = st.view.slice();
+  const todo = [st.root];
+  while (todo.length) {
+    const y = todo.shift();
+    for (let i = 0; i < 3; i++) {
+      const e = st.pants[y][i];
+      if (e.c === undefined || e.twin || st.cuts[e.c].mir !== undefined || st.cuts[e.c].cross !== undefined) continue;
+      const o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
+      if (M[o.y]) continue;
+      M[o.y] = mul(M[y], glueOf[y + ':' + i]);
+      todo.push(o.y);
+    }
+  }
+  return M;
+}
+
 export function geometry(st) {
   if (st.elementary) {
     return {
-      st,
-      elementary: st.elementary,
-      len: st.cuts[1].len,
-      hex: [],
-      nb: [],
-      M: [st.view.slice()],
-      sides: {},
-      home: [],
-      corner: [],
-      glueOf: {},
-      C: [],
-      Ci: [],
-      hc: [],
-      open: null,
-      cam: I3.slice(),
-      camEpoch: 0,
-      camPrev: null,
-      _expectedView: st.view.slice(),
-      _expectedRoot: 0,
+      st, elementary: st.elementary, len: st.cuts[1].len, hex: [], nb: [], M: [st.view.slice()],
+      sides: {}, home: [], corner: [], glueOf: {}, C: [], Ci: [], hc: [], open: null,
+      cam: I3.slice(), camEpoch: 0, camPrev: null, _expectedView: st.view.slice(), _expectedRoot: 0,
     };
   }
   const { sides, home, corner } = incidence(st);
   const hex = st.pants.map((p) => hexagon(p.map((e) => endSpec(st, e))));
   const nb = st.pants.map(() => [[], []]);
   const glueOf = {};
-  // Every neighbour is given twice: as M, between the two tiles' STANDARD frames, and as Mc, between frames at their
-  // CENTRES (Ci[y] carries pants y's standard position to one with its hexagon's centre at the origin; C[y] back).
-  // A hexagon's standard frame sits on one of its seams, and with cuts 7 long that is 6 away from its far end: a walk
-  // that carries tiles by their standard frames takes steps 7 long between frames 12 from the picture, and what
-  // rounding adds grows with every step (seen Mon 30 Nov 2026 on his second state with a Length moved to 1: after a
-  // dozen steps the tiles were nowhere, and the walk did not end). Centres are never farther apart than two tiles
-  // are across, and never farther out than the tile itself.
   const Ci = hex.map((H) => toOrigin(H.centre)), C = Ci.map(inv);
+  const pushMirrorNb = (y, i, c, extra) => {
+    const Rf = reflect(hex[y].end[i].n), Rc = reflect(apply(Ci[y], hex[y].end[i].n)), via = { mirror: c, i, ...extra };
+    nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via }); nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via });
+  };
+  const pushCrossNb = (y, i, c, extra) => {
+    const L = st.cuts[c].len, Ki = hex[y].end[i].K, G = mulAll(Ki, tx(L / 2), ROT_PI, inv(Ki)), Gc = mulAll(Ci[y], G, C[y]), via = { cross: c, i, ...extra };
+    nb[y][0].push({ M: G, Mc: Gc, y, par: 1, via }); nb[y][1].push({ M: G, Mc: Gc, y, par: 0, via });
+  };
+
   for (let y = 0; y < st.pants.length; y++) {
     const H = hex[y];
     for (let k = 0; k < 3; k++) { const Mc = reflect(apply(Ci[y], H.w[k])); nb[y][0].push({ M: H.refl[k], Mc, y, par: 1, via: { seam: k } }); nb[y][1].push({ M: H.refl[k], Mc, y, par: 0, via: { seam: k } }); }
     for (let i = 0; i < 3; i++) {
       const e = st.pants[y][i];
       if (e.c === undefined || e.twin) continue;
-      // a mirror: across it lies this very hexagon, reflected in the cuff
-      // (via also names the step for good, whatever the numbers: the end i it leaves by; across a cut, which of the
-      // tiles along it, m and d; stepOf makes the same step again from that name)
-      if (st.cuts[e.c].mir !== undefined) {
-        // (an open funnel's cuff: nothing lies across it, and no walk goes on from there)
-        if (!st.cuts[e.c].open) { const Rf = reflect(H.end[i].n), Rc = reflect(apply(Ci[y], H.end[i].n)); nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via: { mirror: e.c, i } }); nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via: { mirror: e.c, i } }); }
-        continue;
-      }
-      // a crosscap: 1-sided Möbius cuff of length L; across it lies the opposite parity hexagon rotated by pi and
-      // slid by L/2 along the cuff (exact involution G_cross^2 = I3, flipping par 0 <-> 1, yielding glide reflections
-      // gamma_+- = K_i * tx(+-L/2) * FLIP_Y * K_i^-1 with det = -1 and gamma^2 = K_i * tx(+-L) * K_i^-1)
-      if (st.cuts[e.c].cross !== undefined) {
-        const L = st.cuts[e.c].len, Ki = H.end[i].K, G = mulAll(Ki, tx(L / 2), ROT_PI, inv(Ki)), Gc = mulAll(Ci[y], G, C[y]);
-        nb[y][0].push({ M: G, Mc: Gc, y, par: 1, via: { cross: e.c, i } });
-        nb[y][1].push({ M: G, Mc: Gc, y, par: 0, via: { cross: e.c, i } });
-        continue;
-      }
+      if (st.cuts[e.c].mir !== undefined) { if (!st.cuts[e.c].open) pushMirrorNb(y, i, e.c); continue; }
+      if (st.cuts[e.c].cross !== undefined) { pushCrossNb(y, i, e.c); continue; }
       const cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
-      // Everything is written in the cuff's own coordinate (K_i: 0 at this hexagon's in-foot, running along its side):
-      // this hexagon's side is [0, L/2], its mirror image's [-L/2, 0]; the hexagons across the cuff have their in-feet at
-      // s + m L and run the other way. Each neighbour is K_i * (a slide and a flip) * K_j^-1: no product of large
-      // motions that must cancel, so the tables stay exact to rounding however long the cut is.
       const HB = hex[o.y], s = L / 2 + cut.tw * L, Ki = H.end[i].K, Kji = inv(HB.end[o.i].K), eps = 1e-9 * L;
       glueOf[y + ':' + i] = mulAll(Ki, tx(s), ROT_PI, Kji);
-      // (between the centres: the cuff's own frame as each centre sees it, and the slide along the cuff between them)
       const Ac = mul(Ci[y], Ki), Bc = mul(Kji, C[o.y]);
       for (let m = -2; m <= 2; m++) {
         const u = s + m * L;
@@ -921,42 +547,14 @@ export function geometry(st) {
       }
     }
   }
-  // a neck's twin (end 1 of a collar's top pants, which is symmetric in the line x = 0): across it lies the mirror
-  // image, in that line, of what lies across end 0 (whether a 2-sided neck, a plain mirror *3*, a crosscap *2x, or open funnel *2f)
   for (let y = 0; y < st.pants.length; y++) {
     if (!st.pants[y][1].twin || st.pants[y][1].c === undefined) continue;
-    const c = st.pants[y][1].c, cut = st.cuts[c], H = hex[y];
-    const flipC = reflect(apply(Ci[y], [1, 0, 0]));                        // (the mirror in the line x = 0, as the centre sees it)
-    if (cut.mir !== undefined) {
-      if (!cut.open) {
-        const Rf = reflect(H.end[1].n), Rc = reflect(apply(Ci[y], H.end[1].n));
-        nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via: { mirror: c, i: 1, twin: 1 } });
-        nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via: { mirror: c, i: 1, twin: 1 } });
-      }
-    } else if (cut.cross !== undefined) {
-      const L = cut.len, K1 = H.end[1].K, G = mulAll(K1, tx(L / 2), ROT_PI, inv(K1)), Gc = mulAll(Ci[y], G, C[y]);
-      nb[y][0].push({ M: G, Mc: Gc, y, par: 1, via: { cross: c, i: 1, twin: 1 } });
-      nb[y][1].push({ M: G, Mc: Gc, y, par: 0, via: { cross: c, i: 1, twin: 1 } });
-    } else {
-      for (const par of [0, 1]) for (const r of nb[y][par].slice()) if (r.via.cut !== undefined && String(r.via.cut) === String(c)) nb[y][par].push({ M: mul(FLIP_X, r.M), Mc: mul(flipC, r.Mc), y: r.y, par: r.par, via: { mirror: c, twin: 1, m: r.via.m, d: r.via.d } });
-    }
+    const c = st.pants[y][1].c, cut = st.cuts[c], flipC = reflect(apply(Ci[y], [1, 0, 0]));
+    if (cut.mir !== undefined) { if (!cut.open) pushMirrorNb(y, 1, c, { twin: 1 }); }
+    else if (cut.cross !== undefined) pushCrossNb(y, 1, c, { twin: 1 });
+    else for (const par of [0, 1]) for (const r of nb[y][par].slice()) if (r.via.cut !== undefined && String(r.via.cut) === String(c)) nb[y][par].push({ M: mul(FLIP_X, r.M), Mc: mul(flipC, r.Mc), y: r.y, par: r.par, via: { mirror: c, twin: 1, m: r.via.m, d: r.via.d } });
   }
-  // where each pair of pants stands
-  const M = new Array(st.pants.length).fill(null);
-  M[st.root] = st.view.slice();
-  const todo = [st.root];
-  while (todo.length) {
-    const y = todo.shift();
-    for (let i = 0; i < 3; i++) {
-      const e = st.pants[y][i];
-      if (e.c === undefined || e.twin || st.cuts[e.c].mir !== undefined || st.cuts[e.c].cross !== undefined) continue;
-      const o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
-      if (M[o.y]) continue;
-      M[o.y] = mul(M[y], glueOf[y + ':' + i]);
-      todo.push(o.y);
-    }
-  }
-  // (each hexagon as its centre sees it: what a walk by centres measures and reads; `end` keeps the hexagon's own ends, moved)
+  const M = spreadRootMatrices(st, sides, glueOf);
   const hc = hex.map((H, y) => {
     const verts = H.verts.map((v) => apply(Ci[y], v));
     let maxCoshR = 1;
@@ -964,48 +562,19 @@ export function geometry(st) {
     maxCoshR *= 1 + 1e-10;
     const maxSinhR = Math.sqrt(Math.max(0, maxCoshR * maxCoshR - 1));
     return {
-      verts,
-      sides: H.sides.map((sd) => ({ n: apply(Ci[y], sd.n) })),
-      flat: H.flat,
-      radius: H.radius,
-      maxCoshR,
-      maxSinhR,
+      verts, sides: H.sides.map((sd) => ({ n: apply(Ci[y], sd.n) })), flat: H.flat, radius: H.radius, maxCoshR, maxSinhR,
       end: H.end.map((e) => (e.kind === 'cone' ? { kind: 'cone', P: apply(Ci[y], e.P) } : e.kind === 'cusp' ? { kind: 'cusp', X: apply(Ci[y], e.X) } : { kind: 'cuff', n: apply(Ci[y], e.n) })),
     };
   });
-  // (open: on a surface with open funnels or half-funnels, open[y] = the ends of pants y that are open cuffs, or null; else null)
   const cuffs = st.pants.map((p) => { const a = []; p.forEach((e, i) => { if (e.c !== undefined && st.cuts[e.c].open) a.push(i); }); return a.length ? a : null; });
   return { st, hex, nb, M, sides, home, corner, glueOf, C, Ci, hc, open: cuffs.some(Boolean) ? cuffs : null, cam: I3.slice(), camEpoch: 0, camPrev: null, _expectedView: st.view.slice(), _expectedRoot: st.root };
 }
 
-/**
- * Recompute only geo.M after st.view or st.root changed without changing any cut length, twist, or topology.
- * Bit-for-bit identical to geometry(st) while reusing hex, nb, glueOf, C, Ci, and hc.
- */
 export function reposition(geo, st) {
   if (!geo || geo.st !== st) return geometry(st);
-  if (st.elementary) {
-    geo.M = [st.view.slice()];
-    geo.len = st.cuts[1].len;
-    return geo;
-  }
+  if (st.elementary) { geo.M = [st.view.slice()]; geo.len = st.cuts[1].len; return geo; }
   if (!geo.M || geo.M.length !== st.pants.length) return geometry(st);
-  const { sides, glueOf } = geo;
-  const M = new Array(st.pants.length).fill(null);
-  M[st.root] = st.view.slice();
-  const todo = [st.root];
-  while (todo.length) {
-    const y = todo.shift();
-    for (let i = 0; i < 3; i++) {
-      const e = st.pants[y][i];
-      if (e.c === undefined || e.twin || st.cuts[e.c].mir !== undefined || st.cuts[e.c].cross !== undefined) continue;
-      const o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
-      if (M[o.y]) continue;
-      M[o.y] = mul(M[y], glueOf[y + ':' + i]);
-      todo.push(o.y);
-    }
-  }
-  geo.M = M;
+  geo.M = spreadRootMatrices(st, geo.sides, geo.glueOf);
   return geo;
 }
 
@@ -1117,81 +686,9 @@ export class TileSet {
     }
   }
 
-  findIdxXYZ(y, par, c0, c1, c2, near = 1e-6) {
+  _probeXYZ(y, par, c0, c1, c2, near) {
     const k = 1 / (1 + c2), x = c0 * k, w = c1 * k;
-    if (!Number.isFinite(x + w)) return -1;
-    const fx = x * TS_Q, fy = w * TS_Q, ix = Math.floor(fx), iy = Math.floor(fy), tag = y * 2 + par;
-    const tol = 1e-10 + (near < 0.02 ? near : 0.02) * (1 - x * x - w * w), tq = tol * TS_Q;
-    const g = this.gen, mask = this.mask;
-    const slotGen = this.slotGen, slotIx = this.slotIx, slotIy = this.slotIy, slotTag = this.slotTag, slotX = this.slotX, slotW = this.slotW;
-    let s = tsHash(ix, iy, tag) & mask;
-    while (slotGen[s] === g) {
-      if (slotIx[s] === ix && slotIy[s] === iy && slotTag[s] === tag) {
-        if (Math.abs(slotX[s] - x) < tol && Math.abs(slotW[s] - w) < tol) return this.slotIdx[s];
-      }
-      s = (s + 1) & mask;
-    }
-    const rx = fx - ix, ry = fy - iy;
-    if (rx < tq || rx >= 1 - tq || ry < tq || ry >= 1 - tq) {
-      const x0 = rx < tq ? -1 : 0, x1 = rx >= 1 - tq ? 1 : 0, y0 = ry < tq ? -1 : 0, y1 = ry >= 1 - tq ? 1 : 0;
-      for (let dx = x0; dx <= x1; dx++) for (let dy = y0; dy <= y1; dy++) {
-        if (dx === 0 && dy === 0) continue;
-        const cx = ix + dx, cy = iy + dy;
-        s = tsHash(cx, cy, tag) & mask;
-        while (slotGen[s] === g) {
-          if (slotIx[s] === cx && slotIy[s] === cy && slotTag[s] === tag) {
-            if (Math.abs(slotX[s] - x) < tol && Math.abs(slotW[s] - w) < tol) return this.slotIdx[s];
-          }
-          s = (s + 1) & mask;
-        }
-      }
-    }
-    return -1;
-  }
-
-  findIdx(y, par, c, near = 1e-6) {
-    return this.findIdxXYZ(y, par, c[0], c[1], c[2], near);
-  }
-
-  hasXYZ(y, par, c0, c1, c2, near = 1e-6) {
-    const k = 1 / (1 + c2), x = c0 * k, w = c1 * k;
-    if (!Number.isFinite(x + w)) return false;
-    const fx = x * TS_Q, fy = w * TS_Q, ix = Math.floor(fx), iy = Math.floor(fy), tag = y * 2 + par;
-    const tol = 1e-10 + (near < 0.02 ? near : 0.02) * (1 - x * x - w * w), tq = tol * TS_Q;
-    const g = this.gen, mask = this.mask;
-    const slotGen = this.slotGen, slotIx = this.slotIx, slotIy = this.slotIy, slotTag = this.slotTag, slotX = this.slotX, slotW = this.slotW;
-    let s = tsHash(ix, iy, tag) & mask;
-    while (slotGen[s] === g) {
-      if (slotIx[s] === ix && slotIy[s] === iy && slotTag[s] === tag) {
-        if (Math.abs(slotX[s] - x) < tol && Math.abs(slotW[s] - w) < tol) return true;
-      }
-      s = (s + 1) & mask;
-    }
-    const rx = fx - ix, ry = fy - iy;
-    if (rx < tq || rx >= 1 - tq || ry < tq || ry >= 1 - tq) {
-      const x0 = rx < tq ? -1 : 0, x1 = rx >= 1 - tq ? 1 : 0, y0 = ry < tq ? -1 : 0, y1 = ry >= 1 - tq ? 1 : 0;
-      for (let dx = x0; dx <= x1; dx++) for (let dy = y0; dy <= y1; dy++) {
-        if (dx === 0 && dy === 0) continue;
-        const cx = ix + dx, cy = iy + dy;
-        s = tsHash(cx, cy, tag) & mask;
-        while (slotGen[s] === g) {
-          if (slotIx[s] === cx && slotIy[s] === cy && slotTag[s] === tag) {
-            if (Math.abs(slotX[s] - x) < tol && Math.abs(slotW[s] - w) < tol) return true;
-          }
-          s = (s + 1) & mask;
-        }
-      }
-    }
-    return false;
-  }
-
-  has(y, par, c, near = 1e-6) {
-    return this.hasXYZ(y, par, c[0], c[1], c[2], near);
-  }
-
-  addIdxXYZ(y, par, c0, c1, c2, near = 1e-6, idx = 0) {
-    const k = 1 / (1 + c2), x = c0 * k, w = c1 * k;
-    if (!Number.isFinite(x + w)) return false;
+    if (!Number.isFinite(x + w)) return -2147483648;
     const fx = x * TS_Q, fy = w * TS_Q, ix = Math.floor(fx), iy = Math.floor(fy), tag = y * 2 + par;
     const tol = 1e-10 + (near < 0.02 ? near : 0.02) * (1 - x * x - w * w), tq = tol * TS_Q;
     const g = this.gen, mask = this.mask;
@@ -1199,12 +696,9 @@ export class TileSet {
     const h0 = tsHash(ix, iy, tag);
     let s0 = h0 & mask;
     while (slotGen[s0] === g) {
-      if (slotIx[s0] === ix && slotIy[s0] === iy && slotTag[s0] === tag) {
-        if (Math.abs(slotX[s0] - x) < tol && Math.abs(slotW[s0] - w) < tol) return false;
-      }
+      if (slotIx[s0] === ix && slotIy[s0] === iy && slotTag[s0] === tag && Math.abs(slotX[s0] - x) < tol && Math.abs(slotW[s0] - w) < tol) return s0;
       s0 = (s0 + 1) & mask;
     }
-    // (a match lies within tol, a quarter of a cell at most: so in this cell, or in the next one on a side the point is that near to)
     const rx = fx - ix, ry = fy - iy;
     if (rx < tq || rx >= 1 - tq || ry < tq || ry >= 1 - tq) {
       const x0 = rx < tq ? -1 : 0, x1 = rx >= 1 - tq ? 1 : 0, y0 = ry < tq ? -1 : 0, y1 = ry >= 1 - tq ? 1 : 0;
@@ -1213,22 +707,46 @@ export class TileSet {
         const cx = ix + dx, cy = iy + dy;
         let s = tsHash(cx, cy, tag) & mask;
         while (slotGen[s] === g) {
-          if (slotIx[s] === cx && slotIy[s] === cy && slotTag[s] === tag) {
-            if (Math.abs(slotX[s] - x) < tol && Math.abs(slotW[s] - w) < tol) return false;
-          }
+          if (slotIx[s] === cx && slotIy[s] === cy && slotTag[s] === tag && Math.abs(slotX[s] - x) < tol && Math.abs(slotW[s] - w) < tol) return s;
           s = (s + 1) & mask;
         }
       }
     }
+    this._px = x; this._pw = w; this._pix = ix; this._piy = iy; this._ptag = tag; this._ph0 = h0;
+    return ~s0;
+  }
+
+  findIdxXYZ(y, par, c0, c1, c2, near = 1e-6) {
+    const s = this._probeXYZ(y, par, c0, c1, c2, near);
+    return s >= 0 ? this.slotIdx[s] : -1;
+  }
+
+  findIdx(y, par, c, near = 1e-6) {
+    return this.findIdxXYZ(y, par, c[0], c[1], c[2], near);
+  }
+
+  hasXYZ(y, par, c0, c1, c2, near = 1e-6) {
+    return this._probeXYZ(y, par, c0, c1, c2, near) >= 0;
+  }
+
+  has(y, par, c, near = 1e-6) {
+    return this.hasXYZ(y, par, c[0], c[1], c[2], near);
+  }
+
+  addIdxXYZ(y, par, c0, c1, c2, near = 1e-6, idx = 0) {
+    const p = this._probeXYZ(y, par, c0, c1, c2, near);
+    if (p >= 0 || p === -2147483648) return false;
+    let s0 = ~p;
+    const g = this.gen;
     if (this.n >= this.limit) {
       this._grow();
       const m2 = this.mask, sg2 = this.slotGen;
-      s0 = h0 & m2;
+      s0 = this._ph0 & m2;
       while (sg2[s0] === g) s0 = (s0 + 1) & m2;
     }
     this.slotGen[s0] = g;
-    this.slotIx[s0] = ix; this.slotIy[s0] = iy; this.slotTag[s0] = tag; this.slotIdx[s0] = idx;
-    this.slotX[s0] = x; this.slotW[s0] = w;
+    this.slotIx[s0] = this._pix; this.slotIy[s0] = this._piy; this.slotTag[s0] = this._ptag; this.slotIdx[s0] = idx;
+    this.slotX[s0] = this._px; this.slotW[s0] = this._pw;
     this.n++;
     return true;
   }
@@ -1541,15 +1059,17 @@ export function coshGap(H, M, zmax = Infinity, shmax = 0) {
   return coshGapRow(H, M[6], M[7], M[8], zmax, shmax);
 }
 
+function fillZLim(hc, zmax, shmax, scale = 1, out = null) {
+  const nY = hc.length, arr = out && out.length >= nY ? out : new Float64Array(nY);
+  for (let y = 0; y < nY; y++) {
+    const H = hc[y];
+    arr[y] = H.maxCoshR !== undefined ? (zmax * H.maxCoshR + shmax * H.maxSinhR) * scale : Infinity;
+  }
+  return arr;
+}
+
 const _tnSeenPool = [];
 let _zLimFrontBuf = new Float64Array(16);
-/**
- * The tiles that MEET the disc of radius R round the picture's centre (walking from the tile `from`, default: the one
- * under the centre). Unlike tilesWithin, which goes by where a tile's centre lies, this misses none however long the
- * tiles are: on a surface with cuts 7 long a hexagon is 3.7 long, its centre can be 2 beyond the disc while its end
- * is well inside, and a fifth of the tiles in sight were left out (seen Mon 30 Nov 2026: pieces of the chainmail
- * came and went as a slider moved). Every feature within R of the centre is an end of one of these tiles.
- */
 export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uhpFrustum = null } = {}) {
   if (geo.st.elementary) return elementaryTiles(geo, dirCull ? dirCull.rFront : R, max);
   const start = from || tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
@@ -1574,13 +1094,9 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
       dirCull.shLut = shLut;
     }
   }
-  const hc = geo.hc, nb = geo.nb, Ci = geo.Ci, nY = hc.length;
-  if (_zLimFrontBuf.length < nY) _zLimFrontBuf = new Float64Array(nY);
+  const hc = geo.hc, nb = geo.nb, Ci = geo.Ci;
+  _zLimFrontBuf = fillZLim(hc, zFront, shFront, 1 + 1e-9, _zLimFrontBuf);
   const zLimFront = _zLimFrontBuf;
-  for (let y = 0; y < nY; y++) {
-    const H = hc[y];
-    zLimFront[y] = H.maxCoshR !== undefined ? (zFront * H.maxCoshR + shFront * H.maxSinhR) * (1 + 1e-9) : Infinity;
-  }
   // (the walk carries every tile by the frame at its centre, geo.nb's Mc: see geometry)
   const firstMc = mul(start.M, geo.C[start.y]);
   let uf = normalizeUhpFrustum(uhpFrustum, geo);
@@ -1688,12 +1204,8 @@ export function tilesAroundPoint(geo, pt, R, max = 320) {
   if (!start) return null;
   const T = toOrigin(pt), Ti = inv(T);
   const zR = Math.cosh(R), shR = Math.sinh(R);
-  const hc = geo.hc, nb = geo.nb, Ci = geo.Ci, nY = hc.length;
-  const zLim = new Float64Array(nY);
-  for (let y = 0; y < nY; y++) {
-    const H = hc[y];
-    zLim[y] = H.maxCoshR !== undefined ? (zR * H.maxCoshR + shR * H.maxSinhR) * (1 + 1e-9) : Infinity;
-  }
+  const hc = geo.hc, nb = geo.nb, Ci = geo.Ci;
+  const zLim = fillZLim(hc, zR, shR, 1 + 1e-9);
   const firstTMc = mul(T, mul(start.M, geo.C[start.y]));
   const seen = _tnSeenPool.pop() || new TileSet(512);
   seen.clear();
@@ -1879,34 +1391,37 @@ export function createIncrementalTiler() {
     return { tiles: out, rebuilt: true, why, reused: 0, added: out.length, evicted: 0, relView: I3 };      // (why: what made a walk inside the frame necessary, for whoever asks what a slow frame was doing)
   }
 
-  /** Walk the tiles that reach within R of the origin of the frame in which the tile `start` has the motion start.M, into `set` and the list `into`. */
-  function walk(geo, start, R, max, needM, set, into, uf = null) {
-    const zmax = Math.cosh(R), shmax = Math.sinh(R);
-    const hc = geo.hc, nb = geo.nb, Ci = geo.Ci, nY = hc.length;
-    const zLimByY = new Float64Array(nY);
-    for (let y = 0; y < nY; y++) {
-      const H = hc[y];
-      zLimByY[y] = H.maxCoshR !== undefined ? zmax * H.maxCoshR + shmax * H.maxSinhR : Infinity;
-    }
-    const first = acquireTile(start.y, start.par, needM);
-    mulInto(first.Mca, start.M, geo.C[start.y]);
-    copy9(first.Ma, start.M);
+  function initBfs(job, geo, walkR, startY, startPar, startM, uf) {
+    job.zmax = Math.cosh(walkR);
+    job.shmax = Math.sinh(walkR);
+    job.zLimByY = fillZLim(geo.hc, job.zmax, job.shmax, 1);
+    const first = acquireTile(startY, startPar, job.needM);
+    mulInto(first.Mca, startM, geo.C[startY]);
+    copy9(first.Ma, startM);
     copy9(first.Mc, first.Mca);
-    if (needM) copy9(first.M, first.Ma);
+    if (job.needM) copy9(first.M, first.Ma);
     const fx = first.Mc[2], fy = first.Mc[5], fz = first.Mc[8];
     first.cx = fx; first.cy = fy; first.cz = fz;
     let useUf = uf;
     if (useUf && !uhpPointInFrustum(useUf, fx, fy, fz)) useUf = null;
+    job.useUf = useUf;
+    const uCoreZ = useUf ? useUf.coreZ : 0;
+    job.uCoreNearZ = uCoreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uCoreZ)) + 2 * geoMaxHexR(geo) + 0.15) : 0;
+    first.inView = coshGapLe(geo.hc[startY], first.Mc[6], first.Mc[7], fz, job.zmax, job.shmax);
+    const fsl = 4e-13 * fz * fz;
+    job.set.addIdxXYZ(first.y, first.par, fx, fy, fz, fsl > 1e-6 ? fsl : 1e-6, 0);
+    job.list.push(first);
+    job.q = 0;
+  }
+
+  function advanceBfs(job, sliced, deadline) {
+    const { geo, list: into, set, max, needM, zmax, shmax, zLimByY, useUf, uCoreNearZ } = job;
+    const hc = geo.hc, nb = geo.nb, Ci = geo.Ci;
     const uCos = useUf ? useUf.cosA : 0, uSin = useUf ? useUf.sinA : 0;
     const uXMin = useUf ? useUf.xMin : -Infinity, uXMax = useUf ? useUf.xMax : Infinity;
     const uMaxDen = useUf ? useUf.maxDen : Infinity, uSh = useUf ? useUf.sh : 0;
     const uCoreZ = useUf ? useUf.coreZ : 0;
-    const uCoreNearZ = uCoreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uCoreZ)) + 2 * geoMaxHexR(geo) + 0.15) : 0;
-    first.inView = coshGapLe(hc[start.y], first.Mc[6], first.Mc[7], fz, zmax, shmax);
-    const fsl = 4e-13 * fz * fz;
-    set.addIdxXYZ(first.y, first.par, fx, fy, fz, fsl > 1e-6 ? fsl : 1e-6, 0);
-    into.push(first);
-    let q = 0;
+    let q = job.q, processed = 0;
     for (; q < into.length && into.length < max; q++) {
       const t = into[q], list = nb[t.y][t.par], a = t.Mca;
       const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7], a8 = a[8];
@@ -1946,36 +1461,35 @@ export function createIncrementalTiler() {
         const m4 = a3 * b1 + a4 * b4 + a5 * b7;
         const nt = acquireTile(ry, r.par, needM);
         const dMca = nt.Mca, dMc = nt.Mc, dMa = nt.Ma;
-        dMca[0] = m0; dMca[1] = m1; dMca[2] = cx;
-        dMca[3] = m3; dMca[4] = m4; dMca[5] = cy;
-        dMca[6] = m6; dMca[7] = m7; dMca[8] = cz;
-        dMc[0] = m0; dMc[1] = m1; dMc[2] = cx;
-        dMc[3] = m3; dMc[4] = m4; dMc[5] = cy;
-        dMc[6] = m6; dMc[7] = m7; dMc[8] = cz;
+        dMca[0] = m0; dMca[1] = m1; dMca[2] = cx; dMca[3] = m3; dMca[4] = m4; dMca[5] = cy; dMca[6] = m6; dMca[7] = m7; dMca[8] = cz;
+        dMc[0] = m0; dMc[1] = m1; dMc[2] = cx; dMc[3] = m3; dMc[4] = m4; dMc[5] = cy; dMc[6] = m6; dMc[7] = m7; dMc[8] = cz;
         const ci = Ci[ry];
         const c0 = ci[0], c1 = ci[1], c2 = ci[2], c3 = ci[3], c4 = ci[4], c5 = ci[5], c6 = ci[6], c7 = ci[7], c8 = ci[8];
-        dMa[0] = m0 * c0 + m1 * c3 + cx * c6;
-        dMa[1] = m0 * c1 + m1 * c4 + cx * c7;
-        dMa[2] = m0 * c2 + m1 * c5 + cx * c8;
-        dMa[3] = m3 * c0 + m4 * c3 + cy * c6;
-        dMa[4] = m3 * c1 + m4 * c4 + cy * c7;
-        dMa[5] = m3 * c2 + m4 * c5 + cy * c8;
-        dMa[6] = m6 * c0 + m7 * c3 + cz * c6;
-        dMa[7] = m6 * c1 + m7 * c4 + cz * c7;
-        dMa[8] = m6 * c2 + m7 * c5 + cz * c8;
+        dMa[0] = m0 * c0 + m1 * c3 + cx * c6; dMa[1] = m0 * c1 + m1 * c4 + cx * c7; dMa[2] = m0 * c2 + m1 * c5 + cx * c8;
+        dMa[3] = m3 * c0 + m4 * c3 + cy * c6; dMa[4] = m3 * c1 + m4 * c4 + cy * c7; dMa[5] = m3 * c2 + m4 * c5 + cy * c8;
+        dMa[6] = m6 * c0 + m7 * c3 + cz * c6; dMa[7] = m6 * c1 + m7 * c4 + cz * c7; dMa[8] = m6 * c2 + m7 * c5 + cz * c8;
         if (needM) copy9(nt.M, dMa);
         nt.cx = cx; nt.cy = cy; nt.cz = cz;
         into.push(nt);
         if (into.length >= max) break;
       }
       if (bMask) { t.isBoundary = true; t.bMask = bMask; }
+      if (sliced && (++processed & 63) === 0 && performance.now() >= deadline) {
+        job.q = q + 1;
+        return false;
+      }
     }
+    job.q = q;
     for (let u = q; u < into.length; u++) { into[u].isBoundary = true; into[u].bMask = 15; }
+    return true;
   }
 
-  // A set made ahead reaches this much further than asked, so that it still holds every tile in view once the view
-  // has gone on by less than that; it is asked for well before 3.0 so time-sliced post-frame chunks finish in slack
-  // even during fast wheel-panning without stalling a 120 Hz or 60 Hz frame.
+  function walk(geo, start, R, max, needM, set, into, uf = null) {
+    const job = { geo, max, needM, set, list: into, q: 0, zmax: 0, shmax: 0, zLimByY: null, useUf: null, uCoreNearZ: 0 };
+    initBfs(job, geo, R, start.y, start.par, start.M, uf);
+    advanceBfs(job, false, Infinity);
+  }
+
   const Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(1.45), TRAVEL_AHEAD_AT = 3.0;
 
   function dropAhead() {
@@ -1987,23 +1501,15 @@ export function createIncrementalTiler() {
     if (!spareSet && job.set) spareSet = job.set;
   }
 
-  /**
-   * Make the next set of tiles AHEAD, outside the frame that would have had to, time-sliced across post-frame
-   * slack (`remainingMs` from loop.later) so a 1,500-tile walk + warm never blocks an 8.33 ms 120 Hz beat on iPad
-   * or a 16.67 ms beat on Safari. When `defer` invokes the callback with no `remainingMs` argument (e.g. unit tests
-   * or setTimeout fallback), runs synchronously to completion.
-   */
   function makeAhead(geo, R, max, needM, cam, defer, warm, uf = null) {
     if (ahead) dropAhead();
     const start = tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
-    const sm = start.M;
-    const aheadUf = expandAheadFrustum(uf);
+    const sm = start.M, aheadUf = expandAheadFrustum(uf);
     const job = ahead = {
       geo, R, max, needM, y: start.y, par: start.par,
       M: [sm[0], sm[1], sm[2], sm[3], sm[4], sm[5], sm[6], sm[7], sm[8]],
       cam: cam.slice(), uf: uf ? { ...uf } : null, aheadUf, set: null, list: null, done: false,
-      stage: 0, q: 0, warmIdx: 0,
-      zmax: 0, shmax: 0, zLimByY: null, useUf: null, uCoreNearZ: 0,
+      stage: 0, q: 0, warmIdx: 0, zmax: 0, shmax: 0, zLimByY: null, useUf: null, uCoreNearZ: 0,
     };
     const stepAhead = (remainingMs) => {
       if (ahead !== job) return false;
@@ -2015,114 +1521,12 @@ export function createIncrementalTiler() {
         spareSet = null;
         job.set.clear();
         job.list = [];
-        const walkR = R + AHEAD_MARGIN;
-        job.zmax = Math.cosh(walkR);
-        job.shmax = Math.sinh(walkR);
-        const hc = geo.hc, nY = hc.length;
-        const zLimByY = new Float64Array(nY);
-        for (let y = 0; y < nY; y++) {
-          const H = hc[y];
-          zLimByY[y] = H.maxCoshR !== undefined ? job.zmax * H.maxCoshR + job.shmax * H.maxSinhR : Infinity;
-        }
-        job.zLimByY = zLimByY;
-        const first = acquireTile(job.y, job.par, needM);
-        mulInto(first.Mca, job.M, geo.C[job.y]);
-        copy9(first.Ma, job.M);
-        copy9(first.Mc, first.Mca);
-        if (needM) copy9(first.M, first.Ma);
-        const fx = first.Mc[2], fy = first.Mc[5], fz = first.Mc[8];
-        first.cx = fx; first.cy = fy; first.cz = fz;
-        let useUf = aheadUf;
-        if (useUf && !uhpPointInFrustum(useUf, fx, fy, fz)) useUf = null;
-        job.useUf = useUf;
-        const uCoreZ = useUf ? useUf.coreZ : 0;
-        job.uCoreNearZ = uCoreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uCoreZ)) + 2 * geoMaxHexR(geo) + 0.15) : 0;
-        first.inView = coshGapLe(hc[job.y], first.Mc[6], first.Mc[7], fz, job.zmax, job.shmax);
-        const fsl = 4e-13 * fz * fz;
-        job.set.addIdxXYZ(first.y, first.par, fx, fy, fz, fsl > 1e-6 ? fsl : 1e-6, 0);
-        job.list.push(first);
-        job.q = 0;
+        initBfs(job, geo, R + AHEAD_MARGIN, job.y, job.par, job.M, aheadUf);
         job.stage = 1;
       }
 
       if (job.stage === 1) {
-        const into = job.list, set = job.set, hc = geo.hc, nb = geo.nb, Ci = geo.Ci;
-        const zmax = job.zmax, shmax = job.shmax, zLimByY = job.zLimByY;
-        const useUf = job.useUf, uCoreNearZ = job.uCoreNearZ;
-        const uCos = useUf ? useUf.cosA : 0, uSin = useUf ? useUf.sinA : 0;
-        const uXMin = useUf ? useUf.xMin : -Infinity, uXMax = useUf ? useUf.xMax : Infinity;
-        const uMaxDen = useUf ? useUf.maxDen : Infinity, uSh = useUf ? useUf.sh : 0;
-        const uCoreZ = useUf ? useUf.coreZ : 0;
-        let q = job.q, processed = 0;
-        for (; q < into.length && into.length < max; q++) {
-          const t = into[q], list = nb[t.y][t.par], a = t.Mca;
-          const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7], a8 = a[8];
-          let bMask = 0;
-          for (let k = 0; k < list.length; k++) {
-            const r = list[k], b = r.Mc, ry = r.y;
-            const b2 = b[2], b5 = b[5], b8 = b[8];
-            const cz = a6 * b2 + a7 * b5 + a8 * b8;
-            if (cz > zLimByY[ry]) { bMask |= 1; continue; }
-            let cx = 0, cy = 0, haveXY = false;
-            if (useUf && cz > uCoreZ) {
-              cx = a0 * b2 + a1 * b5 + a2 * b8;
-              cy = a3 * b2 + a4 * b5 + a5 * b8;
-              haveXY = true;
-              const rx = uCos * cx - uSin * cy;
-              const ryU = uSin * cx + uCos * cy;
-              const den = cz - ryU;
-              const coreBit = cz <= uCoreNearZ ? 1 : 0;
-              if (den > uMaxDen) { bMask |= 2 | coreBit; continue; }
-              if (rx < uXMin * den - uSh) { bMask |= 4 | coreBit; continue; }
-              if (rx > uXMax * den + uSh) { bMask |= 8 | coreBit; continue; }
-            }
-            const b0 = b[0], b1 = b[1], b3 = b[3], b4 = b[4], b6 = b[6], b7 = b[7];
-            const m6 = a6 * b0 + a7 * b3 + a8 * b6;
-            const m7 = a6 * b1 + a7 * b4 + a8 * b7;
-            if (!coshGapLe(hc[ry], m6, m7, cz, zmax, shmax)) { bMask |= 1; continue; }
-            if (!haveXY) {
-              cx = a0 * b2 + a1 * b5 + a2 * b8;
-              cy = a3 * b2 + a4 * b5 + a5 * b8;
-            }
-            const idx = into.length;
-            const sl = 4e-13 * cz * cz;
-            if (!set.addIdxXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6, idx)) continue;
-            const m0 = a0 * b0 + a1 * b3 + a2 * b6;
-            const m1 = a0 * b1 + a1 * b4 + a2 * b7;
-            const m3 = a3 * b0 + a4 * b3 + a5 * b6;
-            const m4 = a3 * b1 + a4 * b4 + a5 * b7;
-            const nt = acquireTile(ry, r.par, needM);
-            const dMca = nt.Mca, dMc = nt.Mc, dMa = nt.Ma;
-            dMca[0] = m0; dMca[1] = m1; dMca[2] = cx;
-            dMca[3] = m3; dMca[4] = m4; dMca[5] = cy;
-            dMca[6] = m6; dMca[7] = m7; dMca[8] = cz;
-            dMc[0] = m0; dMc[1] = m1; dMc[2] = cx;
-            dMc[3] = m3; dMc[4] = m4; dMc[5] = cy;
-            dMc[6] = m6; dMc[7] = m7; dMc[8] = cz;
-            const ci = Ci[ry];
-            const c0 = ci[0], c1 = ci[1], c2 = ci[2], c3 = ci[3], c4 = ci[4], c5 = ci[5], c6 = ci[6], c7 = ci[7], c8 = ci[8];
-            dMa[0] = m0 * c0 + m1 * c3 + cx * c6;
-            dMa[1] = m0 * c1 + m1 * c4 + cx * c7;
-            dMa[2] = m0 * c2 + m1 * c5 + cx * c8;
-            dMa[3] = m3 * c0 + m4 * c3 + cy * c6;
-            dMa[4] = m3 * c1 + m4 * c4 + cy * c7;
-            dMa[5] = m3 * c2 + m4 * c5 + cy * c8;
-            dMa[6] = m6 * c0 + m7 * c3 + cz * c6;
-            dMa[7] = m6 * c1 + m7 * c4 + cz * c7;
-            dMa[8] = m6 * c2 + m7 * c5 + cz * c8;
-            if (needM) copy9(nt.M, dMa);
-            nt.cx = cx; nt.cy = cy; nt.cz = cz;
-            into.push(nt);
-            if (into.length >= max) break;
-          }
-          if (bMask) { t.isBoundary = true; t.bMask = bMask; }
-          if (sliced && (++processed & 63) === 0 && performance.now() >= deadline) {
-            job.q = q + 1;
-            return true;
-          }
-        }
-        job.q = q;
-        for (let u = q; u < into.length; u++) { into[u].isBoundary = true; into[u].bMask = 15; }
+        if (!advanceBfs(job, sliced, deadline)) return true;
         job.stage = 2;
         if (sliced && warm && performance.now() >= deadline) return true;
       }
@@ -2336,14 +1740,9 @@ export function createIncrementalTiler() {
     const rv0 = relView[0], rv1 = relView[1], rv2 = relView[2];
     const rv3 = relView[3], rv4 = relView[4], rv5 = relView[5];
     const rv6 = relView[6], rv7 = relView[7], rv8 = relView[8];
-    const hc = geo.hc, nb = geo.nb, Ci = geo.Ci, nY = hc.length;
-    const zEvictLim = new Float64Array(nY);
-    const zCenterLim = new Float64Array(nY);
-    for (let y = 0; y < nY; y++) {
-      const H = hc[y];
-      zEvictLim[y] = H.maxCoshR !== undefined ? zEvict * H.maxCoshR + shEvict * H.maxSinhR : Infinity;
-      zCenterLim[y] = H.maxCoshR !== undefined ? maxCenterGap * H.maxCoshR + shCenter * H.maxSinhR : Infinity;
-    }
+    const hc = geo.hc, nb = geo.nb, Ci = geo.Ci;
+    const zEvictLim = fillZLim(hc, zEvict, shEvict, 1);
+    const zCenterLim = fillZLim(hc, maxCenterGap, shCenter, 1);
     const uCos = uf ? uf.cosA : 0, uSin = uf ? uf.sinA : 0;
     const uXMin = uf ? uf.xMin : -Infinity, uXMax = uf ? uf.xMax : Infinity;
     const uMaxDen = uf ? uf.maxDen : Infinity, uSh = uf ? uf.sh : 0;

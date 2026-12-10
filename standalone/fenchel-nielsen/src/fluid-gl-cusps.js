@@ -241,262 +241,79 @@ export function anyCuspVisible(state, cuspCount) {
   return false;
 }
 
+function setPc(pc, stepVel, stepDye, dtVel, dtDye, velScale, dyeAdvect) {
+  pc.stepVel = stepVel;
+  pc.stepDye = stepDye;
+  pc.dtVel = dtVel;
+  pc.dtDye = dtDye;
+  pc.velScale = velScale;
+  pc.dyeAdvect = dyeAdvect;
+}
+
 export function buildCuspPacing(
-  state,
-  dt,
-  cuspCount,
-  cuspCadence = 'auto',
-  highMotion = false,
-  holdCusps = false,
-  hasLastViewH = false,
-  sliderActive = false,
-  preferStagger = false
+  state, dt, cuspCount, cuspCadence = 'auto', highMotion = false, holdCusps = false,
+  hasLastViewH = false, sliderActive = false, preferStagger = false
 ) {
   const nC = cuspCount || 0;
-  if (nC <= 0) return null;
-  if (cuspCadence === 'off') return null;
+  if (nC <= 0 || cuspCadence === 'off') return null;
   const { visMaxS, visCov60, pacingScratch } = state;
   const cuspTick = state.tick;
   const lazyEnabled = flag('fluid.lazyCusp') !== false;
-  if (sliderActive && lazyEnabled) {
-    const visKnownSlider = !!state.visValid;
-    for (let ci = 0; ci < nC; ci++) {
-      const pc = pacingScratch[ci];
-      const maxS = visKnownSlider ? visMaxS[ci] : 1.0;
-      const cov60 = visKnownSlider ? visCov60[ci] : 1.0;
-      const zoomed = isCuspZoomed(state, ci);
-      pc.stepVel = zoomed;
-      pc.stepDye = zoomed || !visKnownSlider || (maxS > 0.45 && cov60 >= 0.025);
-      pc.dtVel = dt;
-      pc.dtDye = dt;
-      pc.velScale = 1;
-      pc.dyeAdvect = zoomed ? null : 'semilag';
-    }
-    return pacingScratch;
-  }
-  if (cuspCadence === 'zoom') {
-    // Only reached when at least one cusp is zoomed close on screen (cov60 >= 0.25 && maxS >= 2.2).
-    for (let ci = 0; ci < nC; ci++) {
-      const pc = pacingScratch[ci];
-      if (isCuspZoomed(state, ci)) {
-        pc.stepVel = true;
-        pc.stepDye = true;
-        pc.dtVel = dt;
-        pc.dtDye = dt;
-        pc.velScale = 1;
-        pc.dyeAdvect = highMotion ? 'semilag' : null;
-      } else if (!holdCusps && !highMotion && visMaxS[ci] > 0.45) {
-        const doVel = ((cuspTick + ci) % 3) === 0;
-        pc.stepVel = doVel;
-        pc.stepDye = true;
-        pc.dtVel = Math.min(1 / 20, dt * 3);
-        pc.dtDye = dt;
-        pc.velScale = 3;
-        pc.dyeAdvect = 'semilag';
-      } else {
-        pc.stepVel = false;
-        pc.stepDye = false;
-        pc.dtVel = dt;
-        pc.dtDye = dt;
-        pc.velScale = 1;
-        pc.dyeAdvect = 'semilag';
-      }
-    }
-    return pacingScratch;
-  }
   const useLazy = !!(flag('fluid.lazyCusp') && state.visValid && state.warmupFrames >= 6);
-  if (cuspCadence === 'half') {
-    // Round-robin stagger: at most 1 cusp steps velocity+pressure per frame (stride = max(2, nC)),
-    // keeping semilag+seep dye at full rate on visible cusps so there are zero FBO spikes or 30 Hz strobes.
-    const rrStride = Math.max(2, nC);
-    const activeSlot = cuspTick % rrStride;
-    for (let ci = 0; ci < nC; ci++) {
-      const pc = pacingScratch[ci];
-      const maxS = useLazy ? visMaxS[ci] : 1.0;
-      if (isCuspZoomed(state, ci)) {
-        pc.stepVel = true;
-        pc.stepDye = true;
-        pc.dtVel = dt;
-        pc.dtDye = dt;
-        pc.velScale = 1;
-        pc.dyeAdvect = highMotion ? 'semilag' : null;
-      } else if (holdCusps) {
-        pc.stepVel = false;
-        pc.stepDye = maxS > 0.45;
-        pc.dtVel = dt;
-        pc.dtDye = dt;
-        pc.velScale = 1;
-        pc.dyeAdvect = 'semilag';
-      } else if (highMotion && useLazy && maxS <= 0.55) {
-        pc.stepVel = false;
-        pc.stepDye = false;
-        pc.dtVel = dt;
-        pc.dtDye = dt;
-        pc.velScale = 1;
-        pc.dyeAdvect = 'semilag';
-      } else if (maxS > 0.45) {
-        const doVel = activeSlot === ci;
-        pc.stepVel = doVel;
-        pc.stepDye = true;
-        pc.dtVel = Math.min(1 / 20, dt * rrStride);
-        pc.dtDye = dt;
-        pc.velScale = rrStride;
-        pc.dyeAdvect = 'semilag';
-      } else {
-        const doWarm = activeSlot === ci && ((Math.floor(cuspTick / rrStride) & 1) === 0);
-        pc.stepVel = doWarm;
-        pc.stepDye = doWarm;
-        pc.dtVel = Math.min(1 / 20, dt * rrStride * 2);
-        pc.dtDye = Math.min(1 / 20, dt * rrStride * 2);
-        pc.velScale = 1;
-        pc.dyeAdvect = 'semilag';
-      }
-    }
-    return pacingScratch;
-  }
-  if (lazyEnabled && nC >= 2) {
-    // Multi-cusp orbifolds (e.g. ∞∞f, iif, iii, iiii, *iii): cap unzoomed velocity+pressure to <= 1 cusp/frame
-    // round-robin (or every 2nd cycle when hypZoomGL owns the center) while keeping 60 Hz semilag dye on
-    // visible cusps so there are zero 104-FBO GPU overruns or 30 Hz strobing.
-    const visKnownMulti = !!state.visValid;
-    const rrStride = hasLastViewH ? nC * 2 : nC;
-    const activeSlot = cuspTick % rrStride;
-    for (let ci = 0; ci < nC; ci++) {
-      const pc = pacingScratch[ci];
-      const maxS = visKnownMulti ? visMaxS[ci] : 1.0;
-      const cov60 = visKnownMulti ? visCov60[ci] : 1.0;
-      if (isCuspZoomed(state, ci)) {
-        pc.stepVel = true;
-        pc.stepDye = true;
-        pc.dtVel = dt;
-        pc.dtDye = dt;
-        pc.velScale = 1;
-        pc.dyeAdvect = highMotion ? 'semilag' : null;
-      } else if (holdCusps || (highMotion && visKnownMulti && (maxS <= 0.55 || cov60 < 0.025))) {
-        pc.stepVel = false;
-        pc.stepDye = holdCusps && (!visKnownMulti || (maxS > 0.45 && cov60 >= 0.025));
-        pc.dtVel = dt;
-        pc.dtDye = dt;
-        pc.velScale = 1;
-        pc.dyeAdvect = 'semilag';
-      } else if (!visKnownMulti || maxS > 0.45) {
-        const doVel = activeSlot === ci;
-        pc.stepVel = doVel;
-        pc.stepDye = true;
-        pc.dtVel = Math.min(1 / 20, dt * rrStride);
-        pc.dtDye = dt;
-        pc.velScale = rrStride;
-        pc.dyeAdvect = 'semilag';
-      } else {
-        const doWarm = (cuspTick % nC) === ci && ((Math.floor(cuspTick / nC) & 1) === 0);
-        pc.stepVel = doWarm;
-        pc.stepDye = doWarm;
-        pc.dtVel = Math.min(1 / 20, dt * nC * 2);
-        pc.dtDye = Math.min(1 / 20, dt * nC * 2);
-        pc.velScale = 1;
-        pc.dyeAdvect = 'semilag';
-      }
-    }
-    return pacingScratch;
-  }
-  if (lazyEnabled && nC === 1 && (preferStagger || hasLastViewH)) {
-    // Single-cusp orbifolds on touch/tablet (e.g. 24∞ on iPad) or while hypZoomGL is active:
-    // stagger unzoomed cusp velocity/pressure every 2nd frame (4th when touch+hypZoom) while keeping
-    // 60 Hz semilag dye on visible cusps so FBO passes stay <= 46 without 30 Hz strobing.
-    const visKnownSingle = !!state.visValid;
-    const pc = pacingScratch[0];
-    const maxS = visKnownSingle ? visMaxS[0] : 1.0;
-    const cov60 = visKnownSingle ? visCov60[0] : 1.0;
-    if (isCuspZoomed(state, 0)) {
-      pc.stepVel = true;
-      pc.stepDye = true;
-      pc.dtVel = dt;
-      pc.dtDye = dt;
-      pc.velScale = 1;
-      pc.dyeAdvect = highMotion ? 'semilag' : null;
-    } else if (holdCusps || (highMotion && visKnownSingle && (maxS <= 0.55 || cov60 < 0.025))) {
-      pc.stepVel = false;
-      pc.stepDye = holdCusps && (!visKnownSingle || (maxS > 0.45 && cov60 >= 0.025));
-      pc.dtVel = dt;
-      pc.dtDye = dt;
-      pc.velScale = 1;
-      pc.dyeAdvect = 'semilag';
-    } else if (!visKnownSingle || maxS > 0.45) {
-      const stride = (hasLastViewH && preferStagger) ? 4 : 2;
-      const doVel = (cuspTick % stride) === 0;
-      pc.stepVel = doVel;
-      pc.stepDye = true;
-      pc.dtVel = Math.min(1 / 20, dt * stride);
-      pc.dtDye = dt;
-      pc.velScale = stride;
-      pc.dyeAdvect = 'semilag';
-    } else {
-      const doWarm = (cuspTick & 3) === 0;
-      pc.stepVel = doWarm;
-      pc.stepDye = doWarm;
-      pc.dtVel = Math.min(1 / 20, dt * 4);
-      pc.dtDye = Math.min(1 / 20, dt * 4);
-      pc.velScale = 1;
-      pc.dyeAdvect = 'semilag';
-    }
-    return pacingScratch;
-  }
-  if (!useLazy && !highMotion && !holdCusps) return null;
+  if (!useLazy && !highMotion && !holdCusps && !sliderActive && cuspCadence === 'auto' && !(lazyEnabled && (nC >= 2 || preferStagger || hasLastViewH))) return null;
+
+  const zoomAdv = highMotion ? 'semilag' : null;
   const visKnown = !!state.visValid;
+  const setWarm = (pc, doWarm, period) => {
+    const wDt = Math.min(1 / 20, dt * period);
+    setPc(pc, doWarm, doWarm, wDt, wDt, 1, 'semilag');
+  };
+  const setStagger = (pc, stepVel, stride) => setPc(pc, stepVel, true, Math.min(1 / 20, dt * stride), dt, stride, 'semilag');
+
   for (let ci = 0; ci < nC; ci++) {
     const pc = pacingScratch[ci];
+    const zoomed = isCuspZoomed(state, ci);
+    if (sliderActive && lazyEnabled) {
+      const dye = zoomed || !visKnown || (visMaxS[ci] > 0.45 && visCov60[ci] >= 0.025);
+      setPc(pc, zoomed, dye, dt, dt, 1, zoomed ? null : 'semilag');
+      continue;
+    }
+    if (zoomed) {
+      setPc(pc, true, true, dt, dt, 1, zoomAdv);
+      continue;
+    }
     const maxS = visKnown ? visMaxS[ci] : 1.0;
     const cov60 = visKnown ? visCov60[ci] : 1.0;
-    if (holdCusps && !isCuspZoomed(state, ci)) {
-      pc.stepVel = false;
-      pc.stepDye = maxS > 0.45 && cov60 >= 0.025;
-      pc.dtVel = dt;
-      pc.dtDye = dt;
-      pc.velScale = 1;
-      pc.dyeAdvect = 'semilag';
-    } else if (highMotion && visKnown && (maxS <= 0.55 || cov60 < 0.025)) {
-      // Pause offscreen/sub-threshold cusp sub-solvers during fast motion; crisp settle resumes smoothly.
-      pc.stepVel = false;
-      pc.stepDye = false;
-      pc.dtVel = dt;
-      pc.dtDye = dt;
-      pc.velScale = 1;
-      pc.dyeAdvect = 'semilag';
-    } else if (maxS > 0.45 && cov60 >= 0.06) {
-      // Prominently visible cusp (e.g. 23i, 25i UHP): full 1x velocity + MacCormack dye every frame.
-      pc.stepVel = true;
-      pc.stepDye = true;
-      pc.dtVel = dt;
-      pc.dtDye = dt;
-      pc.velScale = 1;
-      pc.dyeAdvect = highMotion ? 'semilag' : null;
-    } else if (useLazy && maxS > 0.45) {
-      // Peripheral/small cusp (e.g. iii, *iii, iiii, 22*i): stagger velocity+pressure across frames
-      // while keeping 60 Hz dye advection (semilag + fused seep) so there is zero 30 Hz strobe.
-      const velStride = (nC >= 3 || cov60 < 0.025) ? 3 : 2;
-      const doVel = ((cuspTick + ci) % velStride) === 0;
-      pc.stepVel = doVel;
-      pc.stepDye = true;
-      pc.dtVel = Math.min(1 / 20, dt * velStride);
-      pc.dtDye = dt;
-      pc.velScale = velStride;
-      pc.dyeAdvect = 'semilag';
-    } else if (useLazy) {
-      // Completely off-screen cusp: slow keep-warm cadence (every 4th frame).
-      const doWarm = ((cuspTick + ci) % 4) === 0;
-      pc.stepVel = doWarm;
-      pc.stepDye = doWarm;
-      pc.dtVel = Math.min(1 / 20, dt * 4);
-      pc.dtDye = Math.min(1 / 20, dt * 4);
-      pc.velScale = 1;
-      pc.dyeAdvect = 'semilag';
+    if (cuspCadence === 'zoom') {
+      if (!holdCusps && !highMotion && visMaxS[ci] > 0.45) setStagger(pc, ((cuspTick + ci) % 3) === 0, 3);
+      else setPc(pc, false, false, dt, dt, 1, 'semilag');
+    } else if (cuspCadence === 'half') {
+      const rrStride = Math.max(2, nC);
+      const halfMax = useLazy ? visMaxS[ci] : 1.0;
+      if (holdCusps) setPc(pc, false, halfMax > 0.45, dt, dt, 1, 'semilag');
+      else if (highMotion && useLazy && halfMax <= 0.55) setPc(pc, false, false, dt, dt, 1, 'semilag');
+      else if (halfMax > 0.45) setStagger(pc, (cuspTick % rrStride) === ci, rrStride);
+      else setWarm(pc, (cuspTick % rrStride) === ci && ((Math.floor(cuspTick / rrStride) & 1) === 0), rrStride * 2);
+    } else if (lazyEnabled && (nC >= 2 || preferStagger || hasLastViewH)) {
+      if (holdCusps || (highMotion && visKnown && (maxS <= 0.55 || cov60 < 0.025))) {
+        setPc(pc, false, holdCusps && (!visKnown || (maxS > 0.45 && cov60 >= 0.025)), dt, dt, 1, 'semilag');
+      } else if (!visKnown || maxS > 0.45) {
+        const stride = nC >= 2 ? (hasLastViewH ? nC * 2 : nC) : ((hasLastViewH && preferStagger) ? 4 : 2);
+        setStagger(pc, (cuspTick % stride) === ci, stride);
+      } else if (nC >= 2) {
+        setWarm(pc, (cuspTick % nC) === ci && ((Math.floor(cuspTick / nC) & 1) === 0), nC * 2);
+      } else {
+        setWarm(pc, (cuspTick & 3) === 0, 4);
+      }
     } else {
-      pc.stepVel = true;
-      pc.stepDye = true;
-      pc.dtVel = dt;
-      pc.dtDye = dt;
-      pc.velScale = 1;
-      pc.dyeAdvect = highMotion ? 'semilag' : null;
+      if (holdCusps) setPc(pc, false, maxS > 0.45 && cov60 >= 0.025, dt, dt, 1, 'semilag');
+      else if (highMotion && visKnown && (maxS <= 0.55 || cov60 < 0.025)) setPc(pc, false, false, dt, dt, 1, 'semilag');
+      else if (maxS > 0.45 && cov60 >= 0.06) setPc(pc, true, true, dt, dt, 1, zoomAdv);
+      else if (useLazy && maxS > 0.45) {
+        const stride = (nC >= 3 || cov60 < 0.025) ? 3 : 2;
+        setStagger(pc, ((cuspTick + ci) % stride) === 0, stride);
+      } else if (useLazy) setWarm(pc, ((cuspTick + ci) % 4) === 0, 4);
+      else setPc(pc, true, true, dt, dt, 1, zoomAdv);
     }
   }
   return pacingScratch;

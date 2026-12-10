@@ -96,7 +96,89 @@ export const BAND_MIN = 0.6;
 const MARK_SHAPE_MIN = 1.6; // (px: a mark smaller than this is a dot)
 const TAG_IN = 200, TAG_OUT = 140, TAG_NEAR_H = Math.cosh(0.3), TAG_NEAR_E = 0.3;
 
-export const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
+export const mixHex = (a, b, t) => {
+  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+};
+
+export function recordMarkStat(markStats, ord, x, y, r, ang, corner) {
+  markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+  if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) {
+    markStats.big[ord] = { x, y, r, ang, corner: !!corner };
+  }
+}
+
+export function drawNamePill(ctx, text, px, py, plate, color, widthCache) {
+  let w = widthCache ? widthCache.get(text) : undefined;
+  if (w === undefined) {
+    w = ctx.measureText(text).width;
+    if (widthCache) widthCache.set(text, w);
+  }
+  const bw = w + 8;
+  ctx.fillStyle = plate;
+  ctx.beginPath();
+  ctx.roundRect(px - bw / 2, py - 9, bw, 18, 5);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.fillText(text, px, py + 0.5);
+}
+
+export function bucketInMap(map, w, invLn2, bucketStep) {
+  const b = Math.round(Math.log(w) * invLn2);
+  let entry = map.get(b);
+  if (!entry) { entry = { b, w: Math.pow(2, b / bucketStep), d: new Path2D() }; map.set(b, entry); }
+  return entry;
+}
+
+export function paintCollarTierPaths(ctx, { sel, col, flipCol, edge, dark, buckets, lines, linesFlip, plains, body, bodyFlip, fine }) {
+  if (sel) {
+    ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+    for (const bp of buckets.values()) { ctx.lineWidth = bp.w + Math.max(4, bp.w * 0.9); ctx.stroke(bp.d); }
+    for (const bp of lines.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
+    if (linesFlip) for (const bp of linesFlip.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
+    for (const bp of plains.values()) { ctx.lineWidth = bp.w + 4; ctx.stroke(bp.d); }
+  }
+  if (body) { ctx.fillStyle = col; ctx.fill(body); }
+  if (bodyFlip && flipCol) { ctx.fillStyle = flipCol; ctx.fill(bodyFlip); }
+  ctx.strokeStyle = mixHex(col, edge, 0.62);
+  let curAlpha = 1;
+  const setAlpha = (a) => { if (a !== curAlpha) { curAlpha = a; ctx.globalAlpha = a; } };
+  for (const bp of buckets.values()) {
+    const w = Math.max(0.5, bp.w);
+    setAlpha(fine ? Math.min(1, bp.w / 0.5) : 1);
+    ctx.lineWidth = w + (fine ? Math.max(w * 0.34, Math.min(1.1, 0.55 * bp.w)) : Math.max(1.1, w * 0.34));
+    ctx.stroke(bp.d);
+  }
+  for (const bp of lines.values()) {
+    ctx.lineWidth = Math.max(EDGE_MIN, bp.w);
+    setAlpha(Math.min(1, bp.w / EDGE_MIN));
+    ctx.stroke(bp.d);
+  }
+  if (linesFlip && linesFlip.size && flipCol) {
+    ctx.strokeStyle = mixHex(flipCol, edge, 0.62);
+    for (const bp of linesFlip.values()) {
+      ctx.lineWidth = Math.max(EDGE_MIN, bp.w);
+      setAlpha(Math.min(1, bp.w / EDGE_MIN));
+      ctx.stroke(bp.d);
+    }
+  }
+  ctx.strokeStyle = col;
+  for (const bp of buckets.values()) {
+    setAlpha(fine ? Math.min(1, bp.w / 0.5) : 1);
+    ctx.lineWidth = Math.max(0.5, bp.w);
+    ctx.stroke(bp.d);
+  }
+  setAlpha(1);
+  for (const bp of plains.values()) { ctx.lineWidth = bp.w; ctx.stroke(bp.d); }
+}
+
+function projectPt2D(G, pt, hypK, isDisc, cx, cy, Rpx, scaleE, out) {
+  if (!hypK) { out[0] = cx + scaleE * pt[0]; out[1] = cy - scaleE * pt[1]; out[2] = scaleE; return; }
+  if (isDisc) { const k = Rpx / (1 + pt[2]); out[0] = cx + k * pt[0]; out[1] = cy - k * pt[1]; out[2] = k; return; }
+  projectInto(G, pt, out);
+}
 
 /**
  * Compute mark stats (counts per order, largest per order, plain dot count) matching `paintCones`
@@ -106,48 +188,24 @@ export function computeMarkStatsFromArgs(a) {
   const out = { n: {}, big: {}, dots: 0 };
   const { conesShown, ords, markFrames, hypK, isDisc, isUhp, G, W, cx, cy, Rpx, scaleE, chart, uhpAngle, mu, big, over } = a;
   const unitOf = (c) => (mu && mu[c.f]) || MARK_UNIT;
-  const rMin = 0.9;
-  const _p = [0, 0, 0];
+  const rMin = 0.9, _p = [0, 0, 0];
   for (let i = 0; i < conesShown.length; i++) {
     const c = conesShown[i];
     if (c.port && !c.corner) continue;
     if (c.corner && !(ords && marked(ords[c.f]))) continue;
     if (over && !(big && big.has(c.f))) continue;
-    let px, py, k;
-    if (!hypK) { px = cx + scaleE * c.p[0]; py = cy - scaleE * c.p[1]; k = scaleE; }
-    else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-    else { projectInto(G, c.p, _p); px = _p[0]; py = _p[1]; k = _p[2]; }
+    projectPt2D(G, c.p, hypK, isDisc, cx, cy, Rpx, scaleE, _p);
+    const px = _p[0], py = _p[1], k = _p[2];
     if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
-    if (big && big.has(c.f)) {
-      const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
-      const ord = ords ? ords[c.f] : 0;
-      if (!marked(ord) || R2 < 1.6 || (!c.T && !(isRingOrder(ord) && R2 >= MARK_BADGE_R))) {
-        out.dots++;
-      } else {
-        const ang = (isRingOrder(ord) && R2 >= MARK_BADGE_R)
-          ? 0
-          : (hypK ? markAngleChart(chart, uhpAngle, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p) : markAngle(false, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p));
-        out.n[ord] = (out.n[ord] || 0) + 1;
-        if (!out.big[ord] || R2 > out.big[ord].r + 1e-9) out.big[ord] = { x: px, y: py, r: R2, ang, corner: !!c.corner };
-      }
-      continue;
-    }
-    const r = markRadius(k, unitOf(c));
-    if (r < rMin) continue;
-    const rr = big ? r * 0.8 : r;
+    const isBig = !!(big && big.has(c.f));
     const ord = ords ? ords[c.f] : 0;
-    if (isRingOrder(ord) && rr >= MARK_BADGE_R) {
-      out.n[ord] = (out.n[ord] || 0) + 1;
-      if (!out.big[ord] || rr > out.big[ord].r + 1e-9) out.big[ord] = { x: px, y: py, r: rr, ang: 0, corner: !!c.corner };
-      continue;
-    }
-    if (!marked(ord) || rr < 1.6 || !c.T) {
-      out.dots++;
-    } else {
-      const ang = hypK ? markAngleChart(chart, uhpAngle, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p) : markAngle(false, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p);
-      out.n[ord] = (out.n[ord] || 0) + 1;
-      if (!out.big[ord] || rr > out.big[ord].r + 1e-9) out.big[ord] = { x: px, y: py, r: rr, ang, corner: !!c.corner };
-    }
+    const r = isBig ? Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k)) : markRadius(k, unitOf(c));
+    if (!isBig && r < rMin) continue;
+    const rr = (!isBig && big) ? r * 0.8 : r;
+    const ring = isRingOrder(ord) && rr >= MARK_BADGE_R;
+    if (!marked(ord) || rr < 1.6 || (!c.T && !ring)) { out.dots++; continue; }
+    const ang = ring ? 0 : (hypK ? markAngleChart(chart, uhpAngle, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p) : markAngle(false, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p));
+    recordMarkStat(out, ord, px, py, rr, ang, c.corner);
   }
   return out;
 }
@@ -520,35 +578,36 @@ export function createDiscPaint2D() {
     const { o, G, W, H, cx, cy, Rpx, scaleE, isUhp, isKlein, dark, ground, edge, isFluid, over, usedGL, glWeave, funnels } = p;
     if (!o.weave || !o.weave.length || over || isFluid || (usedGL && glWeave)) return;
 
+    const traceKleinBand = (path, n, half, push) => {
+      const ch = Math.cosh(half), sh = Math.sinh(half), h = Math.hypot(n[0], n[1]);
+      const p0 = [(n[2] * n[0]) / h, (n[2] * n[1]) / h, h], v = [n[1] / h, -n[0] / h, 0];
+      const N = Math.max(8, Math.min(48, Math.ceil((2 * Rpx / h) / 10)));
+      for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
+        const u = (s < 0 ? -0.5 + i / N : 0.5 - i / N) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
+        const wx = p0[0] * ch + v[0] * ch * su - s * n[0] * sh * cu, wy = p0[1] * ch + v[1] * ch * su - s * n[1] * sh * cu, wz = p0[2] * ch - s * n[2] * sh * cu;
+        const px = cx + (Rpx * wx) / wz, py = cy - (Rpx * wy) / wz;
+        if (push) push.push([px, py]);
+        else if (s < 0 && i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+      }
+      if (path) path.closePath();
+    };
     const band = (l, half) => {
       const path = new Path2D();
       if (o.kind === 'H') {
+        if (isKlein) { traceKleinBand(path, l.n, half); return path; }
         const n = l.n, ch = Math.cosh(half), sh = Math.sinh(half);
-        if (isKlein) {
-          const h = Math.hypot(n[0], n[1]), p0 = [(n[2] * n[0]) / h, (n[2] * n[1]) / h, h], v = [n[1] / h, -n[0] / h, 0];
-          const N = Math.max(8, Math.min(48, Math.ceil((2 * Rpx / h) / 10)));
-          for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
-            const u = (s < 0 ? -0.5 + i / N : 0.5 - i / N) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
-            const wx = p0[0] * ch + v[0] * ch * su - s * n[0] * sh * cu, wy = p0[1] * ch + v[1] * ch * su - s * n[1] * sh * cu, wz = p0[2] * ch - s * n[2] * sh * cu;
-            const px = cx + (Rpx * wx) / wz, py = cy - (Rpx * wy) / wz;
-            if (s < 0 && i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-          }
-        } else {
-          // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
-          const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx), tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
-          if (!(tmax > 0)) return null;
-          const N = Math.max(8, Math.min(60, Math.round(tmax * 14)));
-          let firstPt = true;
-          for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
-            const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
-            _projV[0] = (p0[0] * a + v[0] * b) * ch - s * n[0] * sh;
-            _projV[1] = (p0[1] * a + v[1] * b) * ch - s * n[1] * sh;
-            _projV[2] = (p0[2] * a + v[2] * b) * ch - s * n[2] * sh;
-            projectInto(G, _projV, _proj);
-            if (firstPt) { path.moveTo(_proj[0], _proj[1]); firstPt = false; } else path.lineTo(_proj[0], _proj[1]);
-          }
-          path.closePath();
-          return path;
+        // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
+        const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx), tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
+        if (!(tmax > 0)) return null;
+        const N = Math.max(8, Math.min(60, Math.round(tmax * 14)));
+        let firstPt = true;
+        for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
+          const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
+          _projV[0] = (p0[0] * a + v[0] * b) * ch - s * n[0] * sh;
+          _projV[1] = (p0[1] * a + v[1] * b) * ch - s * n[1] * sh;
+          _projV[2] = (p0[2] * a + v[2] * b) * ch - s * n[2] * sh;
+          projectInto(G, _projV, _proj);
+          if (firstPt) { path.moveTo(_proj[0], _proj[1]); firstPt = false; } else path.lineTo(_proj[0], _proj[1]);
         }
       } else if (l.a && l.b) {
         const dx = l.b[0] - l.a[0], dy = l.b[1] - l.a[1], dl = Math.hypot(dx, dy) || 1;
@@ -564,10 +623,7 @@ export function createDiscPaint2D() {
       return path;
     };
 
-    // (a band in the disc or the half-plane: the lune between its two curves, each an arc of a circle through the
-    // line's two ends at infinity A and B, laid from A to B along one and back along the other. Two whole circles,
-    // the inside of one less the inside of the other, cost the GPU their whole insides — hundreds of megapixels of
-    // Skia stencil-and-cover on plain Weave, collapsing 22222 Play to 36–44 fps on Pixels and 139 ms on Intel!)
+    // (a band in the disc or the half-plane: the lune between its two curves, laid as two circular arcs)
     const LUNE = 1;
     const arcIn = (x, y, r, sx, sy, ex, ey, inside) => {
       const s0 = Math.atan2(sy - y, sx - x), e0 = Math.atan2(ey - y, ex - x);
@@ -578,7 +634,6 @@ export function createDiscPaint2D() {
     };
     const lune = (path, x1, y1, r1, x2, y2, r2, ax, ay, bx, by, inside) => {
       const p1 = arcIn(x1, y1, r1, ax, ay, bx, by, inside), q1 = arcIn(x2, y2, r2, bx, by, ax, ay, inside);
-      // (A, the middle of the first arc, B and the middle of the second, for the way round: as poly's)
       const ar = ax * p1.my - p1.mx * ay + p1.mx * by - bx * p1.my + bx * q1.my - q1.mx * by + q1.mx * ay - ax * q1.my;
       if ((ar >= 0) === (LUNE > 0)) {
         path.moveTo(ax, ay); path.arc(x1, y1, r1, p1.s0, p1.e0, p1.ccw); path.arc(x2, y2, r2, q1.s0, q1.e0, q1.ccw);
@@ -588,32 +643,37 @@ export function createDiscPaint2D() {
       }
     };
     const inDisc = (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) < Rpx * Rpx, inUhp = (x, y) => y < G.y0;
-    const lay = (path, slow, l, half) => {
-      if (o.kind !== 'H') { const q = band(l, half); if (q) slow.push(q); return; }
-      if (isKlein) {
-        const n = l.n, ch = Math.cosh(half), sh = Math.sinh(half), h = Math.hypot(n[0], n[1]);
-        const p0 = [(n[2] * n[0]) / h, (n[2] * n[1]) / h, h], v = [n[1] / h, -n[0] / h, 0];
-        const N = Math.max(8, Math.min(48, Math.ceil((2 * Rpx / h) / 10)));
-        for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
-          const u = (s < 0 ? -0.5 + i / N : 0.5 - i / N) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
-          const wx = p0[0] * ch + v[0] * ch * su - s * n[0] * sh * cu, wy = p0[1] * ch + v[1] * ch * su - s * n[1] * sh * cu, wz = p0[2] * ch - s * n[2] * sh * cu;
-          const px = cx + (Rpx * wx) / wz, py = cy - (Rpx * wy) / wz;
-          if (s < 0 && i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-        }
-        path.closePath();
-        return;
-      }
+    const layHypLune = (path, l, half) => {
       if (isUhp) {
-        const [nx, ny, nz] = uhpRotN(G, l.n), a = nz - ny, b = nz + ny, s = Math.sinh(half), ch = Math.cosh(half);
+        const [nx, ny, nz] = uhpRotN(G, l.n), a = nz - ny, s = Math.sinh(half), ch = Math.cosh(half);
         const absA = Math.abs(a), rPx = absA > 1e-7 ? (G.S * ch) / absA : Infinity;
         if (rPx <= 8000) {
           const sx = G.cx + G.S * (nx / a);
-          if (sx + rPx < -10 || sx - rPx > W + 10) return;
+          if (sx + rPx < -10 || sx - rPx > W + 10) return true;
           const sy1 = G.y0 - G.S * (s / absA), sy2 = G.y0 + G.S * (s / absA);
           const dy = sy1 - G.y0, dx = Math.sqrt(Math.max(0, rPx * rPx - dy * dy));
           lune(path, sx, sy1, rPx, sx, sy2, rPx, sx - dx, G.y0, sx + dx, G.y0, inUhp);
-          return;
+          return true;
         }
+        return false;
+      }
+      let n = l.n;
+      if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+      const s = Math.sinh(half), ch = Math.cosh(half);
+      if (n[2] - s < 0.03) return false;
+      const u = 1 / (n[2] + s), w = 1 / (n[2] - s);
+      const x1 = cx + Rpx * n[0] * u, y1 = cy - Rpx * n[1] * u, r1 = Rpx * ch * u, x2 = cx + Rpx * n[0] * w, y2 = cy - Rpx * n[1] * w, r2 = Rpx * ch * w;
+      const mm = Math.hypot(n[0], n[1]), e0 = n[0] / mm, e1 = n[1] / mm, k0 = n[2] / mm, k1 = 1 / mm;
+      const ax = k0 * e0 - k1 * e1, ay = k0 * e1 + k1 * e0, bx = k0 * e0 + k1 * e1, by = k0 * e1 - k1 * e0;
+      lune(path, x1, y1, r1, x2, y2, r2, cx + Rpx * ax, cy - Rpx * ay, cx + Rpx * bx, cy - Rpx * by, inDisc);
+      return true;
+    };
+    const lay = (path, slow, l, half) => {
+      if (o.kind !== 'H') { const q = band(l, half); if (q) slow.push(q); return; }
+      if (isKlein) { traceKleinBand(path, l.n, half); return; }
+      if (layHypLune(path, l, half)) return;
+      if (isUhp) {
+        const [nx, ny, nz] = uhpRotN(G, l.n), a = nz - ny, b = nz + ny, s = Math.sinh(half);
         const vTop = (G.y0 + 8) / G.S, N = 14;
         for (let i = 0; i <= N; i++) {
           const v = (vTop * i) / N, px = uhpLineX(G, nx, a, b, s, v), py = G.y0 - G.S * v;
@@ -626,15 +686,7 @@ export function createDiscPaint2D() {
         path.closePath();
         return;
       }
-      let n = l.n;
-      if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
-      const s = Math.sinh(half), ch = Math.cosh(half);
-      if (n[2] - s < 0.03) { const q = band(l, half); if (q) slow.push(q); return; }
-      const u = 1 / (n[2] + s), w = 1 / (n[2] - s);
-      const x1 = cx + Rpx * n[0] * u, y1 = cy - Rpx * n[1] * u, r1 = Rpx * ch * u, x2 = cx + Rpx * n[0] * w, y2 = cy - Rpx * n[1] * w, r2 = Rpx * ch * w;
-      const mm = Math.hypot(n[0], n[1]), e0 = n[0] / mm, e1 = n[1] / mm, k0 = n[2] / mm, k1 = 1 / mm;
-      const ax = k0 * e0 - k1 * e1, ay = k0 * e1 + k1 * e0, bx = k0 * e0 + k1 * e1, by = k0 * e1 - k1 * e0;
-      lune(path, x1, y1, r1, x2, y2, r2, cx + Rpx * ax, cy - Rpx * ay, cx + Rpx * bx, cy - Rpx * by, inDisc);
+      const q = band(l, half); if (q) slow.push(q);
     };
     const bandMinEff = BAND_MIN;
     // (a band too narrow to draw, or out of sight: left out)
@@ -643,9 +695,6 @@ export function createDiscPaint2D() {
       if (isUhp) {
         const [nx, ny, nz] = uhpRotN(G, l.n), a = nz - ny;
         if (Math.abs(a) > 1e-7) {
-          // (the band's outer edge, a circle through the line's two feet, runs out to the radius times the cosh of
-          // its width: a line that stands near upright has a band that widens upward, in sight while its foot is well
-          // past the edge of the picture)
           const rc = 1 / Math.abs(a), uc = nx / a, ro = rc * Math.cosh(2.5 * l.half);
           if (2 * l.half * G.S * rc < bandMinEff) return true;
           if (G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20) return true;
@@ -657,34 +706,17 @@ export function createDiscPaint2D() {
     };
 
     if (o.woven) {
-      paintKagomeWeave(ctx, p, { LUNE, lune, inDisc, inUhp, tooThin });
+      paintKagomeWeave(ctx, p, { LUNE, lune, inDisc, inUhp, tooThin, layHypLune });
       return;
     }
 
     for (const g of o.weave) {
       const rim = new Path2D(), body = new Path2D(), rimSlow = [], bodySlow = [], glow = g.on ? new Path2D() : null, glowSlow = [];
       for (const l of g.lines) {
-        if (!(l.half > 0)) continue;
-        // (a band less than BAND_MIN wide where it is widest is left out)
-        if (o.kind === 'H') {
-          if (isUhp) {
-            const [nx, ny, nz] = uhpRotN(G, l.n), a = nz - ny;
-            if (Math.abs(a) > 1e-7) {
-              // (as far out as the band's outer edge: tooThin, above)
-              const rc = 1 / Math.abs(a), uc = nx / a, ro = rc * Math.cosh(2.5 * l.half);
-              if (2 * l.half * G.S * rc < bandMinEff) continue;
-              if (G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20) continue;
-            }
-          } else if (isKlein) {
-            if (2 * l.half * Rpx < bandMinEff * Math.sqrt(1 + l.n[2] * l.n[2])) continue;
-          } else {
-            if (2 * l.half * Rpx < bandMinEff * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
-          }
-        }
+        if (!(l.half > 0) || tooThin(l)) continue;
         if (glow) lay(glow, glowSlow, l, l.half * 2.3 + (o.kind === 'H' ? 0 : 2 / scaleE));
         lay(rim, rimSlow, l, l.half * 1.34 + (o.kind === 'H' ? 0 : 0.55 / scaleE)); lay(body, bodySlow, l, l.half);
       }
-      // (a band that is chosen: the glow of a chosen collar, under it)
       if (glow) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.fill(glow); for (const q of glowSlow) ctx.fill(q); }
       ctx.fillStyle = mixHex(g.color, edge, 0.62); ctx.fill(rim); for (const q of rimSlow) ctx.fill(q);
       ctx.fillStyle = g.color; ctx.fill(body); for (const q of bodySlow) ctx.fill(q);
@@ -701,7 +733,7 @@ export function createDiscPaint2D() {
   // weave, and no band crosses it: its band has no halo, which would only cut a pale strip into the tint beyond.)
   // For the paths of a group to fill as one, every band and cell in them runs round the same way (LUNE): what is
   // laid point by point is turned so (poly), and so are the lunes of the disc and the half-plane (lune).
-  function paintKagomeWeave(ctx, p, { LUNE, lune, inDisc, inUhp, tooThin }) {
+  function paintKagomeWeave(ctx, p, { LUNE, tooThin, layHypLune }) {
     const { o, G, W, H, cx, cy, Rpx, scaleE, isUhp, isKlein, dark, ground, edge, funnels } = p;
     const poly = (path, pts) => {
       let a = 0;
@@ -751,43 +783,17 @@ export function createDiscPaint2D() {
       return pts;
     };
     const layW = (path, l, half) => {
-      if (o.kind === 'H' && isKlein) {
-        // (in the Klein disc the points within `half` of a line are the inside of an ellipse, inscribed in the rim
-        // where the line meets it: centred on the line's normal, u0 from the middle, its half-axes a across the
-        // line and b along it)
-        const n = l.n, s = Math.sinh(half), ch = Math.cosh(half), hh = n[0] * n[0] + n[1] * n[1], h = Math.sqrt(hh), k = hh + s * s;
-        if (!(h > 1e-9)) return;
-        const ex = n[0] / h, ey = n[1] / h, u0 = (h * n[2]) / k, A = (Rpx * s * ch) / k, B = (Rpx * ch) / Math.sqrt(k);
-        const x0 = cx + Rpx * u0 * ex, y0 = cy - Rpx * u0 * ey, rot = Math.atan2(-ey, ex);
-        path.moveTo(x0 + A * Math.cos(rot), y0 + A * Math.sin(rot));
-        path.ellipse(x0, y0, A, B, rot, 0, TAU, true);
-        return;
-      }
       if (o.kind === 'H') {
-        if (isUhp) {
-          const [nx, ny, nz] = uhpRotN(G, l.n), a = nz - ny, s = Math.sinh(half), ch = Math.cosh(half);
-          const absA = Math.abs(a), rPx = absA > 1e-7 ? (G.S * ch) / absA : Infinity;
-          if (rPx <= 8000) {
-            const sx = G.cx + G.S * (nx / a);
-            if (sx + rPx < -10 || sx - rPx > W + 10) return;
-            const sy1 = G.y0 - G.S * (s / absA), sy2 = G.y0 + G.S * (s / absA), dy = sy1 - G.y0, dx = Math.sqrt(Math.max(0, rPx * rPx - dy * dy));
-            lune(path, sx, sy1, rPx, sx, sy2, rPx, sx - dx, G.y0, sx + dx, G.y0, inUhp);
-            return;
-          }
-        } else {
-          let n = l.n;
-          if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
-          const s = Math.sinh(half), ch = Math.cosh(half);
-          if (n[2] - s >= 0.03) {
-            const u = 1 / (n[2] + s), w = 1 / (n[2] - s);
-            const x1 = cx + Rpx * n[0] * u, y1 = cy - Rpx * n[1] * u, r1 = Rpx * ch * u, x2 = cx + Rpx * n[0] * w, y2 = cy - Rpx * n[1] * w, r2 = Rpx * ch * w;
-            // (the line's ends at infinity: z . (n0, n1) = n2 on the rim)
-            const mm = Math.hypot(n[0], n[1]), e0 = n[0] / mm, e1 = n[1] / mm, k0 = n[2] / mm, k1 = 1 / mm;
-            const ax = k0 * e0 - k1 * e1, ay = k0 * e1 + k1 * e0, bx = k0 * e0 + k1 * e1, by = k0 * e1 - k1 * e0;
-            lune(path, x1, y1, r1, x2, y2, r2, cx + Rpx * ax, cy - Rpx * ay, cx + Rpx * bx, cy - Rpx * by, inDisc);
-            return;
-          }
+        if (isKlein) {
+          const n = l.n, s = Math.sinh(half), ch = Math.cosh(half), hh = n[0] * n[0] + n[1] * n[1], h = Math.sqrt(hh), k = hh + s * s;
+          if (!(h > 1e-9)) return;
+          const ex = n[0] / h, ey = n[1] / h, u0 = (h * n[2]) / k, A = (Rpx * s * ch) / k, B = (Rpx * ch) / Math.sqrt(k);
+          const x0 = cx + Rpx * u0 * ex, y0 = cy - Rpx * u0 * ey, rot = Math.atan2(-ey, ex);
+          path.moveTo(x0 + A * Math.cos(rot), y0 + A * Math.sin(rot));
+          path.ellipse(x0, y0, A, B, rot, 0, TAU, true);
+          return;
         }
+        if (layHypLune(path, l, half)) return;
       }
       const pts = ptsOf(l, half);
       if (pts.length >= 3) poly(path, pts);
@@ -1241,12 +1247,7 @@ export function createDiscPaint2D() {
       let body = null;
       const linesFlip = flipCol ? new Map() : null;
       let bodyFlip = null;
-      const bucketIn = (map, w) => {
-        const b = Math.round(Math.log(w) * invLn2);
-        let entry = map.get(b);
-        if (!entry) { entry = { b, w: Math.pow(2, b / bucketStep), d: new Path2D() }; map.set(b, entry); }
-        return entry;
-      };
+      const bucketIn = (map, w) => bucketInMap(map, w, invLn2, bucketStep);
       for (const poly of strands) {
         const m = poly ? poly.length : 0, open = !!(poly && poly.open);
         if (m < (got.strands && open ? 2 : 3)) continue;
@@ -1401,36 +1402,7 @@ export function createDiscPaint2D() {
           }
         }
       }
-      const on = selC.has(f), col = o.colors[f];
-      if (on) {
-        ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
-        for (const bp of buckets.values()) { ctx.lineWidth = bp.w + Math.max(4, bp.w * 0.9); ctx.stroke(bp.d); }
-        for (const bp of lines.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
-        if (linesFlip) for (const bp of linesFlip.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
-        for (const bp of plains.values()) { ctx.lineWidth = bp.w + 4; ctx.stroke(bp.d); }
-      }
-      if (body) { ctx.fillStyle = col; ctx.fill(body); }
-      if (bodyFlip && flipCol) { ctx.fillStyle = flipCol; ctx.fill(bodyFlip); }
-      ctx.strokeStyle = mixHex(col, edge, 0.62);
-      // (The chainmail's ribbons are fine: a thin one has a thin outline, and one under half a pixel wide is drawn at
-      // half a pixel and fainter by as much, so that it covers what it would cover and, far out, no colour buries
-      // the others. chain-gl.js draws them by the same rule.)
-      const fineF = !!got.fine;
-      let curAlpha = 1;
-      const setAlpha = (a) => { if (a !== curAlpha) { curAlpha = a; ctx.globalAlpha = a; } };
-      for (const bp of buckets.values()) { const w = Math.max(0.5, bp.w); setAlpha(fineF ? Math.min(1, bp.w / 0.5) : 1); ctx.lineWidth = w + (fineF ? Math.max(w * 0.34, Math.min(1.1, 0.55 * bp.w)) : Math.max(1.1, w * 0.34)); ctx.stroke(bp.d); }
-      // (A line of half a pixel round a shape in a strong colour is beaded: dark where it falls on one row of the
-      // screen's pixels, pale where it falls between two. So no such line is thinner than EDGE_MIN, and one that
-      // would be is drawn fainter by as much: round the smallest shapes it is a shade, not a line.)
-      for (const bp of lines.values()) { ctx.lineWidth = Math.max(EDGE_MIN, bp.w); setAlpha(Math.min(1, bp.w / EDGE_MIN)); ctx.stroke(bp.d); }
-      if (linesFlip && linesFlip.size && flipCol) {
-        ctx.strokeStyle = mixHex(flipCol, edge, 0.62);
-        for (const bp of linesFlip.values()) { ctx.lineWidth = Math.max(EDGE_MIN, bp.w); setAlpha(Math.min(1, bp.w / EDGE_MIN)); ctx.stroke(bp.d); }
-      }
-      ctx.strokeStyle = col;
-      for (const bp of buckets.values()) { setAlpha(fineF ? Math.min(1, bp.w / 0.5) : 1); ctx.lineWidth = Math.max(0.5, bp.w); ctx.stroke(bp.d); }
-      setAlpha(1);
-      for (const bp of plains.values()) { ctx.lineWidth = bp.w; ctx.stroke(bp.d); }
+      paintCollarTierPaths(ctx, { sel: selC.has(f), col: o.colors[f], flipCol, edge, dark, buckets, lines, linesFlip, plains, body, bodyFlip, fine: !!got.fine });
     }
   }
 
@@ -1450,112 +1422,74 @@ export function createDiscPaint2D() {
       const n = ords ? ords[c.f] : 0;
       if (!marked(n) || r < MARK_SHAPE_MIN || !c.T) { markStats.dots++; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); return; }
       const ang = hypK ? markAngleChart(chart, uhpAngle, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p) : markAngle(false, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p);
-      // (for the checks: how many of each order, and the largest of each)
-      markStats.n[n] = (markStats.n[n] || 0) + 1;
-      if (!markStats.big[n] || r > markStats.big[n].r + 1e-9) markStats.big[n] = { x, y, r, ang, corner: !!c.corner };
+      recordMarkStat(markStats, n, x, y, r, ang, c.corner);
       markShape(ctx, n, x, y, r, ang);
     };
+    const projC = (pt) => {
+      projectPt2D(G, pt, hypK, isDisc, cx, cy, Rpx, scaleE, _proj);
+      return !(isUhp && (_proj[0] < -20 || _proj[0] > W + 20 || _proj[1] < -20 || _proj[1] > G.y0 + 20));
+    };
     if (!glDrewCones) {
-      const bigCones = [];
-      const selCones = [];
-      const ringBadges = [];
+      const bigCones = [], selCones = [], ringBadges = [];
       let hasPlainDots = false;
-      const rMin = 0.9;
-      const hiCol = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)';
+      const rMin = 0.9, hiCol = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)';
       if (isFluid && selC.size) {
         const selPorts = new Path2D();
         let hasSelPort = false;
         ctx.beginPath();
         for (const c of conesShown) {
-          if (c.corner && !(ords && marked(ords[c.f]))) continue;
-          if (!selC.has(c.f)) continue;
-          let px, py, k;
-          if (!hypK) { px = cx + scaleE * c.p[0]; py = cy - scaleE * c.p[1]; k = scaleE; }
-          else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-          else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
-          if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
+          if ((c.corner && !(ords && marked(ords[c.f]))) || !selC.has(c.f) || !projC(c.p)) continue;
+          const px = _proj[0], py = _proj[1], k = _proj[2];
           if (c.port && !c.corner) {
             const rp = Math.max(2.2, Math.min(6.5, 0.075 * k));
             if (rp >= 1.2) { selPorts.moveTo(px + rp, py); selPorts.arc(px, py, rp, 0, TAU); hasSelPort = true; }
             continue;
           }
           const r = markRadius(k, unitOf(c));
-          if (r < rMin) continue;
-          selCones.push({ c, px, py, r: Math.max(2.2, r) });
+          if (r >= rMin) selCones.push({ c, px, py, r: Math.max(2.2, r) });
         }
         if (hasSelPort) { ctx.strokeStyle = hiCol; ctx.lineWidth = 3.5; ctx.stroke(selPorts); }
-        if (selCones.length) {
-          ctx.beginPath();
-          for (const s of selCones) putMark(s.c, s.r, s.px, s.py);
-          ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke();
-        }
+        if (selCones.length) { ctx.beginPath(); for (const s of selCones) putMark(s.c, s.r, s.px, s.py); ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke(); }
       }
       ctx.beginPath();
       for (const c of conesShown) {
-        if (c.port && !c.corner) continue;                                  // (an end of a handle is no point: its comma is all of it)
-        if (c.corner && !(ords && marked(ords[c.f]))) continue;             // (a corner at infinity has its dot on the rim)
-        if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
+        if ((c.port && !c.corner) || (c.corner && !(ords && marked(ords[c.f]))) || (over && !(big && big.has(c.f)))) continue;
         if (big && big.has(c.f)) { bigCones.push(c); continue; }
-        let px, py, k;
-        if (!hypK) { px = cx + scaleE * c.p[0]; py = cy - scaleE * c.p[1]; k = scaleE; }
-        else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-        else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
-        if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
-        const r = markRadius(k, unitOf(c));
+        if (!projC(c.p)) continue;
+        const px = _proj[0], py = _proj[1], r = markRadius(_proj[2], unitOf(c));
         if (r < rMin) continue;
-        const rr = big ? r * 0.8 : r;
-        const ord = ords ? ords[c.f] : 0;
+        const rr = big ? r * 0.8 : r, ord = ords ? ords[c.f] : 0;
         if (isRingOrder(ord) && rr >= MARK_BADGE_R) {
           ringBadges.push({ n: ord, x: px, y: py, r: rr });
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || rr > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r: rr, ang: 0, corner: !!c.corner };
+          recordMarkStat(markStats, ord, px, py, rr, 0, c.corner);
           continue;
         }
         putMark(c, rr, px, py);
         hasPlainDots = true;
       }
-      // (at half strength: his note, Thu 3 Dec 2026, "too prominent, maybe make them a little smaller or faded")
       if (hasPlainDots) {
         if (isFluid) {
-          ctx.lineWidth = 1.4;
-          ctx.strokeStyle = dark ? 'rgba(12,18,17,0.72)' : 'rgba(255,255,255,0.78)';
-          ctx.stroke();
+          ctx.lineWidth = 1.4; ctx.strokeStyle = dark ? 'rgba(12,18,17,0.72)' : 'rgba(255,255,255,0.78)'; ctx.stroke();
           ctx.fillStyle = ink; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
-        } else {
-          ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1;
-        }
+        } else { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
       }
       for (const b of ringBadges) markBadge(ctx, b.n, b.x, b.y, b.r, ink, ground);
       for (const c of bigCones) {
-        let px, py, k;
-        if (!hypK) { px = cx + scaleE * c.p[0]; py = cy - scaleE * c.p[1]; k = scaleE; }
-        else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-        else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
-        if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
-        const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
-        const ord = ords ? ords[c.f] : 0;
-        if (isRingOrder(ord) && R2 >= MARK_BADGE_R) {
-          markBadge(ctx, ord, px, py, R2, o.colors[c.f], ground);
-          continue;
-        }
+        if (!projC(c.p)) continue;
+        const px = _proj[0], py = _proj[1], R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * _proj[2])), ord = ords ? ords[c.f] : 0;
+        if (isRingOrder(ord) && R2 >= MARK_BADGE_R) { markBadge(ctx, ord, px, py, R2, o.colors[c.f], ground); continue; }
         ctx.beginPath(); putMark(c, R2, px, py);
         if (isFluid && selC.has(c.f)) { ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke(); }
         ctx.fillStyle = o.colors[c.f]; ctx.fill();
         ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
       }
     } else if (hasRingOrder) {
-      // Overlay crisp integer ring badges on #c2 over WebGL2 hollow rings for orders >= 10 (2,3,13; 2,3,30; ...)
       for (const c of conesShown) {
         if (c.port && !c.corner) continue;
         const ord = ords ? ords[c.f] : 0;
-        if (!isRingOrder(ord)) continue;
-        let px, py, k;
-        if (!hypK) { px = cx + scaleE * c.p[0]; py = cy - scaleE * c.p[1]; k = scaleE; }
-        else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-        else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
-        if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
-        const r = markRadius(k, unitOf(c));
-        if (r >= MARK_BADGE_R) markBadge(ctx, ord, px, py, r, ink, ground);
+        if (!isRingOrder(ord) || !projC(c.p)) continue;
+        const r = markRadius(_proj[2], unitOf(c));
+        if (r >= MARK_BADGE_R) markBadge(ctx, ord, _proj[0], _proj[1], r, ink, ground);
       }
     }
   }
@@ -1572,6 +1506,15 @@ export function createDiscPaint2D() {
     }
   }
 
+  const traceHypLine = (target, n, { G, W, cx, cy, Rpx, isUhp, isKlein }) => {
+    if (isUhp) traceUhpGeodesic(target, G, W, n, true);
+    else if (isKlein) {
+      const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
+      target.moveTo(cx + Rpx * Math.cos(phi + al), cy - Rpx * Math.sin(phi + al));
+      target.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
+    } else traceDiscLine(target, n, cx, cy, Rpx);
+  };
+
   // ---- mirrors, crosscap cores, orthogeodesic arcs, elementary waist rungs, Euclidean mirrors/glides, and crown segs
   function paintLinesAndRungs(ctx, p) {
     const { o, G, W, H, cx, cy, Rpx, scaleE, isUhp, isKlein, isDisc, chartScale, dark, isFluid, over, fastLod, sc, selK, linesShown, segsShown, glidesShown, showRungs, glDrewLines, glDrewSegs } = p;
@@ -1579,28 +1522,17 @@ export function createDiscPaint2D() {
       const mirrorPath = new Path2D(), crossPath = new Path2D(), arcPath = new Path2D();
       const selMirrors = [];
       let hasMirrors = false, hasCross = false, hasArcs = false;
-      const traceHypLine = (target, n) => {
-        if (isUhp) {
-          traceUhpGeodesic(target, G, W, n, true);
-        } else if (isKlein) {
-          const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
-          target.moveTo(cx + Rpx * Math.cos(phi + al), cy - Rpx * Math.sin(phi + al));
-          target.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
-        } else {
-          traceDiscLine(target, n, cx, cy, Rpx); // (the arc itself, at rest and in motion alike: see arcOn)
-        }
-      };
       for (const l of linesShown || []) {
         if (l.mirror) {
           const target = selK.has(l.c) ? new Path2D() : mirrorPath;
-          traceHypLine(target, l.n);
+          traceHypLine(target, l.n, p);
           if (target === mirrorPath) hasMirrors = true; else selMirrors.push(target);
         } else if (l.cross) {
           const target = selK.has(l.c) ? new Path2D() : crossPath;
-          traceHypLine(target, l.n);
+          traceHypLine(target, l.n, p);
           if (target === crossPath) hasCross = true; else selMirrors.push(target);
         } else if (l.arc) {
-          traceHypLine(arcPath, l.n);
+          traceHypLine(arcPath, l.n, p);
           hasArcs = true;
         }
       }
@@ -1721,34 +1653,29 @@ export function createDiscPaint2D() {
             // was straight pieces 8 px long, 16 px while the picture moved, and never fewer than two: a short stretch
             // showed as a corner.)
             const circ = isKlein || !Number.isFinite(ax + ay + bx + by) ? null : circleOf(G, isUhp, cx, cy, Rpx, n0, n1, n2);
+            const segPt = (s) => {
+              const q = 1 - s * s, ch = (1 + s * s) / q, sh = (2 * s) / q;
+              const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
+              if (isDisc) { const kk = Rpx / (1 + qz); return [cx + kk * qx, cy - kk * qy]; }
+              _projV[0] = qx; _projV[1] = qy; _projV[2] = qz; projectInto(G, _projV, _proj);
+              return [_proj[0], _proj[1]];
+            };
             if (circ) {
               let fx = ax, fy = ay;
               if (next) {
-                const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q;
-                const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
-                let pxp, pyp;
-                if (isDisc) { const kk = Rpx / (1 + qz); pxp = cx + kk * qx; pyp = cy - kk * qy; }
-                else { _projV[0] = qx; _projV[1] = qy; _projV[2] = qz; projectInto(G, _projV, _proj); pxp = _proj[0]; pyp = _proj[1]; }
+                const [pxp, pyp] = segPt(part);
                 if (Number.isFinite(pxp + pyp)) { arcOn(path, fx, fy, pxp, pyp, circ.x, circ.y, circ.r); path = next; next = null; path.moveTo(pxp, pyp); fx = pxp; fy = pyp; }
               }
               if (!next) { arcOn(path, fx, fy, bx, by, circ.x, circ.y, circ.r); laid = true; }
             } else for (let i = 1; i <= N; i++) {
               const at = i < N ? sa + ((sb - sa) * i) / N : sb;
               if (next && (at - part) * (sb - sa) >= 0) {
-                const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q;
-                const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
-                let pxp, pyp;
-                if (isDisc) { const kk = Rpx / (1 + qz); pxp = cx + kk * qx; pyp = cy - kk * qy; }
-                else { _projV[0] = qx; _projV[1] = qy; _projV[2] = qz; projectInto(G, _projV, _proj); pxp = _proj[0]; pyp = _proj[1]; }
+                const [pxp, pyp] = segPt(part);
                 path.lineTo(pxp, pyp);
                 path = next; next = null; path.moveTo(pxp, pyp);
               }
               if (i === N) break;
-              const q = 1 - at * at, ch = (1 + at * at) / q, sh = (2 * at) / q;
-              const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
-              let pxa, pya;
-              if (isDisc) { const kk = Rpx / (1 + qz); pxa = cx + kk * qx; pya = cy - kk * qy; }
-              else { _projV[0] = qx; _projV[1] = qy; _projV[2] = qz; projectInto(G, _projV, _proj); pxa = _proj[0]; pya = _proj[1]; }
+              const [pxa, pya] = segPt(at);
               path.lineTo(pxa, pya);
             }
           }
@@ -1791,18 +1718,8 @@ export function createDiscPaint2D() {
       ctx.setLineDash([7, 5]); ctx.lineWidth = 2.6;
       if (pv.ok && o.cutInk) ctx.strokeStyle = o.cutInk;
       ctx.beginPath();
-      if (o.kind === 'H') {
-        const n = line.n;
-        if (isUhp) {
-          traceUhpGeodesic(ctx, G, W, n, true);
-        } else if (isKlein) {
-          const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
-          ctx.moveTo(cx + Rpx * Math.cos(phi + al), cy - Rpx * Math.sin(phi + al));
-          ctx.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
-        } else {
-          traceDiscLine(ctx, n, cx, cy, Rpx);
-        }
-      } else { const big = Math.hypot(W, H) / scaleE; ctx.moveTo(cx + scaleE * (line.p[0] - line.t[0] * big), cy - scaleE * (line.p[1] - line.t[1] * big)); ctx.lineTo(cx + scaleE * (line.p[0] + line.t[0] * big), cy - scaleE * (line.p[1] + line.t[1] * big)); }
+      if (o.kind === 'H') traceHypLine(ctx, line.n, p);
+      else { const big = Math.hypot(W, H) / scaleE; ctx.moveTo(cx + scaleE * (line.p[0] - line.t[0] * big), cy - scaleE * (line.p[1] - line.t[1] * big)); ctx.lineTo(cx + scaleE * (line.p[0] + line.t[0] * big), cy - scaleE * (line.p[1] + line.t[1] * big)); }
       if (pv.ok && o.cutInk) { const ink2 = ctx.strokeStyle; ctx.save(); ctx.setLineDash([]); ctx.lineWidth = 5; ctx.strokeStyle = dark ? 'rgba(12,18,17,0.5)' : 'rgba(255,255,255,0.62)'; ctx.stroke(); ctx.restore(); ctx.strokeStyle = ink2; }
       ctx.stroke();
     }
@@ -1825,52 +1742,38 @@ export function createDiscPaint2D() {
     const needPick = tags.fresh || tags.force || (rest && !tags.picked);
     const freezeTags = fastLod && !needPick;
     if (!freezeTags) {
+      // Every tag finds its copy again before picking or riding.
+      for (const t of tags.list) {
+        t.c = null;
+        if (t.kind === 'p') {
+          let near = Infinity;
+          for (const c of byF[t.f] || []) { if (c.cusp) continue; const w = hyp ? t.v[2] * c.p[2] - t.v[0] * c.p[0] - t.v[1] * c.p[1] : 1 + Math.hypot(t.v[0] - c.p[0], t.v[1] - c.p[1]); if (w < near) { near = w; t.c = c; } }
+          if (!(near < (hyp ? TAG_NEAR_H : 1 + TAG_NEAR_E))) t.c = null;
+        } else if (t.kind === 'x') {
+          let near = 0.02;
+          for (const c of ideal) { if (c.f !== t.f) continue; const d = Math.abs(c.X[0] / c.X[2] - t.v[0] / t.v[2]) + Math.abs(c.X[1] / c.X[2] - t.v[1] / t.v[2]); if (d < near && Math.abs(Math.log(c.X[2] / t.v[2])) < 0.7) { near = d; t.c = c; } }
+        } else {
+          const g = funnelArt.get(t.f), q = g && g.best;
+          if (q && Math.abs(q.n[0] - t.v[0]) + Math.abs(q.n[1] - t.v[1]) + Math.abs(q.n[2] - t.v[2]) < 1e-3 * (1 + Math.abs(q.n[2]))) t.c = q;
+        }
+      }
+      tags.list = tags.list.filter((t) => t.c);
       if (needPick) {
-        // one name per cone point: on its copy nearest the centre (if that copy is large enough to carry one)
         const nearest = new Array(n).fill(null);
-        // (two copies equally near, as on a symmetric shape: the upper one, then the one further left; else the name would
-        // jump from one to the other whenever the list comes in another order, as it does after a Cut)
         const sooner = (a, b) => (Math.abs(a[1] - b[1]) > 1e-6 * (1 + a[2]) ? a[1] > b[1] : a[0] < b[0]);
         for (const c of sc.cones) { if (c.cusp) continue; const d = hyp ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
-        // cusps: each is a point of the rim. Its horocycle of length 1 is a circle that touches the rim there, from the
-        // point of it nearest the middle (at tanh(D / 2), D = ln X[2] its distance) out to the rim; the cusp's name
-        // stands at that circle's middle, on the copy whose circle is largest (if it has room for a name)
         const best = new Map();
         if (isUhp) {
           const uhpScore = (c) => {
             const pt = projectIdeal(G, c.X);
-            if (pt.atInf) {
-              const inView = pt.y >= 16 && pt.y <= G.y0 - 8;
-              return (inView ? 1e9 : 1e6) - Math.abs(pt.y - (G.y0 - G.S));
-            }
-            const inView = pt.x >= -pt.rad && pt.x <= W + pt.rad;
-            return (inView ? 0 : -1e5) + pt.rad;
+            if (pt.atInf) return (pt.y >= 16 && pt.y <= G.y0 - 8 ? 1e9 : 1e6) - Math.abs(pt.y - (G.y0 - G.S));
+            return (pt.x >= -pt.rad && pt.x <= W + pt.rad ? 0 : -1e5) + pt.rad;
           };
-          for (const c of ideal) {
-            const s = uhpScore(c), was = best.get(c.f);
-            if (!was || s > was.s + 1e-7 * (1 + Math.abs(s))) best.set(c.f, { c, s });
-          }
+          for (const c of ideal) { const s = uhpScore(c), was = best.get(c.f); if (!was || s > was.s + 1e-7 * (1 + Math.abs(s))) best.set(c.f, { c, s }); }
           for (const [f, entry] of best) best.set(f, entry.c);
         } else {
           for (const c of ideal) { const was = best.get(c.f), z = c.X[2]; if (!was || z < was.X[2] * (1 - 1e-7) || (z <= was.X[2] * (1 + 1e-7) && (Math.abs(c.X[1] / z - was.X[1] / was.X[2]) > 1e-6 ? c.X[1] / z > was.X[1] / was.X[2] : c.X[0] / z < was.X[0] / was.X[2]))) best.set(c.f, c); }
         }
-        // (1) every name finds its copy again before picking
-        for (const t of tags.list) {
-          t.c = null;
-          if (t.kind === 'p') {
-            let near = Infinity;
-            for (const c of byF[t.f] || []) { if (c.cusp) continue; const w = hyp ? t.v[2] * c.p[2] - t.v[0] * c.p[0] - t.v[1] * c.p[1] : 1 + Math.hypot(t.v[0] - c.p[0], t.v[1] - c.p[1]); if (w < near) { near = w; t.c = c; } }
-            if (!(near < (hyp ? TAG_NEAR_H : 1 + TAG_NEAR_E))) t.c = null;
-          } else if (t.kind === 'x') {
-            let near = 0.02;
-            for (const c of ideal) { if (c.f !== t.f) continue; const d = Math.abs(c.X[0] / c.X[2] - t.v[0] / t.v[2]) + Math.abs(c.X[1] / c.X[2] - t.v[1] / t.v[2]); if (d < near && Math.abs(Math.log(c.X[2] / t.v[2])) < 0.7) { near = d; t.c = c; } }
-          } else {
-            const g = funnelArt.get(t.f), q = g && g.best;
-            if (q && Math.abs(q.n[0] - t.v[0]) + Math.abs(q.n[1] - t.v[1]) + Math.abs(q.n[2] - t.v[2]) < 1e-3 * (1 + Math.abs(q.n[2]))) t.c = q;
-          }
-        }
-        tags.list = tags.list.filter((t) => t.c);
-        // (2) the pattern rests (or the page is new, or a picture of it is wanted as it will stand): the names are picked
         const want = [];
         for (const nc of nearest) if (nc && o.names[nc.c.f] && !funnelArt.has(nc.c.f)) want.push(['p', nc.c.f, nc.c, nc.c.p]);
         for (const [f, c] of best) if (o.names[f]) want.push(['x', f, c, c.X]);
@@ -1883,33 +1786,14 @@ export function createDiscPaint2D() {
         }
         if (tags.fresh || tags.force || calmNames) for (const t of tags.list) t.a = t.goal;
         tags.fresh = false; tags.force = false; tags.picked = true;
-      } else {
-        for (const t of tags.list) {
-          t.c = null;
-          if (t.kind === 'p') {
-            let near = Infinity;
-            for (const c of byF[t.f] || []) { if (c.cusp) continue; const w = hyp ? t.v[2] * c.p[2] - t.v[0] * c.p[0] - t.v[1] * c.p[1] : 1 + Math.hypot(t.v[0] - c.p[0], t.v[1] - c.p[1]); if (w < near) { near = w; t.c = c; } }
-            if (!(near < (hyp ? TAG_NEAR_H : 1 + TAG_NEAR_E))) t.c = null;
-          } else if (t.kind === 'x') {
-            let near = 0.02;
-            for (const c of ideal) { if (c.f !== t.f) continue; const d = Math.abs(c.X[0] / c.X[2] - t.v[0] / t.v[2]) + Math.abs(c.X[1] / c.X[2] - t.v[1] / t.v[2]); if (d < near && Math.abs(Math.log(c.X[2] / t.v[2])) < 0.7) { near = d; t.c = c; } }
-          } else {
-            const g = funnelArt.get(t.f), q = g && g.best;
-            if (q && Math.abs(q.n[0] - t.v[0]) + Math.abs(q.n[1] - t.v[1]) + Math.abs(q.n[2] - t.v[2]) < 1e-3 * (1 + Math.abs(q.n[2]))) t.c = q;
-          }
-        }
-        tags.list = tags.list.filter((t) => t.c);
       }
     }
-    // (3) each is drawn where its copy now is, as far in as it has come
     const plate = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
     const put = (t, x, y, room) => {
       t.x = x; t.y = y; t.seen = t.a * room;
       if (!(t.seen > 0.004)) return;
-      const text = o.names[t.f], w = textWidth(text) + 8;
       ctx.globalAlpha = t.seen;
-      ctx.fillStyle = plate; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
-      ctx.fillStyle = selC.has(t.f) ? ink : o.colors[t.f]; ctx.fillText(text, x, y + 0.5);
+      drawNamePill(ctx, o.names[t.f], x, y, plate, selC.has(t.f) ? ink : o.colors[t.f], textWidths);
       ctx.globalAlpha = 1;
     };
     const ramp = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u);
@@ -1924,14 +1808,11 @@ export function createDiscPaint2D() {
       if (t.kind === 'p') {
         const vp = freezeTags ? t.v : (c ? (t.v = [c.p[0], c.p[1], c.p[2]]) : t.v);
         if (!vp) continue;
-        // (a copy too small to carry a name has none: towards the rim a name thins out and is gone)
-        let px, py, k;
-        if (!hyp) { px = cx + scaleE * vp[0]; py = cy - scaleE * vp[1]; k = scaleE; }
-        else if (isDisc) { k = Rpx / (1 + vp[2]); px = cx + k * vp[0]; py = cy - k * vp[1]; }
-        else { projectInto(G, vp, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
+        projectPt2D(G, vp, hyp, isDisc, cx, cy, Rpx, scaleE, _proj);
+        const px = _proj[0], py = _proj[1], k = _proj[2];
         if (isUhp && (px < -20 || px > W + 20 || py < 8 || py > G.y0 - 4)) continue;
         const ringOff = ords && isRingOrder(ords[t.f]) ? 22 : (over ? 19 : 13);
-        put(t, px, py - ringOff, ramp((k - k0) / (0.3 * k0)));       // (over the pane or ring badge: clear of its mark)
+        put(t, px, py - ringOff, ramp((k - k0) / (0.3 * k0)));
       } else if (t.kind === 'x') {
         const vx = freezeTags ? t.v : (c ? (t.v = [c.X[0], c.X[1], c.X[2]]) : t.v);
         if (!vx) continue;

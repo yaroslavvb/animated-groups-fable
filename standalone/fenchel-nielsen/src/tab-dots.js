@@ -1,18 +1,4 @@
-// tab-dots.js — which features a cut's tab shows as dots (page.js, buildCards).
-//
-// His note of Sun 6 Dec 2026, 15:40: "one of the tabs is really large because it lists the whole centers we're
-// cutting. I think the tabs should be uniform in size. Um, maybe use some other way to indicate which cut it is.
-// Maybe, maybe just use colors like two dots. If I have like an orange and a purple corner, maybe have, uh, orange
-// and purple dots on the tab, but the tab should be the same size. I don't need this whole specification of the
-// names, the labels".
-//
-// A cut parts the surface's features into two sides. Its tab shows one side as dots, the smaller as a rule: for a
-// cut round two features, those two. A handle's waist, which has one end of its handle on either side, shows both
-// ends. A tab holds TAB_DOTS dots at most, so every tab can be as wide as every other. No two tabs show the same
-// dots where that can be helped: a cut whose first choice an earlier tab already shows takes its other side, or
-// both sides together (o33: the waist has the handle's two ends, so the cut round the handle shows the two cone
-// points beyond it; oo: the two waists have their ends, and the cut between the handles all four). Where nothing
-// else fits a tab, two tabs do show the same dots, and their numbers tell them apart.
+// tab-dots.js — Selects up to TAB_DOTS unique feature-color dots for each cut tab.
 
 /** The most dots a tab holds: two rows of two. */
 export const TAB_DOTS = 4;

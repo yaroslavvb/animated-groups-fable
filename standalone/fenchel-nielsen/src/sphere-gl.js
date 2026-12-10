@@ -14,8 +14,9 @@
 
 import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius, mirrorInk } from './marks.js';
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, sphereChartGeom } from './sphere-chart.js';
-import { parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
-import { QUAD_VS, SRGB_GLSL, compileProgramBatch } from './gl-utils.js';
+import { det3, mul3, parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
+import { GLSL_HEAD, QUAD_VS, SRGB_GLSL, compileProgramBatch, createTex2D } from './gl-utils.js';
+import { cross as cross3, dot as dot3, norm as norm3 } from './gl3-mesh.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -24,19 +25,7 @@ const I3_F32 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 // ---- Pure SO(3) & Shutter Helpers (exported for unit tests) ----
 
-export function mulSO3(A, B) {
-  return [
-    A[0] * B[0] + A[1] * B[3] + A[2] * B[6],
-    A[0] * B[1] + A[1] * B[4] + A[2] * B[7],
-    A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
-    A[3] * B[0] + A[4] * B[3] + A[5] * B[6],
-    A[3] * B[1] + A[4] * B[4] + A[5] * B[7],
-    A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
-    A[6] * B[0] + A[7] * B[3] + A[8] * B[6],
-    A[6] * B[1] + A[7] * B[4] + A[8] * B[7],
-    A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
-  ];
-}
+export const mulSO3 = (A, B) => mul3(A, B);
 
 export function transpSO3(M) {
   return [
@@ -132,16 +121,6 @@ const xform3 = (M, q) => [
   M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
   M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
 ];
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross3 = (a, b) => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const norm3 = (v) => {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-};
 
 // ---- Reusable typed scratch buffers for zero-GC cubemap baking ----
 let _sCap = 256;
@@ -378,11 +357,10 @@ function loadRibbonWorld(base, M) {
     }
     return m;
   }
+  const flipOrder = det3(M) < 0;
   const m0 = M[0], m1 = M[1], m2 = M[2];
   const m3 = M[3], m4 = M[4], m5 = M[5];
   const m6 = M[6], m7 = M[7], m8 = M[8];
-  const detM = m0 * (m4 * m8 - m5 * m7) - m1 * (m3 * m8 - m5 * m6) + m2 * (m3 * m7 - m4 * m6);
-  const flipOrder = detM < 0;
   for (let i = 0; i < m; i++) {
     const outIdx = flipOrder ? m - 1 - i : i;
     const x = bPx[i], y = bPy[i], z = bPz[i];
@@ -717,12 +695,30 @@ vec3 applyGlobeLighting(vec3 rgbLin, vec2 cssPos, vec2 center, float rpx, vec3 h
 }
 `;
 
+const rgss4 = (fn) => `0.25 * (
+  ${fn}(cssPos + vec2( 0.375,  0.125) * px) +
+  ${fn}(cssPos + vec2(-0.375, -0.125) * px) +
+  ${fn}(cssPos + vec2(-0.125,  0.375) * px) +
+  ${fn}(cssPos + vec2( 0.125, -0.375) * px)
+)`;
+
+const GLOBE_RIM_COV_GLSL = `
+  vec2 cssPos = (gl_FragCoord.xy * uDstInv) * uCssSize;
+  float dRim = length(cssPos - uCenter) - uRpx;
+  float rimCov = clamp(0.5 - dRim * uDpr, 0.0, 1.0);
+  float rimLine = clamp(0.5 - (abs(dRim) - 0.65) * uDpr, 0.0, 1.0);
+  if (rimCov <= 0.002 && rimLine <= 0.002) discard;`;
+
+const GLOBE_COMPOSITE_GLSL = `
+  vec3 srgb = linToSrgb(rgbLin);
+  vec3 rimSrgb = linToSrgb(uRimColLin);
+  vec4 outC = vec4(srgb * rimCov, rimCov);
+  outC = vec4(rimSrgb * rimLine, rimLine) + outC * (1.0 - rimLine);
+  o = outC;`;
+
 // Pure 3D Globe Rest / Sharp shader: 4-tap RGSSAA directly from mipmapped SRGB8_ALPHA8 cubemap.
 // Kept separate from PEIRCE_GLSL so initial 3D Globe load compiles in < 5 ms (no Jacobi theta trig loops!).
-const SPHERE_REST_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uCube;
+const SPHERE_REST_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform mat3 uViewT;       // V^T: screen S^2 -> canonical S^2
 uniform vec2 uCenter;      // (cx, H - cy) Y-up CSS px
 uniform float uRpx;
@@ -747,34 +743,14 @@ vec3 sampleGlobeAt(vec2 cssPos) {
   return texture(uCube, uViewT * p).rgb;
 }
 
-void main() {
-  vec2 cssPos = (gl_FragCoord.xy * uDstInv) * uCssSize;
+void main() {${GLOBE_RIM_COV_GLSL}
   float px = 1.0 / max(1.0, uDpr);
-  float dRim = length(cssPos - uCenter) - uRpx;
-  float rimCov = clamp(0.5 - dRim * uDpr, 0.0, 1.0);
-  float rimLine = clamp(0.5 - (abs(dRim) - 0.65) * uDpr, 0.0, 1.0);
-  if (rimCov <= 0.002 && rimLine <= 0.002) discard;
-
-  vec3 rgbLin = 0.25 * (
-    sampleGlobeAt(cssPos + vec2( 0.375,  0.125) * px) +
-    sampleGlobeAt(cssPos + vec2(-0.375, -0.125) * px) +
-    sampleGlobeAt(cssPos + vec2(-0.125,  0.375) * px) +
-    sampleGlobeAt(cssPos + vec2( 0.125, -0.375) * px)
-  );
-  rgbLin = applyGlobeLighting(rgbLin, cssPos, uCenter, uRpx, uHiTintLin, uDark);
-
-  vec3 srgb = linToSrgb(rgbLin);
-  vec3 rimSrgb = linToSrgb(uRimColLin);
-  vec4 outC = vec4(srgb * rimCov, rimCov);
-  outC = vec4(rimSrgb * rimLine, rimLine) + outC * (1.0 - rimLine);
-  o = outC;
+  vec3 rgbLin = ${rgss4('sampleGlobeAt')};
+  rgbLin = applyGlobeLighting(rgbLin, cssPos, uCenter, uRpx, uHiTintLin, uDark);${GLOBE_COMPOSITE_GLSL}
 }`;
 
 // Stereographic (1) & Peirce Quincuncial (2) Rest / Sharp shader (compiled lazily only when leaving 3D Globe)
-const SPHERE_CHART_REST_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uCube;
+const SPHERE_CHART_REST_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform sampler2D uPeirceLut;
 uniform int uSphereChart;  // 1 = stereo, 2 = peirce
 uniform int uUsePeirceLut;
@@ -806,30 +782,12 @@ vec3 samplePeirceAt(vec2 cssPos) {
 void main() {
   vec2 cssPos = (gl_FragCoord.xy * uDstInv) * uCssSize;
   float px = 1.0 / max(1.0, uDpr);
-  vec3 rgbLin;
-  if (uSphereChart == 1) {
-    rgbLin = 0.25 * (
-      sampleStereoAt(cssPos + vec2( 0.375,  0.125) * px) +
-      sampleStereoAt(cssPos + vec2(-0.375, -0.125) * px) +
-      sampleStereoAt(cssPos + vec2(-0.125,  0.375) * px) +
-      sampleStereoAt(cssPos + vec2( 0.125, -0.375) * px)
-    );
-  } else {
-    rgbLin = 0.25 * (
-      samplePeirceAt(cssPos + vec2( 0.375,  0.125) * px) +
-      samplePeirceAt(cssPos + vec2(-0.375, -0.125) * px) +
-      samplePeirceAt(cssPos + vec2(-0.125,  0.375) * px) +
-      samplePeirceAt(cssPos + vec2( 0.125, -0.375) * px)
-    );
-  }
+  vec3 rgbLin = uSphereChart == 1 ? ${rgss4('sampleStereoAt')} : ${rgss4('samplePeirceAt')};
   o = vec4(linToSrgb(rgbLin), 1.0);
 }`;
 
 // Coprime 2-Pass Tent Blur — Pass 1: integrate uCube over [-0.5T, +0.5T] into stereographic-padded FBO
-const SPHERE_TENT_PASS1_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uCube;
+const SPHERE_TENT_PASS1_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform mat3 uStartCan;    // V^T * exp((tau0 + 0.5*dt) * omega)
 uniform mat3 uStepCan;     // V^T * exp(dt * omega) * V
 uniform int uTaps;
@@ -859,10 +817,7 @@ void main() {
 }`;
 
 // Coprime 2-Pass Tent Blur — Pass 2: integrate Pass-1 stereographic FBO over [0, T] -> exact sinc^2 Tent shutter!
-const SPHERE_TENT_PASS2_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uTmp;
+const SPHERE_TENT_PASS2_FS = `${GLSL_HEAD}uniform sampler2D uTmp;
 uniform samplerCube uCube;
 uniform mat3 uViewT;
 uniform mat3 uStartRot;    // exp((tau0 + 0.5*dt) * omega)
@@ -881,12 +836,7 @@ uniform float uInvSpan;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 
-void main() {
-  vec2 cssPos = (gl_FragCoord.xy * uDstInv) * uCssSize;
-  float dRim = length(cssPos - uCenter) - uRpx;
-  float rimCov = clamp(0.5 - dRim * uDpr, 0.0, 1.0);
-  float rimLine = clamp(0.5 - (abs(dRim) - 0.65) * uDpr, 0.0, 1.0);
-  if (rimCov <= 0.002 && rimLine <= 0.002) discard;
+void main() {${GLOBE_RIM_COV_GLSL}
 
   vec2 q = (cssPos - uCenter) / uRpx;
   float r2 = dot(q, q);
@@ -915,20 +865,11 @@ void main() {
     }
     pj = uStepRot * pj;
   }
-  vec3 rgbLin = applyGlobeLighting(acc / float(uTaps), cssPos, uCenter, uRpx, uHiTintLin, uDark);
-
-  vec3 srgb = linToSrgb(rgbLin);
-  vec3 rimSrgb = linToSrgb(uRimColLin);
-  vec4 outC = vec4(srgb * rimCov, rimCov);
-  outC = vec4(rimSrgb * rimLine, rimLine) + outC * (1.0 - rimLine);
-  o = outC;
+  vec3 rgbLin = applyGlobeLighting(acc / float(uTaps), cssPos, uCenter, uRpx, uHiTintLin, uDark);${GLOBE_COMPOSITE_GLSL}
 }`;
 
 // Single-pass GPU tent motion blur for Stereographic (1) & Peirce Quincuncial (2) directly from uCube
-const SPHERE_CHART_BLUR_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uCube;
+const SPHERE_CHART_BLUR_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform sampler2D uPeirceLut;
 uniform int uSphereChart;  // 1 = stereo, 2 = peirce
 uniform int uUsePeirceLut;
@@ -1024,6 +965,39 @@ export function createSphereCubemapPass(gl, emptyVao) {
     return null;
   }
 
+  function drawChartQuad(progObj, cubeTex, lutTex, useLutFlag, chartId, vMat, centerX, centerY, scale, ox, oy, W, H, wPx, hPx, dpr, taps, omegaT, peirceDelta, turn) {
+    const u = progObj.u;
+    gl.useProgram(progObj.prog);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
+    gl.uniform1i(u.uCube, 0);
+    if (u.uPeirceLut !== undefined && u.uPeirceLut !== null) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, lutTex);
+      gl.uniform1i(u.uPeirceLut, 1);
+    }
+    if (u.uUsePeirceLut !== undefined && u.uUsePeirceLut !== null) gl.uniform1i(u.uUsePeirceLut, useLutFlag);
+    gl.uniform1i(u.uSphereChart, chartId);
+    gl.uniformMatrix3fv(u.uViewT, false, vMat);
+    gl.uniform2f(u.uCenter, centerX, centerY);
+    gl.uniform1f(u.uSphereScale, scale);
+    gl.uniform2f(u.uPeircePan, ox, oy);
+    gl.uniform2f(u.uCssSize, W, H);
+    gl.uniform2f(u.uDstInv, 1 / wPx, 1 / hPx);
+    if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
+    if (u.uTaps !== undefined && u.uTaps !== null) {
+      gl.uniform3f(u.uOmegaT, omegaT ? omegaT[0] : 0, omegaT ? omegaT[1] : 0, omegaT ? omegaT[2] : 0);
+      gl.uniform2f(u.uPeirceDelta, peirceDelta ? peirceDelta[0] : 0, peirceDelta ? peirceDelta[1] : 0);
+      gl.uniform1i(u.uTaps, taps);
+      gl.uniform1f(u.uTurn, turn);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+  }
+
   function ensureChartProgs(cubeTex, W, H, wPx, hPx, cx, cyUp, scale) {
     if (chartRestP && chartBlurP) return true;
     try {
@@ -1038,31 +1012,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         gl.viewport(0, 0, wPx, hPx);
         gl.scissor(0, 0, 1, 1);
         gl.bindVertexArray(emptyVao);
-        gl.useProgram(chartBlurP.prog);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
-        gl.uniform1i(chartBlurP.u.uCube, 0);
-        if (chartBlurP.u.uPeirceLut !== undefined && chartBlurP.u.uPeirceLut !== null) {
-          gl.activeTexture(gl.TEXTURE1);
-          gl.bindTexture(gl.TEXTURE_2D, null);
-          gl.uniform1i(chartBlurP.u.uPeirceLut, 1);
-          gl.activeTexture(gl.TEXTURE0);
-        }
-        if (chartBlurP.u.uUsePeirceLut !== undefined && chartBlurP.u.uUsePeirceLut !== null) {
-          gl.uniform1i(chartBlurP.u.uUsePeirceLut, 0);
-        }
-        gl.uniform1i(chartBlurP.u.uSphereChart, 1);
-        gl.uniformMatrix3fv(chartBlurP.u.uViewT, false, I3_F32);
-        gl.uniform3f(chartBlurP.u.uOmegaT, 0, 0, 0);
-        gl.uniform2f(chartBlurP.u.uPeircePan, 0, 0);
-        gl.uniform2f(chartBlurP.u.uPeirceDelta, 0, 0);
-        gl.uniform1i(chartBlurP.u.uTaps, 1);
-        gl.uniform1f(chartBlurP.u.uTurn, 0);
-        gl.uniform2f(chartBlurP.u.uCenter, cx, cyUp);
-        gl.uniform1f(chartBlurP.u.uSphereScale, scale);
-        gl.uniform2f(chartBlurP.u.uCssSize, W, H);
-        gl.uniform2f(chartBlurP.u.uDstInv, 1 / wPx, 1 / hPx);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        drawChartQuad(chartBlurP, cubeTex, null, 0, 1, I3_F32, cx, cyUp, scale, 0, 0, W, H, wPx, hPx, 1, 1, null, null, 0);
         gl.disable(gl.SCISSOR_TEST);
       }
       return true;
@@ -1141,14 +1091,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
     if (tmpFbo && tmpSide === s) return;
     if (tmpFbo) { gl.deleteFramebuffer(tmpFbo); tmpFbo = null; }
     if (tmpTex) { gl.deleteTexture(tmpTex); tmpTex = null; }
-    tmpTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tmpTex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const wantSrgb = srgbFboCap !== false;
-    gl.texImage2D(gl.TEXTURE_2D, 0, wantSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    tmpTex = createTex2D(gl, s, s, wantSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     tmpFbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, tmpFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tmpTex, 0);
@@ -1159,76 +1103,81 @@ export function createSphereCubemapPass(gl, emptyVao) {
       tmpSrgb = true;
     } else {
       if (wantSrgb) {
+        gl.bindTexture(gl.TEXTURE_2D, tmpTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindTexture(gl.TEXTURE_2D, null);
       }
       tmpSrgb = false;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
     tmpSide = s;
   }
 
-  // Trigger Metal/ANGLE PSO compilation for motion shaders with 1x1 scissor draws once at rest
-  // so the user's very first sphere drag never hits a 50+ ms pipeline compilation stall.
-  function warmMotionPipelines(side, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr) {
-    if (warmed) return;
-    warmed = true;
-    ensureTmpFbo(side);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    gl.disable(gl.BLEND);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.bindVertexArray(emptyVao);
-
+  function submitPass1(cubeTex, sMat, tMat, taps, rMax) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, tmpFbo);
     gl.viewport(0, 0, tmpSide, tmpSide);
-    gl.scissor(0, 0, 1, 1);
     gl.useProgram(pass1P.prog);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
     gl.uniform1i(pass1P.u.uCube, 0);
-    gl.uniformMatrix3fv(pass1P.u.uStartCan, false, I3_F32);
-    gl.uniformMatrix3fv(pass1P.u.uStepCan, false, I3_F32);
-    gl.uniform1i(pass1P.u.uTaps, 1);
+    gl.uniformMatrix3fv(pass1P.u.uStartCan, false, sMat);
+    gl.uniformMatrix3fv(pass1P.u.uStepCan, false, tMat);
+    gl.uniform1i(pass1P.u.uTaps, taps);
     gl.uniform2f(pass1P.u.uDstInv, 1 / tmpSide, 1 / tmpSide);
     gl.uniform1f(pass1P.u.uDstSrgb, tmpSrgb ? 1.0 : 0.0);
-    if (pass1P.u.uRmax) gl.uniform1f(pass1P.u.uRmax, 1.35);
+    if (pass1P.u.uRmax) gl.uniform1f(pass1P.u.uRmax, rMax);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
 
+  function submitPass2(cubeTex, wPx, hPx, useMesh, meshR, vMat, sRot, tRot, taps, cx, cyUp, Rpx, W, H, dpr, dark, hiTintLin, rimColLin, invSpan) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, wPx, hPx);
-    gl.scissor(0, 0, 1, 1);
+    if (!warmed) gl.scissor(0, 0, 1, 1);
+    else { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     gl.useProgram(pass2P.prog);
-    gl.uniform1i(pass2P.u.uMeshMode, 0);
-    gl.uniform2f(pass2P.u.uCenter, cx, cyUp);
-    gl.uniform2f(pass2P.u.uCssSize, W, H);
-    gl.uniform1f(pass2P.u.uMeshR, Rpx + 4);
+    gl.uniform1i(pass2P.u.uMeshMode, useMesh);
+    gl.uniform1f(pass2P.u.uMeshR, meshR);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tmpTex);
     gl.uniform1i(pass2P.u.uTmp, 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
     gl.uniform1i(pass2P.u.uCube, 1);
-    gl.uniformMatrix3fv(pass2P.u.uViewT, false, I3_F32);
-    gl.uniformMatrix3fv(pass2P.u.uStartRot, false, I3_F32);
-    gl.uniformMatrix3fv(pass2P.u.uStepRot, false, I3_F32);
-    gl.uniform1i(pass2P.u.uTaps, 1);
+    gl.uniformMatrix3fv(pass2P.u.uViewT, false, vMat);
+    gl.uniformMatrix3fv(pass2P.u.uStartRot, false, sRot);
+    gl.uniformMatrix3fv(pass2P.u.uStepRot, false, tRot);
+    gl.uniform1i(pass2P.u.uTaps, taps);
     gl.uniform1f(pass2P.u.uSrcSrgb, tmpSrgb ? 1.0 : 0.0);
+    gl.uniform2f(pass2P.u.uCenter, cx, cyUp);
     gl.uniform1f(pass2P.u.uRpx, Rpx);
+    gl.uniform2f(pass2P.u.uCssSize, W, H);
     gl.uniform2f(pass2P.u.uDstInv, 1 / wPx, 1 / hPx);
     gl.uniform1f(pass2P.u.uDpr, dpr);
-    gl.uniform1f(pass2P.u.uDark, 0);
-    gl.uniform3f(pass2P.u.uHiTintLin, 0.9, 0.9, 0.9);
-    gl.uniform3f(pass2P.u.uRimColLin, 0.5, 0.5, 0.5);
-    if (pass2P.u.uInvSpan) gl.uniform1f(pass2P.u.uInvSpan, 0.5 / 1.35);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    gl.disable(gl.SCISSOR_TEST);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
-    gl.activeTexture(gl.TEXTURE1);
+    gl.uniform1f(pass2P.u.uDark, dark ? 1 : 0);
+    gl.uniform3f(pass2P.u.uHiTintLin, hiTintLin[0], hiTintLin[1], hiTintLin[2]);
+    gl.uniform3f(pass2P.u.uRimColLin, rimColLin[0], rimColLin[1], rimColLin[2]);
+    if (pass2P.u.uInvSpan) gl.uniform1f(pass2P.u.uInvSpan, invSpan);
+    gl.drawArrays(gl.TRIANGLES, 0, useMesh ? 30 : 3);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  // Trigger Metal/ANGLE PSO compilation for motion shaders with 1x1 scissor draws once at rest
+  // so the user's very first sphere drag never hits a 50+ ms pipeline compilation stall.
+  function warmMotionPipelines(side, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr) {
+    if (warmed) return;
+    ensureTmpFbo(side);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(emptyVao);
+    gl.scissor(0, 0, 1, 1);
+    submitPass1(cubeTex, I3_F32, I3_F32, 1, 1.35);
+    submitPass2(cubeTex, wPx, hPx, 0, Rpx + 4, I3_F32, I3_F32, I3_F32, 1, cx, cyUp, Rpx, W, H, dpr, 0, [0.9, 0.9, 0.9], [0.5, 0.5, 0.5], 0.5 / 1.35);
+    warmed = true;
+    gl.disable(gl.SCISSOR_TEST);
   }
 
   function ensureFaceCanvas(faceSize) {
@@ -1560,11 +1509,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         for (let ti = 0; ti < collarTiersPre.length; ti++) {
           const tier = collarTiersPre[ti];
           const { at, col, edgeCol, flipCol, flipEdgeCol, sel, items } = tier;
-          const detFlip = flipCol ? at.map((c) => !!(c.T && (
-            c.T[0] * (c.T[4] * c.T[8] - c.T[5] * c.T[7])
-            - c.T[1] * (c.T[3] * c.T[8] - c.T[5] * c.T[6])
-            + c.T[2] * (c.T[3] * c.T[7] - c.T[4] * c.T[6])
-          ) < 0)) : null;
+          const detFlip = flipCol ? at.map((c) => !!(c.T && det3(c.T) < 0)) : null;
 
           if (sel) {
             const hiP = new Path2D();
@@ -1717,6 +1662,17 @@ export function createSphereCubemapPass(gl, emptyVao) {
     ].join('#');
   }
 
+  function resolveCubeTarget(o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, marksInTex) {
+    const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
+    const wantFace = (lowTier || isPhone) ? 512 : ((2 * Rpx * dpr > 1150) ? 1536 : 1024);
+    const faceSize = Math.max(512, Math.min(maxTexSize, wantFace));
+    const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
+    const rBucket = Math.max(80, Math.round(refBase / 24) * 24);
+    const key = buildBakeKey(o, canonScene, faceSize, rBucket, marksInTex);
+    const maxCache = isPhone ? 3 : 6;
+    return { G, faceSize, rBucket, key, maxCache };
+  }
+
   function render({
     o, canonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase = 0,
     sphereChart = 'globe', peircePan = null, zoom = 1,
@@ -1726,13 +1682,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const hPx = Math.max(2, Math.round(H * dpr));
     const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
     const chartId = G.chartId;
-    const wantFace = (lowTier || isPhone) ? 512 : ((2 * Rpx * dpr > 1150) ? 1536 : 1024);
-    const faceSize = Math.max(512, Math.min(maxTexSize, wantFace));
-    lastFaceSize = faceSize;
-    // Bucket base globe radius (chart- & zoom-independent) so switching globe <-> stereo <-> peirce
-    // and interactive wheel zooming reuse the exact same mipmapped cubemap in 0.0 ms!
-    const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
-    const rBucket = Math.max(80, Math.round(refBase / 24) * 24);
     const hasMotion = !!(motion && motion.kind === 'S' && (motion.omega || motion.peirceVel) && motion.open > 0);
     const omega = hasMotion && motion.omega ? motion.omega : null;
     const peirceVel = hasMotion && motion.peirceVel ? motion.peirceVel : null;
@@ -1751,8 +1700,11 @@ export function createSphereCubemapPass(gl, emptyVao) {
       : 0;
     const effTentT = tentT * blurRamp;
     let marksInTex = o.marks !== false && blurActiveNow;
-    let key = buildBakeKey(o, canonScene, faceSize, rBucket, marksInTex);
-    const maxCache = isPhone ? 3 : 6;
+    const { faceSize, rBucket, key: resolvedKey, maxCache } = resolveCubeTarget(
+      o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, marksInTex,
+    );
+    lastFaceSize = faceSize;
+    let key = resolvedKey;
     if (marksInTex) {
       const m1Hit = cubeCache.get(key);
       if (!(m1Hit && m1Hit.faceSize === faceSize)) {
@@ -1815,19 +1767,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         toColMajor3(startCan1, startMat);
         toColMajor3(stepCan1, stepMat);
 
-        gl.bindFramebuffer(gl.FRAMEBUFFER, tmpFbo);
-        gl.viewport(0, 0, tmpSide, tmpSide);
-        gl.useProgram(pass1P.prog);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
-        gl.uniform1i(pass1P.u.uCube, 0);
-        gl.uniformMatrix3fv(pass1P.u.uStartCan, false, startMat);
-        gl.uniformMatrix3fv(pass1P.u.uStepCan, false, stepMat);
-        gl.uniform1i(pass1P.u.uTaps, plan.n1);
-        gl.uniform2f(pass1P.u.uDstInv, 1 / tmpSide, 1 / tmpSide);
-        gl.uniform1f(pass1P.u.uDstSrgb, tmpSrgb ? 1.0 : 0.0);
-        if (pass1P.u.uRmax) gl.uniform1f(pass1P.u.uRmax, rMax);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        submitPass1(cubeTex, startMat, stepMat, plan.n1, rMax);
 
         const dt2 = T / plan.n2;
         const tau0_2 = 0.5 * dt2;
@@ -1836,37 +1776,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         toColMajor3(Rstart2, pass2StartMat);
         toColMajor3(Rstep2, pass2StepMat);
 
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, wPx, hPx);
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.useProgram(pass2P.prog);
-        gl.uniform1i(pass2P.u.uMeshMode, useMesh);
-        gl.uniform1f(pass2P.u.uMeshR, meshR);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, tmpTex);
-        gl.uniform1i(pass2P.u.uTmp, 0);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
-        gl.uniform1i(pass2P.u.uCube, 1);
-        gl.uniformMatrix3fv(pass2P.u.uViewT, false, viewTMat);
-        gl.uniformMatrix3fv(pass2P.u.uStartRot, false, pass2StartMat);
-        gl.uniformMatrix3fv(pass2P.u.uStepRot, false, pass2StepMat);
-        gl.uniform1i(pass2P.u.uTaps, plan.n2);
-        gl.uniform1f(pass2P.u.uSrcSrgb, tmpSrgb ? 1.0 : 0.0);
-        gl.uniform2f(pass2P.u.uCenter, cx, cyUp);
-        gl.uniform1f(pass2P.u.uRpx, Rpx);
-        gl.uniform2f(pass2P.u.uCssSize, W, H);
-        gl.uniform2f(pass2P.u.uDstInv, 1 / wPx, 1 / hPx);
-        gl.uniform1f(pass2P.u.uDpr, dpr);
-        gl.uniform1f(pass2P.u.uDark, dark ? 1 : 0);
-        gl.uniform3f(pass2P.u.uHiTintLin, hiTintLin[0], hiTintLin[1], hiTintLin[2]);
-        gl.uniform3f(pass2P.u.uRimColLin, rimColLin[0], rimColLin[1], rimColLin[2]);
-        if (pass2P.u.uInvSpan) gl.uniform1f(pass2P.u.uInvSpan, 0.5 / rMax);
-        gl.drawArrays(gl.TRIANGLES, 0, useMesh ? 30 : 3);
-        gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, null);
+        submitPass2(cubeTex, wPx, hPx, useMesh, meshR, viewTMat, pass2StartMat, pass2StepMat, plan.n2, cx, cyUp, Rpx, W, H, dpr, dark, hiTintLin, rimColLin, 0.5 / rMax);
         gl.bindVertexArray(null);
 
         return {
@@ -1932,97 +1842,26 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, wPx, hPx);
 
+    let taps = 0;
     if (wantChartBlur) {
-      const taps = lowTier
-        ? (chartTravel >= 10 ? 6 : 5)
-        : (chartTravel >= 16 ? 10 : chartTravel >= 6 ? 8 : 6);
+      taps = lowTier ? (chartTravel >= 10 ? 6 : 5) : (chartTravel >= 16 ? 10 : chartTravel >= 6 ? 8 : 6);
       blurTurn = (blurTurn + 1) % 64;
-      gl.useProgram(chartBlurP.prog);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
-      gl.uniform1i(chartBlurP.u.uCube, 0);
-      if (chartBlurP.u.uPeirceLut !== undefined && chartBlurP.u.uPeirceLut !== null) {
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, lut ? lut.tex : null);
-        gl.uniform1i(chartBlurP.u.uPeirceLut, 1);
-      }
-      if (chartBlurP.u.uUsePeirceLut !== undefined && chartBlurP.u.uUsePeirceLut !== null) {
-        gl.uniform1i(chartBlurP.u.uUsePeirceLut, lut ? lut.useLut() : 0);
-      }
-      gl.uniform1i(chartBlurP.u.uSphereChart, chartId);
-      gl.uniformMatrix3fv(chartBlurP.u.uViewT, false, viewTMat);
-      gl.uniform3f(
-        chartBlurP.u.uOmegaT,
-        omega ? omega.wx * effTentT : 0,
-        omega ? omega.wy * effTentT : 0,
-        omega ? omega.wz * effTentT : 0,
-      );
-      gl.uniform2f(chartBlurP.u.uPeircePan, G.ox, G.oy);
-      gl.uniform2f(
-        chartBlurP.u.uPeirceDelta,
-        peirceVel ? peirceVel[0] * effTentT : 0,
-        peirceVel ? peirceVel[1] * effTentT : 0,
-      );
-      gl.uniform1i(chartBlurP.u.uTaps, taps);
-      gl.uniform1f(chartBlurP.u.uTurn, blurTurn);
-      gl.uniform2f(chartBlurP.u.uCenter, cx, cyUp);
-      gl.uniform1f(chartBlurP.u.uSphereScale, G.S);
-      gl.uniform2f(chartBlurP.u.uCssSize, W, H);
-      gl.uniform2f(chartBlurP.u.uDstInv, 1 / wPx, 1 / hPx);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
-      gl.bindVertexArray(null);
-
-      return {
-        blurActive: true,
-        blurPasses: 1,
-        blurTaps: taps,
-        effectiveTaps: taps,
-        blurJitter: true,
-        marksInTex,
-        bakeCount,
-        cacheHits,
-        faceSize,
-        chartId,
-      };
+      const ox = omega ? omega.wx * effTentT : 0;
+      const oy = omega ? omega.wy * effTentT : 0;
+      const oz = omega ? omega.wz * effTentT : 0;
+      const px = peirceVel ? peirceVel[0] * effTentT : 0;
+      const py = peirceVel ? peirceVel[1] * effTentT : 0;
+      drawChartQuad(chartBlurP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, taps, [ox, oy, oz], [px, py], blurTurn);
+    } else {
+      drawChartQuad(chartRestP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, 0, null, null, 0);
     }
-
-    gl.useProgram(chartRestP.prog);
-    gl.uniform1i(chartRestP.u.uSphereChart, chartId);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
-    gl.uniform1i(chartRestP.u.uCube, 0);
-    if (chartRestP.u.uPeirceLut !== undefined && chartRestP.u.uPeirceLut !== null) {
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, lut ? lut.tex : null);
-      gl.uniform1i(chartRestP.u.uPeirceLut, 1);
-    }
-    if (chartRestP.u.uUsePeirceLut !== undefined && chartRestP.u.uUsePeirceLut !== null) {
-      gl.uniform1i(chartRestP.u.uUsePeirceLut, lut ? lut.useLut() : 0);
-    }
-    gl.uniformMatrix3fv(chartRestP.u.uViewT, false, viewTMat);
-    gl.uniform2f(chartRestP.u.uCenter, cx, cyUp);
-    gl.uniform1f(chartRestP.u.uSphereScale, G.S);
-    gl.uniform2f(chartRestP.u.uPeircePan, G.ox, G.oy);
-    gl.uniform2f(chartRestP.u.uCssSize, W, H);
-    gl.uniform2f(chartRestP.u.uDstInv, 1 / wPx, 1 / hPx);
-    gl.uniform1f(chartRestP.u.uDpr, dpr);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
     gl.bindVertexArray(null);
-
     return {
-      blurActive: false,
-      blurPasses: 0,
-      blurTaps: 0,
-      effectiveTaps: 4,
-      blurJitter: false,
+      blurActive: wantChartBlur,
+      blurPasses: wantChartBlur ? 1 : 0,
+      blurTaps: taps,
+      effectiveTaps: wantChartBlur ? taps : 4,
+      blurJitter: wantChartBlur,
       marksInTex,
       bakeCount,
       cacheHits,
@@ -2037,13 +1876,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
     lowTier = false, isPhone = false,
   } = {}) {
     if (!o || !canonScene || o.marks === false) return false;
-    const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
-    const wantFace = (lowTier || isPhone) ? 512 : ((2 * Rpx * dpr > 1150) ? 1536 : 1024);
-    const faceSize = Math.max(512, Math.min(maxTexSize, wantFace));
-    const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
-    const rBucket = Math.max(80, Math.round(refBase / 24) * 24);
-    const key = buildBakeKey(o, canonScene, faceSize, rBucket, true);
-    const maxCache = isPhone ? 3 : 6;
+    const { faceSize, rBucket, key, maxCache } = resolveCubeTarget(
+      o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, true,
+    );
     const acq = acquireCubeTex(key, faceSize, maxCache);
     if (!acq.hit) bakeCubemap(acq.tex, o, canonScene, faceSize, rBucket, true);
     return true;

@@ -153,62 +153,34 @@ export function badSpec(sig) {
   // Exclude good spherical equal-order pairs: pp (nn) and *pp (*nn)
   if (!hasInf && sorted.length === 2 && sorted[0] === sorted[1]) return null;
 
+  const baseSpec = { chi, chiFrac, chiText: fText(chiFrac), costFrac, costText: fText(costFrac) };
   if (!hasMirror) {
     if (!hasInf && sorted.length === 1) {
       const p = sorted[0], ps = ordText(p);
       return {
-        type: 'cone',
-        key: ps,
-        orders: [p],
-        mirrors: [],
-        chi, chiFrac, chiText: fText(chiFrac),
-        costFrac, costText: fText(costFrac),
-        title: `Teardrop ${ps}`,
+        ...baseSpec, type: 'cone', key: ps, orders: [p], mirrors: [], title: `Teardrop ${ps}`,
         explanation: `Closing the ${p}-sheeted cover around the order-${p} cone point forces ${p} sheets to collide (${p} × 360° ≠ 360°) at the smooth opposite pole, so no constant-curvature tiling exists.`,
-        // (first its rosette, 5•: the same cone point on a cone that runs out for ever, where it is sound)
         tries: uniq([ps + '•', ps + ps, ps + '*', ps + '×', '22' + ps]),
       };
     }
     if (!hasInf && sorted.length === 2) {
-      const [p, q] = sorted, ps = ordText(p), qs = ordText(q);
-      const rHyp = hypThird(p, q);
-      const triValid = p === 2 ? '22' + qs : `${ps}${qs}${ordText(rHyp)}`;
-      const extraHyp = `${ps}${qs}${ordText(rHyp)}`;
+      const [p, q] = sorted, ps = ordText(p), qs = ordText(q), triHyp = `${ps}${qs}${ordText(hypThird(p, q))}`;
       return {
-        type: 'cones',
-        key: ps + qs,
-        orders: [p, q],
-        mirrors: [],
-        chi, chiFrac, chiText: fText(chiFrac),
-        costFrac, costText: fText(costFrac),
-        title: `Spindle ${ps}${qs}`,
+        ...baseSpec, type: 'cones', key: ps + qs, orders: [p, q], mirrors: [], title: `Spindle ${ps}${qs}`,
         explanation: `The order-${p} pole requires ${p} lifted sheets while the order-${q} pole requires ${q} sheets (${p} ≠ ${q}), so the developing map cannot close simultaneously at both poles.`,
-        tries: uniq([ps + ps, qs + qs, triValid, extraHyp]),
+        tries: uniq([ps + ps, qs + qs, p === 2 ? '22' + qs : triHyp, triHyp]),
       };
     }
-    // Sub-$2 cusped without mirrors: ∞ or p∞
     if (sorted.length === 1) {
       return {
-        type: 'cusp',
-        key: '∞',
-        orders: [Infinity],
-        mirrors: [],
-        chi, chiFrac, chiText: fText(chiFrac),
-        costFrac, costText: fText(costFrac),
-        title: 'Once-punctured sphere ∞',
+        ...baseSpec, type: 'cusp', key: '∞', orders: [Infinity], mirrors: [], title: 'Once-punctured sphere ∞',
         explanation: 'A sphere with a single puncture (χ = 1 > 0) admits no complete constant-curvature metric or discrete universal-cover tiling.',
         tries: ['∞∞', '∞*', '∞×', '22∞'],
       };
     }
     const p = sorted[0], ps = ordText(p);
     return {
-      type: 'cusp',
-      key: ps + '∞',
-      orders: [p, Infinity],
-      mirrors: [],
-      chi, chiFrac, chiText: fText(chiFrac),
-      costFrac, costText: fText(costFrac),
-      title: `Coned puncture ${ps}∞`,
+      ...baseSpec, type: 'cusp', key: ps + '∞', orders: [p, Infinity], mirrors: [], title: `Coned puncture ${ps}∞`,
       explanation: `An order-${p} cone point paired with a single cusp (χ = ${fText(chiFrac)} > 0) has no universal-cover tiling on S², E², or H².`,
       tries: uniq(['∞∞', ps + ps, p === 2 ? '22∞' : `2${ps}∞`, '23∞']),
     };
@@ -218,55 +190,30 @@ export function badSpec(sig) {
   if (!hasInf && sorted.length === 1) {
     const p = sorted[0], ps = ordText(p);
     return {
-      type: 'corner',
-      key: '*' + ps,
-      orders: [],
-      mirrors: [[p]],
-      chi, chiFrac, chiText: fText(chiFrac),
-      costFrac, costText: fText(costFrac),
-      title: `Mirror teardrop ∗${ps}`,
+      ...baseSpec, type: 'corner', key: '*' + ps, orders: [], mirrors: [[p]], title: `Mirror teardrop ∗${ps}`,
       explanation: `Reflecting across the mirror around the π/${p} corner requires ${2 * p} sheets to close, which collides along the smooth opposite mirror arc.`,
       tries: uniq(['*' + ps + '•', '*' + ps + ps, ps + '*', '*22' + ps]),
     };
   }
   if (!hasInf && sorted.length === 2) {
-    const [p, q] = sorted, ps = ordText(p), qs = ordText(q);
-    const rHyp = hypThird(p, q);
+    const [p, q] = sorted, ps = ordText(p), qs = ordText(q), rHyp = hypThird(p, q);
     const swap = p === 2 ? `2*${qs}` : (p === 3 && q === 2 ? '3*2' : null);
     return {
-      type: 'corners',
-      key: '*' + ps + qs,
-      orders: [],
-      mirrors: [[p, q]],
-      chi, chiFrac, chiText: fText(chiFrac),
-      costFrac, costText: fText(costFrac),
-      title: `Mirror spindle ∗${ps}${qs}`,
+      ...baseSpec, type: 'corners', key: '*' + ps + qs, orders: [], mirrors: [[p, q]], title: `Mirror spindle ∗${ps}${qs}`,
       explanation: `Corner ∗${p} requires ${2 * p} reflected sheets while corner ∗${q} requires ${2 * q} sheets (${p} ≠ ${q}), preventing any constant-curvature kaleidoscope tiling.`,
       tries: uniq([swap, '*' + ps + ps, '*' + qs + qs, p === 2 ? '*22' + qs : null, `*${ps}${qs}${ordText(rHyp)}`]),
     };
   }
   if (sorted.length === 1) {
     return {
-      type: 'cusp-mirror',
-      key: '*∞',
-      orders: [],
-      mirrors: [[Infinity]],
-      chi, chiFrac, chiText: fText(chiFrac),
-      costFrac, costText: fText(costFrac),
-      title: 'Ideal mirror teardrop ∗∞',
+      ...baseSpec, type: 'cusp-mirror', key: '*∞', orders: [], mirrors: [[Infinity]], title: 'Ideal mirror teardrop ∗∞',
       explanation: 'A mirror disc with a single ideal corner at infinity (χ = 1/2 > 0) has no complete constant-curvature tiling.',
       tries: ['*∞∞', '∞*', '2*∞', '*22∞'],
     };
   }
   const p = sorted[0], ps = ordText(p);
   return {
-    type: 'cusp-mirror',
-    key: '*' + ps + '∞',
-    orders: [],
-    mirrors: [[p, Infinity]],
-    chi, chiFrac, chiText: fText(chiFrac),
-    costFrac, costText: fText(costFrac),
-    title: `Mirror corner + ideal ∗${ps}∞`,
+    ...baseSpec, type: 'cusp-mirror', key: '*' + ps + '∞', orders: [], mirrors: [[p, Infinity]], title: `Mirror corner + ideal ∗${ps}∞`,
     explanation: `A mirror disc with one order-${p} corner and one ideal corner (χ = ${fText(chiFrac)} > 0) admits no constant-curvature tiling.`,
     tries: uniq(['*∞∞', p === 2 ? '2*∞' : `${ps}*∞`, p === 2 ? '*22∞' : `*2${ps}∞`, '*23∞']),
   };

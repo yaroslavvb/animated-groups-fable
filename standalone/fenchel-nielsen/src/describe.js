@@ -1,15 +1,4 @@
-// describe.js — a surface in a few plain words: what it is, where it has come up, how it comes apart.
-//
-// His ask, Thu 3 Dec 2026: "Add an extra way for user to be able to get extra information about that orbifold, some
-// short human readable description." The page shows this under the ⓘ beside the tabs. Everything here is read off the
-// signature alone ({ orders, handles, mirrors, funnels, cross, halfFunnels, trivial }, as parseSignature and sigOf
-// give it): no shape, no cuts.
-// That evening: "in the descriptions, I don't need the area. Maybe instead of the area, mention some interesting
-// facts about it, where it came up". The area is no longer said (geometryOf), and the surfaces that have a story
-// have it told in a sentence or two (KNOWN, noteOf).
-// Sat 5 Dec 2026, the rosettes (his ask: "add the rosette groups ... support"): a signature that ends in a dot, 5• or
-// ∗5•, is the plane about one kept point, with no repeat. It is no closed surface: a cone or a wedge that runs out
-// for ever (rosetteOf reads it; each function below says its own words for it first).
+// describe.js — Short plain-language topological & geometric descriptions derived purely from an orbifold signature.
 
 import { classifySignature, deficitOf as exactDeficitOf, orderText, rosetteOf } from './signature.js';
 
@@ -62,10 +51,7 @@ function cornersText(cs) {
  * The surface in a sentence or two: the surface underneath (a sphere, a disc, a torus with a hole, a real projective
  * plane, a Klein bottle, a Möbius band, ...), what lies on it, and what its edges are.
  */
-// The seven friezes. A frieze's surface runs out for ever, as a rosette's does, and its ends are no cusps: a cusp is
-// a point at infinity of the hyperbolic plane. Read as a hyperbolic surface, ∞∞ came out as "A sphere with two
-// cusps." (found beside his note of Sat 5 Dec 2026, 22:54, of the rosettes' Surface: Zip it up ended a cylinder on
-// that sentence). Two sentences each, as the rosettes': the first is the card's head and the zip's last word.
+/** Frieze descriptions (infinite open ends, not hyperbolic cusps). */
 const FRIEZE_NAME = {
   ii: 'A cylinder that runs out for ever both ways. There is nothing on it: no cone point and no mirror.',
   ix: 'A Möbius band that runs out for ever. There is nothing on it: no cone point and no mirror.',
@@ -144,9 +130,7 @@ export function nameOf(sig) {
   if (p.H === 0) { base = b === 0 ? 'sphere' : b === 1 ? 'disc' : b === 2 ? 'annulus' : 'sphere'; withHoles = b > 2; }
   else { base = p.H === 1 ? 'torus' : `surface of genus ${p.H}`; withHoles = b > 0; }
   const on = [withHoles ? holes : '', conesText(p.cones), p.cusps ? some(p.cusps, 'cusp') : ''].filter(Boolean);
-  // (a disc with a mirror for its edge and nothing on it, on the sphere: one room of the sphere's kaleidoscope, a
-  // piece of the sphere itself, and the Surface draws that piece: round-plate.js. His note of Sat 5 Dec 2026, 16:25:
-  // "the star two two two, I think it's in a sphere")
+  // Spherical kaleidoscope fundamental domain (disc that is 1/groupOrder of the sphere).
   if (base === 'disc' && !on.length && p.mirrors.length === 1 && !p.F) {
     const cl = classifySignature(sig);
     if (cl.kind === 'S' && cl.groupOrder >= 2) base = `disc: ${partOfSphere(cl.groupOrder)} of the sphere`;

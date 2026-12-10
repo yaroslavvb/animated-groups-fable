@@ -116,6 +116,37 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     st: o.st || (o.model && o.model.st) || null,
     canonicalRenderOpts: o.canonicalRenderOpts || null,
   });
+  const resetBaseCtx = () => {
+    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    baseCtx.clearRect(0, 0, W, H);
+  };
+  const syncChainGLSize = () => {
+    const wPx = Math.max(2, Math.round(W * dpr)), hPx = Math.max(2, Math.round(H * dpr));
+    if (chainGL && chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
+      chainGL.canvas.width = wPx;
+      chainGL.canvas.height = hPx;
+    }
+    return [wPx, hPx];
+  };
+  const themePalette = (o) => {
+    const dark = !!o.dark;
+    return {
+      dark,
+      ground: dark ? '#172220' : '#f3faf8',
+      ink: o.ink || (dark ? '#e8e8ee' : '#22222a'),
+      edge: dark ? '#0c1211' : '#1d1d24',
+    };
+  };
+  const prep2DPool = (lod, drsTier) => {
+    const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
+    const pool = patPools[patTier];
+    const patScale = patDprOf(patTier, dpr, W, H) / Math.max(0.25, dpr || 1);
+    pat2d = pool.canvas;
+    pat2dCtx = pool.ctx;
+    pat2dCtx.setTransform(pat2d.width / W, 0, 0, pat2d.height / H, 0, 0);
+    pat2dCtx.clearRect(0, 0, W, H);
+    return patScale;
+  };
   const uhpCollarInfoCache = new WeakMap();
   const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], euclidChart: 'plane', euclidSubtype: 'wallpaper', riemannView: defaultRiemannView('wallpaper'), lpPanY: 0, uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, whole: 0, cellScale: 1 };
   const spherePainter = createSpherePainter();
@@ -133,14 +164,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * which stands D.whole units from the middle: all of the rosette is in the picture (his note of Mon 7 Dec 2026,
    * 21:30).
    */
-  const scaleEOf = () => flatFit(W, H, { whole: D.whole, cover: D.cover, cellScale: D.cellScale, disc: RpxBase }) * D.zoom;
+    const scaleEOf = () => flatFit(W, H, { whole: D.whole, cover: D.cover, cellScale: D.cellScale, disc: RpxBase }) * D.zoom;
+  const bumpLayout = () => {
+    if (W > 2 && H > 2) D.scaleE = scaleEOf();
+    drawG = null;
+    c2RimKey = '';
+  };
   const setFit = (key) => (r) => {
     const v = Number.isFinite(r) && r > 0 ? r : 0;
     if (v === D[key]) return;
     D[key] = v;
-    if (W > 2 && H > 2) D.scaleE = scaleEOf();
-    drawG = null;
-    c2RimKey = '';
+    bumpLayout();
   };
   /** Fit the plane by the picture's corners (r units from the middle to a corner at zoom 1), or as every flat pattern is (0). */
   D.setCover = setFit('cover');
@@ -151,9 +185,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const v = Number.isFinite(s) && s > 0 ? Math.min(1, Math.max(0.25, s)) : 1;
     if (Math.abs(v - D.cellScale) < 1e-9) return;
     D.cellScale = v;
-    if (W > 2 && H > 2) D.scaleE = scaleEOf();
-    drawG = null;
-    c2RimKey = '';
+    bumpLayout();
   };
   /** The picture's half-width and half-height in a flat pattern's own measure, as it now stands. */
   D.halfE = () => { ensureSize(); return [W / (2 * D.scaleE), H / (2 * D.scaleE)]; };
@@ -204,12 +236,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const nz = clampPatZoom(z);
     if (Math.abs(nz - D.zoom) < 1e-9) return D.zoom;
     D.zoom = nz;
-    if (W > 2 && H > 2) {
-      Rpx = RpxBase * D.zoom;
-      D.scaleE = scaleEOf();
-    }
-    drawG = null;
-    c2RimKey = '';
+    if (W > 2 && H > 2) Rpx = RpxBase * D.zoom;
+    bumpLayout();
     syncUhpViewport();
     return D.zoom;
   };
@@ -383,14 +411,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const drsTier = o.drsTier || 0;
     const fastLod = lod >= 0.25;
     const chart = hypChart(), uhpAngle = hypAngle(), isUhp = chart === 'uhp', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein;
-    const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    const { dark, ground, ink, edge } = themePalette(o);
     const isFluid = !!o.fluid;
-    // The marks of the group, off (o.marks === false; his note of Fri 4 Dec 2026, 14:45: "an icon next to the patterns
-    // icon that allow me to turn generators and mirrors on and off"). Then nothing of these is drawn: a point's mark
-    // (the lens, the triangle, the square, a ring with its number, a dot), a mirror's line, a crown's stretches of
-    // mirror, the dashed line of a crosscap or a glide, the dot of a point at infinity. What the scissors have chosen
-    // keeps its mark and its line, lit as before: that is the cutting's own display, and it says which. The arcs
-    // between a polygon's corners, the funnels' cuffs and a strip's edges are no marks, and stay.
     const marksOff = o.marks === false;
 
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
@@ -401,10 +423,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       lastRenderPath = '2d';
       c2RimKey = '';
       lastPatScale = 1.0;
-      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      baseCtx.clearRect(0, 0, W, H);
+      resetBaseCtx();
       ctx = baseCtx;
-      lastRenderPath = '2d';
       spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });
       return;
     }
@@ -415,8 +435,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
       const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
       const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
+      const setSphereShown = (ref) => {
+        shownRef = { off: marksOff, cones: marksOff ? null : ref && ref.cones, lines: null, segs: marksOff ? null : ref && ref.segs, glides: marksOff ? null : ref && ref.glides, ideal: null };
+        pendingMarkStats = null;
+        markStats = { n: {}, big: {}, dots: 0 };
+      };
 
-      // Hardware WebGL2 cubemap + GPU motion blur fast path for ALL 3 spherical charts (globe, stereo, peirce)!
       if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
         const isPhoneS = typeof window !== 'undefined' && (
           (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
@@ -424,35 +448,19 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         );
         const drewSphereGL = chainGL.renderSphere({
           o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
-          canonScene: o.sphereCanonScene,
-          viewS,
-          W,
-          H,
-          dpr,
-          cx,
-          cy,
-          Rpx,
-          RpxBase,
-          sphereChart: D.sphereChart,
-          peircePan: o.peircePan || D.peircePan,
-          zoom: o.zoom || D.zoom,
-          motion: o.motion || null,
-          isPhone: isPhoneS,
+          canonScene: o.sphereCanonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase,
+          sphereChart: D.sphereChart, peircePan: o.peircePan || D.peircePan, zoom: o.zoom || D.zoom,
+          motion: o.motion || null, isPhone: isPhoneS,
         });
         if (drewSphereGL) {
           lastRenderPath = 'sphere-gl';
           lastPatScale = 1.0;
           const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;
           const useViewOnRef = refSc === o.sphereCanonScene;
-          shownRef = { off: marksOff, cones: marksOff ? null : refSc.cones, lines: null, segs: marksOff ? null : refSc.segs, glides: marksOff ? null : refSc.glides, ideal: null };
-          pendingMarkStats = null;
-          markStats = { n: {}, big: {}, dots: 0 };
+          setSphereShown(refSc);
           const Gs = D.sphereChart === 'globe' ? null : sphereGeom();
           spherePainter.computeSphereGLMarkStats({ o, refSc, useViewOnRef, viewS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, marksOff, markStats });
-          if (o.sphereCommas && o.sphereCommas.polys) {
-            commaStats.round = o.sphereCommas.polys.length;
-            commaStats.plain = 0;
-          }
+          if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }
           const hasNamesS = !!(o.names && o.names.some(Boolean));
           const sphereInfo = chainGL.blurInfo ? chainGL.blurInfo() : null;
           const sphereBlurActive = !!(sphereInfo && sphereInfo.blurActive && sphereInfo.marksInTex !== false);
@@ -460,16 +468,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           lastUnblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);
           if (skipMarksDraw && !hasNamesS) {
             const sRimKey = `SGL|${W}|${H}|${dpr}`;
-            if (c2RimKey !== sRimKey) {
-              baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-              baseCtx.clearRect(0, 0, W, H);
-              c2RimKey = sRimKey;
-            }
+            if (c2RimKey !== sRimKey) { resetBaseCtx(); c2RimKey = sRimKey; }
             return;
           }
           c2RimKey = '';
-          baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          baseCtx.clearRect(0, 0, W, H);
+          resetBaseCtx();
           ctx = baseCtx;
           spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats });
           return;
@@ -480,20 +483,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       lastRenderPath = '2d';
       c2RimKey = '';
       lastPatScale = 1.0;
-      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      baseCtx.clearRect(0, 0, W, H);
+      resetBaseCtx();
       ctx = baseCtx;
       if (D.sphereChart !== 'globe') {
-        shownRef = { off: marksOff, cones: marksOff ? null : scS && scS.cones, lines: null, segs: marksOff ? null : scS && scS.segs, glides: marksOff ? null : scS && scS.glides, ideal: null };
-        pendingMarkStats = null;
-        markStats = { n: {}, big: {}, dots: 0 };
+        setSphereShown(scS);
         spherePainter.paintSphereProjected(ctx, sphereGeom(), o, { ground, edge, ink, dark, isFluid, marksOff, commaStats, markStats });
         return;
       }
       if (isFluid && o.fluidOverlaySkip) return;
-      shownRef = { off: marksOff, cones: marksOff ? null : scS && scS.cones, lines: null, segs: marksOff ? null : scS && scS.segs, glides: marksOff ? null : scS && scS.glides, ideal: null };
-      pendingMarkStats = null;
-      markStats = { n: {}, big: {}, dots: 0 };
+      setSphereShown(scS);
       spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });
       return;
     }
@@ -560,12 +558,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             uhpAngle: 0, lod, drsTier, sceneR: o.sceneR || 0, captureSharp: !!o.captureSharp,
           });
           if (domainGLPass.canRender(domProbe)) {
-            const wPx = Math.max(2, Math.round(W * dpr));
-            const hPx = Math.max(2, Math.round(H * dpr));
-            if (chainGL && chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
-              chainGL.canvas.width = wPx;
-              chainGL.canvas.height = hPx;
-            }
+            syncChainGLSize();
             const domRes = domainGLPass.render(domProbe);
             if (domRes && domRes.rendered) {
               drewProjGL = true;
@@ -584,29 +577,19 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               if (glCones && glLines && glSegs && !hasNames && !hasPreview && !hasRing && !(marksOff && chosen)) {
                 const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
                 if (c2RimKey !== rimKey) {
-                  baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                  baseCtx.clearRect(0, 0, W, H);
+                  resetBaseCtx();
                   if (needRim) {
-                    baseCtx.beginPath();
-                    baseCtx.arc(cx, cy, Rpx, 0, TAU);
-                    baseCtx.lineWidth = 1.3;
-                    baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87';
-                    baseCtx.stroke();
+                    baseCtx.beginPath(); baseCtx.arc(cx, cy, Rpx, 0, TAU);
+                    baseCtx.lineWidth = 1.3; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
                   }
                   c2RimKey = rimKey;
                 }
-                if (o.commas && o.commas.polys) {
-                  commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0);
-                  commaStats.plain = 0;
-                }
-                lastPatScale = 1.0;
-                lastUsedRimOnly = false;
+                if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }
+                lastPatScale = 1.0; lastUsedRimOnly = false;
                 return;
               }
-              c2RimKey = '';
-              lastPatScale = 1.0;
-              baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-              baseCtx.clearRect(0, 0, W, H);
+              c2RimKey = ''; lastPatScale = 1.0;
+              resetBaseCtx();
               ctx = baseCtx;
               drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones, glDrewLines: glLines, glDrewSegs: glSegs });
               return;
@@ -615,37 +598,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
       }
       if (!drewProjGL) {
-        lastDomainOpts = null;
-        lastDomainInfo = null;
+        lastDomainOpts = null; lastDomainInfo = null;
         lastRenderPath = '2d';
         c2RimKey = '';
         let patScale = 1.0;
         const ringCanBlur = !!(D.euclidChart === 'ring' && !isFluid && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
-        const ringTravelOk = ringCanBlur && eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5;
-        if (ringTravelOk) {
-          const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
-          const pool = patPools[patTier];
-          patScale = patDprOf(patTier, dpr, W, H) / Math.max(0.25, dpr || 1);
-          pat2d = pool.canvas;
-          pat2dCtx = pool.ctx;
-          const bw = pat2d.width, bh = pat2d.height;
-          pat2dCtx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
-          pat2dCtx.clearRect(0, 0, W, H);
+        if (ringCanBlur && eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5) {
+          patScale = prep2DPool(lod, drsTier);
           drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: false, overlayOnly: false });
-          const blurredRing = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, patScale });
-          if (blurredRing) {
-            baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            baseCtx.clearRect(0, 0, W, H);
+          if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, patScale })) {
+            resetBaseCtx();
             if (chainGL.setVisible) chainGL.setVisible(true);
-            lastRenderPath = '2d-blur';
-            lastPatScale = patScale;
+            lastRenderPath = '2d-blur'; lastPatScale = patScale;
             return;
           }
         }
         if (chainGL) chainGL.setVisible(false);
         lastPatScale = 1.0;
-        baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        baseCtx.clearRect(0, 0, W, H);
+        resetBaseCtx();
         ctx = baseCtx;
         drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid, overlayOnly: false });
         return;
@@ -676,12 +646,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const hasAnyCollar = !!(o.collar && o.collar.length);
       ensureDomainGLPass();
       if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
-        const wPx = Math.max(2, Math.round(W * dpr));
-        const hPx = Math.max(2, Math.round(H * dpr));
-        if (chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
-          chainGL.canvas.width = wPx;
-          chainGL.canvas.height = hPx;
-        }
+        syncChainGLSize();
         const domOpts = buildDomOpts(o, commonGLOpts);
         const domRes = domainGLPass.render(domOpts);
         if (domRes && domRes.rendered) {
@@ -847,8 +812,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder) {
         const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);
         if (c2RimKey !== rimKey) {
-          baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          baseCtx.clearRect(0, 0, W, H);
+          resetBaseCtx();
           if (o.kind === 'H' && !over) {
             baseCtx.beginPath();
             if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);
@@ -863,8 +827,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
     c2RimKey = '';
-    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    baseCtx.clearRect(0, 0, W, H);
+    resetBaseCtx();
     ctx = baseCtx;
 
     const chartScale = isUhp ? G.S : Rpx;
@@ -882,14 +845,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     let patScale = 1.0;
     if (wants2DBlur) {
-      const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
-      const pool = patPools[patTier];
-      patScale = patDprOf(patTier, dpr, W, H) / Math.max(0.25, dpr || 1);
-      pat2d = pool.canvas;
-      pat2dCtx = pool.ctx;
-      const bw = pat2d.width, bh = pat2d.height;
-      pat2dCtx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
-      pat2dCtx.clearRect(0, 0, W, H);
+      patScale = prep2DPool(lod, drsTier);
       ctx = pat2dCtx;
     }
     lastPatScale = patScale;
@@ -969,7 +925,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const hasAnyCollar = !!(o.collar && o.collar.length);
     if (hasAnyWeave || (hasAnyCollar && !canUseChainGL(o.collar))) return false;
     ensureSize();
-    const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    const { dark, ground, ink, edge } = themePalette(o);
     const domOpts = buildDomOpts(o, {
       W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark,
       ribbon: o.ribbon || 0.075,
@@ -995,19 +951,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.prepareGLTargets = () => {
     if (!chainGL || !chainGL.prepare2DTargets) return false;
     ensureSize();
-    const wPx = Math.max(2, Math.round(W * dpr));
-    const hPx = Math.max(2, Math.round(H * dpr));
-    if (chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
-      chainGL.canvas.width = wPx;
-      chainGL.canvas.height = hPx;
-    }
+    const [wPx, hPx] = syncChainGLSize();
     chainGL.prepare2DTargets(wPx, hPx, wPx, hPx, dpr);
     return true;
   };
   D.warmSphereMarks = (o) => {
     if (!o || !chainGL || !chainGL.warmSphereMarks || !o.sphereCanonScene) return false;
     ensureSize();
-    const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    const { dark, ground, ink, edge } = themePalette(o);
     return !!chainGL.warmSphereMarks({
       o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
       canonScene: o.sphereCanonScene,
@@ -1052,8 +1003,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     lastRenderPath = 'reproj';
     const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);
     if (c2RimKey !== rimKey) {
-      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      baseCtx.clearRect(0, 0, W, H);
+      resetBaseCtx();
       baseCtx.beginPath();
       baseCtx.arc(cx, cy, Rpx, 0, TAU);
       baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();

@@ -92,41 +92,33 @@ export function createPageMeter(deps) {
   let probe2dCtx = null;
   let probe2dMidCanvas = null;
   let probe2dMidCtx = null;
-  let probe3dCanvas = null;
-  let probe3dCtx = null;
   let pending2dProbeCtx = null;
   let pendingSurfaceProbeCtx = null;
-  let pending2dProbeTimer = 0;
-  let pending3dProbeTimer = 0;
-  let pendingGlProbeTimer = 0;
-  let postSuppressProbeTimer = 0;
+  const timers = { p2d: 0, p3d: 0, gl: 0, post: 0 };
 
-  function clearPending2dProbeTimer() {
-    if (pending2dProbeTimer) {
-      clearTimeout(pending2dProbeTimer);
-      pending2dProbeTimer = 0;
-    }
+  function clearProbeTimer(key) {
+    if (timers[key]) { clearTimeout(timers[key]); timers[key] = 0; }
   }
-
-  function clearPending3dProbeTimer() {
-    if (pending3dProbeTimer) {
-      clearTimeout(pending3dProbeTimer);
-      pending3dProbeTimer = 0;
-    }
+  function armProbeTimer(key, delayMs, fn) {
+    if (typeof setTimeout !== 'function') return;
+    clearProbeTimer(key);
+    const id = setTimeout(() => { timers[key] = 0; fn(); }, delayMs);
+    if (id && typeof id.unref === 'function') id.unref();
+    timers[key] = id;
   }
-
-  function clearPendingGlProbeTimer() {
-    if (pendingGlProbeTimer) {
-      clearTimeout(pendingGlProbeTimer);
-      pendingGlProbeTimer = 0;
-    }
+  function makeProbeCanvas(size, willReadFrequently = true) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d', willReadFrequently ? { willReadFrequently: true } : undefined);
+    if (ctx) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
+    return { canvas: c, ctx };
   }
-
-  function clearPostSuppressProbeTimer() {
-    if (postSuppressProbeTimer) {
-      clearTimeout(postSuppressProbeTimer);
-      postSuppressProbeTimer = 0;
-    }
+  function dropHidden2dProbes() {
+    if (deps.isShown2()) return false;
+    pending2dProbeCtx = null;
+    clearProbeTimer('p2d');
+    clearProbeTimer('gl');
+    return true;
   }
 
   let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
@@ -139,22 +131,13 @@ export function createPageMeter(deps) {
       viewSwitchPending = true;
     }
     wantNonFluidProbe = true;
-    clearPostSuppressProbeTimer();
-    if (typeof setTimeout === 'function') {
-      postSuppressProbeTimer = setTimeout(() => {
-        postSuppressProbeTimer = 0;
-        wantNonFluidProbe = true;
-        if (!loop.isActive() && !deps.fluidy() && deps.isShown2()) {
-          const disc = deps.getDisc();
-          if (!(disc && disc.isGlActive && disc.isGlActive())) {
-            maybeScheduleNonFluidProbe({ rest0: true });
-          }
-        }
-      }, 465);
-      if (postSuppressProbeTimer && typeof postSuppressProbeTimer.unref === 'function') {
-        postSuppressProbeTimer.unref();
+    armProbeTimer('post', 465, () => {
+      wantNonFluidProbe = true;
+      if (!loop.isActive() && !deps.fluidy() && deps.isShown2()) {
+        const disc = deps.getDisc();
+        if (!(disc && disc.isGlActive && disc.isGlActive())) maybeScheduleNonFluidProbe({ rest0: true });
       }
-    }
+    });
   }
 
   function checkViewSwitch() {
@@ -185,65 +168,44 @@ export function createPageMeter(deps) {
     }
   }
 
+  let probe3dCanvas = null, probe3dCtx = null;
+
   function runNonFluidProbe() {
     if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
     const now = performance.now();
     if (pendingSurfaceProbeCtx && probe3dCtx) {
       const ctx3d = pendingSurfaceProbeCtx;
       pendingSurfaceProbeCtx = null;
-      clearPending3dProbeTimer();
+      clearProbeTimer('p3d');
       try {
         const img3 = probe3dCtx.getImageData(0, 0, 32, 32);
         lastSurfaceProbeAt = now;
-        sampleCanvasAndSyncMeter(img3.data, 32, 32, {
-          source: 'surface',
-          isHyperbolicDisc: false,
-          flipY: false,
-          ...ctx3d,
-        });
+        sampleCanvasAndSyncMeter(img3.data, 32, 32, { source: 'surface', isHyperbolicDisc: false, flipY: false, ...ctx3d });
         return true;
       } catch { /* ignore */ }
     }
-    if (!deps.isShown2()) {
-      pending2dProbeCtx = null;
-      clearPending2dProbeTimer();
-      clearPendingGlProbeTimer();
-      return false;
-    }
+    if (dropHidden2dProbes()) return false;
     const fluid = deps.getFluid();
     if (deps.fluidy() && fluid.hasDomain() && fluid.isActive() && deps.isShown2()) return false;
-    const m = deps.getModel();
-    const disc = deps.getDisc();
-    const print = deps.getPrint();
+    const m = deps.getModel(), disc = deps.getDisc(), print = deps.getPrint();
+    const source = print ? print.kind : '';
     const isHypDisc = Boolean(m && m.kind === 'H' && deps.activeChart() === 'disc');
     const glActive = !!(disc.isGlActive && disc.isGlActive());
     const glPending = !!(disc.hasGlProbePending && disc.hasGlProbePending());
     if (glPending || glActive) {
       const glProbe = disc.pollGlProbe ? disc.pollGlProbe() : null;
-      if (glProbe && Array.isArray(glProbe.results) && glProbe.results.length > 0) {
-        clearPendingGlProbeTimer();
+      const items = glProbe && Array.isArray(glProbe.results) && glProbe.results.length > 0
+        ? glProbe.results
+        : (glProbe && glProbe.buf ? [glProbe] : null);
+      if (items) {
+        clearProbeTimer('gl');
         lastNonFluidProbeAt = now;
-        for (let i = 0; i < glProbe.results.length; i++) {
-          const item = glProbe.results[i];
+        for (const item of items) {
           if (!item || !item.buf) continue;
           sampleCanvasAndSyncMeter(item.buf, item.w, item.h, {
-            source: print ? print.kind : '',
-            isHyperbolicDisc: isHypDisc,
-            flipY: true,
-            ...(item.meta || {}),
+            source, isHyperbolicDisc: isHypDisc, flipY: true, ...(item.meta || {}),
           });
         }
-        return true;
-      }
-      if (glProbe && glProbe.buf) {
-        clearPendingGlProbeTimer();
-        lastNonFluidProbeAt = now;
-        sampleCanvasAndSyncMeter(glProbe.buf, glProbe.w, glProbe.h, {
-          source: print ? print.kind : '',
-          isHyperbolicDisc: isHypDisc,
-          flipY: true,
-          ...(glProbe.meta || {}),
-        });
         return true;
       }
       if (glActive || !pending2dProbeCtx) return false;
@@ -251,33 +213,15 @@ export function createPageMeter(deps) {
     if (!pending2dProbeCtx) return false;
     const ctx2d = pending2dProbeCtx;
     pending2dProbeCtx = null;
-    clearPending2dProbeTimer();
+    clearProbeTimer('p2d');
     const c2El = deps.getC2El();
     if (c2El && c2El.width >= 32 && c2El.height >= 32 && typeof document !== 'undefined') {
-      if (!probe2dCanvas) {
-        probe2dCanvas = document.createElement('canvas');
-        probe2dCanvas.width = 32;
-        probe2dCanvas.height = 32;
-        probe2dCtx = probe2dCanvas.getContext('2d', { willReadFrequently: true });
-        if (probe2dCtx) {
-          probe2dCtx.imageSmoothingEnabled = true;
-          probe2dCtx.imageSmoothingQuality = 'high';
-        }
-      }
+      if (!probe2dCanvas) ({ canvas: probe2dCanvas, ctx: probe2dCtx } = makeProbeCanvas(32, true));
       if (probe2dCtx) {
         try {
           probe2dCtx.clearRect(0, 0, 32, 32);
           if (c2El.width > 256 || c2El.height > 256) {
-            if (!probe2dMidCanvas) {
-              probe2dMidCanvas = document.createElement('canvas');
-              probe2dMidCanvas.width = 128;
-              probe2dMidCanvas.height = 128;
-              probe2dMidCtx = probe2dMidCanvas.getContext('2d');
-              if (probe2dMidCtx) {
-                probe2dMidCtx.imageSmoothingEnabled = true;
-                probe2dMidCtx.imageSmoothingQuality = 'high';
-              }
-            }
+            if (!probe2dMidCanvas) ({ canvas: probe2dMidCanvas, ctx: probe2dMidCtx } = makeProbeCanvas(128, false));
             if (probe2dMidCtx) {
               probe2dMidCtx.clearRect(0, 0, 128, 128);
               probe2dMidCtx.drawImage(c2El, 0, 0, 128, 128);
@@ -291,10 +235,7 @@ export function createPageMeter(deps) {
           const img = probe2dCtx.getImageData(0, 0, 32, 32);
           lastNonFluidProbeAt = now;
           sampleCanvasAndSyncMeter(img.data, 32, 32, {
-            source: print ? print.kind : '',
-            isHyperbolicDisc: isHypDisc,
-            flipY: false,
-            ...(ctx2d || {}),
+            source, isHyperbolicDisc: isHypDisc, flipY: false, ...(ctx2d || {}),
           });
           return true;
         } catch { /* ignore tainted/empty canvas */ }
@@ -316,70 +257,39 @@ export function createPageMeter(deps) {
       ? (isMobileDevice() ? 500 : 90)
       : ((isMobileDevice() && isSteadyIdle()) ? FIDELITY_IDLE_NONFLUID_PROBE_MS : 480);
     const triggerNow = Boolean(
-      wantNonFluidProbe
-      || ctx.renderPathChanged
-      || ctx.motionOnset
-      || ctx.restSnap
-      || ctx.blurChanged
-      || ctx.drsChanged
+      wantNonFluidProbe || ctx.renderPathChanged || ctx.motionOnset || ctx.restSnap || ctx.blurChanged || ctx.drsChanged
     );
     if (triggerNow || nowMs - lastNonFluidProbeAt >= probeMinMs) {
       const probeMeta = {
-        source: ctx.source || '',
-        renderPath: ctx.renderPath || '',
-        renderPathChanged: !!ctx.renderPathChanged,
-        motionOnset: !!ctx.motionOnset,
-        moving: !!ctx.moving,
-        restSnap: !!ctx.restSnap,
-        blurChanged: !!ctx.blurChanged,
-        drsChanged: !!ctx.drsChanged,
-        blurActive: !!ctx.blurActive,
+        source: ctx.source || '', renderPath: ctx.renderPath || '',
+        renderPathChanged: !!ctx.renderPathChanged, motionOnset: !!ctx.motionOnset,
+        restSnap: !!ctx.restSnap, blurChanged: !!ctx.blurChanged, drsChanged: !!ctx.drsChanged,
+        moving: !!ctx.moving, blurActive: !!ctx.blurActive,
         drsScale: Number.isFinite(ctx.drsScale) ? ctx.drsScale : 1.0,
-        discMask: ctx.discMask || null,
-        isHyperbolicDisc: !!ctx.isHyperbolicDisc,
-        isUhPlane: !!ctx.isUhPlane,
-        isCircularOrRosette: !!ctx.isCircularOrRosette,
+        discMask: ctx.discMask || null, isHyperbolicDisc: !!ctx.isHyperbolicDisc,
+        isUhPlane: !!ctx.isUhPlane, isCircularOrRosette: !!ctx.isCircularOrRosette,
         stepPx: Number.isFinite(ctx.stepPx) ? ctx.stepPx : 0,
-        zooming: !!ctx.zooming,
-        sliding: !!ctx.sliding,
-        flush: !loop.isActive(),
-        t: Number.isFinite(ctx.t) ? ctx.t : nowMs,
+        zooming: !!ctx.zooming, sliding: !!ctx.sliding,
+        flush: !loop.isActive(), t: Number.isFinite(ctx.t) ? ctx.t : nowMs,
       };
+      wantNonFluidProbe = false;
       if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {
-        wantNonFluidProbe = false;
         disc.kickGlProbe(probeMeta);
         if (typeof disc.clearGlFrameDrawn === 'function') disc.clearGlFrameDrawn();
         later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
-        if ((triggerNow || !loop.isActive()) && disc.hasGlProbePending && disc.hasGlProbePending() && typeof setTimeout === 'function') {
-          clearPendingGlProbeTimer();
-          pendingGlProbeTimer = setTimeout(() => {
-            pendingGlProbeTimer = 0;
-            if (disc.hasGlProbePending && disc.hasGlProbePending()) runNonFluidProbe();
-          }, 32);
-          if (pendingGlProbeTimer && typeof pendingGlProbeTimer.unref === 'function') {
-            pendingGlProbeTimer.unref();
-          }
+        if ((triggerNow || !loop.isActive()) && disc.hasGlProbePending && disc.hasGlProbePending()) {
+          armProbeTimer('gl', 32, () => { if (disc.hasGlProbePending && disc.hasGlProbePending()) runNonFluidProbe(); });
         }
       } else {
-        wantNonFluidProbe = false;
         if (pending2dProbeCtx) {
-          probeMeta.renderPathChanged = probeMeta.renderPathChanged || !!pending2dProbeCtx.renderPathChanged;
-          probeMeta.motionOnset = probeMeta.motionOnset || !!pending2dProbeCtx.motionOnset;
-          probeMeta.restSnap = probeMeta.restSnap || !!pending2dProbeCtx.restSnap;
-          probeMeta.blurChanged = probeMeta.blurChanged || !!pending2dProbeCtx.blurChanged;
-          probeMeta.drsChanged = probeMeta.drsChanged || !!pending2dProbeCtx.drsChanged;
+          for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged']) {
+            probeMeta[k] = probeMeta[k] || !!pending2dProbeCtx[k];
+          }
         }
         pending2dProbeCtx = probeMeta;
         later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
-        if ((triggerNow || !loop.isActive()) && typeof setTimeout === 'function') {
-          clearPending2dProbeTimer();
-          pending2dProbeTimer = setTimeout(() => {
-            pending2dProbeTimer = 0;
-            if (pending2dProbeCtx) runNonFluidProbe();
-          }, 32);
-          if (pending2dProbeTimer && typeof pending2dProbeTimer.unref === 'function') {
-            pending2dProbeTimer.unref();
-          }
+        if (triggerNow || !loop.isActive()) {
+          armProbeTimer('p2d', 32, () => { if (pending2dProbeCtx) runNonFluidProbe(); });
         }
       }
     } else if (disc.hasGlProbePending && disc.hasGlProbePending()) {
@@ -395,69 +305,34 @@ export function createPageMeter(deps) {
     if (!wantNonFluidProbe && !ctx.force && nowMs - lastSurfaceProbeAt < minGap) return false;
     const c3El = typeof deps.getC3El === 'function' ? deps.getC3El() : null;
     if (!c3El || c3El.width < 32 || c3El.height < 32 || typeof document === 'undefined') return false;
-    if (!probe3dCanvas) {
-      probe3dCanvas = document.createElement('canvas');
-      probe3dCanvas.width = 32;
-      probe3dCanvas.height = 32;
-      probe3dCtx = probe3dCanvas.getContext('2d', { willReadFrequently: true });
-      if (probe3dCtx) {
-        probe3dCtx.imageSmoothingEnabled = true;
-        probe3dCtx.imageSmoothingQuality = 'high';
-      }
-    }
+    if (!probe3dCanvas) ({ canvas: probe3dCanvas, ctx: probe3dCtx } = makeProbeCanvas(32, true));
     if (!probe3dCtx) return false;
     try {
-      const dark = typeof deps.isDark === 'function' && deps.isDark();
-      probe3dCtx.fillStyle = dark ? '#172220' : '#f3faf8';
+      probe3dCtx.fillStyle = (typeof deps.isDark === 'function' && deps.isDark()) ? '#172220' : '#f3faf8';
       probe3dCtx.fillRect(0, 0, 32, 32);
       probe3dCtx.drawImage(c3El, 0, 0, 32, 32);
-    } catch {
-      return false;
-    }
+    } catch { return false; }
     wantNonFluidProbe = false;
     lastSurfaceProbeAt = nowMs;
-    pendingSurfaceProbeCtx = {
-      source: 'surface',
-      moving: !!ctx.moving,
-      t: Number.isFinite(ctx.t) ? ctx.t : nowMs,
-    };
+    pendingSurfaceProbeCtx = { source: 'surface', moving: !!ctx.moving, t: Number.isFinite(ctx.t) ? ctx.t : nowMs };
     later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
-    if (typeof setTimeout === 'function') {
-      clearPending3dProbeTimer();
-      pending3dProbeTimer = setTimeout(() => {
-        pending3dProbeTimer = 0;
-        if (pendingSurfaceProbeCtx) runNonFluidProbe();
-      }, 32);
-      if (pending3dProbeTimer && typeof pending3dProbeTimer.unref === 'function') {
-        pending3dProbeTimer.unref();
-      }
-    }
+    armProbeTimer('p3d', 32, () => { if (pendingSurfaceProbeCtx) runNonFluidProbe(); });
     return true;
   }
 
   function triggerImmediateProbe() {
     wantNonFluidProbe = true;
     if (deps.isShown2()) {
-      if (!deps.isShown2()) {
-      pending2dProbeCtx = null;
-      clearPending2dProbeTimer();
-      clearPendingGlProbeTimer();
-      return false;
-    }
-    const fluid = deps.getFluid();
+      const fluid = deps.getFluid();
       if (deps.fluidy() && fluid && fluid.hasDomain && fluid.hasDomain() && fluid.isActive && fluid.isActive()) {
         if (fidelity.hasPendingReadback()) scheduleFidelityReadback(true);
       } else if (!loop.isActive()) {
-        const m = deps.getModel();
-        const print = deps.getPrint();
-        const chartNow = deps.activeChart();
-        const isHypDisc = Boolean(m && m.kind === 'H' && chartNow === 'disc');
-        const isUhPlane = Boolean(m && m.kind === 'H' && chartNow === 'uhp');
+        const m = deps.getModel(), print = deps.getPrint(), chartNow = deps.activeChart();
         maybeScheduleNonFluidProbe({
           source: print ? print.kind : '',
           moving: false,
-          isHyperbolicDisc: isHypDisc,
-          isUhPlane,
+          isHyperbolicDisc: Boolean(m && m.kind === 'H' && chartNow === 'disc'),
+          isUhPlane: Boolean(m && m.kind === 'H' && chartNow === 'uhp'),
         });
       }
     } else if (typeof deps.isShown3 === 'function' && deps.isShown3()) {
@@ -466,12 +341,7 @@ export function createPageMeter(deps) {
   }
 
   const glErrorCheckTask = () => {
-    if (!deps.isShown2()) {
-      pending2dProbeCtx = null;
-      clearPending2dProbeTimer();
-      clearPendingGlProbeTimer();
-      return false;
-    }
+    if (dropHidden2dProbes()) return false;
     const fluid = deps.getFluid();
     const ctxGl = fluid && typeof fluid.getGlContext === 'function' ? fluid.getGlContext() : null;
     const g = (ctxGl && ctxGl.gl) || (fluid && fluid.gl && fluid.gl.gl) || deps.getChainGl();
@@ -922,6 +792,29 @@ export function createPageMeter(deps) {
     return !toplineOff;
   }
 
+  function resetSyncMeters({ notifySkipLog = false, clearProbes = false, resetLatency = false, resetPerf = false, clearGpu = false } = {}) {
+    if (notifySkipLog) {
+      const skipLog = deps.getSkipLog();
+      if (skipLog) skipLog.onSyncReset();
+    }
+    if (clearProbes) {
+      for (const k of ['p2d', 'p3d', 'gl', 'post']) clearProbeTimer(k);
+      pending2dProbeCtx = null;
+      pendingSurfaceProbeCtx = null;
+    }
+    if (resetLatency) latencyMeter.reset();
+    syncMon.reset();
+    fidelity.reset();
+    screenLink.reset();
+    if (resetPerf) perf.reset();
+    syncSkipsSeen = 0;
+    perfSkipsSeen = 0;
+    if (clearGpu) { lastGpuSource = ''; lastGpuSeq = 0; lastGpuFenceSeq = 0; }
+    metaDirty = false;
+    paintLatency(true);
+    syncLatencyMeta();
+  }
+
   if (fpsBtn) {
     try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
     if (typeof window !== 'undefined') {
@@ -932,19 +825,7 @@ export function createPageMeter(deps) {
         if (!ev.repeat) setTopline(toplineOff);
       });
     }
-    fpsBtn.addEventListener('click', () => {
-      const skipLog = deps.getSkipLog();
-      if (skipLog) skipLog.onSyncReset();
-      latencyMeter.reset();
-      syncMon.reset();
-      fidelity.reset();
-      screenLink.reset();
-      syncSkipsSeen = 0;
-      perfSkipsSeen = 0;
-      metaDirty = false;
-      paintLatency(true);
-      syncLatencyMeta();
-    });
+    fpsBtn.addEventListener('click', () => resetSyncMeters({ notifySkipLog: true, resetLatency: true }));
     fpsBtn.addEventListener('pointerenter', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
     fpsBtn.addEventListener('focus', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
   }
@@ -986,25 +867,7 @@ export function createPageMeter(deps) {
   }
 
   function resetReproMetrics() {
-    clearPending2dProbeTimer();
-    clearPending3dProbeTimer();
-    clearPendingGlProbeTimer();
-    clearPostSuppressProbeTimer();
-    pending2dProbeCtx = null;
-    pendingSurfaceProbeCtx = null;
-    latencyMeter.reset();
-    syncMon.reset();
-    screenLink.reset();
-    perf.reset();
-    fidelity.reset();
-    syncSkipsSeen = 0;
-    perfSkipsSeen = 0;
-    lastGpuSource = '';
-    lastGpuSeq = 0;
-    lastGpuFenceSeq = 0;
-    metaDirty = false;
-    paintLatency(true);
-    syncLatencyMeta();
+    resetSyncMeters({ clearProbes: true, resetLatency: true, resetPerf: true, clearGpu: true });
   }
 
   function latencyApi() {
@@ -1029,20 +892,7 @@ export function createPageMeter(deps) {
           mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz },
         };
       },
-      reset: () => {
-        const skipLog = deps.getSkipLog();
-        if (skipLog) skipLog.onSyncReset();
-        syncMon.reset();
-        fidelity.reset();
-        screenLink.reset();
-        syncSkipsSeen = 0;
-        perfSkipsSeen = 0;
-        lastGpuSource = '';
-        lastGpuSeq = 0;
-        lastGpuFenceSeq = 0;
-        paintLatency(true);
-        syncLatencyMeta();
-      },
+      reset: () => resetSyncMeters({ notifySkipLog: true, clearGpu: true }),
       /* (for a check: the line painted once as it would stand with these parts in it, for instance { skips: '16 skips',
          screens: "1 the screen's", sm: { ring: true } }, a count of the screen's own skips being what makes it longest;
          says how it was set. The next paint of the line as it is takes it away.) */

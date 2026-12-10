@@ -11,144 +11,96 @@ import {
   createFbo,
   deleteFbo,
 } from './gl-utils.js';
+import { GLSL_HDR, setPassStateGl } from './fluid-shaders-common.js';
 
 export const BLOOM_FLAG = defineFlag('fluid.bloom', true, {
   desc: 'Subtle Pavel Dobryakov-style mip bloom glow for fluid Jets & Fluid prints',
 });
 
-const BLOOM_PREFILTER_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uScene;
+const BLOOM_SHINE_UNIFORMS = `
 uniform vec2 uTexelSize;
 uniform float uDark;
-uniform float uThreshold;
-uniform float uKnee;
 uniform int uShineCount;
-uniform vec4 uShinePos[4]; // (u, v, radUv, strength)
-uniform vec4 uShineCol[4]; // (r, g, b, 0)
-uniform float uShineAspect;
-out vec4 o;
-void main() {
-  vec2 uv = gl_FragCoord.xy * uTexelSize;
-  vec4 s = texture(uScene, uv);
-  vec3 shineAdd = vec3(0.0);
-  if (uShineCount > 0 && s.a > 1e-4) {
+uniform vec4 uShinePos[4];
+uniform vec4 uShineCol[4];
+uniform float uShineAspect;`;
+
+const BLOOM_MIP_HDR = GLSL_HDR + `
+uniform sampler2D uTex;
+uniform vec2 uSrcTexelSize;
+uniform vec2 uDstTexelSize;
+out vec4 o;`;
+
+const bloomShineLoop = (radScale, maxD2, weightExpr, colExpr) => `  vec3 shineOut = vec3(0.0);
+  if (uShineCount > 0) {
     for (int i = 0; i < 4; i++) {
       if (i >= uShineCount) break;
       vec4 sp = uShinePos[i];
       vec2 d = vec2((uv.x - sp.x) * uShineAspect, uv.y - sp.y);
-      float r = max(1e-4, sp.z);
+      float r = max(1e-4, ${radScale} * sp.z);
       float d2 = dot(d, d) / (r * r);
-      if (d2 < 16.0) {
-        float g = exp(-d2 * 0.45) * sp.w * s.a;
-        vec3 sc = mix(uShineCol[i].rgb, vec3(1.0), uDark > 0.5 ? 0.55 : 0.35);
-        shineAdd += sc * g;
-      }
+      if (d2 < ${maxD2}) shineOut += (${colExpr}) * (${weightExpr});
     }
-  }
+  }`;
+
+const BLOOM_PREFILTER_FS = GLSL_HDR + `
+uniform sampler2D uScene;
+uniform float uThreshold;
+uniform float uKnee;
+${BLOOM_SHINE_UNIFORMS}
+out vec4 o;
+void main() {
+  vec2 uv = gl_FragCoord.xy * uTexelSize;
+  vec4 s = texture(uScene, uv);
   float a = s.a;
-  if (a <= 1e-4) {
-    o = vec4(0.0);
-    return;
-  }
+  if (a <= 1e-4) { o = vec4(0.0); return; }
+${bloomShineLoop('1.0', '16.0', 'exp(-d2 * 0.45) * sp.w * a', 'mix(uShineCol[i].rgb, vec3(1.0), uDark > 0.5 ? 0.55 : 0.35)')}
   vec3 col = clamp(s.rgb / a, 0.0, 1.0);
   if (uDark > 0.5) {
     float br = max(col.r, max(col.g, col.b));
     float rq = clamp(br - (uThreshold - uKnee), 0.0, 2.0 * uKnee);
     rq = (rq * rq) / max(1e-5, 4.0 * uKnee);
     float w = max(rq, br - uThreshold) / max(br, 1e-4);
-    o = vec4(col * max(0.0, w) * a + shineAdd, 1.0);
+    o = vec4(col * max(0.0, w) * a + shineOut, 1.0);
   } else {
     float inkMask = smoothstep(0.06, 0.22, length(col - vec3(0.953, 0.980, 0.973)));
-    o = vec4(col * inkMask * a + shineAdd * 0.45, 1.0);
+    o = vec4(col * inkMask * a + shineOut * 0.45, 1.0);
   }
 }`;
 
-const BLOOM_DOWNSAMPLE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uTex;
-uniform vec2 uSrcTexelSize;
-uniform vec2 uDstTexelSize;
-out vec4 o;
+const BLOOM_DOWNSAMPLE_FS = BLOOM_MIP_HDR + `
 void main() {
-  vec2 uv = gl_FragCoord.xy * uDstTexelSize;
-  vec2 d = uSrcTexelSize;
-  vec3 c = texture(uTex, uv + vec2(-d.x, -d.y)).rgb
-         + texture(uTex, uv + vec2( d.x, -d.y)).rgb
-         + texture(uTex, uv + vec2(-d.x,  d.y)).rgb
-         + texture(uTex, uv + vec2( d.x,  d.y)).rgb;
+  vec2 uv = gl_FragCoord.xy * uDstTexelSize, d = uSrcTexelSize;
+  vec3 c = texture(uTex, uv + vec2(-d.x, -d.y)).rgb + texture(uTex, uv + vec2(d.x, -d.y)).rgb
+         + texture(uTex, uv + vec2(-d.x,  d.y)).rgb + texture(uTex, uv + vec2(d.x,  d.y)).rgb;
   o = vec4(0.25 * c, 1.0);
 }`;
 
-const BLOOM_UPSAMPLE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uTex;
-uniform vec2 uSrcTexelSize;
-uniform vec2 uDstTexelSize;
-out vec4 o;
+const BLOOM_UPSAMPLE_FS = BLOOM_MIP_HDR + `
 void main() {
-  vec2 uv = gl_FragCoord.xy * uDstTexelSize;
-  vec2 d = uSrcTexelSize;
-  vec3 sum = 4.0 * texture(uTex, uv).rgb;
-  sum += 2.0 * (
-    texture(uTex, uv + vec2(-d.x,  0.0)).rgb +
-    texture(uTex, uv + vec2( d.x,  0.0)).rgb +
-    texture(uTex, uv + vec2( 0.0, -d.y)).rgb +
-    texture(uTex, uv + vec2( 0.0,  d.y)).rgb
-  );
-  sum += (
-    texture(uTex, uv + vec2(-d.x, -d.y)).rgb +
-    texture(uTex, uv + vec2( d.x, -d.y)).rgb +
-    texture(uTex, uv + vec2(-d.x,  d.y)).rgb +
-    texture(uTex, uv + vec2( d.x,  d.y)).rgb
-  );
+  vec2 uv = gl_FragCoord.xy * uDstTexelSize, d = uSrcTexelSize;
+  vec3 sum = 4.0 * texture(uTex, uv).rgb
+    + 2.0 * (texture(uTex, uv + vec2(-d.x, 0.0)).rgb + texture(uTex, uv + vec2(d.x, 0.0)).rgb
+           + texture(uTex, uv + vec2(0.0, -d.y)).rgb + texture(uTex, uv + vec2(0.0, d.y)).rgb)
+    + (texture(uTex, uv + vec2(-d.x, -d.y)).rgb + texture(uTex, uv + vec2(d.x, -d.y)).rgb
+     + texture(uTex, uv + vec2(-d.x,  d.y)).rgb + texture(uTex, uv + vec2(d.x,  d.y)).rgb);
   o = vec4(sum * (1.0 / 16.0), 1.0);
 }`;
 
-const BLOOM_COMPOSITE_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const BLOOM_COMPOSITE_FS = GLSL_HDR + `
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
-uniform vec2 uTexelSize;
-uniform float uDark;
 uniform float uIntensity;
-uniform int uShineCount;
-uniform vec4 uShinePos[4];
-uniform vec4 uShineCol[4];
-uniform float uShineAspect;
+${BLOOM_SHINE_UNIFORMS}
 out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize;
   vec4 s = texture(uScene, uv);
-  if (s.a <= 1e-4) {
-    o = vec4(0.0);
-    return;
-  }
+  if (s.a <= 1e-4) { o = vec4(0.0); return; }
   vec3 b = texture(uBloom, uv).rgb;
-  float mask = 1.0;
-  if (uDark <= 0.5) {
-    vec3 col = clamp(s.rgb / s.a, 0.0, 1.0);
-    mask = smoothstep(0.015, 0.08, length(col - vec3(0.953, 0.980, 0.973)));
-  }
-  vec3 glint = vec3(0.0);
-  if (uShineCount > 0) {
-    for (int i = 0; i < 4; i++) {
-      if (i >= uShineCount) break;
-      vec4 sp = uShinePos[i];
-      vec2 d = vec2((uv.x - sp.x) * uShineAspect, uv.y - sp.y);
-      float rCore = max(1e-4, 0.42 * sp.z);
-      float d2 = dot(d, d) / (rCore * rCore);
-      if (d2 < 9.0) {
-        float k = exp(-d2) * min(1.0, 0.55 * sp.w) * s.a;
-        glint += (uDark > 0.5 ? mix(uShineCol[i].rgb, vec3(1.0), 0.72) : vec3(0.99, 0.995, 1.0)) * k;
-      }
-    }
-  }
-  vec3 outRgb = clamp(s.rgb + b * (uIntensity * mask * s.a) + glint, 0.0, s.a);
+  float mask = uDark <= 0.5 ? smoothstep(0.015, 0.08, length(clamp(s.rgb / s.a, 0.0, 1.0) - vec3(0.953, 0.980, 0.973))) : 1.0;
+${bloomShineLoop('0.42', '9.0', 'exp(-d2) * min(1.0, 0.55 * sp.w) * s.a', 'uDark > 0.5 ? mix(uShineCol[i].rgb, vec3(1.0), 0.72) : vec3(0.99, 0.995, 1.0)')}
+  vec3 outRgb = clamp(s.rgb + b * (uIntensity * mask * s.a) + shineOut, 0.0, s.a);
   o = vec4(outRgb, s.a);
 }`;
 
@@ -254,6 +206,18 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
 
   let scene = null;
   let mips = [];
+  const shinePosBuf = new Float32Array(16);
+  const shineColBuf = new Float32Array(16);
+
+  function bindShine(u, shineCount, shineAspect) {
+    if (u.uShineCount === undefined || u.uShineCount === null) return;
+    gl.uniform1i(u.uShineCount, shineCount);
+    gl.uniform1f(u.uShineAspect, shineAspect);
+    if (shineCount > 0) {
+      gl.uniform4fv(u.uShinePos, shinePosBuf);
+      gl.uniform4fv(u.uShineCol, shineColBuf);
+    }
+  }
 
   function ensureFbos(wPx, hPx) {
     if (scene && scene.w === wPx && scene.h === hPx && mips.length === 4) return true;
@@ -278,6 +242,15 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
     if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
   }
 
+  function resetQuadState() { setPassStateGl(gl); }
+
+  function runMipPass(p, src, dst) {
+    gl.uniform1i(p.u.uTex, bindUnit(src.tex, 0));
+    gl.uniform2f(p.u.uSrcTexelSize, 1 / src.w, 1 / src.h);
+    gl.uniform2f(p.u.uDstTexelSize, 1 / dst.w, 1 / dst.h);
+    drawPass(dst.fbo, dst.w, dst.h);
+  }
+
   return {
     setPerf(p) { perfHooks = p || null; },
     isReady: () => ready,
@@ -291,15 +264,10 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
     beginScene(wPx, hPx) {
       if (failed || !flag('fluid.bloom') || !gl || !(wPx > 0) || !(hPx > 0)) return false;
       if (!pollReady()) return false;
-      const wi = Math.max(1, Math.round(wPx));
-      const hi = Math.max(1, Math.round(hPx));
-      ensureFbos(wi, hi);
+      ensureFbos(Math.max(1, Math.round(wPx)), Math.max(1, Math.round(hPx)));
       gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
       gl.viewport(0, 0, scene.w, scene.h);
-      gl.disable(gl.SCISSOR_TEST);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
+      resetQuadState();
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       return true;
@@ -315,35 +283,22 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       const isDark = dark ? 1.0 : 0.0;
       const scale = Number.isFinite(intensityScale) ? Math.max(0, intensityScale) : 1.0;
       const mAlpha = Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
-      const baseLevels = Number.isFinite(levels)
-        ? Math.max(1, Math.min(4, Math.round(levels)))
-        : 4;
+      const baseLevels = Number.isFinite(levels) ? Math.max(1, Math.min(4, Math.round(levels))) : 4;
       const singleMip = Boolean(fast) || (isPhone && mAlpha > 0.25) || (!isPhone && isTouch && mAlpha > 0.35 && outW * outH > 2.0e6);
       const activeLevels = singleMip ? 1 : (mAlpha > 0.35 ? Math.min(2, baseLevels) : baseLevels);
       const startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0;
       const endIdx = Math.min(4, startIdx + activeLevels);
 
-      gl.disable(gl.SCISSOR_TEST);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
+      resetQuadState();
       gl.bindVertexArray(vao);
 
       const shineList = Array.isArray(paintShine) ? paintShine : [];
       const shineCount = Math.min(4, shineList.length);
-      const shinePosBuf = new Float32Array(16);
-      const shineColBuf = new Float32Array(16);
       for (let i = 0; i < shineCount; i++) {
-        const sp = shineList[i];
-        const o4 = i * 4;
-        shinePosBuf[o4] = sp.u;
-        shinePosBuf[o4 + 1] = sp.v;
-        shinePosBuf[o4 + 2] = sp.radUv;
-        shinePosBuf[o4 + 3] = sp.strength;
-        shineColBuf[o4] = sp.r;
-        shineColBuf[o4 + 1] = sp.g;
-        shineColBuf[o4 + 2] = sp.b;
-        shineColBuf[o4 + 3] = 0;
+        const sp = shineList[i], o4 = i * 4;
+        shinePosBuf[o4] = sp.u; shinePosBuf[o4 + 1] = sp.v;
+        shinePosBuf[o4 + 2] = sp.radUv; shinePosBuf[o4 + 3] = sp.strength;
+        shineColBuf[o4] = sp.r; shineColBuf[o4 + 1] = sp.g; shineColBuf[o4 + 2] = sp.b; shineColBuf[o4 + 3] = 0;
       }
       const shineAspect = outW / Math.max(1, outH);
 
@@ -354,26 +309,12 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       gl.uniform1f(prefilterP.u.uDark, isDark);
       gl.uniform1f(prefilterP.u.uThreshold, 0.34);
       gl.uniform1f(prefilterP.u.uKnee, 0.25);
-      if (prefilterP.u.uShineCount !== undefined && prefilterP.u.uShineCount !== null) {
-        gl.uniform1i(prefilterP.u.uShineCount, shineCount);
-        gl.uniform1f(prefilterP.u.uShineAspect, shineAspect);
-        if (shineCount > 0) {
-          gl.uniform4fv(prefilterP.u.uShinePos, shinePosBuf);
-          gl.uniform4fv(prefilterP.u.uShineCol, shineColBuf);
-        }
-      }
+      bindShine(prefilterP.u, shineCount, shineAspect);
       drawPass(mips[startIdx].fbo, mips[startIdx].w, mips[startIdx].h);
 
       // 2. Downsample mips[startIdx] -> ... -> mips[endIdx - 1]
       gl.useProgram(downsampleP.prog);
-      for (let i = startIdx + 1; i < endIdx; i++) {
-        const src = mips[i - 1];
-        const dst = mips[i];
-        gl.uniform1i(downsampleP.u.uTex, bindUnit(src.tex, 0));
-        gl.uniform2f(downsampleP.u.uSrcTexelSize, 1 / src.w, 1 / src.h);
-        gl.uniform2f(downsampleP.u.uDstTexelSize, 1 / dst.w, 1 / dst.h);
-        drawPass(dst.fbo, dst.w, dst.h);
-      }
+      for (let i = startIdx + 1; i < endIdx; i++) runMipPass(downsampleP, mips[i - 1], mips[i]);
 
       // 3. Tent upsample mips[endIdx - 1] -> ... -> mips[startIdx] (0.5/0.5 blend avoids RGBA8 clamping)
       if (endIdx > startIdx + 1) {
@@ -381,14 +322,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
         gl.blendColor(0.5, 0.5, 0.5, 0.5);
         gl.blendFunc(gl.CONSTANT_COLOR, gl.CONSTANT_COLOR);
         gl.useProgram(upsampleP.prog);
-        for (let i = endIdx - 1; i >= startIdx + 1; i--) {
-          const src = mips[i];
-          const dst = mips[i - 1];
-          gl.uniform1i(upsampleP.u.uTex, bindUnit(src.tex, 0));
-          gl.uniform2f(upsampleP.u.uSrcTexelSize, 1 / src.w, 1 / src.h);
-          gl.uniform2f(upsampleP.u.uDstTexelSize, 1 / dst.w, 1 / dst.h);
-          drawPass(dst.fbo, dst.w, dst.h);
-        }
+        for (let i = endIdx - 1; i >= startIdx + 1; i--) runMipPass(upsampleP, mips[i], mips[i - 1]);
         gl.disable(gl.BLEND);
       }
 
@@ -400,14 +334,7 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       gl.uniform2f(compositeP.u.uTexelSize, 1 / outW, 1 / outH);
       gl.uniform1f(compositeP.u.uDark, isDark);
       gl.uniform1f(compositeP.u.uIntensity, intensity);
-      if (compositeP.u.uShineCount !== undefined && compositeP.u.uShineCount !== null) {
-        gl.uniform1i(compositeP.u.uShineCount, shineCount);
-        gl.uniform1f(compositeP.u.uShineAspect, shineAspect);
-        if (shineCount > 0) {
-          gl.uniform4fv(compositeP.u.uShinePos, shinePosBuf);
-          gl.uniform4fv(compositeP.u.uShineCol, shineColBuf);
-        }
-      }
+      bindShine(compositeP.u, shineCount, shineAspect);
       drawPass(targetFbo || null, outW, outH);
 
       gl.bindVertexArray(null);

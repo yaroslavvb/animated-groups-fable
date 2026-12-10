@@ -1,14 +1,4 @@
-// slide.js — one thing slides out and the next slides in beside it, as one push, with the blur of its speed.
-//
-// His note of Sun 6 Dec 2026, 16:19: "The swipe left and right ... should actually have a sliding motion with
-// proper motion blur, because right now things just disappear and reappear, and I'm not sure if the left and right
-// worked. So rebuild this animation to actually have a proper swiping motion." And of Mon 7 Dec 2026, 14:29, of the
-// catalog's cards: "the left and right should be just moving, swiping animations".
-//
-// The rules are here, apart from any page: where each of the two stands as the push goes (slidePlan), how the push
-// eases (slideEase), how much blur a speed asks for (slideBlur: the page's shutter of 0.3 of a frame, as the
-// pattern's and the figure's), and whether fingers that let go have gone far enough (slideGoes). runSlide plays a
-// push frame by frame on whatever it is handed.
+// slide.js — Sliding board transitions with shutter-width motion blur and critically-damped catalog glides.
 export const SLIDE = Object.freeze({ ms: 300, shutter: 0.3, most: 16, least: 0.35, far: 0.3, drag: 0.3, through: 400, stall: 50 });
 
 const clamp01 = (u) => Math.max(0, Math.min(1, u));
@@ -91,19 +81,7 @@ export function runSlide({ width, place, done = () => {}, still = false, ms = SL
   return { cancel() { if (on) { caf(id); end(); } }, running: () => on };
 }
 
-// The glide. His note of Mon 7 Dec 2026, 22:16, with the catalog open: "If I'm in the catalog card view and I swipe
-// left and right, the cards are a little bit jerky. It should be made more smooth, maybe with motion blur." What was
-// measured that night is in the README ("The catalog's boards glide"): the push above (runSlide) stood still for two
-// frames as the finger let go and then began at its top speed, whatever speed the finger had; its steps were uneven,
-// read off a clock inside the frame; and in Safari's engine the blur, redrawn at every frame, cost every other frame.
-//
-// So the catalog's boards go another way. What is left of the way falls as a spring's does that is damped just
-// enough not to swing (glideLeft): it begins at the pace the finger had, or from rest under a key, and slows to its
-// place. The browser plays it (famous.js hands these places over as keyframes, a hundred and twenty to the second),
-// so it keeps its pace where the page is busy, at the screen's own rate. And the blur is redrawn at a few strengths
-// (glideBlur), a handful of times in a push; where a browser is seen to take a frame and more to redraw it (Safari's
-// engine redraws it without the graphics card: 30 to 50 ms a time on a fast Mac), at one strength, put on once and
-// taken off once (glideThrift).
+// Critically-damped spring glides for catalog cards (sampled at 120 Hz for Web Animations keyframes with quantized blur).
 export const GLIDE = Object.freeze({
   omega: 28,          // a second: how stiff the spring is. From rest, a hundredth of the way is left after 240 ms
   eps: 0.5,           // px: so near its place the glide is over

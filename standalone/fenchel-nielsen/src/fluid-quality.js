@@ -168,31 +168,11 @@ export function computeHypChildPlan(chart, { W = 800, H = 600, uhpAngle = 0, zoo
     return { C, Cinv, wantHalfR, vCenter, discPxScale: 2 * g.S * vCenter };
   }
 
-  if (g.chartId === 2) {
-    const kx = Math.min(0.96, (0.52 * W) / Math.max(10, g.Rpx));
-    const ky = Math.min(0.96, (0.52 * H) / Math.max(10, g.Rpx));
-    const kMax = Math.max(kx, ky);
-    const zMax = kMax / (1 + Math.sqrt(Math.max(1e-4, 1 - kMax * kMax)));
-    return {
-      C: I3.slice(),
-      Cinv: I3.slice(),
-      wantHalfR: Math.max(0.015, Math.min(0.92, zMax)),
-      vCenter: 1,
-      discPxScale: 2 * g.Rpx,
-    };
+  if (g.chartId === 2 || g.chartId === 0) {
+    const kMax = Math.max(Math.min(g.chartId === 2 ? 0.96 : 0.92, (0.52 * W) / Math.max(10, g.Rpx)), Math.min(g.chartId === 2 ? 0.96 : 0.92, (0.52 * H) / Math.max(10, g.Rpx)));
+    const want = g.chartId === 2 ? kMax / (1 + Math.sqrt(Math.max(1e-4, 1 - kMax * kMax))) : kMax;
+    return { C: I3.slice(), Cinv: I3.slice(), wantHalfR: Math.max(0.015, Math.min(0.92, want)), vCenter: 1, discPxScale: (g.chartId === 2 ? 2 : 1) * g.Rpx };
   }
-
-  // Disc: 1 Poincaré disc unit = Rpx CSS px (NOT originScale = Rpx / 2!)
-  const zx = Math.min(0.92, (0.52 * W) / Math.max(10, g.Rpx));
-  const zy = Math.min(0.92, (0.52 * H) / Math.max(10, g.Rpx));
-  const wantHalfR = Math.max(0.015, Math.min(0.92, Math.max(zx, zy)));
-  return {
-    C: I3.slice(),
-    Cinv: I3.slice(),
-    wantHalfR,
-    vCenter: 1,
-    discPxScale: g.Rpx,
-  };
 }
 
 /**
@@ -391,45 +371,29 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
 
     const centerPScr = Gs.chartId === 2 ? peirceToS2(-Gs.ox, -Gs.oy) : [0, 0, 1];
     const centerPpt = Math.max(texRad * 10 * dpr, evalSpherePt(centerPScr));
-
-    if (Gs.chartId === 0) {
-      for (let iy = 0; iy < gridN; iy++) {
-        const uy = -0.88 + (1.76 * iy) / (gridN - 1);
-        for (let ix = 0; ix < gridN; ix++) {
-          const ux = -0.88 + (1.76 * ix) / (gridN - 1);
+    for (let iy = 0; iy < gridN; iy++) {
+      for (let ix = 0; ix < gridN; ix++) {
+        let sx, sy, p;
+        if (Gs.chartId === 0) {
+          const uy = -0.88 + (1.76 * iy) / (gridN - 1), ux = -0.88 + (1.76 * ix) / (gridN - 1);
           const r2 = ux * ux + uy * uy;
           if (r2 >= 0.92) continue;
-          const sx = Gs.cx + ux * Gs.Rpx;
-          const sy = Gs.cy - uy * Gs.Rpx;
+          sx = Gs.cx + ux * Gs.Rpx; sy = Gs.cy - uy * Gs.Rpx;
           if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
-          const p = [ux, uy, Math.sqrt(1 - r2)];
-          samples.push({ sx, sy, ppt: evalSpherePt(p) });
-        }
-      }
-    } else {
-      for (let iy = 0; iy < gridN; iy++) {
-        const sy = ((iy + 0.5) / gridN) * H;
-        for (let ix = 0; ix < gridN; ix++) {
-          const sx = ((ix + 0.5) / gridN) * W;
-          let p;
+          p = [ux, uy, Math.sqrt(1 - r2)];
+        } else {
+          sy = ((iy + 0.5) / gridN) * H; sx = ((ix + 0.5) / gridN) * W;
           if (Gs.chartId === 1) {
-            const u = (sx - Gs.cx) / Gs.S;
-            const v = -(sy - Gs.cy) / Gs.S;
-            const r2 = u * u + v * v;
-            const inv = 1 / (1 + r2);
+            const u = (sx - Gs.cx) / Gs.S, v = -(sy - Gs.cy) / Gs.S, r2 = u * u + v * v, inv = 1 / (1 + r2);
             p = [2 * u * inv, 2 * v * inv, (1 - r2) * inv];
           } else {
-            const u = (sx - Gs.cx) / Gs.S - Gs.ox;
-            const v = -(sy - Gs.cy) / Gs.S - Gs.oy;
-            p = peirceToS2(u, v);
+            p = peirceToS2((sx - Gs.cx) / Gs.S - Gs.ox, -(sy - Gs.cy) / Gs.S - Gs.oy);
           }
-          samples.push({ sx, sy, ppt: evalSpherePt(p) });
         }
+        samples.push({ sx, sy, ppt: evalSpherePt(p) });
       }
     }
-    const p95 = computePercentile95(samples.map((s) => s.ppt));
-    const worstPpt = Math.max(centerPpt, p95);
-    return { centerPpt, worstPpt, samples };
+    return { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
   }
 
   if (kind === 'E') {
@@ -438,114 +402,75 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
       ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
       : 2.0;
     const Ge = euclidChartGeom(chart, W, H, {
-      subtype,
-      zoom,
-      scaleE: opts.scaleE,
-      cellScale: opts.cellScale || 1,
-      riemannView: opts.riemannView,
-      lpPanY: opts.lpPanY || 0,
+      subtype, zoom, scaleE: opts.scaleE, cellScale: opts.cellScale || 1, riemannView: opts.riemannView, lpPanY: opts.lpPanY || 0,
     });
     if (opts.cx !== undefined) Ge.cx = opts.cx;
     if (opts.cy !== undefined) Ge.cy = opts.cy;
     if (opts.Rpx !== undefined) Ge.Rpx = opts.Rpx;
     const texWorld = eMax / dyeRes;
-    const ec = opts.euclidChild && opts.euclidChild.active && opts.euclidChild.span > 0 && opts.euclidChild.dyeRes > 0
-      ? opts.euclidChild
-      : null;
+    const ec = opts.euclidChild && opts.euclidChild.active && opts.euclidChild.span > 0 && opts.euclidChild.dyeRes > 0 ? opts.euclidChild : null;
     const Vi = Array.isArray(opts.Vi) && opts.Vi.length >= 6 ? opts.Vi : [1, 0, 0, 0, 1, 0];
 
     const evalEuclidSample = (unp, sc) => {
       const parentPpt = texWorld * sc * dpr;
       if (!ec || !unp || !unp.p) return parentPpt;
-      const wx = unp.p[0];
-      const wy = unp.p[1];
-      const xm0 = Vi[0] * wx + Vi[1] * wy + Vi[2];
-      const xm1 = Vi[3] * wx + Vi[4] * wy + Vi[5];
-      if (
-        xm0 >= ec.originX + 0.02 * ec.span
-        && xm0 <= ec.originX + 0.98 * ec.span
-        && xm1 >= ec.originY + 0.02 * ec.span
-        && xm1 <= ec.originY + 0.98 * ec.span
-      ) {
-        const childPpt = (ec.span / ec.dyeRes) * sc * dpr;
-        return blendWithChildPpt(parentPpt, childPpt, ec.blendWeight ?? 1);
+      const wx = unp.p[0], wy = unp.p[1];
+      const xm0 = Vi[0] * wx + Vi[1] * wy + Vi[2], xm1 = Vi[3] * wx + Vi[4] * wy + Vi[5];
+      if (xm0 >= ec.originX + 0.02 * ec.span && xm0 <= ec.originX + 0.98 * ec.span && xm1 >= ec.originY + 0.02 * ec.span && xm1 <= ec.originY + 0.98 * ec.span) {
+        return blendWithChildPpt(parentPpt, (ec.span / ec.dyeRes) * sc * dpr, ec.blendWeight ?? 1);
       }
       return parentPpt;
     };
 
     const centerUnp = unprojectEuclid(Ge, Ge.cx, Ge.cy);
-    let centerPpt;
-    if (Ge.chartId === 3) {
-      centerPpt = evalEuclidSample(centerUnp, Ge.ringMid / Ge.ringKappa);
-    } else if (Ge.chartId === 4) {
-      const rMid = Math.exp(Math.max(-10, Math.min(6, Ge.lpLogCenter)));
-      centerPpt = evalEuclidSample(centerUnp, Ge.lpScale / rMid);
-    } else {
-      const centerScale = centerUnp ? euclidScaleAt(Ge, centerUnp.p) : Ge.originScale;
-      centerPpt = evalEuclidSample(centerUnp, centerScale);
-    }
+    const centerPpt = Ge.chartId === 3
+      ? evalEuclidSample(centerUnp, Ge.ringMid / Ge.ringKappa)
+      : Ge.chartId === 4
+        ? evalEuclidSample(centerUnp, Ge.lpScale / Math.exp(Math.max(-10, Math.min(6, Ge.lpLogCenter))))
+        : evalEuclidSample(centerUnp, centerUnp ? euclidScaleAt(Ge, centerUnp.p) : Ge.originScale);
 
     for (let iy = 0; iy < gridN; iy++) {
       const sy = ((iy + 0.5) / gridN) * H;
       for (let ix = 0; ix < gridN; ix++) {
         const sx = ((ix + 0.5) / gridN) * W;
         const unp = unprojectEuclid(Ge, sx, sy);
-        if (!unp) continue;
-        const sc = euclidScaleAt(Ge, unp.p);
-        if (!(sc > 0)) continue;
-        samples.push({ sx, sy, ppt: evalEuclidSample(unp, sc) });
+        const sc = unp ? euclidScaleAt(Ge, unp.p) : 0;
+        if (sc > 0) samples.push({ sx, sy, ppt: evalEuclidSample(unp, sc) });
       }
     }
-    const p95 = computePercentile95(samples.map((s) => s.ppt));
-    const worstPpt = Math.max(centerPpt, p95);
-    return { centerPpt, worstPpt, samples };
+    return { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
   }
 
   // Hyperbolic ('H'): disc, uhp (including upper viewport y up to visible top), klein
-  const uhpAngle = Number.isFinite(opts.uhpAngle) ? opts.uhpAngle : 0;
-  const G = chartGeom(chart, W, H, uhpAngle, zoom);
+  const G = chartGeom(chart, W, H, Number.isFinite(opts.uhpAngle) ? opts.uhpAngle : 0, zoom);
   const dh = domain && domain.domHalf ? domain.domHalf : [0.96, 0.96];
-  const maxDH = Math.max(dh[0], dh[1]);
-  const texDisc = (2 * maxDH) / dyeRes;
+  const texDisc = (2 * Math.max(dh[0], dh[1])) / dyeRes;
   const M = opts.M || (opts.picToDom && opts.picToDom.M) || null;
   const walls = domain && Array.isArray(domain.walls) ? domain.walls : null;
   const maxFoldSteps = Number.isFinite(opts.maxFoldSteps) ? opts.maxFoldSteps : 24;
   const hypChild = opts.hypChild || null;
 
-  const centerSy = G.chartId === 1 ? (G.y0 - G.S) : G.cy;
-  const rawCenter = sampleHyperbolicPptAt(G.cx, centerSy, G, M, walls, maxFoldSteps, texDisc, hypChild);
+  const rawCenter = sampleHyperbolicPptAt(G.cx, G.chartId === 1 ? (G.y0 - G.S) : G.cy, G, M, walls, maxFoldSteps, texDisc, hypChild);
   const centerPpt = (rawCenter !== null ? rawCenter : (texDisc * 2 * G.originScale)) * dpr;
 
-  if (G.chartId === 1) {
-    // UHP: sample from visible top (y = 4 px) down to just above horizon (y0 - 4 px)
-    const yTop = 4;
-    const yBot = Math.max(yTop + 4, Math.min(H - 4, G.y0 - 4));
-    for (let iy = 0; iy < gridN; iy++) {
-      const sy = yTop + ((yBot - yTop) * iy) / (gridN - 1);
-      for (let ix = 0; ix < gridN; ix++) {
-        const sx = 8 + ((W - 16) * ix) / (gridN - 1);
-        const val = sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild);
-        if (val !== null) samples.push({ sx, sy, ppt: val * dpr });
-      }
-    }
-  } else {
-    for (let iy = 0; iy < gridN; iy++) {
-      const uy = -0.88 + (1.76 * iy) / (gridN - 1);
-      for (let ix = 0; ix < gridN; ix++) {
-        const ux = -0.88 + (1.76 * ix) / (gridN - 1);
+  const yTop = 4, yBot = G.chartId === 1 ? Math.max(8, Math.min(H - 4, G.y0 - 4)) : 0;
+  for (let iy = 0; iy < gridN; iy++) {
+    for (let ix = 0; ix < gridN; ix++) {
+      let sx, sy;
+      if (G.chartId === 1) {
+        sy = yTop + ((yBot - yTop) * iy) / (gridN - 1);
+        sx = 8 + ((W - 16) * ix) / (gridN - 1);
+      } else {
+        const uy = -0.88 + (1.76 * iy) / (gridN - 1), ux = -0.88 + (1.76 * ix) / (gridN - 1);
         if (ux * ux + uy * uy >= 0.92) continue;
-        const sx = G.cx + ux * G.Rpx;
-        const sy = G.cy - uy * G.Rpx;
+        sx = G.cx + ux * G.Rpx; sy = G.cy - uy * G.Rpx;
         if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
-        const val = sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild);
-        if (val !== null) samples.push({ sx, sy, ppt: val * dpr });
       }
+      const val = sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild);
+      if (val !== null) samples.push({ sx, sy, ppt: val * dpr });
     }
   }
-
-  const p95 = computePercentile95(samples.map((s) => s.ppt));
-  const worstPpt = Math.max(centerPpt, p95);
-  return { centerPpt, worstPpt, samples };
+  return { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
 }
 
 /**
@@ -559,55 +484,26 @@ export function computeBrushNormalization(zoom, domain, chart, opts = {}) {
     ? opts.baseRadius
     : (domain && Number.isFinite(domain.splatRadius) && domain.splatRadius > 0 ? domain.splatRadius : 0.12);
   const kind = domain && domain.kind ? domain.kind : 'H';
-  let chartBoost = 1.0;
-  if (kind === 'H' && chart === 'klein') chartBoost = 0.85;
-  else if (kind === 'H' && chart === 'uhp') chartBoost = 0.92;
-  else if (kind === 'S' && chart === 'peirce') chartBoost = 0.9;
+  const chartBoost = kind === 'H' ? (chart === 'klein' ? 0.85 : chart === 'uhp' ? 0.92 : 1) : (kind === 'S' && chart === 'peirce' ? 0.9 : 1);
   const scaleFactor = Math.max(0.03, Math.min(2.5, (1 / Math.pow(z, 0.7)) * chartBoost));
   const splatRadius = Math.max(0.006, Math.min(0.45, baseRadius * scaleFactor));
-  const dyeRadius = Math.max(0.005, splatRadius * 0.82);
-  const velGain = Math.min(2.4, Math.max(1.0, Math.pow(z, 0.35)));
-  const alphaGain = Math.min(1.48, Math.max(1.0, 1.0 + 0.24 * Math.log2(Math.max(1, z))));
   return {
     zoom: z,
     chart: chart || (kind === 'E' ? 'plane' : kind === 'S' ? 'globe' : 'disc'),
     scaleFactor,
     splatRadius,
-    dyeRadius,
-    velGain,
-    alphaGain,
+    dyeRadius: Math.max(0.005, splatRadius * 0.82),
+    velGain: Math.min(2.4, Math.max(1.0, Math.pow(z, 0.35))),
+    alphaGain: Math.min(1.48, Math.max(1.0, 1.0 + 0.24 * Math.log2(Math.max(1, z)))),
   };
 }
 
-/**
- * One scale (his note of Tue 8 Dec 2026: "when I uncheck the checkbox it uses a single scale, and when I zoom in,
- * instead of adding more turbulence, I just get nice flowing lines"). The windows that follow a zoom (fluid-zoom-gl.js,
- * fluid-hyp-zoom-gl.js, fluid-sphere-zoom-gl.js) each run a flow of their own on a finer grid, and that flow's eddies
- * are what a zoom adds. With `multiscale` off a window makes none: its flow is the parent's, read afresh at every step,
- * and only its ink is its own, as fine as its grid, drawn out by the one flow there is. What that mode runs on:
- *   anchorRate   how fast the window's ink, blurred, is drawn to the parent's: a part of the difference a second. (The
- *                eddies' window runs on 0.85 on a flat and a hyperbolic surface and 2.6 on a sphere: it has to hold a
- *                flow of its own to the parent's. Here the two inks are carried by one flow and part slowly; a strong
- *                pull would only bring the parent's blur in.)
- *   parentCrisp  how much the parent's ink is sharpened where the window reads it (0.45 for the eddies' window). The
- *                sharpening lays a ripple one parent cell long on every slope of the ink; eddies stir it away, a smooth
- *                flow draws it out into stripes (and on a hyperbolic surface it beat against the window's own grid).
- *   velBox       the parent's flow is read as its mean over so many of its own cells (0: as it stands), so that the
- *                cells' edges do not show in ink so much finer than they are.
- * Chosen by eye from stills of eleven surfaces at 3 to 32 times, in both modes and four ways of doing this one:
- * README, "One scale".
- */
-/**
- * How the page opens: whether a zoom into the Jets adds eddies of its own (the Multiscale box of the list of prints).
- * His note of Tue 8 Dec 2026, about 12:55, asked for the box "enabled by default"; his note of the same day, 22:39,
- * with both modes seen: "make "not multiscale" the default". So: one scale. An address says `multi=1` while the box
- * is ticked and nothing while it is not; `multi=0`, which addresses made that afternoon say, is still read.
- * (The fluid itself, told nothing, runs as it always did, with its windows' own eddies: fluid-gl.js, TUNING. The
- * page tells it at every tuning.)
- */
+// One-scale mode: child zoom windows sample the parent's flow (zero sub-scale eddies) while owning fine dye.
 export const MULTISCALE_DEFAULT = false;
 
 export const ONE_SCALE = Object.freeze({ anchorRate: 0.3, parentCrisp: 0, velBox: 1 });
+
+const clamp = (x, lo, hi) => (x < lo ? lo : (x > hi ? hi : x));
 
 /**
  * Normalize effective velocity damping, curl confinement, explicit viscous smoothing,
@@ -624,7 +520,6 @@ export function resolveViscosityTuning({
   viscosity = 0.5,
   simRes = 160,
 } = {}) {
-  const clamp = (x, lo, hi) => (x < lo ? lo : (x > hi ? hi : x));
   const baseVelFade = Number.isFinite(velFade) ? clamp(velFade, 0.9, 1) : 0.985;
   const baseCurl = Number.isFinite(curl) ? Math.max(0, curl) : 28;
   const v = Number.isFinite(viscosity) ? clamp(viscosity, 0, 1) : 0.5;

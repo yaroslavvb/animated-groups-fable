@@ -8,21 +8,15 @@ import {
   markAngleSphere,
 } from './sphere-chart.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
+import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
 
 /**
- * The colour a figure of the sphere's commas is painted in: its own, or (edge: the figure's dark edge, a print of
- * motifs.js) its own darkened towards the theme's edge colour, as a band's edge is.
+ * The colour a figure of the sphere's commas is painted in: its own, or darkened towards the theme's edge colour.
  */
-export const edgeOf = (col, isEdge, edge) => {
-  if (!isEdge || !/^#[0-9a-f]{6}$/i.test(col) || !/^#[0-9a-f]{6}$/i.test(edge)) return col;
-  const a = parseInt(col.slice(1), 16), b = parseInt(edge.slice(1), 16), t = 0.62, ch = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
-  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
-};
+export const edgeOf = (col, isEdge, edge) => (isEdge ? mixHex(col, edge, 0.62) : col);
 
 const TAU = 2 * Math.PI;
-const SQRT2 = Math.SQRT2;
 const K0_PEIRCE = Math.SQRT1_2;
-const EDGE_MIN = 0.8;
 
 // Smooth C^infinity saturation on conformal ribbon scale so ribbons stay conformal across tiles
 // without ballooning or self-intersecting at Peirce branch points or stereographic corners.
@@ -33,22 +27,134 @@ function softConformalScale(k, k0, rMax) {
   return k0 * (1 + span * Math.tanh((r - 1) / span));
 }
 
-const mixHex = (a, b, t) => {
-  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
-  const ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
-  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
-};
-
-const xform3 = (M, q) => [
+export const xform3 = (M, q) => [
   M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
   M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
   M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
 ];
 
-const norm3 = (v) => {
+export const xformMat3 = (A, B) => [
+  A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
+  A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
+  A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
+];
+
+export const norm3 = (v) => {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
 };
+
+export function sampleArcS2(q, tVec, angHalf, N = 10) {
+  const pts = new Array(N + 1);
+  for (let i = 0; i <= N; i++) {
+    const a = -angHalf + (2 * angHalf * i) / N;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    pts[i] = [ca * q[0] + sa * tVec[0], ca * q[1] + sa * tVec[1], ca * q[2] + sa * tVec[2]];
+  }
+  return pts;
+}
+
+/**
+ * Resolve spherical Kagome crossings (including multi-way vertices) into over-crossing patches.
+ * `acceptQ(q)` returns truthy if `q` is visible in the current chart; `onPatch(band, q, tVec, near, bUnder, sinCross)` emits the patch.
+ */
+export function forEachSphereKagomePatch(bands, crossings, viewS, { bothHemispheres = false, acceptQ = null }, onPatch) {
+  const viewNormals = bands.map((b) => norm3(xform3(viewS, b.n)));
+  const vertexDone = [];
+  const signs = bothHemispheres ? [1, -1] : [1];
+  for (const cr of crossings) {
+    const qBase = xform3(viewS, cr.p);
+    for (const sgn of signs) {
+      let q = [sgn * qBase[0], sgn * qBase[1], sgn * qBase[2]];
+      if (!bothHemispheres && q[2] < 0) q = [-q[0], -q[1], -q[2]];
+      if (acceptQ && !acceptQ(q)) continue;
+      const near = [];
+      for (let bi = 0; bi < bands.length; bi++) {
+        const nv = viewNormals[bi];
+        if (Math.abs(q[0] * nv[0] + q[1] * nv[1] + q[2] * nv[2]) < 0.045) near.push(bi);
+      }
+      let winBand, sinCross = 1, bUnder = null;
+      if (near.length >= 3) {
+        if (vertexDone.some((u) => Math.hypot(u[0] - q[0], u[1] - q[1], u[2] - q[2]) < 0.08)) continue;
+        vertexDone.push(q);
+        winBand = bands[near[0]];
+      } else {
+        if (cr.over > cr.under) continue;
+        winBand = bands[cr.over];
+        bUnder = bands[cr.under];
+        const na = viewNormals[cr.over], nb = viewNormals[cr.under];
+        const cxv = na[1] * nb[2] - na[2] * nb[1], cyv = na[2] * nb[0] - na[0] * nb[2], czv = na[0] * nb[1] - na[1] * nb[0];
+        sinCross = Math.max(0.22, Math.hypot(cxv, cyv, czv));
+      }
+      const nv = viewNormals[winBand.index];
+      const tx0 = nv[1] * q[2] - nv[2] * q[1];
+      const ty0 = nv[2] * q[0] - nv[0] * q[2];
+      const tz0 = nv[0] * q[1] - nv[1] * q[0];
+      const tl = Math.hypot(tx0, ty0, tz0);
+      if (!(tl > 1e-6)) continue;
+      onPatch(winBand, q, [tx0 / tl, ty0 / tl, tz0 / tl], near.length >= 3 ? near : null, bUnder, sinCross);
+    }
+  }
+}
+
+export function paintSphereMarksFlush(ctx, { hasDots, ringBadges, ink, ground, alpha, colors }) {
+  if (hasDots) { ctx.fillStyle = ink; ctx.globalAlpha = alpha; ctx.fill(); ctx.globalAlpha = 1; }
+  for (const b of ringBadges) markBadge(ctx, b.n, b.x, b.y, b.r, colors ? (colors[b.f] || ink) : ink, ground);
+}
+
+/**
+ * Clip an S^2 polyline (in view space) against `pz >= zCut`, returning contiguous runs.
+ */
+export function clipS2Runs(w, closed, zCut = 0) {
+  const m = w.length;
+  if (m < 2) return [];
+  let anyIn = false, allIn = true;
+  for (let i = 0; i < m; i++) {
+    if (w[i][2] >= zCut) anyIn = true; else allIn = false;
+  }
+  if (!anyIn) return [];
+  if (allIn) return [{ pts: w, closed }];
+  const runs = [];
+  let cur = null;
+  const total = closed ? m : m - 1;
+  const rXY = Math.sqrt(Math.max(0, 1 - zCut * zCut));
+  const cutPt = (a, b) => {
+    const t = (zCut - a[2]) / (b[2] - a[2]);
+    const ix = a[0] + t * (b[0] - a[0]), iy = a[1] + t * (b[1] - a[1]);
+    const l = Math.hypot(ix, iy) || 1;
+    return [(ix / l) * rXY, (iy / l) * rXY, zCut];
+  };
+  for (let i = 0; i < total; i++) {
+    const a = w[i], b = w[(i + 1) % m];
+    const inA = a[2] >= zCut, inB = b[2] >= zCut;
+    if (!inA && !inB) {
+      if (cur) { runs.push({ pts: cur, closed: false }); cur = null; }
+      continue;
+    }
+    if (inA && inB) {
+      if (!cur) cur = [a];
+      cur.push(b);
+    } else if (!inA && inB) {
+      cur = [cutPt(a, b), b];
+    } else {
+      const p1 = cutPt(a, b);
+      if (!cur) cur = [a];
+      cur.push(p1);
+      runs.push({ pts: cur, closed: false });
+      cur = null;
+    }
+  }
+  if (cur && cur.length >= 2) {
+    if (closed && runs.length > 0 && w[0][2] >= zCut) {
+      const first = runs[0].pts;
+      cur.pop();
+      runs[0].pts = cur.concat(first);
+    } else {
+      runs.push({ pts: cur, closed: false });
+    }
+  }
+  return runs;
+}
 
 // Subdivide long geodesic steps on S^2 (e.g. 2-point mirror segments) so curves render smoothly in conformal charts.
 function refineS2(pts, M, closed, maxCos = 0.992) {
@@ -164,74 +270,9 @@ function traceRibbon(path, xs, ys, hs, n, closed, cyclicEnds = false) {
   return true;
 }
 
-function sampleArcS2(q, tVec, angHalf, N = 10) {
-  const pts = new Array(N + 1);
-  for (let i = 0; i <= N; i++) {
-    const a = -angHalf + (2 * angHalf * i) / N;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    pts[i] = [ca * q[0] + sa * tVec[0], ca * q[1] + sa * tVec[1], ca * q[2] + sa * tVec[2]];
-  }
-  return pts;
-}
-
-// ===============================================================================================================
-// 1. STEREOGRAPHIC PROJECTION RENDERER
-// ===============================================================================================================
-
 function clipStereoRuns(pts, M, closed, zCut) {
   if (!pts || pts.length < 2) return [];
-  const w = refineS2(pts, M, closed, 0.992);
-  const m = w.length;
-  let anyIn = false, allIn = true;
-  for (let i = 0; i < m; i++) {
-    if (w[i][2] >= zCut) anyIn = true; else allIn = false;
-  }
-  if (!anyIn) return [];
-  if (allIn) return [{ pts: w, closed }];
-
-  const runs = [];
-  let cur = null;
-  const total = closed ? m : m - 1;
-  const cutPt = (a, b) => {
-    const t = (zCut - a[2]) / (b[2] - a[2]);
-    const ix = a[0] + t * (b[0] - a[0]), iy = a[1] + t * (b[1] - a[1]);
-    const rXY = Math.sqrt(Math.max(0, 1 - zCut * zCut));
-    const l = Math.hypot(ix, iy) || 1;
-    return [(ix / l) * rXY, (iy / l) * rXY, zCut];
-  };
-  for (let i = 0; i < total; i++) {
-    const a = w[i], b = w[(i + 1) % m];
-    const inA = a[2] >= zCut, inB = b[2] >= zCut;
-    if (!inA && !inB) {
-      if (cur) { runs.push({ pts: cur, closed: false }); cur = null; }
-      continue;
-    }
-    if (inA && inB) {
-      if (!cur) cur = [a];
-      cur.push(b);
-    } else if (!inA && inB) {
-      const p0 = cutPt(a, b);
-      cur = [p0, b];
-    } else {
-      const p1 = cutPt(a, b);
-      if (!cur) cur = [a];
-      cur.push(p1);
-      runs.push({ pts: cur, closed: false });
-      cur = null;
-    }
-  }
-  if (cur && cur.length >= 2) {
-    // Merge wrap-around run for closed polylines that start and end inside z >= zCut
-    if (closed && runs.length > 0 && w[0][2] >= zCut) {
-      const first = runs[0].pts;
-      // cur ends at w[0] (same point as first[0])
-      cur.pop();
-      runs[0].pts = cur.concat(first);
-    } else {
-      runs.push({ pts: cur, closed: false });
-    }
-  }
-  return runs;
+  return clipS2Runs(refineS2(pts, M, closed, 0.992), closed, zCut);
 }
 
 function traceStereoFill(path, pts, M, flip, half, G, roundOutline, wantRound = false, stats = null) {
@@ -345,7 +386,7 @@ function traceStereoFill(path, pts, M, flip, half, G, roundOutline, wantRound = 
   return true;
 }
 
-function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPath, edgeRatio = 0.34, hiPad = 0) {
+function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPath, edgeRatio = 0.34, hiPad = 0, haloPath = null, rMax = 2.5, haloRatio = 0.65) {
   let drew = false;
   const { cx, cy, S } = G;
   const k0 = S * 0.5;
@@ -357,7 +398,12 @@ function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPa
       const p = pts[i], k = S / Math.max(1e-4, 1 + p[2]);
       scX[i] = cx + k * p[0];
       scY[i] = cy - k * p[1];
-      scH[i] = Math.max(minW, Math.min(maxW, rib * softConformalScale(k, k0, 2.5)));
+      scH[i] = Math.max(minW, Math.min(maxW, rib * softConformalScale(k, k0, rMax)));
+    }
+    if (haloPath) {
+      const haTmp = new Float64Array(n);
+      for (let i = 0; i < n; i++) haTmp[i] = scH[i] + Math.max(0.7, scH[i] * edgeRatio) + Math.max(1.1, scH[i] * haloRatio);
+      traceRibbon(haloPath, scX, scY, haTmp, n, run.closed);
     }
     if (hiPath) {
       const hTmp = new Float64Array(n);
@@ -366,7 +412,7 @@ function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPa
     }
     if (edgePath) {
       const eTmp = new Float64Array(n);
-      for (let i = 0; i < n; i++) eTmp[i] = scH[i] + Math.max(0.65, scH[i] * edgeRatio);
+      for (let i = 0; i < n; i++) eTmp[i] = scH[i] + Math.max(haloPath ? 0.7 : 0.65, scH[i] * edgeRatio);
       traceRibbon(edgePath, scX, scY, eTmp, n, run.closed);
     }
     if (bodyPath) {
@@ -375,6 +421,17 @@ function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPa
     drew = true;
   }
   return drew;
+}
+
+function paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBodyP, edgeP, plainP, hiP, hasMail, hasEdge, hasPlain, hasFill }) {
+  if (hiP && (hasMail || hasPlain)) {
+    ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+    ctx.fill(hiP);
+  }
+  if (hasFill) { ctx.fillStyle = col; ctx.fill(fillP); }
+  if (hasMail) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(mailEdgeP); ctx.fillStyle = col; ctx.fill(mailBodyP); }
+  if (hasEdge) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(edgeP); }
+  if (hasPlain) { ctx.fillStyle = col; ctx.fill(plainP); }
 }
 
 function drawStereo(ctx, G, o, helpers) {
@@ -404,110 +461,41 @@ function drawStereo(ctx, G, o, helpers) {
   if (!isFluid && o.sphereWeave && o.sphereWeave.bands && o.sphereWeave.bands.length) {
     const bands = o.sphereWeave.bands;
     const wMax = Math.max(10, Math.min(15, 0.036 * Math.min(W, H)));
-    const k0 = S * 0.5;
     if (o.woven) {
-      const viewNormals = bands.map((b) => norm3(xform3(viewS, b.n)));
       for (let bi = 0; bi < bands.length; bi++) {
-        const b = bands[bi];
-        const runs = clipStereoRuns(b.pts, viewS, true, zCut);
+        const b = bands[bi], runs = clipStereoRuns(b.pts, viewS, true, zCut);
         if (!runs.length) continue;
-        const half = (b.half || 0.03) * 1.15;
-        const haloP = bi > 0 ? new Path2D() : null;
-        const edgeP = new Path2D(), bodyP = new Path2D();
-        for (const run of runs) {
-          const pts = run.pts, n = pts.length;
-          if (n < 2) continue;
-          ensureScratch(n);
-          for (let i = 0; i < n; i++) {
-            const p = pts[i], k = S / Math.max(1e-4, 1 + p[2]);
-            scX[i] = cx + k * p[0]; scY[i] = cy - k * p[1];
-            scH[i] = Math.max(1.0, Math.min(wMax, half * softConformalScale(k, k0, 2.3)));
-          }
-          if (haloP) {
-            const hTmp = new Float64Array(n);
-            for (let i = 0; i < n; i++) {
-              const eW = scH[i] + Math.max(0.7, scH[i] * 0.36);
-              hTmp[i] = eW + Math.max(1.1, scH[i] * 0.65);
-            }
-            traceRibbon(haloP, scX, scY, hTmp, n, run.closed);
-          }
-          const eTmp = new Float64Array(n);
-          for (let i = 0; i < n; i++) eTmp[i] = scH[i] + Math.max(0.7, scH[i] * 0.36);
-          traceRibbon(edgeP, scX, scY, eTmp, n, run.closed);
-          traceRibbon(bodyP, scX, scY, scH, n, run.closed);
-        }
+        const haloP = bi > 0 ? new Path2D() : null, edgeP = new Path2D(), bodyP = new Path2D();
+        drawStereoRibbonRuns(runs, G, (b.half || 0.03) * 1.15, 1.0, wMax, edgeP, bodyP, null, 0.36, 0, haloP, 2.3);
         if (haloP) { ctx.fillStyle = ground; ctx.fill(haloP); }
         ctx.fillStyle = mixHex(b.color, edge, 0.62); ctx.fill(edgeP);
         ctx.fillStyle = b.color; ctx.fill(bodyP);
       }
-      // Pass 2: interlaced over-crossing patches on BOTH hemispheres visible in stereographic!
-      const crossings = o.sphereWeave.crossings || [];
-      const vertexDone = [];
-      const paintPatch = (band, q, angHalf) => {
-        const nv = viewNormals[band.index];
-        const tx0 = nv[1] * q[2] - nv[2] * q[1];
-        const ty0 = nv[2] * q[0] - nv[0] * q[2];
-        const tz0 = nv[0] * q[1] - nv[1] * q[0];
-        const tl = Math.hypot(tx0, ty0, tz0);
-        if (!(tl > 1e-6)) return;
-        const tVec = [tx0 / tl, ty0 / tl, tz0 / tl];
+      forEachSphereKagomePatch(bands, o.sphereWeave.crossings || [], viewS, {
+        bothHemispheres: true,
+        acceptQ: (q) => {
+          if (q[2] < zCut + 0.02) return false;
+          const kq = S / (1 + q[2]), qx = cx + kq * q[0], qy = cy - kq * q[1];
+          return qx >= -36 && qx <= W + 36 && qy >= -36 && qy <= H + 36;
+        },
+      }, (band, q, tVec, near, bUnder, sinCross) => {
+        const kq = S / (1 + q[2]);
+        const angHalf = near
+          ? Math.min(0.32, Math.max(0.065, Math.max(...near.map((bi) => (bands[bi].half || 0.03) * 1.15)) * 3.1 + 4 / Math.max(20, kq)))
+          : Math.min(0.34, Math.max(0.055, (((bUnder.half || 0.03) * 1.15) * 3.0 + 4 / Math.max(20, kq)) / sinCross));
         const half = (band.half || 0.03) * 1.15;
         const paintStrip = (scaleAng, layer, color) => {
           const runs = clipStereoRuns(sampleArcS2(q, tVec, angHalf * scaleAng, 10), null, false, zCut);
           if (!runs.length) return;
           const pth = new Path2D();
-          for (const run of runs) {
-            const pts = run.pts, n = pts.length;
-            if (n < 2) continue;
-            ensureScratch(n);
-            for (let i = 0; i < n; i++) {
-              const p = pts[i], k = S / Math.max(1e-4, 1 + p[2]);
-              scX[i] = cx + k * p[0]; scY[i] = cy - k * p[1];
-              const bw = Math.max(1.0, Math.min(wMax, half * softConformalScale(k, k0, 2.3)));
-              const eW = bw + Math.max(0.7, bw * 0.36);
-              scH[i] = layer === 0 ? eW + Math.max(1.1, bw * 0.65) : layer === 1 ? eW : bw;
-            }
-            traceRibbon(pth, scX, scY, scH, n, false);
-          }
+          drawStereoRibbonRuns(runs, G, half, 1.0, wMax, layer === 1 ? pth : null, layer === 2 ? pth : null, null, 0.36, 0, layer === 0 ? pth : null, 2.3);
           ctx.fillStyle = color;
           ctx.fill(pth);
         };
         paintStrip(1.0, 0, ground);
         paintStrip(1.04, 1, mixHex(band.color, edge, 0.62));
         paintStrip(1.08, 2, band.color);
-      };
-      for (const cr of crossings) {
-        const qBase = xform3(viewS, cr.p);
-        for (const sgn of [1, -1]) {
-          const q = [sgn * qBase[0], sgn * qBase[1], sgn * qBase[2]];
-          if (q[2] < zCut + 0.02) continue;
-          const kq = S / (1 + q[2]);
-          const qx = cx + kq * q[0], qy = cy - kq * q[1];
-          if (qx < -36 || qx > W + 36 || qy < -36 || qy > H + 36) continue;
-          const near = [];
-          for (let bi = 0; bi < bands.length; bi++) {
-            const nv = viewNormals[bi];
-            if (Math.abs(q[0] * nv[0] + q[1] * nv[1] + q[2] * nv[2]) < 0.045) near.push(bi);
-          }
-          if (near.length >= 3) {
-            if (vertexDone.some((u) => Math.hypot(u[0] - q[0], u[1] - q[1], u[2] - q[2]) < 0.08)) continue;
-            vertexDone.push(q);
-            const winIdx = near[0];
-            const hMax = Math.max(...near.map((bi) => (bands[bi].half || 0.03) * 1.15));
-            const angHalf = Math.min(0.32, Math.max(0.065, hMax * 3.1 + 4 / Math.max(20, kq)));
-            paintPatch(bands[winIdx], q, angHalf);
-            continue;
-          }
-          if (cr.over > cr.under) continue;
-          const bOver = bands[cr.over], bUnder = bands[cr.under];
-          const na = viewNormals[cr.over], nb = viewNormals[cr.under];
-          const cxv = na[1] * nb[2] - na[2] * nb[1], cyv = na[2] * nb[0] - na[0] * nb[2], czv = na[0] * nb[1] - na[1] * nb[0];
-          const sinCross = Math.max(0.22, Math.hypot(cxv, cyv, czv));
-          const underH = (bUnder.half || 0.03) * 1.15;
-          const angHalf = Math.min(0.34, Math.max(0.055, (underH * 3.0 + 4 / Math.max(20, kq)) / sinCross));
-          paintPatch(bOver, q, angHalf);
-        }
-      }
+      });
     } else {
       for (const b of bands) {
         const runs = clipStereoRuns(b.pts, viewS, true, zCut);
@@ -564,17 +552,7 @@ function drawStereo(ctx, G, o, helpers) {
           }
         }
       }
-      if (hiP && (hasMail || hasPlain)) {
-        ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
-        ctx.fill(hiP);
-      }
-      if (hasFill) { ctx.fillStyle = col; ctx.fill(fillP); }
-      if (hasMail) {
-        ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(mailEdgeP);
-        ctx.fillStyle = col; ctx.fill(mailBodyP);
-      }
-      if (hasEdge) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(edgeP); }
-      if (hasPlain) { ctx.fillStyle = col; ctx.fill(plainP); }
+      paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBodyP, edgeP, plainP, hiP, hasMail, hasEdge, hasPlain, hasFill });
     }
   }
 
@@ -629,14 +607,12 @@ function drawStereo(ctx, G, o, helpers) {
     const r = Math.max(1.8, Math.min(10.5, markRadius(k * 0.72, MARK_UNIT)));
     if (isRingOrder(ord) && r >= MARK_BADGE_R) {
       ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
-      markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-      if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
+      recordMarkStat(markStats, ord, px, py, r, 0, c.corner);
       continue;
     }
     if (marked(ord) && r >= 1.6) {
       const ang = markAngleSphere(G, c.T, c.p);
-      markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-      if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
+      recordMarkStat(markStats, ord, px, py, r, ang, c.corner);
       markShape(ctx, ord, px, py, r, ang);
     } else {
       markStats.dots++;
@@ -644,8 +620,7 @@ function drawStereo(ctx, G, o, helpers) {
     }
     hasDotsS = true;
   }
-  if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = isFluid ? 0.78 : MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
-  for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, isFluid ? o.colors[b.f] || ink : ink, ground);
+  paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: isFluid ? 0.78 : MARK_FADE, colors: isFluid ? o.colors : null });
 
   // 6. Feature name pills when decomposing (copy nearest viewport center)
   if (o.names && o.names.some(Boolean)) {
@@ -664,11 +639,7 @@ function drawStereo(ctx, G, o, helpers) {
         const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
         if (d2 < bestD2) { bestD2 = d2; best = { px, py }; }
       }
-      if (!best) continue;
-      const px = best.px, py = best.py - 14;
-      const w = ctx.measureText(text).width + 8;
-      ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
-      ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+      if (best) drawNamePill(ctx, text, best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
     }
   }
   ctx.restore();
@@ -732,56 +703,21 @@ function buildPeirceCache(o, viewS, isFluid, marksOff) {
   const kagomePatches = [];
   if (!isFluid && o.sphereWeave && o.sphereWeave.bands && o.sphereWeave.bands.length) {
     const bands = o.sphereWeave.bands;
-    const viewNormals = bands.map((b) => norm3(xform3(viewS, b.n)));
     for (let bi = 0; bi < bands.length; bi++) {
       const b = bands[bi];
       const lifted = precomputeLifted(b.pts, viewS, true, false);
       if (lifted) weaveBands.push({ band: b, bi, lifted });
     }
     if (o.woven) {
-      const crossings = o.sphereWeave.crossings || [];
-      const vertexDone = [];
-      const addPatch = (band, q, angHalf) => {
-        const nv = viewNormals[band.index];
-        const tx0 = nv[1] * q[2] - nv[2] * q[1];
-        const ty0 = nv[2] * q[0] - nv[0] * q[2];
-        const tz0 = nv[0] * q[1] - nv[1] * q[0];
-        const tl = Math.hypot(tx0, ty0, tz0);
-        if (!(tl > 1e-6)) return;
-        const tVec = [tx0 / tl, ty0 / tl, tz0 / tl];
+      forEachSphereKagomePatch(bands, o.sphereWeave.crossings || [], viewS, { bothHemispheres: true }, (band, q, tVec, near, bUnder, sinCross) => {
+        const angHalf = near
+          ? Math.min(0.32, Math.max(0.065, Math.max(...near.map((bi) => (bands[bi].half || 0.03) * 1.15)) * 3.1 + 0.03))
+          : Math.min(0.34, Math.max(0.055, (((bUnder.half || 0.03) * 1.15) * 3.0 + 0.03) / sinCross));
         const lH = precomputeLifted(sampleArcS2(q, tVec, angHalf, 10), null, false, false);
         const lE = precomputeLifted(sampleArcS2(q, tVec, angHalf * 1.05, 10), null, false, false);
         const lB = precomputeLifted(sampleArcS2(q, tVec, angHalf * 1.10, 10), null, false, false);
         if (lH && lE && lB) kagomePatches.push({ band, lH, lE, lB });
-      };
-      for (const cr of crossings) {
-        const qBase = xform3(viewS, cr.p);
-        for (const sgn of [1, -1]) {
-          const q = [sgn * qBase[0], sgn * qBase[1], sgn * qBase[2]];
-          const near = [];
-          for (let bi = 0; bi < bands.length; bi++) {
-            const nv = viewNormals[bi];
-            if (Math.abs(q[0] * nv[0] + q[1] * nv[1] + q[2] * nv[2]) < 0.045) near.push(bi);
-          }
-          if (near.length >= 3) {
-            if (vertexDone.some((u) => Math.hypot(u[0] - q[0], u[1] - q[1], u[2] - q[2]) < 0.08)) continue;
-            vertexDone.push(q);
-            const winIdx = near[0];
-            const hMax = Math.max(...near.map((bi) => (bands[bi].half || 0.03) * 1.15));
-            const angHalf = Math.min(0.32, Math.max(0.065, hMax * 3.1 + 0.03));
-            addPatch(bands[winIdx], q, angHalf);
-            continue;
-          }
-          if (cr.over > cr.under) continue;
-          const bOver = bands[cr.over], bUnder = bands[cr.under];
-          const na = viewNormals[cr.over], nb = viewNormals[cr.under];
-          const cxv = na[1] * nb[2] - na[2] * nb[1], cyv = na[2] * nb[0] - na[0] * nb[2], czv = na[0] * nb[1] - na[1] * nb[0];
-          const sinCross = Math.max(0.22, Math.hypot(cxv, cyv, czv));
-          const underH = (bUnder.half || 0.03) * 1.15;
-          const angHalf = Math.min(0.34, Math.max(0.055, (underH * 3.0 + 0.03) / sinCross));
-          addPatch(bOver, q, angHalf);
-        }
-      }
+      });
     }
   }
 
@@ -874,37 +810,30 @@ function peirceViewKey(o, viewS, isFluid, marksOff) {
   return vk;
 }
 
-function stampPeirceRibbon(lifted, tiles, G, rib, minW, maxW, edgePath, bodyPath, hiPath, edgeRatio = 0.34, hiPad = 0, haloPath = null) {
+function fillPeirceTileCoords(us, vs, n, tile, G) {
   const { cx, cy, S, ox, oy } = G;
+  const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
+  const s = tile.even ? 1 : -1;
+  for (let i = 0; i < n; i++) {
+    scX[i] = cx + S * (mu + s * us[i] + ox);
+    scY[i] = cy - S * (nv + s * vs[i] + oy);
+  }
+}
+
+function stampPeirceRibbon(lifted, tiles, G, rib, minW, maxW, edgePath, bodyPath, hiPath, edgeRatio = 0.34, hiPad = 0, haloPath = null) {
+  const { S } = G;
   const { us, vs, ks, n, kind, evenOnly, bbox } = lifted;
-  const isClosed = kind === 'closed';
-  const cyclic = kind === 'wave';
+  const isClosed = kind === 'closed', cyclic = kind === 'wave';
   let drew = false;
   ensureScratch(n);
   for (let ti = 0; ti < tiles.length; ti++) {
     const tile = tiles[ti];
-    if (evenOnly && !tile.even) continue;
-    if (!tileBBoxVisible(bbox, tile, G, maxW + 24)) continue;
-    const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
-    if (tile.even) {
-      for (let i = 0; i < n; i++) {
-        scX[i] = cx + S * (mu + us[i] + ox);
-        scY[i] = cy - S * (nv + vs[i] + oy);
-        scH[i] = Math.max(minW, Math.min(maxW, rib * S * softConformalScale(ks[i], K0_PEIRCE, 2.05)));
-      }
-    } else {
-      for (let i = 0; i < n; i++) {
-        scX[i] = cx + S * (mu - us[i] + ox);
-        scY[i] = cy - S * (nv - vs[i] + oy);
-        scH[i] = Math.max(minW, Math.min(maxW, rib * S * softConformalScale(ks[i], K0_PEIRCE, 2.05)));
-      }
-    }
+    if ((evenOnly && !tile.even) || !tileBBoxVisible(bbox, tile, G, maxW + 24)) continue;
+    fillPeirceTileCoords(us, vs, n, tile, G);
+    for (let i = 0; i < n; i++) scH[i] = Math.max(minW, Math.min(maxW, rib * S * softConformalScale(ks[i], K0_PEIRCE, 2.05)));
     if (haloPath) {
       const haTmp = new Float64Array(n);
-      for (let i = 0; i < n; i++) {
-        const eW = scH[i] + Math.max(0.7, scH[i] * edgeRatio);
-        haTmp[i] = eW + Math.max(1.1, scH[i] * 0.65);
-      }
+      for (let i = 0; i < n; i++) haTmp[i] = scH[i] + Math.max(0.7, scH[i] * edgeRatio) + Math.max(1.1, scH[i] * 0.65);
       traceRibbon(haloPath, scX, scY, haTmp, n, isClosed, cyclic);
     }
     if (hiPath) {
@@ -917,36 +846,21 @@ function stampPeirceRibbon(lifted, tiles, G, rib, minW, maxW, edgePath, bodyPath
       for (let i = 0; i < n; i++) eTmp[i] = scH[i] + Math.max(0.65, scH[i] * edgeRatio);
       traceRibbon(edgePath, scX, scY, eTmp, n, isClosed, cyclic);
     }
-    if (bodyPath) {
-      traceRibbon(bodyPath, scX, scY, scH, n, isClosed, cyclic);
-    }
+    if (bodyPath) traceRibbon(bodyPath, scX, scY, scH, n, isClosed, cyclic);
     drew = true;
   }
   return drew;
 }
 
 function stampPeirceFill(path, lifted, tiles, G, roundOutline, wantRound = false, stats = null) {
-  const { cx, cy, S, ox, oy } = G;
   const { us, vs, n, kind, evenOnly, bbox } = lifted;
   if (n < 3) return false;
   let drew = false;
   ensureScratch(n);
   for (let ti = 0; ti < tiles.length; ti++) {
     const tile = tiles[ti];
-    if (evenOnly && !tile.even) continue;
-    if (!tileBBoxVisible(bbox, tile, G, 20)) continue;
-    const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
-    if (tile.even) {
-      for (let i = 0; i < n; i++) {
-        scX[i] = cx + S * (mu + us[i] + ox);
-        scY[i] = cy - S * (nv + vs[i] + oy);
-      }
-    } else {
-      for (let i = 0; i < n; i++) {
-        scX[i] = cx + S * (mu - us[i] + ox);
-        scY[i] = cy - S * (nv - vs[i] + oy);
-      }
-    }
+    if ((evenOnly && !tile.even) || !tileBBoxVisible(bbox, tile, G, 20)) continue;
+    fillPeirceTileCoords(us, vs, n, tile, G);
     if (wantRound && kind === 'closed' && roundOutline) {
       roundOutline(path, scX, scY, n);
       if (stats) stats.round++;
@@ -1080,23 +994,43 @@ function drawPeirce(ctx, G, o, helpers, cache) {
           if (stampPeirceRibbon(it.lifted, tiles, G, it.rib, 0.65, wMax, mailEdgeP, mailBodyP, hiP, 0.34, 2.2)) hasMail = true;
         }
       }
-      if (hiP && (hasMail || hasPlain)) {
-        ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
-        ctx.fill(hiP);
-      }
-      if (hasFill) { ctx.fillStyle = col; ctx.fill(fillP); }
-      if (hasMail) {
-        ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(mailEdgeP);
-        ctx.fillStyle = col; ctx.fill(mailBodyP);
-      }
-      if (hasEdge) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(edgeP); }
-      if (hasPlain) { ctx.fillStyle = col; ctx.fill(plainP); }
+      paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBodyP, edgeP, plainP, hiP, hasMail, hasEdge, hasPlain, hasFill });
     }
   }
 
+  const paintPeirceCones = (targetCtx, coneTiles, tG, pad, doDraw, doStats, colors, alpha) => {
+    const badges = [];
+    if (doDraw) targetCtx.beginPath();
+    let hasDots = false;
+    for (let ti = 0; ti < coneTiles.length; ti++) {
+      const tile = coneTiles[ti], mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE, s = tile.even ? 1 : -1;
+      for (let ci = 0; ci < C.cones.length; ci++) {
+        const c = C.cones[ci];
+        if (c.onBranch && !tile.even) continue;
+        const px = tG.cx + S * (mu + s * c.u + tG.ox), py = tG.cy - S * (nv + s * c.v + tG.oy);
+        if (px < -pad || px > tG.W + pad || py < -pad || py > tG.H + pad) continue;
+        const ord = ordsS ? ordsS[c.f] : c.order;
+        const r = Math.max(1.8, Math.min(9.5, markRadius(S * c.kScale * 0.72, MARK_UNIT)));
+        if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+          if (doDraw) badges.push({ n: ord, x: px, y: py, r, f: c.f });
+          if (doStats) recordMarkStat(markStats, ord, px, py, r, 0, c.corner);
+          continue;
+        }
+        if (marked(ord) && r >= 1.6) {
+          const ang = tile.even ? c.ang : c.ang + Math.PI;
+          if (doStats) recordMarkStat(markStats, ord, px, py, r, ang, c.corner);
+          if (doDraw) markShape(targetCtx, ord, px, py, r, ang);
+        } else {
+          if (doStats) markStats.dots++;
+          if (doDraw) { targetCtx.moveTo(px + r, py); targetCtx.arc(px, py, r, 0, TAU); }
+        }
+        hasDots = true;
+      }
+    }
+    if (doDraw) paintSphereMarksFlush(targetCtx, { hasDots, ringBadges: badges, ink, ground, alpha, colors });
+  };
+
   // 4 & 5. Mirrors, Glides, and Cone/Corner Marks
-  // Fast periodic 4K x 4K offscreen overlay tile for Fluid/Jets (marks=1): baking mirrors, glides, and marks
-  // ONCE per (viewS, S, dark, marks) turns every Peirce pan frame from ~8 ms Path2D work into ~0.15 ms drawImage!
   const ordsS = o.orders || null;
   const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
   const periodPx = PEIRCE_PERIOD * S;
@@ -1122,9 +1056,7 @@ function drawPeirce(ctx, G, o, helpers, cache) {
       octx.lineCap = 'round';
       const tileG = { W: periodPx, H: periodPx, cx: 0, cy: periodPx, S, ox: 0, oy: 0 };
       const pTiles = [];
-      for (let m = -1; m <= 3; m++) {
-        for (let n = -1; n <= 3; n++) pTiles.push({ m, n, even: ((m + n) & 1) === 0 });
-      }
+      for (let m = -1; m <= 3; m++) for (let n = -1; n <= 3; n++) pTiles.push({ m, n, even: ((m + n) & 1) === 0 });
       const mInkS = o.mirrorInk || (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)');
       if (C.mirrors.length) {
         const mp = new Path2D();
@@ -1138,85 +1070,21 @@ function drawPeirce(ctx, G, o, helpers, cache) {
         octx.strokeStyle = dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)';
         octx.stroke(gp); octx.restore();
       }
-      const rBadges = [];
-      octx.beginPath();
-      let hasDots = false;
-      for (let ti = 0; ti < pTiles.length; ti++) {
-        const tile = pTiles[ti];
-        const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
-        for (let ci = 0; ci < C.cones.length; ci++) {
-          const c = C.cones[ci];
-          if (c.onBranch && !tile.even) continue;
-          const u = tile.even ? mu + c.u : mu - c.u;
-          const v = tile.even ? nv + c.v : nv - c.v;
-          const px = S * u, py = periodPx - S * v;
-          if (px < -16 || px > periodPx + 16 || py < -16 || py > periodPx + 16) continue;
-          const ord = ordsS ? ordsS[c.f] : c.order;
-          const k = S * c.kScale;
-          const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
-          if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-            rBadges.push({ n: ord, x: px, y: py, r, f: c.f });
-            continue;
-          }
-          if (marked(ord) && r >= 1.6) {
-            const ang = tile.even ? c.ang : c.ang + Math.PI;
-            markShape(octx, ord, px, py, r, ang);
-          } else {
-            octx.moveTo(px + r, py); octx.arc(px, py, r, 0, TAU);
-          }
-          hasDots = true;
-        }
-      }
-      if (hasDots) { octx.fillStyle = ink; octx.globalAlpha = 0.78; octx.fill(); octx.globalAlpha = 1; }
-      for (const b of rBadges) markBadge(octx, b.n, b.x, b.y, b.r, o.colors[b.f] || ink, ground);
+      paintPeirceCones(octx, pTiles, tileG, 16, true, false, o.colors, 0.78);
       cache.overlayKey = oKey;
     }
-    const baseLeft = cx + S * ox;
-    const baseBot = cy - S * oy;
-    const pMin = Math.floor(-baseLeft / periodPx);
-    const pMax = Math.floor((W - baseLeft) / periodPx);
-    const qMin = Math.floor((baseBot - H) / periodPx);
-    const qMax = Math.floor(baseBot / periodPx);
+    const baseLeft = cx + S * ox, baseBot = cy - S * oy;
+    const pMin = Math.floor(-baseLeft / periodPx), pMax = Math.floor((W - baseLeft) / periodPx);
+    const qMin = Math.floor((baseBot - H) / periodPx), qMax = Math.floor(baseBot / periodPx);
     for (let p = pMin; p <= pMax; p++) {
       const dx = baseLeft + p * periodPx;
-      for (let q = qMin; q <= qMax; q++) {
-        const dy = baseBot - (q + 1) * periodPx;
-        ctx.drawImage(cache.overlayCanvas, dx, dy, periodPx, periodPx);
-      }
+      for (let q = qMin; q <= qMax; q++) ctx.drawImage(cache.overlayCanvas, dx, baseBot - (q + 1) * periodPx, periodPx, periodPx);
     }
     usedOverlayTile = true;
-    // Still populate markStats accurately at rest (pure math, < 0.1 ms)
-    if (!o.motion && C.cones.length) {
-      for (let ti = 0; ti < markTiles.length; ti++) {
-        const tile = markTiles[ti];
-        const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
-        for (let ci = 0; ci < C.cones.length; ci++) {
-          const c = C.cones[ci];
-          if (c.onBranch && !tile.even) continue;
-          const u = tile.even ? mu + c.u : mu - c.u;
-          const v = tile.even ? nv + c.v : nv - c.v;
-          const px = cx + S * (u + ox), py = cy - S * (v + oy);
-          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-          const ord = ordsS ? ordsS[c.f] : c.order;
-          const k = S * c.kScale;
-          const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
-          if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: c.corner };
-          } else if (marked(ord) && r >= 1.6) {
-            const ang = tile.even ? c.ang : c.ang + Math.PI;
-            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: c.corner };
-          } else {
-            markStats.dots++;
-          }
-        }
-      }
-    }
+    if (!o.motion && C.cones.length) paintPeirceCones(null, markTiles, G, 20, false, true, null, 1);
   }
 
   if (!usedOverlayTile) {
-    // 4. Mirrors & Glides
     const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
     if (!marksOff && C.mirrors.length) {
       const mp = new Path2D();
@@ -1230,46 +1098,7 @@ function drawPeirce(ctx, G, o, helpers, cache) {
       ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
       ctx.stroke(gp); ctx.restore();
     }
-
-    // 5. Cone & Corner Marks stamped across all visible tiles
-    const ringBadgesS = [];
-    ctx.beginPath();
-    let hasDotsS = false;
-    if (!marksOff && C.cones.length) {
-      for (let ti = 0; ti < markTiles.length; ti++) {
-        const tile = markTiles[ti];
-        const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
-        for (let ci = 0; ci < C.cones.length; ci++) {
-          const c = C.cones[ci];
-          if (c.onBranch && !tile.even) continue;
-          const u = tile.even ? mu + c.u : mu - c.u;
-          const v = tile.even ? nv + c.v : nv - c.v;
-          const px = cx + S * (u + ox), py = cy - S * (v + oy);
-          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-          const ord = ordsS ? ordsS[c.f] : c.order;
-          const k = S * c.kScale;
-          const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
-          if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-            ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
-            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: c.corner };
-            continue;
-          }
-          if (marked(ord) && r >= 1.6) {
-            const ang = tile.even ? c.ang : c.ang + Math.PI;
-            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: c.corner };
-            markShape(ctx, ord, px, py, r, ang);
-          } else {
-            markStats.dots++;
-            ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
-          }
-          hasDotsS = true;
-        }
-      }
-    }
-    if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = isFluid ? 0.78 : MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
-    for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, isFluid ? o.colors[b.f] || ink : ink, ground);
+    if (!marksOff && C.cones.length) paintPeirceCones(ctx, markTiles, G, 20, true, true, isFluid ? o.colors : null, isFluid ? 0.78 : MARK_FADE);
   }
 
   // 6. Feature name pills (copy nearest viewport center across all visible tiles)
@@ -1280,14 +1109,11 @@ function drawPeirce(ctx, G, o, helpers, cache) {
     const bestPerF = new Array(nS).fill(null);
     const bestD2 = new Float64Array(nS).fill(Infinity);
     for (let ti = 0; ti < markTiles.length; ti++) {
-      const tile = markTiles[ti];
-      const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
+      const tile = markTiles[ti], mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE, s = tile.even ? 1 : -1;
       for (let ci = 0; ci < C.cones.length; ci++) {
         const c = C.cones[ci];
         if (c.f < 0 || c.f >= nS || !o.names[c.f]) continue;
-        const u = tile.even ? mu + c.u : mu - c.u;
-        const v = tile.even ? nv + c.v : nv - c.v;
-        const px = cx + S * (u + ox), py = cy - S * (v + oy);
+        const px = cx + S * (mu + s * c.u + ox), py = cy - S * (nv + s * c.v + oy);
         if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
         const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
         if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = { px, py }; }
@@ -1295,12 +1121,7 @@ function drawPeirce(ctx, G, o, helpers, cache) {
     }
     for (let f = 0; f < nS; f++) {
       const best = bestPerF[f];
-      if (!best) continue;
-      const text = o.names[f];
-      const px = best.px, py = best.py - 14;
-      const w = ctx.measureText(text).width + 8;
-      ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
-      ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+      if (best) drawNamePill(ctx, o.names[f], best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
     }
   }
   ctx.restore();

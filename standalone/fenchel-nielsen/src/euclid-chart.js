@@ -3,10 +3,7 @@
 // Pure ES module with zero DOM dependencies.
 
 export const EUCLID_WALLPAPER_CHARTS = ['plane', 'proj', 'riemann'];
-// (a frieze opens in its ring, the strip is its second view, and it has no sphere: his note of Sun 6 Dec 2026, 19:38,
-//  "this third, uh, kind of view, the triangular, is a little weird. Drop it. And secondly, make this original
-//  circular one the default, and the strip should be the second view. This is for the two to infinity kind of
-//  things". On the sphere a strip is a wedge that runs into the point at infinity from both sides.)
+// Friezes open in conformal ring, with flat strip as secondary view.
 export const EUCLID_FRIEZE_CHARTS = ['ring', 'plane'];
 export const EUCLID_ROSETTE_CHARTS = ['plane', 'logpolar', 'riemann'];
 export const EUCLID_CHARTS = ['plane', 'proj', 'riemann', 'ring', 'logpolar'];

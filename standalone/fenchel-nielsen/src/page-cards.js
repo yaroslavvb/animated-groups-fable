@@ -6,7 +6,7 @@ import { tabDots } from './tab-dots.js';
 
 export const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return s; };
+const fmtTw = (v) => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
 
 /** The target on a card: bring this cut to the middle of the pattern. */
 const TARGET = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="5.2"/><path d="M10 1.8v3.2M10 15v3.2M1.8 10h3.2M15 10h3.2"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/></svg>';
@@ -44,18 +44,7 @@ export function partsText(c, featAt) {
   return a.length && b.length ? words(a) + ' | ' + words(b) : words(a) || words(b) || c.label || 'cut';
 }
 
-/**
- * A cut's mark on its tab: a dot for every feature it goes round, in the feature's colour (his note, Sun 6 Dec 2026,
- * 15:40: "I think the tabs should be uniform in size. Um, maybe use some other way to indicate which cut it is.
- * Maybe, maybe just use colors like two dots. If I have like an orange and a purple corner, maybe have, uh, orange
- * and purple dots on the tab, but the tab should be the same size. I don't need this whole specification of the
- * names, the labels"). The features are those of one side of the cut, the smaller as a rule; a handle's waist has
- * its two ends. Four dots at most (two rows of two), so that every tab is as wide as every other. No two tabs
- * show the same dots where that can be helped (`used`: what the tabs before this one show): a cut whose smaller
- * side an earlier tab has shown shows its other side, or both sides together (o33: the waist has the handle's two
- * ends, so the cut round the handle shows the two cone points beyond it). A cut that goes round no feature of its
- * own (a flat surface's shape) keeps its word.
- */
+/** Compact colored dot badge for a cut's tab (tab-dots.js), or label text when feature-free. */
 export function dotsHtml(c, featAt, used = null) {
   const [a, b] = sidesOf(c, featAt), byKey = new Map([...a, ...b].map((x) => [x.key, x]));
   const xs = tabDots(a.map((x) => x.key), b.map((x) => x.key), { waist: c.o !== undefined, used }).map((k) => byKey.get(k));     // (tab-dots.js)
@@ -63,17 +52,7 @@ export function dotsHtml(c, featAt, used = null) {
   return `<span class="dots" data-n="${xs.length}" aria-hidden="true">${xs.map((x) => `<i data-f="${x.i}" style="background:${x.color}"></i>`).join('')}</span>`;
 }
 
-/**
- * Two fingers dragged sideways on a trackpad, with the pointer anywhere on a slider's row, move that slider as a drag
- * of its knob would: the knob goes with the fingers, a slider's width for its whole range (his ask, Sun 29 Nov
- * 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"). Up and down stays the page's
- * own scroll: which of the two a gesture is, is settled by its first few pixels and held until the fingers rest.
- *   Both sliders of a card take it, the Length as the Twist (his note, Fri 4 Dec 2026: "the twist parameter, I can
- * adjust it using trackpad, but the length parameter, dragging doesn't do anything. I have to click. So the control
- * should be uniform"): until then only the Twist's row listened. Where the surface will not take the number the
- * knob was brought to (a Length it cannot have) the slider is set to the one it has, and the fingers go on from
- * there, so a drag back moves the knob at once.
- */
+/** Two-finger horizontal trackpad drag across a slider's row adjusts its value directly while leaving vertical scroll untouched. */
 export function wheelSlide(inp) {
   const row = inp.closest('.row') || inp;
   let lock = '', sx = 0, sy = 0, value = null, rest = 0, cachedW = 0;

@@ -27,11 +27,38 @@ export function rgbToLin(rgb) {
   return [srgbChanToLin(rgb[0]), srgbChanToLin(rgb[1]), srgbChanToLin(rgb[2])];
 }
 
+/** Parse a `#rrggbb` hex color string into normalized `[r, g, b]` in [0, 1], or `fallback` if invalid. */
+export function safeHexRgb(hex, fallback) {
+  if (typeof hex !== 'string' || hex.length < 7 || hex[0] !== '#') return fallback;
+  const n = parseInt(hex.slice(1, 7), 16);
+  if (!Number.isFinite(n)) return fallback;
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
 /** Parse a `#rrggbb` hex color string into normalized `[r, g, b]` in [0, 1]. */
 export function parseHexRgb(hex) {
-  if (typeof hex !== 'string' || hex.length < 7 || hex[0] !== '#') return [0.5, 0.5, 0.5];
-  const n = parseInt(hex.slice(1, 7), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  return safeHexRgb(hex, [0.5, 0.5, 0.5]);
+}
+
+/** Multiply two row-major 3x3 matrices `A * B` into `out` and return `out`. */
+export function mul3(A, B, out = new Array(9)) {
+  const a0 = A[0], a1 = A[1], a2 = A[2], a3 = A[3], a4 = A[4], a5 = A[5], a6 = A[6], a7 = A[7], a8 = A[8];
+  const b0 = B[0], b1 = B[1], b2 = B[2], b3 = B[3], b4 = B[4], b5 = B[5], b6 = B[6], b7 = B[7], b8 = B[8];
+  out[0] = a0 * b0 + a1 * b3 + a2 * b6; out[1] = a0 * b1 + a1 * b4 + a2 * b7; out[2] = a0 * b2 + a1 * b5 + a2 * b8;
+  out[3] = a3 * b0 + a4 * b3 + a5 * b6; out[4] = a3 * b1 + a4 * b4 + a5 * b7; out[5] = a3 * b2 + a4 * b5 + a5 * b8;
+  out[6] = a6 * b0 + a7 * b3 + a8 * b6; out[7] = a6 * b1 + a7 * b4 + a8 * b7; out[8] = a6 * b2 + a7 * b5 + a8 * b8;
+  return out;
+}
+
+/** Compute inverse of row-major 3x3 matrix `M` into `out` and return `out`. */
+export function inv3(M, out = new Array(9)) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+  const c0 = m4 * m8 - m5 * m7, c3 = m5 * m6 - m3 * m8, c6 = m3 * m7 - m4 * m6;
+  const invD = 1 / ((m0 * c0 + m1 * c3 + m2 * c6) || 1);
+  out[0] = c0 * invD; out[1] = (m2 * m7 - m1 * m8) * invD; out[2] = (m1 * m5 - m2 * m4) * invD;
+  out[3] = c3 * invD; out[4] = (m0 * m8 - m2 * m6) * invD; out[5] = (m2 * m3 - m0 * m5) * invD;
+  out[6] = c6 * invD; out[7] = (m1 * m6 - m0 * m7) * invD; out[8] = (m0 * m4 - m1 * m3) * invD;
+  return out;
 }
 
 /** Maximum elementwise absolute difference between two 3x3 matrices `A` and `B`. */

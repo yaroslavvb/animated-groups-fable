@@ -471,6 +471,15 @@ function advanceCam(m, S) {
   m.geo._expectedRoot = m.st.root;
 }
 
+const applyHyperMotion = (m, S) => {
+  const was = m.st.view;
+  moveView(m.st, S);
+  if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return false; }
+  refreshView(m);
+  advanceCam(m, S);
+  return true;
+};
+
 /** Slide the picture so that the point at `from` comes to `to` (disc, plane, or sphere coordinates). */
 export function pan(m, from, to) {
   if (m.kind === 'B') return;
@@ -481,50 +490,30 @@ export function pan(m, from, to) {
     return;
   }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]), d = dist(a, b);
-  if (!(d > 1e-12)) return;
-  if (!Number.isFinite(d) || !(a[2] >= 1) || !(b[2] >= 1)) return;         // (a point at or beyond the rim: no move)
-  const F = frameToward(a, b), was = m.st.view, S = mul(mul(F, tx(d)), inv(F));
-  moveView(m.st, S);
-  if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return; }
-  refreshView(m);
-  advanceCam(m, S);
+  if (!(d > 1e-12) || !Number.isFinite(d) || !(a[2] >= 1) || !(b[2] >= 1)) return;
+  const F = frameToward(a, b);
+  applyHyperMotion(m, mul(mul(F, tx(d)), inv(F)));
 }
 
 /** Move the picture by a motion of the picture: what was at x comes to S x. */
 export function shift(m, S) {
-  if (m.kind !== 'H' || !S.every(Number.isFinite)) return;
-  const was = m.st.view;
-  moveView(m.st, S);
-  if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return; }
-  refreshView(m);
-  advanceCam(m, S);
+  if (m.kind === 'H' && S.every(Number.isFinite)) applyHyperMotion(m, S);
 }
 
-/**
- * How deep into a cusp the middle of the picture may go: this far inside the cusp's horocycle of length 1.
- */
+/** Max depth into a cusp horocycle (standard Poincaré disc vs deeper UHP view). */
 export const CUSP_DEPTH_MAX = 2;
-/** Deeper UHP ceiling so scrolling vertically into a cusp (e.g. 24∞) climbs smoothly up the horn while remaining within fluid-cusp-gl range. */
 export const CUSP_DEPTH_MAX_UHP = 5.5;
 
-/**
- * Hold the picture's middle out of the depths of a cusp, open funnel, or frieze open band.
- */
+/** Hold the picture's middle out of the depths of a cusp, open funnel, or frieze open band. */
 export function fence(m, halfW = 2.35, halfH = 2.35) {
   if (m.kind === 'E' && m.euclid) return fenceEuclid(m.st, halfW, halfH) ? true : null;
   if (m.kind !== 'H' || !m.st.view.every(Number.isFinite)) return null;
   if (funnelled(m.st)) {
-    // (in a funnel: slid straight back towards its cuff, to FUNNEL_DEPTH_MAX from it)
     const fa = funnelAt(m.geo, ORIGIN, originHint(m));
     if (fa && fa.t) saveOriginHint(m, fa.t);
     if (fa && fa.depth > FUNNEL_DEPTH_MAX) {
       const phi = Math.atan2(fa.n[1], fa.n[0]), C = mul(mul(rot(phi), tx(-(fa.depth - FUNNEL_DEPTH_MAX))), rot(-phi));
-      const was = m.st.view;
-      moveView(m.st, C);
-      if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return null; }
-      refreshView(m);
-      advanceCam(m, C);
-      return C;
+      return applyHyperMotion(m, C) ? C : null;
     }
     if (fa) return null;
   }
@@ -538,12 +527,7 @@ export function fence(m, halfW = 2.35, halfH = 2.35) {
     const X = apply(t.M, H.end[i].X), depth = -Math.log(X[2]);
     if (!(depth > CUSP_DEPTH_MAX)) continue;
     const phi = Math.atan2(X[1], X[0]), C = mul(mul(rot(phi), tx(depth - CUSP_DEPTH_MAX)), rot(-phi));
-    const was = m.st.view;
-    moveView(m.st, C);
-    if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return null; }
-    refreshView(m);
-    advanceCam(m, C);
-    return C;
+    return applyHyperMotion(m, C) ? C : null;
   }
   return null;
 }
@@ -588,21 +572,7 @@ export function settle(m) {
   }
 }
 
-/**
- * Tell the picture as it is from the pair of pants `root`, laid as `view`: other numbers for the same picture. It is
- * done only if that is the picture as it now is: the tile the page stands on is then found again, the same tile in
- * the same place (to eps), told from the new one. True if it was done; if not, nothing has changed.
- * (page.js, the slide that goes on: after each length of its closed geodesic the picture is the one it set out as,
- * and is told again by the numbers it had then. A slide is made a step at a time, and what a step is off by grows
- * e-fold with every unit of length that follows: left to add up, the pattern had left its line after some 35 units,
- * a minute and a quarter, and where there are cusps the slide then ran into one and stopped. His note of Fri 4 Dec
- * 2026: "when I press the play button, it stops after like a minute".)
- * The picture does not move, so what goes by the picture stays as it is: geo.cam, by which the tiles in sight are kept.
- * eps: one picture told two ways agrees with itself as far as the tiling's own numbers do. After one length of a slide
- * that was 1e-14 to 2e-9 on the surfaces as they open, and up to 3e-6 with the cuffs at their longest (o33, both 7
- * long); 1e-4 leaves that thirty times over, and is still a step no screen shows (a fiftieth of a pixel in a disc 450
- * px in radius). No other copy of a tile lies that near: it would take a cone point of an order in the thousands.
- */
+/** Re-express the current view from `root`/`view` if it locates the same tile within `eps` (prevents exponential play drift). */
 export function restand(m, view, root, eps = 1e-4) {
   if (m.kind !== 'H' || !m.geo || !view || view.length !== 9 || !view.every(Number.isFinite) || !m.st.view.every(Number.isFinite)) return false;
   const st = m.st;
@@ -634,13 +604,7 @@ export function recentre(m) {
     m.st.view = move(-(p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, -(p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4);
     return;
   }
-  // Centre is the picture this state opened with: the tree is stood on the pair of pants it stood on then (st.home:
-  // makeModel and decode say which), and the middle is looked for from there. Until Fri 4 Dec 2026 that was always
-  // the first pair. A surface built standing on another one came back otherwise than it had opened: a kaleidoscope
-  // whose first pair is flat (∗2223: his note, "when I click reload, it's not really centered"), and every surface of
-  // six features or more, which is built on the middle pair of its tree (ooooooo opened on its pair 11).
-  // A state that a Cut or a Join has made is a new one and says nothing: a kaleidoscope with no neck is then stood
-  // as it is built (tree.js, homeRoot), any other surface on its first pair, as a page opened on its address is.
+  // Stand on st.home when defined (e.g., center pair of high-genus trees or non-flat pair of *2223).
   m.st.root = Number.isInteger(m.st.home) && m.st.home >= 0 && m.st.home < m.st.pants.length ? m.st.home : homeRoot(m.st);
   if (m.st.colorSym) m.st.colorPerm = [0, 1, 2];
   centreView(m.st);
@@ -648,12 +612,7 @@ export function recentre(m) {
   refreshView(m);
   forgetCam(m);
 }
-/**
- * The picture has been put somewhere else outright (Centre): the tiles that were laid for the place it left are of no
- * use, and whoever lays tiles is to begin anew where it now stands. A step made after that (shift, which carries the
- * tiles along) would make the old tiles pass for the new place's: so this is called again after such a step (page.js,
- * centre: the picture is put on its line, and then turned onto it by what the arithmetic left).
- */
+/** Invalidate cached viewport tile set after a non-incremental recenter/jump. */
 export function forgetCam(m) {
   if (m.geo) { m.geo.cam = null; m.geo._expectedView = null; m.geo._expectedRoot = -1; }
 }
@@ -925,10 +884,7 @@ export function decode(text) {
     }
     if (st.pants.some((pp) => pp.length !== 3) || Object.values(st.cuts).some((x) => !Number.isFinite(x.len + x.tw)) || checkState(st)) return m;
     if (md) st.root = m.st.root;
-    // (An address with the very pants the surface is built with stands on the pair the surface is built standing
-    // on, so that a page opened on its address is the page opened on its symbol, and Centre brings both back to the
-    // same picture. With other pants, the first pair, as before. Until Sun 6 Dec 2026 it was the first pair for
-    // both, and a surface built on another pair, ooooooo on its pair 11, wrote that pair into every address.)
+    // Keep default home pair when decoded pants match default pants, so reloaded URL centers identically.
     else if (Number.isInteger(m.st.home) && m.st.home >= 0 && m.st.home < st.pants.length && samePants(st.pants, m.st.pants)) st.root = m.st.home;
     st.home = st.root;
     centreView(st);

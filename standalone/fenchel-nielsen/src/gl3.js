@@ -29,6 +29,7 @@ import { releaseKeep, penThrowFrom, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
+import { GLSL_HEAD, compileProgramWithUniforms, createGlBuffer } from './gl-utils.js';
 
 defineFlag('gl3.fastSliderMesh', true, {
   desc: 'Use coarse 3D surface tessellation while scrubbing sliders and snap back to full mesh at rest',
@@ -36,9 +37,7 @@ defineFlag('gl3.fastSliderMesh', true, {
 defineKnob('gl3.meshLod', ['full', 'coarse'], 'full');
 
 export const MAXE = 24;
-const VS_BALL = `#version 300 es
-precision highp float;
-layout(location=0) in vec3 aPos;
+const VS_BALL = `${GLSL_HEAD}layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec3 uC; uniform float uR; uniform mat3 uF;
 out vec3 vDir; out vec3 vWorld;
 void main() { vec3 d = uF * aPos; vDir = d; vWorld = uC + uR * d; gl_Position = uVP * vec4(vWorld, 1.0); }`;
@@ -53,9 +52,7 @@ vec3 shade(vec3 base, vec3 n, vec3 world) {
   vec3 c = base * (0.60 + 0.46 * wrap) + spec;
   return mix(c, c * 0.70, rim);
 }`;
-const FS_BALL = `#version 300 es
-precision highp float;
-in vec3 vDir; in vec3 vWorld; out vec4 o;
+const FS_BALL = `${GLSL_HEAD}in vec3 vDir; in vec3 vWorld; out vec4 o;
 uniform int uN; uniform vec3 uDir[${MAXE}]; uniform float uCos[${MAXE}]; uniform vec4 uRing[${MAXE}]; uniform float uBand[${MAXE}];
 uniform vec3 uLoopA; uniform vec3 uLoopN; uniform vec2 uLoop; uniform vec4 uCap; uniform vec3 uInk; uniform vec3 uCut;
 ${FS_COMMON}
@@ -94,15 +91,11 @@ void main() {
   vec3 n = gl_FrontFacing ? d : -d;
   o = vec4(shade(base, n, vWorld), 1.0);
 }`;
-const VS_PATCH = `#version 300 es
-precision highp float;
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aT;
+const VS_PATCH = `${GLSL_HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aT;
 uniform mat4 uVP;
 out vec3 vN; out vec3 vWorld; out vec4 vCol; out vec2 vT;
 void main() { vN = aNrm; vWorld = aPos; vCol = aCol; vT = aT; gl_Position = uVP * vec4(aPos, 1.0); }`;
-const FS_PATCH = `#version 300 es
-precision highp float;
-in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
+const FS_PATCH = `${GLSL_HEAD}in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
 ${FS_COMMON}
 void main() {
   vec3 n = normalize(vN);
@@ -121,15 +114,11 @@ void main() {
   else base = mix(base, vCol.rgb, smoothstep(0.17 + w, 0.17, vT.x) * (gl_FrontFacing ? 1.0 : 0.55) * vCol.a);
   o = vec4(shade(base, n, vWorld), 1.0);
 }`;
-const VS_BEAD = `#version 300 es
-precision highp float;
-layout(location=0) in vec3 aPos;
+const VS_BEAD = `${GLSL_HEAD}layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec3 uC; uniform float uR;
 out vec3 vDir; out vec3 vWorld;
 void main() { vDir = aPos; vWorld = uC + uR * aPos; gl_Position = uVP * vec4(vWorld, 1.0); }`;
-const FS_BEAD = `#version 300 es
-precision highp float;
-in vec3 vDir; in vec3 vWorld; out vec4 o; uniform vec3 uCol;
+const FS_BEAD = `${GLSL_HEAD}in vec3 vDir; in vec3 vWorld; out vec4 o; uniform vec3 uCol;
 ${FS_COMMON}
 void main() { o = vec4(shade(uCol, normalize(vDir), vWorld), 1.0); }`;
 
@@ -268,13 +257,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.setTheme = (t) => { Object.assign(S.theme, t); };
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
-    const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i), name = info.name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, info.name); }
-    return { p, u };
+    const { prog, u } = compileProgramWithUniforms(gl, vs, fs, 'gl3');
+    return { p: prog, u };
   };
   let ball, patch, bead;
   try { ball = compile(VS_BALL, FS_BALL); patch = compile(VS_PATCH, FS_PATCH); bead = compile(VS_BEAD, FS_BEAD); } catch (e) { S.ok = false; S.error = String(e.message || e); S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
@@ -299,7 +283,16 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const spanLabels = perfHooks && typeof perfHooks.registerStage === 'function' ? perfHooks.registerStage('gl3.labels') : -1;
   if (perfHooks && typeof perfHooks.registerGl === 'function') perfHooks.registerGl('gl3', gl);
   const ico = icosphere(4), icoHull = icosphere(3), icoSmall = icosphere(2);
-  const mkMesh = (m) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, n: m.idx.length }; };
+  const mkMesh = (m) => {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    createGlBuffer(gl, gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    createGlBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, n: m.idx.length };
+  };
   const ballMesh = mkMesh(ico), hullMesh = mkMesh(icoHull), beadMesh = mkMesh(icoSmall);
   // the ends' surfaces: one growing buffer
   const pvao = gl.createVertexArray(), pvb = gl.createBuffer(), prevPvb = gl.createBuffer(), pib = gl.createBuffer();
@@ -361,12 +354,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
   }
   const OVER = 0.006;      // the ends' surfaces run this far (radians) onto the ball past the hole's rim, so that no crack shows
-  const _hornBuf = Array.from({ length: 32 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
-  const _hornBufCoarse = Array.from({ length: 18 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
-  const _spikeBuf = Array.from({ length: 18 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
-  const _spikeBufCoarse = Array.from({ length: 12 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
-  const _neckBuf = Array.from({ length: 20 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
-  const _neckBufCoarse = Array.from({ length: 12 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
+  const mkRings = (n) => Array.from({ length: n }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
+  const _hornBuf = mkRings(32), _hornBufCoarse = mkRings(18);
+  const _spikeBuf = mkRings(18), _spikeBufCoarse = mkRings(12);
+  const _neckBuf = mkRings(20), _neckBufCoarse = mkRings(12);
   const _glassBuf = [{ A: 0, B: 0, nA: 1, nB: 0, t: 0.5 }, { A: 0, B: 1e-4, nA: 1, nB: 0, t: 0.5 }];
   const _col4 = new Float32Array(4);
   /**
@@ -715,19 +706,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // way is. A way shorter than MARK_SMEAR_MIN px is not smeared. smearVP: the eye at the opening, or null.
   let smearVP = null, smearedMarks = 0, longestMark = 0;
   const _projStart = { x: 0, y: 0 };
-  function projectStart(px, py, pz, out) {
-    const m = smearVP;
-    const x = m[0] * px + m[4] * py + m[8] * pz + m[12];
-    const y = m[1] * px + m[5] * py + m[9] * pz + m[13];
-    const w = m[3] * px + m[7] * py + m[11] * pz + m[15];
-    if (w <= 1e-6) return null;
-    out.x = (x / w * 0.5 + 0.5) * rectW;
-    out.y = (1 - (y / w * 0.5 + 0.5)) * rectH;
-    return out;
-  }
-  const LABEL_BLACK = [0, 0, 0];
-  function projectInto(px, py, pz, out) {
-    const m = cam.VP;
+  function projMat4(m, px, py, pz, out) {
     const x = m[0] * px + m[4] * py + m[8] * pz + m[12];
     const y = m[1] * px + m[5] * py + m[9] * pz + m[13];
     const w = m[3] * px + m[7] * py + m[11] * pz + m[15];
@@ -737,6 +716,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     out.w = w;
     return out;
   }
+  const projectStart = (px, py, pz, out) => projMat4(smearVP, px, py, pz, out);
+  const LABEL_BLACK = [0, 0, 0];
+  const projectInto = (px, py, pz, out) => projMat4(cam.VP, px, py, pz, out);
   function placeLabels(keepHidden = false) {
     if (!labelLayer || !S.pose) return;
     smearedMarks = 0; longestMark = 0;
@@ -822,20 +804,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     };
     for (let pi0 = 0; pi0 < pieces.length; pi0++) {
       const p = pieces[pi0];
-      if (p.shape === 'plate' && p.plate) {
-        const cones = p.plate.interiorCones || [];
-        for (let ci = 0; ci < cones.length; ci++) {
-          const ic = cones[ci];
-          const c = ic.f !== undefined && deco.color ? deco.color(ic.f) : LABEL_BLACK;
-          const txt = ic.f !== undefined && deco.name ? deco.name(ic.f) : '';
-          show(ic.key, txt, p.c[0] + ic.tip[0] + ic.dir[0] * 0.16, p.c[1] + ic.tip[1] + ic.dir[1] * 0.16, p.c[2] + ic.tip[2] + ic.dir[2] * 0.16, deco.selected && deco.selected.has(ic.key) ? 'is-on' : '', c, false, ic.order || (ic.f !== undefined && deco.order ? deco.order(ic.f) : 0));
-        }
-        continue;
-      }
-      if (p.shape === 'tube' && p.tube) {
-        const cones = p.tube.cones || [];
-        for (let ci = 0; ci < cones.length; ci++) {
-          const ic = cones[ci];
+      const pieceCones = p.shape === 'plate' && p.plate ? p.plate.interiorCones : p.shape === 'tube' && p.tube ? p.tube.cones : null;
+      if (pieceCones) {
+        for (let ci = 0; ci < pieceCones.length; ci++) {
+          const ic = pieceCones[ci];
           const c = ic.f !== undefined && deco.color ? deco.color(ic.f) : LABEL_BLACK;
           const txt = ic.f !== undefined && deco.name ? deco.name(ic.f) : '';
           show(ic.key, txt, p.c[0] + ic.tip[0] + ic.dir[0] * 0.16, p.c[1] + ic.tip[1] + ic.dir[1] * 0.16, p.c[2] + ic.tip[2] + ic.dir[2] * 0.16, deco.selected && deco.selected.has(ic.key) ? 'is-on' : '', c, false, ic.order || (ic.f !== undefined && deco.order ? deco.order(ic.f) : 0));
@@ -968,20 +940,30 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if ('gl3.fastSliderMesh' in changed) { meshDirty = true; request(); }
   });
 
+  function snapshotPrevMesh(topoSig) {
+    if (prevPverts.length < pn * 3) prevPverts = new Float32Array(Math.max(prevPverts.length * 2, pn * 3));
+    for (let i = 0; i < pn; i++) {
+      const o12 = i * 12, o3 = i * 3;
+      prevPverts[o3] = pverts[o12]; prevPverts[o3 + 1] = pverts[o12 + 1]; prevPverts[o3 + 2] = pverts[o12 + 2];
+    }
+    prevBalls = cachedBallDraws.map((bd) => ({ c: [bd.c[0], bd.c[1], bd.c[2]], R: bd.R }));
+    prevBeads = cachedBeads.map((b) => ({ c: [b.c[0], b.c[1], b.c[2]], r: b.r }));
+    prevPn = pn; prevPi = pi;
+    prevTopo = topoSig;
+  }
+
+  function uploadDynBuf(target, buf, data, count, cap) {
+    gl.bindBuffer(target, buf);
+    if (count > cap) { gl.bufferData(target, data, gl.DYNAMIC_DRAW); return data.length; }
+    if (count > 0) gl.bufferSubData(target, 0, data, 0, count);
+    return cap;
+  }
+
   function rebuildMesh(coarseMesh = false) {
     meshDirty = false;
     meshBuiltCoarse = !!coarseMesh;
-    const prevHad = pn > 0 && cachedBallDraws.length > 0;
-    if (prevHad) {
-      if (prevPverts.length < pn * 3) prevPverts = new Float32Array(Math.max(prevPverts.length * 2, pn * 3));
-      for (let i = 0; i < pn; i++) {
-        const o12 = i * 12, o3 = i * 3;
-        prevPverts[o3] = pverts[o12]; prevPverts[o3 + 1] = pverts[o12 + 1]; prevPverts[o3 + 2] = pverts[o12 + 2];
-      }
-      prevBalls = cachedBallDraws.map((bd) => ({ c: [bd.c[0], bd.c[1], bd.c[2]], R: bd.R }));
-      prevBeads = cachedBeads.map((b) => ({ c: [b.c[0], b.c[1], b.c[2]], r: b.r }));
-      prevPn = pn; prevPi = pi;
-      prevTopo = pn * 131071 + pi * 131 + cachedBallDraws.length * 17 + cachedBeads.length;
+    if (pn > 0 && cachedBallDraws.length > 0) {
+      snapshotPrevMesh(pn * 131071 + pi * 131 + cachedBallDraws.length * 17 + cachedBeads.length);
     } else {
       prevTopo = 0; prevPn = 0; prevPi = 0;
       prevBalls = []; prevBeads = [];
@@ -1063,27 +1045,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     shape = sig;
     const curTopo = pn * 131071 + pi * 131 + cachedBallDraws.length * 17 + cachedBeads.length;
     topoMatches = !!(prevTopo && prevTopo === curTopo && prevPn === pn && prevPi === pi && cachedBallDraws.length === prevBalls.length && cachedBeads.length === prevBeads.length);
-    if (!topoMatches && pn > 0) {
-      if (prevPverts.length < pn * 3) prevPverts = new Float32Array(Math.max(prevPverts.length * 2, pn * 3));
-      for (let i = 0; i < pn; i++) {
-        const o12 = i * 12, o3 = i * 3;
-        prevPverts[o3] = pverts[o12]; prevPverts[o3 + 1] = pverts[o12 + 1]; prevPverts[o3 + 2] = pverts[o12 + 2];
-      }
-      prevBalls = cachedBallDraws.map((bd) => ({ c: [bd.c[0], bd.c[1], bd.c[2]], R: bd.R }));
-      prevBeads = cachedBeads.map((b) => ({ c: [b.c[0], b.c[1], b.c[2]], r: b.r }));
-      prevPn = pn; prevPi = pi; prevTopo = curTopo;
-    }
-    const vn = pn * 12;
+    if (!topoMatches && pn > 0) snapshotPrevMesh(curTopo);
     gl.bindVertexArray(pvao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, pvb);
-    if (vn > pvbCap) { pvbCap = pverts.length; gl.bufferData(gl.ARRAY_BUFFER, pverts, gl.DYNAMIC_DRAW); }
-    else if (vn > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, pverts, 0, vn);
-    gl.bindBuffer(gl.ARRAY_BUFFER, prevPvb);
-    if (pn * 3 > prevPvbCap) { prevPvbCap = prevPverts.length; gl.bufferData(gl.ARRAY_BUFFER, prevPverts, gl.DYNAMIC_DRAW); }
-    else if (pn > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, prevPverts, 0, pn * 3);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib);
-    if (pi > pibCap) { pibCap = pidx.length; gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx, gl.DYNAMIC_DRAW); }
-    else if (pi > 0) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, pidx, 0, pi);
+    pvbCap = uploadDynBuf(gl.ARRAY_BUFFER, pvb, pverts, pn * 12, pvbCap);
+    prevPvbCap = uploadDynBuf(gl.ARRAY_BUFFER, prevPvb, prevPverts, pn * 3, prevPvbCap);
+    pibCap = uploadDynBuf(gl.ELEMENT_ARRAY_BUFFER, pib, pidx, pi, pibCap);
     gl.bindVertexArray(null);
     const sanity = computeMeshSanity(pverts, pn, pidx, pi, S.pose);
     meshDiag = { ...sanity, glErr: 0 };
@@ -1241,6 +1207,17 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     gl.bindVertexArray(null);
   }
   /** One exposure, from the eye `start` to the eye `cam`: K moments of it drawn (small, or the one as fine as the canvas) and added up, and joined along each point's way. */
+  function drawHullSpheres(mesh, list, prevList, isBall, usePosePrev, u) {
+    gl.bindVertexArray(mesh.vao);
+    for (let i = 0; i < list.length; i++) {
+      const cur = list[i], pb = usePosePrev ? prevList[i] : null;
+      const r = isBall ? cur.R : cur.r;
+      const pr = pb ? (isBall ? pb.R : pb.r) : r;
+      gl.uniform4f(u.uBall, cur.c[0], cur.c[1], cur.c[2], r);
+      gl.uniform4f(u.uPrevBall, pb ? pb.c[0] : cur.c[0], pb ? pb.c[1] : cur.c[1], pb ? pb.c[2] : cur.c[2], pr);
+      gl.drawElements(gl.TRIANGLES, mesh.n, gl.UNSIGNED_INT, 0);
+    }
+  }
   function expose(start, K, taps, small, usePosePrev = false) {
     if (perfHooks) perfHooks.startSpan(spanDraw);
     try {
@@ -1252,21 +1229,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     try {
       blur.hull(cam, start.VP, usePosePrev);
       const u = blur.prog.u;
-      gl.bindVertexArray(hullMesh.vao);
-      for (let i = 0; i < cachedBallDraws.length; i++) {
-        const bd = cachedBallDraws[i], pb = usePosePrev ? prevBalls[i] : null;
-        gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R);
-        gl.uniform4f(u.uPrevBall, pb ? pb.c[0] : bd.c[0], pb ? pb.c[1] : bd.c[1], pb ? pb.c[2] : bd.c[2], pb ? pb.R : bd.R);
-        gl.drawElements(gl.TRIANGLES, hullMesh.n, gl.UNSIGNED_INT, 0);
-      }
+      drawHullSpheres(hullMesh, cachedBallDraws, prevBalls, true, usePosePrev, u);
       if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
-      gl.bindVertexArray(beadMesh.vao);
-      for (let i = 0; i < cachedBeads.length; i++) {
-        const b = cachedBeads[i], pb = usePosePrev ? prevBeads[i] : null;
-        gl.uniform4f(u.uBall, b.c[0], b.c[1], b.c[2], b.r);
-        gl.uniform4f(u.uPrevBall, pb ? pb.c[0] : b.c[0], pb ? pb.c[1] : b.c[1], pb ? pb.c[2] : b.c[2], pb ? pb.r : b.r);
-        gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0);
-      }
+      drawHullSpheres(beadMesh, cachedBeads, prevBeads, false, usePosePrev, u);
       gl.bindVertexArray(null);
       blur.gather(taps, K, small);
     } finally {
@@ -1621,17 +1586,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       }
     }
     for (const p of S.pose.pieces) {
-      if (p.shape === 'plate' && p.plate) {
-        for (const ic of p.plate.interiorCones || []) {
-          const a = project(add(p.c, ic.base)), b = project(add(p.c, ic.tip));
-          if (!a || !b) continue;
-          const d = seg(a, b) - 14;
-          if (d <= 0 && (!best || b.w < best.depth)) best = { key: ic.key, depth: b.w, end: { key: ic.key, f: ic.f, kind: 'spike' } };
-        }
-        continue;
-      }
-      if (p.shape === 'tube' && p.tube) {
-        for (const ic of p.tube.cones || []) {
+      const pieceCones = p.shape === 'plate' && p.plate ? p.plate.interiorCones : p.shape === 'tube' && p.tube ? p.tube.cones : null;
+      if (pieceCones) {
+        for (const ic of pieceCones || []) {
           const a = project(add(p.c, ic.base)), b = project(add(p.c, ic.tip));
           if (!a || !b) continue;
           const d = seg(a, b) - 14;

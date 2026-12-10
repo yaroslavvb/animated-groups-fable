@@ -50,17 +50,7 @@ export const W0 = 0.03;
  */
 export const LMAX = 8.6;
 const L_FIRST = 3.2, GROW = 1.5, MAX_CLASSES = 240;
-/**
- * What a search may cost at most, whatever the numbers. The tiles looked at round one tile, maxTiles (819 at most on
- * the surfaces the tests search, 555555 and 3333333 as far as LMAX among them); the motions taken from them, 2.5 times
- * that (737, and 1193 where the classes that are not simple are asked for too); the steps of the words read back in
- * one pass, 25 times that (10 546: a word there has 24 steps at most); the motions given up, whose word does not read
- * back or whose line cannot be followed (none: where there are some, geometry's steps are too rough to go by); the
- * tiles a class's line is followed over (23); and, in linesOf, the lines tried against the tiles of a picture (a
- * million) and the lines listed (within 7.4 of the picture's centre, as far as the page asks: 31 467 on 232323, and
- * 106 425 on 999 where all its classes are asked for, simple or not). A search at its caps takes a tenth to a third
- * of a second (a search that meets none, 2 to 85 ms).
- */
+/** Search safety limits (BFS tiles, candidate motions, word trace steps, per-class trace, linesOf tries/lines). */
 const MAX_TILES = 2400, MAX_DROPPED = 200, MAX_TRACE = 400, MAX_TRIES = 2e7, MAX_LINES = 150000;
 /** How near a line must pass to a tile to count as touching it (sinh of the distance). */
 const TOUCH = 1e-8;
@@ -117,19 +107,7 @@ function kitOf(geo) {
   return kit;
 }
 
-/**
- * How exact the geometry is. A step from tile to tile is a motion of the plane up to rounding, and where a cut is very
- * long (10 and more: the sliders stop at 7) the rounding is no longer small: the step is a product of matrices with
- * entries like e^length, and what is left of sixteen digits shows in `rough`, the largest |M J M^T J - 1| over the
- * steps (1e-14 for a surface as it starts, 1e-9 at worst in the corners of the sliders, 1e-6 for a cut of 13). Walked
- * on from, a step's error grows with the size of the steps, `far` (the largest cosh of the distance between two
- * neighbours' centres): a walk that comes back to a tile finds it off by rough * far, and by a hundred times that
- * at worst (measured). So the distance within which the search knows a tile again (`eps`) and the tolerance by which
- * it knows a line and a length again (`tol`) grow with rough * far. For a surface as it starts they are a millionth
- * and a ten-millionth; in the corners of the sliders 0.0007 and 0.000006 at most (no two tiles of one kind are as
- * near as 0.02, and no two lines of classes as short as LMAX as near as 0.0001); they stop at 0.003 and 0.0002, and
- * beyond that a search may list a class twice or lose one: W.walk.rough says how rough it was.
- */
+/** Geometry rounding error (`rough`, max |M J M^T J - I|) and scaled tile/line tolerances (`eps`, `tol`). */
 function exactOf(geo, kit) {
   if (kit.rough === undefined) {
     let d = 0, z = 1;
@@ -826,12 +804,15 @@ class Feet {
   constructor(initialCap = 4096) {
     let cap = 256;
     while (cap < initialCap) cap <<= 1;
-    this.cap = cap;
-    this.mask = cap - 1;
-    this.limit = (cap * 0.625) | 0;
     this.gen = 1;
     this.n = 0;
     this.crowded = 0;
+    this._alloc(cap);
+  }
+  _alloc(cap) {
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
     this.slotGen = new Int32Array(cap);
     this.slotIx = new Int32Array(cap);
     this.slotIy = new Int32Array(cap);
@@ -854,19 +835,8 @@ class Feet {
     const oldCap = this.cap, oldGen = this.slotGen, oldIx = this.slotIx, oldIy = this.slotIy, oldK = this.slotK;
     const oldX = this.slotX, oldY = this.slotY, oldDx = this.slotDx, oldDy = this.slotDy;
     const g = this.gen;
-    const cap = oldCap << 1;
-    this.cap = cap;
-    this.mask = cap - 1;
-    this.limit = (cap * 0.625) | 0;
-    const slotGen = this.slotGen = new Int32Array(cap);
-    const slotIx = this.slotIx = new Int32Array(cap);
-    const slotIy = this.slotIy = new Int32Array(cap);
-    const slotK = this.slotK = new Int32Array(cap);
-    const slotX = this.slotX = new Float64Array(cap);
-    const slotY = this.slotY = new Float64Array(cap);
-    const slotDx = this.slotDx = new Float64Array(cap);
-    const slotDy = this.slotDy = new Float64Array(cap);
-    const mask = this.mask;
+    this._alloc(oldCap << 1);
+    const { slotGen, slotIx, slotIy, slotK, slotX, slotY, slotDx, slotDy, mask } = this;
     for (let i = 0; i < oldCap; i++) {
       if (oldGen[i] !== g) continue;
       const ix = oldIx[i], iy = oldIy[i], k = oldK[i];

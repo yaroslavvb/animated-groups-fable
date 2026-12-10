@@ -1,44 +1,4 @@
-// play-line.js — which closed line the half-plane's Play slides along (page.js, goLine).
-//
-//   frameOn(n)                        a frame on the line of unit normal n, at the foot of the middle
-//   leadCost(L)                       what a lead (play.js, leadUpright) costs the eye
-//   leastLead(cands, up)              of the lines given, the one whose lead costs least
-//   candidates(model, W, tiles, R)    the lines of a weave within R of the middle, as leastLead takes them
-//   uprightLine(model, W, tiles, up, wider)   the line the half-plane takes
-//
-// His note of Sun 6 Dec 2026, 18:40, with 238 in the half-plane: "I pressed play and there's two things I don't
-// like. First, it turned things ninety degrees before starting to play."
-//
-// In the half-plane the slide that goes on is the chart's zoom (his note of Fri 4 Dec: "it should be an interesting
-// animation which goes down zooming in"), and it is that only along a line that stands upright through the middle
-// of the picture. So the line is first brought there, in a motion of its own (play.js, leadUpright: a pan and a
-// zoom that bring the line's foot to the middle, and a turn). The line taken was the surface's shortest closed
-// geodesic, the one nearest the middle, wherever it pointed: at 238 the lead turned the picture by 66 degrees; of
-// the book's 67 hyperbolic groups it turned 48 by more than 15 degrees and 34 by more than 45.
-//
-// Nothing asks for the shortest line there. A slide along ANY closed line is a zoom once the line is upright, and
-// after the line's length the picture is the one it was. Closed lines point every way from near the middle, the
-// more of them the longer they may be. So the half-plane takes the line that needs the least to come upright:
-//   - of the lines the weave shows (the short simple ones, or on a surface of three features the shortest that
-//     cross themselves), the one whose lead costs least; and where that costs no more than FINE, that one: the
-//     shorter line's picture comes round sooner;
-//   - otherwise the least over every closed line, simple or not, up to max(WIDE lmin, LONG) long and within
-//     NEAR_WIDE of the middle (a line that crosses itself on the surface is as good a line to slide along);
-//   - and where even that costs more than COARSE, the least over those up to max(WIDER lmin, LONGER).
-// What a lead costs: TURN times its turn on the screen (radians), and how far the line's foot is from the middle
-// (units of length). A turn is weighed three times a slide: it is the turn he named.
-// One line is taken before all of these: the line that stands upright through the middle already, if a look made
-// before for this surface holds it. That is the line Play was sliding along when it was stopped: set going again,
-// it goes on along it with no second lead.
-//
-// Two kinds of line are never taken (unless there is no other):
-//   - one that climbs a cusp deeper than DEEP. The page lets the middle of a picture go CUSP_DEPTH_MAX = 2 into a
-//     cusp and no further, so a slide along a line that climbs higher stops there; and where a cusp is the top of
-//     the half-plane the lines that climb it are the very ones that stand upright. (The first cut of this rule had
-//     no such limit, and its probe in the browser found Play stopping after 2.5 units on 23∞, 2∞∞, 25∞ and 26∞.)
-//   - one longer than LEN_MAX: what a line's direction is off by grows e-fold with every unit slid along it.
-//
-// Measured as each surface opens, over the book's hyperbolic groups: the README has the table.
+// play-line.js — Selects the least-cost upright closed geodesic in the upper half-plane (avoiding deep cusps and excess length).
 
 import { ORIGIN, mcross, footOn, frameAt } from './hyp.js';
 import { linesOf, cuspReach } from './weave.js';

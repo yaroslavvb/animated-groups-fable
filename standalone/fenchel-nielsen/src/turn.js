@@ -1,32 +1,5 @@
-// turn.js — how the figure is turned: any way round, with no wall.
-//
-// His note, Thu 3 Dec 2026: "Right now I can't rotate the shape freely, when I scroll vertically it rotates until
-// hitting some kind of wall at which point rotation stops". Until then the eye went round the figure as round a
-// globe: an azimuth and an elevation, the elevation stopped 7 degrees short of the pole so that up stayed up. That
-// stop was the wall. Now the view is any rotation at all (a unit quaternion), and a stroke of the hand turns the
-// figure about the axis of the screen that lies across the stroke, as a ball under the hand turns: up or down tips
-// it over and over, for as long as the hand goes on.
-//
-// A ball rolled under the hand has one fault, and he has named it (Sun 15 Nov 2026, of the first control of the
-// Classification page: "Rotation is a little weird. If I do it in a circle, there is a drift"). Turns about different
-// axes do not commute, so a hand that goes round a loop leaves the ball twisted about the line of sight, by the
-// loop's area: a third of a turn for one circle 100 px across the radius. So a stroke here is not a string of little
-// turns. The view is the view where the stroke's ANCHOR stands, turned ONCE: about the axis across the line from the
-// anchor to the hand, by that line's length (`swing`). That is a function of where the hand is, so a loop of any
-// shape brings the figure home exactly.
-//
-// The price of that: at the distance d from the anchor a move across the line to it turns the figure by sin d / d of
-// what it should, and twists it about the line of sight by (1 - cos d) / d (together never more than the hand's own
-// move, and never less than 2 sin(d / 2) / d of it). So the anchor does not stay behind for good:
-//   - while the hand goes straight (the last STRAIGHT of its way within NEAR of a line), the anchor comes with it.
-//     A straight stroke is then one plain turn about one axis, however long, and what follows a corner starts
-//     fresh. (As in the pattern, where a straight swipe is a plain slide: page.js, movePattern.)
-//   - while the hand curves the anchor stays where it is, but never more than LEASH behind: a loop no wider than
-//     LEASH comes home exactly, a wider one nearly (what is left is the area the dragged anchor went round).
-//   - a hand that has rested for REST ms, or that comes down anew, starts from where the figure stands.
-//
-// Quaternions are [x, y, z, w]. A view q takes the world into the eye's own space (x to the right of the screen, y
-// up it, z out of it toward the eye): v_eye = q v q*. Turning the figure in front of the eye by Q is q -> Q q.
+// turn.js — Drift-free quaternion 3D surface trackball with straight-stroke anchor advance and bounded loop leash.
+// Quaternions are [x, y, z, w]: v_eye = q v q*; composing a view-space rotation Q gives q -> Q q.
 
 export const STRAIGHT = 0.6, NEAR = 0.03, LEASH = 1.6, REST = 220, STORE = 0.012;
 

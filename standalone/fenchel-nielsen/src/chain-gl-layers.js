@@ -1,7 +1,6 @@
-// chain-gl-layers.js — Focused WebGL2 scene-layer render helpers for chain-gl
-import { isOutlineOnlyCollar } from './prints.js';
-// chainmail ribbons/dots, funnel cuffs, geodesic lines/cusps, and cone/corner marks).
+// chain-gl-layers.js — Focused WebGL2 scene-layer render helpers for chain-gl.
 
+import { isOutlineOnlyCollar } from './prints.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
 import { projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
 import { discLine } from './arcs.js';
@@ -14,7 +13,7 @@ import {
   mixRgb,
 } from './chain-gl-geom.js';
 
-export const CONE_FLOATS = 14; // (a mark: where, how large, its rim; its fill; its rim's colour; its order and angle)
+export const CONE_FLOATS = 14;
 export const LINE_FLOATS = 26;
 export const WEAVE_FLOATS = 8;
 export const WEAVE_SEGS = 16;
@@ -39,31 +38,112 @@ const ARC_COL_H_DARK = [190 / 255, 206 / 255, 214 / 255, 0.48];
 const ARC_COL_H_LIGHT = [60 / 255, 76 / 255, 92 / 255, 0.42];
 const KAG_PC1 = { side: 1, ends: 1 };
 const WEAVE_BAND_MIN = 0.6;
+const ZERO4 = [0, 0, 0, 0];
 
 const toColor3 = (rgb, sharpLinear) => (sharpLinear ? rgbToLin(rgb) : rgb);
 const toColor4Over = (rgba, sharpLinear, gRgb, gCol) => (
   sharpLinear ? rgbaOverGroundToLin(rgba, gRgb, gCol) : rgba
 );
 
+function setFadeZUniform(gl, uFadeZ, isEuclid, G, sceneR, open = false) {
+  if (uFadeZ === undefined || uFadeZ === null) return;
+  if (!isEuclid && G.chartId !== 1 && sceneR > 2.5 && !open) {
+    gl.uniform2f(uFadeZ, Math.cosh(sceneR - 0.65), Math.cosh(sceneR - 0.03));
+  } else {
+    gl.uniform2f(uFadeZ, 0.0, 0.0);
+  }
+}
+
+function bindChartProgram(ctx, frame, progObj, vao = null, isEuclid = frame.isEuclid, rpx = frame.chartRpx, open = false) {
+  const { gl } = ctx;
+  const { W, H, G, fboDpr, sceneR } = frame;
+  gl.useProgram(progObj.prog);
+  if (vao) gl.bindVertexArray(vao);
+  gl.uniform2f(progObj.u.uSize, W, H);
+  gl.uniform2f(progObj.u.uCenter, G.cx, G.cy);
+  gl.uniform1f(progObj.u.uRpx, rpx);
+  gl.uniform1f(progObj.u.uDpr, fboDpr);
+  ctx.setChartUniforms(progObj.u, G, isEuclid);
+  setFadeZUniform(gl, progObj.u.uFadeZ, isEuclid, G, sceneR, open);
+}
+
+function uploadSubBuf(gl, vbo, buf, floatCount) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.subarray(0, floatCount));
+}
+
+function writeInstMat3(buf, idx, T) {
+  const o = idx * 9;
+  buf[o] = T[0]; buf[o + 1] = T[3]; buf[o + 2] = T[6];
+  buf[o + 3] = T[1]; buf[o + 4] = T[4]; buf[o + 5] = T[7];
+  buf[o + 6] = T[2]; buf[o + 7] = T[5]; buf[o + 8] = T[8];
+}
+
+function writeConeInst(buf, idx, px, py, r, sw, fill, stroke, nn = 0, ang = 0) {
+  const o = idx * CONE_FLOATS;
+  buf[o] = px; buf[o + 1] = py; buf[o + 2] = r; buf[o + 3] = sw;
+  buf[o + 4] = fill[0]; buf[o + 5] = fill[1]; buf[o + 6] = fill[2]; buf[o + 7] = fill[3];
+  buf[o + 8] = stroke[0]; buf[o + 9] = stroke[1]; buf[o + 10] = stroke[2]; buf[o + 11] = stroke[3];
+  buf[o + 12] = nn; buf[o + 13] = ang;
+}
+
+/** Hyp UHP/Disc ball-bound frustum/scale cull; returns k0 (>= 0) or -1 if culled. */
+function cullHypBall(frame, entry, T, minScale, uhpPad) {
+  const { G, W, isDisc, isUhp, useCull } = frame;
+  if (!useCull || !(isDisc || isUhp) || T[8] < 1) return 0;
+  const p0x = T[2], p0y = T[5], p0z = T[8];
+  if (isDisc) {
+    const k0 = G.Rpx / (1 + p0z);
+    return k0 * entry.maxScaleMul <= minScale ? -1 : k0;
+  }
+  const rx = G.cosA * p0x - G.sinA * p0y;
+  const ry = G.sinA * p0x + G.cosA * p0y;
+  const den = p0z - ry;
+  if (den <= 1e-5) return 0;
+  const k0 = G.S / den;
+  if (k0 * entry.maxScaleMul <= minScale) return -1;
+  const sx0 = G.cx + k0 * rx;
+  const rBall = k0 * entry.sinhMaxR + uhpPad;
+  if (sx0 + rBall < 0 || sx0 - rBall > W) return -1;
+  if (G.y0 - k0 * entry.expNegMaxR + uhpPad < 0) return -1;
+  if (G.y0 - k0 * entry.maxScaleMul - uhpPad > G.y0 + uhpPad) return -1;
+  return k0;
+}
+
+/** Project a model point `p` to CSS `(out[0], out[1])` and scale `out[2]`; returns false if culled. */
+function projectPointCulled(ctx, frame, p, euMargin, uhpMargin, out) {
+  const { isEuclid, isDisc, isUhp, scaleE, G, W, H, useCull } = frame;
+  if (isEuclid) {
+    const px = G.cx + scaleE * p[0], py = G.cy - scaleE * p[1];
+    if (px < -euMargin || px > W + euMargin || py < -euMargin || py > H + euMargin) return false;
+    out[0] = px; out[1] = py; out[2] = scaleE;
+    return true;
+  }
+  if (isDisc) {
+    const k = G.Rpx / (1 + p[2]);
+    out[0] = G.cx + k * p[0]; out[1] = G.cy - k * p[1]; out[2] = k;
+    return true;
+  }
+  projectInto(G, p, out);
+  if (useCull && isUhp && (out[0] < -uhpMargin || out[0] > W + uhpMargin || out[1] < -uhpMargin || out[1] > G.y0 + uhpMargin)) {
+    return false;
+  }
+  return true;
+}
+
 // ---- 1. Ground ----
 
 function drawGroundLayer(ctx, frame) {
   if (!frame.drawGround) return;
   const { gl, groundP, emptyVao } = ctx;
-  const { W, H, targetW, targetH, G, chartRpx, fboDpr, gCol, isEuclid } = frame;
+  const { W, targetW, H, targetH, G, gCol, isEuclid } = frame;
   gl.disable(gl.BLEND);
-  gl.useProgram(groundP.prog);
-  gl.bindVertexArray(emptyVao);
-  gl.uniform2f(groundP.u.uSize, W, H);
+  bindChartProgram(ctx, frame, groundP, emptyVao);
   gl.uniform2f(groundP.u.uInvPxScale, W / targetW, H / targetH);
-  gl.uniform2f(groundP.u.uCenter, G.cx, G.cy);
-  gl.uniform1f(groundP.u.uRpx, chartRpx);
-  gl.uniform1f(groundP.u.uDpr, fboDpr);
   if (groundP.u.uOpaqueRim !== undefined && groundP.u.uOpaqueRim !== null) {
     gl.uniform1f(groundP.u.uOpaqueRim, (frame.useBlur && !isEuclid && G.chartId !== 1) ? 1.0 : 0.0);
   }
   gl.uniform3f(groundP.u.uGround, gCol[0], gCol[1], gCol[2]);
-  ctx.setChartUniforms(groundP.u, G, isEuclid);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -87,18 +167,13 @@ function drawEuclidOpenTintLayer(ctx, frame) {
     const dx1 = G.cx + scaleE * (l.p[0] - tx0 * big + ox), dy1 = G.cy - scaleE * (l.p[1] - ty0 * big + oy);
     const base = openCount * 12;
     ctx.ensureFlatCap(base + 12);
-    const flatBuf = ctx.flatBuf;
-    flatBuf[base] = ax; flatBuf[base + 1] = ay;
-    flatBuf[base + 2] = bx; flatBuf[base + 3] = by;
-    flatBuf[base + 4] = cx1; flatBuf[base + 5] = cy1;
-    flatBuf[base + 6] = ax; flatBuf[base + 7] = ay;
-    flatBuf[base + 8] = cx1; flatBuf[base + 9] = cy1;
-    flatBuf[base + 10] = dx1; flatBuf[base + 11] = dy1;
+    const b = ctx.flatBuf;
+    b[base] = ax; b[base + 1] = ay; b[base + 2] = bx; b[base + 3] = by; b[base + 4] = cx1; b[base + 5] = cy1;
+    b[base + 6] = ax; b[base + 7] = ay; b[base + 8] = cx1; b[base + 9] = cy1; b[base + 10] = dx1; b[base + 11] = dy1;
     openCount++;
   }
   if (openCount > 0) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, flatVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.flatBuf.subarray(0, openCount * 12));
+    uploadSubBuf(gl, flatVbo, ctx.flatBuf, openCount * 12);
     gl.useProgram(flatP.prog);
     gl.bindVertexArray(flatVao);
     gl.uniform2f(flatP.u.uSize, W, H);
@@ -111,7 +186,7 @@ function drawEuclidOpenTintLayer(ctx, frame) {
 // ---- 3. Hyperbolic open funnel tint & level lines ----
 
 export function drawFunnelTintLayer(ctx, frame) {
-  const { isEuclid, funnels, dark, G, selC, colors, gRgb, gCol, sharpLinear, W, H, fboDpr } = frame;
+  const { isEuclid, funnels, dark, G, selC, colors, gRgb, gCol, sharpLinear } = frame;
   let funnelCount = 0;
   if (isEuclid || !funnels || !funnels.length) return 0;
 
@@ -120,23 +195,17 @@ export function drawFunnelTintLayer(ctx, frame) {
   const baseTint = dark ? 0.16 : 0.1;
   const baseLevel = dark ? 0.5 : 0.42;
   for (let i = 0; i < funnels.length; i++) {
-    const l = funnels[i];
-    const fn = l.n;
-    let nx = fn[0], ny = fn[1], nz = fn[2];
-    let showLevels = 0;
+    const l = funnels[i], fn = l.n;
+    let nx = fn[0], ny = fn[1], nz = fn[2], showLevels = 0;
     if (G.chartId === 1) {
       nx = G.cosA * fn[0] - G.sinA * fn[1];
       ny = G.sinA * fn[0] + G.cosA * fn[1];
-      const a = nz - ny;
-      const rhoUhp = G.S / Math.max(1e-9, Math.abs(a));
+      const a = nz - ny, rhoUhp = G.S / Math.max(1e-9, Math.abs(a));
       if (a < 0 && rhoUhp < 1.5) continue;
       showLevels = rhoUhp >= 30 || a >= 0 ? 1 : 0;
-    } else if (G.chartId === 2) {
-      const rho = G.Rpx / Math.max(1e-9, Math.hypot(nx, ny));
-      if (rho < 1.5 && nz < 0) continue;
-      showLevels = rho >= 30 || nz >= 0 ? 1 : 0;
     } else {
-      const rho = G.Rpx / Math.max(1e-9, Math.abs(nz));
+      const denom = G.chartId === 2 ? Math.hypot(nx, ny) : Math.abs(nz);
+      const rho = G.Rpx / Math.max(1e-9, denom);
       if (rho < 1.5 && nz < 0) continue;
       showLevels = rho >= 30 || nz >= 0 ? 1 : 0;
     }
@@ -147,73 +216,40 @@ export function drawFunnelTintLayer(ctx, frame) {
     const tintC4 = sharpLinear ? toColor4Over([fcRgb[0], fcRgb[1], fcRgb[2], tintA], true, gRgb, gCol) : [fc[0], fc[1], fc[2], tintA];
     const levelAL = sharpLinear ? toColor4Over([fcRgb[0], fcRgb[1], fcRgb[2], baseLevel], true, gRgb, gCol)[3] : baseLevel;
     const o = funnelCount * 16;
-    funnelBuf[o] = nx;
-    funnelBuf[o + 1] = ny;
-    funnelBuf[o + 2] = nz;
-    funnelBuf[o + 3] = showLevels;
-    funnelBuf[o + 4] = fc[0];
-    funnelBuf[o + 5] = fc[1];
-    funnelBuf[o + 6] = fc[2];
-    funnelBuf[o + 7] = tintC4[3];
-    funnelBuf[o + 8] = on ? 1 : 0;
-    funnelBuf[o + 9] = levelAL;
-    funnelBuf[o + 10] = 0;
-    funnelBuf[o + 11] = 0;
-    funnelBuf[o + 12] = tintC4[0];
-    funnelBuf[o + 13] = tintC4[1];
-    funnelBuf[o + 14] = tintC4[2];
-    funnelBuf[o + 15] = tintC4[3];
+    funnelBuf[o] = nx; funnelBuf[o + 1] = ny; funnelBuf[o + 2] = nz; funnelBuf[o + 3] = showLevels;
+    funnelBuf[o + 4] = fc[0]; funnelBuf[o + 5] = fc[1]; funnelBuf[o + 6] = fc[2]; funnelBuf[o + 7] = tintC4[3];
+    funnelBuf[o + 8] = on ? 1 : 0; funnelBuf[o + 9] = levelAL; funnelBuf[o + 10] = 0; funnelBuf[o + 11] = 0;
+    funnelBuf[o + 12] = tintC4[0]; funnelBuf[o + 13] = tintC4[1]; funnelBuf[o + 14] = tintC4[2]; funnelBuf[o + 15] = tintC4[3];
     funnelCount++;
   }
   if (funnelCount > 0) {
     const { gl, funnelVbo, funnelP, funnelVao } = ctx;
-    gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, funnelCount * 16));
-    gl.useProgram(funnelP.prog);
-    gl.bindVertexArray(funnelVao);
-    gl.uniform2f(funnelP.u.uSize, W, H);
-    gl.uniform2f(funnelP.u.uCenter, G.cx, G.cy);
-    gl.uniform1f(funnelP.u.uRpx, G.Rpx);
-    gl.uniform1f(funnelP.u.uDpr, fboDpr);
-    ctx.setChartUniforms(funnelP.u, G, false);
+    uploadSubBuf(gl, funnelVbo, funnelBuf, funnelCount * 16);
+    bindChartProgram(ctx, frame, funnelP, funnelVao, false, G.Rpx);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, funnelCount);
   }
   return funnelCount;
 }
 
-// ---- 4. Native WebGL2 smooth Commas (instanced triangulated comma pinwheels with 1-px AA fringe) ----
-
-function setFadeZUniform(gl, uFadeZ, isEuclid, G, sceneR, open = false) {
-  if (uFadeZ === undefined || uFadeZ === null) return;
-  if (!isEuclid && G.chartId !== 1 && sceneR > 2.5 && !open) {
-    gl.uniform2f(uFadeZ, Math.cosh(sceneR - 0.65), Math.cosh(sceneR - 0.03));
-  } else {
-    gl.uniform2f(uFadeZ, 0.0, 0.0);
-  }
-}
+// ---- 4. Native WebGL2 smooth Commas ----
 
 function drawCommasLayer(ctx, frame) {
-  const { commas, n, rimByF, byF, isEuclid, isDisc, isUhp, scaleE, G, W, H, colors, sharpLinear, edgeRgb, chartRpx, fboDpr, sceneR } = frame;
+  const { commas, n, rimByF, byF, isEuclid, isDisc, isUhp, scaleE, G, W, H, colors, sharpLinear, edgeRgb, fboDpr } = frame;
   if (!commas || !commas.polys) return;
   const { gl, commaP, instVbo, loInstVbo, _p3 } = ctx;
 
   for (let f = n - 1; f >= 0; f--) {
-    const polys = commas.polys[f];
-    const C = commas.frames && commas.frames[f];
-    const size = commas.size ? commas.size[f] : 0;
+    const polys = commas.polys[f], C = commas.frames && commas.frames[f], size = commas.size ? commas.size[f] : 0;
     if (!polys || !C || !(size > 0)) continue;
     const list = (commas.usesRims && commas.usesRims[f] && rimByF) ? rimByF[f] : (byF[f] || []);
     if (!list.length) continue;
     const entry = ctx.getCommaEntry(polys, C, !isEuclid);
     if (!entry.hi) continue;
-    // (a print of motifs.js: each figure's dark edge, a little larger, is painted first, under every figure of the feature)
     const underPolys = commas.under && commas.under[f];
     const underEntry = underPolys && underPolys.length ? ctx.getCommaEntry(underPolys, C, !isEuclid) : null;
     ctx.ensureInstCap(list.length);
-    const instBuf = ctx.instBuf;
-    const loInstBuf = ctx.loInstBuf;
-    let hiCount = 0;
-    let loCount = 0;
+    const { instBuf, loInstBuf } = ctx;
+    let hiCount = 0, loCount = 0;
     const euPad = isEuclid ? scaleE * size * 2.2 + 24 : 0;
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
@@ -221,8 +257,7 @@ function drawCommasLayer(ctx, frame) {
       if (isEuclid) {
         k = scaleE;
         if (c.p) {
-          const px = G.cx + scaleE * c.p[0];
-          const py = G.cy - scaleE * c.p[1];
+          const px = G.cx + scaleE * c.p[0], py = G.cy - scaleE * c.p[1];
           if (px + euPad < 0 || px - euPad > W || py + euPad < 0 || py - euPad > H) continue;
         }
       } else if (isDisc) {
@@ -237,38 +272,32 @@ function drawCommasLayer(ctx, frame) {
       }
       if (k * size * Math.max(1, fboDpr) < 1.4) continue;
       const useHi = !entry.lo || k * size * Math.max(1, fboDpr) >= 14;
-      const T = c.T;
-      const buf = useHi ? instBuf : loInstBuf;
-      const o = (useHi ? hiCount++ : loCount++) * 9;
-      buf[o] = T[0]; buf[o + 1] = T[3]; buf[o + 2] = T[6];
-      buf[o + 3] = T[1]; buf[o + 4] = T[4]; buf[o + 5] = T[7];
-      buf[o + 6] = T[2]; buf[o + 7] = T[5]; buf[o + 8] = T[8];
+      writeInstMat3(useHi ? instBuf : loInstBuf, useHi ? hiCount++ : loCount++, c.T);
     }
     if (!hiCount && !loCount) continue;
     const colRgb = parseHexRgb(colors[f]);
     const col = toColor3(colRgb, sharpLinear);
-    gl.useProgram(commaP.prog);
-    gl.uniform2f(commaP.u.uSize, W, H);
-    gl.uniform2f(commaP.u.uCenter, G.cx, G.cy);
-    gl.uniform1f(commaP.u.uRpx, chartRpx);
-    gl.uniform1f(commaP.u.uDpr, fboDpr);
-    ctx.setChartUniforms(commaP.u, G, isEuclid);
-    setFadeZUniform(gl, commaP.u.uFadeZ, isEuclid, G, sceneR, false);
-    if (loCount) { gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loCount * 9)); }
-    if (hiCount) { gl.bindBuffer(gl.ARRAY_BUFFER, instVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, hiCount * 9)); }
-    if (underEntry && underEntry.hi) {
-      const uRgb = toColor3(mixRgb(colRgb, edgeRgb, 0.62), sharpLinear);
-      gl.uniform4f(commaP.u.uColor, uRgb[0], uRgb[1], uRgb[2], 1.0);
-      if (loCount && underEntry.lo) { ctx.bindCommaInstAttrib(underEntry.lo, loInstVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, underEntry.lo.vertCount, loCount); }
-      if (hiCount && underEntry.hi) { ctx.bindCommaInstAttrib(underEntry.hi, instVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, underEntry.hi.vertCount, hiCount); }
-    }
-    gl.uniform4f(commaP.u.uColor, col[0], col[1], col[2], 1.0);
-    if (loCount && entry.lo) { ctx.bindCommaInstAttrib(entry.lo, loInstVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, entry.lo.vertCount, loCount); }
-    if (hiCount && entry.hi) { ctx.bindCommaInstAttrib(entry.hi, instVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, entry.hi.vertCount, hiCount); }
+    bindChartProgram(ctx, frame, commaP);
+    if (loCount) uploadSubBuf(gl, loInstVbo, loInstBuf, loCount * 9);
+    if (hiCount) uploadSubBuf(gl, instVbo, instBuf, hiCount * 9);
+    const drawTier = (ent, rgb) => {
+      gl.uniform4f(commaP.u.uColor, rgb[0], rgb[1], rgb[2], 1.0);
+      if (loCount && ent.lo) { ctx.bindCommaInstAttrib(ent.lo, loInstVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, ent.lo.vertCount, loCount); }
+      if (hiCount && ent.hi) { ctx.bindCommaInstAttrib(ent.hi, instVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, ent.hi.vertCount, hiCount); }
+    };
+    if (underEntry && underEntry.hi) drawTier(underEntry, toColor3(mixRgb(colRgb, edgeRgb, 0.62), sharpLinear));
+    drawTier(entry, col);
   }
 }
 
-// ---- 5. Native WebGL2 analytic Weave (plain Weave and Kagome over/under weave) ----
+// ---- 5. Native WebGL2 analytic Weave (plain & Kagome) ----
+
+function isUhpBandHidden(G, W, rx, ry, nz, half) {
+  const a = nz - ry, absA = Math.abs(a);
+  if (absA <= 1e-7) return false;
+  const rc = 1 / absA, uc = rx / a, ro = rc * Math.cosh(2.5 * half);
+  return 2 * half * G.S * rc < WEAVE_BAND_MIN || G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20;
+}
 
 function packWeaveLines(ctx, frame, ls, maxMul, skipHyp = null) {
   const { isEuclid, isUhp, isKlein, G, W, H, scaleE } = frame;
@@ -293,10 +322,8 @@ function packWeaveLines(ctx, frame, ls, maxMul, skipHyp = null) {
         weaveBuf[o + 4] = l.half; weaveBuf[o + 5] = 0; weaveBuf[o + 6] = dl; weaveBuf[o + 7] = 1;
       } else {
         const px0 = G.cx + scaleE * l.p[0], py0 = G.cy - scaleE * l.p[1];
-        const tl = Math.hypot(l.t[0], l.t[1]) || 1;
-        const tx = l.t[0] / tl, ty = l.t[1] / tl;
-        const distMid = Math.abs((px0 - midXE) * ty + (py0 - midYE) * tx);
-        if (distMid > halfDiagE + scaleE * l.half * Math.max(2.5, maxMul)) continue;
+        const tl = Math.hypot(l.t[0], l.t[1]) || 1, tx = l.t[0] / tl, ty = l.t[1] / tl;
+        if (Math.abs((px0 - midXE) * ty + (py0 - midYE) * tx) > halfDiagE + scaleE * l.half * Math.max(2.5, maxMul)) continue;
         weaveBuf[o] = l.p[0]; weaveBuf[o + 1] = l.p[1]; weaveBuf[o + 2] = tx; weaveBuf[o + 3] = ty;
         weaveBuf[o + 4] = l.half; weaveBuf[o + 5] = -bigE; weaveBuf[o + 6] = bigE; weaveBuf[o + 7] = 0;
       }
@@ -309,24 +336,15 @@ function packWeaveLines(ctx, frame, ls, maxMul, skipHyp = null) {
       n0 /= nn; n1 /= nn; n2 /= nn;
       if (skipHyp && skipHyp(n0, n1, n2)) continue;
       if (isUhp) {
-        const rx = G.cosA * n0 - G.sinA * n1;
-        const ry = G.sinA * n0 + G.cosA * n1;
+        const rx = G.cosA * n0 - G.sinA * n1, ry = G.sinA * n0 + G.cosA * n1;
         n0 = rx; n1 = ry;
+        if (isUhpBandHidden(G, W, n0, n1, n2, l.half)) continue;
         const a = n2 - n1, absA = Math.abs(a);
         let phi0 = -99, phi1 = 0;
         if (absA > 1e-4) {
-          const rc = 1 / absA, uc = n0 / a, ro = rc * Math.cosh(2.5 * l.half);
-          if (2 * l.half * G.S * rc < WEAVE_BAND_MIN) continue;
-          if (G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20) continue;
-          const rOut = rc * Math.cosh(l.half * maxMul);
-          const c0 = Math.max(-1, Math.min(1, (uMaxW - uc) / rOut));
-          const c1 = Math.max(-1, Math.min(1, (uMinW - uc) / rOut));
-          phi0 = Math.max(0, Math.acos(c0) - 0.02);
-          phi1 = Math.min(Math.PI, Math.acos(c1) + 0.02);
-        } else if (absA > 1e-7) {
-          const rc = 1 / absA, uc = n0 / a, ro = rc * Math.cosh(2.5 * l.half);
-          if (2 * l.half * G.S * rc < WEAVE_BAND_MIN) continue;
-          if (G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20) continue;
+          const rOut = (1 / absA) * Math.cosh(l.half * maxMul), uc = n0 / a;
+          phi0 = Math.max(0, Math.acos(Math.max(-1, Math.min(1, (uMaxW - uc) / rOut))) - 0.02);
+          phi1 = Math.min(Math.PI, Math.acos(Math.max(-1, Math.min(1, (uMinW - uc) / rOut))) + 0.02);
         }
         weaveBuf[o] = n0; weaveBuf[o + 1] = n1; weaveBuf[o + 2] = n2; weaveBuf[o + 3] = l.half;
         weaveBuf[o + 4] = phi0; weaveBuf[o + 5] = phi1; weaveBuf[o + 6] = 0; weaveBuf[o + 7] = 0;
@@ -347,99 +365,67 @@ function packWeaveLines(ctx, frame, ls, maxMul, skipHyp = null) {
   return cnt;
 }
 
-function bindWeaveProg(ctx, frame) {
-  const { gl, weaveP, weaveVao } = ctx;
-  const { W, H, G, chartRpx, fboDpr, isEuclid, sceneR } = frame;
-  gl.useProgram(weaveP.prog);
-  gl.bindVertexArray(weaveVao);
-  gl.uniform2f(weaveP.u.uSize, W, H);
-  gl.uniform2f(weaveP.u.uCenter, G.cx, G.cy);
-  gl.uniform1f(weaveP.u.uRpx, chartRpx);
-  gl.uniform1f(weaveP.u.uDpr, fboDpr);
-  ctx.setChartUniforms(weaveP.u, G, isEuclid);
-  setFadeZUniform(gl, weaveP.u.uFadeZ, isEuclid, G, sceneR, false);
-}
-
-function drawPlainWeaveLayer(ctx, frame) {
-  const { weave, isEuclid, scaleE, sharpLinear, edgeRgb, hiCol } = frame;
-  const { gl, weaveP, weaveInstVbo } = ctx;
-  const eRimAdd = isEuclid ? 0.55 / Math.max(1e-6, scaleE) : 0;
-  const eGlowAdd = isEuclid ? 2.0 / Math.max(1e-6, scaleE) : 0;
-
-  for (let gi = 0; gi < weave.length; gi++) {
-    const g = weave[gi];
-    const ls = g && g.lines;
-    if (!ls || !ls.length) continue;
-    const cnt = packWeaveLines(ctx, frame, ls, g.on ? 2.3 : 1.34);
-    if (!cnt) continue;
-    gl.bindBuffer(gl.ARRAY_BUFFER, weaveInstVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.weaveBuf.subarray(0, cnt * WEAVE_FLOATS));
-    bindWeaveProg(ctx, frame);
-    const colRgb = parseHexRgb(g.color);
-    const colLin = toColor3(colRgb, sharpLinear);
-    const rimLin = toColor3(mixRgb(colRgb, edgeRgb, 0.62), sharpLinear);
-    if (g.on) {
-      gl.uniform1f(weaveP.u.uHalfMul, 2.3);
-      gl.uniform1f(weaveP.u.uHalfAdd, eGlowAdd);
-      gl.uniform4f(weaveP.u.uColor, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
-    }
-    gl.uniform1f(weaveP.u.uHalfMul, 1.34);
-    gl.uniform1f(weaveP.u.uHalfAdd, eRimAdd);
-    gl.uniform4f(weaveP.u.uColor, rimLin[0], rimLin[1], rimLin[2], 1.0);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
-    gl.uniform1f(weaveP.u.uHalfMul, 1.0);
-    gl.uniform1f(weaveP.u.uHalfAdd, 0.0);
-    gl.uniform4f(weaveP.u.uColor, colLin[0], colLin[1], colLin[2], 1.0);
+function drawWeavePass(ctx, frame, ls, maxMul, passes, skipHyp = null) {
+  const cnt = packWeaveLines(ctx, frame, ls, maxMul, skipHyp);
+  if (!cnt) return;
+  const { gl, weaveP, weaveInstVbo, weaveVao } = ctx;
+  uploadSubBuf(gl, weaveInstVbo, ctx.weaveBuf, cnt * WEAVE_FLOATS);
+  bindChartProgram(ctx, frame, weaveP, weaveVao);
+  for (let i = 0; i < passes.length; i++) {
+    const [mul, add, col, a] = passes[i];
+    gl.uniform1f(weaveP.u.uHalfMul, mul);
+    gl.uniform1f(weaveP.u.uHalfAdd, add);
+    gl.uniform4f(weaveP.u.uColor, col[0], col[1], col[2], a);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
   }
 }
 
+function drawPlainWeaveLayer(ctx, frame) {
+  const { weave, isEuclid, scaleE, sharpLinear, edgeRgb, hiCol } = frame;
+  const eRimAdd = isEuclid ? 0.55 / Math.max(1e-6, scaleE) : 0;
+  const eGlowAdd = isEuclid ? 2.0 / Math.max(1e-6, scaleE) : 0;
+  for (let gi = 0; gi < weave.length; gi++) {
+    const g = weave[gi], ls = g && g.lines;
+    if (!ls || !ls.length) continue;
+    const colRgb = parseHexRgb(g.color);
+    const colLin = toColor3(colRgb, sharpLinear);
+    const rimLin = toColor3(mixRgb(colRgb, edgeRgb, 0.62), sharpLinear);
+    const passes = g.on
+      ? [[2.3, eGlowAdd, hiCol, hiCol[3]], [1.34, eRimAdd, rimLin, 1], [1, 0, colLin, 1]]
+      : [[1.34, eRimAdd, rimLin, 1], [1, 0, colLin, 1]];
+    drawWeavePass(ctx, frame, ls, g.on ? 2.3 : 1.34, passes);
+  }
+}
+
 function drawKagomeWeaveLayer(ctx, frame) {
-  // ---- Native WebGL2 Kagome weave: analytic base pile via weaveP + AA cell/coat overlays via kagomePolyP ----
   const {
     weave, isEuclid, isUhp, isKlein, gap, scaleE, funnels, G, W, H,
-    sharpLinear, edgeRgb, gCol, hiCol, useBlur, travel, fboDpr, chartRpx,
+    sharpLinear, edgeRgb, gCol, hiCol, useBlur, travel, fboDpr,
   } = frame;
   const {
-    gl, weaveP, weaveInstVbo, kagomePolyP, kagomeVbo, kagomeVao,
+    gl, kagomePolyP, kagomeVbo, kagomeVao,
     kagBuf, kagY3, kagPB, kagKB, kagEnx, kagEny, kagCellPool, _p3,
   } = ctx;
 
-  const eRimAdd = isEuclid ? 0.55 / Math.max(1e-6, scaleE) : 0;
-  const eHaloAdd = isEuclid ? 1.15 / Math.max(1e-6, scaleE) : 0;
-  const eGlowAdd = isEuclid ? 2.0 / Math.max(1e-6, scaleE) : 0;
+  const invScaleE = 1 / Math.max(1e-6, scaleE);
+  const eRimAdd = isEuclid ? 0.55 * invScaleE : 0;
+  const eHaloAdd = isEuclid ? 1.15 * invScaleE : 0;
+  const eGlowAdd = isEuclid ? 2.0 * invScaleE : 0;
 
-  const hyp = !isEuclid;
-  const GAP = gap || 0.5;
-  const E0 = hyp ? 0 : 0.55 / Math.max(1e-6, scaleE);
-  const haloMul = 1.34 + GAP;
-  const cuffs = hyp && funnels ? funnels.map((f) => {
-    const vn = f.n;
-    const k = 1 / Math.sqrt(Math.max(1e-300, vn[0] * vn[0] + vn[1] * vn[1] - vn[2] * vn[2]));
-    return [vn[0] * k, vn[1] * k, vn[2] * k];
-  }) : [];
-  const onCuff = (u0, u1, u2) => {
-    for (let ci = 0; ci < cuffs.length; ci++) {
-      const cf = cuffs[ci];
-      if (Math.abs(Math.abs(u0 * cf[0] + u1 * cf[1] - u2 * cf[2]) - 1) < 1e-6) return true;
-    }
-    return false;
+  const hyp = !isEuclid, GAP = gap || 0.5, E0 = hyp ? 0 : 0.55 * invScaleE, haloMul = 1.34 + GAP;
+  const normHyp = (v) => {
+    const k = 1 / Math.sqrt(Math.max(1e-300, v[0] * v[0] + v[1] * v[1] - v[2] * v[2]));
+    return [v[0] * k, v[1] * k, v[2] * k];
   };
+  const cuffs = hyp && funnels ? funnels.map((f) => normHyp(f.n)) : [];
+  const onCuff = (u0, u1, u2) => cuffs.some((cf) => Math.abs(Math.abs(u0 * cf[0] + u1 * cf[1] - u2 * cf[2]) - 1) < 1e-6);
   const tooThinK = (l) => {
     if (!hyp) return false;
     if (isUhp) {
-      const rx = G.cosA * l.n[0] - G.sinA * l.n[1], ry = G.sinA * l.n[0] + G.cosA * l.n[1], nz = l.n[2];
-      const a = nz - ry;
-      if (Math.abs(a) > 1e-7) {
-        const rc = 1 / Math.abs(a), uc = rx / a, ro = rc * Math.cosh(2.5 * l.half);
-        if (2 * l.half * G.S * rc < WEAVE_BAND_MIN) return true;
-        if (G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20) return true;
-      }
-      return false;
+      const rx = G.cosA * l.n[0] - G.sinA * l.n[1], ry = G.sinA * l.n[0] + G.cosA * l.n[1];
+      return isUhpBandHidden(G, W, rx, ry, l.n[2], l.half);
     }
-    if (isKlein) return 2 * l.half * G.Rpx < WEAVE_BAND_MIN * Math.sqrt(1 + l.n[2] * l.n[2]);
-    return 2 * l.half * G.Rpx < WEAVE_BAND_MIN * (1 + Math.sqrt(1 + l.n[2] * l.n[2]));
+    return 2 * l.half * G.Rpx < WEAVE_BAND_MIN * ((isKlein ? 0 : 1) + Math.sqrt(1 + l.n[2] * l.n[2]));
   };
   const P = weave.map((g) => {
     const colRgb = parseHexRgb(g.color);
@@ -447,68 +433,33 @@ function drawKagomeWeaveLayer(ctx, frame) {
   });
   let cmax = 0, nls = 0;
   for (let gi = 0; gi < P.length; gi++) {
-    const q = P[gi];
-    const src = q.g && q.g.lines;
+    const q = P[gi], src = q.g && q.g.lines;
     if (!src || !src.length) continue;
     for (let li = 0; li < src.length; li++) {
       const l = src[li];
       if (!(l.half > 0) || tooThinK(l)) continue;
-      const rim = l.half * 1.34 + E0;
-      const halo = rim + l.half * GAP + (hyp ? 0 : 0.6 / Math.max(1e-6, scaleE));
+      const rim = l.half * 1.34 + E0, halo = rim + l.half * GAP + (hyp ? 0 : 0.6 * invScaleE);
       if (!q.g.on) {
-        let nv;
-        if (hyp) {
-          const v = l.n;
-          const k = 1 / Math.sqrt(Math.max(1e-300, v[0] * v[0] + v[1] * v[1] - v[2] * v[2]));
-          nv = [v[0] * k, v[1] * k, v[2] * k];
-        } else {
-          const m0 = -l.t[1], m1 = l.t[0];
-          nv = [m0, m1, m0 * l.p[0] + m1 * l.p[1]];
-        }
+        const nv = hyp ? normHyp(l.n) : [-l.t[1], l.t[0], -l.t[1] * l.p[0] + l.t[0] * l.p[1]];
         q.ls.push({ half: l.half, rim, halo, id: q.ls.length, gi, g: nls++, n: nv, n0: nv[0], n1: nv[1], n2: nv[2] });
         if (halo > cmax) cmax = halo;
       }
       q.any = true;
     }
   }
-  // Base pile (analytic GPU bands)
   let below = false;
   for (let gi = 0; gi < P.length; gi++) {
     const q = P[gi];
     if (q.g.on || !q.any) continue;
-    if (below) {
-      const hCnt = packWeaveLines(ctx, frame, q.g.lines, haloMul, cuffs.length ? onCuff : null);
-      if (hCnt) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, weaveInstVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.weaveBuf.subarray(0, hCnt * WEAVE_FLOATS));
-        bindWeaveProg(ctx, frame);
-        gl.uniform1f(weaveP.u.uHalfMul, haloMul);
-        gl.uniform1f(weaveP.u.uHalfAdd, eHaloAdd);
-        gl.uniform4f(weaveP.u.uColor, gCol[0], gCol[1], gCol[2], 1.0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, hCnt);
-      }
-    }
-    const cnt = packWeaveLines(ctx, frame, q.g.lines, 1.34);
-    if (cnt) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, weaveInstVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.weaveBuf.subarray(0, cnt * WEAVE_FLOATS));
-      bindWeaveProg(ctx, frame);
-      gl.uniform1f(weaveP.u.uHalfMul, 1.34);
-      gl.uniform1f(weaveP.u.uHalfAdd, eRimAdd);
-      gl.uniform4f(weaveP.u.uColor, q.rimLin[0], q.rimLin[1], q.rimLin[2], 1.0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
-      gl.uniform1f(weaveP.u.uHalfMul, 1.0);
-      gl.uniform1f(weaveP.u.uHalfAdd, 0.0);
-      gl.uniform4f(weaveP.u.uColor, q.colLin[0], q.colLin[1], q.colLin[2], 1.0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
-    }
+    if (below) drawWeavePass(ctx, frame, q.g.lines, haloMul, [[haloMul, eHaloAdd, gCol, 1]], cuffs.length ? onCuff : null);
+    drawWeavePass(ctx, frame, q.g.lines, 1.34, [[1.34, eRimAdd, q.rimLin, 1], [1, 0, q.colLin, 1]]);
     below = true;
   }
-  // Level-1 crossing cells and Level-2 coats into screen-space AA triangle buffers
+
   const NP = P.length, OV = new Uint8Array(NP * NP);
   for (let i = 0; i < NP; i++) for (const j of P[i].g.over || []) if (j < NP) OV[i * NP + j] = 1;
   for (let i = 0; i < NP; i++) for (let j = i + 1; j < NP; j++) if (!OV[i * NP + j]) OV[j * NP + i] = 1;
-  const ups = P.map((q, i) => {
+  const ups = P.map((_, i) => {
     const L = [];
     for (let s = 0; s < NP; s++) if (s !== i && OV[s * NP + i] && !P[s].g.on && P[s].any) for (const c of P[s].ls) L.push(c);
     return L;
@@ -516,8 +467,6 @@ function drawKagomeWeaveLayer(ctx, frame) {
   const flat3 = (L) => { const A = new Float64Array(3 * L.length); for (let k = 0; k < L.length; k++) { const c = L[k]; A[3 * k] = c.n0; A[3 * k + 1] = c.n1; A[3 * k + 2] = c.n2; } return A; };
   const ups3 = ups.map(flat3), ls3 = P.map((q) => flat3(q.ls));
   const farOf = (w, sin) => (hyp ? Math.asinh(Math.sinh(w) / Math.max(1e-6, sin)) : w / Math.max(1e-6, sin));
-  // During active motion blur, sub-pixel/tiny crossings (< 2.5..4 px) dissolve inside the blur while the
-  // analytic weaveP base pile remains intact; at rest or slow drift, keep exact 1.0 px crossing detail.
   const kagMinPx = useBlur && travel >= 2.5 ? Math.min(4.0, 1.0 + 0.10 * travel) : 1.0;
   const kagBendMul = useBlur && travel >= 4.0 ? 2.5 : 1.0;
   const frameOf = (a, b, wa, wb) => {
@@ -579,8 +528,7 @@ function drawKagomeWeaveLayer(ctx, frame) {
       ar += buf[2 * i] * buf[2 * j + 1] - buf[2 * j] * buf[2 * i + 1];
     }
     if (!Number.isFinite(ar) || Math.abs(ar) < 1e-6) return;
-    const outSign = ar >= 0 ? 1 : -1;
-    const need = dst.len + (9 * nPts - 6) * 3;
+    const outSign = ar >= 0 ? 1 : -1, need = dst.len + (9 * nPts - 6) * 3;
     if (need > dst.buf.length) {
       let next = dst.buf.length || 512;
       while (next < need) next *= 2;
@@ -598,24 +546,20 @@ function drawKagomeWeaveLayer(ctx, frame) {
     }
     for (let i = 0; i < nPts; i++) {
       const j = i + 1 === nPts ? 0 : i + 1;
-      const dx = buf[2 * j] - buf[2 * i], dy = buf[2 * j + 1] - buf[2 * i + 1];
-      const l = Math.hypot(dx, dy);
-      if (l > 1e-6) { kagEnx[i] = (outSign * dy) / l; kagEny[i] = (-outSign * dx) / l; }
-      else { kagEnx[i] = 0; kagEny[i] = 0; }
+      const dx = buf[2 * j] - buf[2 * i], dy = buf[2 * j + 1] - buf[2 * i + 1], l = Math.hypot(dx, dy);
+      kagEnx[i] = l > 1e-6 ? (outSign * dy) / l : 0;
+      kagEny[i] = l > 1e-6 ? (-outSign * dx) / l : 0;
     }
+    const miterOff = (a, b, e) => {
+      let nx = kagEnx[a] + kagEnx[b], ny = kagEny[a] + kagEny[b];
+      const l = Math.hypot(nx, ny);
+      if (l <= 1e-5) return [kagEnx[e] * aaPx, kagEny[e] * aaPx];
+      const m = Math.min(1.6, 1 / Math.max(0.4, (nx * kagEnx[e] + ny * kagEny[e]) / l));
+      return [(nx / l) * aaPx * m, (ny / l) * aaPx * m];
+    };
     for (let i = 0; i < nPts; i++) {
-      const j = i + 1 === nPts ? 0 : i + 1;
-      const pi = i === 0 ? nPts - 1 : i - 1;
-      let nxi = kagEnx[pi] + kagEnx[i], nyi = kagEny[pi] + kagEny[i];
-      const li = Math.hypot(nxi, nyi);
-      const mi = li > 1e-5 ? Math.min(1.6, 1 / Math.max(0.4, (nxi * kagEnx[i] + nyi * kagEny[i]) / li)) : 1;
-      if (li > 1e-5) { nxi = (nxi / li) * aaPx * mi; nyi = (nyi / li) * aaPx * mi; }
-      else { nxi = kagEnx[i] * aaPx; nyi = kagEny[i] * aaPx; }
-      let nxj = kagEnx[i] + kagEnx[j], nyj = kagEny[i] + kagEny[j];
-      const lj = Math.hypot(nxj, nyj);
-      const mj = lj > 1e-5 ? Math.min(1.6, 1 / Math.max(0.4, (nxj * kagEnx[i] + nyj * kagEny[i]) / lj)) : 1;
-      if (lj > 1e-5) { nxj = (nxj / lj) * aaPx * mj; nyj = (nyj / lj) * aaPx * mj; }
-      else { nxj = kagEnx[i] * aaPx; nyj = kagEny[i] * aaPx; }
+      const j = i + 1 === nPts ? 0 : i + 1, pi = i === 0 ? nPts - 1 : i - 1;
+      const [nxi, nyi] = miterOff(pi, i, i), [nxj, nyj] = miterOff(i, j, i);
       const ax = buf[2 * i], ay = buf[2 * i + 1], bx = buf[2 * j], by = buf[2 * j + 1];
       out[w++] = ax; out[w++] = ay; out[w++] = 1;
       out[w++] = bx; out[w++] = by; out[w++] = 1;
@@ -637,16 +581,16 @@ function drawKagomeWeaveLayer(ctx, frame) {
     } else {
       const { na, nb: mb, det } = F;
       const ca0 = na[2] + wa, ca1 = na[2] - wa, cb0 = mb[2] - wb, cb1 = mb[2] + wb;
-      buf[nb++] = GX + scaleE * ((ca0 * mb[1] - na[1] * cb0) / det); buf[nb++] = GY - scaleE * ((na[0] * cb0 - mb[0] * ca0) / det);
-      buf[nb++] = GX + scaleE * ((ca0 * mb[1] - na[1] * cb1) / det); buf[nb++] = GY - scaleE * ((na[0] * cb1 - mb[0] * ca0) / det);
-      buf[nb++] = GX + scaleE * ((ca1 * mb[1] - na[1] * cb1) / det); buf[nb++] = GY - scaleE * ((na[0] * cb1 - mb[0] * ca1) / det);
-      buf[nb++] = GX + scaleE * ((ca1 * mb[1] - na[1] * cb0) / det); buf[nb++] = GY - scaleE * ((na[0] * cb0 - mb[0] * ca1) / det);
+      for (const [ca, cb] of [[ca0, cb0], [ca0, cb1], [ca1, cb1], [ca1, cb0]]) {
+        buf[nb++] = GX + scaleE * ((ca * mb[1] - na[1] * cb) / det);
+        buf[nb++] = GY - scaleE * ((na[0] * cb - mb[0] * ca) / det);
+      }
     }
     pushPolyBuf(dst, nb >> 1);
   };
   const makeLayer = () => ({ buf: new Float32Array(512), len: 0 });
   const cells = kagCellPool;
-  for (const c of cells.values()) { c.halo.len = 0; c.rim.len = 0; c.body.len = 0; }
+  for (const c of cells.values()) c.halo.len = c.rim.len = c.body.len = 0;
   const cellOf = (k) => {
     let c = cells.get(k);
     if (!c) cells.set(k, (c = { halo: makeLayer(), rim: makeLayer(), body: makeLayer() }));
@@ -673,10 +617,7 @@ function drawKagomeWeaveLayer(ctx, frame) {
     for (let k = 1; k < ends; k++) ptInto(F, -U + (2 * U * k) / ends, v0, A, 3 * nPts++);
     return nPts;
   };
-  const basePoly = (F, wa, wb, side, A, ends = 1) => {
-    const V = hyp ? Math.sinh(wb) : wb;
-    return polyV(F, wa, -V, V, side, A, ends);
-  };
+  const basePoly = (F, wa, wb, side, A, ends = 1) => polyV(F, wa, -(hyp ? Math.sinh(wb) : wb), hyp ? Math.sinh(wb) : wb, side, A, ends);
   const follow = (B, i1, x0, x1, x2, e, s, m) => {
     const p0 = B[3 * i1], p1 = B[3 * i1 + 1], p2 = B[3 * i1 + 2];
     const s1 = p0 * e.n0 + p1 * e.n1 - p2 * e.n2, s2 = x0 * e.n0 + x1 * e.n1 - x2 * e.n2, k1 = 1 / Math.sqrt(1 + s1 * s1), k2 = 1 / Math.sqrt(1 + s2 * s2);
@@ -741,10 +682,10 @@ function drawKagomeWeaveLayer(ctx, frame) {
         if (hyp) { const gv = a.n0 * R3[t] + a.n1 * R3[t + 1] - a.n2 * R3[t + 2]; if (!(gv * gv < 1 - 1e-12)) continue; }
         const b = RL[kb], F = frameOf(a, b, a.halo, b.halo);
         if (!F) continue;
-        const px = 1 / F.ppu, cl = cellOf(1024 + i), pp = hyp ? pieces(F, a.halo, b.halo + px, b.halo) : KAG_PC1, side = pp.side, ends = pp.ends;
-        lay(cl.halo, F, a.halo, b.halo, side, ends);
-        lay(cl.rim, F, a.rim, b.halo + 0.5 * px, side, ends);
-        lay(cl.body, F, a.half, b.halo + px, side, ends);
+        const px = 1 / F.ppu, cl = cellOf(1024 + i), pp = hyp ? pieces(F, a.halo, b.halo + px, b.halo) : KAG_PC1;
+        lay(cl.halo, F, a.halo, b.halo, pp.side, pp.ends);
+        lay(cl.rim, F, a.rim, b.halo + 0.5 * px, pp.side, pp.ends);
+        lay(cl.body, F, a.half, b.halo + px, pp.side, pp.ends);
         if (F.px < 2 || !ups[i].length) continue;
         const lim = farOf(a.halo + b.halo + px, F.sin) + cmax + px;
         hits.push({ i, j, a, b, F, px, lim: hyp ? Math.sinh(lim) : lim });
@@ -802,39 +743,41 @@ function drawKagomeWeaveLayer(ctx, frame) {
   }
   for (const g of [...indeg.keys()].sort((x, y) => x - y)) if (!ord2.includes(g)) ord2.push(g);
   for (const q of cand) {
-    const { c, x, F, pc } = q, outs = q.outs, tops = q.tops, cl = cellOf(2048 + c.gi), pp = hyp ? pieces(F, c.halo, x.halo + pc, x.halo) : KAG_PC1, side = pp.side, ends = pp.ends;
+    const { c, x, F, pc, outs, tops } = q, cl = cellOf(2048 + c.gi), pp = hyp ? pieces(F, c.halo, x.halo + pc, x.halo) : KAG_PC1;
     if (tops && x.halo > 2 * pc) {
       const all = outs ? outs.concat(tops) : tops, vm = hyp ? Math.sinh(x.halo - pc) : x.halo - pc, A = pbuf(0);
       for (let k = 0; k < 3; k++) {
         const dst = k === 0 ? cl.halo : k === 1 ? cl.rim : cl.body, w = k === 0 ? c.halo : k === 1 ? c.rim : c.half;
-        const xe = x.halo + 0.5 * k * pc, ve = hyp ? Math.sinh(xe) : xe, wo = (1 - 0.5 * k) * pc, se = Math.max(1, Math.ceil((side * (ve - vm)) / (2 * ve)));
-        let nPts = polyV(F, w, -vm, vm, side, A, ends);
+        const xe = x.halo + 0.5 * k * pc, ve = hyp ? Math.sinh(xe) : xe, wo = (1 - 0.5 * k) * pc, se = Math.max(1, Math.ceil((pp.side * (ve - vm)) / (2 * ve)));
+        let nPts = polyV(F, w, -vm, vm, pp.side, A, pp.ends);
         if (nPts >= 3) { if (outs) cutOut(dst, A, nPts, outs, wo, 0); else layPoly(dst, A, nPts); }
-        nPts = polyV(F, w, vm, ve, se, A, ends);
-        if (nPts >= 3) cutOut(dst, A, nPts, all, wo, 0);
-        nPts = polyV(F, w, -ve, -vm, se, A, ends);
-        if (nPts >= 3) cutOut(dst, A, nPts, all, wo, 0);
+        for (const [va, vb] of [[vm, ve], [-ve, -vm]]) {
+          nPts = polyV(F, w, va, vb, se, A, pp.ends);
+          if (nPts >= 3) cutOut(dst, A, nPts, all, wo, 0);
+        }
       }
       continue;
     }
-    if (!outs) { lay(cl.halo, F, c.halo, x.halo, side, ends); lay(cl.rim, F, c.rim, x.halo + 0.5 * pc, side, ends); lay(cl.body, F, c.half, x.halo + pc, side, ends); continue; }
-    let nPts = basePoly(F, c.halo, x.halo, side, pbuf(0), ends);
-    if (nPts >= 3) cutOut(cl.halo, pbuf(0), nPts, outs, pc, 0);
-    nPts = basePoly(F, c.rim, x.halo + 0.5 * pc, side, pbuf(0), ends);
-    if (nPts >= 3) cutOut(cl.rim, pbuf(0), nPts, outs, 0.5 * pc, 0);
-    nPts = basePoly(F, c.half, x.halo + pc, side, pbuf(0), ends);
-    if (nPts >= 3) cutOut(cl.body, pbuf(0), nPts, outs, 0, 0);
+    if (!outs) {
+      lay(cl.halo, F, c.halo, x.halo, pp.side, pp.ends);
+      lay(cl.rim, F, c.rim, x.halo + 0.5 * pc, pp.side, pp.ends);
+      lay(cl.body, F, c.half, x.halo + pc, pp.side, pp.ends);
+      continue;
+    }
+    for (const [dst, cw, xw, wo] of [[cl.halo, c.halo, x.halo, pc], [cl.rim, c.rim, x.halo + 0.5 * pc, 0.5 * pc], [cl.body, c.half, x.halo + pc, 0]]) {
+      const nPts = basePoly(F, cw, xw, pp.side, pbuf(0), pp.ends);
+      if (nPts >= 3) cutOut(dst, pbuf(0), nPts, outs, wo, 0);
+    }
   }
-  // Single VBO upload + ordered draws for all Level-1 cells and Level-2 coats
   const drawList = [];
   let totalFloats = 0;
   const enqueueCl = (cl, q) => {
-    if (cl.halo.len) { drawList.push([cl.halo, gCol]); totalFloats += cl.halo.len; }
-    if (cl.rim.len) { drawList.push([cl.rim, q.rimLin]); totalFloats += cl.rim.len; }
-    if (cl.body.len) { drawList.push([cl.body, q.colLin]); totalFloats += cl.body.len; }
+    for (const [layer, col] of [[cl.halo, gCol], [cl.rim, q.rimLin], [cl.body, q.colLin]]) {
+      if (layer.len) { drawList.push([layer, col]); totalFloats += layer.len; }
+    }
   };
   for (let i = 0; i < NP; i++) { const cl = cells.get(1024 + i); if (cl) enqueueCl(cl, P[i]); }
-  for (let oi = 0; oi < ord2.length; oi++) { const i = ord2[oi]; const cl = cells.get(2048 + i); if (cl) enqueueCl(cl, P[i]); }
+  for (let oi = 0; oi < ord2.length; oi++) { const i = ord2[oi], cl = cells.get(2048 + i); if (cl) enqueueCl(cl, P[i]); }
   if (totalFloats > 0) {
     ctx.ensureKagomeCap(totalFloats);
     const kagomeVtxBuf = ctx.kagomeVtxBuf;
@@ -846,43 +789,18 @@ function drawKagomeWeaveLayer(ctx, frame) {
       ranges[di] = [off / 3, layer.len / 3, col];
       off += layer.len;
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, kagomeVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, kagomeVtxBuf.subarray(0, off));
-    gl.useProgram(kagomePolyP.prog);
-    gl.bindVertexArray(kagomeVao);
-    gl.uniform2f(kagomePolyP.u.uSize, W, H);
-    gl.uniform2f(kagomePolyP.u.uCenter, G.cx, G.cy);
-    gl.uniform1f(kagomePolyP.u.uRpx, chartRpx);
-    gl.uniform1f(kagomePolyP.u.uDpr, fboDpr);
-    ctx.setChartUniforms(kagomePolyP.u, G, isEuclid);
-    setFadeZUniform(gl, kagomePolyP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
+    uploadSubBuf(gl, kagomeVbo, kagomeVtxBuf, off);
+    bindChartProgram(ctx, frame, kagomePolyP, kagomeVao);
     for (let di = 0; di < ranges.length; di++) {
       const [firstV, countV, col] = ranges[di];
       gl.uniform4f(kagomePolyP.u.uColor, col[0], col[1], col[2], 1.0);
       gl.drawArrays(gl.TRIANGLES, firstV, countV);
     }
   }
-  // Selected band on top with glow
   for (let gi = 0; gi < P.length; gi++) {
     const q = P[gi];
     if (!q.g.on || !q.any) continue;
-    const cnt = packWeaveLines(ctx, frame, q.g.lines, 2.3);
-    if (!cnt) continue;
-    gl.bindBuffer(gl.ARRAY_BUFFER, weaveInstVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.weaveBuf.subarray(0, cnt * WEAVE_FLOATS));
-    bindWeaveProg(ctx, frame);
-    gl.uniform1f(weaveP.u.uHalfMul, 2.3);
-    gl.uniform1f(weaveP.u.uHalfAdd, eGlowAdd);
-    gl.uniform4f(weaveP.u.uColor, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
-    gl.uniform1f(weaveP.u.uHalfMul, 1.34);
-    gl.uniform1f(weaveP.u.uHalfAdd, eRimAdd);
-    gl.uniform4f(weaveP.u.uColor, q.rimLin[0], q.rimLin[1], q.rimLin[2], 1.0);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
-    gl.uniform1f(weaveP.u.uHalfMul, 1.0);
-    gl.uniform1f(weaveP.u.uHalfAdd, 0.0);
-    gl.uniform4f(weaveP.u.uColor, q.colLin[0], q.colLin[1], q.colLin[2], 1.0);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, WEAVE_VERTS, cnt);
+    drawWeavePass(ctx, frame, q.g.lines, 2.3, [[2.3, eGlowAdd, hiCol, hiCol[3]], [1.34, eRimAdd, q.rimLin, 1], [1, 0, q.colLin, 1]]);
   }
 }
 
@@ -892,23 +810,17 @@ function drawWeaveLayer(ctx, frame) {
   else drawKagomeWeaveLayer(ctx, frame);
 }
 
-// ---- 6. Chainmail ribbons, fills, and collapsed dots (tier by tier, last cone point lowest) ----
+// ---- 6. Chainmail ribbons, fills, and collapsed dots ----
 
 function drawRibbonBatchPass(ctx, frame, poly, entry, geom, instCount, vbo, byteOff, minAdd, mulAdd, r, g, b, a, thin = 0) {
   const { gl, dotP, ribbonP } = ctx;
-  const { W, H, G, chartRpx, fboDpr, ribbon, zWmax, isEuclid, sceneR } = frame;
+  const { ribbon, zWmax, isEuclid } = frame;
   const progObj = entry.collapsed ? dotP : ribbonP;
-  gl.useProgram(progObj.prog);
   if (entry.collapsed) ctx.bindDotInstAttrib(vbo, byteOff);
   else ctx.bindInstAttrib(geom, vbo, byteOff);
-  gl.uniform2f(progObj.u.uSize, W, H);
-  gl.uniform2f(progObj.u.uCenter, G.cx, G.cy);
-  gl.uniform1f(progObj.u.uRpx, chartRpx);
-  gl.uniform1f(progObj.u.uDpr, fboDpr);
+  bindChartProgram(ctx, frame, progObj, null, isEuclid, frame.chartRpx, !!poly.open);
   gl.uniform1f(progObj.u.uRib2, (poly.rib || ribbon) * 2);
   gl.uniform1f(progObj.u.uWmax, ctx.ribbonWmax(poly, zWmax));
-  ctx.setChartUniforms(progObj.u, G, isEuclid);
-  setFadeZUniform(gl, progObj.u.uFadeZ, isEuclid, G, sceneR, !!poly.open);
   if (entry.collapsed) {
     gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
   } else if (progObj.u.uCenterPt !== undefined && progObj.u.uCenterPt !== null) {
@@ -918,23 +830,16 @@ function drawRibbonBatchPass(ctx, frame, poly, entry, geom, instCount, vbo, byte
   gl.uniform2f(progObj.u.uPass, minAdd, mulAdd);
   if (progObj.u.uThin) gl.uniform1f(progObj.u.uThin, thin === 3 ? 3 : (poly.fine ? thin : 0));
   gl.uniform4f(progObj.u.uColor, r, g, b, a);
-  if (entry.collapsed) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
-  else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, geom.vertCount, instCount);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, entry.collapsed ? 4 : geom.vertCount, instCount);
 }
 
 function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin, flipFilter = 0) {
   if (!fillStrands.length) return;
   const { gl, commaP, instVbo } = ctx;
-  const { W, H, G, chartRpx, fboDpr, isEuclid, isDisc, isUhp, scaleE, useCull } = frame;
+  const { W, H, G, isEuclid, isDisc, isUhp, scaleE } = frame;
   ctx.ensureInstCap(totalAt);
   const instBuf = ctx.instBuf;
-  gl.useProgram(commaP.prog);
-  gl.uniform2f(commaP.u.uSize, W, H);
-  gl.uniform2f(commaP.u.uCenter, G.cx, G.cy);
-  gl.uniform1f(commaP.u.uRpx, chartRpx);
-  gl.uniform1f(commaP.u.uDpr, fboDpr);
-  ctx.setChartUniforms(commaP.u, G, isEuclid);
-  setFadeZUniform(gl, commaP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
+  bindChartProgram(ctx, frame, commaP);
   gl.uniform4f(commaP.u.uColor, colLin[0], colLin[1], colLin[2], 1.0);
   for (let fi = 0; fi < fillStrands.length; fi++) {
     const { entry, cullReach } = fillStrands[fi];
@@ -945,48 +850,23 @@ function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalA
       const list = li === 0 ? baseList : extraList;
       if (!list || !list.length) continue;
       for (let i = 0; i < list.length; i++) {
-        const c = list[i];
-        const T = c.T;
+        const c = list[i], T = c.T;
         if (flipFilter && ((T[0] * T[4] - T[1] * T[3] < 0) ? -1 : 1) !== flipFilter) continue;
         if (isEuclid) {
           if (c.p) {
-            const px = G.cx + scaleE * c.p[0];
-            const py = G.cy - scaleE * c.p[1];
+            const px = G.cx + scaleE * c.p[0], py = G.cy - scaleE * c.p[1];
             if (px + euPad < 0 || px - euPad > W || py + euPad < 0 || py - euPad > H) continue;
           }
         } else {
-          if (useCull && (isDisc || isUhp) && T[8] >= 1) {
-            const p0x = T[2], p0y = T[5], p0z = T[8];
-            if (isDisc) {
-              const k0 = G.Rpx / (1 + p0z);
-              if (k0 * entry.maxScaleMul <= 0.92) continue;
-            } else {
-              const rx = G.cosA * p0x - G.sinA * p0y;
-              const ry = G.sinA * p0x + G.cosA * p0y;
-              const den = p0z - ry;
-              if (den > 1e-5) {
-                const k0 = G.S / den;
-                if (k0 * entry.maxScaleMul <= 0.92) continue;
-                const sx0 = G.cx + k0 * rx;
-                const rBall = k0 * entry.sinhMaxR + uhpPad;
-                if (sx0 + rBall < 0 || sx0 - rBall > W) continue;
-                if (G.y0 - k0 * entry.expNegMaxR + uhpPad < 0) continue;
-                if (G.y0 - k0 * entry.maxScaleMul - uhpPad > G.y0 + uhpPad) continue;
-              }
-            }
-          }
+          if (cullHypBall(frame, entry, T, 0.92, uhpPad) < 0) continue;
           const sm = c.p ? (isDisc ? G.Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : G.Rpx;
           if (cullReach > 0 && c.p && cullReach * sm < cullPxMin) continue;
         }
-        const o = count++ * 9;
-        instBuf[o] = T[0]; instBuf[o + 1] = T[3]; instBuf[o + 2] = T[6];
-        instBuf[o + 3] = T[1]; instBuf[o + 4] = T[4]; instBuf[o + 5] = T[7];
-        instBuf[o + 6] = T[2]; instBuf[o + 7] = T[5]; instBuf[o + 8] = T[8];
+        writeInstMat3(instBuf, count++, T);
       }
     }
     if (!count) continue;
-    gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, count * 9));
+    uploadSubBuf(gl, instVbo, instBuf, count * 9);
     ctx.bindCommaInstAttrib(entry.slot, instVbo, 0);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, entry.slot.vertCount, count);
   }
@@ -994,91 +874,57 @@ function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalA
 
 function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, midBase, loBase, hiBase, allowStripLod, cullPxMin, hiPxMin, outCounts, flipFilter = 0) {
   const { cullReach, entry, poly } = sInfo;
-  const { isEuclid, isDisc, isUhp, isKlein, scaleE, zWmax, levelGap, G, W, H, useCull } = frame;
+  const { isEuclid, isDisc, isUhp, isKlein, scaleE, zWmax, levelGap, G, W, H } = frame;
   const { instBuf, loInstBuf, midInstBuf, tinyInstBuf } = ctx;
-  let tinyCount = 0;
-  let midCount = 0;
-  let loCount = 0;
-  let hiCount = 0;
+  let tinyCount = 0, midCount = 0, loCount = 0, hiCount = 0;
   const padWmax = ctx.strandWmaxPad(poly, zWmax);
   const euPad = isEuclid ? scaleE * entry.maxExtent + padWmax + 4 : 0;
   const uhpPad = isUhp ? padWmax + 12 : 0;
   const useLodHere = allowStripLod && !entry.collapsed && !!(entry.tiny || entry.mid);
   const hasLevel = poly.level !== undefined && levelGap > 0;
+  const levelCulled = (scalePx) => {
+    if (!hasLevel) return false;
+    const gapL = levelGap * scalePx;
+    const every = gapL >= 7 ? 1 : gapL >= 3.5 ? 2 : gapL >= 1.75 ? 4 : 8;
+    return poly.level % every !== 0;
+  };
 
   for (let li = 0; li < 2; li++) {
     const list = li === 0 ? baseList : extraList;
     if (!list || !list.length) continue;
     for (let i = 0; i < list.length; i++) {
-      const c = list[i];
-      const T = c.T;
+      const c = list[i], T = c.T;
       if (flipFilter && ((T[0] * T[4] - T[1] * T[3] < 0) ? -1 : 1) !== flipFilter) continue;
-      let bucket = 2; // 0: tiny, 1: mid, 2: lo, 3: hi
+      let bucket = 2;
       if (isEuclid) {
-        if (hasLevel) {
-          const gapL = levelGap * scaleE;
-          const every = gapL >= 7 ? 1 : gapL >= 3.5 ? 2 : gapL >= 1.75 ? 4 : 8;
-          if (poly.level % every) continue;
-        }
+        if (levelCulled(scaleE)) continue;
         if (c.p) {
-          const px = G.cx + scaleE * c.p[0];
-          const py = G.cy - scaleE * c.p[1];
+          const px = G.cx + scaleE * c.p[0], py = G.cy - scaleE * c.p[1];
           if (px + euPad < 0 || px - euPad > W || py + euPad < 0 || py - euPad > H) continue;
         }
         bucket = entry.hi && scaleE >= 10 ? 3 : 2;
       } else {
-        let k0 = 0;
-        if (useCull && (isDisc || isUhp) && T[8] >= 1) {
-          const p0x = T[2], p0y = T[5], p0z = T[8];
-          if (isDisc) {
-            k0 = G.Rpx / (1 + p0z);
-            if (k0 * entry.maxScaleMul <= 1.04) continue;
-          } else {
-            const rx = G.cosA * p0x - G.sinA * p0y;
-            const ry = G.sinA * p0x + G.cosA * p0y;
-            const den = p0z - ry;
-            if (den > 1e-5) {
-              k0 = G.S / den;
-              if (k0 * entry.maxScaleMul <= 1.04) continue;
-              const sx0 = G.cx + k0 * rx;
-              const rBall = k0 * entry.sinhMaxR + uhpPad;
-              if (sx0 + rBall < 0 || sx0 - rBall > W) continue;
-              if (G.y0 - k0 * entry.expNegMaxR + uhpPad < 0) continue;
-              if (G.y0 - k0 * entry.maxScaleMul - uhpPad > G.y0 + uhpPad) continue;
-            }
-          }
-        }
+        const k0 = cullHypBall(frame, entry, T, 1.04, uhpPad);
+        if (k0 < 0) continue;
         const sm = c.p ? (isDisc ? G.Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : G.Rpx;
-        if (hasLevel) {
-          const gapL = levelGap * sm;
-          const every = gapL >= 7 ? 1 : gapL >= 3.5 ? 2 : gapL >= 1.75 ? 4 : 8;
-          if (poly.level % every) continue;
-        }
+        if (levelCulled(sm)) continue;
         if (cullReach > 0 && c.p && cullReach * sm < cullPxMin) continue;
         const sLod = isKlein && c.p ? G.Rpx / (c.p[2] * Math.sqrt(Math.max(1, c.p[2]))) : sm;
-        if (entry.hi && (!c.p || entry.hiFactor * sLod >= hiPxMin)) {
-          bucket = 3;
-        } else if (useLodHere) {
-          const kRef = k0 > 0 ? k0 : sm;
-          const radPx = kRef * entry.sinhMaxR;
+        if (entry.hi && (!c.p || entry.hiFactor * sLod >= hiPxMin)) bucket = 3;
+        else if (useLodHere) {
+          const radPx = (k0 > 0 ? k0 : sm) * entry.sinhMaxR;
           if (entry.tiny && radPx <= 12) bucket = 0;
           else if (entry.mid && radPx <= 36) bucket = 1;
         }
       }
-      let buf, o;
-      if (bucket === 3) { buf = instBuf; o = (hiBase + hiCount++) * 9; }
-      else if (bucket === 2) { buf = loInstBuf; o = (loBase + loCount++) * 9; }
-      else if (bucket === 1) { buf = midInstBuf; o = (midBase + midCount++) * 9; }
-      else { buf = tinyInstBuf; o = (tinyBase + tinyCount++) * 9; }
-      buf[o] = T[0]; buf[o + 1] = T[3]; buf[o + 2] = T[6];
-      buf[o + 3] = T[1]; buf[o + 4] = T[4]; buf[o + 5] = T[7];
-      buf[o + 6] = T[2]; buf[o + 7] = T[5]; buf[o + 8] = T[8];
+      if (bucket === 3) writeInstMat3(instBuf, hiBase + hiCount++, T);
+      else if (bucket === 2) writeInstMat3(loInstBuf, loBase + loCount++, T);
+      else if (bucket === 1) writeInstMat3(midInstBuf, midBase + midCount++, T);
+      else writeInstMat3(tinyInstBuf, tinyBase + tinyCount++, T);
     }
   }
-  outCounts.tinyCount = tinyCount;
-  outCounts.midCount = midCount;
-  outCounts.loCount = loCount;
-  outCounts.hiCount = hiCount;
+  outCounts.tinyCount = tinyCount; outCounts.midCount = midCount;
+  outCounts.loCount = loCount; outCounts.hiCount = hiCount;
 }
 
 function runRibbonPassList(ctx, frame, batches, wantLook, minAdd, mulAdd, r, g, b, a, thin = 0) {
@@ -1093,23 +939,20 @@ export function drawRibbonsLayer(ctx, frame) {
   const { collar, n, byF, rimByF, isEuclid, lod, useBlur, colors, sharpLinear, edgeRgb, selC, hiCol } = frame;
   if (!collar || !collar.length) return;
   const { gl, instVbo, loInstVbo, midInstVbo, tinyInstVbo, _strandCounts } = ctx;
-  const cullPxMin = 0.9;
-  const hiPxMin = 1.8 + 2.4 * lod;
-  const allowStripLod = !isEuclid && (useBlur || lod > 0);
+  const cullPxMin = 0.9, hiPxMin = 1.8 + 2.4 * lod, allowStripLod = !isEuclid && (useBlur || lod > 0);
   const activeStrands = ctx._activeStrands || (ctx._activeStrands = []);
   const fillStrands = ctx._fillStrands || (ctx._fillStrands = []);
   const batches = ctx._batches || (ctx._batches = []);
-  const tinyBatches = ctx._tinyBatches || (ctx._tinyBatches = []);
-  const midBatches = ctx._midBatches || (ctx._midBatches = []);
-  const loBatches = ctx._loBatches || (ctx._loBatches = []);
-  const hiBatches = ctx._hiBatches || (ctx._hiBatches = []);
+  const tierBatches = ctx._tierBatches || (ctx._tierBatches = [[], [], [], []]);
+  const tierTotals = ctx._tierTotals || (ctx._tierTotals = [0, 0, 0, 0]);
+  const tierVbos = [tinyInstVbo, midInstVbo, loInstVbo, instVbo];
+  const tierKeys = ['tiny', 'mid', 'lo', 'hi'];
 
   for (let f = n - 1; f >= 0; f--) {
     const got = collar[f];
     if (!got) continue;
     const strands = got.strands ? got : [got];
-    const baseList = byF[f] || [];
-    const extraList = rimByF ? rimByF[f] : null;
+    const baseList = byF[f] || [], extraList = rimByF ? rimByF[f] : null;
     const totalAt = baseList.length + (extraList ? extraList.length : 0);
     if (!totalAt) continue;
 
@@ -1123,21 +966,14 @@ export function drawRibbonsLayer(ctx, frame) {
       if (look === 'fill') {
         const entry = ctx.getFillPolyEntry(poly, isEuclid);
         if (!entry.slot) continue;
-        let cullReach = 0;
-        if (!isEuclid) {
-          const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
-          cullReach = Number.isFinite(reach) ? 2.0 * Math.exp(reach) : entry.maxExtent;
-        }
-        fillStrands.push({ poly, entry, cullReach });
+        const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
+        fillStrands.push({ poly, entry, cullReach: !isEuclid ? (Number.isFinite(reach) ? 2.0 * Math.exp(reach) : entry.maxExtent) : 0 });
         continue;
       }
       const entry = ctx.getPolyEntry(poly, isEuclid);
       if (entry.collapsed && poly.level !== undefined) continue;
-      let cullReach = 0;
-      if (!isEuclid) {
-        const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
-        cullReach = poly.open ? entry.maxExtent : (Number.isFinite(reach) ? 2.0 * Math.exp(reach) : entry.maxExtent);
-      }
+      const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
+      const cullReach = !isEuclid ? (poly.open ? entry.maxExtent : (Number.isFinite(reach) ? 2.0 * Math.exp(reach) : entry.maxExtent)) : 0;
       activeStrands.push({ poly, entry, cullReach, look });
     }
     if (!activeStrands.length && !fillStrands.length) continue;
@@ -1148,147 +984,85 @@ export function drawRibbonsLayer(ctx, frame) {
     const flipHex = isEuclid && got.flipColor ? got.flipColor : null;
 
     const runOrientation = (flipFilter, cLin, bLin) => {
-      const drawColorPasses = (batchList) => {
-        if (selC.has(f)) {
-          runRibbonPassList(ctx, frame, batchList, 'mail', 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-          runRibbonPassList(ctx, frame, batchList, 'edge', 5.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-          runRibbonPassList(ctx, frame, batchList, 'plain', 4.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-        }
-        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
-        runRibbonPassList(ctx, frame, batchList, 'mail', 1.1, 0.34, bLin[0], bLin[1], bLin[2], 1.0, 1);
-        runRibbonPassList(ctx, frame, batchList, 'edge', 0.0, 0.0, bLin[0], bLin[1], bLin[2], got.outlineOnly ? 0.42 : 1.0, 3);
-        runRibbonPassList(ctx, frame, batchList, 'mail', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 2);
-        runRibbonPassList(ctx, frame, batchList, 'plain', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 0);
-      };
-
       if (!activeStrands.length) {
         drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
-      } else if (activeStrands.length === 1) {
-        ctx.ensureInstCap(totalAt);
-        const s0 = activeStrands[0];
-        packStrandInstances(ctx, frame, s0, baseList, extraList, 0, 0, 0, 0, allowStripLod, cullPxMin, hiPxMin, _strandCounts, flipFilter);
-        const { tinyCount, midCount, loCount, hiCount } = _strandCounts;
-        if (!tinyCount && !midCount && !loCount && !hiCount) {
-          if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
-          return;
-        }
-        batches.length = 0;
-        if (tinyCount) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, tinyInstVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.tinyInstBuf.subarray(0, tinyCount * 9));
-          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.tiny, instCount: tinyCount, vbo: tinyInstVbo, byteOff: 0 });
-        }
-        if (midCount) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, midInstVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.midInstBuf.subarray(0, midCount * 9));
-          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.mid, instCount: midCount, vbo: midInstVbo, byteOff: 0 });
-        }
-        if (loCount) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.loInstBuf.subarray(0, loCount * 9));
-          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: 0 });
-        }
-        if (hiCount) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.instBuf.subarray(0, hiCount * 9));
-          batches.push({ poly: s0.poly, entry: s0.entry, look: s0.look, geom: s0.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: 0 });
-        }
-        drawColorPasses(batches);
-      } else {
-        ctx.ensureInstCap(activeStrands.length * totalAt);
-        tinyBatches.length = 0;
-        midBatches.length = 0;
-        loBatches.length = 0;
-        hiBatches.length = 0;
-        let tinyTotal = 0;
-        let midTotal = 0;
-        let loTotal = 0;
-        let hiTotal = 0;
-        for (let si = 0; si < activeStrands.length; si++) {
-          const sInfo = activeStrands[si];
-          packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyTotal, midTotal, loTotal, hiTotal, allowStripLod, cullPxMin, hiPxMin, _strandCounts, flipFilter);
-          const { tinyCount, midCount, loCount, hiCount } = _strandCounts;
-          if (tinyCount) {
-            tinyBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.tiny, instCount: tinyCount, vbo: tinyInstVbo, byteOff: tinyTotal * 36 });
-            tinyTotal += tinyCount;
-          }
-          if (midCount) {
-            midBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.mid, instCount: midCount, vbo: midInstVbo, byteOff: midTotal * 36 });
-            midTotal += midCount;
-          }
-          if (loCount) {
-            loBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: loTotal * 36 });
-            loTotal += loCount;
-          }
-          if (hiCount) {
-            hiBatches.push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: hiTotal * 36 });
-            hiTotal += hiCount;
-          }
-        }
-        if (!tinyTotal && !midTotal && !loTotal && !hiTotal) {
-          if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
-          return;
-        }
-        if (tinyTotal) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, tinyInstVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.tinyInstBuf.subarray(0, tinyTotal * 9));
-        }
-        if (midTotal) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, midInstVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.midInstBuf.subarray(0, midTotal * 9));
-        }
-        if (loTotal) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.loInstBuf.subarray(0, loTotal * 9));
-        }
-        if (hiTotal) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.instBuf.subarray(0, hiTotal * 9));
-        }
-        batches.length = 0;
-        for (let bi = 0; bi < tinyBatches.length; bi++) batches.push(tinyBatches[bi]);
-        for (let bi = 0; bi < midBatches.length; bi++) batches.push(midBatches[bi]);
-        for (let bi = 0; bi < loBatches.length; bi++) batches.push(loBatches[bi]);
-        for (let bi = 0; bi < hiBatches.length; bi++) batches.push(hiBatches[bi]);
-        drawColorPasses(batches);
+        return;
       }
+      ctx.ensureInstCap(activeStrands.length * totalAt);
+      for (let t = 0; t < 4; t++) { tierBatches[t].length = 0; tierTotals[t] = 0; }
+      for (let si = 0; si < activeStrands.length; si++) {
+        const sInfo = activeStrands[si];
+        packStrandInstances(ctx, frame, sInfo, baseList, extraList, tierTotals[0], tierTotals[1], tierTotals[2], tierTotals[3], allowStripLod, cullPxMin, hiPxMin, _strandCounts, flipFilter);
+        const counts = [_strandCounts.tinyCount, _strandCounts.midCount, _strandCounts.loCount, _strandCounts.hiCount];
+        for (let t = 0; t < 4; t++) {
+          const cnt = counts[t];
+          if (!cnt) continue;
+          tierBatches[t].push({ poly: sInfo.poly, entry: sInfo.entry, look: sInfo.look, geom: sInfo.entry[tierKeys[t]], instCount: cnt, vbo: tierVbos[t], byteOff: tierTotals[t] * 36 });
+          tierTotals[t] += cnt;
+        }
+      }
+      if (!tierTotals[0] && !tierTotals[1] && !tierTotals[2] && !tierTotals[3]) {
+        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+        return;
+      }
+      const bufs = [ctx.tinyInstBuf, ctx.midInstBuf, ctx.loInstBuf, ctx.instBuf];
+      batches.length = 0;
+      for (let t = 0; t < 4; t++) {
+        if (!tierTotals[t]) continue;
+        uploadSubBuf(gl, tierVbos[t], bufs[t], tierTotals[t] * 9);
+        for (let bi = 0; bi < tierBatches[t].length; bi++) batches.push(tierBatches[t][bi]);
+      }
+      if (selC.has(f)) {
+        runRibbonPassList(ctx, frame, batches, 'mail', 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+        runRibbonPassList(ctx, frame, batches, 'edge', 5.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+        runRibbonPassList(ctx, frame, batches, 'plain', 4.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+      }
+      if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+      runRibbonPassList(ctx, frame, batches, 'mail', 1.1, 0.34, bLin[0], bLin[1], bLin[2], 1.0, 1);
+      runRibbonPassList(ctx, frame, batches, 'edge', 0.0, 0.0, bLin[0], bLin[1], bLin[2], got.outlineOnly ? 0.42 : 1.0, 3);
+      runRibbonPassList(ctx, frame, batches, 'mail', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 2);
+      runRibbonPassList(ctx, frame, batches, 'plain', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 0);
     };
 
     if (!flipHex) {
       runOrientation(0, colLin, borderLin);
     } else {
       const flipRgb = parseHexRgb(flipHex);
-      const flipColLin = toColor3(flipRgb, sharpLinear);
-      const flipBorderLin = toColor3(mixRgb(flipRgb, edgeRgb, 0.62), sharpLinear);
       runOrientation(1, colLin, borderLin);
-      runOrientation(-1, flipColLin, flipBorderLin);
+      runOrientation(-1, toColor3(flipRgb, sharpLinear), toColor3(mixRgb(flipRgb, edgeRgb, 0.62), sharpLinear));
     }
   }
 }
 
-// ---- 7. Open funnel cuffs (1.6 px line + yellow selection halo) over ribbons ----
+// ---- 7. Open funnel cuffs ----
 
 function drawFunnelCuffsLayer(ctx, frame, funnelCount) {
   if (!(funnelCount > 0)) return;
   const { gl, funnelCuffP, funnelVao } = ctx;
-  const { W, H, G, fboDpr, hiCol } = frame;
-  gl.useProgram(funnelCuffP.prog);
-  gl.bindVertexArray(funnelVao);
-  gl.uniform2f(funnelCuffP.u.uSize, W, H);
-  gl.uniform2f(funnelCuffP.u.uCenter, G.cx, G.cy);
-  gl.uniform1f(funnelCuffP.u.uRpx, G.Rpx);
-  gl.uniform1f(funnelCuffP.u.uDpr, fboDpr);
-  ctx.setChartUniforms(funnelCuffP.u, G, false);
+  const { G, hiCol } = frame;
+  bindChartProgram(ctx, frame, funnelCuffP, funnelVao, false, G.Rpx);
   gl.uniform4f(funnelCuffP.u.uHiCol, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, funnelCount);
 }
 
-// ---- 8. Analytic geodesic lines (mirrors, crosscaps, arcs, Euclidean glides/open), crown segments, and ideal cusp dots ----
+// ---- 8. Analytic geodesic lines, crown segments, and ideal cusp dots ----
+
+function writeLineTip(buf, o, rOff, lOff, tip) {
+  if (tip && tip.r1 > 0) {
+    const r0sq = tip.r0 * tip.r0, r1sq = tip.r1 * tip.r1;
+    buf[o + rOff] = tip.x; buf[o + rOff + 1] = tip.y; buf[o + rOff + 2] = r0sq;
+    buf[o + rOff + 3] = 1 / Math.max(1e-5, r1sq - r0sq);
+    buf[o + lOff] = tip.least;
+  } else {
+    buf[o + rOff] = 0; buf[o + rOff + 1] = 0; buf[o + rOff + 2] = 0; buf[o + rOff + 3] = 0;
+    buf[o + lOff] = 1;
+  }
+}
 
 function drawLinesAndIdealLayer(ctx, frame) {
   if (!frame.drawLines) return;
   const {
-    W, H, G, isEuclid, isUhp, isKlein, scaleE, chartScale, chartRpx, fboDpr,
+    W, H, G, isEuclid, isUhp, isKlein, scaleE, chartScale,
     dark, sharpLinear, gRgb, gCol, hiCol, mirrorInk, inkLin,
     lines, segs, glides, ideal, selC, selK, useCull,
   } = frame;
@@ -1297,73 +1071,44 @@ function drawLinesAndIdealLayer(ctx, frame) {
   let lineCount = 0;
   const pushLineInst = (n0, n1, n2, halfW, ax, ay, bx, by, col, dashOn, dashOff, isSeg, clipRim, tip0 = null, tip1 = null) => {
     ctx.ensureLineCap(lineCount + 1);
-    const lineBuf = ctx.lineBuf;
-    const o = lineCount * LINE_FLOATS;
-    lineBuf[o] = n0; lineBuf[o + 1] = n1; lineBuf[o + 2] = n2; lineBuf[o + 3] = halfW;
-    lineBuf[o + 4] = ax; lineBuf[o + 5] = ay; lineBuf[o + 6] = bx; lineBuf[o + 7] = by;
-    lineBuf[o + 8] = col[0]; lineBuf[o + 9] = col[1]; lineBuf[o + 10] = col[2]; lineBuf[o + 11] = col[3];
-    lineBuf[o + 12] = dashOn; lineBuf[o + 13] = dashOff; lineBuf[o + 14] = isSeg; lineBuf[o + 15] = clipRim;
-    if (tip0 && tip0.r1 > 0) {
-      const r0sq = tip0.r0 * tip0.r0;
-      const r1sq = tip0.r1 * tip0.r1;
-      lineBuf[o + 16] = tip0.x; lineBuf[o + 17] = tip0.y; lineBuf[o + 18] = r0sq; lineBuf[o + 19] = 1 / Math.max(1e-5, r1sq - r0sq);
-      lineBuf[o + 24] = tip0.least;
-    } else {
-      lineBuf[o + 16] = 0; lineBuf[o + 17] = 0; lineBuf[o + 18] = 0; lineBuf[o + 19] = 0;
-      lineBuf[o + 24] = 1;
-    }
-    if (tip1 && tip1.r1 > 0) {
-      const r0sq = tip1.r0 * tip1.r0;
-      const r1sq = tip1.r1 * tip1.r1;
-      lineBuf[o + 20] = tip1.x; lineBuf[o + 21] = tip1.y; lineBuf[o + 22] = r0sq; lineBuf[o + 23] = 1 / Math.max(1e-5, r1sq - r0sq);
-      lineBuf[o + 25] = tip1.least;
-    } else {
-      lineBuf[o + 20] = 0; lineBuf[o + 21] = 0; lineBuf[o + 22] = 0; lineBuf[o + 23] = 0;
-      lineBuf[o + 25] = 1;
-    }
+    const b = ctx.lineBuf, o = lineCount * LINE_FLOATS;
+    b[o] = n0; b[o + 1] = n1; b[o + 2] = n2; b[o + 3] = halfW;
+    b[o + 4] = ax; b[o + 5] = ay; b[o + 6] = bx; b[o + 7] = by;
+    b[o + 8] = col[0]; b[o + 9] = col[1]; b[o + 10] = col[2]; b[o + 11] = col[3];
+    b[o + 12] = dashOn; b[o + 13] = dashOff; b[o + 14] = isSeg; b[o + 15] = clipRim;
+    writeLineTip(b, o, 16, 24, tip0);
+    writeLineTip(b, o, 20, 25, tip1);
     lineCount++;
   };
 
-  const mInkDefault = mirrorInk4(dark);
-  const mirrorCol = toColor4Over(parseCssColor(mirrorInk, mInkDefault), sharpLinear, gRgb, gCol);
+  const mirrorCol = toColor4Over(parseCssColor(mirrorInk, mirrorInk4(dark)), sharpLinear, gRgb, gCol);
 
   if (isEuclid) {
     const big = Math.hypot(W, H) / Math.max(1e-6, scaleE) + 2;
-    const halfDiag = 0.5 * Math.hypot(W, H) + 20;
-    const midX = 0.5 * W, midY = 0.5 * H;
+    const halfDiag = 0.5 * Math.hypot(W, H) + 20, midX = 0.5 * W, midY = 0.5 * H;
     const crossColE = toColor4Over(dark ? CROSS_COL_E_DARK : CROSS_COL_E_LIGHT, sharpLinear, gRgb, gCol);
     const pushInfE = (l, halfW, col, dashOn, dashOff) => {
       const px0 = G.cx + scaleE * l.p[0], py0 = G.cy - scaleE * l.p[1];
-      const tl = Math.hypot(l.t[0], l.t[1]) || 1;
-      const tx = l.t[0] / tl, ty = -l.t[1] / tl;
+      const tl = Math.hypot(l.t[0], l.t[1]) || 1, tx = l.t[0] / tl, ty = -l.t[1] / tl;
       if (Math.abs((px0 - midX) * (-ty) + (py0 - midY) * tx) > halfDiag) return;
       const dx = scaleE * l.t[0] * big, dy = -scaleE * l.t[1] * big;
       pushLineInst(0, 0, 0, halfW, px0 - dx, py0 - dy, px0 + dx, py0 + dy, col, dashOn, dashOff, 1, 0);
     };
-    if (lines && lines.length) {
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (!l.p || !l.t) continue;
-        if (l.mirror) pushInfE(l, 0.65, mirrorCol, 0, 0);
-        else if (l.cross) pushInfE(l, 0.625, crossColE, 7, 5);
-        // (an open edge of a frieze's band is not drawn: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator")
+    if (lines) for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (!l.p || !l.t) continue;
+      if (l.mirror) pushInfE(l, 0.65, mirrorCol, 0, 0);
+      else if (l.cross) pushInfE(l, 0.625, crossColE, 7, 5);
+    }
+    if (segs) for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (Array.isArray(seg) && seg.length >= 2) {
+        pushLineInst(0, 0, 0, 0.65, G.cx + scaleE * seg[0][0], G.cy - scaleE * seg[0][1], G.cx + scaleE * seg[1][0], G.cy - scaleE * seg[1][1], mirrorCol, 0, 0, 1, 0);
       }
     }
-    if (segs && segs.length) {
-      for (let i = 0; i < segs.length; i++) {
-        const seg = segs[i];
-        if (Array.isArray(seg) && seg.length >= 2) {
-          const ax = G.cx + scaleE * seg[0][0], ay = G.cy - scaleE * seg[0][1];
-          const bx = G.cx + scaleE * seg[1][0], by = G.cy - scaleE * seg[1][1];
-          pushLineInst(0, 0, 0, 0.65, ax, ay, bx, by, mirrorCol, 0, 0, 1, 0);
-        }
-      }
-    }
-    if (glides && glides.length) {
-      for (let i = 0; i < glides.length; i++) {
-        const g = glides[i];
-        if (g && g.p && g.t) pushInfE(g, 0.625, crossColE, 7, 5);
-      }
+    if (glides) for (let i = 0; i < glides.length; i++) {
+      const g = glides[i];
+      if (g && g.p && g.t) pushInfE(g, 0.625, crossColE, 7, 5);
     }
   } else {
     const crossColH = toColor4Over(dark ? CROSS_COL_H_DARK : CROSS_COL_H_LIGHT, sharpLinear, gRgb, gCol);
@@ -1375,8 +1120,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
       if (!(nn > 1e-9)) return;
       n0 /= nn; n1 /= nn; n2 /= nn;
       if (isUhp) {
-        const rx = G.cosA * n0 - G.sinA * n1;
-        const ry = G.sinA * n0 + G.cosA * n1;
+        const rx = G.cosA * n0 - G.sinA * n1, ry = G.sinA * n0 + G.cosA * n1;
         n0 = rx; n1 = ry;
         const a = n2 - n1, b = n2 + n1;
         if (Math.abs(a) <= 1e-4) {
@@ -1395,17 +1139,11 @@ function drawLinesAndIdealLayer(ctx, frame) {
         const h = Math.hypot(n0, n1);
         if (!(h > 1e-9)) return;
         const phi = Math.atan2(n1, n0), al = Math.acos(Math.max(-1, Math.min(1, n2 / h)));
-        pushLineInst(
-          n0, n1, n2, halfW,
-          G.cx + G.Rpx * Math.cos(phi + al), G.cy - G.Rpx * Math.sin(phi + al),
-          G.cx + G.Rpx * Math.cos(phi - al), G.cy - G.Rpx * Math.sin(phi - al),
-          col, dashOn, dashOff, 0, 1,
-        );
+        pushLineInst(n0, n1, n2, halfW, G.cx + G.Rpx * Math.cos(phi + al), G.cy - G.Rpx * Math.sin(phi + al), G.cx + G.Rpx * Math.cos(phi - al), G.cy - G.Rpx * Math.sin(phi - al), col, dashOn, dashOff, 0, 1);
         return;
       }
       const L = discLine([n0, n1, n2], G.cx, G.cy, G.Rpx);
-      if (!L) return;
-      pushLineInst(n0, n1, n2, halfW, L.ax, L.ay, L.bx, L.by, col, dashOn, dashOff, 0, 1);
+      if (L) pushLineInst(n0, n1, n2, halfW, L.ax, L.ay, L.bx, L.by, col, dashOn, dashOff, 0, 1);
     };
 
     if (lines && lines.length) {
@@ -1423,15 +1161,13 @@ function drawLinesAndIdealLayer(ctx, frame) {
         }
       }
       for (let i = 0; i < selList.length; i++) {
-        const l = selList[i];
-        emitHypLine(l.n, 3.0, hiCol, 0, 0);
-        emitHypLine(l.n, 0.65, mirrorCol, 0, 0);
+        emitHypLine(selList[i].n, 3.0, hiCol, 0, 0);
+        emitHypLine(selList[i].n, 0.65, mirrorCol, 0, 0);
       }
     }
 
     if (segs && segs.length) {
-      const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, FADE_LEVELS = 8;
-      const FADE_SCALE = Math.sqrt(FADE_LO / FADE_HI);
+      const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, FADE_LEVELS = 8, FADE_SCALE = Math.sqrt(FADE_LO / FADE_HI);
       const makeTip = (T) => {
         if (!T) return null;
         const pt = projectIdeal(G, T);
@@ -1442,21 +1178,17 @@ function drawLinesAndIdealLayer(ctx, frame) {
         return { atInf: false, x: pt.x, y: pt.y, r0: r1 * FADE_SCALE, r1, least };
       };
       for (let i = 0; i < segs.length; i++) {
-        const seg = segs[i];
-        const a = seg[0], b = seg[1], spread = seg[2], tips = seg[3];
+        const seg = segs[i], a = seg[0], b = seg[1], spread = seg[2], tips = seg[3];
         const tip0 = tips && tips.length > 0 ? makeTip(tips[0]) : null;
         const tip1 = tips && tips.length > 1 ? makeTip(tips[1]) : null;
         const hasAtInf = isUhp && ((tip0 && tip0.atInf) || (tip1 && tip1.atInf));
         if (!hasAtInf && spread !== undefined && 4 * chartScale * spread <= FADE_LO) continue;
-        let n0 = a[1] * b[2] - a[2] * b[1];
-        let n1 = a[2] * b[0] - a[0] * b[2];
-        let n2 = -(a[0] * b[1] - a[1] * b[0]);
+        let n0 = a[1] * b[2] - a[2] * b[1], n1 = a[2] * b[0] - a[0] * b[2], n2 = -(a[0] * b[1] - a[1] * b[0]);
         const nn = Math.sqrt(n0 * n0 + n1 * n1 - n2 * n2);
         if (!(nn > 0)) continue;
         n0 /= nn; n1 /= nn; n2 /= nn;
         if (isUhp) {
-          const rx = G.cosA * n0 - G.sinA * n1;
-          const ry = G.sinA * n0 + G.cosA * n1;
+          const rx = G.cosA * n0 - G.sinA * n1, ry = G.sinA * n0 + G.cosA * n1;
           n0 = rx; n1 = ry;
           const aU = n2 - n1;
           if (useCull && Math.abs(aU) > 1e-4) {
@@ -1472,13 +1204,8 @@ function drawLinesAndIdealLayer(ctx, frame) {
         if (useCull && !hasAtInf && ((ax < -24 && bx < -24) || (ax > W + 24 && bx > W + 24))) continue;
         if (isUhp && Math.abs(n2 - n1) <= 1e-4 && (ay < -2000 || by < -2000)) {
           if (ay < -20 && by < -20) continue;
-          if (ay < -20) {
-            const t = (-20 - by) / (ay - by);
-            ax = bx + t * (ax - bx); ay = -20;
-          } else if (by < -20) {
-            const t = (-20 - ay) / (by - ay);
-            bx = ax + t * (bx - ax); by = -20;
-          }
+          if (ay < -20) { const t = (-20 - by) / (ay - by); ax = bx + t * (ax - bx); ay = -20; }
+          else if (by < -20) { const t = (-20 - ay) / (by - ay); bx = ax + t * (bx - ax); by = -20; }
         }
         pushLineInst(n0, n1, n2, 0.65, ax, ay, bx, by, mirrorCol, 0, 0, 1, 1, tip0, tip1);
       }
@@ -1487,17 +1214,9 @@ function drawLinesAndIdealLayer(ctx, frame) {
 
   if (lineCount > 0) {
     const useArcStrip = !isEuclid && !isKlein;
-    gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ctx.lineBuf.subarray(0, lineCount * LINE_FLOATS));
-    gl.useProgram(lineP.prog);
-    gl.bindVertexArray(useArcStrip ? lineStripVao : lineVao);
-    gl.uniform2f(lineP.u.uSize, W, H);
-    gl.uniform2f(lineP.u.uCenter, G.cx, G.cy);
-    gl.uniform1f(lineP.u.uRpx, chartRpx);
-    gl.uniform1f(lineP.u.uDpr, fboDpr);
+    uploadSubBuf(gl, lineVbo, ctx.lineBuf, lineCount * LINE_FLOATS);
+    bindChartProgram(ctx, frame, lineP, useArcStrip ? lineStripVao : lineVao);
     if (lineP.u.uArcStrip) gl.uniform1f(lineP.u.uArcStrip, useArcStrip ? 1.0 : 0.0);
-    ctx.setChartUniforms(lineP.u, G, isEuclid);
-    setFadeZUniform(gl, lineP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, useArcStrip ? LINE_STRIP_VERTS : 4, lineCount);
   }
 
@@ -1506,14 +1225,11 @@ function drawLinesAndIdealLayer(ctx, frame) {
     let hiCount = 0;
     const inkItems = [];
     for (let i = 0; i < ideal.length; i++) {
-      const c = ideal[i];
-      const pt = projectIdeal(G, c.X);
-      if (pt.atInf || pt.rad < 2.5) continue;
-      if (isUhp && (pt.x < -10 || pt.x > W + 10)) continue;
-      const r = Math.max(1.3, Math.min(3.6, 0.2 * pt.rad));
+      const c = ideal[i], pt = projectIdeal(G, c.X);
+      if (pt.atInf || pt.rad < 2.5 || (isUhp && (pt.x < -10 || pt.x > W + 10))) continue;
       const on = selC.has(c.f);
       if (on) hiCount++;
-      inkItems.push(pt.x, pt.y, r, on ? 1 : 0);
+      inkItems.push(pt.x, pt.y, Math.max(1.3, Math.min(3.6, 0.2 * pt.rad)), on ? 1 : 0);
     }
     const totalDots = hiCount + (inkItems.length >> 2);
     if (totalDots > 0) {
@@ -1522,138 +1238,64 @@ function drawLinesAndIdealLayer(ctx, frame) {
       let cnt = 0;
       if (hiCount > 0) {
         for (let i = 0; i < inkItems.length; i += 4) {
-          if (!inkItems[i + 3]) continue;
-          const o = cnt * CONE_FLOATS;
-          coneBuf[o] = inkItems[i]; coneBuf[o + 1] = inkItems[i + 1];
-          coneBuf[o + 2] = inkItems[i + 2] + 2.6; coneBuf[o + 3] = 0;
-          coneBuf[o + 4] = hiCuspCol[0]; coneBuf[o + 5] = hiCuspCol[1]; coneBuf[o + 6] = hiCuspCol[2]; coneBuf[o + 7] = hiCuspCol[3];
-          coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
-          coneBuf[o + 12] = 0; coneBuf[o + 13] = 0;
-          cnt++;
+          if (inkItems[i + 3]) writeConeInst(coneBuf, cnt++, inkItems[i], inkItems[i + 1], inkItems[i + 2] + 2.6, 0, hiCuspCol, ZERO4);
         }
       }
+      const ink4 = [inkLin[0], inkLin[1], inkLin[2], 1];
       for (let i = 0; i < inkItems.length; i += 4) {
-        const o = cnt * CONE_FLOATS;
-        coneBuf[o] = inkItems[i]; coneBuf[o + 1] = inkItems[i + 1];
-        coneBuf[o + 2] = inkItems[i + 2]; coneBuf[o + 3] = 0;
-        coneBuf[o + 4] = inkLin[0]; coneBuf[o + 5] = inkLin[1]; coneBuf[o + 6] = inkLin[2]; coneBuf[o + 7] = 1;
-        coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
-        coneBuf[o + 12] = 0; coneBuf[o + 13] = 0;
-        cnt++;
+        writeConeInst(coneBuf, cnt++, inkItems[i], inkItems[i + 1], inkItems[i + 2], 0, ink4, ZERO4);
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, cnt * CONE_FLOATS));
-      gl.useProgram(coneP.prog);
-      gl.bindVertexArray(coneVao);
-      gl.uniform2f(coneP.u.uSize, W, H);
-      gl.uniform2f(coneP.u.uCenter, G.cx, G.cy);
-      gl.uniform1f(coneP.u.uRpx, chartRpx);
-      gl.uniform1f(coneP.u.uDpr, fboDpr);
+      uploadSubBuf(gl, coneVbo, coneBuf, cnt * CONE_FLOATS);
+      bindChartProgram(ctx, frame, coneP, coneVao, false);
       if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 0.0);
-      ctx.setChartUniforms(coneP.u, G, false);
-      setFadeZUniform(gl, coneP.u.uFadeZ, false, G, frame.sceneR, false);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cnt);
     }
   }
 }
 
-// ---- 9. Cone-point & corner marks on top of mirrors/crown segs ----
+// ---- 9. Cone-point & corner marks ----
 
 function drawConesLayer(ctx, frame) {
-  const {
-    drawCones, cones, inkRgb, inkLin, sharpLinear, gRgb, gCol, orders, frames,
-    mark, markUnit, colors, isEuclid, isDisc, isUhp, scaleE, G, W, H, chartRpx, fboDpr, useCull,
-  } = frame;
+  const { drawCones, cones, inkRgb, inkLin, sharpLinear, gRgb, gCol, orders, frames, mark, markUnit, colors, isEuclid, G } = frame;
   if (!drawCones || !cones || !cones.length) return false;
   const { gl, coneP, coneVbo, coneVao, _p3 } = ctx;
 
   const coneMarkCol = toColor4Over([inkRgb[0], inkRgb[1], inkRgb[2], MARK_FADE], sharpLinear, gRgb, gCol);
+  const ink4 = [inkLin[0], inkLin[1], inkLin[2], 1];
   ctx.ensureConeCap(cones.length);
   const coneBuf = ctx.coneBuf;
   let count = 0;
   const bigList = [];
-  const coneMinR = 0.9;
-  const shapeOf = (c, r, o) => {
+  const shapeOf = (c, r) => {
     const nn = orders ? orders[c.f] : 0;
-    if (!marked(nn) || r < 1.6 || !c.T) { coneBuf[o + 12] = 0; coneBuf[o + 13] = 0; return; }
-    coneBuf[o + 12] = nn;
-    coneBuf[o + 13] = isEuclid
+    if (!marked(nn) || r < 1.6 || !c.T) return [0, 0];
+    return [nn, isEuclid
       ? markAngle(false, c.T, c.corner ? null : frames && frames[c.f], c.p)
-      : markAngleChart(G.chart, G.uhpAngle, c.T, c.corner ? null : frames && frames[c.f], c.p);
+      : markAngleChart(G.chart, G.uhpAngle, c.T, c.corner ? null : frames && frames[c.f], c.p)];
   };
   for (let i = 0; i < cones.length; i++) {
     const c = cones[i];
-    if (c.port && !c.corner) continue;
-    if (c.corner && !(orders && marked(orders[c.f]))) continue;
+    if ((c.port && !c.corner) || (c.corner && !(orders && marked(orders[c.f])))) continue;
     if (mark && mark.has(c.f)) { bigList.push(c); continue; }
-    let px, py, k;
-    if (isEuclid) {
-      k = scaleE;
-      px = G.cx + k * c.p[0];
-      py = G.cy - k * c.p[1];
-      if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-    } else if (isDisc) {
-      k = G.Rpx / (1 + c.p[2]);
-      px = G.cx + k * c.p[0];
-      py = G.cy - k * c.p[1];
-    } else {
-      projectInto(G, c.p, _p3);
-      px = _p3[0]; py = _p3[1]; k = _p3[2];
-      if (useCull && isUhp && (px < -24 || px > W + 24 || py < -24 || py > G.y0 + 24)) continue;
-    }
-    const r = markRadius(k, (markUnit && markUnit[c.f]) || MARK_UNIT);
-    if (r < coneMinR) continue;
-    const o = count * CONE_FLOATS;
-    coneBuf[o] = px;
-    coneBuf[o + 1] = py;
-    coneBuf[o + 2] = mark ? r * 0.8 : r;
-    coneBuf[o + 3] = 0;
-    coneBuf[o + 4] = coneMarkCol[0]; coneBuf[o + 5] = coneMarkCol[1]; coneBuf[o + 6] = coneMarkCol[2]; coneBuf[o + 7] = coneMarkCol[3];
-    coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
-    shapeOf(c, coneBuf[o + 2], o);
-    count++;
+    if (!projectPointCulled(ctx, frame, c.p, 20, 24, _p3)) continue;
+    const r = markRadius(_p3[2], (markUnit && markUnit[c.f]) || MARK_UNIT);
+    if (r < 0.9) continue;
+    const rad = mark ? r * 0.8 : r;
+    const [nn, ang] = shapeOf(c, rad);
+    writeConeInst(coneBuf, count++, _p3[0], _p3[1], rad, 0, coneMarkCol, ZERO4, nn, ang);
   }
   for (let i = 0; i < bigList.length; i++) {
     const c = bigList[i];
-    let px, py, k;
-    if (isEuclid) {
-      k = scaleE;
-      px = G.cx + k * c.p[0];
-      py = G.cy - k * c.p[1];
-      if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-    } else if (isDisc) {
-      k = G.Rpx / (1 + c.p[2]);
-      px = G.cx + k * c.p[0];
-      py = G.cy - k * c.p[1];
-    } else {
-      projectInto(G, c.p, _p3);
-      px = _p3[0]; py = _p3[1]; k = _p3[2];
-      if (useCull && isUhp && (px < -24 || px > W + 24 || py < -24 || py > G.y0 + 24)) continue;
-    }
-    const r2 = Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * k));
+    if (!projectPointCulled(ctx, frame, c.p, 20, 24, _p3)) continue;
+    const r2 = Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * _p3[2]));
     const fc = toColor3(safeHexRgb(colors[c.f], inkRgb), sharpLinear);
-    const o = count * CONE_FLOATS;
-    coneBuf[o] = px;
-    coneBuf[o + 1] = py;
-    coneBuf[o + 2] = r2;
-    coneBuf[o + 3] = Math.max(0.6, r2 * 0.22);
-    coneBuf[o + 4] = fc[0]; coneBuf[o + 5] = fc[1]; coneBuf[o + 6] = fc[2]; coneBuf[o + 7] = 1;
-    coneBuf[o + 8] = inkLin[0]; coneBuf[o + 9] = inkLin[1]; coneBuf[o + 10] = inkLin[2]; coneBuf[o + 11] = 1;
-    shapeOf(c, r2, o);
-    count++;
+    const [nn, ang] = shapeOf(c, r2);
+    writeConeInst(coneBuf, count++, _p3[0], _p3[1], r2, Math.max(0.6, r2 * 0.22), [fc[0], fc[1], fc[2], 1], ink4, nn, ang);
   }
   if (count > 0) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, count * CONE_FLOATS));
-    gl.useProgram(coneP.prog);
-    gl.bindVertexArray(coneVao);
-    gl.uniform2f(coneP.u.uSize, W, H);
-    gl.uniform2f(coneP.u.uCenter, G.cx, G.cy);
-    gl.uniform1f(coneP.u.uRpx, chartRpx);
-    gl.uniform1f(coneP.u.uDpr, fboDpr);
+    uploadSubBuf(gl, coneVbo, coneBuf, count * CONE_FLOATS);
+    bindChartProgram(ctx, frame, coneP, coneVao);
     if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
-    ctx.setChartUniforms(coneP.u, G, isEuclid);
-    setFadeZUniform(gl, coneP.u.uFadeZ, isEuclid, G, frame.sceneR, false);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
   return true;
@@ -1664,23 +1306,17 @@ function drawConesLayer(ctx, frame) {
 export function renderSceneContent(ctx, params) {
   const { gl } = ctx;
   const frame = ctx._frame;
-  const isEuclid = params.isEuclid;
-  const G = params.G;
-  const sharpLinear = params.sharpLinear;
-  const zoom = params.zoom ?? 1;
-  const scaleE = params.scaleE ?? 1;
-  const drawLines = params.drawLines !== false;
+  const isEuclid = params.isEuclid, G = params.G, sharpLinear = params.sharpLinear;
+  const zoom = params.zoom ?? 1, scaleE = params.scaleE ?? 1, drawLines = params.drawLines !== false;
 
-  const gRgb = parseHexRgb(params.ground);
-  const gCol = toColor3(gRgb, sharpLinear);
+  const gRgb = parseHexRgb(params.ground), gCol = toColor3(gRgb, sharpLinear);
   const edgeRgb = parseHexRgb(params.edge);
   const hiCol = toColor4Over(params.dark ? HI_DARK : HI_LIGHT, sharpLinear, gRgb, gCol);
   const inkRgb = safeHexRgb(params.ink, params.dark ? DEFAULT_INK_DARK : DEFAULT_INK_LIGHT);
   const inkLin = toColor3(inkRgb, sharpLinear);
 
   let rimByF = null;
-  const rims = params.rims;
-  const n = params.n;
+  const rims = params.rims, n = params.n;
   if (rims && rims.length) {
     const buckets = ctx._rimByF;
     while (buckets.length < n) buckets.push([]);
@@ -1692,67 +1328,28 @@ export function renderSceneContent(ctx, params) {
     rimByF = buckets;
   }
 
-  frame.W = params.W;
-  frame.H = params.H;
-  frame.targetW = params.targetW;
-  frame.targetH = params.targetH;
-  frame.fboDpr = params.fboDpr;
-  frame.G = G;
-  frame.isEuclid = isEuclid;
-  frame.isDisc = !isEuclid && G.chartId === 0;
-  frame.isUhp = !isEuclid && G.chartId === 1;
-  frame.isKlein = !isEuclid && G.chartId === 2;
-  frame.sharpLinear = sharpLinear;
-  frame.zWmax = Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
-  frame.chartScale = isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx);
-  frame.chartRpx = isEuclid ? scaleE : G.Rpx;
-  frame.gRgb = gRgb;
-  frame.gCol = gCol;
-  frame.edgeRgb = edgeRgb;
-  frame.hiCol = hiCol;
-  frame.inkRgb = inkRgb;
-  frame.inkLin = inkLin;
-  frame.rimByF = rimByF;
-
-  frame.dark = params.dark;
-  frame.ribbon = params.ribbon;
-  frame.collar = params.collar;
-  frame.byF = params.byF;
-  frame.colors = params.colors;
-  frame.selC = params.selC;
-  frame.selK = params.selK;
-  frame.n = n;
-  frame.cones = params.cones;
-  frame.mark = params.mark;
-  frame.mirrorInk = params.mirrorInk;
-  frame.funnels = params.funnels;
-  frame.orders = params.orders;
-  frame.frames = params.frames;
-  frame.markUnit = params.markUnit;
-  frame.lines = params.lines;
-  frame.segs = params.segs;
-  frame.glides = params.glides;
-  frame.ideal = params.ideal;
-  frame.weave = params.weave;
-  frame.woven = params.woven;
-  frame.gap = params.gap;
-  frame.levelGap = params.levelGap;
-  frame.commas = params.commas;
-  frame.scaleE = scaleE;
-  frame.lod = params.lod || 0;
-  frame.sceneR = params.sceneR || 0;
-  frame.useBlur = !!params.useBlur;
-  frame.travel = params.travel || 0;
-  frame.drawGround = params.drawGround !== false;
-  frame.drawCones = !!params.drawCones;
-  frame.drawLines = drawLines;
-  frame.useCull = params.useCull !== false;
+  Object.assign(frame, {
+    W: params.W, H: params.H, targetW: params.targetW, targetH: params.targetH,
+    fboDpr: params.fboDpr, G, isEuclid,
+    isDisc: !isEuclid && G.chartId === 0, isUhp: !isEuclid && G.chartId === 1, isKlein: !isEuclid && G.chartId === 2,
+    sharpLinear, zWmax: Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1),
+    chartScale: isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx), chartRpx: isEuclid ? scaleE : G.Rpx,
+    gRgb, gCol, edgeRgb, hiCol, inkRgb, inkLin, rimByF,
+    dark: params.dark, ribbon: params.ribbon, collar: params.collar, byF: params.byF,
+    colors: params.colors, selC: params.selC, selK: params.selK, n,
+    cones: params.cones, mark: params.mark, mirrorInk: params.mirrorInk,
+    funnels: params.funnels, orders: params.orders, frames: params.frames, markUnit: params.markUnit,
+    lines: params.lines, segs: params.segs, glides: params.glides, ideal: params.ideal,
+    weave: params.weave, woven: params.woven, gap: params.gap, levelGap: params.levelGap, commas: params.commas,
+    scaleE, lod: params.lod || 0, sceneR: params.sceneR || 0,
+    useBlur: !!params.useBlur, travel: params.travel || 0,
+    drawGround: params.drawGround !== false, drawCones: !!params.drawCones,
+    drawLines, useCull: params.useCull !== false,
+  });
 
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
-
   drawGroundLayer(ctx, frame);
-
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 

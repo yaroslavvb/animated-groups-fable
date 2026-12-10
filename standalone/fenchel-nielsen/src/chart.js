@@ -17,21 +17,7 @@ export const ZOOM_MAX = 8.0;
 export const HYP_ZOOM_MAX = 32.0;
 export const clampZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)) : 1);
 export const clampHypZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN, Math.min(HYP_ZOOM_MAX, z)) : 1);
-/**
- * How far out a chart of the hyperbolic plane is zoomed. The two discs: to ZOOM_MIN, where the whole disc stands small
- * on the page's ground. The upper half-plane: not at all. His note of Mon 7 Dec 2026, 21:48, with 23f in the half-plane
- * at the least zoom: "it's now scrolled off, so it's only showing the second half of the screen. So the bottom, the
- * bottom one third of the visualization window is just black, which is weird". A zoom held the place one unit above
- * the rim, so zoomed out the rim rose from the foot of the picture, and under the rim there is nothing to draw: the
- * plane ends there. chartGeom now keeps the rim at the foot for a zoom under 1 (y0 = max(y0Base, ...): the other
- * session's c51121a3, that same night). With the rim kept, a zoom under 1 scales the picture about the middle of
- * its foot, and that is a motion of the plane (z -> a z): it brings in what a slide down the picture brings, and no
- * place under a pointer can be held through it, for the motions the half-plane's picture moves by (z -> a z + b)
- * hold a place only when they hold everything. So a pinch out about the fingers moved nothing in the picture while
- * the zoom's number ran down to ZOOM_MIN, and a pinch in had as far to run back before anything was seen (measured
- * on that build: 0.00 px at each of four notches out and three in). The page does not ask the chart for a zoom
- * under 1: at its least zoom the rim stands at the foot of the picture, and from there the half-plane is zoomed in.
- */
+/** UHP minimum zoom = 1 keeps the real-axis boundary at the viewport floor (avoids blank region below the rim). */
 export const UHP_ZOOM_MIN = 1;
 export const chartZoomMin = (chart) => (normChart(chart) === 'uhp' ? UHP_ZOOM_MIN : ZOOM_MIN);
 

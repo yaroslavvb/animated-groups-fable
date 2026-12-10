@@ -1,51 +1,6 @@
-// famous.js — the famous ones, to browse and to choose.
+// famous.js — Famous Orbifolds & Symmetry Groups selector sheet: two-tier bags/trays picker with glide/swipe physics.
 //
-// His ask, Thu 3 Dec 2026: "in the box where I enter the Orbifold notation, the last icon should be instead of
-// infinity symbol. I can get rid of it; it should be something that gives me a pops-up widget where I can browse to
-// select the famous groups. This should be something that should be easy to use on the phone. So maybe ... the user
-// can select a category and then drill down into finer categories. Here's the list of famous groups I want to
-// include. If it's not implemented, leave it there and tree still have the entry for the not-implemented ones."
-// The list is his showcase, Famous Orbifolds & Symmetry Groups (famous-data.js is made from its data file).
-//
-// His ask of Fri 4 Dec 2026, of the lists of words that first sheet was: "redo the catalog button to get rid of
-// words. The "categories" should be larger (need 2 tier rather than 3 tier depth). Top level category should look
-// like a bag/collection of icons. And the choice interface should be more futuristic/toy-like not the current flat
-// list. And after after picking the category the list should just be just orbifold symbols, arranged in a pleasing
-// manner. Both choices should be two-dimensional. The first choice chooses the category (custom label, non-words),
-// and the second choice chooses the item within the category (orbifold symbols)."
-//
-// And his ask of that noon, of the bags and the rows of keys that came of it: "I like the catalog, so do the
-// further simplification ... for the book icon, when it pops up, clicking on any of the icons with the orbifold
-// symbol should just select that symbol. Then clicking on the icon in the center will open up the category with
-// more choices ... If there are no more groups, then maybe have the symbol a little bit grayed out to indicate
-// that there is nothing more to see ... Also, inside each group, have a more visually appealing layout. Right now,
-// just doing it in rows is kind of boring, so maybe look up more about the properties of those groups and then
-// visually arrange them separately. In the original orbifold page, I had different kinds of polyhedra. Feel free to
-// group them in the right way and maybe add some icons to correspond to it. I want a better selector for the
-// second stage of the orbifolds."
-//
-// So the book at the field's end opens a sheet with no word in it, and two boards:
-//   1. the kinds, each a bag: a tray that holds a few of its groups' symbols round a sign of its own (a globe for
-//      the spheres, a strip for the friezes, bricks for the wallpapers ...), the eight of them in centred rows
-//      (Thurston's four bad orbifolds have had no bag since that afternoon: they are typed; the rosettes have had
-//      theirs, a flower, since Sat 5 Dec 2026, after the spheres: his ask that day, "add the rosette groups ...
-//      and also add the section in the catalog"). A symbol in a bag is a
-//      key: a tap puts that group on the page and shuts the sheet. The sign in the middle opens the bag, where the
-//      bag has more groups than it shows; where it shows them all (the friezes) the sign is gray and opens nothing.
-//   2. an open bag: its groups on trays, sorted by what they are (BOARDS): the spheres by their solid, the
-//      wallpapers by their highest turn, the hyperbolic triangles by the polygon of their tiling, the rest by what
-//      the surface carries (cusps, funnels, cone points, handles, crosscaps). A tray has a sign of its own, drawn,
-//      and its keys in one line or two: the groups with a mirror above, those without below, a group over the one
-//      it holds as a subgroup where the list has both. The trays stand in rows, as large as the room lets the keys
-//      be (trayLayout).
-// A tap on a key puts that group on the page and shuts the sheet. The arrow at the sheet's head leads back to the
-// bags. The group on the page has its key filled, and its bag is the stronger one: said by colour. One the page
-// does not draw (today there is none) keeps its place, faint, and a tap opens where it is shown. Whether a group
-// opens here is asked of the page's own reader (`read`), so the list is never ahead of the page, nor behind it.
-// The names are still there for a screen reader (aria-label), which has no picture to go by.
-//
-// famousTree, peekOf, traysOf, trayLayout and the measures are pure (the tests ask them without a page);
-// createFamous is the sheet.
+// famousTree, peekOf, traysOf, trayLayout and layout measures are pure; createFamous mounts the interactive dialog sheet.
 
 import { FAMOUS } from './famous-data.js';
 import { sigTextOf as canonicalSigTextOf } from './signature.js';
@@ -561,6 +516,7 @@ export const SWIPE = { far: 56, slope: 0.85, ms: 700 };
  *  heard at all, and a swipe begun sooner was lost with its own tail (his note of 10:56 that day). */
 export const WHEEL = { slop: 8, endMs: 100, commit: 0.35, again: 160 };
 export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, onEvent = null, from = null } = {}) {
+  const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const emitEvent = (ev) => {
     if (typeof onEvent === 'function') {
       try { onEvent(ev); } catch { /* ignore */ }
@@ -716,9 +672,16 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       warmFor = at;
     }, 260);
   }
-  /** The board as it stands: the bags, or the trays of one of them. Reuses cached DOM trees across opens & category visits.
-   *  `ahead`: a kind whose trays are laid on the board ahead of a step to it (under a finger: pairUp). The sheet's
-   *  head and the keyboard stay as they are then. */
+  const appendBagTo = (ws, x, i, now) => {
+    const b = bag(x, i, now);
+    ws.bags.push({ el: b, cat: x });
+    const look = lookOf(x.id), peek = peekOf(x).slice(0, 8), miniEls = b.querySelectorAll('.famous-mini');
+    for (let j = 0; j < miniEls.length && j < peek.length; j++) {
+      ws.minis.push({ el: miniEls[j], entry: peek[j].entry, hue: look.hue + FAMILY_TURN * Math.min(3, peek[j].k) });
+    }
+    return b;
+  };
+  /** Re-render bags (level 0) or category trays (level 1), reusing cached DOM trees. */
   function render(ahead = null) {
     const c = ahead || catOf(), now = current(), r = room();
     dlg.dataset.level = c ? '1' : '0';
@@ -730,33 +693,18 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       board.style.setProperty('--cols', String(L.cols)); board.style.setProperty('--bag-w', L.bagW + 'px'); board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
       board.style.removeProperty('--h0'); dlg.style.removeProperty('--h0');
       if (!bagCache || bagCache.cols !== L.cols) {
-        const rows = [], minis = [], bags = [];
+        const ws = { cols: L.cols, rows: [], minis: [], bags: [] };
         let i = 0;
         for (const n of L.lines) {
           const row = el('div', 'famous-bag-row');
-          for (const x of tree.cats.slice(i, i + n)) {
-            const b = bag(x, i++, now);
-            bags.push({ el: b, cat: x });
-            const look = lookOf(x.id);
-            const peek = peekOf(x).slice(0, 8);
-            const miniEls = b.querySelectorAll('.famous-mini');
-            for (let j = 0; j < miniEls.length && j < peek.length; j++) {
-              minis.push({ el: miniEls[j], entry: peek[j].entry, hue: look.hue + FAMILY_TURN * Math.min(3, peek[j].k) });
-            }
-            row.append(b);
-          }
-          rows.push(row);
+          for (const x of tree.cats.slice(i, i + n)) row.append(appendBagTo(ws, x, i++, now));
+          ws.rows.push(row);
         }
-        bagCache = { cols: L.cols, rows, minis, bags };
+        bagCache = ws;
       } else {
-        for (let i = 0; i < bagCache.minis.length; i++) {
-          const m = bagCache.minis[i];
-          syncKeyHere(m.el, m.entry, now, m.hue);
-        }
-        for (let i = 0; i < bagCache.bags.length; i++) {
-          const bg = bagCache.bags[i];
-          const hasHere = bg.cat.entries.some((e) => e.live && e.text === now);
-          if (hasHere) bg.el.dataset.here = '1';
+        for (const m of bagCache.minis) syncKeyHere(m.el, m.entry, now, m.hue);
+        for (const bg of bagCache.bags) {
+          if (bg.cat.entries.some((e) => e.live && e.text === now)) bg.el.dataset.here = '1';
           else delete bg.el.dataset.here;
         }
       }
@@ -823,21 +771,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       b.setAttribute('aria-label', c ? `${word}: ${c.title}` : `${word}: none, this is the ${dir < 0 ? 'first' : 'last'}`);
     }
   }
-  // The slide (slide.js). His note of Sun 6 Dec 2026, 16:19: "The swipe left and right ... should actually have a
-  // sliding motion with proper motion blur, because right now things just disappear and reappear, and I'm not sure
-  // if the left and right worked"; and of Mon 7 Dec 2026, 14:29: "the left and right should be just moving, swiping
-  // animations". So a step along is one push: the kind that leaves slides out (a copy of its board, which no press
-  // and no reader reaches) while the next slides in beside it, a board's width apart all the way, both with the blur
-  // of their speed along the way. The arrows and the keys make the same push. Where less motion is asked for there
-  // is none.
-  //
-  // And of Mon 7 Dec 2026, 22:16: "If I'm in the catalog card view and I swipe left and right, the cards are a
-  // little bit jerky. It should be made more smooth, maybe with motion blur." Since then: the two glide by a spring
-  // that begins at the finger's pace (slide.js, the glide), and the browser plays it, at the screen's own rate,
-  // whatever else the page does; the blur is drawn at a few strengths, a handful of times in a push; and under a
-  // finger the next kind's board stands beside the one that is taken across, from the first (pairUp), so fingers
-  // that let go have nothing to wait for. Until then the board went alone under the finger, and as it was let go
-  // the next appeared beside it, the two stood for two frames and more, and then set off at the push's top speed.
+  // Spring-driven board glides with motion blur (thrifty fallback disables mid-glide blur updates on frame drops).
   const noMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let sliding = null, slideN = 0, upN = 0, dragX = 0, pair = null, glideV = 0, glideMs = 0;
   // (a browser that was seen to lose a frame to a redraw of the blur: from then on the blur is put on once in a
@@ -858,37 +792,28 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (typeof getComputedStyle !== 'function' || typeof DOMMatrixReadOnly !== 'function') return [0, 0];
     try { const m = new DOMMatrixReadOnly(getComputedStyle(node).transform); return [m.m41 || 0, m.m42 || 0]; } catch { return [0, 0]; }
   };
-  /** A copy of the board as it stands, laid over it: what slides out. Nothing in it can be pressed or read. */
-  function ghostOf() {
+  function cloneBoardOverlay(deep) {
     if (typeof board.cloneNode !== 'function' || !els.body || typeof board.getBoundingClientRect !== 'function') return null;
-    const g = board.cloneNode(true), b = board.getBoundingClientRect(), o = els.body.getBoundingClientRect(), [mx, my] = movedBy(board);
-    g.removeAttribute('id'); g.removeAttribute('data-from'); g.classList.add('famous-ghost');
-    g.setAttribute('aria-hidden', 'true'); g.inert = true;
-    for (const x of g.querySelectorAll('[data-id], [data-tray], [id]')) { x.removeAttribute('data-id'); x.removeAttribute('data-tray'); x.removeAttribute('id'); if ('tabIndex' in x) x.tabIndex = -1; }
-    // (the copy stands where the board stood in its room, as it was seen. Without what a finger has moved the board
-    //  by: the push starts from there, and until Mon 7 Dec 2026 the copy had it twice, and jumped that far as the
-    //  finger let go. And scrolled as the board was: the room is at its top again once the next board is laid, and
-    //  until then the copy jumped to its own top with it.)
-    g.style.transform = ''; g.style.transition = ''; g.style.filter = '';
-    g.style.pointerEvents = 'auto';
-    g.style.left = `${b.left - mx - o.left}px`; g.style.top = `${b.top - my - o.top}px`; g.style.width = `${b.width}px`;
-    return g;
-  }
-  /**
-   * The board as it stands, in a frame of its own laid over it: its own trays, taken out of the board, and no copy
-   * of them. For a board that goes along under a finger: the thing a finger came down on has to stay on the page,
-   * or the browser tells nobody of the finger's further moves (a touch is told to what it began on, and from a
-   * thing that is off the page no word reaches the sheet). So the frame keeps the board's own keys, with the finger
-   * on one of them, and the board gets them back if it comes back (unpair). No press reaches it, and no reader.
-   */
-  function frameOf() {
-    if (typeof board.cloneNode !== 'function' || !els.body || typeof board.getBoundingClientRect !== 'function') return null;
-    const g = board.cloneNode(false), b = board.getBoundingClientRect(), o = els.body.getBoundingClientRect(), [mx, my] = movedBy(board);
+    const g = board.cloneNode(deep), b = board.getBoundingClientRect(), o = els.body.getBoundingClientRect(), [mx, my] = movedBy(board);
     g.removeAttribute('id'); g.removeAttribute('data-from'); g.classList.add('famous-ghost');
     g.setAttribute('aria-hidden', 'true');
     g.style.transform = ''; g.style.transition = ''; g.style.filter = '';
     g.style.pointerEvents = 'auto';
     g.style.left = `${b.left - mx - o.left}px`; g.style.top = `${b.top - my - o.top}px`; g.style.width = `${b.width}px`;
+    return g;
+  }
+  /** Inert copy of the board overlay for non-interactive exit glides. */
+  function ghostOf() {
+    const g = cloneBoardOverlay(true);
+    if (!g) return null;
+    g.inert = true;
+    for (const x of g.querySelectorAll('[data-id], [data-tray], [id]')) { x.removeAttribute('data-id'); x.removeAttribute('data-tray'); x.removeAttribute('id'); if ('tabIndex' in x) x.tabIndex = -1; }
+    return g;
+  }
+  /** Reparent current board children into an overlay frame so active touch targets stay mounted during drags. */
+  function frameOf() {
+    const g = cloneBoardOverlay(false);
+    if (!g) return null;
     g.append(...board.childNodes);
     return g;
   }
@@ -920,8 +845,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       for (const a of anims) { try { a.cancel(); } catch { /* no matter */ } }
       setBlur(0, up);
       if (animated) {
-        const nowEnd = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const actualMs = Math.max(0, Math.round((nowEnd - startedAt) * 10) / 10);
+        const actualMs = Math.max(0, Math.round((clock() - startedAt) * 10) / 10);
         emitEvent({
           kind: 'glide-done',
           cat: at || '',
@@ -941,7 +865,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!(dist > GLIDE.eps) || noMotion() || typeof requestAnimationFrame !== 'function' || parts.some((p) => typeof p.node.animate !== 'function')) { end(false); return { cancel() {}, running: () => false }; }
     const plan = glidePlan(dist, v0), top = glideTop(plan, dist);
     planMs = plan.ms;
-    startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    startedAt = clock();
     animated = true;
     glideV = v0; glideMs = plan.ms;
     for (const { node, from, to } of parts) {
@@ -992,14 +916,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     id = requestAnimationFrame(tick);
     return { cancel: () => end(false), running: () => on };
   }
-  /**
-   * Under a finger that takes an open bag's board across, the kind it goes toward stands beside it from the first
-   * (his note of Mon 7 Dec 2026, 22:16). The board's trays go along under the finger in a frame of their own
-   * (frameOf), and the board itself is laid with the next kind's trays, a board's width on: the two stand as a push
-   * has them. So fingers that let go have nothing to wait for, and the push goes on from where the two stand. Let
-   * go short of the way, the two go back and the board is the open bag's again (unpair). Which kind is open, the
-   * head and its arrows are as they were until fingers let go.
-   */
+  /** Pre-mount neighbouring category board beside dragged board so touch release transitions seamlessly. */
   function pairUp(dir, c) {
     if (pair && pair.dir === dir) return true;
     if (noMotion()) return false;
@@ -1082,11 +999,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     run = glide([{ node: ghost, from: a.out, to: b.out }, { node: board, from: a.in, to: b.in }], { v0, up: true, done: () => { if (ghost.parentNode) ghost.remove(); delete els.body.dataset.rising; if (run && sliding === run) sliding = null; } });
     sliding = run.running() ? run : null;
   }
-  /** A step out: from an open bag up to the kinds. His note of Mon 7 Dec 2026, 14:29: "there's a button to go up. I
-   *  should be able to have an animation where I swipe ... down to return to the top card". It is one push, as a step
-   *  to the next kind is: the bag's board goes down and out while the kinds come in from above. y0: how far down a
-   *  finger has the board already (a pull), and v0 its pace down as it let go, px a second; the key Up and the
-   *  keyboard begin it from the board's place, from rest. */
+  /** Step out from an open category up to the top-level bags grid (y0/v0 from vertical pull gesture). */
   function back(y0 = 0, v0 = 0) {
     if (!open || !at) return;
     cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0;
@@ -1126,10 +1039,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     render();
     emitEvent({ kind: 'open', cat: at || '' });
   }
-  // The list walked without the sheet (his note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to
-  // next or previous symmetries from the famous symmetries list"): the kinds one after another, each kind's keys as
-  // its trays hold them, and of those the ones the page opens. `walked` is the key last gone to: two keys of the
-  // list can write one signature, and the walk goes on from the one it came to, not from the first of the two.
+  // Live catalog walk list across all categories (`walked` disambiguates duplicate signatures).
   let walkList = null, walked = null;
   const walkAll = () => { if (!tree) tree = famousTree(read); if (!walkList) walkList = tree.cats.flatMap((c) => c.entries).filter((e) => e.live); return walkList; };
   /** Where the page's surface stands in that list; -1 where it is not one of the list's. */
@@ -1195,19 +1105,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   const haltClick = (ev) => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); };
   const recentPenDup = (target) => {
     if (!lastPenPressAt || target !== lastPenTarget) return false;
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastPenPressAt < 450) {
-      lastPenPressAt = 0;
-      lastPenTarget = null;
-      return true;
-    }
+    if (clock() - lastPenPressAt < 450) { lastPenPressAt = 0; lastPenTarget = null; return true; }
     return false;
   };
-  const notePenPress = (target) => {
-    lastPenPressAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    lastPenTarget = target;
-  };
+  const notePenPress = (target) => { lastPenPressAt = clock(); lastPenTarget = target; };
   const keyAt = (target) => (target instanceof Element ? target.closest('.famous-sign, .famous-mini, .famous-tile') : null);
+  const onBtnClick = (el, fn) => { if (el) el.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(el)) fn(); }); };
   dlg.addEventListener('click', (ev) => {
     if (!isClickSuppressed()) return;
     if (ev.eventPhase === 1) {
@@ -1222,11 +1125,11 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!b || recentPenDup(b)) return;
     press(b);
   });
-  els.back.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.back)) back(); });
-  if (els.close) els.close.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.close)) close(); });
-  if (els.down) els.down.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.down)) close(); });
-  if (els.prev) els.prev.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.prev)) step(-1, els.prev); });
-  if (els.next) els.next.addEventListener('click', (ev) => { if (isClickSuppressed()) { haltClick(ev); return; } if (!recentPenDup(els.next)) step(1, els.next); });
+  onBtnClick(els.back, () => back());
+  onBtnClick(els.close, () => close());
+  onBtnClick(els.down, () => close());
+  onBtnClick(els.prev, () => step(-1, els.prev));
+  onBtnClick(els.next, () => step(1, els.next));
   // (a tap beside the sheet shuts it: the dialog itself is the ground round the sheet)
   dlg.addEventListener('click', (ev) => {
     if (isClickSuppressed()) { suppressClickUntil = 0; haltClick(ev); return; }
@@ -1314,12 +1217,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     for (const l of out) l.of.sort((a, c) => a.x - c.x);
     return out;
   }
-  // The keys. Over the bags the arrows go by where things stand: left and right along a line (and on from its end to
-  // the next line), up and down to the nearest in the line above or below. In an open bag left and right are the
-  // head's two arrows, the kind before and the next (his note of Sun 6 Dec 2026, 12:14: "the keyboard left to right
-  // actions should go between categories"); up and down go from line to line as before, and up from the top line
-  // is the key Up, back to the kinds. Tab goes from key to key along a line. Enter or the space bar presses, as on
-  // any button. Backspace is a step out, Escape shuts. Nothing reaches the page.
+  // Arrow navigation: spatial grid on bags level; category step left/right + vertical grid on open bag level.
   dlg.addEventListener('keydown', (ev) => {
     ev.stopPropagation();
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -1354,8 +1252,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   let touchIn = false;
   let hasTouch0 = false;
   let dragOn = false;
-  let touchPts = [];                                                         // (the finger's last places across, and when: its pace as it lets go)
-  const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  let touchPts = [];
   const stamp = (ev) => (ev && typeof ev.timeStamp === 'number' && ev.timeStamp > 0 ? ev.timeStamp : clock());
   /** The board goes back to its place from x, at v0 px a second toward it (the pace the finger left it with); and
    *  with it the next kind's board, where that stood beside it: then the board is the open bag's again. */
@@ -1399,18 +1296,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }
   let wheelOn = false, wheelDx = 0, wheelT0 = 0, wheelLastT = 0, wheelPts = [], wheelTimer = 0;
   let wheelRawDx = 0, wheelRawDy = 0, wheelRawT = 0, wheelPeakStep = 0;
-  // A swipe that was taken has a tail: the rest of the stroke, then the trackpad's momentum, fading for a second
-  // and more. It is waited out (wheelLocked), or it would be taken for a swipe and another. His note of Wed 9 Dec
-  // 2026, 10:56: "now it's working. Now it's not working. So the swipes are inconsistent. I just swiped right ...
-  // and then when I swiped l- left, it didn't respond". The wait ended when the stream had stopped for 120 ms, and
-  // not before 380 ms had gone since the swipe was taken: a next swipe begun sooner (fingers that come down stop a
-  // tail; and a gentle swipe is taken as its tail runs out, a second after the fingers left, about when the next is
-  // made) was read as more of the tail, and lost with its own.
-  // Now the tail is read (wheel-tail.js). A new swipe is one that shows in it, the other way or a new push, or the
-  // first event after the stream had stopped, by the events' own times (a timer said so until then, and a page that
-  // was busy for longer than the timer heard it first and the tail's waiting events after it, as a swipe). It is
-  // taken as soon as the push of the last is at rest and WHEEL.again ms have gone.
-  // `dir`: 1 where the taken swipe's deltaX was above zero (the next kind); `t`: its last event's time.
+  // Swipe tail detector (wheel-tail.js) distinguishes post-commit momentum from a fresh opposite/new swipe.
   const wheelTail = createWheelTail();
   let wheelLocked = false, wheelLockedAt = -1e9, wheelTakeTimer = 0, wheelWaited = false;
   const lockWheel = (dir, t, now = clock()) => {
@@ -1476,10 +1362,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       dropDrag();
     }
   }, { passive: true });
-  // (a finger that sweeps across an open bag goes to the next kind, or the one before: his note of Sun 6 Dec 2026,
-  //  06:56, "The swipe should work on iPad". A sweep: at least SWIPE.far px across, less than SWIPE.slope of that up
-  //  or down, within SWIPE.ms. Past 8 px the touch's moves are held from the page, so no click follows it.
-  //  A finger that lets go while it comes back, faster than GLIDE.turn, is not going on: the board goes back with it)
+  // Horizontal swipe gestures (touch and pull-down-to-dismiss / pull-down-to-back)
   dlg.addEventListener('touchend', (ev) => {
     const was = hasTouch0;
     hasTouch0 = false;
@@ -1488,9 +1371,6 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     finishDrag(dx, dy, touchT0, touchPts, stamp(ev));
   }, { passive: true });
   dlg.addEventListener('touchcancel', () => { hasTouch0 = false; dropDrag(); }, { passive: true });
-  // (under a finger that goes across an open bag its board goes along: all the way where there is a kind that way,
-  //  with that kind's board beside it (pairUp); a part of the way, alone, where there is none. It is a sweep once it
-  //  has gone 8 px and more across than down)
   dlg.addEventListener('touchmove', (ev) => {
     if (!hasTouch0 || !touchIn || !at || !ev.touches || ev.touches.length !== 1 || (pull && pull.state().pulling)) return;
     const dx = ev.touches[0].clientX - touchX0, dy = ev.touches[0].clientY - touchY0;
@@ -1498,14 +1378,6 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!dragOn) { if (Math.abs(dx) < 8 || Math.abs(dy) > SWIPE.slope * Math.abs(dx)) return; dragOn = true; endSlide(); }
     followDrag(dx);
   }, { passive: true });
-  // (a finger that pulls the sheet down takes it along; let go far enough down, or with a flick, an open bag goes
-  //  up to the kinds, and the kinds' sheet goes away: his note of Sun 6 Dec 2026, 15:59, "swipe down to go up the
-  //  category. And then in the next one, swipe down just dismisses it completely". A pull begins on the sheet's head,
-  //  or on the board when it is scrolled to its top, so the board's own scrolling is as it was.
-  //  In an open bag the finger takes the board, under the head, and not the sheet: let go far enough, the board goes
-  //  on down and out as the kinds come in from above, in one push (back). His note of Mon 7 Dec 2026, 14:29: "an
-  //  animation where I swipe ... down to return to the top card". Until then the whole sheet went down and came up
-  //  again with the kinds on it, as a sheet that is put away and opened.)
   const sheetEl = typeof dlg.querySelector === 'function' ? dlg.querySelector('.famous-sheet') : null;
   const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pull = sheetEl && typeof sheetEl.getBoundingClientRect === 'function' ? attachPull(dlg, sheetEl, {
@@ -1649,16 +1521,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     }
     const ws = warmState;
     if (ws.idx < tree.cats.length) {
-      const x = tree.cats[ws.idx];
-      const b = bag(x, ws.idx, ws.now);
+      const b = appendBagTo(ws, tree.cats[ws.idx], ws.idx, ws.now);
       ws.idx += 1;
-      ws.bags.push({ el: b, cat: x });
-      const look = lookOf(x.id);
-      const peek = peekOf(x).slice(0, 8);
-      const miniEls = b.querySelectorAll('.famous-mini');
-      for (let j = 0; j < miniEls.length && j < peek.length; j++) {
-        ws.minis.push({ el: miniEls[j], entry: peek[j].entry, hue: look.hue + FAMILY_TURN * Math.min(3, peek[j].k) });
-      }
       ws.rowEl.append(b);
       ws.rowLeft -= 1;
       if (ws.rowLeft <= 0) {

@@ -41,9 +41,9 @@ export function createViewsUI(deps) {
 
   let viewsOpen = false, viewsFor = '', viewsTap = null, viewsSlide = 0;
 
-  /** The note's form, as page.css says it: 'up' and 'down' are popovers over and under the bar, 'flow' is a drawer of
-   *  the bar in the page's flow (a phone held upright), anything else is placed by its styles alone. */
   const viewsFlip = () => (viewsNote ? getComputedStyle(viewsNote).getPropertyValue('--views-flip').trim() : '');
+  const hostFoot = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
+  const focusQuiet = (el) => { if (!el) return; try { el.focus({ preventScroll: true }); } catch { /* ignore */ } };
 
   /** The views of the surface on the page, in the order the key goes through them, and the one in front. */
   function viewsNow() {
@@ -90,19 +90,14 @@ export function createViewsUI(deps) {
     viewsNote.style.maxHeight = '';
     if (flip !== 'up' && flip !== 'down') return;
     const foot = viewsNote.parentElement.getBoundingClientRect();
-    const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
+    const band = hostFoot();
     const below = window.innerHeight - band - foot.bottom - 10, above = foot.top - 10;
     const up = flip === 'up' || (below < 100 && above > below);
     if (flip === 'down' && up) viewsNote.dataset.drop = 'up';
     viewsNote.style.maxHeight = Math.max(96, Math.round(up ? above : below)) + 'px';
   }
 
-  /** A phone's drawer is the list, the views one under another with their words, where the screen can hold the
-   *  picture, the bar and the list at once; where it cannot, the strip, which leaves the picture whole. His note of
-   *  Tue 8 Dec 2026, 14:53, on a phone of 443 by 864: "they can all fit vertically ... there's enough space to do a
-   *  vertical selection. Right now, they're arranged horizontally". The list is laid out and measured, and the
-   *  answer is said to page.css by data-form="list". Chosen as the drawer opens and kept while it is open: a screen
-   *  that grows when the browser's own bar goes away does not change the drawer under a finger. */
+  /** Choose vertical 'list' vs compact horizontal strip inside portrait flow drawer. */
   function chooseViewsForm() {
     if (!viewsNote) return;
     viewsNote.removeAttribute('data-form');
@@ -111,21 +106,12 @@ export function createViewsUI(deps) {
     viewsNote.style.transition = 'none'; viewsNote.style.maxHeight = ''; viewsNote.style.marginBottom = '';
     const pic = document.getElementById('slot-main'), n = viewsNote.getBoundingClientRect();
     const top = (pic || viewsNote.parentElement).getBoundingClientRect().top;
-    const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
-    if (n.bottom - top + 6 > window.innerHeight - band) viewsNote.removeAttribute('data-form');
+    if (n.bottom - top + 6 > window.innerHeight - hostFoot()) viewsNote.removeAttribute('data-form');
   }
 
-  /** Where the screen ends before the drawer does, the page is slid up by what is missing: the title's row makes way.
-   *  Where the screen cannot hold the picture, the bar and the drawer at once, the top of the picture makes way too,
-   *  by what is missing and no more, so that the words are all in sight; the bar never leaves the screen. (With a
-   *  paragraph to a view that was so on the smallest phone, 588 px of 553 on 375 by 553; with one or two lines to a
-   *  view, since his note of Mon 7 Dec 2026, 21:18, only on a screen shorter than the page itself.) Once, as the drawer opens: afterwards the page is the
-   *  reader's to scroll. (Where the page ends too soon for that, under a band that a viewer lays over its foot, the
-   *  drawer is given the room under it.) */
   function viewsIntoSight() {
     if (!viewsOpen || !viewsNote || viewsFlip() !== 'flow') return;
-    const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
-    const over = viewsNote.getBoundingClientRect().bottom + 6 - (window.innerHeight - band);
+    const over = viewsNote.getBoundingClientRect().bottom + 6 - (window.innerHeight - hostFoot());
     const by = Math.round(Math.min(over, viewsNote.parentElement.getBoundingClientRect().top - 4));
     if (!(by > 0)) return;
     const de = document.documentElement, room = de.scrollHeight - window.innerHeight - window.scrollY;
@@ -133,10 +119,6 @@ export function createViewsUI(deps) {
     window.scrollBy({ top: by, behavior: still ? 'auto' : 'smooth' });
   }
 
-  /** A phone's drawer slides open and shut by its height, so that what is under it, and the page's own scroll where
-   *  the page ends with it, follow it instead of jumping. (Where less motion is asked for it is there at once.) from:
-   *  the height it has as the slide starts: none, all of it, or where a slide the other way had got to. Opened, it is
-   *  brought into sight. */
   function slideViews(open, from) {
     clearTimeout(viewsSlide); viewsSlide = 0;
     const n = viewsNote;
@@ -165,10 +147,9 @@ export function createViewsUI(deps) {
       if (viewsFlip() === 'flow' && !viewsNote.hidden) slideViews(false, viewsNote.getBoundingClientRect().height);
       else { clearTimeout(viewsSlide); viewsSlide = 0; viewsNote.style.transition = ''; viewsNote.style.maxHeight = ''; viewsNote.style.marginBottom = ''; viewsNote.hidden = true; }
     }
-    if (restoreFocus && viewsKey) { try { viewsKey.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
+    if (restoreFocus) focusQuiet(viewsKey);
   }
 
-  /** The note as the page stands: its rows are made anew where the surface has other views, and the one in front is ticked. */
   function syncViewsNote() {
     if (!viewsKey || !viewsNote) return;
     const v = viewsNow();
@@ -191,13 +172,11 @@ export function createViewsUI(deps) {
         b.append(ic, tx, chk);
         viewsRowsEl.append(b);
       }
-      if (had) { const on = viewsRowsEl.querySelector('[data-view="' + v.now + '"]') || viewsRowsEl.firstElementChild; if (on) { try { on.focus({ preventScroll: true }); } catch { /* no matter */ } } }
+      if (had) focusQuiet(viewsRowsEl.querySelector('[data-view="' + v.now + '"]') || viewsRowsEl.firstElementChild);
     }
-    // (the first line: how many, and what a tap does)
     viewsHeadEl.textContent = '';
     viewsHeadEl.append(mk('b', '', viewsHead(rows.length)), '. Tap one to put it in front.');
     for (const b of viewsRowsEl.children) { const on = b.dataset.view === v.now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
-    // (the strip: the name of the view in front and what it shows, beside and under the row of keys)
     const cur = rows.find((r) => r.now);
     if (viewsNowName) viewsNowName.textContent = cur ? cur.name : '';
     if (viewsNowSays) viewsNowSays.textContent = cur ? cur.says : '';
@@ -208,19 +187,17 @@ export function createViewsUI(deps) {
     if (!viewsKey || !viewsNote || viewsOpen || viewsKey.disabled) return;
     deps.closePrintMenu(false);
     deps.hostFoot();
-    const from = viewsSlide && !viewsNote.hidden ? viewsNote.getBoundingClientRect().height : 0;   // (shutting still: from there)
+    const from = viewsSlide && !viewsNote.hidden ? viewsNote.getBoundingClientRect().height : 0;
     const fresh = viewsNote.hidden;
     viewsOpen = true;
     if (typeof deps.onViewsNoteChange === 'function') deps.onViewsNoteChange(true);
     viewsNote.hidden = false;
     viewsKey.setAttribute('aria-expanded', 'true');
     syncViewsNote();
-    // (a drawer that was still sliding shut comes back as it was: the form is chosen for one that was away)
     if (fresh) { chooseViewsForm(); placeViewsNote(); }
     if (viewsFlip() === 'flow') slideViews(true, from);
     else { clearTimeout(viewsSlide); viewsSlide = 0; viewsNote.style.transition = ''; }
-    const on = viewsRowsEl.querySelector('[aria-checked="true"]') || viewsRowsEl.firstElementChild;
-    if (on) { try { on.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
+    focusQuiet(viewsRowsEl.querySelector('[aria-checked="true"]') || viewsRowsEl.firstElementChild);
   }
 
   if (viewsKey && viewsNote) {
@@ -305,33 +282,23 @@ export function createViewsUI(deps) {
     stage2.dataset.chart = cur;
     if (chartBtn) {
       chartBtn.dataset.chart = cur;
-      // (which kind of flat surface: a frieze's flat chart is a strip, and the key shows the strip's icon for it)
       chartBtn.dataset.sub = k === 'E' ? (euclidSubtype(m) || 'wallpaper') : '';
-      if (k === 'S') {
-        const next = SPHERE_CHART_NEXT[nextSphereChart(sphereChart)];
-        chartBtn.title = `${SPHERE_CHART_SAYS[sphereChart]}. Tap for the ${next}.`;
-        chartBtn.setAttribute('aria-label', `Chart: ${SPHERE_CHART_NAMES[sphereChart]}. Press for the ${next}.`);
-      } else if (k === 'E') {
-        const sub = euclidSubtype(m) || 'wallpaper';
-        const curE = deps.activeEuclidChart();
-        const next = euclidChartNext(nextEuclidChart(curE, sub), sub);
-        chartBtn.title = `${euclidChartSays(curE, sub)}. Tap for the ${next}.`;
-        chartBtn.setAttribute('aria-label', `Chart: ${euclidChartName(curE, sub)}. Press for the ${next}.`);
-      } else {
-        const next = CHART_NEXT[nextChart(chartKind)];
-        chartBtn.title = `${CHART_SAYS[chartKind]}. Tap for the ${next}.`;
-        chartBtn.setAttribute('aria-label', `Chart: ${CHART_NAMES[chartKind]}. Press for the ${next}.`);
-      }
+      const setMeta = (says, name, next) => {
+        chartBtn.title = `${says}. Tap for the ${next}.`;
+        chartBtn.setAttribute('aria-label', `Chart: ${name}. Press for the ${next}.`);
+      };
+      if (k === 'S') setMeta(SPHERE_CHART_SAYS[sphereChart], SPHERE_CHART_NAMES[sphereChart], SPHERE_CHART_NEXT[nextSphereChart(sphereChart)]);
+      else if (k === 'E') { const sub = euclidSubtype(m) || 'wallpaper', curE = deps.activeEuclidChart(); setMeta(euclidChartSays(curE, sub), euclidChartName(curE, sub), euclidChartNext(nextEuclidChart(curE, sub), sub)); }
+      else setMeta(CHART_SAYS[chartKind], CHART_NAMES[chartKind], CHART_NEXT[nextChart(chartKind)]);
     }
     const c2El = deps.getC2El();
     if (c2El) {
+      const patOps = 'two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn; G shows and hides the marks. With the scissors on, tap a collar or a belt to choose that feature.';
       if (k === 'E') {
-        const sub = euclidSubtype(m) || 'wallpaper';
-        const curE = deps.activeEuclidChart();
-        const chartPhrase = euclidChartNext(curE, sub);
-        c2El.setAttribute('aria-label', `The pattern, in the ${chartPhrase}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn; G shows and hides the marks. With the scissors on, tap a collar or a belt to choose that feature.`);
+        const sub = euclidSubtype(m) || 'wallpaper', curE = deps.activeEuclidChart();
+        c2El.setAttribute('aria-label', `The pattern, in the ${euclidChartNext(curE, sub)}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}${patOps}`);
       } else {
-        c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn; G shows and hides the marks. With the scissors on, tap a collar or a belt to choose that feature.');
+        c2El.setAttribute('aria-label', `The pattern. Drag to slide it; ${patOps}`);
       }
     }
     syncViewsKey();
@@ -385,46 +352,7 @@ export function createViewsUI(deps) {
   };
 }
 
-// Up and down for ever, on a surface with an open funnel (his note of Sat 5 Dec 2026, 10:53, of the torus with a
-// funnel: "If I keep scrolling up, I hit the funnel and make it so that the default orientation is made so that I
-// keep scrolling up forever without hitting this funnel edge"). On such a surface nearly every point of the rim is
-// in a funnel; the ends of the closed geodesics are not, and a way to one of them runs ever nearer to that geodesic
-// and into no funnel. The surface opens standing ON its shortest closed geodesic, upright (tree.js, funnelView): an
-// end of it is straight up and the other straight down, and in the half-plane the first is the point at infinity
-// (uhpAngleFor). The picture is then AIMED both ways (aim.top, aim.bot), and stays so while three things are seen to.
-//   The hand. A finger never goes quite straight, and under a disc's own rule (straightStep) the first swipe that
-//   leans leaves other points of the rim straight up and down. So while a disc is aimed it moves as the half-plane
-//   does: by the one motion that takes what the finger holds where the finger goes AND leaves an end where it is
-//   (chart.js, uhpBorelMotion, about that point of the rim). Which end: the one that is aimed; with both, the end the
-//   eye is going to (the bottom when the picture is pushed up more than aside, the top otherwise). Those motions
-//   keep one end and not the other, unless they go along the line itself: so the first move that leans settles
-//   which end the picture keeps, and whichever way he set out, that way goes on for ever, however the picture is
-//   then dragged, swiped, coasted, moved by the arrow keys or slid to a cut. How the picture is turned depends on
-//   where it stands alone (the motions that keep one point of the rim are a group with one motion for every place),
-//   so no round of the hand can leave it turned.
-//   What that costs: a move across swings the picture about the point that is kept, by one radian for every unit
-//   the middle goes sideways: what is near that point hardly moves and what is across the disc from it swings wide,
-//   as when the half-plane is slid sideways. A disc that is not aimed moves by its own rule, as every other surface.
-//   The rail. While the picture is aimed both ways it stands on the line, and a step that sets out near the line and
-//   leans from it by no more than AIM.RAIL (a quarter of its length: 15 degrees) goes along the line itself, by as
-//   far as the hand went that way: the picture keeps both ends, and a wheel can go up, come back and go on down.
-//   The half-plane has one rule of its own, about its point at infinity, so there only the way up can be kept by
-//   following the hand; the way down (the picture grows out of the point under the middle: "goes down zooming in",
-//   his words of Fri 4 Dec 2026) is kept by the rail alone, which is therefore wide that way (AIM.RAIL_IN: 35
-//   degrees). A hand that goes more across than that takes the picture off the line, and that way down then ends
-//   in a funnel like any other.
-//   Arithmetic. A way to an end is a line the picture can only just keep to: what a step is off by grows e-fold with
-//   every unit that follows, so after some 25 units the picture had left the line and was in a funnel (measured: 120
-//   notches of a wheel in the half-plane). So every unit and a half the page looks where the ends of the closed
-//   geodesics stand (aimNow): one within AIM.TOL of the place it is to keep, a hundred-thousandth of a turn's sixth,
-//   and the picture is moved back by that much, which no screen shows, and nothing adds up. Far to the side of its
-//   geodesic the page cannot see an end (closedLines looks 5.5 round the middle, and a line is listed while the
-//   middle is within some 2.5 of it): the picture is then still aimed, since every step is looked at as it is made
-//   (moveStep: did it leave the end where it was?), and going on brings the line back in sight long before the
-//   arithmetic tells.
-// What takes an aim away: any step that moves that end (two fingers turning the picture, a played motion, a drag in a
-// disc that is aimed the other way only), and a slider, a cut, a join or another chart unless the page then finds an
-// end there again (aim.loose). Centre puts the picture on the line anew.
+// Funnel aim: keeps disc/UHP motion aligned along closed geodesics so vertical travel never hits an open funnel cuff.
 export const AIM = { TOL: 1e-5, EVERY: 1.5, SEEK: 4, FINE: 1e-12, LOOK: 5.5, WIDE: 7, RAIL: 0.27, RAIL_IN: 0.7, NEAR: 0.25, HELD: 1e-9 };
 const wrapTurn = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 /** Is this a surface that is aimed: hyperbolic, with an open funnel, no cusp, and more to it than a tube? */

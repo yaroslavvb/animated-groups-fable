@@ -1,15 +1,4 @@
-// swipe-force.js: how hard the pencil pushes the fluid, by the speed of the hand.
-//
-// His note of Mon 7 Dec 2026, 14:15, in the Jets print of ∗× with the pencil on: "When I do fast swipes ... it
-// should ... incorporate the speed of my swipe, not just the amount. Right now, swiping slowly and swiping quickly
-// gets the same reaction, so I need something if I do a fast swipe, it actually respects the force with which I
-// swipe things."
-//
-// Why the two got the same reaction. A stroke is laid as splats a fixed part of the brush's radius apart, and each
-// splat pushes the fluid by its own step along the stroke. A point of the path is pushed by the few splats within
-// reach of it, whose steps add up to about the brush's radius whatever the hand did: a stroke a second long and a
-// flick pushed alike. Here the push is in proportion to the hand's speed. The speed is counted in widths of the
-// picture a second, so that a phone and a wide screen feel alike, and the push is held between two bounds.
+// swipe-force.js — Exponential-moving-average pointer speed tracking and fluid stroke force gain.
 
 export const SWIPE = {
   ref: 1,       // the speed, in widths of the picture a second, at which a stroke pushes as it did before speed counted

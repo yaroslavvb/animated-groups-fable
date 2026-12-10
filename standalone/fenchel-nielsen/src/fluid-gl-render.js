@@ -33,6 +33,7 @@ import {
 
 const COS_PI_12 = 0.9659258262890683;
 const IDENTITY_MAT3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const _staticUvCand = new Float64Array(22);
 const CUSP_DYE_UNIFORMS = ['uCuspDye0', 'uCuspDye1', 'uCuspDye2', 'uCuspDye3'];
 
 // Pre-allocated scratch containers reused across render() frames (zero hot-path allocations).
@@ -44,12 +45,60 @@ const uhpProbesBase = [
 const hypSyncScratch = { hypPlan: null, parentGridH: null, hypChildOn: false };
 const hypUvScratch = { showCusps: false, needCuspUv: false, canCacheUv: false };
 
+function fadeOutChildWindow(ctx, child, domain, syncOpts) {
+  const active = child.syncWindow(domain, syncOpts);
+  const tr = typeof child.didTransition === 'function' ? child.didTransition() : null;
+  if (tr) ctx.pendingTransitions.push(tr);
+  ctx.setVp(0, 0);
+  return active;
+}
+
+function beginTwoDBloomScene(ctx, frame, out, clearNoBloom) {
+  const { wPx, hPx, bloomLevels } = frame;
+  const gl = ctx.gl;
+  out.bloomPassRef = (bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
+  out.bloomActive = !!(out.bloomPassRef && out.bloomPassRef.beginScene(wPx, hPx));
+  if (!out.bloomActive) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    ctx.syncViewport(wPx, hPx);
+    if (clearNoBloom) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+  } else {
+    ctx.setVp(0, 0);
+  }
+}
+
+function setMipFilter(gl, fboObj, enable) {
+  if (!fboObj || !fboObj.tex) return false;
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, fboObj.tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, enable ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  if (enable) gl.generateMipmap(gl.TEXTURE_2D);
+  return true;
+}
+
+function isFastBloom(ctx, frame) {
+  return (ctx.isPhone && (frame.tierR >= 1 || frame.mAlphaR > 0.25))
+    || (frame.gpuClassNow === 'tablet_high' && frame.mAlphaR > 0.35 && frame.wPx * frame.hPx > 2.0e6);
+}
+
+function setFidelityOut(out, grid, parentGrid, childActive, childSpan) {
+  out.fidelityChildActive = childActive;
+  out.fidelityChildSpan = childSpan;
+  out.fidelityCenterPpt = grid.centerPpt;
+  out.fidelityWorstPpt = grid.worstPpt;
+  out.fidelityPpt = grid.worstPpt;
+  out.fidelityParentWorstPpt = parentGrid.worstPpt;
+}
+
 function setMeshUniforms(gl, u, cx, cy, W, H, meshMode, meshR, meshYMax) {
   gl.uniform1i(u.uMeshMode, meshMode);
   gl.uniform2f(u.uCenter, cx, cy);
   gl.uniform2f(u.uSize, W, H);
-  if (u.uMeshR !== undefined && u.uMeshR !== null) gl.uniform1f(u.uMeshR, meshR);
-  if (u.uMeshYMax !== undefined && u.uMeshYMax !== null) gl.uniform1f(u.uMeshYMax, meshYMax);
+  if (u.uMeshR != null) gl.uniform1f(u.uMeshR, meshR);
+  if (u.uMeshYMax != null) gl.uniform1f(u.uMeshYMax, meshYMax);
 }
 
 function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, activePlay = false) {
@@ -68,45 +117,147 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, acti
     else ctx.hypShutFade += (targetShutFade - ctx.hypShutFade) * 0.25;
     const bw = hypZoomGL.blendWeight() * ctx.hypShutFade;
     ctx.lastHypEffBlend = bw;
-    if (u.uHypChildDye !== undefined && u.uHypChildDye !== null) {
-      gl.uniform1i(u.uHypChildDye, hypZoomGL.dyeTex().attach(6));
-    }
-    if (u.uHypChildParams !== undefined && u.uHypChildParams !== null) {
-      gl.uniform2f(u.uHypChildParams, hr > 0 ? 0.5 / hr : 0, bw);
-    }
-    if (u.uHypChildDyeRes !== undefined && u.uHypChildDyeRes !== null) {
-      gl.uniform1f(u.uHypChildDyeRes, hypZoomGL.dyeRes);
-    }
-    if (u.uHypChildInvC !== undefined && u.uHypChildInvC !== null) {
+    if (u.uHypChildDye != null) gl.uniform1i(u.uHypChildDye, hypZoomGL.dyeTex().attach(6));
+    if (u.uHypChildParams != null) gl.uniform2f(u.uHypChildParams, hr > 0 ? 0.5 / hr : 0, bw);
+    if (u.uHypChildDyeRes != null) gl.uniform1f(u.uHypChildDyeRes, hypZoomGL.dyeRes);
+    if (u.uHypChildInvC != null) {
       const invC = typeof hypZoomGL.childInvC === 'function' ? hypZoomGL.childInvC() : IDENTITY_MAT3;
       gl.uniformMatrix3fv(u.uHypChildInvC, false, toColMajor3(invC, mat3Scratch));
     }
   } else {
     ctx.lastHypEffBlend = 0;
-    if (u.uHypChildDye !== undefined && u.uHypChildDye !== null) gl.uniform1i(u.uHypChildDye, 0);
-    if (u.uHypChildParams !== undefined && u.uHypChildParams !== null) gl.uniform2f(u.uHypChildParams, 0, 0);
-    if (u.uHypChildDyeRes !== undefined && u.uHypChildDyeRes !== null) gl.uniform1f(u.uHypChildDyeRes, 0);
-    if (u.uHypChildInvC !== undefined && u.uHypChildInvC !== null) {
-      gl.uniformMatrix3fv(u.uHypChildInvC, false, toColMajor3(IDENTITY_MAT3, mat3Scratch));
+    if (u.uHypChildDye != null) gl.uniform1i(u.uHypChildDye, 0);
+    if (u.uHypChildParams != null) gl.uniform2f(u.uHypChildParams, 0, 0);
+    if (u.uHypChildDyeRes != null) gl.uniform1f(u.uHypChildDyeRes, 0);
+    if (u.uHypChildInvC != null) gl.uniformMatrix3fv(u.uHypChildInvC, false, toColMajor3(IDENTITY_MAT3, mat3Scratch));
+  }
+}
+
+function shouldDeferColdChild(ctx, existing, activePlayOrPaint, shut, zooming, activeMovingTouch) {
+  const ready = !!(existing && (existing.isReady() || (ctx.hasParallelCompile && existing.pollReady())));
+  const { isPhone, isTouch, renderCount } = ctx;
+  return !ready && (zooming || (!activePlayOrPaint && (shut || activeMovingTouch || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
+}
+
+function startParallelBgChild(ctx, existing, ensureFn) {
+  if (!existing && ctx.hasParallelCompile && !(ctx.isPhone || ctx.isTouch)) {
+    const bg = ensureFn({ staggered: true });
+    if (bg) bg.pollReady();
+  }
+}
+
+function ensureAndWarmChild(ctx, existing, ensureFn) {
+  const z = existing || ensureFn({ staggered: ctx.isPhone || ctx.isTouch || ctx.hasParallelCompile });
+  if (z && !z.isReady()) {
+    if (ctx.hasParallelCompile && !ctx.isPhone && !ctx.isTouch) z.pollReady();
+    else z.warmStep(1);
+  }
+  return z;
+}
+
+function syncReadyChildWindow(ctx, z, domain, opts, shut, activePlayOrPaint, activeMovingTouch) {
+  if (!z || !z.isReady()) return false;
+  if (ctx.renderCount >= 6 && (!shut || activePlayOrPaint) && (!activeMovingTouch || activePlayOrPaint) && typeof z.isSplatReady === 'function' && !z.isSplatReady()) {
+    z.warmStep(1);
+  }
+  const on = z.syncWindow(domain, opts);
+  const tr = typeof z.didTransition === 'function' ? z.didTransition() : null;
+  if (tr) ctx.pendingTransitions.push(tr);
+  ctx.setVp(0, 0);
+  return on;
+}
+
+function dropDisabledChild(ctx, existing, lowTier, tierR) {
+  const prevBlend = typeof existing.blendWeight === 'function' ? existing.blendWeight() : 0;
+  if (prevBlend > 0.15) {
+    ctx.pendingTransitions.push({
+      kind: 'child-drop',
+      prevBlend: +prevBlend.toFixed(3),
+      tier: tierR,
+      abrupt: prevBlend >= 0.45 && lowTier,
+      score: Math.min(0.95, 0.35 + prevBlend * 0.4),
+    });
+  }
+  existing.invalidate();
+}
+
+function warmIdleChild(ctx, existing, ensureFn, canWarm, allowShut, zooming, activeMovingTouch, stagger) {
+  if (!canWarm) return;
+  const { isPhone, isTouch, hasParallelCompile, renderCount } = ctx;
+  if (renderCount >= (hasParallelCompile ? 1 : 6) && !zooming && allowShut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
+    const z = existing || ensureFn({ staggered: stagger });
+    if (z && (!z.isReady() || (typeof z.isSplatReady === 'function' && !z.isSplatReady()))) {
+      if (hasParallelCompile && !isPhone && !isTouch) z.pollReady();
+      else z.warmStep(1);
     }
   }
+}
+
+function stepChildLifecycle(ctx, viewKey, existing, ensureFn, wantActive, flagOn, lowTier, tierR, activePlayOrPaint, shut, zooming, activeMovingTouch, needChild = true, allowShutIdle = !shut || activePlayOrPaint, idleStagger = ctx.isPhone || ctx.isTouch || ctx.hasParallelCompile) {
+  if (wantActive) {
+    if (shouldDeferColdChild(ctx, existing, activePlayOrPaint, shut, zooming, activeMovingTouch)) {
+      if (needChild) startParallelBgChild(ctx, existing, ensureFn);
+      ctx[viewKey] = null;
+      return 'deferred';
+    }
+    return needChild ? ensureAndWarmChild(ctx, existing, ensureFn) : null;
+  }
+  let fadeChild = null;
+  if (existing && existing.isActive()) {
+    if (!flagOn) { ctx[viewKey] = null; dropDisabledChild(ctx, existing, lowTier, tierR); }
+    else fadeChild = existing;
+  } else {
+    ctx[viewKey] = null;
+  }
+  warmIdleChild(ctx, existing, ensureFn, !lowTier && flagOn, allowShutIdle, zooming, activeMovingTouch, idleStagger);
+  return fadeChild ? 'fade' : null;
+}
+
+function applyChildStep(ctx, viewKey, existing, step, domain, viewState, syncOpts, shut, activePlayOrPaint, activeMovingTouch) {
+  if (step === 'fade') {
+    ctx[viewKey] = { ...viewState, forceFadeOut: true, synced: true };
+    return fadeOutChildWindow(ctx, existing, domain, { ...syncOpts, forceFadeOut: true });
+  }
+  ctx[viewKey] = { ...viewState, synced: false };
+  if (step.isReady()) {
+    ctx[viewKey].synced = true;
+    return syncReadyChildWindow(ctx, step, domain, syncOpts, shut, activePlayOrPaint, activeMovingTouch);
+  }
+  return false;
+}
+
+function isChildActiveNow(prevActive, raw) {
+  return prevActive ? raw > 0.02 : raw > 0.15;
+}
+
+function bindHypScreenUniforms(ctx, frame, u, meshMode, meshR, meshYMax, outW, outH, dprScale) {
+  const { W, H, cx, cy, Rpx, curDpr, G } = frame;
+  const gl = ctx.gl;
+  setMeshUniforms(gl, u, cx, cy, W, H, meshMode, meshR, meshYMax);
+  gl.uniform1i(u.uChart, G.chartId);
+  gl.uniform4f(u.uUhp, G.y0, G.S, G.cosA, G.sinA);
+  gl.uniform1f(u.uRpx, Rpx);
+  gl.uniform1f(u.uDpr, curDpr * dprScale);
+  gl.uniform2f(u.uInvPxScale, W / outW, H / outH);
+  if (u.uDomCenter != null) gl.uniform2f(u.uDomCenter, ctx.domCx, ctx.domCy);
+  if (u.uDomHalf != null) gl.uniform2f(u.uDomHalf, ctx.domHx, ctx.domHy);
 }
 
 /** A colour symmetry's three inks for the painter (color-sym.js, inkBasis): what its applyColorSym3 permutes. */
 function bindInkBasis(gl, u, basis) {
   if (!basis) return;
-  if (u.uInk !== undefined && u.uInk !== null) gl.uniformMatrix3fv(u.uInk, false, basis.M);
-  if (u.uInkInv !== undefined && u.uInkInv !== null) gl.uniformMatrix3fv(u.uInkInv, false, basis.Minv);
+  if (u.uInk != null) gl.uniformMatrix3fv(u.uInk, false, basis.M);
+  if (u.uInkInv != null) gl.uniformMatrix3fv(u.uInkInv, false, basis.Minv);
 }
 
 function bindCuspDisplay(gl, cuspGL, u, hasCusps, show = true) {
   if (hasCusps && show) {
     cuspGL.bindForDisplay(u, 0);
   } else {
-    if (u.uCuspCount !== undefined && u.uCuspCount !== null) gl.uniform1i(u.uCuspCount, 0);
+    if (u.uCuspCount != null) gl.uniform1i(u.uCuspCount, 0);
     for (let i = 0; i < CUSP_DYE_UNIFORMS.length; i++) {
       const name = CUSP_DYE_UNIFORMS[i];
-      if (u[name] !== undefined && u[name] !== null) gl.uniform1i(u[name], 0);
+      if (u[name] != null) gl.uniform1i(u[name], 0);
     }
   }
 }
@@ -116,31 +267,29 @@ function bindEuclidChartUniforms(ctx, frame, u) {
   const gl = ctx.gl;
   const mat3Scratch = ctx.mat3Scratch;
   const { Ge, euclidChartId, Rpx, curDpr, cx, cy, subtypeE, shut, before } = frame;
-  if (u.uEuclidChart !== undefined && u.uEuclidChart !== null) {
-    gl.uniform1i(u.uEuclidChart, euclidChartId);
-  }
-  if (u.uRpx !== undefined && u.uRpx !== null) gl.uniform1f(u.uRpx, Ge ? Ge.Rpx : Rpx);
-  if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, curDpr);
-  if (u.uCenter !== undefined && u.uCenter !== null) gl.uniform2f(u.uCenter, Ge ? Ge.cx : cx, Ge ? Ge.cy : cy);
-  if (u.uEuclidParam !== undefined && u.uEuclidParam !== null && Ge) {
+  if (u.uEuclidChart != null) gl.uniform1i(u.uEuclidChart, euclidChartId);
+  if (u.uRpx != null) gl.uniform1f(u.uRpx, Ge ? Ge.Rpx : Rpx);
+  if (u.uDpr != null) gl.uniform1f(u.uDpr, curDpr);
+  if (u.uCenter != null) gl.uniform2f(u.uCenter, Ge ? Ge.cx : cx, Ge ? Ge.cy : cy);
+  if (u.uEuclidParam != null && Ge) {
     if (euclidChartId === 1) gl.uniform4f(u.uEuclidParam, Ge.projR, 0, 0, 0);
     else if (euclidChartId === 2) gl.uniform4f(u.uEuclidParam, Ge.stereoR, 0, 0, 0);
     else if (euclidChartId === 3) gl.uniform4f(u.uEuclidParam, Ge.ringKappa, Ge.ringMid, 0, 0);
     else if (euclidChartId === 4) gl.uniform4f(u.uEuclidParam, Ge.lpScale, Ge.lpLogCenter, 0, 0);
     else gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
   }
-  if (u.uRiemannT !== undefined && u.uRiemannT !== null) {
+  if (u.uRiemannT != null) {
     mat3Scratch.set((Ge && Ge.riemannView) || defaultRiemannView(subtypeE || 'wallpaper'));
     gl.uniformMatrix3fv(u.uRiemannT, false, mat3Scratch);
   }
-  if (u.uRiemannTPrev !== undefined && u.uRiemannTPrev !== null) {
+  if (u.uRiemannTPrev != null) {
     const rvPrev = (shut && before && Array.isArray(before.riemannView) && before.riemannView.length === 9)
       ? before.riemannView
       : ((Ge && Ge.riemannView) || defaultRiemannView(subtypeE || 'wallpaper'));
     mat3Scratch.set(rvPrev);
     gl.uniformMatrix3fv(u.uRiemannTPrev, false, mat3Scratch);
   }
-  if (u.uLpPanYPrev !== undefined && u.uLpPanYPrev !== null) {
+  if (u.uLpPanYPrev != null) {
     const lpCenterCur = Ge ? Ge.lpLogCenter : 0;
     const lpCenterPrev = (Ge && shut && before && Number.isFinite(before.lpPanY))
       ? Ge.lpLogR0 + clampLpPanY(before.lpPanY)
@@ -168,64 +317,24 @@ function recordRenderTransitionsAndMetrics(
   const { W, H, wPx, hPx, tierR, activeDrs } = frame;
   const { prevRenderInfo, pendingTransitions } = ctx;
   const domainSeq = ctx.domainSeq;
-  if (ctx.renderCount >= 2 && prevRenderInfo.domainSeq === domainSeq) {
-    const prevArea = prevRenderInfo.wPx * prevRenderInfo.hPx;
-    const curArea = wPx * hPx;
-    if (prevArea > 0 && prevRenderInfo.W === W && prevRenderInfo.H === H && Math.max(curArea / prevArea, prevArea / curArea) >= 1.20) {
-      pendingTransitions.push({
-        kind: 'render-res',
-        fromPx: `${prevRenderInfo.wPx}x${prevRenderInfo.hPx}`,
-        toPx: `${wPx}x${hPx}`,
-        areaRatio: +(curArea / prevArea).toFixed(2),
-        tier: tierR,
-        abrupt: false,
-      });
+  const cP = prevRenderInfo, area = wPx * hPx, prevArea = cP.wPx * cP.hPx;
+  if (ctx.renderCount >= 2 && cP.domainSeq === domainSeq) {
+    if (prevArea > 0 && cP.W === W && cP.H === H && Math.max(area / prevArea, prevArea / area) >= 1.20) {
+      pendingTransitions.push({ kind: 'render-res', fromPx: `${cP.wPx}x${cP.hPx}`, toPx: `${wPx}x${hPx}`, areaRatio: +(area / prevArea).toFixed(2), tier: tierR, abrupt: false });
     }
-    if ((prevRenderInfo.displayFilter && prevRenderInfo.displayFilter !== filterName)
-      || (prevRenderInfo.bloomLevels && prevRenderInfo.bloomLevels !== effBloom)) {
-      pendingTransitions.push({
-        kind: 'quality-switch',
-        fromTier: prevRenderInfo.tier,
-        toTier: tierR,
-        fromFilter: prevRenderInfo.displayFilter,
-        toFilter: filterName,
-        fromBloom: prevRenderInfo.bloomLevels,
-        toBloom: effBloom,
-        abrupt: false,
-      });
+    if ((cP.displayFilter && cP.displayFilter !== filterName) || (cP.bloomLevels && cP.bloomLevels !== effBloom)) {
+      pendingTransitions.push({ kind: 'quality-switch', fromTier: cP.tier, toTier: tierR, fromFilter: cP.displayFilter, toFilter: filterName, fromBloom: cP.bloomLevels, toBloom: effBloom, abrupt: false });
     }
-    if (!prevRenderInfo.childActive && childActive && !pendingTransitions.some((x) => x && x.kind === 'child-init')) {
-      pendingTransitions.push({
-        kind: 'child-init',
-        tier: tierR,
-        prevBlend: +prevRenderInfo.childBlend.toFixed(3),
-        toBlend: +childBlend.toFixed(3),
-        initial: ctx.rendersSinceDomain <= 45,
-        abrupt: false,
-      });
-    } else if (prevRenderInfo.childActive && !childActive) {
-      const trKind = prevRenderInfo.childBlend > 0.15 ? 'child-drop' : 'child-exit';
+    if (!cP.childActive && childActive && !pendingTransitions.some((x) => x && x.kind === 'child-init')) {
+      pendingTransitions.push({ kind: 'child-init', tier: tierR, prevBlend: +cP.childBlend.toFixed(3), toBlend: +childBlend.toFixed(3), initial: ctx.rendersSinceDomain <= 45, abrupt: false });
+    } else if (cP.childActive && !childActive) {
+      const trKind = cP.childBlend > 0.15 ? 'child-drop' : 'child-exit';
       if (!pendingTransitions.some((x) => x && x.kind === trKind)) {
-        pendingTransitions.push({
-          kind: trKind,
-          tier: tierR,
-          prevBlend: +prevRenderInfo.childBlend.toFixed(3),
-          abrupt: false,
-        });
+        pendingTransitions.push({ kind: trKind, tier: tierR, prevBlend: +cP.childBlend.toFixed(3), abrupt: false });
       }
     }
   }
-  prevRenderInfo.W = W; prevRenderInfo.H = H;
-  prevRenderInfo.wPx = wPx; prevRenderInfo.hPx = hPx;
-  prevRenderInfo.dyeRes = dyeRes;
-  prevRenderInfo.simRes = simRes;
-  prevRenderInfo.tier = tierR;
-  prevRenderInfo.displayFilter = filterName;
-  prevRenderInfo.bloomLevels = effBloom;
-  prevRenderInfo.drsScale = activeDrs;
-  prevRenderInfo.childActive = childActive;
-  prevRenderInfo.childBlend = childBlend;
-  prevRenderInfo.domainSeq = domainSeq;
+  Object.assign(cP, { W, H, wPx, hPx, dyeRes, simRes, tier: tierR, displayFilter: filterName, bloomLevels: effBloom, drsScale: activeDrs, childActive, childBlend, domainSeq });
 
   const pWorst = Number.isFinite(parentWorstPpt) && parentWorstPpt > 0 ? parentWorstPpt : worstPpt;
   const effWorstForSim = (!ctx.multiscale && childActive) ? pWorst : worstPpt;
@@ -281,15 +390,11 @@ export function renderSphericalBranch(ctx, frame) {
     Gs,
   });
   const activePlayOrPaint = !!(frame.playing || frame.painting);
-  const parentGridS = computeViewportPptGrid(currentDomain, chart, {
-    W,
-    H,
-    zoom,
-    dpr: curDpr,
-    dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
-    peircePan: picToDom && picToDom.peircePan,
-    view: picToDom && picToDom.view,
-  });
+  const pptGridOptsS = {
+    W, H, zoom, dpr: curDpr, dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
+    peircePan: picToDom && picToDom.peircePan, view: picToDom && picToDom.view,
+  };
+  const parentGridS = computeViewportPptGrid(currentDomain, chart, pptGridOptsS);
   let sphereChildOn = false;
   const sphereFlagOn = !!flag('fluid.sphereZoom');
   const existingSphereZoom = ctx.sphereZoomGL;
@@ -298,117 +403,31 @@ export function renderSphericalBranch(ctx, frame) {
     ? Math.min(parentGridS.worstPpt, parentGridS.centerPpt * 1.35)
     : parentGridS.worstPpt;
   const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || enterPptS > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));
-  if (wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive)) {
-    const szReady = !!(existingSphereZoom && (existingSphereZoom.isReady() || (ctx.hasParallelCompile && existingSphereZoom.pollReady())));
-    const allowColdDeferS = !activePlayOrPaint;
-    const deferColdChildS = !szReady && (zooming || (allowColdDeferS && (shut || activeMovingTouch || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
-    if (deferColdChildS) {
-      if (!existingSphereZoom && ctx.hasParallelCompile && !(isPhone || isTouch)) {
-        const szBg = ctx.ensureSphereZoomGL({ staggered: true });
-        if (szBg) szBg.pollReady();
-      }
-      ctx.lastViewS = null;
-      const szCur = ctx.sphereZoomGL;
-      sphereChildOn = !!(szCur && szCur.isActive());
-    } else {
-      const szg = ctx.sphereZoomGL || ctx.ensureSphereZoomGL({ staggered: isPhone || isTouch || ctx.hasParallelCompile });
-      const sSuppress = !activePlayOrPaint && (
-        frame.nTaps >= 8
-        || frame.mAlphaR >= 0.85
-        || !!(szg && typeof szg.isSuppressed === 'function' && szg.isSuppressed() && (frame.nTaps >= 6 || frame.mAlphaR > 0.45))
-      );
-      ctx.lastViewS = {
-        B: spPlan.B,
-        wantHalfR: spPlan.wantHalfR,
-        zoom,
-        parentPpt: parentGridS.worstPpt,
-        forceFadeOut: false,
-        suppress: sSuppress,
-        synced: false,
-      };
-      if (szg) {
-        if (!szg.isReady()) {
-          if (ctx.hasParallelCompile && !isPhone && !isTouch) szg.pollReady();
-          else szg.warmStep(1);
-        }
-        if (szg.isReady()) {
-          if (renderCount >= 6 && (!shut || activePlayOrPaint) && (!activeMovingTouch || activePlayOrPaint) && typeof szg.isSplatReady === 'function' && !szg.isSplatReady()) {
-            szg.warmStep(1);
-          }
-          const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
-          const sParentVelTex = typeof sg.velTex === 'function' ? sg.velTex() : null;
-          ctx.lastViewS.synced = true;
-          sphereChildOn = szg.syncWindow(currentDomain, {
-            B: spPlan.B,
-            wantHalfR: spPlan.wantHalfR,
-            zoom,
-            parentPpt: enterPptS,
-            parentVelTex: sParentVelTex,
-            parentDyeTex: sParentTex,
-            simTime,
-            dt: ctx.lastStepDt,
-            suppress: sSuppress,
-            dyeOnly: ctx.dyeOnly,
-          });
-          const tr = typeof szg.didTransition === 'function' ? szg.didTransition() : null;
-          if (tr) pendingTransitions.push(tr);
-          ctx.setVp(0, 0);
-        }
-      }
-    }
-  } else {
-    if (existingSphereZoom && existingSphereZoom.isActive()) {
-      if (!sphereFlagOn) {
-        ctx.lastViewS = null;
-        const prevBlend = typeof existingSphereZoom.blendWeight === 'function' ? existingSphereZoom.blendWeight() : 0;
-        if (prevBlend > 0.15) {
-          pendingTransitions.push({
-            kind: 'child-drop',
-            prevBlend: +prevBlend.toFixed(3),
-            tier: tierR,
-            abrupt: prevBlend >= 0.45 && lowTierS,
-            score: Math.min(0.95, 0.35 + prevBlend * 0.4),
-          });
-        }
-        existingSphereZoom.invalidate();
-      } else {
-        const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
-        const sParentVelTex = typeof sg.velTex === 'function' ? sg.velTex() : null;
-        ctx.lastViewS = {
-          B: spPlan.B,
-          wantHalfR: spPlan.wantHalfR,
-          zoom,
-          parentPpt: parentGridS.worstPpt,
-          forceFadeOut: true,
-          suppress: false,
-          synced: true,
-        };
-        sphereChildOn = existingSphereZoom.syncWindow(currentDomain, {
-          B: spPlan.B,
-          wantHalfR: spPlan.wantHalfR,
-          zoom,
-          parentPpt: enterPptS,
-          parentVelTex: sParentVelTex,
-          parentDyeTex: sParentTex,
-          simTime,
-          dt: ctx.lastStepDt,
-          forceFadeOut: true,
-          dyeOnly: ctx.dyeOnly,
-        });
-        const tr = typeof existingSphereZoom.didTransition === 'function' ? existingSphereZoom.didTransition() : null;
-        if (tr) pendingTransitions.push(tr);
-        ctx.setVp(0, 0);
-      }
-    } else {
-      ctx.lastViewS = null;
-    }
-    if (!lowTierS && sphereFlagOn && renderCount >= (ctx.hasParallelCompile ? 1 : 6) && !zooming && !shut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
-      const szg = ctx.sphereZoomGL || ctx.ensureSphereZoomGL({ staggered: isPhone || isTouch || ctx.hasParallelCompile });
-      if (szg && (!szg.isReady() || (typeof szg.isSplatReady === 'function' && !szg.isSplatReady()))) {
-        if (ctx.hasParallelCompile && !isPhone && !isTouch) szg.pollReady();
-        else szg.warmStep(1);
-      }
-    }
+  const sStep = stepChildLifecycle(
+    ctx, 'lastViewS', existingSphereZoom, ctx.ensureSphereZoomGL,
+    wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive), sphereFlagOn,
+    lowTierS, tierR, activePlayOrPaint, shut, zooming, activeMovingTouch, true, !shut,
+  );
+  if (sStep === 'deferred') {
+    const szCur = ctx.sphereZoomGL;
+    sphereChildOn = !!(szCur && szCur.isActive());
+  } else if (sStep) {
+    const isFade = sStep === 'fade';
+    const sSuppress = !isFade && !activePlayOrPaint && (
+      frame.nTaps >= 8 || frame.mAlphaR >= 0.85
+      || !!(typeof sStep.isSuppressed === 'function' && sStep.isSuppressed() && (frame.nTaps >= 6 || frame.mAlphaR > 0.45))
+    );
+    sphereChildOn = applyChildStep(
+      ctx, 'lastViewS', existingSphereZoom, sStep, currentDomain,
+      { B: spPlan.B, wantHalfR: spPlan.wantHalfR, zoom, parentPpt: parentGridS.worstPpt, ...(isFade ? null : { forceFadeOut: false }), suppress: isFade ? false : sSuppress },
+      {
+        B: spPlan.B, wantHalfR: spPlan.wantHalfR, zoom, parentPpt: enterPptS,
+        parentVelTex: typeof sg.velTex === 'function' ? sg.velTex() : null,
+        parentDyeTex: typeof sg.dyeTex === 'function' ? sg.dyeTex() : null,
+        simTime, dt: ctx.lastStepDt, ...(isFade ? null : { suppress: sSuppress }), dyeOnly: ctx.dyeOnly,
+      },
+      shut, activePlayOrPaint, activeMovingTouch,
+    );
   }
   if (!zooming && (!shut || activePlayOrPaint) && !activeMovingTouch && renderCount >= (ctx.hasParallelCompile ? 1 : (isPhone || isTouch ? 6 : 2)) && typeof sg.warmStep === 'function') {
     sg.warmStep(1);
@@ -466,35 +485,26 @@ export function renderSphericalBranch(ctx, frame) {
     ctx.setVp(0, 0);
   }
   if (ok && bloomActive) {
-    const fastBloomS = (isPhone && (tierR >= 1 || mAlphaR > 0.25))
-      || (frame.gpuClassNow === 'tablet_high' && mAlphaR > 0.35 && wPx * hPx > 2.0e6);
-    bp.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine, fast: fastBloomS });
+    bp.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine, fast: isFastBloom(ctx, frame) });
     ctx.lastSceneTex = bp.sceneTex();
   }
   const sChildBlendRaw = (ok && sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive())
     ? (typeof sphereZoomGL.effectiveBlendWeight === 'function' ? sphereZoomGL.effectiveBlendWeight() : sphereZoomGL.blendWeight())
     : 0;
-  const sChildActive = !!(sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive()
-    && (prevRenderInfo.childActive ? sChildBlendRaw > 0.02 : sChildBlendRaw > 0.15));
+  const sChildActive = !!(sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive() && isChildActiveNow(prevRenderInfo.childActive, sChildBlendRaw));
   const lastViewS = ctx.lastViewS;
-  const fidelityGridS = computeViewportPptGrid(currentDomain, chart, {
-    W,
-    H,
-    zoom,
-    dpr: curDpr,
-    dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
-    peircePan: picToDom && picToDom.peircePan,
-    view: picToDom && picToDom.view,
-    sphereChild: sChildActive
-      ? {
+  const fidelityGridS = sChildActive
+    ? computeViewportPptGrid(currentDomain, chart, {
+        ...pptGridOptsS,
+        sphereChild: {
           active: true,
           B: (typeof sphereZoomGL.basis === 'function' ? sphereZoomGL.basis() : null) || (lastViewS ? lastViewS.B : spPlan.B),
           halfR: sphereZoomGL.halfR(),
           dyeRes: sphereZoomGL.dyeRes,
           blendWeight: sChildBlendRaw,
-        }
-      : null,
-  });
+        },
+      })
+    : parentGridS;
   const sFilterName = useBilinear ? 'bilinear' : 'catmull';
   const sEffBloom = bloomActive ? bloomLevels : 0;
   const sChildBlend = sChildActive ? sChildBlendRaw : 0;
@@ -563,22 +573,11 @@ export function renderEuclideanBranch(ctx, frame, out) {
       ? (currentDomain.rosette ? Math.min(eMax * 0.91, rawWantSpan) : rawWantSpan)
       : Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, Ge ? Ge.originScale : scaleE)));
   }
-  const parentGridE = computeViewportPptGrid(currentDomain, chart, {
-    W,
-    H,
-    zoom,
-    dpr: curDpr,
-    dyeRes: DYE_RES,
-    cx,
-    cy,
-    Rpx,
-    scaleE,
-    subtype: subtypeE,
-    cellScale: args.cellScale || 1,
-    riemannView: args.riemannView,
-    lpPanY: args.lpPanY || 0,
-    Vi,
-  });
+  const pptGridOptsE = {
+    W, H, zoom, dpr: curDpr, dyeRes: DYE_RES, cx, cy, Rpx, scaleE,
+    subtype: subtypeE, cellScale: args.cellScale || 1, riemannView: args.riemannView, lpPanY: args.lpPanY || 0, Vi,
+  };
+  const parentGridE = computeViewportPptGrid(currentDomain, chart, pptGridOptsE);
   const activePlayOrPaintE = !!(frame.playing || frame.painting);
   const ringR0 = (euclidChartId === 3 && Ge) ? (Ge.ringMid * Math.exp(-(currentDomain.stripHalf || 1.5) / Math.max(1e-4, Ge.ringKappa))) : 0;
   const ringOffscreen = euclidChartId === 3 && ringR0 > 0.5 * Math.hypot(W, H);
@@ -589,102 +588,31 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const enterChildPptE = euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD;
   const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > enterChildPptE);
   let zoomChildOn = false;
-  if (wantChildE || (!lowTierE && zoomWasActive && canStayChildE)) {
-    const needChild = existingZoomGL || canChildE;
-    const zgReady = !!(existingZoomGL && (existingZoomGL.isReady() || (ctx.hasParallelCompile && existingZoomGL.pollReady())));
-    const allowColdDeferE = !activePlayOrPaintE;
-    const deferColdChildE = !zgReady && (zooming || (allowColdDeferE && (shut || activeMovingTouch || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
-    if (deferColdChildE) {
-      // Hold cold zoom child FBO creation/reseeds steady during active pinch/wheel/swipe.
-      // If KHR_parallel_shader_compile is available, start compiling child shaders off the main thread.
-      if (needChild && !existingZoomGL && ctx.hasParallelCompile && !(isPhone || isTouch)) {
-        const zgBg = ctx.ensureZoomGL({ staggered: true });
-        if (zgBg) zgBg.pollReady();
-      }
-      ctx.lastViewE = null;
-      const zgCur = ctx.zoomGL;
-      if (zgCur && zgCur.isActive()) {
-        const rc = zgCur.rect();
-        const halfS = 0.5 * rc.span;
-        zoomChildOn = rc.span > 0
-          && wantSpan <= rc.span * 0.98
-          && Math.abs(camX - (rc.originX + halfS)) + 0.5 * wantSpan <= halfS
-          && Math.abs(camY - (rc.originY + halfS)) + 0.5 * wantSpan <= halfS;
-      }
-    } else {
-      ctx.lastViewE = { camX, camY, wantSpan, zoom, forceFadeOut: false, synced: false };
-      if (needChild) {
-        const zg = ctx.zoomGL || ctx.ensureZoomGL({ staggered: isPhone || isTouch || ctx.hasParallelCompile });
-        if (zg) {
-          if (!zg.isReady()) {
-            if (ctx.hasParallelCompile && !isPhone && !isTouch) zg.pollReady();
-            else zg.warmStep(1);
-          }
-          if (zg.isReady()) {
-            if (renderCount >= 6 && (!shut || activePlayOrPaintE) && (!activeMovingTouch || activePlayOrPaintE) && typeof zg.isSplatReady === 'function' && !zg.isSplatReady()) {
-              zg.warmStep(1);
-            }
-            ctx.lastViewE.synced = true;
-            zoomChildOn = zg.syncWindow(currentDomain, {
-              camX,
-              camY,
-              wantSpan,
-              zoom,
-              parentVelTex: ctx.velFbo.read,
-              parentDyeTex: ctx.shownDye(),
-              parentDyeRes: DYE_RES,
-              simTime,
-              dt: ctx.lastStepDt,
-            });
-            const tr = typeof zg.didTransition === 'function' ? zg.didTransition() : null;
-            if (tr) pendingTransitions.push(tr);
-            ctx.setVp(0, 0);
-          }
-        }
-      }
+  const eStep = stepChildLifecycle(
+    ctx, 'lastViewE', existingZoomGL, ctx.ensureZoomGL,
+    wantChildE || (!lowTierE && zoomWasActive && canStayChildE), true,
+    lowTierE, frame.tierR, activePlayOrPaintE, shut, zooming, activeMovingTouch,
+    !!(existingZoomGL || canChildE), !shut || activePlayOrPaintE, true,
+  );
+  if (eStep === 'deferred') {
+    const zgCur = ctx.zoomGL;
+    if (zgCur && zgCur.isActive()) {
+      const rc = zgCur.rect(), halfS = 0.5 * rc.span;
+      zoomChildOn = rc.span > 0
+        && wantSpan <= rc.span * 0.98
+        && Math.abs(camX - (rc.originX + halfS)) + 0.5 * wantSpan <= halfS
+        && Math.abs(camY - (rc.originY + halfS)) + 0.5 * wantSpan <= halfS;
     }
-  } else {
-    if (existingZoomGL && existingZoomGL.isActive()) {
-      ctx.lastViewE = { camX, camY, wantSpan, zoom, forceFadeOut: true, synced: true };
-      zoomChildOn = existingZoomGL.syncWindow(currentDomain, {
-        camX,
-        camY,
-        wantSpan,
-        zoom,
-        parentVelTex: ctx.velFbo.read,
-        parentDyeTex: ctx.shownDye(),
-        parentDyeRes: DYE_RES,
-        simTime,
-        dt: ctx.lastStepDt,
-        forceFadeOut: true,
-      });
-      const tr = typeof existingZoomGL.didTransition === 'function' ? existingZoomGL.didTransition() : null;
-      if (tr) pendingTransitions.push(tr);
-      ctx.setVp(0, 0);
-    } else {
-      ctx.lastViewE = null;
-    }
-    if (!lowTierE && renderCount >= (ctx.hasParallelCompile ? 1 : 6) && !zooming && (!shut || activePlayOrPaintE) && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
-      const zg = ctx.zoomGL || ctx.ensureZoomGL({ staggered: true });
-      if (zg && (!zg.isReady() || (typeof zg.isSplatReady === 'function' && !zg.isSplatReady()))) {
-        if (ctx.hasParallelCompile && !isPhone && !isTouch) zg.pollReady();
-        else zg.warmStep(1);
-      }
-    }
+  } else if (eStep) {
+    zoomChildOn = applyChildStep(
+      ctx, 'lastViewE', existingZoomGL, eStep, currentDomain,
+      { camX, camY, wantSpan, zoom, forceFadeOut: false },
+      { camX, camY, wantSpan, zoom, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.shownDye(), parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt },
+      shut, activePlayOrPaintE, activeMovingTouch,
+    );
   }
 
-  out.bloomPassRef = (frame.bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
-  out.bloomActive = !!(out.bloomPassRef && out.bloomPassRef.beginScene(wPx, hPx));
-  if (!out.bloomActive) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    ctx.syncViewport(wPx, hPx);
-    if (currentDomain.frieze || euclidChartId !== 0) {
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-    }
-  } else {
-    ctx.setVp(0, 0);
-  }
+  beginTwoDBloomScene(ctx, frame, out, currentDomain.frieze || euclidChartId !== 0);
 
   const invE = currentDomain.inv;
   const invPxX = W / wPx;
@@ -745,14 +673,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
 
   const shownDyeObjE = ctx.shownDye();
   const canMipE = !!(euclidChartId === 2 && !zoomChildOn && shownDyeObjE && shownDyeObjE.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR && frame.tierR < 2);
-  let didMipE = false;
-  if (canMipE) {
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, shownDyeObjE.tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    didMipE = true;
-  }
+  const didMipE = canMipE && setMipFilter(gl, shownDyeObjE, true);
 
   const bindDisplayE = (tapsVal, openVal, turnArg, dstLin = false) => {
     gl.useProgram(displayEP.prog);
@@ -779,38 +700,28 @@ export function renderEuclideanBranch(ctx, frame, out) {
     if (displayEP.u.uScreenToUvY !== undefined && displayEP.u.uScreenToUvY !== null) {
       gl.uniform3f(displayEP.u.uScreenToUvY, bx * sx, by * sy, bx * ox + by * oy + bt + (currentDomain.frieze ? 0.5 : 0.0));
     }
+    const bindUvMats = (M, loc0, loc1, locX, locY) => {
+      gl.uniform4f(loc0, M[0], M[1], M[2], 0);
+      gl.uniform4f(loc1, M[3], M[4], M[5], 0);
+      if (locX != null) {
+        const ax = invE[0] * M[0] + invE[1] * M[3], ay = invE[0] * M[1] + invE[1] * M[4], at = invE[0] * M[2] + invE[1] * M[5];
+        gl.uniform3f(locX, ax * sx, ay * sy, ax * ox + ay * oy + at);
+      }
+      if (locY != null) {
+        const bx = invE[2] * M[0] + invE[3] * M[3], by = invE[2] * M[1] + invE[3] * M[4], bt = invE[2] * M[2] + invE[3] * M[5];
+        gl.uniform3f(locY, bx * sx, by * sy, bx * ox + by * oy + bt + (currentDomain.frieze ? 0.5 : 0.0));
+      }
+    };
     if (tapsVal > 1) {
-      const Vp = before.Vi || Vi;
-      gl.uniform4f(displayEP.u.uVi0p, Vp[0], Vp[1], Vp[2], 0);
-      gl.uniform4f(displayEP.u.uVi1p, Vp[3], Vp[4], Vp[5], 0);
-      const axp = invE[0] * Vp[0] + invE[1] * Vp[3];
-      const ayp = invE[0] * Vp[1] + invE[1] * Vp[4];
-      const atp = invE[0] * Vp[2] + invE[1] * Vp[5];
-      const bxp = invE[2] * Vp[0] + invE[3] * Vp[3];
-      const byp = invE[2] * Vp[1] + invE[3] * Vp[4];
-      const btp = invE[2] * Vp[2] + invE[3] * Vp[5];
-      if (displayEP.u.uScreenToUvXp !== undefined && displayEP.u.uScreenToUvXp !== null) {
-        gl.uniform3f(displayEP.u.uScreenToUvXp, axp * sx, ayp * sy, axp * ox + ayp * oy + atp);
-      }
-      if (displayEP.u.uScreenToUvYp !== undefined && displayEP.u.uScreenToUvYp !== null) {
-        gl.uniform3f(displayEP.u.uScreenToUvYp, bxp * sx, byp * sy, bxp * ox + byp * oy + btp + (currentDomain.frieze ? 0.5 : 0.0));
-      }
+      bindUvMats(before.Vi || Vi, displayEP.u.uVi0p, displayEP.u.uVi1p, displayEP.u.uScreenToUvXp, displayEP.u.uScreenToUvYp);
     }
-    if (displayEP.u.uSkipSymFold !== undefined && displayEP.u.uSkipSymFold !== null) {
-      gl.uniform1i(displayEP.u.uSkipSymFold, skipSymFold ? 1 : 0);
-    }
+    if (displayEP.u.uSkipSymFold != null) gl.uniform1i(displayEP.u.uSkipSymFold, skipSymFold ? 1 : 0);
     const zoomGL = ctx.zoomGL;
-    if (displayEP.u.uChildRect !== undefined && displayEP.u.uChildRect !== null) {
-      if (zoomChildOn && zoomGL && zoomGL.isActive()) {
-        const rc = zoomGL.rect();
-        gl.uniform1i(displayEP.u.uChildDye, zoomGL.dyeTex().attach(1));
-        gl.uniform4f(displayEP.u.uChildRect, rc.originX, rc.originY, rc.invSpan, zoomGL.blendWeight());
-        gl.uniform1f(displayEP.u.uChildDyeRes, zoomGL.dyeRes);
-      } else {
-        gl.uniform1i(displayEP.u.uChildDye, 0);
-        gl.uniform4f(displayEP.u.uChildRect, 0, 0, 0, 0);
-        gl.uniform1f(displayEP.u.uChildDyeRes, 0);
-      }
+    if (displayEP.u.uChildRect != null) {
+      const childOn = zoomChildOn && zoomGL && zoomGL.isActive(), rc = childOn ? zoomGL.rect() : null;
+      gl.uniform1i(displayEP.u.uChildDye, childOn ? zoomGL.dyeTex().attach(1) : 0);
+      gl.uniform4f(displayEP.u.uChildRect, childOn ? rc.originX : 0, childOn ? rc.originY : 0, childOn ? rc.invSpan : 0, childOn ? zoomGL.blendWeight() : 0);
+      gl.uniform1f(displayEP.u.uChildDyeRes, childOn ? zoomGL.dyeRes : 0);
     }
     gl.bindVertexArray(ctx.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -916,46 +827,18 @@ export function renderEuclideanBranch(ctx, frame, out) {
       bindDisplayE(nTaps, shutOpen, turnVal, false);
     }
   } finally {
-    if (didMipE) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, shownDyeObjE.tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    }
+    if (didMipE) setMipFilter(gl, shownDyeObjE, false);
   }
   const zoomGL = ctx.zoomGL;
   const eChildBlendRaw = (zoomChildOn && zoomGL && zoomGL.isActive()) ? zoomGL.blendWeight() : 0;
-  const eChildActive = !!(zoomChildOn && zoomGL && zoomGL.isActive()
-    && (prevRenderInfo.childActive ? eChildBlendRaw > 0.02 : eChildBlendRaw > 0.15));
+  const eChildActive = !!(zoomChildOn && zoomGL && zoomGL.isActive() && isChildActiveNow(prevRenderInfo.childActive, eChildBlendRaw));
   const fidelityGridE = eChildActive
     ? computeViewportPptGrid(currentDomain, chart, {
-        W,
-        H,
-        zoom,
-        dpr: curDpr,
-        dyeRes: DYE_RES,
-        cx,
-        cy,
-        Rpx,
-        scaleE,
-        subtype: subtypeE,
-        cellScale: args.cellScale || 1,
-        riemannView: args.riemannView,
-        lpPanY: args.lpPanY || 0,
-        Vi,
-        euclidChild: {
-          active: true,
-          ...zoomGL.rect(),
-          dyeRes: zoomGL.dyeRes,
-          blendWeight: zoomGL.blendWeight(),
-        },
+        ...pptGridOptsE,
+        euclidChild: { active: true, ...zoomGL.rect(), dyeRes: zoomGL.dyeRes, blendWeight: zoomGL.blendWeight() },
       })
     : parentGridE;
-  out.fidelityChildActive = eChildActive;
-  out.fidelityChildSpan = eChildActive ? zoomGL.rect().span : 0;
-  out.fidelityCenterPpt = fidelityGridE.centerPpt;
-  out.fidelityWorstPpt = fidelityGridE.worstPpt;
-  out.fidelityPpt = fidelityGridE.worstPpt;
-  out.fidelityParentWorstPpt = parentGridE.worstPpt;
+  setFidelityOut(out, fidelityGridE, parentGridE, eChildActive, eChildActive ? zoomGL.rect().span : 0);
 }
 
 function syncHyperbolicChild(ctx, frame, M, lowTierH) {
@@ -1040,113 +923,23 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const wantHypEnter = !lowTierH && hypFlagOn && !deferSwipeEnterH && (zoom > 1.38 || (isUhpH && parentGridH.worstPpt > hypCuspMinPpt) || parentGridH.worstPpt > enterPptH);
   const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.18 || (isUhpH && parentGridH.worstPpt > hypCuspStayPpt) || parentGridH.worstPpt > stayPptH);
   let hypChildOn = false;
-  if (wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay)) {
-    const hzgReady = !!(existingHypZoom && (existingHypZoom.isReady() || (ctx.hasParallelCompile && existingHypZoom.pollReady())));
-    const allowColdDeferH = !activePlayOrPaintH;
-    const deferColdChildH = !hzgReady && (zooming || (allowColdDeferH && (shut || activeMovingTouch || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
-    if (deferColdChildH) {
-      if (!existingHypZoom && ctx.hasParallelCompile && !(isPhone || isTouch)) {
-        const hzBg = ctx.ensureHypZoomGL({ staggered: true });
-        if (hzBg) hzBg.pollReady();
-      }
-      ctx.lastViewH = null;
-      const hzgCur = ctx.hypZoomGL;
-      hypChildOn = !!(hzgCur && hzgCur.isActive());
-    } else {
-      ctx.lastViewH = {
-        M,
-        C: hypPlan.C,
-        Cinv: hypPlan.Cinv,
-        wantHalfR,
-        zoom,
-        parentPhysPpt: parentPhysPptH,
-        synced: false,
-      };
-      const hzg = ctx.hypZoomGL || ctx.ensureHypZoomGL({ staggered: isPhone || isTouch || ctx.hasParallelCompile });
-      if (hzg) {
-        if (!hzg.isReady()) {
-          if (ctx.hasParallelCompile && !isPhone && !isTouch) hzg.pollReady();
-          else hzg.warmStep(1);
-        }
-        if (hzg.isReady()) {
-          if (renderCount >= 6 && (!shut || activePlayOrPaintH) && (!activeMovingTouch || activePlayOrPaintH) && typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()) {
-            hzg.warmStep(1);
-          }
-          ctx.lastViewH.synced = true;
-          hypChildOn = hzg.syncWindow(currentDomain, {
-            M,
-            C: hypPlan.C,
-            Cinv: hypPlan.Cinv,
-            wantHalfR,
-            zoom,
-            parentPpt: ctx.lastViewH.parentPhysPpt,
-            parentVelTex: ctx.velFbo.read,
-            parentDyeTex: ctx.shownDye(),
-            parentDyeRes: DYE_RES,
-            simTime,
-            dt: ctx.lastStepDt,
-            dyeOnly: ctx.dyeOnly,
-          });
-          const tr = typeof hzg.didTransition === 'function' ? hzg.didTransition() : null;
-          if (tr) pendingTransitions.push(tr);
-          ctx.setVp(0, 0);
-        }
-      }
-    }
-  } else {
-    if (existingHypZoom && existingHypZoom.isActive()) {
-      if (!hypFlagOn) {
-        ctx.lastViewH = null;
-        const prevBlend = typeof existingHypZoom.blendWeight === 'function' ? existingHypZoom.blendWeight() : 0;
-        if (prevBlend > 0.15) {
-          pendingTransitions.push({
-            kind: 'child-drop',
-            prevBlend: +prevBlend.toFixed(3),
-            tier: tierR,
-            abrupt: prevBlend >= 0.45 && lowTierH,
-            score: Math.min(0.95, 0.35 + prevBlend * 0.4),
-          });
-        }
-        existingHypZoom.invalidate();
-      } else {
-        ctx.lastViewH = {
-          M,
-          C: hypPlan.C,
-          Cinv: hypPlan.Cinv,
-          wantHalfR,
-          zoom: 1.0,
-          parentPhysPpt: 0,
-          forceFadeOut: true,
-          synced: true,
-        };
-        hypChildOn = existingHypZoom.syncWindow(currentDomain, {
-          M,
-          C: hypPlan.C,
-          Cinv: hypPlan.Cinv,
-          wantHalfR,
-          zoom: 1.0,
-          parentPpt: 0,
-          parentVelTex: ctx.velFbo.read,
-          parentDyeTex: ctx.shownDye(),
-          parentDyeRes: DYE_RES,
-          simTime,
-          dt: ctx.lastStepDt,
-          forceFadeOut: true,
-        });
-        const tr = typeof existingHypZoom.didTransition === 'function' ? existingHypZoom.didTransition() : null;
-        if (tr) pendingTransitions.push(tr);
-        ctx.setVp(0, 0);
-      }
-    } else {
-      ctx.lastViewH = null;
-    }
-    if (!lowTierH && hypFlagOn && renderCount >= (ctx.hasParallelCompile ? 1 : 6) && !zooming && (!shut || activePlayOrPaintH) && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
-      const hzg = ctx.hypZoomGL || ctx.ensureHypZoomGL({ staggered: isPhone || isTouch || ctx.hasParallelCompile });
-      if (hzg && (!hzg.isReady() || (typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()))) {
-        if (ctx.hasParallelCompile && !isPhone && !isTouch) hzg.pollReady();
-        else hzg.warmStep(1);
-      }
-    }
+  const hStep = stepChildLifecycle(
+    ctx, 'lastViewH', existingHypZoom, ctx.ensureHypZoomGL,
+    wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay), hypFlagOn,
+    lowTierH, tierR, activePlayOrPaintH, shut, zooming, activeMovingTouch,
+  );
+  if (hStep === 'deferred') {
+    const hzgCur = ctx.hypZoomGL;
+    hypChildOn = !!(hzgCur && hzgCur.isActive());
+  } else if (hStep) {
+    const isFade = hStep === 'fade';
+    const zH = isFade ? 1.0 : zoom, pPptH = isFade ? 0 : parentPhysPptH;
+    hypChildOn = applyChildStep(
+      ctx, 'lastViewH', existingHypZoom, hStep, currentDomain,
+      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPhysPpt: pPptH },
+      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPpt: pPptH, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.shownDye(), parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFade ? null : { dyeOnly: ctx.dyeOnly }) },
+      shut, activePlayOrPaintH, activeMovingTouch,
+    );
   }
 
   hypSyncScratch.hypPlan = hypPlan;
@@ -1164,31 +957,17 @@ function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, mes
   const cuspGL = ctx.cuspGL;
   const cuspState = ctx.cuspState;
 
-  // Check whether hyperbolic screen->domain folding map is identical to previous frame
-  const sameKey = !shut &&
-    staticUvKey[0] === domainSeq &&
-    staticUvKey[1] === wPx && staticUvKey[2] === hPx &&
-    staticUvKey[3] === W && staticUvKey[4] === H &&
-    staticUvKey[5] === G.chartId &&
-    staticUvKey[6] === G.y0 && staticUvKey[7] === G.S &&
-    staticUvKey[8] === G.cosA && staticUvKey[9] === G.sinA &&
-    staticUvKey[10] === cx && staticUvKey[11] === cy && staticUvKey[12] === Rpx &&
-    staticUvKey[13] === M[0] && staticUvKey[14] === M[1] && staticUvKey[15] === M[2] &&
-    staticUvKey[16] === M[3] && staticUvKey[17] === M[4] && staticUvKey[18] === M[5] &&
-    staticUvKey[19] === M[6] && staticUvKey[20] === M[7] && staticUvKey[21] === M[8];
+  const cand = _staticUvCand;
+  cand[0] = domainSeq; cand[1] = wPx; cand[2] = hPx; cand[3] = W; cand[4] = H;
+  cand[5] = G.chartId; cand[6] = G.y0; cand[7] = G.S; cand[8] = G.cosA; cand[9] = G.sinA;
+  cand[10] = cx; cand[11] = cy; cand[12] = Rpx;
+  for (let i = 0; i < 9; i++) cand[13 + i] = M[i];
+  let sameKey = !shut;
+  for (let i = 0; sameKey && i < 22; i++) sameKey = staticUvKey[i] === cand[i];
   if (sameKey) {
     uvCache.streak++;
   } else {
-    staticUvKey[0] = domainSeq;
-    staticUvKey[1] = wPx; staticUvKey[2] = hPx;
-    staticUvKey[3] = W; staticUvKey[4] = H;
-    staticUvKey[5] = G.chartId;
-    staticUvKey[6] = G.y0; staticUvKey[7] = G.S;
-    staticUvKey[8] = G.cosA; staticUvKey[9] = G.sinA;
-    staticUvKey[10] = cx; staticUvKey[11] = cy; staticUvKey[12] = Rpx;
-    staticUvKey[13] = M[0]; staticUvKey[14] = M[1]; staticUvKey[15] = M[2];
-    staticUvKey[16] = M[3]; staticUvKey[17] = M[4]; staticUvKey[18] = M[5];
-    staticUvKey[19] = M[6]; staticUvKey[20] = M[7]; staticUvKey[21] = M[8];
+    staticUvKey.set(cand);
     uvCache.streak = 0;
     uvCache.valid = false;
   }
@@ -1224,24 +1003,17 @@ function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, mes
     ctx.syncViewport(wPx, hPx);
     const bakeDisplayUvP = ctx.bakeDisplayUvP;
     gl.useProgram(bakeDisplayUvP.prog);
-    setMeshUniforms(gl, bakeDisplayUvP.u, cx, cy, W, H, meshMode, meshR, meshYMax);
-    gl.uniform1i(bakeDisplayUvP.u.uChart, G.chartId);
-    gl.uniform4f(bakeDisplayUvP.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
-    gl.uniform1f(bakeDisplayUvP.u.uRpx, Rpx);
-    gl.uniform1f(bakeDisplayUvP.u.uDpr, curDpr);
-    gl.uniform2f(bakeDisplayUvP.u.uInvPxScale, W / wPx, H / hPx);
+    bindHypScreenUniforms(ctx, frame, bakeDisplayUvP.u, meshMode, meshR, meshYMax, wPx, hPx, 1);
     gl.uniformMatrix3fv(bakeDisplayUvP.u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
     gl.uniform1i(bakeDisplayUvP.u.uWallCount, wallCount);
     gl.uniform1i(bakeDisplayUvP.u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
     gl.uniform1f(bakeDisplayUvP.u.uInradiusCosh, ctx.inradiusCosh);
-    gl.uniform2f(bakeDisplayUvP.u.uDomCenter, ctx.domCx, ctx.domCy);
-    gl.uniform2f(bakeDisplayUvP.u.uDomHalf, ctx.domHx, ctx.domHy);
-    if (bakeDisplayUvP.u.uHasFunnel !== undefined && bakeDisplayUvP.u.uHasFunnel !== null) {
+    if (bakeDisplayUvP.u.uHasFunnel != null) {
       gl.uniform1i(bakeDisplayUvP.u.uHasFunnel, ctx.currentDomain && ctx.currentDomain.hasFunnel ? 1 : 0);
     }
     if (needCuspUv && typeof cuspGL.bindBakeUniforms === 'function') {
       cuspGL.bindBakeUniforms(bakeDisplayUvP.u);
-    } else if (bakeDisplayUvP.u.uCuspCount !== undefined && bakeDisplayUvP.u.uCuspCount !== null) {
+    } else if (bakeDisplayUvP.u.uCuspCount != null) {
       gl.uniform1i(bakeDisplayUvP.u.uCuspCount, 0);
     }
     gl.bindVertexArray(ctx.emptyVao);
@@ -1260,29 +1032,64 @@ function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, mes
   return hypUvScratch;
 }
 
+function bindCommonDisplayHUniforms(ctx, frame, u, shownDyeFbo, meshMode, meshR, meshYMax, outW, outH, dprScale, filterVal, useMip, hasCusps, showCusps, hypChildOn, nTaps, mAlphaR, activePlay) {
+  const gl = ctx.gl;
+  bindHypScreenUniforms(ctx, frame, u, meshMode, meshR, meshYMax, outW, outH, dprScale);
+  gl.uniform1i(u.uDye, shownDyeFbo.attach(0));
+  gl.uniform1f(u.uDark, frame.dark ? 1.0 : 0.0);
+  gl.uniform1i(u.uDyeRes, ctx.DYE_RES);
+  gl.uniform1i(u.uFilter, filterVal);
+  if (u.uUseMip != null) gl.uniform1f(u.uUseMip, useMip ? 1.0 : 0.0);
+  if (u.uHasFunnel != null) gl.uniform1i(u.uHasFunnel, ctx.currentDomain && ctx.currentDomain.hasFunnel ? 1 : 0);
+  if (u.uMsCascade != null) gl.uniform1f(u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
+  if (u.uSimTime != null) gl.uniform1f(u.uSimTime, ctx.simTime);
+  bindCuspDisplay(gl, ctx.cuspGL, u, hasCusps, showCusps);
+  bindHypChildDisplay(ctx, u, hypChildOn, nTaps, mAlphaR, activePlay);
+}
+
+function drawDisplayHPass(
+  ctx, frame, dispH, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
+  hasCusps, showCusps, hypChildOn, useMip, outW, outH, nTaps, shutOpen, turnVal,
+  mAlphaR, activePlay, opaqueRim, dstLinear, prevM, flowX
+) {
+  const gl = ctx.gl, u = dispH.u;
+  gl.useProgram(dispH.prog);
+  bindCommonDisplayHUniforms(ctx, frame, u, ctx.shownDye(), meshMode, meshR, meshYMax, outW, outH, outW / Math.max(1, frame.wPx), frame.shutFilter, useMip, hasCusps, showCusps, hypChildOn, nTaps, mAlphaR, activePlay);
+  gl.uniformMatrix3fv(u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
+  gl.uniform1i(u.uTaps, nTaps);
+  gl.uniform1f(u.uOpen, shutOpen);
+  gl.uniform1f(u.uTurn, turnVal);
+  if (prevM) gl.uniformMatrix3fv(u.uPicToDomPrev, false, toColMajor3(prevM, ctx.mat3Scratch));
+  gl.uniform1i(u.uWallCount, wallCount);
+  gl.uniform1i(u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
+  gl.uniform1f(u.uInradiusCosh, ctx.inradiusCosh);
+  if (u.uOpaqueRim != null) gl.uniform1f(u.uOpaqueRim, opaqueRim);
+  if (u.uDstLinear != null) gl.uniform1f(u.uDstLinear, dstLinear);
+  if (u.uFlowGen != null) {
+    if (flowX) {
+      const fd = flowX.br * flowX.br + flowX.bi * flowX.bi - flowX.k * flowX.k;
+      gl.uniform4f(u.uFlowGen, flowX.k || 0, flowX.br || 0, flowX.bi || 0, fd);
+    } else gl.uniform4f(u.uFlowGen, 0, 0, 0, 0);
+  }
+  const hasColorSym = !!(ctx.currentDomain && ctx.currentDomain.colorSym);
+  const perm = (frame.picToDom && frame.picToDom.colorPerm) || [0, 1, 2];
+  if (u.uColorSym != null) gl.uniform1i(u.uColorSym, hasColorSym ? 1 : 0);
+  if (u.uColorPerm0 != null) gl.uniform3f(u.uColorPerm0, perm[0], perm[1], perm[2]);
+  bindInkBasis(gl, u, hasColorSym ? ctx.currentDomain.colorSym.basis : null);
+  gl.bindVertexArray(ctx.emptyVao);
+  gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
+}
+
 export function renderHyperbolicShutterComposite(
-  ctx,
-  frame,
-  M,
-  wallCount,
-  meshMode,
-  meshR,
-  meshYMax,
-  drawVerts,
-  mainOutFbo,
-  hasCusps,
-  showCusps,
-  hypChildOn,
-  useMip = false
+  ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
+  mainOutFbo, hasCusps, showCusps, hypChildOn, useMip = false
 ) {
   const {
-    W, H, wPx, hPx, cx, cy, Rpx, curDpr, G, dark, before, tierR,
-    useFastShutter, tapCap, shut, nTaps, shutOpen, turnVal, shutFilter, baseShutScale, mAlphaR,
+    W, H, wPx, hPx, cx, cy, Rpx, curDpr, G, before, tierR,
+    useFastShutter, tapCap, shut, nTaps, shutOpen, turnVal, baseShutScale, mAlphaR,
   } = frame;
   const gl = ctx.gl;
   const isPhone = ctx.isPhone;
-  const DYE_RES = ctx.DYE_RES;
-  const simTime = ctx.simTime;
 
   let flowX = null;
   let flowTravelPx = 0;
@@ -1315,43 +1122,11 @@ export function renderHyperbolicShutterComposite(
     ctx.syncViewport(shutW, shutH);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    const dispH = ctx.displayHFastP;
-    gl.useProgram(dispH.prog);
-    setMeshUniforms(gl, dispH.u, cx, cy, W, H, meshMode, meshR, meshYMax);
-    gl.uniform1i(dispH.u.uDye, ctx.shownDye().attach(0));
-    gl.uniform1i(dispH.u.uChart, G.chartId);
-    gl.uniform4f(dispH.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
-    gl.uniform1f(dispH.u.uRpx, Rpx);
-    gl.uniform1f(dispH.u.uDpr, curDpr * (shutW / Math.max(1, wPx)));
-    gl.uniform2f(dispH.u.uInvPxScale, W / shutW, H / shutH);
-    gl.uniformMatrix3fv(dispH.u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
-    gl.uniform1i(dispH.u.uTaps, 0);
-    gl.uniform1f(dispH.u.uOpen, 0.0);
-    gl.uniform1f(dispH.u.uTurn, 0.0);
-    gl.uniform1f(dispH.u.uDark, dark ? 1.0 : 0.0);
-    gl.uniform1i(dispH.u.uWallCount, wallCount);
-    gl.uniform1i(dispH.u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
-    gl.uniform1f(dispH.u.uInradiusCosh, ctx.inradiusCosh);
-    gl.uniform2f(dispH.u.uDomCenter, ctx.domCx, ctx.domCy);
-    gl.uniform2f(dispH.u.uDomHalf, ctx.domHx, ctx.domHy);
-    gl.uniform1i(dispH.u.uDyeRes, DYE_RES);
-    gl.uniform1i(dispH.u.uFilter, shutFilter);
-    if (dispH.u.uUseMip !== undefined && dispH.u.uUseMip !== null) gl.uniform1f(dispH.u.uUseMip, useMip ? 1.0 : 0.0);
-    if (dispH.u.uHasFunnel !== undefined && dispH.u.uHasFunnel !== null) gl.uniform1i(dispH.u.uHasFunnel, ctx.currentDomain && ctx.currentDomain.hasFunnel ? 1 : 0);
-    if (dispH.u.uMsCascade !== undefined && dispH.u.uMsCascade !== null) gl.uniform1f(dispH.u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
-    if (dispH.u.uOpaqueRim !== undefined && dispH.u.uOpaqueRim !== null) gl.uniform1f(dispH.u.uOpaqueRim, 1.0);
-    if (dispH.u.uDstLinear !== undefined && dispH.u.uDstLinear !== null) gl.uniform1f(dispH.u.uDstLinear, shutTmpSrgb ? 1.0 : 0.0);
-    if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) gl.uniform4f(dispH.u.uFlowGen, 0, 0, 0, 0);
-    if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
-    const hasColorSymFast = !!(ctx.currentDomain && ctx.currentDomain.colorSym);
-    const permFast = (frame.picToDom && frame.picToDom.colorPerm) || [0, 1, 2];
-    if (dispH.u.uColorSym !== undefined && dispH.u.uColorSym !== null) gl.uniform1i(dispH.u.uColorSym, hasColorSymFast ? 1 : 0);
-    if (dispH.u.uColorPerm0 !== undefined && dispH.u.uColorPerm0 !== null) gl.uniform3f(dispH.u.uColorPerm0, permFast[0], permFast[1], permFast[2]);
-    bindInkBasis(gl, dispH.u, hasColorSymFast ? ctx.currentDomain.colorSym.basis : null);
-    bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
-    bindHypChildDisplay(ctx, dispH.u, hypChildOn, 0, 0);
-    gl.bindVertexArray(ctx.emptyVao);
-    gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
+    drawDisplayHPass(
+      ctx, frame, ctx.displayHFastP, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
+      hasCusps, showCusps, hypChildOn, useMip, shutW, shutH, 0, 0.0, 0.0, 0, false,
+      1.0, shutTmpSrgb ? 1.0 : 0.0, null, null
+    );
 
     // 2. Coprime 2-pass exact Lie-group tent blur (PSU(1,1) Disc/Klein, PSL(2,R) UHP).
     const tentT = shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen;
@@ -1376,93 +1151,41 @@ export function renderHyperbolicShutterComposite(
     const n1 = Math.min(FLOW_MAX_TAPS - 1, Math.max(minPass1, Math.min(maxPass1, Math.round(n1Raw))));
     const n2 = Math.min(FLOW_MAX_TAPS, n1 + 1);
     ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel };
-    const fp = ctx.flowFluidHP;
-    const fu = fp.u;
-    const isUhpF = G.chartId === 1;
-    const srcScaleX = shutW / baseW;
-    const srcScaleY = shutH / baseH;
-    const flowTapsBuf = ctx.flowTapsBuf;
+    const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);
     gl.uniform1i(fu.uChart, G.chartId);
     gl.uniform4f(fu.uRect, cx, H - cy, Rpx, 0);
     gl.uniform4f(fu.uUhp, H - G.y0, G.S, G.cosA, G.sinA);
     gl.uniform2f(fu.uCssSize, W, H);
-    gl.uniform2f(fu.uDstInv, 1 / shutW, 1 / shutH);
-    if (fu.uSrcScale !== undefined && fu.uSrcScale !== null) gl.uniform2f(fu.uSrcScale, srcScaleX, srcScaleY);
+    if (fu.uSrcScale != null) gl.uniform2f(fu.uSrcScale, shutW / baseW, shutH / baseH);
     gl.uniform1f(fu.uDpr, curDpr);
     gl.uniform1f(fu.uSrcFlipY, 0.0);
 
-    // Pass 1: [0, T] -> shutTmpFbo (at shutW x shutH)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
-    gl.uniform1i(fu.uSrc, shutSharpFbo.attach(0));
-    gl.uniform1f(fu.uSrcLinear, shutTmpSrgb ? 1.0 : 0.0);
-    gl.uniform1f(fu.uDstLinear, shutTmpSrgb ? 1.0 : 0.0);
-    gl.uniform1f(fu.uApplyRim, 0.0);
-    gl.uniform1i(fu.uTaps, n1);
-    fillFlowTapMatsH(flowTapsBuf, flowX, 0, tentT, n1, isUhpF, G.cosA, G.sinA);
-    gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    // Pass 2: [0, T] -> mainOutFbo (bloom scene FBO or screen null, full wPx x hPx)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo);
-    ctx.syncViewport(wPx, hPx);
-    gl.uniform2f(fu.uDstInv, 1 / wPx, 1 / hPx);
-    gl.uniform1i(fu.uSrc, shutTmpFbo.attach(0));
-    gl.uniform1f(fu.uSrcLinear, shutTmpSrgb ? 1.0 : 0.0);
-    gl.uniform1f(fu.uDstLinear, 0.0);
-    gl.uniform1f(fu.uApplyRim, 1.0);
-    gl.uniform1i(fu.uTaps, n2);
-    fillFlowTapMatsH(flowTapsBuf, flowX, 0, tentT, n2, isUhpF, G.cosA, G.sinA);
-    gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
+      if (outFbo === mainOutFbo) ctx.syncViewport(w, h);
+      gl.uniform2f(fu.uDstInv, 1 / w, 1 / h);
+      gl.uniform1i(fu.uSrc, srcFbo.attach(0));
+      gl.uniform1f(fu.uSrcLinear, srcLin);
+      gl.uniform1f(fu.uDstLinear, dstLin);
+      gl.uniform1f(fu.uApplyRim, rim);
+      gl.uniform1i(fu.uTaps, tapsCount);
+      fillFlowTapMatsH(flowTapsBuf, flowX, 0, tentT, tapsCount, isUhpF, G.cosA, G.sinA);
+      gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    const srgbF = shutTmpSrgb ? 1.0 : 0.0;
+    runFlowPass(shutTmpFbo.fbo, shutW, shutH, shutSharpFbo, srgbF, srgbF, 0.0, n1);
+    runFlowPass(mainOutFbo, wPx, hPx, shutTmpFbo, srgbF, 0.0, 1.0, n2);
     if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
   } else {
     ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;
-    const dispH = useFastShutter ? ctx.displayHFastP : ctx.ensureDisplayHP();
-    gl.useProgram(dispH.prog);
-    setMeshUniforms(gl, dispH.u, cx, cy, W, H, meshMode, meshR, meshYMax);
-    gl.uniform1i(dispH.u.uDye, ctx.shownDye().attach(0));
-    gl.uniform1i(dispH.u.uChart, G.chartId);
-    gl.uniform4f(dispH.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
-    gl.uniform1f(dispH.u.uRpx, Rpx);
-    gl.uniform1f(dispH.u.uDpr, curDpr);
-    gl.uniform2f(dispH.u.uInvPxScale, W / wPx, H / hPx);
-    gl.uniformMatrix3fv(dispH.u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
-    gl.uniform1i(dispH.u.uTaps, nTaps);
-    gl.uniform1f(dispH.u.uOpen, shutOpen);
-    gl.uniform1f(dispH.u.uTurn, turnVal);
-    if (shut) gl.uniformMatrix3fv(dispH.u.uPicToDomPrev, false, toColMajor3(before.M, ctx.mat3Scratch));
-    gl.uniform1f(dispH.u.uDark, dark ? 1.0 : 0.0);
-    gl.uniform1i(dispH.u.uWallCount, wallCount);
-    gl.uniform1i(dispH.u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
-    gl.uniform1f(dispH.u.uInradiusCosh, ctx.inradiusCosh);
-    gl.uniform2f(dispH.u.uDomCenter, ctx.domCx, ctx.domCy);
-    gl.uniform2f(dispH.u.uDomHalf, ctx.domHx, ctx.domHy);
-    gl.uniform1i(dispH.u.uDyeRes, DYE_RES);
-    gl.uniform1i(dispH.u.uFilter, shutFilter);
-    if (dispH.u.uUseMip !== undefined && dispH.u.uUseMip !== null) gl.uniform1f(dispH.u.uUseMip, useMip ? 1.0 : 0.0);
-    if (dispH.u.uHasFunnel !== undefined && dispH.u.uHasFunnel !== null) gl.uniform1i(dispH.u.uHasFunnel, ctx.currentDomain && ctx.currentDomain.hasFunnel ? 1 : 0);
-    if (dispH.u.uMsCascade !== undefined && dispH.u.uMsCascade !== null) gl.uniform1f(dispH.u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
-    if (dispH.u.uOpaqueRim !== undefined && dispH.u.uOpaqueRim !== null) gl.uniform1f(dispH.u.uOpaqueRim, 0.0);
-    if (dispH.u.uDstLinear !== undefined && dispH.u.uDstLinear !== null) gl.uniform1f(dispH.u.uDstLinear, 0.0);
-    if (dispH.u.uFlowGen !== undefined && dispH.u.uFlowGen !== null) {
-      if (flowX) {
-        const fd = flowX.br * flowX.br + flowX.bi * flowX.bi - flowX.k * flowX.k;
-        gl.uniform4f(dispH.u.uFlowGen, flowX.k || 0, flowX.br || 0, flowX.bi || 0, fd);
-      } else {
-        gl.uniform4f(dispH.u.uFlowGen, 0, 0, 0, 0);
-      }
-    }
-    if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
-    const hasColorSymH = !!(ctx.currentDomain && ctx.currentDomain.colorSym);
-    const permH = (frame.picToDom && frame.picToDom.colorPerm) || [0, 1, 2];
-    if (dispH.u.uColorSym !== undefined && dispH.u.uColorSym !== null) gl.uniform1i(dispH.u.uColorSym, hasColorSymH ? 1 : 0);
-    if (dispH.u.uColorPerm0 !== undefined && dispH.u.uColorPerm0 !== null) gl.uniform3f(dispH.u.uColorPerm0, permH[0], permH[1], permH[2]);
-    bindInkBasis(gl, dispH.u, hasColorSymH ? ctx.currentDomain.colorSym.basis : null);
-    bindCuspDisplay(gl, ctx.cuspGL, dispH.u, hasCusps, showCusps);
-    bindHypChildDisplay(ctx, dispH.u, hypChildOn, nTaps, mAlphaR, !!frame.playing);
-    gl.bindVertexArray(ctx.emptyVao);
-    gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
+    drawDisplayHPass(
+      ctx, frame, useFastShutter ? ctx.displayHFastP : ctx.ensureDisplayHP(),
+      M, wallCount, meshMode, meshR, meshYMax, drawVerts,
+      hasCusps, showCusps, hypChildOn, useMip, wPx, hPx, nTaps, shutOpen, turnVal, mAlphaR, !!frame.playing,
+      0.0, 0.0, shut ? before.M : null, flowX
+    );
   }
 }
 
@@ -1489,94 +1212,32 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const drawVerts = isUhp ? 6 : 30;
 
   const { showCusps, needCuspUv, canCacheUv } = maybeBakeStaticDisplayUv(
-    ctx,
-    frame,
-    M,
-    wallCount,
-    meshMode,
-    meshR,
-    meshYMax,
-    drawVerts,
-    isUhp,
-    hasCusps
+    ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts, isUhp, hasCusps,
   );
-
-  out.bloomPassRef = (frame.bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
-  out.bloomActive = !!(out.bloomPassRef && out.bloomPassRef.beginScene(wPx, hPx));
+  beginTwoDBloomScene(ctx, frame, out, true);
   const mainOutFbo = out.bloomActive ? out.bloomPassRef.sceneFbo().fbo : null;
-  if (!out.bloomActive) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    ctx.syncViewport(wPx, hPx);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  } else {
-    ctx.setVp(0, 0);
-  }
 
   const uvCache = ctx.uvCache;
   if (!isUhp || meshYMax > 0) {
     const shownDyeFbo = ctx.shownDye();
     const canMip = !!(shownDyeFbo && shownDyeFbo.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR && (!hypChildOn || isUhp) && !(ctx.isPhone && ctx.activeMovingTouch) && frame.tierR < 2);
-    let didMip = false;
-    if (canMip) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, shownDyeFbo.tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      didMip = true;
-    }
+    const didMip = canMip && setMipFilter(gl, shownDyeFbo, true);
     try {
       if (!shut && canCacheUv && uvCache.valid && uvCache.fbo && uvCache.fbo.isCusp === needCuspUv) {
         const displayCachedHP = ctx.displayCachedHP;
         gl.useProgram(displayCachedHP.prog);
-        setMeshUniforms(gl, displayCachedHP.u, cx, cy, W, H, meshMode, meshR, meshYMax);
-        gl.uniform1i(displayCachedHP.u.uDye, shownDyeFbo.attach(0));
-        if (needCuspUv) {
-          bindCuspDisplay(gl, cuspGL, displayCachedHP.u, hasCusps, true);
-        } else {
-          bindCuspDisplay(gl, cuspGL, displayCachedHP.u, false, false);
-        }
-        bindHypChildDisplay(ctx, displayCachedHP.u, hypChildOn, 0, 0);
+        bindCommonDisplayHUniforms(ctx, frame, displayCachedHP.u, shownDyeFbo, meshMode, meshR, meshYMax, wPx, hPx, 1, useBilinear, didMip, hasCusps && needCuspUv, needCuspUv, hypChildOn, 0, 0, false);
         gl.uniform1i(displayCachedHP.u.uDisplayUv, uvCache.fbo.attach(5));
-        gl.uniform1i(displayCachedHP.u.uChart, G.chartId);
-        gl.uniform4f(displayCachedHP.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
-        gl.uniform1f(displayCachedHP.u.uRpx, Rpx);
-        gl.uniform1f(displayCachedHP.u.uDpr, curDpr);
-        gl.uniform2f(displayCachedHP.u.uInvPxScale, W / wPx, H / hPx);
-        gl.uniform1f(displayCachedHP.u.uDark, dark ? 1.0 : 0.0);
-        gl.uniform1i(displayCachedHP.u.uDyeRes, DYE_RES);
-        gl.uniform1i(displayCachedHP.u.uFilter, useBilinear);
-        if (displayCachedHP.u.uUseMip !== undefined && displayCachedHP.u.uUseMip !== null) gl.uniform1f(displayCachedHP.u.uUseMip, didMip ? 1.0 : 0.0);
-        if (displayCachedHP.u.uDomCenter !== undefined && displayCachedHP.u.uDomCenter !== null) gl.uniform2f(displayCachedHP.u.uDomCenter, ctx.domCx, ctx.domCy);
-        if (displayCachedHP.u.uDomHalf !== undefined && displayCachedHP.u.uDomHalf !== null) gl.uniform2f(displayCachedHP.u.uDomHalf, ctx.domHx, ctx.domHy);
-        if (displayCachedHP.u.uHasFunnel !== undefined && displayCachedHP.u.uHasFunnel !== null) gl.uniform1i(displayCachedHP.u.uHasFunnel, currentDomain && currentDomain.hasFunnel ? 1 : 0);
-        if (displayCachedHP.u.uMsCascade !== undefined && displayCachedHP.u.uMsCascade !== null) gl.uniform1f(displayCachedHP.u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
-        if (displayCachedHP.u.uSimTime !== undefined && displayCachedHP.u.uSimTime !== null) gl.uniform1f(displayCachedHP.u.uSimTime, ctx.simTime);
         gl.bindVertexArray(ctx.emptyVao);
         gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
       } else {
         renderHyperbolicShutterComposite(
-          ctx,
-          frame,
-          M,
-          wallCount,
-          meshMode,
-          meshR,
-          meshYMax,
-          drawVerts,
-          mainOutFbo,
-          hasCusps,
-          showCusps,
-          hypChildOn,
-          didMip
+          ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
+          mainOutFbo, hasCusps, showCusps, hypChildOn, didMip,
         );
       }
     } finally {
-      if (didMip) {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, shownDyeFbo.tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      }
+      if (didMip) setMipFilter(gl, shownDyeFbo, false);
     }
   }
 
@@ -1584,33 +1245,17 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const hChildBlendRaw = (hypChildOn && hypZoomGL && hypZoomGL.isActive())
     ? (Number.isFinite(ctx.lastHypEffBlend) ? ctx.lastHypEffBlend : hypZoomGL.blendWeight())
     : 0;
-  const hChildActive = !!(hypChildOn && hypZoomGL && hypZoomGL.isActive()
-    && (ctx.prevRenderInfo.childActive ? hChildBlendRaw > 0.02 : hChildBlendRaw > 0.15));
+  const hChildActive = !!(hypChildOn && hypZoomGL && hypZoomGL.isActive() && isChildActiveNow(ctx.prevRenderInfo.childActive, hChildBlendRaw));
   const fidelityGridH = hChildActive
     ? computeViewportPptGrid(currentDomain, chart, {
-        W,
-        H,
-        zoom,
-        uhpAngle,
-        dpr: curDpr,
-        dyeRes: DYE_RES,
-        M,
-        maxFoldSteps: ctx.MAX_FOLD_STEPS,
+        W, H, zoom, uhpAngle, dpr: curDpr, dyeRes: DYE_RES, M, maxFoldSteps: ctx.MAX_FOLD_STEPS,
         hypChild: {
-          active: true,
-          halfR: hypZoomGL.halfR(),
-          dyeRes: hypZoomGL.dyeRes,
-          blendWeight: hChildBlendRaw,
+          active: true, halfR: hypZoomGL.halfR(), dyeRes: hypZoomGL.dyeRes, blendWeight: hChildBlendRaw,
           invC: typeof hypZoomGL.childInvC === 'function' ? hypZoomGL.childInvC() : hypPlan.Cinv,
         },
       })
     : parentGridH;
-  out.fidelityChildActive = hChildActive;
-  out.fidelityChildSpan = hChildActive ? 2 * hypZoomGL.halfR() : 0;
-  out.fidelityCenterPpt = fidelityGridH.centerPpt;
-  out.fidelityWorstPpt = fidelityGridH.worstPpt;
-  out.fidelityPpt = fidelityGridH.worstPpt;
-  out.fidelityParentWorstPpt = parentGridH.worstPpt;
+  setFidelityOut(out, fidelityGridH, parentGridH, hChildActive, hChildActive ? 2 * hypZoomGL.halfR() : 0);
 }
 
 export function finishTwoDRender(ctx, frame, out) {
@@ -1618,9 +1263,7 @@ export function finishTwoDRender(ctx, frame, out) {
   const gl = ctx.gl;
 
   if (out.bloomActive && out.bloomPassRef) {
-    const fastBloom2D = (ctx.isPhone && (tierR >= 1 || mAlphaR > 0.25))
-      || (gpuClassNow === 'tablet_high' && mAlphaR > 0.35 && wPx * hPx > 2.0e6);
-    out.bloomPassRef.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine, fast: fastBloom2D });
+    out.bloomPassRef.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine, fast: isFastBloom(ctx, frame) });
     ctx.setVp(0, 0);
     ctx.lastSceneTex = out.bloomPassRef.sceneTex();
   }

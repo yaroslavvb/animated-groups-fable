@@ -126,6 +126,32 @@ export function knob(name) {
   return effective[name];
 }
 
+function applyPatch(patch, map, onSet, onClear) {
+  if (!patch || typeof patch !== 'object') return getKnobs();
+  syncUrl();
+  const changed = Object.create(null);
+  for (const [name, raw] of Object.entries(patch)) {
+    const prev = effective[name];
+    const had = name in effective;
+    const entry = defs.get(name);
+    if (raw === null || raw === undefined) {
+      delete map[name];
+      if (onClear) onClear(name);
+    } else if (entry) {
+      const r = coerceLevel(entry.levels, raw);
+      if (r.ok) { map[name] = r.value; if (onSet) onSet(name); }
+    } else {
+      map[name] = raw;
+      if (onSet) onSet(name);
+    }
+    const next = recompute(name);
+    const hasNow = name in effective;
+    if (had !== hasNow || (hasNow && !Object.is(prev, next))) changed[name] = next;
+  }
+  store.notify(changed);
+  return getKnobs();
+}
+
 /** Set the dynamic (non-forced) active value for a single knob. */
 export function setKnob(name, val) {
   setKnobs({ [name]: val });
@@ -134,57 +160,12 @@ export function setKnob(name, val) {
 
 /** Set dynamic (non-forced) active values for multiple knobs at once. */
 export function setKnobs(patch) {
-  if (!patch || typeof patch !== 'object') return getKnobs();
-  syncUrl();
-  const changed = Object.create(null);
-  for (const [name, raw] of Object.entries(patch)) {
-    const prev = effective[name];
-    const had = name in effective;
-    const entry = defs.get(name);
-    if (raw === null || raw === undefined) {
-      delete active[name];
-    } else if (entry) {
-      const r = coerceLevel(entry.levels, raw);
-      if (r.ok) active[name] = r.value;
-    } else {
-      active[name] = raw;
-    }
-    const next = recompute(name);
-    const hasNow = name in effective;
-    if (had !== hasNow || (hasNow && !Object.is(prev, next))) changed[name] = next;
-  }
-  store.notify(changed);
-  return getKnobs();
+  return applyPatch(patch, active);
 }
 
 /** Force one or more knobs to override any dynamic `setKnob` value (pass `null`/`undefined` to unforce a key). */
 export function forceKnobs(patch) {
-  if (!patch || typeof patch !== 'object') return getKnobs();
-  syncUrl();
-  const changed = Object.create(null);
-  for (const [name, raw] of Object.entries(patch)) {
-    const prev = effective[name];
-    const had = name in effective;
-    const entry = defs.get(name);
-    if (raw === null || raw === undefined) {
-      delete forced[name];
-      explicitForced.delete(name);
-    } else if (entry) {
-      const r = coerceLevel(entry.levels, raw);
-      if (r.ok) {
-        forced[name] = r.value;
-        explicitForced.add(name);
-      }
-    } else {
-      forced[name] = raw;
-      explicitForced.add(name);
-    }
-    const next = recompute(name);
-    const hasNow = name in effective;
-    if (had !== hasNow || (hasNow && !Object.is(prev, next))) changed[name] = next;
-  }
-  store.notify(changed);
-  return getKnobs();
+  return applyPatch(patch, forced, (n) => explicitForced.add(n), (n) => explicitForced.delete(n));
 }
 
 /** Clear forced overrides (all of them by default, or only the named keys if an array is passed). */

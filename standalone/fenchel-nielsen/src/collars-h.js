@@ -261,6 +261,15 @@ const _arNx = new Float64Array(16), _arNy = new Float64Array(16), _arNz = new Fl
 const _arDu = new Float64Array(16), _arDv = new Float64Array(16);
 const _arXs = new Float64Array(16), _arYs = new Float64Array(16);
 
+function xformHexVerts(vf, nv, m0, m1, m2, m3, m4, m5, m6, m7, m8) {
+  for (let vi = 0, o = 0; vi < nv; vi++, o += 3) {
+    const v0 = vf[o], v1 = vf[o + 1], v2 = vf[o + 2];
+    _arVx[vi] = m0 * v0 + m1 * v1 + m2 * v2;
+    _arVy[vi] = m3 * v0 + m4 * v1 + m5 * v2;
+    _arVz[vi] = m6 * v0 + m7 * v1 + m8 * v2;
+  }
+}
+
 function ensureHexSideTrig(H) {
   if (H.sideInvS) return;
   const verts = H.verts, m = verts.length;
@@ -503,14 +512,8 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
           const fastHit = flatWanted.quickAccept ? flatWanted.quickAccept(tlb, -1, m2, m5) : 0;
           if (fastHit < 0) continue;
           if (fastHit === 0) {
-            const vf = H.vFlat, nv = H.nv;
-            for (let vi = 0, o = 0; vi < nv; vi++, o += 3) {
-              const v0 = vf[o], v1 = vf[o + 1], v2 = vf[o + 2];
-              _arVx[vi] = m0 * v0 + m1 * v1 + m2 * v2;
-              _arVy[vi] = m3 * v0 + m4 * v1 + m5 * v2;
-              _arVz[vi] = m6 * v0 + m7 * v1 + m8 * v2;
-            }
-            if (!flatWanted(tlb, _arVx, _arVy, _arVz, nv, H, m2, m5, -1)) continue;
+            xformHexVerts(H.vFlat, H.nv, m0, m1, m2, m3, m4, m5, m6, m7, m8);
+            if (!flatWanted(tlb, _arVx, _arVy, _arVz, H.nv, H, m2, m5, -1)) continue;
           }
         }
       } else if (wanted) {
@@ -522,46 +525,26 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
         const twinCone = !!(e.twin && e.f !== undefined);
         const twinBorder = !!(e.twin && st.mirrorDouble === 'two-border' && e.c !== undefined && (st.cuts[e.c].mir !== undefined || st.cuts[e.c].cross !== undefined));
         if (e.twin && !twinCone && !twinBorder) continue;
-        if (e.k !== undefined) {
+        if (e.k !== undefined || e.f !== undefined) {
+          const isCorner = e.k !== undefined;
+          const tag = isCorner ? -(e.k + 1) : e.f;
+          const mine = (isCorner ? 'k' + e.k : 'f' + e.f) === key;
           if (H.end[i].kind === 'cusp') {
             const Xe = H.end[i].X;
             const X0 = DEEP * (m0 * Xe[0] + m1 * Xe[1] + m2 * Xe[2]);
             const X1 = DEEP * (m3 * Xe[0] + m4 * Xe[1] + m5 * Xe[2]);
             const X2 = DEEP * (m6 * Xe[0] + m7 * Xe[1] + m8 * Xe[2]);
-            const mine = 'k' + e.k === key;
             if (mine && start.cusp && Math.abs(X0) + Math.abs(X1 + 1) + Math.abs(X2 - 1) < 1e-6) continue;
             const q2 = X2 + 1, qq = q2 * q2 - X0 * X0 - X1 * X1, qk = (q2 < 0 ? -1 : 1) / Math.sqrt(qq > 1e-300 ? qq : 1e-300);
             const h0 = X0 * qk, h1 = X1 * qk, h2 = q2 * qk;
-            if (seenH.addXYZ(-(e.k + 1), 0, h0, h1, h2, TileSet.slack(h2))) horos.push({ X: [X0, X1, X2], own: mine });
-          } else if (st.mirrorDouble) {
+            if (seenH.addXYZ(tag, 0, h0, h1, h2, TileSet.slack(h2))) horos.push({ X: [X0, X1, X2], own: mine });
+          } else if (!isCorner || st.mirrorDouble) {
             const Pe = H.end[i].P;
             const p0 = m0 * Pe[0] + m1 * Pe[1] + m2 * Pe[2];
             const p1 = m3 * Pe[0] + m4 * Pe[1] + m5 * Pe[2];
             const p2 = m6 * Pe[0] + m7 * Pe[1] + m8 * Pe[2];
-            const mine = 'k' + e.k === key;
-            if ((!mine || p2 > 1 + 1e-9) && seenP.addXYZ(-(e.k + 1), 0, p0, p1, p2, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
+            if ((!mine || p2 > 1 + 1e-9) && seenP.addXYZ(tag, 0, p0, p1, p2, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
           }
-          continue;
-        }
-        if (e.f !== undefined && H.end[i].kind === 'cusp') {
-          const Xe = H.end[i].X;
-          const X0 = DEEP * (m0 * Xe[0] + m1 * Xe[1] + m2 * Xe[2]);
-          const X1 = DEEP * (m3 * Xe[0] + m4 * Xe[1] + m5 * Xe[2]);
-          const X2 = DEEP * (m6 * Xe[0] + m7 * Xe[1] + m8 * Xe[2]);
-          const mine = 'f' + e.f === key;
-          if (mine && start.cusp && Math.abs(X0) + Math.abs(X1 + 1) + Math.abs(X2 - 1) < 1e-6) continue;
-          const q2 = X2 + 1, qq = q2 * q2 - X0 * X0 - X1 * X1, qk = (q2 < 0 ? -1 : 1) / Math.sqrt(qq > 1e-300 ? qq : 1e-300);
-          const h0 = X0 * qk, h1 = X1 * qk, h2 = q2 * qk;
-          if (seenH.addXYZ(e.f, 0, h0, h1, h2, TileSet.slack(h2))) horos.push({ X: [X0, X1, X2], own: mine });
-          continue;
-        }
-        if (e.f !== undefined) {
-          const Pe = H.end[i].P;
-          const p0 = m0 * Pe[0] + m1 * Pe[1] + m2 * Pe[2];
-          const p1 = m3 * Pe[0] + m4 * Pe[1] + m5 * Pe[2];
-          const p2 = m6 * Pe[0] + m7 * Pe[1] + m8 * Pe[2];
-          const mine = 'f' + e.f === key;
-          if ((!mine || p2 > 1 + 1e-9) && seenP.addXYZ(e.f, 0, p0, p1, p2, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
           continue;
         }
         const cut = st.cuts[e.c], waist = cut.o !== undefined;
@@ -630,15 +613,8 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
             _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
             _arMc[3] = m3 * r0 + m4 * r3 + m5 * r6; _arMc[4] = m3 * r1 + m4 * r4 + m5 * r7; _arMc[5] = cy;
             if (fastHit === 0) {
-              const vf = nrH.vFlat, nv = nrH.nv;
-              const c0 = _arMc[0], c1 = _arMc[1], c2 = _arMc[2], c3 = _arMc[3], c4 = _arMc[4], c5 = _arMc[5], c6 = _arMc[6], c7 = _arMc[7], c8 = _arMc[8];
-              for (let vi = 0, o = 0; vi < nv; vi++, o += 3) {
-                const v0 = vf[o], v1 = vf[o + 1], v2 = vf[o + 2];
-                _arVx[vi] = c0 * v0 + c1 * v1 + c2 * v2;
-                _arVy[vi] = c3 * v0 + c4 * v1 + c5 * v2;
-                _arVz[vi] = c6 * v0 + c7 * v1 + c8 * v2;
-              }
-              if (!flatWanted(noCoshCheck ? (cg > 1 ? 1 : 0) : lb, _arVx, _arVy, _arVz, nv, nrH, cx, cy, thFast)) continue;
+              xformHexVerts(nrH.vFlat, nrH.nv, _arMc[0], _arMc[1], cx, _arMc[3], _arMc[4], cy, _arMc[6], _arMc[7], cz);
+              if (!flatWanted(noCoshCheck ? (cg > 1 ? 1 : 0) : lb, _arVx, _arVy, _arVz, nrH.nv, nrH, cx, cy, thFast)) continue;
             }
           } else {
             _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
@@ -657,16 +633,8 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
           _arMc[6] = m6 * r0 + m7 * r3 + m8 * r6; _arMc[7] = m6 * r1 + m7 * r4 + m8 * r7; _arMc[8] = cz;
           let vertsReady = false;
           if (flatWanted && !wantedUsesLb) {
-            // Check flatWanted BEFORE gapToXSeg — drops out-of-cone tiles before computing normals/segSeg/acosh!
-            const vf = nrH.vFlat, nv = nrH.nv;
-            const c0 = _arMc[0], c1 = _arMc[1], c2 = _arMc[2], c3 = _arMc[3], c4 = _arMc[4], c5 = _arMc[5], c6 = _arMc[6], c7 = _arMc[7], c8 = _arMc[8];
-            for (let vi = 0, o = 0; vi < nv; vi++, o += 3) {
-              const v0 = vf[o], v1 = vf[o + 1], v2 = vf[o + 2];
-              _arVx[vi] = c0 * v0 + c1 * v1 + c2 * v2;
-              _arVy[vi] = c3 * v0 + c4 * v1 + c5 * v2;
-              _arVz[vi] = c6 * v0 + c7 * v1 + c8 * v2;
-            }
-            if (!flatWanted(0, _arVx, _arVy, _arVz, nv, nrH, cx, cy)) continue;
+            xformHexVerts(nrH.vFlat, nrH.nv, _arMc[0], _arMc[1], cx, _arMc[3], _arMc[4], cy, _arMc[6], _arMc[7], cz);
+            if (!flatWanted(0, _arVx, _arVy, _arVz, nrH.nv, nrH, cx, cy)) continue;
             vertsReady = true;
           }
           let lb = computeLb(nrH, _arMc, cz, vertsReady);
@@ -1098,22 +1066,68 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     };
     return fn;
   };
-  // ---- cone points: a ring, its rays counted from the direction the cone point's comma is turned to
-  for (let f = 0; f < st.orders.length; f++) {
-    if (st.orders[f] === Infinity) continue;                              // (a cusp: below)
-    const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
-    const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false, null, deeps, maxLooked);
-    const p = st.orders[f], n = ringFor(p), dirs = [], feet = [], NB = CONE_NB;
+  const feelCone = (key, p, y, Phi, outFrame) => {
+    const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y, par: 0, M: inv(Phi) }, false, null, deeps, maxLooked);
+    const n = ringFor(p), dirs = [], feet = [], NB = CONE_NB;
     for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
     const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), makeConeWantedFor, 0, true), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
     if (make) {
       out[key] = make({ kind: 'cone', key, order: p, n, open: false, rs: felt, round: (a) => soften(a, blur), gap: (r) => ((2 * Math.PI) / n) * Math.sinh(r), reach: (r) => r,
-        pt: (k, r) => { const a = (2 * Math.PI * k) / n; return apply(Phi, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); } });
-      continue;
+        pt: (k, r) => { const a = (2 * Math.PI * k) / n; return apply(outFrame, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); } });
+      return;
     }
     const rs = soften(felt, blur), reach = Math.max(...rs);
-    // (h: about how far apart its points stand, for whoever draws it small)
-    out[key] = { open: false, reach, room: felt.room, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(Phi, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
+    out[key] = { open: false, reach, room: felt.room, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(outFrame, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
+  };
+  const feelCusp = (key, baseF, y) => {
+    const N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(baseF, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
+    const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
+    for (let k = 0; k < N; k++) { const u = first + h * k, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
+    const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y, par: 0, M: inv(Kr) }, false, null, deeps, maxLooked);
+    const NB = 4, wb = turn / NB;
+    const wantedFor = (T) => (_tlb, vx, vy, vz, m) => {
+      let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
+      for (let j = 0; j < m; j++) {
+        const lam = vy[j] + vz[j], xj = vx[j] / lam, yj = 1 / lam;
+        _arXs[j] = xj; _arYs[j] = yj;
+        if (xj < x1) x1 = xj; if (xj > x2) x2 = xj; if (yj < y1) y1 = yj;
+      }
+      for (let j = 0; j < m; j++) {
+        const i2 = j + 1 < m ? j + 1 : 0, xj = _arXs[j], yj = _arYs[j], x2j = _arXs[i2], y2j = _arYs[i2], dx = xj - x2j;
+        let top = yj > y2j ? yj : y2j;
+        if (Math.abs(dx) > 1e-12) {
+          const c = (xj * xj + yj * yj - x2j * x2j - y2j * y2j) / (2 * dx);
+          if ((c - xj) * (c - x2j) < 0) top = Math.hypot(xj - c, yj);
+        }
+        if (top > y2) y2 = top;
+      }
+      for (let b = 0; b < NB; b++) {
+        const Tb = T[b];
+        if (!(Tb > 0)) continue;
+        const E = (1 - Tb) / (1 + Tb), lo = y1 > E ? y1 : E, hi = y2 < 1 ? y2 : 1;
+        if (lo > hi) continue;
+        const ym = Math.max(lo, Math.min(hi, (1 + E) * 0.5)), most = (ym - E) * (1 - ym);
+        const gap = Math.max(0, x1 - (first + (b + 1) * wb), first + b * wb - x2);
+        if (gap * gap <= most) return true;
+      }
+      return false;
+    };
+    const felt = feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor, 0, false);
+    if (make) {
+      out[key] = make({ kind: 'cusp', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / (h / turn)) ** 2), gap: (r) => h * Math.exp(r), reach: (r) => Math.max(0, r - CUSP_DEEP), i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), floor: -9,
+        pt: (k, r) => { const u = first + h * k, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); } });
+      return;
+    }
+    const rs = soften(felt, (SOFT / (h / turn)) ** 2), pts = [];
+    const atCusp = (k) => { const u = first + h * k, r = rs[((k % N) + N) % N], e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); };
+    for (let k = 0; k <= N; k++) pts.push(atCusp(k));
+    out[key] = { open: true, cusp: true, room: felt.room, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
+  };
+  // ---- cone points: a ring, its rays counted from the direction the cone point's comma is turned to
+  for (let f = 0; f < st.orders.length; f++) {
+    if (st.orders[f] === Infinity) continue;                              // (a cusp: below)
+    const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
+    feelCone(key, st.orders[f], h.y, Phi, Phi);
   }
   // ---- the ends of handles, mirrors and necks: beside the line, on the feature's side of it
   const UP = [0, 1, 0];
@@ -1252,48 +1266,8 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   // ---- cusps: beside the horocycle the rim is measured from (CUSP_DEEP inside the one of length 1), outside it.
   for (let f = 0; f < st.orders.length; f++) {
     if (st.orders[f] !== Infinity) continue;
-    const hm = geo.home[f], key = 'f' + f, N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(geo.hex[hm.y].end[hm.i].K, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
-    const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
-    for (let k = 0; k < N; k++) { const u = first + h * k, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
-    const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps, maxLooked);
-    const NB = 4, wb = turn / NB;
-    const wantedFor = (T) => (_tlb, vx, vy, vz, m) => {
-      let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
-      for (let j = 0; j < m; j++) {
-        const lam = vy[j] + vz[j], xj = vx[j] / lam, yj = 1 / lam;
-        _arXs[j] = xj; _arYs[j] = yj;
-        if (xj < x1) x1 = xj; if (xj > x2) x2 = xj; if (yj < y1) y1 = yj;
-      }
-      for (let j = 0; j < m; j++) {
-        const i2 = j + 1 < m ? j + 1 : 0, xj = _arXs[j], yj = _arYs[j], x2j = _arXs[i2], y2j = _arYs[i2], dx = xj - x2j;
-        let top = yj > y2j ? yj : y2j;
-        if (Math.abs(dx) > 1e-12) {
-          const c = (xj * xj + yj * yj - x2j * x2j - y2j * y2j) / (2 * dx);
-          if ((c - xj) * (c - x2j) < 0) top = Math.hypot(xj - c, yj);
-        }
-        if (top > y2) y2 = top;
-      }
-      for (let b = 0; b < NB; b++) {
-        const Tb = T[b];
-        if (!(Tb > 0)) continue;
-        const E = (1 - Tb) / (1 + Tb), lo = y1 > E ? y1 : E, hi = y2 < 1 ? y2 : 1;
-        if (lo > hi) continue;
-        const ym = Math.max(lo, Math.min(hi, (1 + E) * 0.5)), most = (ym - E) * (1 - ym);
-        const gap = Math.max(0, x1 - (first + (b + 1) * wb), first + b * wb - x2);
-        if (gap * gap <= most) return true;
-      }
-      return false;
-    };
-    const felt = feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor, 0, false);
-    if (make) {
-      out[key] = make({ kind: 'cusp', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / (h / turn)) ** 2), gap: (r) => h * Math.exp(r), reach: (r) => Math.max(0, r - CUSP_DEEP), i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), floor: -9,
-        pt: (k, r) => { const u = first + h * k, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); } });
-      continue;
-    }
-    const rs = soften(felt, (SOFT / (h / turn)) ** 2), pts = [];
-    const atCusp = (k) => { const u = first + h * k, r = rs[((k % N) + N) % N], e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); };
-    for (let k = 0; k <= N; k++) pts.push(atCusp(k));
-    out[key] = { open: true, cusp: true, room: felt.room, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
+    const hm = geo.home[f];
+    feelCusp('f' + f, geo.hex[hm.y].end[hm.i].K, hm.y);
   }
   // ---- corners on mirror-double surfaces (reflective polygons, cone+crown, two-border crowns, half-funnels with corners)
   if (st.mirrorDouble && st.corners && st.corners.length) {
@@ -1302,63 +1276,10 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       if (!hm) continue;
       const key = 'k' + k, p = st.corners[k];
       if (p === Infinity) {
-        const baseF = cornerEndFrame(geo, st, hm.y, hm.i);
-        const N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(baseF, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
-        const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
-        for (let j = 0; j < N; j++) { const u = first + h * j, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
-        const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps, maxLooked);
-        const NB = 4, wb = turn / NB;
-        const wantedFor = (T) => (_tlb, vx, vy, vz, m) => {
-          let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
-          for (let j = 0; j < m; j++) {
-            const lam = vy[j] + vz[j], xj = vx[j] / lam, yj = 1 / lam;
-            _arXs[j] = xj; _arYs[j] = yj;
-            if (xj < x1) x1 = xj; if (xj > x2) x2 = xj; if (yj < y1) y1 = yj;
-          }
-          for (let j = 0; j < m; j++) {
-            const i2 = j + 1 < m ? j + 1 : 0, xj = _arXs[j], yj = _arYs[j], x2j = _arXs[i2], y2j = _arYs[i2], dx = xj - x2j;
-            let top = yj > y2j ? yj : y2j;
-            if (Math.abs(dx) > 1e-12) {
-              const c = (xj * xj + yj * yj - x2j * x2j - y2j * y2j) / (2 * dx);
-              if ((c - xj) * (c - x2j) < 0) top = Math.hypot(xj - c, yj);
-            }
-            if (top > y2) y2 = top;
-          }
-          for (let b = 0; b < NB; b++) {
-            const Tb = T[b];
-            if (!(Tb > 0)) continue;
-            const E = (1 - Tb) / (1 + Tb), lo = y1 > E ? y1 : E, hi = y2 < 1 ? y2 : 1;
-            if (lo > hi) continue;
-            const ym = Math.max(lo, Math.min(hi, (1 + E) * 0.5)), most = (ym - E) * (1 - ym);
-            const gap = Math.max(0, x1 - (first + (b + 1) * wb), first + b * wb - x2);
-            if (gap * gap <= most) return true;
-          }
-          return false;
-        };
-        const felt = feel(G, N, feet, outs, NB, (j) => Math.min(NB - 1, Math.floor((j * NB) / N)), wantedFor, 0, false);
-        if (make) {
-          out[key] = make({ kind: 'cusp', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / (h / turn)) ** 2), gap: (r) => h * Math.exp(r), reach: (r) => Math.max(0, r - CUSP_DEEP), i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), floor: -9,
-            pt: (j, r) => { const u = first + h * j, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); } });
-          continue;
-        }
-        const rs = soften(felt, (SOFT / (h / turn)) ** 2), pts = [];
-        const atCusp = (j) => { const u = first + h * j, r = rs[((j % N) + N) % N], e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); };
-        for (let j = 0; j <= N; j++) pts.push(atCusp(j));
-        out[key] = { open: true, cusp: true, room: felt.room, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
+        feelCusp(key, cornerEndFrame(geo, st, hm.y, hm.i), hm.y);
       } else {
-        const baseF = cornerEndFrame(geo, st, hm.y, hm.i), sAng = starts[key] || 0, Phi = mul(baseF, rot(sAng));
-        const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: hm.y, par: 0, M: inv(Phi) }, false, null, deeps, maxLooked);
-        const n = ringFor(p), dirs = [], feet = [], NB = CONE_NB;
-        for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
-        const felt = feel(G, n, feet, dirs, NB, (j) => Math.min(NB - 1, Math.floor((j * NB) / n)), makeConeWantedFor), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
-        const Rloc = rot(sAng);
-        if (make) {
-          out[key] = make({ kind: 'cone', key, order: p, n, open: false, rs: felt, round: (a) => soften(a, blur), gap: (r) => ((2 * Math.PI) / n) * Math.sinh(r), reach: (r) => r,
-            pt: (j, r) => { const a = (2 * Math.PI * j) / n; return apply(Rloc, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); } });
-          continue;
-        }
-        const rs = soften(felt, blur), reach = Math.max(...rs);
-        out[key] = { open: false, reach, room: felt.room, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, j) => apply(Rloc, [Math.sinh(r) * dirs[j][0], Math.sinh(r) * dirs[j][1], Math.cosh(r)])) };
+        const sAng = starts[key] || 0, Phi = mul(cornerEndFrame(geo, st, hm.y, hm.i), rot(sAng));
+        feelCone(key, p, hm.y, Phi, rot(sAng));
       }
     }
   }

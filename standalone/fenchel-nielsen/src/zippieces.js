@@ -1,20 +1,4 @@
-// zippieces.js — the patch in pieces: how "Zip it up" opens.
-//
-// His note, Thu 3 Dec 2026: "the "Zip it up" functionality shoudl start with pieces laid out like in
-// https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange (maybe grouped by types, bands
-// together, rings together, the middle separate)".
-//
-// The patch of a surface (zipword.js) is one polygon. Cut along a chord for each feature, it is in pieces:
-//     the middle           what the chords leave: one side for each of the other pieces
-//     a wedge              for a cone point or a cusp: its two coloured sides are that point's pair
-//     a five-sided piece   for a handle: its two pairs
-//     a band               for a mirror, an open funnel, an open end or a crown: the pair of its seam, and the open rim between
-// Like pieces lie side by side round the middle (the patch lists the points first, then the handles, then the
-// rims), each kind drawn away from it together, and they come to it a kind at a time. Two pieces alone have no
-// middle between them: they are zipped to each other.
-//
-// Everything here is pure: the pieces and their words (in the grammar of Classification of Surfaces' engine, so that
-// the tests can zip them with it), where they lie, and what the page says. zipview.js draws them.
+// zippieces.js — Decompose a fundamental polygon patch into grouped feature pieces around a central polygon.
 
 const TAU = 2 * Math.PI;
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];

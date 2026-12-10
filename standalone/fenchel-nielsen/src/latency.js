@@ -123,16 +123,9 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
     const p99Idx = Math.max(0, Math.min(count - 1, Math.ceil(count * 0.99) - 1));
     const p95Idx = Math.max(0, Math.min(count - 1, Math.ceil(count * 0.95) - 1));
     const mid = count >> 1;
-
-    const worstMs = s[count - 1];
-    const p99Ms = s[p99Idx];
-    const p95Ms = s[p95Idx];
-    const medianMs = (count & 1) ? s[mid] : 0.5 * (s[mid - 1] + s[mid]);
-
-    const worstEffMs = e[count - 1];
-    const p99EffMs = e[p99Idx];
-    const p95EffMs = e[p95Idx];
-    const medianEffMs = (count & 1) ? e[mid] : 0.5 * (e[mid - 1] + e[mid]);
+    const quantiles = (arr) => [arr[count - 1], arr[p99Idx], arr[p95Idx], (count & 1) ? arr[mid] : 0.5 * (arr[mid - 1] + arr[mid])];
+    const [worstMs, p99Ms, p95Ms, medianMs] = quantiles(s);
+    const [worstEffMs, p99EffMs, p95EffMs, medianEffMs] = quantiles(e);
 
     peakMs = worstMs;
     peakEffMs = worstEffMs;

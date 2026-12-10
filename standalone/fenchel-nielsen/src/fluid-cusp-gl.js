@@ -16,6 +16,10 @@ import {
   deleteFbo,
   deleteDoubleFbo,
 } from './gl-utils.js';
+import {
+  GLSL_HDR, WALL_UBO_GLSL, HYP_MINKOWSKI_GLSL, clampVelGLSL,
+  buildCatmull5TapGLSL, buildSeep8TapGLSL, worstWallGLSL,
+} from './fluid-shaders-common.js';
 
 defineFlag('fluid.batchSplat', true, { desc: 'Batch multi-jet velocity and dye splats into 1 vel + 1 dye pass with fused symmetry sync' });
 defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
@@ -39,87 +43,66 @@ export const CUSP_S_MIN = Math.log(CUSP_Y_MIN); // -0.22314...
 export const CUSP_S_MAX = 6.60;                 // y = e^6.60 ~= 735
 export const CUSP_S_COUPLE_HI = 0.56;           // y ~= 1.75 (display blends over s in [0.60, 0.95])
 
-const WALL_UBO_GLSL = `
-layout(std140) uniform WallBlock {
-  vec4 uWallW[48];
-  vec4 uWallInv0[48];
-  vec4 uWallInv1[48];
-  vec4 uWallInv2[48];
-};`;
-
-const CUSP_HYP_GLSL = `
+const CUSP_HYP_GLSL = HYP_MINKOWSKI_GLSL + `
 vec3 fromCuspXY(float x, float y) {
   float inv2y = 0.5 / max(1e-5, y);
-  float x2 = x * x;
-  float y2 = y * y;
+  float x2 = x * x, y2 = y * y;
   return vec3(2.0 * x * inv2y, (1.0 - x2 - y2) * inv2y, (1.0 + x2 + y2) * inv2y);
 }
-vec3 cuspEx(float x) {
-  return vec3(1.0, -x, x);
-}
+vec3 cuspEx(float x) { return vec3(1.0, -x, x); }
 vec3 cuspEy(float x, float y) {
   float inv2y = 0.5 / max(1e-5, y);
-  float x2 = x * x;
-  float y2 = y * y;
+  float x2 = x * x, y2 = y * y;
   return vec3(-2.0 * x * inv2y, (-1.0 + x2 - y2) * inv2y, (-1.0 - x2 + y2) * inv2y);
-}
-vec2 toDisc(vec3 p) {
-  return p.xy / max(1.0, 1.0 + p.z);
-}
-vec3 e1Vec(vec2 z) {
-  float r2 = dot(z, z);
-  float s = 1.0 / max(1e-5, 1.0 - r2);
-  return vec3(s * (1.0 + z.x * z.x - z.y * z.y), s * (2.0 * z.x * z.y), s * (2.0 * z.x));
-}
-vec3 e2Vec(vec2 z) {
-  float r2 = dot(z, z);
-  float s = 1.0 / max(1e-5, 1.0 - r2);
-  return vec3(s * (2.0 * z.x * z.y), s * (1.0 - z.x * z.x + z.y * z.y), s * (2.0 * z.y));
-}
-float mdot(vec3 a, vec3 b) {
-  return a.x * b.x + a.y * b.y - a.z * b.z;
-}
-vec2 zToUv(vec2 z, vec2 domCenter, vec2 domHalf) {
-  return clamp((z - domCenter) / (2.0 * domHalf) + 0.5, 0.001, 0.999);
 }`;
 
 const SAMPLE_CRISP_RECT_GLSL = `
 vec4 sampleDyeCrispRect(sampler2D tex, vec2 uv, vec2 res, int wrapX) {
-  vec2 samplePos = uv * res;
-  vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
-  vec2 f = samplePos - texPos1;
-  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-  vec2 w3 = f * f * (-0.5 + 0.5 * f);
-  vec2 w12 = w1 + w2;
-  vec2 offset12 = w2 / max(vec2(1e-5), w12);
-  vec2 tc0 = (texPos1 - 1.0) / res;
-  vec2 tc3 = (texPos1 + 2.0) / res;
-  vec2 tc12 = (texPos1 + offset12) / res;
   vec2 eps = 0.5 / res;
-  vec2 t0 = vec2(wrapX != 0 ? fract(tc0.x) : clamp(tc0.x, eps.x, 1.0 - eps.x), clamp(tc12.y, eps.y, 1.0 - eps.y));
-  vec2 t1 = vec2(wrapX != 0 ? fract(tc12.x) : clamp(tc12.x, eps.x, 1.0 - eps.x), clamp(tc0.y, eps.y, 1.0 - eps.y));
-  vec2 t2 = vec2(wrapX != 0 ? fract(tc12.x) : clamp(tc12.x, eps.x, 1.0 - eps.x), clamp(tc12.y, eps.y, 1.0 - eps.y));
-  vec2 t3 = vec2(wrapX != 0 ? fract(tc12.x) : clamp(tc12.x, eps.x, 1.0 - eps.x), clamp(tc3.y, eps.y, 1.0 - eps.y));
-  vec2 t4 = vec2(wrapX != 0 ? fract(tc3.x) : clamp(tc3.x, eps.x, 1.0 - eps.x), clamp(tc12.y, eps.y, 1.0 - eps.y));
-  float s0 = w0.x * w12.y;
-  float s1 = w12.x * w0.y;
-  float s2 = w12.x * w12.y;
-  float s3 = w12.x * w3.y;
-  float s4 = w3.x * w12.y;
-  vec4 acc = s0 * textureLod(tex, t0, 0.0)
-           + s1 * textureLod(tex, t1, 0.0)
-           + s2 * textureLod(tex, t2, 0.0)
-           + s3 * textureLod(tex, t3, 0.0)
-           + s4 * textureLod(tex, t4, 0.0);
-  return clamp(acc / max(1e-5, s0 + s1 + s2 + s3 + s4), vec4(0.0), vec4(1.0));
+` + buildCatmull5TapGLSL({
+  uvExpr: 'uv',
+  resExpr: 'res',
+  prepCoords: `  tc0 = vec2(wrapX != 0 ? fract(tc0.x) : clamp(tc0.x, eps.x, 1.0 - eps.x), clamp(tc0.y, eps.y, 1.0 - eps.y));
+  tc12 = vec2(wrapX != 0 ? fract(tc12.x) : clamp(tc12.x, eps.x, 1.0 - eps.x), clamp(tc12.y, eps.y, 1.0 - eps.y));
+  tc3 = vec2(wrapX != 0 ? fract(tc3.x) : clamp(tc3.x, eps.x, 1.0 - eps.x), clamp(tc3.y, eps.y, 1.0 - eps.y));`,
+}) + `
+  return clamp(resCol, vec4(0.0), vec4(1.0));
 }`;
 
-const CUSP_BAKE_COUPLE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-` + WALL_UBO_GLSL + `
+const CUSP_WRAP_IDX_GLSL = `
+ivec2 wrapIdx(ivec2 c, ivec2 sz) {
+  return ivec2(((c.x % sz.x) + sz.x) % sz.x, clamp(c.y, 0, sz.y - 1));
+}`;
+
+const CUSP_MIRROR_VEL_HEAD = `
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  int nx = int(uSize.x);
+  bool mirrorFlip = (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1));
+  if (mirrorFlip) ij.x = nx - 1 - ij.x;`;
+
+const CUSP_MIRROR_DYE_HEAD = `
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  ivec2 sz = ivec2(uSize);
+  if (uFuseSync != 0 && uIdeal != 0 && ij.x >= (sz.x >> 1)) ij.x = sz.x - 1 - ij.x;`;
+
+function buildCuspMirrorFS(isVel, uniforms, body, helpers = '') {
+  return `${GLSL_HDR}${uniforms}uniform vec2 uSize;\nuniform int uIdeal;\nuniform int uFuseSync;\nout vec4 o;\n${helpers}void main() {${isVel ? CUSP_MIRROR_VEL_HEAD : CUSP_MIRROR_DYE_HEAD}\n${body}\n}`;
+}
+
+function buildCuspMetricDiffFS(expr) {
+  return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform vec2 uSize;\nuniform vec2 uYRange;\nout vec4 o;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uSize, h = 1.0 / uSize;
+  float yC = mix(uYRange.x, uYRange.y, uv.y);
+  float yB = mix(uYRange.x, uYRange.y, clamp(uv.y - h.y, 0.5 * h.y, 1.0 - 0.5 * h.y));
+  float yT = mix(uYRange.x, uYRange.y, clamp(uv.y + h.y, 0.5 * h.y, 1.0 - 0.5 * h.y));
+  vec2 vL = texture(uVelocity, uv - vec2(h.x, 0.0)).xy, vR = texture(uVelocity, uv + vec2(h.x, 0.0)).xy;
+  vec2 vB = texture(uVelocity, uv - vec2(0.0, h.y)).xy, vT = texture(uVelocity, uv + vec2(0.0, h.y)).xy;
+  o = vec4(${expr}, 0.0, 0.0, 1.0);
+}`;
+}
+
+const CUSP_BAKE_COUPLE_FS = GLSL_HDR + WALL_UBO_GLSL + `
 uniform int uWallCount;
 uniform int uMaxFoldSteps;
 uniform vec2 uDomCenter;
@@ -128,12 +111,10 @@ uniform mat3 uCuspF;
 uniform vec2 uSize;
 uniform vec2 uRange;
 uniform int uIsVel;
-out vec4 o;
-` + CUSP_HYP_GLSL + `
+out vec4 o;` + CUSP_HYP_GLSL + worstWallGLSL('worstWallCusp') + `
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
-  float x = uv.x;
-  float y;
+  float x = uv.x, y;
   if (uIsVel != 0) {
     y = mix(uRange.x, uRange.y, uv.y);
     if (y > 1.25) { o = vec4(0.0); return; }
@@ -142,23 +123,12 @@ void main() {
     if (s > 0.20) { o = vec4(0.0); return; }
     y = exp(s);
   }
-  vec3 pLoc = fromCuspXY(x, y);
-  vec3 q = uCuspF * pLoc;
+  vec3 q = uCuspF * fromCuspXY(x, y);
   q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
   mat3 Mfold = mat3(1.0);
   for (int step = 0; step < 48; step++) {
     if (step >= uMaxFoldSteps) break;
-    float bestZn = q.z * (1.0 - 1e-5);
-    int best = -1;
-    for (int i = 0; i < 48; i++) {
-      if (i >= uWallCount) break;
-      vec3 w = uWallW[i].xyz;
-      float zn = q.z * w.z - q.x * w.x - q.y * w.y;
-      if (zn < bestZn) {
-        bestZn = zn;
-        best = i;
-      }
-    }
+    int best = worstWallCusp(q);
     if (best < 0) break;
     mat3 Ginv = mat3(uWallInv0[best].xyz, uWallInv1[best].xyz, uWallInv2[best].xyz);
     q = Ginv * q;
@@ -167,44 +137,20 @@ void main() {
   }
   vec2 zIn = toDisc(q);
   vec2 uvIn = zToUv(zIn, uDomCenter, uDomHalf);
-  if (uIsVel == 0) {
-    o = vec4(uvIn, 0.0, 0.0);
-    return;
-  }
+  if (uIsVel == 0) { o = vec4(uvIn, 0.0, 0.0); return; }
   mat3 T = Mfold * uCuspF;
-  vec3 wx = T * cuspEx(x);
-  vec3 wy = T * cuspEy(x, y);
-  vec3 e1 = e1Vec(zIn);
-  vec3 e2 = e2Vec(zIn);
-  float c0 = mdot(wx, e1);
-  float s0 = mdot(wx, e2);
-  float clen = length(vec2(c0, s0));
-  vec2 cs = clen > 1e-6 ? vec2(c0, s0) / clen : vec2(1.0, 0.0);
-  vec3 ortho = -cs.y * e1 + cs.x * e2;
-  float sigma = mdot(wy, ortho) >= 0.0 ? 1.0 : -1.0;
+  vec3 wx = T * cuspEx(x), wy = T * cuspEy(x, y), e1 = e1Vec(zIn), e2 = e2Vec(zIn);
+  vec2 cs = vec2(mdot(wx, e1), mdot(wx, e2));
+  float clen = length(cs);
+  cs = clen > 1e-6 ? cs / clen : vec2(1.0, 0.0);
+  float sigma = mdot(wy, -cs.y * e1 + cs.x * e2) >= 0.0 ? 1.0 : -1.0;
   o = vec4(sigma * uvIn.x, uvIn.y, cs.x, cs.y);
 }`;
 
-const CUSP_COUPLE_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uCuspVel;
-uniform sampler2D uMainVel;
-uniform sampler2D uCoupleLut;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-uniform float uCoupleHi;
-uniform int uIdeal;
-uniform int uFuseSync;
-out vec4 o;
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  int nx = int(uSize.x);
-  bool mirrorFlip = (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1));
-  if (mirrorFlip) ij.x = nx - 1 - ij.x;
-  vec2 cur = texelFetch(uCuspVel, ij, 0).xy;
-  float v = (float(ij.y) + 0.5) / uSize.y;
-  float y = mix(uYRange.x, uYRange.y, v);
+const CUSP_COUPLE_VEL_FS = buildCuspMirrorFS(true,
+  'uniform sampler2D uCuspVel;\nuniform sampler2D uMainVel;\nuniform sampler2D uCoupleLut;\nuniform vec2 uYRange;\nuniform float uCoupleHi;\n',
+  `  vec2 cur = texelFetch(uCuspVel, ij, 0).xy;
+  float y = mix(uYRange.x, uYRange.y, (float(ij.y) + 0.5) / uSize.y);
   if (y >= uCoupleHi) {
     if (mirrorFlip) cur.x = -cur.x;
     o = vec4(cur, 0.0, 1.0);
@@ -213,322 +159,140 @@ void main() {
   float w = 1.0 - smoothstep(uYRange.x, uCoupleHi, y);
   vec4 f = texelFetch(uCoupleLut, ij, 0);
   float sigma = f.x < 0.0 ? -1.0 : 1.0;
-  vec2 uvIn = vec2(abs(f.x), f.y);
-  vec2 u = texture(uMainVel, uvIn).xy;
-  vec2 vDom = vec2(f.z * u.x + f.w * u.y, sigma * (-f.w * u.x + f.z * u.y));
-  vec2 outV = mix(cur, vDom, w);
-  float sp = length(outV);
-  if (!(sp >= 0.0)) outV = vec2(0.0);
-  else if (sp > 28.0) outV *= 28.0 / sp;
+  vec2 u = texture(uMainVel, vec2(abs(f.x), f.y)).xy;
+  vec2 outV = mix(cur, vec2(f.z * u.x + f.w * u.y, sigma * (-f.w * u.x + f.z * u.y)), w);
+` + clampVelGLSL('outV') + `
   if (mirrorFlip) outV.x = -outV.x;
-  o = vec4(outV, 0.0, 1.0);
-}`;
+  o = vec4(outV, 0.0, 1.0);`);
 
-const CUSP_COUPLE_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uCuspDye;
-uniform sampler2D uMainDye;
-uniform sampler2D uCoupleLut;
-uniform vec2 uSize;
-uniform vec2 uSRange;
-uniform float uCoupleHi;
-uniform float uMainDyeRes;
-uniform int uIdeal;
-uniform int uFuseSync;
-out vec4 o;
-` + SAMPLE_CRISP_RECT_GLSL + `
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  int nx = int(uSize.x);
-  if (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1)) ij.x = nx - 1 - ij.x;
-  vec4 cur = texelFetch(uCuspDye, ij, 0);
-  float v = (float(ij.y) + 0.5) / uSize.y;
-  float s = mix(uSRange.x, uSRange.y, v);
-  if (s >= uCoupleHi) {
-    o = cur;
-    return;
-  }
+const CUSP_COUPLE_DYE_FS = buildCuspMirrorFS(false,
+  'uniform sampler2D uCuspDye;\nuniform sampler2D uMainDye;\nuniform sampler2D uCoupleLut;\nuniform vec2 uSRange;\nuniform float uCoupleHi;\nuniform float uMainDyeRes;\n',
+  `  vec4 cur = texelFetch(uCuspDye, ij, 0);
+  float s = mix(uSRange.x, uSRange.y, (float(ij.y) + 0.5) / uSize.y);
+  if (s >= uCoupleHi) { o = cur; return; }
   float w = 1.0 - smoothstep(uSRange.x, uCoupleHi, s);
-  vec2 uvIn = texelFetch(uCoupleLut, ij, 0).xy;
-  vec4 domCol = sampleDyeCrispRect(uMainDye, uvIn, vec2(uMainDyeRes), 0);
-  o = clamp(mix(cur, domCol, w), vec4(0.0), vec4(1.0));
-}`;
+  vec4 domCol = sampleDyeCrispRect(uMainDye, texelFetch(uCoupleLut, ij, 0).xy, vec2(uMainDyeRes), 0);
+  o = clamp(mix(cur, domCol, w), vec4(0.0), vec4(1.0));`,
+  SAMPLE_CRISP_RECT_GLSL);
 
-const CUSP_SHIFT_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const CUSP_SHIFT_FS = GLSL_HDR + `
 uniform sampler2D uSrc;
 uniform vec2 uSize;
 uniform float uShiftX;
 uniform int uIsVel;
-out vec4 o;
-` + SAMPLE_CRISP_RECT_GLSL + `
+out vec4 o;` + SAMPLE_CRISP_RECT_GLSL + `
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
   vec2 uvSrc = vec2(fract(uv.x + uShiftX), uv.y);
-  if (uIsVel != 0) {
-    o = vec4(texture(uSrc, uvSrc).xy, 0.0, 1.0);
-  } else {
-    o = sampleDyeCrispRect(uSrc, uvSrc, uSize, 1);
-  }
+  o = uIsVel != 0 ? vec4(texture(uSrc, uvSrc).xy, 0.0, 1.0) : sampleDyeCrispRect(uSrc, uvSrc, uSize, 1);
 }`;
 
-const CUSP_SPLAT_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uTarget;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-uniform int uIdeal;
-uniform int uFuseSync;
-uniform int uSplatCount;
-uniform vec4 uSplatXYV[12]; // (xs, ys, vx, vy)
-uniform float uSplatR[12];
-out vec4 o;
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  int nx = int(uSize.x);
-  bool mirrorFlip = (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1));
-  if (mirrorFlip) ij.x = nx - 1 - ij.x;
-  vec2 uv = (vec2(ij) + 0.5) / uSize;
-  float x = uv.x;
-  float y = mix(uYRange.x, uYRange.y, uv.y);
+const CUSP_SPLAT_VEL_FS = buildCuspMirrorFS(true,
+  'uniform sampler2D uTarget;\nuniform vec2 uYRange;\nuniform int uSplatCount;\nuniform vec4 uSplatXYV[12];\nuniform float uSplatR[12];\n',
+  `  vec2 uv = (vec2(ij) + 0.5) / uSize;
+  float x = uv.x, y = mix(uYRange.x, uYRange.y, uv.y);
   vec2 vel = texelFetch(uTarget, ij, 0).xy;
   float minR = 1.15 / (uSize.x * max(0.25, y));
   for (int i = 0; i < 12; i++) {
     if (i >= uSplatCount) break;
     vec4 sp = uSplatXYV[i];
-    float xs = sp.x;
-    float ys = sp.y;
+    float xs = sp.x, ys = sp.y;
     vec2 vs = sp.zw;
-    float rEff = max(uSplatR[i], minR);
-    float r2Inv = 1.0 / max(1e-6, rEff * rEff);
-    float invY = 1.0 / max(1e-5, y * ys);
-    float dy2 = (y - ys) * (y - ys);
+    float rEff = max(uSplatR[i], minR), r2Inv = 1.0 / max(1e-6, rEff * rEff);
+    float invY = 1.0 / max(1e-5, y * ys), dy2 = (y - ys) * (y - ys);
     if (dy2 * invY * r2Inv >= 14.0) continue;
-    float dx0 = fract(x - xs + 0.5) - 0.5;
-    float wSum = 0.0;
-    for (int m = -2; m <= 2; m++) {
-      float dx = dx0 + float(m);
-      float arg = (dx * dx + dy2) * invY * r2Inv;
-      if (arg < 14.0) wSum += exp(-arg);
-    }
-    vel += wSum * vs;
-    if (uIdeal != 0) {
-      float dxm0 = fract(x - (1.0 - xs) + 0.5) - 0.5;
-      float wMir = 0.0;
+    for (int mir = 0; mir < 2; mir++) {
+      if (mir == 1 && uIdeal == 0) break;
+      float xSrc = mir == 0 ? xs : 1.0 - xs, dx0 = fract(x - xSrc + 0.5) - 0.5, wSum = 0.0;
       for (int m = -2; m <= 2; m++) {
-        float dx = dxm0 + float(m);
-        float arg = (dx * dx + dy2) * invY * r2Inv;
-        if (arg < 14.0) wMir += exp(-arg);
+        float dx = dx0 + float(m), arg = (dx * dx + dy2) * invY * r2Inv;
+        if (arg < 14.0) wSum += exp(-arg);
       }
-      vel += wMir * vec2(-vs.x, vs.y);
+      vel += wSum * (mir == 0 ? vs : vec2(-vs.x, vs.y));
     }
   }
-  float spLen = length(vel);
-  if (!(spLen >= 0.0)) vel = vec2(0.0);
-  else if (spLen > 28.0) vel *= 28.0 / spLen;
+` + clampVelGLSL('vel') + `
   if (mirrorFlip) vel.x = -vel.x;
-  o = vec4(vel, 0.0, 1.0);
-}`;
+  o = vec4(vel, 0.0, 1.0);`);
 
-const CUSP_SPLAT_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uTarget;
-uniform vec2 uSize;
-uniform vec2 uSRange;
-uniform int uIdeal;
-uniform int uFuseSync;
-uniform float uTime;
-uniform int uPktCount;
-uniform vec4 uPktRange[12]; // (start, end, radius, flags: 0=soft, 1=hard, 2=deep1, 3=deep2)
-uniform vec3 uPktColor[12];
-uniform vec2 uSplatXS[32];  // (xs, ss)
-out vec4 o;
-float splatW(float x, float hard) {
-  return hard > 0.5 ? 1.0 - smoothstep(0.42, 1.0, x) : exp(-x);
-}
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  int nx = int(uSize.x);
-  if (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1)) ij.x = nx - 1 - ij.x;
-  vec2 uv = (vec2(ij) + 0.5) / uSize;
-  float x = uv.x;
-  float s = mix(uSRange.x, uSRange.y, uv.y);
+const CUSP_SPLAT_DYE_FS = buildCuspMirrorFS(false,
+  'uniform sampler2D uTarget;\nuniform vec2 uSRange;\nuniform float uTime;\nuniform int uPktCount;\nuniform vec4 uPktRange[12];\nuniform vec3 uPktColor[12];\nuniform vec2 uSplatXS[32];\n',
+  `  vec2 uv = (vec2(ij) + 0.5) / uSize;
+  float x = uv.x, s = mix(uSRange.x, uSRange.y, uv.y);
   vec4 cur = texelFetch(uTarget, ij, 0);
   float minR = 0.85 * (uSRange.y - uSRange.x) / uSize.y;
   for (int p = 0; p < 12; p++) {
     if (p >= uPktCount) break;
     vec4 pr = uPktRange[p];
-    int iStart = int(pr.x + 0.5);
-    int iEnd = int(pr.y + 0.5);
-    float rEff = max(pr.z, minR);
-    float r2Inv = 1.0 / max(1e-6, rEff * rEff);
-    float flags = pr.w;
-    float isHard = flags > 0.5 ? 1.0 : 0.0;
-    float deepKind = max(0.0, flags - 1.0);
-    float cut = isHard > 0.5 ? 1.0 : 14.0;
-    float wSum = 0.0;
+    int iStart = int(pr.x + 0.5), iEnd = int(pr.y + 0.5);
+    float rEff = max(pr.z, minR), r2Inv = 1.0 / max(1e-6, rEff * rEff);
+    float isHard = pr.w > 0.5 ? 1.0 : 0.0, cut = isHard > 0.5 ? 1.0 : 14.0, wSum = 0.0;
     for (int i = iStart; i < iEnd && i < 32; i++) {
-      float xs = uSplatXS[i].x;
-      float ss = uSplatXS[i].y;
-      float ds = s - ss;
-      float dyTerm = 2.0 * max(0.0, cosh(ds) - 1.0);
+      float xs = uSplatXS[i].x, ss = uSplatXS[i].y, dyTerm = 2.0 * max(0.0, cosh(s - ss) - 1.0);
       if (dyTerm * r2Inv < cut) {
         float eSum = exp(-(s + ss));
-        float dx0 = fract(x - xs + 0.5) - 0.5;
-        for (int m = -2; m <= 2; m++) {
-          float dx = dx0 + float(m);
-          float arg = (dx * dx * eSum + dyTerm) * r2Inv;
-          if (arg < cut) wSum += splatW(arg, isHard);
-        }
-        if (uIdeal != 0) {
-          float dxm0 = fract(x - (1.0 - xs) + 0.5) - 0.5;
+        for (int mir = 0; mir < 2; mir++) {
+          if (mir == 1 && uIdeal == 0) break;
+          float dx0 = fract(x - (mir == 0 ? xs : 1.0 - xs) + 0.5) - 0.5;
           for (int m = -2; m <= 2; m++) {
-            float dx = dxm0 + float(m);
-            float arg = (dx * dx * eSum + dyTerm) * r2Inv;
+            float dx = dx0 + float(m), arg = (dx * dx * eSum + dyTerm) * r2Inv;
             if (arg < cut) wSum += splatW(arg, isHard);
           }
         }
       }
     }
     if (wSum > 1e-5) {
-      wSum = min(1.2, wSum);
-      float rate = isHard > 0.5 ? 0.14 : 1.5;
-      float alpha = clamp((1.0 - exp(-wSum * rate)) * smoothstep(uSRange.y, uSRange.y - 0.65, s), 0.0, 1.0);
+      float alpha = clamp((1.0 - exp(-min(1.2, wSum) * (isHard > 0.5 ? 0.14 : 1.5))) * smoothstep(uSRange.y, uSRange.y - 0.65, s), 0.0, 1.0);
       vec3 srcRgb = clamp(uPktColor[p], 0.0, 1.0) * alpha;
-      cur = vec4(
-        clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0),
-        clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0)
-      );
+      cur = vec4(clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0), clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0));
     }
   }
-  o = cur;
-}`;
+  o = cur;`,
+  'float splatW(float x, float hard) { return hard > 0.5 ? 1.0 - smoothstep(0.42, 1.0, x) : exp(-x); }\n');
 
-const CUSP_SYNC_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const CUSP_SYNC_VEL_FS = GLSL_HDR + `
 uniform sampler2D uVelocity;
 uniform vec2 uSize;
 out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
-  vec2 v0 = texture(uVelocity, uv).xy;
-  vec2 vM = texture(uVelocity, vec2(fract(1.0 - uv.x), uv.y)).xy;
-  vec2 outV = 0.5 * (v0 + vec2(-vM.x, vM.y));
-  o = vec4(outV, 0.0, 1.0);
+  vec2 v0 = texture(uVelocity, uv).xy, vM = texture(uVelocity, vec2(fract(1.0 - uv.x), uv.y)).xy;
+  o = vec4(0.5 * (v0 + vec2(-vM.x, vM.y)), 0.0, 1.0);
 }`;
 
-const CUSP_SYNC_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const CUSP_SYNC_DYE_FS = GLSL_HDR + `
 uniform sampler2D uDye;
 uniform vec2 uSize;
 out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
-  if (uv.x <= 0.5) {
-    o = texelFetch(uDye, ivec2(gl_FragCoord.xy), 0);
-  } else {
-    o = texture(uDye, vec2(fract(1.0 - uv.x), uv.y));
-  }
+  o = uv.x <= 0.5 ? texelFetch(uDye, ivec2(gl_FragCoord.xy), 0) : texture(uDye, vec2(fract(1.0 - uv.x), uv.y));
 }`;
 
-const CUSP_CURL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uVelocity;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-out vec4 o;
-void main() {
-  vec2 uv = gl_FragCoord.xy / uSize;
-  vec2 h = 1.0 / uSize;
-  float yC = mix(uYRange.x, uYRange.y, uv.y);
-  float yB = mix(uYRange.x, uYRange.y, clamp(uv.y - h.y, 0.5 * h.y, 1.0 - 0.5 * h.y));
-  float yT = mix(uYRange.x, uYRange.y, clamp(uv.y + h.y, 0.5 * h.y, 1.0 - 0.5 * h.y));
-  vec2 vL = texture(uVelocity, uv - vec2(h.x, 0.0)).xy;
-  vec2 vR = texture(uVelocity, uv + vec2(h.x, 0.0)).xy;
-  vec2 vB = texture(uVelocity, uv - vec2(0.0, h.y)).xy;
-  vec2 vT = texture(uVelocity, uv + vec2(0.0, h.y)).xy;
-  // Fedkiw-Stam-Jensen vorticity confinement h_phys * omega_phys on conformal metric lambda = 1/y:
-  // stays O(1) across all heights y (matching fluid-gl.js CURL_FS scale at origin) without blowing up with y.
-  float curl = 0.25 * ((vR.y - vL.y) - yC * (vT.x / yT - vB.x / yB));
-  o = vec4(curl, 0.0, 0.0, 1.0);
-}`;
+const CUSP_CURL_FS = buildCuspMetricDiffFS('0.25 * ((vR.y - vL.y) - yC * (vT.x / yT - vB.x / yB))');
 
-const CUSP_VORTICITY_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uVelocity;
-uniform sampler2D uCurl;
-uniform vec2 uSize;
-uniform float uCurlStrength;
-uniform float uVelSmooth;
-uniform float uDt;
-uniform int uIdeal;
-uniform int uFuseSync;
-out vec4 o;
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  int nx = int(uSize.x);
-  bool mirrorFlip = (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1));
-  if (mirrorFlip) ij.x = nx - 1 - ij.x;
-  vec2 uv = (vec2(ij) + 0.5) / uSize;
-  vec2 h = 1.0 / uSize;
+const CUSP_VORTICITY_FS = buildCuspMirrorFS(true,
+  'uniform sampler2D uVelocity;\nuniform sampler2D uCurl;\nuniform float uCurlStrength;\nuniform float uVelSmooth;\nuniform float uDt;\n',
+  `  vec2 uv = (vec2(ij) + 0.5) / uSize, h = 1.0 / uSize;
   float cC = texture(uCurl, uv).x;
-  float cL = abs(texture(uCurl, uv - vec2(h.x, 0.0)).x);
-  float cR = abs(texture(uCurl, uv + vec2(h.x, 0.0)).x);
-  float cB = abs(texture(uCurl, uv - vec2(0.0, h.y)).x);
-  float cT = abs(texture(uCurl, uv + vec2(0.0, h.y)).x);
-  vec2 grad = 0.5 * vec2(cR - cL, cT - cB);
-  vec2 force = vec2(grad.y, -grad.x);
+  float cL = abs(texture(uCurl, uv - vec2(h.x, 0.0)).x), cR = abs(texture(uCurl, uv + vec2(h.x, 0.0)).x);
+  float cB = abs(texture(uCurl, uv - vec2(0.0, h.y)).x), cT = abs(texture(uCurl, uv + vec2(0.0, h.y)).x);
+  vec2 force = 0.5 * vec2(cT - cB, -(cR - cL));
   float len = length(force);
-  force = len > 1e-6 ? force / len : vec2(0.0);
-  force *= max(0.0, uCurlStrength) * cC * uDt;
+  force = (len > 1e-6 ? force / len : vec2(0.0)) * (max(0.0, uCurlStrength) * cC * uDt);
   vec2 vel = texelFetch(uVelocity, ij, 0).xy + force;
   if (uVelSmooth > 1e-4) {
-    vec2 vL = texture(uVelocity, uv - vec2(h.x, 0.0)).xy;
-    vec2 vR = texture(uVelocity, uv + vec2(h.x, 0.0)).xy;
-    vec2 vB = texture(uVelocity, uv - vec2(0.0, h.y)).xy;
-    vec2 vT = texture(uVelocity, uv + vec2(0.0, h.y)).xy;
+    vec2 vL = texture(uVelocity, uv - vec2(h.x, 0.0)).xy, vR = texture(uVelocity, uv + vec2(h.x, 0.0)).xy;
+    vec2 vB = texture(uVelocity, uv - vec2(0.0, h.y)).xy, vT = texture(uVelocity, uv + vec2(0.0, h.y)).xy;
     vel = mix(vel, 0.25 * (vL + vR + vB + vT), clamp(uVelSmooth, 0.0, 0.25));
   }
-  float sp = length(vel);
-  if (!(sp >= 0.0)) vel = vec2(0.0);
-  else if (sp > 28.0) vel *= 28.0 / sp;
+` + clampVelGLSL('vel') + `
   if (mirrorFlip) vel.x = -vel.x;
-  o = vec4(vel, 0.0, 1.0);
-}`;
+  o = vec4(vel, 0.0, 1.0);`);
 
-const CUSP_DIV_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uVelocity;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-out vec4 o;
-void main() {
-  vec2 uv = gl_FragCoord.xy / uSize;
-  vec2 h = 1.0 / uSize;
-  float yC = mix(uYRange.x, uYRange.y, uv.y);
-  float yB = mix(uYRange.x, uYRange.y, clamp(uv.y - h.y, 0.5 * h.y, 1.0 - 0.5 * h.y));
-  float yT = mix(uYRange.x, uYRange.y, clamp(uv.y + h.y, 0.5 * h.y, 1.0 - 0.5 * h.y));
-  vec2 vL = texture(uVelocity, uv - vec2(h.x, 0.0)).xy;
-  vec2 vR = texture(uVelocity, uv + vec2(h.x, 0.0)).xy;
-  vec2 vB = texture(uVelocity, uv - vec2(0.0, h.y)).xy;
-  vec2 vT = texture(uVelocity, uv + vec2(0.0, h.y)).xy;
-  // Conformal divergence weighted by lambda = 1/y: matches isotropic Laplacian Delta_{xy} p
-  float div = 0.5 * ((vR.x - vL.x) / yC + (vT.y / yT - vB.y / yB));
-  o = vec4(div, 0.0, 0.0, 1.0);
-}`;
+const CUSP_DIV_FS = buildCuspMetricDiffFS('0.5 * ((vR.x - vL.x) / yC + (vT.y / yT - vB.y / yB))');
 
-const CUSP_PRESSURE_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const CUSP_PRESSURE_FS = GLSL_HDR + `
 uniform sampler2D uPressure;
 uniform sampler2D uDivergence;
 uniform vec2 uSize;
@@ -537,295 +301,93 @@ out vec4 o;
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   int ny = int(uSize.y);
-  if (ij.y == 0) {
-    // Open Dirichlet bottom coupled to Poincaré body
-    o = vec4(0.0, 0.0, 0.0, 1.0);
-    return;
-  }
-  vec2 uv = gl_FragCoord.xy / uSize;
-  vec2 h = 1.0 / uSize;
+  if (ij.y == 0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec2 uv = gl_FragCoord.xy / uSize, h = 1.0 / uSize;
   float pC = uWarmScale * texelFetch(uPressure, ij, 0).x;
-  float pL = uWarmScale * texture(uPressure, uv - vec2(h.x, 0.0)).x;
-  float pR = uWarmScale * texture(uPressure, uv + vec2(h.x, 0.0)).x;
+  float pL = uWarmScale * texture(uPressure, uv - vec2(h.x, 0.0)).x, pR = uWarmScale * texture(uPressure, uv + vec2(h.x, 0.0)).x;
   float pB = uWarmScale * texture(uPressure, uv - vec2(0.0, h.y)).x;
   float pT = ij.y >= ny - 1 ? pC : uWarmScale * texture(uPressure, uv + vec2(0.0, h.y)).x;
-  float div = texelFetch(uDivergence, ij, 0).x;
-  float pJac = 0.25 * (pL + pR + pB + pT - div);
+  float pJac = 0.25 * (pL + pR + pB + pT - texelFetch(uDivergence, ij, 0).x);
   o = vec4(mix(pC, pJac, 0.85), 0.0, 0.0, 1.0);
 }`;
 
-const CUSP_GRAD_SUB_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uPressure;
-uniform sampler2D uVelocity;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-uniform int uIdeal;
-uniform int uFuseSync;
-out vec4 o;
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  int nx = int(uSize.x);
-  int ny = int(uSize.y);
-  bool mirrorFlip = (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1));
-  if (mirrorFlip) ij.x = nx - 1 - ij.x;
-  vec2 uv = (vec2(ij) + 0.5) / uSize;
-  vec2 h = 1.0 / uSize;
+const CUSP_GRAD_SUB_FS = buildCuspMirrorFS(true,
+  'uniform sampler2D uPressure;\nuniform sampler2D uVelocity;\nuniform vec2 uYRange;\n',
+  `  int ny = int(uSize.y);
+  vec2 uv = (vec2(ij) + 0.5) / uSize, h = 1.0 / uSize;
   float y = mix(uYRange.x, uYRange.y, uv.y);
   vec2 vel = texelFetch(uVelocity, ij, 0).xy;
-  float pL = texture(uPressure, uv - vec2(h.x, 0.0)).x;
-  float pR = texture(uPressure, uv + vec2(h.x, 0.0)).x;
+  float pL = texture(uPressure, uv - vec2(h.x, 0.0)).x, pR = texture(uPressure, uv + vec2(h.x, 0.0)).x;
   float pB = ij.y <= 0 ? 0.0 : texture(uPressure, uv - vec2(0.0, h.y)).x;
   float pT = ij.y >= ny - 1 ? texelFetch(uPressure, ij, 0).x : texture(uPressure, uv + vec2(0.0, h.y)).x;
-  // Conformal gradient: (1/lambda) grad_{xy} p = y * grad_{xy} p
-  vel -= y * 0.5 * vec2(pR - pL, pT - pB);
-  // Smoothly vanish at top boundary (incompressible vorticity decays as exp(-2*pi*y) < 1e-11 there)
-  vel *= smoothstep(uYRange.y, uYRange.y - 0.8, y);
-  float sp = length(vel);
-  if (!(sp >= 0.0)) vel = vec2(0.0);
-  else if (sp > 28.0) vel *= 28.0 / sp;
+  vel = (vel - y * 0.5 * vec2(pR - pL, pT - pB)) * smoothstep(uYRange.y, uYRange.y - 0.8, y);
+` + clampVelGLSL('vel') + `
   if (mirrorFlip) vel.x = -vel.x;
-  o = vec4(vel, 0.0, 1.0);
-}`;
+  o = vec4(vel, 0.0, 1.0);`);
 
-const CUSP_ADVECT_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uVelocity;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-uniform float uDt;
-uniform float uDissip;
-uniform int uIdeal;
-uniform int uFuseSync;
-out vec4 o;
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  int nx = int(uSize.x);
-  bool mirrorFlip = (uFuseSync != 0 && uIdeal != 0 && ij.x >= (nx >> 1));
-  if (mirrorFlip) ij.x = nx - 1 - ij.x;
-  vec2 uv = (vec2(ij) + 0.5) / uSize;
-  float ySpan = uYRange.y - uYRange.x;
-  float y = uYRange.x + uv.y * ySpan;
+const CUSP_ADVECT_VEL_FS = buildCuspMirrorFS(true,
+  'uniform sampler2D uVelocity;\nuniform vec2 uYRange;\nuniform float uDt;\nuniform float uDissip;\n',
+  `  vec2 uv = (vec2(ij) + 0.5) / uSize;
+  float ySpan = uYRange.y - uYRange.x, y = uYRange.x + uv.y * ySpan;
   vec2 v0 = texelFetch(uVelocity, ij, 0).xy;
-  // RK2 midpoint backtrace in UHP (x, y)
-  float dx1 = clamp(0.5 * uDt * y * v0.x, -0.25, 0.25);
-  float dy1 = clamp(0.5 * uDt * y * v0.y, -0.5 * y, 0.5 * y);
+  float dx1 = clamp(0.5 * uDt * y * v0.x, -0.25, 0.25), dy1 = clamp(0.5 * uDt * y * v0.y, -0.5 * y, 0.5 * y);
   float yMid = clamp(y - dy1, uYRange.x, uYRange.y);
-  vec2 uvMid = vec2(fract(uv.x - dx1), clamp((yMid - uYRange.x) / ySpan, 0.001, 0.999));
-  vec2 vMid = texture(uVelocity, uvMid).xy;
-  float dx = clamp(uDt * yMid * vMid.x, -0.4, 0.4);
-  float dy = clamp(uDt * yMid * vMid.y, -0.6 * y, 0.6 * y);
-  float yPrev = clamp(y - dy, uYRange.x, uYRange.y);
-  vec2 uvPrev = vec2(fract(uv.x - dx), clamp((yPrev - uYRange.x) / ySpan, 0.001, 0.999));
-  vec2 vp = texture(uVelocity, uvPrev).xy;
-  // Exact Levi-Civita parallel transport on H^2 UHP: V1' = +(x'/y)V2, V2' = -(x'/y)V1
-  float ang = -dx / max(0.25, yMid);
-  float ca = cos(ang);
-  float sa = sin(ang);
-  vec2 outV = uDissip * vec2(ca * vp.x - sa * vp.y, sa * vp.x + ca * vp.y);
-  outV *= smoothstep(uYRange.y, uYRange.y - 0.8, y);
-  float sp = length(outV);
-  if (!(sp >= 0.0)) outV = vec2(0.0);
-  else if (sp > 28.0) outV *= 28.0 / sp;
+  vec2 vMid = texture(uVelocity, vec2(fract(uv.x - dx1), clamp((yMid - uYRange.x) / ySpan, 0.001, 0.999))).xy;
+  float dx = clamp(uDt * yMid * vMid.x, -0.4, 0.4), dy = clamp(uDt * yMid * vMid.y, -0.6 * y, 0.6 * y);
+  vec2 vp = texture(uVelocity, vec2(fract(uv.x - dx), clamp((clamp(y - dy, uYRange.x, uYRange.y) - uYRange.x) / ySpan, 0.001, 0.999))).xy;
+  float ang = -dx / max(0.25, yMid), ca = cos(ang), sa = sin(ang);
+  vec2 outV = uDissip * vec2(ca * vp.x - sa * vp.y, sa * vp.x + ca * vp.y) * smoothstep(uYRange.y, uYRange.y - 0.8, y);
+` + clampVelGLSL('outV') + `
   if (mirrorFlip) outV.x = -outV.x;
-  o = vec4(outV, 0.0, 1.0);
-}`;
+  o = vec4(outV, 0.0, 1.0);`);
 
-// Sample only the real coupled hyperbolic Navier-Stokes velocity field (zero synthetic turbulence deep in the cusp).
 const CUSP_EDDY_GLSL = `
 vec2 cuspStepVel(float x, float s, float y) {
   if (y >= uYRange.y) return vec2(0.0);
   vec2 vGrid = texture(uVelocity, vec2(x, clamp((y - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999))).xy;
   return vec2(y * vGrid.x, vGrid.y);
 }
+vec2 cuspTraceUv(vec2 uv, float s, float sSpan, float dir) {
+  vec2 v0 = cuspStepVel(uv.x, s, exp(s));
+  float dx1 = clamp(0.5 * dir * uDt * v0.x, -0.2, 0.2), ds1 = clamp(0.5 * dir * uDt * v0.y, -0.35, 0.35);
+  float sMid = clamp(s + ds1, uSRange.x, uSRange.y);
+  vec2 vMid = cuspStepVel(fract(uv.x + dx1), sMid, exp(sMid));
+  float dx = clamp(dir * uDt * vMid.x, -0.35, 0.35), ds = clamp(dir * uDt * vMid.y, -0.6, 0.6);
+  return vec2(fract(uv.x + dx), clamp((s + ds - uSRange.x) / sSpan, 0.0005, 0.9995));
+}
 `;
 
-const CUSP_ADVECT_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uVelocity;
-uniform sampler2D uDye;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-uniform vec2 uSRange;
-uniform float uDt;
-uniform float uDissip;
-uniform float uTime;
-uniform int uIdeal;
-uniform int uFuseSync;
-uniform float uSeepRate;
-uniform float uSeepCap;
-uniform int uSeepReach;
-out vec4 o;
-ivec2 wrapIdx(ivec2 c, ivec2 sz) {
-  int x = ((c.x % sz.x) + sz.x) % sz.x;
-  int y = clamp(c.y, 0, sz.y - 1);
-  return ivec2(x, y);
-}
-` + CUSP_EDDY_GLSL + `
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  ivec2 sz = ivec2(uSize);
-  if (uFuseSync != 0 && uIdeal != 0 && ij.x >= (sz.x >> 1)) ij.x = sz.x - 1 - ij.x;
-  vec2 uv = (vec2(ij) + 0.5) / uSize;
-  float sSpan = uSRange.y - uSRange.x;
-  float s = uSRange.x + uv.y * sSpan;
-  float y = exp(s);
-  vec2 v0 = cuspStepVel(uv.x, s, y);
-  // RK2 midpoint backtrace in (x, s = ln y): dx/dt = y * vx + dPsi/ds, ds/dt = vy - dPsi/dx
-  float dx1 = clamp(0.5 * uDt * v0.x, -0.2, 0.2);
-  float ds1 = clamp(0.5 * uDt * v0.y, -0.35, 0.35);
-  float sMid = clamp(s - ds1, uSRange.x, uSRange.y);
-  vec2 vMid = cuspStepVel(fract(uv.x - dx1), sMid, exp(sMid));
-  float dx = clamp(uDt * vMid.x, -0.35, 0.35);
-  float ds = clamp(uDt * vMid.y, -0.6, 0.6);
-  vec2 uvPrev = vec2(fract(uv.x - dx), clamp((s - ds - uSRange.x) / sSpan, 0.0005, 0.9995));
+const CUSP_DYE_ADVECT_UNIFORMS = 'uniform sampler2D uVelocity;\nuniform sampler2D uDye;\nuniform vec2 uYRange;\nuniform vec2 uSRange;\nuniform float uDt;\nuniform float uDissip;\nuniform float uTime;\nuniform float uSeepRate;\nuniform float uSeepCap;\nuniform int uSeepReach;\n';
+
+const CUSP_ADVECT_DYE_FS = buildCuspMirrorFS(false, CUSP_DYE_ADVECT_UNIFORMS,
+  `  vec2 uv = (vec2(ij) + 0.5) / uSize;
+  float sSpan = uSRange.y - uSRange.x, s = uSRange.x + uv.y * sSpan;
+  vec2 uvPrev = cuspTraceUv(uv, s, sSpan, -1.0);
   vec4 cur = clamp(uDissip * texture(uDye, uvPrev), vec4(0.0), vec4(1.0));
-  if (uSeepRate > 0.0) {
-    float need = uSeepCap - cur.a;
-    if (need > 0.0) {
-      int rs = uSeepReach;
-      int rd = max(1, (7 * uSeepReach + 5) / 10);
-      vec4 sum = texelFetch(uDye, wrapIdx(ij + ivec2(rs, 0), sz), 0)
-               + texelFetch(uDye, wrapIdx(ij - ivec2(rs, 0), sz), 0)
-               + texelFetch(uDye, wrapIdx(ij + ivec2(0, rs), sz), 0)
-               + texelFetch(uDye, wrapIdx(ij - ivec2(0, rs), sz), 0)
-               + texelFetch(uDye, wrapIdx(ij + ivec2(rd, rd), sz), 0)
-               + texelFetch(uDye, wrapIdx(ij - ivec2(rd, rd), sz), 0)
-               + texelFetch(uDye, wrapIdx(ij + ivec2(rd, -rd), sz), 0)
-               + texelFetch(uDye, wrapIdx(ij + ivec2(-rd, rd), sz), 0);
-      float a = 0.125 * sum.a;
-      if (a > 1e-4) {
-        float add = min(need, uSeepRate * a);
-        cur = clamp(cur + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
-      }
-    }
-  }
-  o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);
-}`;
+` + buildSeep8TapGLSL({ outVar: 'cur', tapFn: (off) => `texelFetch(uDye, wrapIdx(ij + ${off}, sz), 0)` }) + `
+  o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);`,
+  CUSP_WRAP_IDX_GLSL + CUSP_EDDY_GLSL);
 
-const CUSP_MACCORMACK_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uVelocity;
-uniform sampler2D uDye;
-uniform sampler2D uDyeHat;
-uniform vec2 uSize;
-uniform vec2 uYRange;
-uniform vec2 uSRange;
-uniform float uDt;
-uniform float uDissip;
-uniform float uTime;
-uniform int uIdeal;
-uniform int uFuseSync;
-uniform float uSeepRate;
-uniform float uSeepCap;
-uniform int uSeepReach;
-out vec4 o;
-ivec2 wrapIdx(ivec2 c, ivec2 sz) {
-  int x = ((c.x % sz.x) + sz.x) % sz.x;
-  int y = clamp(c.y, 0, sz.y - 1);
-  return ivec2(x, y);
-}
-` + CUSP_EDDY_GLSL + `
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  ivec2 sz = ivec2(uSize);
-  if (uFuseSync != 0 && uIdeal != 0 && ij.x >= (sz.x >> 1)) ij.x = sz.x - 1 - ij.x;
-  vec2 uv = (vec2(ij) + 0.5) / uSize;
-  float sSpan = uSRange.y - uSRange.x;
-  float s = uSRange.x + uv.y * sSpan;
-  float y = exp(s);
+const CUSP_MACCORMACK_DYE_FS = buildCuspMirrorFS(false, 'uniform sampler2D uDyeHat;\n' + CUSP_DYE_ADVECT_UNIFORMS,
+  `  vec2 uv = (vec2(ij) + 0.5) / uSize;
+  float sSpan = uSRange.y - uSRange.x, s = uSRange.x + uv.y * sSpan;
   vec4 phi0 = texelFetch(uDye, ij, 0);
-  vec2 v0 = cuspStepVel(uv.x, s, y);
-  // Matched RK2 backward and forward trace in (x, s = ln y) across throat AND deep cusp tip
-  float dx1b = clamp(0.5 * uDt * v0.x, -0.2, 0.2);
-  float ds1b = clamp(0.5 * uDt * v0.y, -0.35, 0.35);
-  float sMidB = clamp(s - ds1b, uSRange.x, uSRange.y);
-  vec2 vMidB = cuspStepVel(fract(uv.x - dx1b), sMidB, exp(sMidB));
-  float dxb = clamp(uDt * vMidB.x, -0.35, 0.35);
-  float dsb = clamp(uDt * vMidB.y, -0.6, 0.6);
-  vec2 uvBack = vec2(fract(uv.x - dxb), clamp((s - dsb - uSRange.x) / sSpan, 0.0005, 0.9995));
+  vec2 uvBack = cuspTraceUv(uv, s, sSpan, -1.0), uvFwd = cuspTraceUv(uv, s, sSpan, 1.0);
+  vec4 phiCorr = texelFetch(uDyeHat, ij, 0) + 0.5 * (phi0 - texture(uDyeHat, uvFwd));
+  ivec2 b0 = ivec2(floor(uvBack * uSize - 0.5));
+  vec4 s00 = texelFetch(uDye, wrapIdx(b0, sz), 0), s10 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 0), sz), 0);
+  vec4 s01 = texelFetch(uDye, wrapIdx(b0 + ivec2(0, 1), sz), 0), s11 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 1), sz), 0);
+  vec4 cur = clamp(uDissip * clamp(phiCorr, min(min(s00, s10), min(s01, s11)), max(max(s00, s10), max(s01, s11))), vec4(0.0), vec4(1.0));
+` + buildSeep8TapGLSL({ outVar: 'cur', tapFn: (off) => `texelFetch(uDyeHat, wrapIdx(ij + ${off}, sz), 0)` }) + `
+  o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);`,
+  CUSP_WRAP_IDX_GLSL + CUSP_EDDY_GLSL);
 
-  float sMidF = clamp(s + ds1b, uSRange.x, uSRange.y);
-  vec2 vMidF = cuspStepVel(fract(uv.x + dx1b), sMidF, exp(sMidF));
-  float dxf = clamp(uDt * vMidF.x, -0.35, 0.35);
-  float dsf = clamp(uDt * vMidF.y, -0.6, 0.6);
-  vec2 uvFwd = vec2(fract(uv.x + dxf), clamp((s + dsf - uSRange.x) / sSpan, 0.0005, 0.9995));
-
-  vec4 phiHat = texelFetch(uDyeHat, ij, 0);
-  vec4 phiRev = texture(uDyeHat, uvFwd);
-  vec4 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
-
-  vec2 tc = uvBack * uSize - 0.5;
-  ivec2 b0 = ivec2(floor(tc));
-  vec4 s00 = texelFetch(uDye, wrapIdx(b0, sz), 0);
-  vec4 s10 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 0), sz), 0);
-  vec4 s01 = texelFetch(uDye, wrapIdx(b0 + ivec2(0, 1), sz), 0);
-  vec4 s11 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 1), sz), 0);
-  vec4 cMin = min(min(s00, s10), min(s01, s11));
-  vec4 cMax = max(max(s00, s10), max(s01, s11));
-  vec4 cur = clamp(uDissip * clamp(phiCorr, cMin, cMax), vec4(0.0), vec4(1.0));
-  if (uSeepRate > 0.0) {
-    float need = uSeepCap - cur.a;
-    if (need > 0.0) {
-      int rs = uSeepReach;
-      int rd = max(1, (7 * uSeepReach + 5) / 10);
-      vec4 sum = texelFetch(uDyeHat, wrapIdx(ij + ivec2(rs, 0), sz), 0)
-               + texelFetch(uDyeHat, wrapIdx(ij - ivec2(rs, 0), sz), 0)
-               + texelFetch(uDyeHat, wrapIdx(ij + ivec2(0, rs), sz), 0)
-               + texelFetch(uDyeHat, wrapIdx(ij - ivec2(0, rs), sz), 0)
-               + texelFetch(uDyeHat, wrapIdx(ij + ivec2(rd, rd), sz), 0)
-               + texelFetch(uDyeHat, wrapIdx(ij - ivec2(rd, rd), sz), 0)
-               + texelFetch(uDyeHat, wrapIdx(ij + ivec2(rd, -rd), sz), 0)
-               + texelFetch(uDyeHat, wrapIdx(ij + ivec2(-rd, rd), sz), 0);
-      float a = 0.125 * sum.a;
-      if (a > 1e-4) {
-        float add = min(need, uSeepRate * a);
-        cur = clamp(cur + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
-      }
-    }
-  }
-  o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);
-}`;
-
-const CUSP_SEEP_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uDye;
-uniform vec2 uSize;
-uniform float uRate;
-uniform float uCap;
-uniform int uReach;
-uniform int uIdeal;
-uniform int uFuseSync;
-out vec4 o;
-ivec2 wrapIdx(ivec2 c, ivec2 sz) {
-  int x = ((c.x % sz.x) + sz.x) % sz.x;
-  int y = clamp(c.y, 0, sz.y - 1);
-  return ivec2(x, y);
-}
-vec4 tap(ivec2 c, ivec2 sz) {
-  return texelFetch(uDye, wrapIdx(c, sz), 0);
-}
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  ivec2 sz = ivec2(uSize);
-  if (uFuseSync != 0 && uIdeal != 0 && ij.x >= (sz.x >> 1)) ij.x = sz.x - 1 - ij.x;
-  vec4 cur = texelFetch(uDye, ij, 0);
-  float need = uCap - cur.a;
-  if (need <= 0.0) { o = cur; return; }
-  int s = uReach;
-  int d = max(1, (7 * uReach + 5) / 10);
-  vec4 sum = tap(ij + ivec2(s, 0), sz) + tap(ij - ivec2(s, 0), sz) + tap(ij + ivec2(0, s), sz) + tap(ij - ivec2(0, s), sz)
-    + tap(ij + ivec2(d, d), sz) + tap(ij - ivec2(d, d), sz) + tap(ij + ivec2(d, -d), sz) + tap(ij + ivec2(-d, d), sz);
-  float a = 0.125 * sum.a;
-  if (a <= 1e-4) { o = cur; return; }
-  float add = min(need, uRate * a);
-  o = clamp(cur + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
-}`;
+const CUSP_SEEP_DYE_FS = buildCuspMirrorFS(false,
+  'uniform sampler2D uDye;\nuniform float uRate;\nuniform float uCap;\nuniform int uReach;\n',
+  `  vec4 cur = texelFetch(uDye, ij, 0);
+` + buildSeep8TapGLSL({ outVar: 'cur', reachVar: 'uReach', rateVar: 'uRate', capVar: 'uCap', guard: false, tapFn: (off) => `texelFetch(uDye, wrapIdx(ij + ${off}, sz), 0)` }) + `
+  o = cur;`,
+  CUSP_WRAP_IDX_GLSL);
 
 export const CUSP_SHADERS = Object.freeze({
   QUAD_VS,
@@ -915,34 +477,23 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
   let perfHooks = perf || null;
   let lastFbo = null;
 
-  const compileProgram = (vsSrc, fsSrc, usesWallUbo = false) => compileProgramWithUniforms(gl, vsSrc, fsSrc, usesWallUbo);
+  const progSpecs = [
+    [CUSP_BAKE_COUPLE_FS, true], [CUSP_COUPLE_VEL_FS], [CUSP_COUPLE_DYE_FS], [CUSP_SHIFT_FS],
+    [CUSP_SPLAT_VEL_FS], [CUSP_SPLAT_DYE_FS], [CUSP_SYNC_VEL_FS], [CUSP_SYNC_DYE_FS],
+    [CUSP_CURL_FS], [CUSP_VORTICITY_FS], [CUSP_DIV_FS], [CUSP_PRESSURE_FS], [CUSP_GRAD_SUB_FS],
+    [CUSP_ADVECT_VEL_FS], [CUSP_ADVECT_DYE_FS], [CUSP_MACCORMACK_DYE_FS], [CUSP_SEEP_DYE_FS],
+  ];
+  const allPrograms = progSpecs.map(([fs, wall]) => compileProgramWithUniforms(gl, QUAD_VS, fs, !!wall));
+  const [
+    bakeCoupleP, coupleVelP, coupleDyeP, shiftP, splatVelP, splatDyeP,
+    syncVelP, syncDyeP, curlP, vorticityP, divP, pressureP, gradSubP,
+    advectVelP, advectDyeP, macCormackDyeP, seepDyeP,
+  ] = allPrograms;
+
   const createFbo = (w, h, fmt, filterOverride = null) =>
     glCreateFbo(gl, w, h, fmt.internal, fmt.format, fmt.type, filterOverride ?? fmt.filter, [gl.REPEAT, gl.CLAMP_TO_EDGE]);
   const createDoubleFbo = (w, h, fmt) =>
     glCreateDoubleFbo(gl, w, h, fmt.internal, fmt.format, fmt.type, fmt.filter, [gl.REPEAT, gl.CLAMP_TO_EDGE]);
-
-  const bakeCoupleP = compileProgram(QUAD_VS, CUSP_BAKE_COUPLE_FS, true);
-  const coupleVelP = compileProgram(QUAD_VS, CUSP_COUPLE_VEL_FS);
-  const coupleDyeP = compileProgram(QUAD_VS, CUSP_COUPLE_DYE_FS);
-  const shiftP = compileProgram(QUAD_VS, CUSP_SHIFT_FS);
-  const splatVelP = compileProgram(QUAD_VS, CUSP_SPLAT_VEL_FS);
-  const splatDyeP = compileProgram(QUAD_VS, CUSP_SPLAT_DYE_FS);
-  const syncVelP = compileProgram(QUAD_VS, CUSP_SYNC_VEL_FS);
-  const syncDyeP = compileProgram(QUAD_VS, CUSP_SYNC_DYE_FS);
-  const curlP = compileProgram(QUAD_VS, CUSP_CURL_FS);
-  const vorticityP = compileProgram(QUAD_VS, CUSP_VORTICITY_FS);
-  const divP = compileProgram(QUAD_VS, CUSP_DIV_FS);
-  const pressureP = compileProgram(QUAD_VS, CUSP_PRESSURE_FS);
-  const gradSubP = compileProgram(QUAD_VS, CUSP_GRAD_SUB_FS);
-  const advectVelP = compileProgram(QUAD_VS, CUSP_ADVECT_VEL_FS);
-  const advectDyeP = compileProgram(QUAD_VS, CUSP_ADVECT_DYE_FS);
-  const macCormackDyeP = compileProgram(QUAD_VS, CUSP_MACCORMACK_DYE_FS);
-  const seepDyeP = compileProgram(QUAD_VS, CUSP_SEEP_DYE_FS);
-  const allPrograms = [
-    bakeCoupleP, coupleVelP, coupleDyeP, shiftP, splatVelP, splatDyeP,
-    syncVelP, syncDyeP, curlP, vorticityP, divP, pressureP, gradSubP,
-    advectVelP, advectDyeP, macCormackDyeP, seepDyeP,
-  ];
 
   // Shared scratch FBOs reused across all active cusp patches
   const curlFbo = createFbo(SIM_W, SIM_H, scalarFmt, gl.NEAREST);
@@ -954,10 +505,7 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
   function ensureSlot(idx) {
     while (slots.length <= idx) {
       slots.push({
-        key: null,
-        ideal: false,
-        F: null,
-        Finv: null,
+        key: null, ideal: false, F: null, Finv: null,
         vel: createDoubleFbo(SIM_W, SIM_H, velFmt),
         dye: createDoubleFbo(DYE_W, DYE_H, dyeFmt),
         pressure: createDoubleFbo(SIM_W, SIM_H, scalarFmt),
@@ -1030,49 +578,41 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
   function shiftSlotX(sl, dx) {
     gl.useProgram(shiftP.prog);
     gl.uniform1f(shiftP.u.uShiftX, dx);
-
-    gl.uniform1i(shiftP.u.uSrc, sl.vel.read.attach(0));
-    gl.uniform2f(shiftP.u.uSize, SIM_W, SIM_H);
-    gl.uniform1i(shiftP.u.uIsVel, 1);
-    blit(sl.vel.write.fbo, SIM_W, SIM_H);
-    sl.vel.swap();
-
-    gl.uniform1i(shiftP.u.uSrc, sl.dye.read.attach(0));
-    gl.uniform2f(shiftP.u.uSize, DYE_W, DYE_H);
-    gl.uniform1i(shiftP.u.uIsVel, 0);
-    blit(sl.dye.write.fbo, DYE_W, DYE_H);
-    sl.dye.swap();
+    for (const [dbl, w, h, isVel] of [[sl.vel, SIM_W, SIM_H, 1], [sl.dye, DYE_W, DYE_H, 0]]) {
+      gl.uniform1i(shiftP.u.uSrc, dbl.read.attach(0));
+      gl.uniform2f(shiftP.u.uSize, w, h);
+      gl.uniform1i(shiftP.u.uIsVel, isVel);
+      blit(dbl.write.fbo, w, h);
+      dbl.swap();
+    }
   }
 
-  function runSyncVel(sl) {
-    if (!sl.ideal) return;
-    gl.useProgram(syncVelP.prog);
-    gl.uniform1i(syncVelP.u.uVelocity, sl.vel.read.attach(0));
-    gl.uniform2f(syncVelP.u.uSize, SIM_W, SIM_H);
-    blit(sl.vel.write.fbo, SIM_W, SIM_H);
-    sl.vel.swap();
+  function runSyncSlot(p, dbl, texU, w, h) {
+    gl.useProgram(p.prog);
+    gl.uniform1i(p.u[texU], dbl.read.attach(0));
+    gl.uniform2f(p.u.uSize, w, h);
+    blit(dbl.write.fbo, w, h);
+    dbl.swap();
   }
+  const runSyncVel = (sl) => { if (sl.ideal) runSyncSlot(syncVelP, sl.vel, 'uVelocity', SIM_W, SIM_H); };
+  const runSyncDye = (sl) => { if (sl.ideal) runSyncSlot(syncDyeP, sl.dye, 'uDye', DYE_W, DYE_H); };
 
-  function runSyncDye(sl) {
-    if (!sl.ideal) return;
-    gl.useProgram(syncDyeP.prog);
-    gl.uniform1i(syncDyeP.u.uDye, sl.dye.read.attach(0));
-    gl.uniform2f(syncDyeP.u.uSize, DYE_W, DYE_H);
-    blit(sl.dye.write.fbo, DYE_W, DYE_H);
-    sl.dye.swap();
+  function bindCuspProg(p, w, h, sl = null, fuseFlag = undefined) {
+    gl.useProgram(p.prog);
+    gl.uniform2f(p.u.uSize, w, h);
+    if (sl) gl.uniform1i(p.u.uIdeal, sl.ideal ? 1 : 0);
+    if (fuseFlag !== undefined) gl.uniform1i(p.u.uFuseSync, fuseFlag);
+    return p.u;
   }
 
   function flushVelSplats(sl, count, fuseFlag) {
     if (count <= 0) return;
-    gl.useProgram(splatVelP.prog);
-    gl.uniform1i(splatVelP.u.uTarget, sl.vel.read.attach(0));
-    gl.uniform2f(splatVelP.u.uSize, SIM_W, SIM_H);
-    gl.uniform2f(splatVelP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
-    gl.uniform1i(splatVelP.u.uIdeal, sl.ideal ? 1 : 0);
-    gl.uniform1i(splatVelP.u.uFuseSync, fuseFlag);
-    gl.uniform1i(splatVelP.u.uSplatCount, count);
-    gl.uniform4fv(splatVelP.u.uSplatXYV, splatXYVBuf);
-    gl.uniform1fv(splatVelP.u.uSplatR, splatRBuf);
+    const u = bindCuspProg(splatVelP, SIM_W, SIM_H, sl, fuseFlag);
+    gl.uniform1i(u.uTarget, sl.vel.read.attach(0));
+    gl.uniform2f(u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
+    gl.uniform1i(u.uSplatCount, count);
+    gl.uniform4fv(u.uSplatXYV, splatXYVBuf);
+    gl.uniform1fv(u.uSplatR, splatRBuf);
     blit(sl.vel.write.fbo, SIM_W, SIM_H);
     sl.vel.swap();
     if (!fuseFlag) runSyncVel(sl);
@@ -1080,17 +620,14 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
 
   function flushDyeSplats(sl, pktCount, fuseFlag) {
     if (pktCount <= 0) return;
-    gl.useProgram(splatDyeP.prog);
-    gl.uniform1i(splatDyeP.u.uTarget, sl.dye.read.attach(0));
-    gl.uniform2f(splatDyeP.u.uSize, DYE_W, DYE_H);
-    gl.uniform2f(splatDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
-    gl.uniform1i(splatDyeP.u.uIdeal, sl.ideal ? 1 : 0);
-    gl.uniform1i(splatDyeP.u.uFuseSync, fuseFlag);
-    if (splatDyeP.u.uTime !== undefined && splatDyeP.u.uTime !== null) gl.uniform1f(splatDyeP.u.uTime, simTime);
-    gl.uniform1i(splatDyeP.u.uPktCount, pktCount);
-    gl.uniform4fv(splatDyeP.u.uPktRange, pktRangeBuf);
-    gl.uniform3fv(splatDyeP.u.uPktColor, pktColorBuf);
-    gl.uniform2fv(splatDyeP.u.uSplatXS, splatXSBuf);
+    const u = bindCuspProg(splatDyeP, DYE_W, DYE_H, sl, fuseFlag);
+    gl.uniform1i(u.uTarget, sl.dye.read.attach(0));
+    gl.uniform2f(u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
+    if (u.uTime != null) gl.uniform1f(u.uTime, simTime);
+    gl.uniform1i(u.uPktCount, pktCount);
+    gl.uniform4fv(u.uPktRange, pktRangeBuf);
+    gl.uniform3fv(u.uPktColor, pktColorBuf);
+    gl.uniform2fv(u.uSplatXS, splatXSBuf);
     blit(sl.dye.write.fbo, DYE_W, DYE_H);
     sl.dye.swap();
     if (!fuseFlag) runSyncDye(sl);
@@ -1245,41 +782,9 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
       }
     },
 
-    applySplatPacket(pkt, { useFuse = undefined } = {}) {
+    applySplatPacket(pkt, opts = undefined) {
       if (!activeCount || !pkt || pkt.kind !== 'H') return;
-      const fuseFlag = (useFuse !== undefined ? !!useFuse : flag('fluid.fusePasses') !== false) ? 1 : 0;
-      gl.bindVertexArray(emptyVao);
-      for (let ci = 0; ci < activeCount; ci++) {
-        const sl = activeSlots[ci];
-        const info = collectHitsForSlot(sl, pkt);
-        if (!info) continue;
-        const { velHits, dyeHits, radius, dyeRadius, push, deepKind, color } = info;
-        if (velHits.length > 0) {
-          for (let i = 0; i < velHits.length; i++) {
-            const h = velHits[i];
-            splatXYVBuf[i * 4] = h.xs;
-            splatXYVBuf[i * 4 + 1] = h.ys;
-            splatXYVBuf[i * 4 + 2] = h.vx;
-            splatXYVBuf[i * 4 + 3] = h.vy;
-            splatRBuf[i] = radius;
-          }
-          flushVelSplats(sl, velHits.length, fuseFlag);
-        }
-        if (dyeHits.length > 0) {
-          for (let i = 0; i < dyeHits.length; i++) {
-            splatXSBuf[i * 2] = dyeHits[i].xs;
-            splatXSBuf[i * 2 + 1] = dyeHits[i].ss;
-          }
-          pktRangeBuf[0] = 0;
-          pktRangeBuf[1] = dyeHits.length;
-          pktRangeBuf[2] = dyeRadius;
-          pktRangeBuf[3] = deepKind > 0 ? 1 + deepKind : (push ? 0 : 1);
-          pktColorBuf[0] = color[0];
-          pktColorBuf[1] = color[1];
-          pktColorBuf[2] = color[2];
-          flushDyeSplats(sl, 1, fuseFlag);
-        }
-      }
+      this.applySplatBatch([pkt], opts);
     },
 
     applySplatBatch(queue, { useFuse = undefined, pacing = null } = {}) {
@@ -1307,44 +812,27 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
           const { velHits, dyeHits, radius, dyeRadius, push, deepKind, color } = info;
 
           if (doVel && velHits.length > 0) {
-            if (vCnt + velHits.length > MAX_CUSP_VEL_BATCH) {
-              flushVelSplats(sl, vCnt, fuseFlag);
-              vCnt = 0;
-            }
+            if (vCnt + velHits.length > MAX_CUSP_VEL_BATCH) { flushVelSplats(sl, vCnt, fuseFlag); vCnt = 0; }
             for (let i = 0; i < velHits.length; i++) {
-              const h = velHits[i];
-              const o4 = vCnt * 4;
-              splatXYVBuf[o4] = h.xs;
-              splatXYVBuf[o4 + 1] = h.ys;
-              splatXYVBuf[o4 + 2] = h.vx * velScale;
-              splatXYVBuf[o4 + 3] = h.vy * velScale;
-              splatRBuf[vCnt] = radius;
-              vCnt++;
+              const h = velHits[i], o4 = vCnt * 4;
+              splatXYVBuf[o4] = h.xs; splatXYVBuf[o4 + 1] = h.ys;
+              splatXYVBuf[o4 + 2] = h.vx * velScale; splatXYVBuf[o4 + 3] = h.vy * velScale;
+              splatRBuf[vCnt++] = radius;
             }
           }
-
           if (doDye && dyeHits.length > 0) {
             if (dPkts >= MAX_CUSP_DYE_PKTS || dHits + dyeHits.length > MAX_CUSP_DYE_HITS) {
-              flushDyeSplats(sl, dPkts, fuseFlag);
-              dPkts = 0;
-              dHits = 0;
+              flushDyeSplats(sl, dPkts, fuseFlag); dPkts = dHits = 0;
             }
             const start = dHits;
-            for (let i = 0; i < dyeHits.length; i++) {
-              const o2 = dHits * 2;
-              splatXSBuf[o2] = dyeHits[i].xs;
-              splatXSBuf[o2 + 1] = dyeHits[i].ss;
-              dHits++;
+            for (let i = 0; i < dyeHits.length; i++, dHits++) {
+              splatXSBuf[dHits * 2] = dyeHits[i].xs;
+              splatXSBuf[dHits * 2 + 1] = dyeHits[i].ss;
             }
-            const p4 = dPkts * 4;
-            pktRangeBuf[p4] = start;
-            pktRangeBuf[p4 + 1] = dHits;
-            pktRangeBuf[p4 + 2] = dyeRadius;
+            const p4 = dPkts * 4, p3 = dPkts * 3;
+            pktRangeBuf[p4] = start; pktRangeBuf[p4 + 1] = dHits; pktRangeBuf[p4 + 2] = dyeRadius;
             pktRangeBuf[p4 + 3] = deepKind > 0 ? 1 + deepKind : (push ? 0 : 1);
-            const p3 = dPkts * 3;
-            pktColorBuf[p3] = color[0];
-            pktColorBuf[p3 + 1] = color[1];
-            pktColorBuf[p3 + 2] = color[2];
+            pktColorBuf[p3] = color[0]; pktColorBuf[p3 + 1] = color[1]; pktColorBuf[p3 + 2] = color[2];
             dPkts++;
           }
         }
@@ -1374,222 +862,125 @@ export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, 
         const doDye = !pc || pc.stepDye !== false;
         if (!doVel && !doDye) continue;
 
-        const idealFlag = sl.ideal ? 1 : 0;
         const dtVel = pc && Number.isFinite(pc.dtVel) ? pc.dtVel : dt;
         const dtDye = pc && Number.isFinite(pc.dtDye) ? pc.dtDye : dt;
         const slotAdvMode = (pc && pc.dyeAdvect === 'semilag') ? 'semilag' : globalAdvMode;
 
+        const bindVelStep = (p, slArg, fArg, attach0) => {
+          const u = bindCuspProg(p, SIM_W, SIM_H, slArg, fArg);
+          gl.uniform1i(u[attach0.k], attach0.tex.attach(0));
+          if (u.uYRange != null) gl.uniform2f(u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
+          return u;
+        };
+        const swapVel = () => { blit(sl.vel.write.fbo, SIM_W, SIM_H); sl.vel.swap(); if (!fuse) runSyncVel(sl); };
+
         if (doVel) {
           const velDissip = Math.pow(vt.velFade, dtVel * 60.0);
+          let u = bindVelStep(coupleVelP, sl, fuseFlag, { k: 'uCuspVel', tex: sl.vel.read });
+          gl.uniform1i(u.uMainVel, mainVelRead.attach(1));
+          gl.uniform1i(u.uCoupleLut, sl.coupleVelLut.attach(2));
+          gl.uniform1f(u.uCoupleHi, CUSP_Y_COUPLE_HI);
+          swapVel();
 
-          // 1. Couple bottom collar velocity from Poincaré body (+ fused ideal mirror symmetry)
-          gl.useProgram(coupleVelP.prog);
-          gl.uniform1i(coupleVelP.u.uCuspVel, sl.vel.read.attach(0));
-          gl.uniform1i(coupleVelP.u.uMainVel, mainVelRead.attach(1));
-          gl.uniform1i(coupleVelP.u.uCoupleLut, sl.coupleVelLut.attach(2));
-          gl.uniform2f(coupleVelP.u.uSize, SIM_W, SIM_H);
-          gl.uniform2f(coupleVelP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
-          gl.uniform1f(coupleVelP.u.uCoupleHi, CUSP_Y_COUPLE_HI);
-          gl.uniform1i(coupleVelP.u.uIdeal, idealFlag);
-          gl.uniform1i(coupleVelP.u.uFuseSync, fuseFlag);
-          blit(sl.vel.write.fbo, SIM_W, SIM_H);
-          sl.vel.swap();
-          if (!fuse) runSyncVel(sl);
-
-          // 2. Curl & vorticity confinement (+ fused mirror symmetry)
-          gl.useProgram(curlP.prog);
-          gl.uniform1i(curlP.u.uVelocity, sl.vel.read.attach(0));
-          gl.uniform2f(curlP.u.uSize, SIM_W, SIM_H);
-          gl.uniform2f(curlP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
+          bindVelStep(curlP, null, undefined, { k: 'uVelocity', tex: sl.vel.read });
           blit(curlFbo.fbo, SIM_W, SIM_H);
 
-          gl.useProgram(vorticityP.prog);
-          gl.uniform1i(vorticityP.u.uVelocity, sl.vel.read.attach(0));
-          gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
-          gl.uniform2f(vorticityP.u.uSize, SIM_W, SIM_H);
-          gl.uniform1f(vorticityP.u.uCurlStrength, vt.curl);
-          if (vorticityP.u.uVelSmooth !== undefined && vorticityP.u.uVelSmooth !== null) {
-            gl.uniform1f(vorticityP.u.uVelSmooth, vt.velSmooth);
-          }
-          gl.uniform1f(vorticityP.u.uDt, dtVel);
-          gl.uniform1i(vorticityP.u.uIdeal, idealFlag);
-          gl.uniform1i(vorticityP.u.uFuseSync, fuseFlag);
-          blit(sl.vel.write.fbo, SIM_W, SIM_H);
-          sl.vel.swap();
-          if (!fuse) runSyncVel(sl);
+          u = bindVelStep(vorticityP, sl, fuseFlag, { k: 'uVelocity', tex: sl.vel.read });
+          gl.uniform1i(u.uCurl, curlFbo.attach(1));
+          gl.uniform1f(u.uCurlStrength, vt.curl);
+          if (u.uVelSmooth != null) gl.uniform1f(u.uVelSmooth, vt.velSmooth);
+          gl.uniform1f(u.uDt, dtVel);
+          swapVel();
 
-          // 3. Divergence & isotropic weighted Jacobi pressure projection
-          gl.useProgram(divP.prog);
-          gl.uniform1i(divP.u.uVelocity, sl.vel.read.attach(0));
-          gl.uniform2f(divP.u.uSize, SIM_W, SIM_H);
-          gl.uniform2f(divP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
+          bindVelStep(divP, null, undefined, { k: 'uVelocity', tex: sl.vel.read });
           blit(divFbo.fbo, SIM_W, SIM_H);
 
-          gl.useProgram(pressureP.prog);
-          gl.uniform1i(pressureP.u.uDivergence, divFbo.attach(1));
-          gl.uniform2f(pressureP.u.uSize, SIM_W, SIM_H);
+          u = bindCuspProg(pressureP, SIM_W, SIM_H);
+          gl.uniform1i(u.uDivergence, divFbo.attach(1));
           for (let i = 0; i < iters; i++) {
-            gl.uniform1i(pressureP.u.uPressure, sl.pressure.read.attach(0));
-            gl.uniform1f(pressureP.u.uWarmScale, i === 0 ? 0.8 : 1.0);
+            gl.uniform1i(u.uPressure, sl.pressure.read.attach(0));
+            gl.uniform1f(u.uWarmScale, i === 0 ? 0.8 : 1.0);
             blit(sl.pressure.write.fbo, SIM_W, SIM_H);
             sl.pressure.swap();
           }
 
-          gl.useProgram(gradSubP.prog);
-          gl.uniform1i(gradSubP.u.uPressure, sl.pressure.read.attach(0));
-          gl.uniform1i(gradSubP.u.uVelocity, sl.vel.read.attach(1));
-          gl.uniform2f(gradSubP.u.uSize, SIM_W, SIM_H);
-          gl.uniform2f(gradSubP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
-          gl.uniform1i(gradSubP.u.uIdeal, idealFlag);
-          gl.uniform1i(gradSubP.u.uFuseSync, fuseFlag);
-          blit(sl.vel.write.fbo, SIM_W, SIM_H);
-          sl.vel.swap();
-          if (!fuse) runSyncVel(sl);
+          u = bindVelStep(gradSubP, sl, fuseFlag, { k: 'uPressure', tex: sl.pressure.read });
+          gl.uniform1i(u.uVelocity, sl.vel.read.attach(1));
+          swapVel();
 
-          // 4. RK2 hyperbolic velocity advection with exact UHP parallel transport (+ fused mirror symmetry)
-          gl.useProgram(advectVelP.prog);
-          gl.uniform1i(advectVelP.u.uVelocity, sl.vel.read.attach(0));
-          gl.uniform2f(advectVelP.u.uSize, SIM_W, SIM_H);
-          gl.uniform2f(advectVelP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
-          gl.uniform1f(advectVelP.u.uDt, dtVel);
-          gl.uniform1f(advectVelP.u.uDissip, velDissip);
-          gl.uniform1i(advectVelP.u.uIdeal, idealFlag);
-          gl.uniform1i(advectVelP.u.uFuseSync, fuseFlag);
-          blit(sl.vel.write.fbo, SIM_W, SIM_H);
-          sl.vel.swap();
-          if (!fuse) runSyncVel(sl);
+          u = bindVelStep(advectVelP, sl, fuseFlag, { k: 'uVelocity', tex: sl.vel.read });
+          gl.uniform1f(u.uDt, dtVel);
+          gl.uniform1f(u.uDissip, velDissip);
+          swapVel();
         }
 
         if (doDye) {
           const dyeDissip = Math.pow(dyeFade, dtDye * 60.0);
-          // Cusps represent infinite ends: never seep dye upward where velocity is zero.
           const seepRateStep = 0.0;
+          const swapDye = () => { blit(sl.dye.write.fbo, DYE_W, DYE_H); sl.dye.swap(); };
 
-          // 5. Couple bottom collar dye from Poincaré body
-          gl.useProgram(coupleDyeP.prog);
-          gl.uniform1i(coupleDyeP.u.uCuspDye, sl.dye.read.attach(0));
-          gl.uniform1i(coupleDyeP.u.uMainDye, mainDyeRead.attach(1));
-          gl.uniform1i(coupleDyeP.u.uCoupleLut, sl.coupleDyeLut.attach(2));
-          gl.uniform2f(coupleDyeP.u.uSize, DYE_W, DYE_H);
-          gl.uniform2f(coupleDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
-          gl.uniform1f(coupleDyeP.u.uCoupleHi, CUSP_S_COUPLE_HI);
-          gl.uniform1f(coupleDyeP.u.uMainDyeRes, mainDyeRes);
-          gl.uniform1i(coupleDyeP.u.uIdeal, idealFlag);
-          gl.uniform1i(coupleDyeP.u.uFuseSync, fuseFlag);
-          blit(sl.dye.write.fbo, DYE_W, DYE_H);
-          sl.dye.swap();
+          const uc = bindCuspProg(coupleDyeP, DYE_W, DYE_H, sl, fuseFlag);
+          gl.uniform1i(uc.uCuspDye, sl.dye.read.attach(0));
+          gl.uniform1i(uc.uMainDye, mainDyeRead.attach(1));
+          gl.uniform1i(uc.uCoupleLut, sl.coupleDyeLut.attach(2));
+          gl.uniform2f(uc.uSRange, CUSP_S_MIN, CUSP_S_MAX);
+          gl.uniform1f(uc.uCoupleHi, CUSP_S_COUPLE_HI);
+          gl.uniform1f(uc.uMainDyeRes, mainDyeRes);
+          swapDye();
 
-          // 6+7. Logarithmic (x, s) dye advection (+ fused seep + fused mirror sync)
+          const bindAdvDyeCommon = (p, dissip, seep) => {
+            const ua = bindCuspProg(p, DYE_W, DYE_H, sl, fuseFlag);
+            gl.uniform1i(ua.uVelocity, sl.vel.read.attach(0));
+            gl.uniform1i(ua.uDye, sl.dye.read.attach(1));
+            gl.uniform2f(ua.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
+            gl.uniform2f(ua.uSRange, CUSP_S_MIN, CUSP_S_MAX);
+            gl.uniform1f(ua.uDt, dtDye);
+            gl.uniform1f(ua.uDissip, dissip);
+            if (ua.uTime != null) gl.uniform1f(ua.uTime, simTime);
+            gl.uniform1f(ua.uSeepRate, seep);
+            gl.uniform1f(ua.uSeepCap, seepCap);
+            gl.uniform1i(ua.uSeepReach, reachScaled);
+          };
+
           if (slotAdvMode === 'semilag') {
-            gl.useProgram(advectDyeP.prog);
-            gl.uniform1i(advectDyeP.u.uVelocity, sl.vel.read.attach(0));
-            gl.uniform1i(advectDyeP.u.uDye, sl.dye.read.attach(1));
-            gl.uniform2f(advectDyeP.u.uSize, DYE_W, DYE_H);
-            gl.uniform2f(advectDyeP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
-            gl.uniform2f(advectDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
-            gl.uniform1f(advectDyeP.u.uDt, dtDye);
-            gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
-            if (advectDyeP.u.uTime !== undefined && advectDyeP.u.uTime !== null) gl.uniform1f(advectDyeP.u.uTime, simTime);
-            gl.uniform1i(advectDyeP.u.uIdeal, idealFlag);
-            gl.uniform1i(advectDyeP.u.uFuseSync, fuseFlag);
-            gl.uniform1f(advectDyeP.u.uSeepRate, fuse ? seepRateStep : 0.0);
-            gl.uniform1f(advectDyeP.u.uSeepCap, seepCap);
-            gl.uniform1i(advectDyeP.u.uSeepReach, reachScaled);
-            blit(sl.dye.write.fbo, DYE_W, DYE_H);
-            sl.dye.swap();
-            if (!fuse) {
-              if (seepRateStep > 0) {
-                gl.useProgram(seepDyeP.prog);
-                gl.uniform1i(seepDyeP.u.uDye, sl.dye.read.attach(0));
-                gl.uniform2f(seepDyeP.u.uSize, DYE_W, DYE_H);
-                gl.uniform1f(seepDyeP.u.uRate, seepRateStep);
-                gl.uniform1f(seepDyeP.u.uCap, seepCap);
-                gl.uniform1i(seepDyeP.u.uReach, reachScaled);
-                gl.uniform1i(seepDyeP.u.uIdeal, idealFlag);
-                gl.uniform1i(seepDyeP.u.uFuseSync, 0);
-                blit(sl.dye.write.fbo, DYE_W, DYE_H);
-                sl.dye.swap();
-              }
-              runSyncDye(sl);
-            }
+            bindAdvDyeCommon(advectDyeP, dyeDissip, fuse ? seepRateStep : 0.0);
+            swapDye();
           } else {
-            gl.useProgram(advectDyeP.prog);
-            gl.uniform1i(advectDyeP.u.uVelocity, sl.vel.read.attach(0));
-            gl.uniform1i(advectDyeP.u.uDye, sl.dye.read.attach(1));
-            gl.uniform2f(advectDyeP.u.uSize, DYE_W, DYE_H);
-            gl.uniform2f(advectDyeP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
-            gl.uniform2f(advectDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
-            gl.uniform1f(advectDyeP.u.uDt, dtDye);
-            gl.uniform1f(advectDyeP.u.uDissip, 1.0);
-            if (advectDyeP.u.uTime !== undefined && advectDyeP.u.uTime !== null) gl.uniform1f(advectDyeP.u.uTime, simTime);
-            gl.uniform1i(advectDyeP.u.uIdeal, idealFlag);
-            gl.uniform1i(advectDyeP.u.uFuseSync, fuseFlag);
-            gl.uniform1f(advectDyeP.u.uSeepRate, 0.0);
-            gl.uniform1f(advectDyeP.u.uSeepCap, seepCap);
-            gl.uniform1i(advectDyeP.u.uSeepReach, reachScaled);
+            bindAdvDyeCommon(advectDyeP, 1.0, 0.0);
             blit(dyeTmpFbo.fbo, DYE_W, DYE_H);
-
-            gl.useProgram(macCormackDyeP.prog);
-            gl.uniform1i(macCormackDyeP.u.uVelocity, sl.vel.read.attach(0));
-            gl.uniform1i(macCormackDyeP.u.uDye, sl.dye.read.attach(1));
+            bindAdvDyeCommon(macCormackDyeP, dyeDissip, fuse ? seepRateStep : 0.0);
             gl.uniform1i(macCormackDyeP.u.uDyeHat, dyeTmpFbo.attach(2));
-            gl.uniform2f(macCormackDyeP.u.uSize, DYE_W, DYE_H);
-            gl.uniform2f(macCormackDyeP.u.uYRange, CUSP_Y_MIN, CUSP_Y_MAX);
-            gl.uniform2f(macCormackDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
-            gl.uniform1f(macCormackDyeP.u.uDt, dtDye);
-            gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
-            if (macCormackDyeP.u.uTime !== undefined && macCormackDyeP.u.uTime !== null) gl.uniform1f(macCormackDyeP.u.uTime, simTime);
-            gl.uniform1i(macCormackDyeP.u.uIdeal, idealFlag);
-            gl.uniform1i(macCormackDyeP.u.uFuseSync, fuseFlag);
-            gl.uniform1f(macCormackDyeP.u.uSeepRate, fuse ? seepRateStep : 0.0);
-            gl.uniform1f(macCormackDyeP.u.uSeepCap, seepCap);
-            gl.uniform1i(macCormackDyeP.u.uSeepReach, reachScaled);
-            blit(sl.dye.write.fbo, DYE_W, DYE_H);
-            sl.dye.swap();
-
-            if (!fuse) {
-              if (seepRateStep > 0) {
-                gl.useProgram(seepDyeP.prog);
-                gl.uniform1i(seepDyeP.u.uDye, sl.dye.read.attach(0));
-                gl.uniform2f(seepDyeP.u.uSize, DYE_W, DYE_H);
-                gl.uniform1f(seepDyeP.u.uRate, seepRateStep);
-                gl.uniform1f(seepDyeP.u.uCap, seepCap);
-                gl.uniform1i(seepDyeP.u.uReach, reachScaled);
-                gl.uniform1i(seepDyeP.u.uIdeal, idealFlag);
-                gl.uniform1i(seepDyeP.u.uFuseSync, 0);
-                blit(sl.dye.write.fbo, DYE_W, DYE_H);
-                sl.dye.swap();
-              }
-              runSyncDye(sl);
-            }
+            swapDye();
           }
-        }
-      }
-    },
 
-    bindForDisplay(u, fallbackUnit = 0) {
-      if (u.uCuspCount !== undefined && u.uCuspCount !== null) gl.uniform1i(u.uCuspCount, activeCount);
-      if (u.uCuspSRange !== undefined && u.uCuspSRange !== null) gl.uniform2f(u.uCuspSRange, CUSP_S_MIN, CUSP_S_MAX);
-      if (u.uCuspDyeSize !== undefined && u.uCuspDyeSize !== null) gl.uniform2f(u.uCuspDyeSize, DYE_W, DYE_H);
-      if (activeCount > 0 && u.uCuspInv !== undefined && u.uCuspInv !== null) {
-        gl.uniformMatrix3fv(u.uCuspInv, false, invMatsBuf);
-      }
-      const names = ['uCuspDye0', 'uCuspDye1', 'uCuspDye2', 'uCuspDye3'];
-      for (let i = 0; i < MAX_CUSP_PATCHES; i++) {
-        const loc = u[names[i]];
-        if (loc === undefined || loc === null) continue;
-        if (i < activeCount) {
-          gl.uniform1i(loc, activeSlots[i].dye.read.attach(1 + i));
-        } else {
-          gl.uniform1i(loc, fallbackUnit);
+          if (!fuse) {
+            if (seepRateStep > 0) {
+              const us = bindCuspProg(seepDyeP, DYE_W, DYE_H, sl, 0);
+              gl.uniform1i(us.uDye, sl.dye.read.attach(0));
+              gl.uniform1f(us.uRate, seepRateStep);
+              gl.uniform1f(us.uCap, seepCap);
+              gl.uniform1i(us.uReach, reachScaled);
+              swapDye();
+            }
+            runSyncDye(sl);
+          }
         }
       }
     },
 
     bindBakeUniforms(u) {
-      if (u.uCuspCount !== undefined && u.uCuspCount !== null) gl.uniform1i(u.uCuspCount, activeCount);
-      if (activeCount > 0 && u.uCuspInv !== undefined && u.uCuspInv !== null) {
-        gl.uniformMatrix3fv(u.uCuspInv, false, invMatsBuf);
+      if (u.uCuspCount != null) gl.uniform1i(u.uCuspCount, activeCount);
+      if (activeCount > 0 && u.uCuspInv != null) gl.uniformMatrix3fv(u.uCuspInv, false, invMatsBuf);
+    },
+
+    bindForDisplay(u, fallbackUnit = 0) {
+      if (u.uCuspCount != null) gl.uniform1i(u.uCuspCount, activeCount);
+      if (u.uCuspSRange != null) gl.uniform2f(u.uCuspSRange, CUSP_S_MIN, CUSP_S_MAX);
+      if (u.uCuspDyeSize != null) gl.uniform2f(u.uCuspDyeSize, DYE_W, DYE_H);
+      if (activeCount > 0 && u.uCuspInv != null) gl.uniformMatrix3fv(u.uCuspInv, false, invMatsBuf);
+      for (let i = 0; i < MAX_CUSP_PATCHES; i++) {
+        const loc = u[`uCuspDye${i}`];
+        if (loc != null) gl.uniform1i(loc, i < activeCount ? activeSlots[i].dye.read.attach(1 + i) : fallbackUnit);
       }
     },
 

@@ -1,20 +1,4 @@
-// paint-pick.js — the colour a stroke takes from the picture where it begins.
-//
-// His note of Mon 7 Dec 2026, 22:11: "When I'm in the Jets view and I paint, the paint should take the color, uh,
-// and intensity of the thing I initially hit. So if I hit black, it should keep painting black, and if I hit, um,
-// bright, uh, blue, it should keep painting bright blue."
-//
-// Until then a stroke's colour came off a wheel of hues, a fifth of a turn on at each stroke, and every fifth stroke
-// was dark, whatever the pencil came down on; and the hue crept on along the stroke.
-//
-// Pure. The page reads a small square of the picture it has just drawn, with the press at its middle, and asks here
-// what colour that is and which ink shows as it.
-//
-// The picture is read as it is before its glow is laid on it (the engine keeps that frame: fluid-bloom-gl.js, the
-// scene). The glow spreads a bright ink's light over the ink itself and round it, so what the screen shows of a bright
-// place is brighter than its ink, cut off at white; a stroke of that brighter colour would glow once more and come
-// out pale (measured Tue 8 Dec 2026: an azure [0.18, 0.69, 0.95] was painted as [0.62, 1, 1]). Read before the glow,
-// the stroke is of the ink that lies there, and glows as that ink does.
+// paint-pick.js — Sample the ink colour under a stroke start (pre-bloom) and map between ink and shaded screen colour.
 
 export const PICK = Object.freeze({
   box: 7,       // px of the drawing: the side of the square that is read

@@ -1,15 +1,5 @@
-// Play's path: how fast, which way, and (on a wallpaper) along which closed line the pattern slides on. Pure.
-//
-// His note of Sun 6 Dec 2026, 18:41: "If somebody finds a good animation, they should be able to share it. And
-// actually for the play, maybe add another interface, maybe like double click on the play button or long hold or
-// something that's not obvious, which allows me to specify the play trajectory ... It should be encoded in the URL."
-//
-// A path is { rate, dir }.
-//   rate  the pace as a multiple of the page's own, 0.25 to 16; negative: the other way along the same line.
-//   dir   on a wallpaper, the way the pattern goes on the screen, in degrees counter-clockwise from "to the right";
-//         null: the page's own choice (the shortest closed line). Play takes the closed line whose direction is the
-//         nearest to it, so the slide still comes round.
-// In the address: rate=1.5 and dir=40, each only when it is not the page's own.
+// play-path.js — Configurable Play trajectory { rate, dir } with URL encoding, rate slider mapping, and path application.
+import { reversed } from './play-keep.js';
 
 export const PATH = { min: 0.25, max: 16, detent: 0.07, hold: 500 };
 export const PATH0 = Object.freeze({ rate: 1, dir: null });
@@ -96,12 +86,7 @@ export function applyPath(line, path, ctx) {
     if (pick) out = { ...out, t: [pick.t[0], pick.t[1]], len: pick.len };
   }
   if (can.reverse && path.rate < 0) {
-    if (out.F && out.Fi) {
-      const F = out.F.slice(), Fi = out.Fi.slice();
-      for (let i = 0; i < 3; i++) { F[i * 3] = -F[i * 3] + 0; F[i * 3 + 1] = -F[i * 3 + 1] + 0; }
-      for (let j = 0; j < 3; j++) { Fi[j] = -Fi[j] + 0; Fi[3 + j] = -Fi[3 + j] + 0; }
-      out = { ...out, F, Fi };
-    } else if (out.axis) out = { ...out, axis: out.axis.map((v) => -v + 0) };
+    if (out.F && out.Fi) out = { ...out, ...reversed(out.F, out.Fi) }; else if (out.axis) out = { ...out, axis: out.axis.map((v) => -v + 0) };
     else if (out.t) out = { ...out, t: out.t.map((v) => -v + 0) };
   }
   return out;

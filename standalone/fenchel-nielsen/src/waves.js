@@ -1,59 +1,7 @@
-// waves.js — the Ripples print: pebbles dropped into still water.
-//
-// His note, Wed 9 Dec 2026, 09:14, typed in the session: "Add a new pattern called "Ripples" which lets me visualize the
-// surfaces better. Basically, have a simulation of water, where I can, the water on the surface and pebbles are
-// periodically dropped, and the lines spread. Also, they should drop predictably in a schedule, in a properly
-// offset way. Instead of all the pebbles starting at once, have some locations, then other locations. Find some
-// artistically pleasing arrangement of pebble drop centers and timings, and it should go in a loop, and then the
-// pebbles should spread. Maybe use multiple colors. Maybe the color should indicate what kind of generator it is.
-// Use some way to select th ecolors"
-//
-// THE IDEA. The surface is a pond. A pebble falls on each of its features in turn, and from where it fell rings
-// spread at one speed. A ring is the set of points at one distance from the pebble, so the picture is the
-// surface's own measure of distance, drawn as it grows: round a cone point a ring closes on itself the sooner the
-// sharper the cone, a mirror sends a ring back as a wall sends a wave, a cusp wraps it round, and where two
-// features' rings meet at one moment is as far from one as from the other.
-//
-//   - WHERE. On the features themselves (the places the surface's own symmetries keep still):
-//       a cone point, a corner     on the point
-//       a line that closes         (a mirror with no corner, a crosscap, the cuff of a funnel, the waist of a
-//                                  handle) TUNE.row pebbles on the line, evenly along it and all at one moment: a
-//                                  row of rings whose common front runs beside the line. A handle's waist is one
-//                                  line with two sides, each a feature of the page: the second side's pebbles
-//                                  fall half way between the first side's.
-//       a cusp                     no point of the surface is the cusp. Its pebble falls in its mouth, TUNE.mouth
-//                                  out from its horocycle of length 1, and its rings go round the cusp and meet
-//                                  themselves.
-//       what is left               (the bare torus and sphere, the edge of a frieze, a rosette's far point) where
-//                                  the Jets have a nozzle for it (jets.js, jetNozzles)
-//   - WHEN. One feature at a time, in the page's own order of them (P, Q, R, ...), a steady beat apart, and round
-//     again: a loop of as many beats as there are features (TUNE.beat, and no shorter than TUNE.loopLeast). In the
-//     pattern a feature is many places, so the eye sees some places, then other places. A ring outlives its beat:
-//     two or three features' rings are in the water at once, each a different age.
-//   - WHAT COLOUR. By the kind of the symmetry that keeps the place still: a cone point of order 3 is one kind, a
-//     corner of order 4 another, a mirror, a crosscap, a handle, a cusp. A kind has the colour of the first
-//     feature of that kind, which is that feature's colour everywhere on the page (its mark, its jet). So on 237
-//     three colours, each its own point's; on 3333 one colour, since the four points are of one kind, and the
-//     schedule alone tells them apart.
-//   - EXACT. Nothing is simulated step by step. A ring of radius r about a pebble at c is drawn where the distance
-//     to c is r, and the surface's pattern has a ring about every copy of c (the method of images). The picture
-//     at a time is a function of that time alone: the loop closes exactly, a slider moves the rings as it moves
-//     the features, and a zoom finds the lines as fine as before.
-//
-// HOW IT IS DRAWN. waves-gl.js draws every pixel on its own: it finds the pixel's point of the surface as the
-// fluid's display does (the chart, then the fold onto the fluid's ground), and adds up the rings that pass there.
-// This file says which rings there are: for every pebble its copies that can reach the ground (buildWaves), and
-// at a time those that are in the water (packWaves).
-//
+// waves.js — Ripples wavefield model: staggered expanding distance rings by feature via method of images.
 // Pure: no DOM, no WebGL (test/waves.test.js).
-//
-//   buildWaves(model, domain)      -> a set: { kind, loop, unit, gap, width, pad, speed, sites: [{ fi, kind, cls,
-//                                     ink, slot, t0, P, reach, life, copies: [{ p, far }] }], jets: [], wells: [] }
-//   stepWaves(set, dt)             the set's clock goes on (set.t, seconds into the loop)
-//   dropsAt(set, t)                -> [{ site, age, r, amp }]: the pebbles whose rings are in the water
-//   packWaves(set, t, A, B)        -> how many copies; A and B are filled for the shader (four numbers each a copy)
-//   waveAt(set, t, x)              -> { a, rgb }: what the rings add up to at the point x of the ground
-//   WAVE_TUNE
+//   buildWaves(model, domain, sc, prev) -> wave set with sites & copies
+//   stepWaves(set, dt), dropsAt(set, t), packWaves(set, t, A, B), waveAt(set, t, x), WAVE_TUNE
 
 import { jetNozzles, jetFrames, jetRadius, JET_INKS } from './jets.js';
 import { rippleStep, RIPPLES } from './prints.js';
@@ -298,10 +246,7 @@ export function buildWaves(model, domain, sc = null, prev = null) {
   const r0 = RIPPLES * ripple, sites = [];
   const add = (P, o, from, own) => {
     if (!P.every(Number.isFinite)) return;
-    let Q = P;
-    // (a pebble falls on the fluid's own ground: a feature's frame may stand far out in the plane)
-    if (K === 'H') Q = foldPoint(domain, P, FOLDS).q;
-    else if (K === 'S') { const n = Math.hypot(P[0], P[1], P[2]) || 1; Q = [P[0] / n, P[1] / n, P[2] / n]; }
+    const Q = K === 'H' || K === 'S' ? groundPoint(domain, P) : P;
     if (!Q.every(Number.isFinite)) return;
     sites.push({ index: sites.length, fi: o.fi, kind: o.kind, from, cls: classOf(o.kind, o.order), P: Q, own: radiusOf(K, r0, K === 'S' ? 1 : own) });
   };

@@ -907,21 +907,17 @@ export function createPrintMenuUI(deps) {
       else if (ev.key === 'End' && opts.length) { ev.preventDefault(); toStop(opts[opts.length - 1]); }
     });
     if (viscRangeEl) {
+      const onVisc = (commit) => {
+        const prevV = getViscosity();
+        if (!commit) setPrintTuning(true);
+        const nextV = setViscosity(Number(viscRangeEl.value), { syncAddr: !commit });
+        const skipLog = getSkipLog();
+        if (skipLog) skipLog.recordViscosity(prevV, nextV);
+        if (commit) address();
+      };
       viscRangeEl.addEventListener('pointerdown', () => setPrintTuning(true));
-      viscRangeEl.addEventListener('input', () => {
-        const prevV = getViscosity();
-        setPrintTuning(true);
-        const nextV = setViscosity(Number(viscRangeEl.value), { syncAddr: true });
-        const skipLog = getSkipLog();
-        if (skipLog) skipLog.recordViscosity(prevV, nextV);
-      });
-      viscRangeEl.addEventListener('change', () => {
-        const prevV = getViscosity();
-        const nextV = setViscosity(Number(viscRangeEl.value), { syncAddr: false });
-        const skipLog = getSkipLog();
-        if (skipLog) skipLog.recordViscosity(prevV, nextV);
-        address();
-      });
+      viscRangeEl.addEventListener('input', () => onVisc(false));
+      viscRangeEl.addEventListener('change', () => onVisc(true));
     }
     if (multiCheckEl) multiCheckEl.addEventListener('change', () => { setMultiscale(multiCheckEl.checked, { syncAddr: false }); address(); });
   }
@@ -1147,27 +1143,20 @@ export function installPageInputListeners(deps) {
     refreshPreview(); address();
   }, { capture: true });
 
-  let lastP2Cursor = '';
-  p2El.addEventListener('pointermove', (ev) => {
-    if (ev.buttons || ev.pointerType === 'touch' || !paneBridge.on) return;
-    let next = '';
-    if (isDecomposing() || !disc.moving()) {
-      const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-      next = q && (isDecomposing() ? hitAt(q.p, disc.unitAt(q.p)) : (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
-    }
-    if (next !== lastP2Cursor) { lastP2Cursor = next; ev.currentTarget.style.cursor = next; }
-  });
-
-  let lastC2Cursor = '';
-  $('c2').addEventListener('pointermove', (ev) => {
-    if (ev.buttons || ev.pointerType === 'touch') return;
-    let next = '';
-    if (isDecomposing() || !disc.moving()) {
-      const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-      next = at && (isDecomposing() ? hitAt(at.p, disc.unitAt(at.p)) : (playable(at.p, disc.unitAt(at.p)) || {}).kind === 'turn') ? 'pointer' : '';
-    }
-    if (next !== lastC2Cursor) { lastC2Cursor = next; ev.currentTarget.style.cursor = next; }
-  });
+  const bindPatCursor = (el, needPane) => {
+    let last = '';
+    el.addEventListener('pointermove', (ev) => {
+      if (ev.buttons || ev.pointerType === 'touch' || (needPane && !paneBridge.on)) return;
+      let next = '';
+      if (isDecomposing() || !disc.moving()) {
+        const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+        next = q && (isDecomposing() ? hitAt(q.p, disc.unitAt(q.p)) : (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
+      }
+      if (next !== last) { last = next; ev.currentTarget.style.cursor = next; }
+    });
+  };
+  bindPatCursor(p2El, true);
+  bindPatCursor($('c2'), false);
 
   $('c3').addEventListener('pointermove', (ev) => {
     if (ev.buttons || ev.pointerType === 'touch') return;
@@ -1300,8 +1289,7 @@ export function installPageInputListeners(deps) {
   window.addEventListener('resize', sizeLatencyCanvas, { passive: true });
   if (wideMq) {
     const on = () => { if (!isShown3()) stage.stop(); disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); setDirty2(true); setDirty3(true); request(); };
-    if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on);
-    if (shortSideMq) { if (shortSideMq.addEventListener) shortSideMq.addEventListener('change', on); else if (shortSideMq.addListener) shortSideMq.addListener(on); }
+    for (const mq of [wideMq, shortSideMq]) if (mq) (mq.addEventListener ? mq.addEventListener('change', on) : mq.addListener?.(on));
   }
 
   // Global Apple Pencil tap normalizer (outside #famous)

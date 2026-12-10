@@ -350,6 +350,33 @@ export function createPageLoop(deps) {
     }, 2.0);
   }
 
+  function updateSub2(next) {
+    if (sub2El && sub2Text !== next) { sub2Text = next; sub2El.textContent = next; }
+  }
+  function scheduleRestRedraw(delayMs, overlay = false) {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => {
+      restTimer = 0;
+      setDirty2(true);
+      if (overlay) fluid.setOverlayDirty(true);
+      request();
+    }, delayMs);
+  }
+  function makeEmptyScene(kind) {
+    return { kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
+  }
+  function recordConesTiming(scNow, tStart) {
+    const times = getTimes();
+    times.scene = tStart === null ? 0 : performance.now() - tStart;
+    times.cones = scNow.cones.length;
+    perf.setCount('cones', scNow.cones.length);
+  }
+  function finishRestTimer(restNow, tNow, fluidOn) {
+    clearTimeout(restTimer); restTimer = 0;
+    if (disc.fading()) { setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }
+    else if (!restNow) scheduleRestRedraw(Math.max(16, NAME_REST - (tNow - getMovedAt())) + 8, fluidOn);
+  }
+
   function scheduleGovRest() {
     clearTimeout(govRestTimer);
     govRestTimer = setTimeout(() => {
@@ -507,10 +534,7 @@ export function createPageLoop(deps) {
       if (disc.setRiemannView) disc.setRiemannView(riemannView);
       if (disc.setLpPanY) disc.setLpPanY(lpPanY);
     }
-    if (sub2El) {
-      const nextSub2 = m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper');
-      if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
-    }
+    updateSub2(m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper'));
     const rimKey = bareFluidRimKeyFor();
     times.collars = 0;
     times.scene = 0;
@@ -521,7 +545,7 @@ export function createPageLoop(deps) {
       return;
     }
     const t2 = performance.now();
-    const emptySc = { kind: m.kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
+    const emptySc = makeEmptyScene(m.kind);
     perf.startSpan(spanDiscDraw);
     try {
       if (m.kind === 'S') {
@@ -634,10 +658,7 @@ export function createPageLoop(deps) {
     }
     if (m.kind === 'S') {
       disc.setPeircePan(m.st.peircePan);
-      if (sub2El) {
-        const nextSub2 = SPHERE_CHART_NAMES[sphereChart];
-        if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
-      }
+      updateSub2(SPHERE_CHART_NAMES[sphereChart]);
       const sKey = m.st.key || encode(m);
       if (!sphereCanonCache || sphereCanonCache.key !== sKey) {
         sphereCanonCache = {
@@ -656,27 +677,19 @@ export function createPageLoop(deps) {
         times.scene = 0;
       } else {
         const vS = m.st.view;
-        const hitViewSc = !!(
-          sphereViewSceneCache &&
-          sphereViewSceneCache.key === sKey &&
-          vS && sphereViewSceneCache.view &&
-          vS[0] === sphereViewSceneCache.view[0] && vS[1] === sphereViewSceneCache.view[1] && vS[2] === sphereViewSceneCache.view[2] &&
-          vS[3] === sphereViewSceneCache.view[3] && vS[4] === sphereViewSceneCache.view[4] && vS[5] === sphereViewSceneCache.view[5] &&
-          vS[6] === sphereViewSceneCache.view[6] && vS[7] === sphereViewSceneCache.view[7] && vS[8] === sphereViewSceneCache.view[8]
-        );
+        const cv = sphereViewSceneCache && sphereViewSceneCache.view;
+        const hitViewSc = !!(sphereViewSceneCache && sphereViewSceneCache.key === sKey && vS && cv && vS.every((v, i) => v === cv[i]));
         if (hitViewSc) {
           sc = sphereViewSceneCache.sc;
           setSc(sc);
-          times.scene = 0; times.cones = sc.cones.length;
-          perf.setCount('cones', sc.cones.length);
+          recordConesTiming(sc, null);
         } else {
           perf.startSpan(spanScene);
           try {
             sc = scene(m, 2);
             setSc(sc);
             sphereViewSceneCache = { key: sKey, view: vS ? vS.slice() : null, sc };
-            times.scene = performance.now() - t1; times.cones = sc.cones.length;
-            perf.setCount('cones', sc.cones.length);
+            recordConesTiming(sc, t1);
           } finally {
             perf.endSpan(spanScene, NOOP_GPU);
           }
@@ -742,9 +755,7 @@ export function createPageLoop(deps) {
       if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
       const tEndS = performance.now();
       const restS = !disc.moving() && !disc.holding() && !glide && !playCtrl.getPlay() && !pendingSlide && tEndS - movedAt >= NAME_REST;
-      clearTimeout(restTimer); restTimer = 0;
-      if (disc.fading()) { setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }
-      else if (!restS) restTimer = setTimeout(() => { restTimer = 0; setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (tEndS - movedAt)) + 8);
+      finishRestTimer(restS, tEndS, fluidOn);
       if (restS && !fluidOn && marksOn() && disc.warmSphereMarks) {
         const box2S = disc.rect();
         const dprS = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
@@ -887,8 +898,7 @@ export function createPageLoop(deps) {
           protoStats.blurPasses += liR.blurPasses || 0;
           if (liR.blurPasses) perf.addCount('blurPasses', liR.blurPasses);
           if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
-          clearTimeout(restTimer); restTimer = 0;
-          restTimer = setTimeout(() => { restTimer = 0; setDirty2(true); request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
+          scheduleRestRedraw(Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8, false);
           return;
         }
       }
@@ -914,7 +924,7 @@ export function createPageLoop(deps) {
     const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
     if (useDomainGLNow && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached))) {
       skippedSceneForDomain = true;
-      const emptySc = { kind: m.kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
+      const emptySc = makeEmptyScene(m.kind);
       setSc(emptySc);
       raw = emptySc;
       frames = [];
@@ -936,9 +946,7 @@ export function createPageLoop(deps) {
         sceneR = built.rBase || 0;
         if (onlyLinesUsed) scheduleTilerEpochSyncIfNeeded(chartNow);
         else noteTilerSceneBuilt(built.rBase);
-        const scNow = getSc();
-        times.scene = performance.now() - t1; times.cones = scNow.cones.length;
-        perf.setCount('cones', scNow.cones.length);
+        recordConesTiming(getSc(), t1);
       } finally {
         perf.endSpan(spanScene, NOOP_GPU);
       }
@@ -946,10 +954,7 @@ export function createPageLoop(deps) {
     let scNow = getSc();
     if (probe) { const pr = probe; clearProbe(); if (shown2()) hint(pr.id, movedInSight(pr.before, scNow.cones)); }
     const t2 = performance.now();
-    if (sub2El) {
-      const nextSub2 = m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper');
-      if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
-    }
+    updateSub2(m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper'));
     const weaving = woven(), bare = effectiveStrands || weaving || fluidOn;
     let commasArg;
     if (onlyLinesUsed) {
@@ -1036,8 +1041,7 @@ export function createPageLoop(deps) {
         sceneR = built.rBase || 0;
         if (!onlyLinesUsed) noteTilerSceneBuilt(built.rBase);
         scNow = getSc();
-        times.scene = performance.now() - t1; times.cones = scNow.cones.length;
-        perf.setCount('cones', scNow.cones.length);
+        recordConesTiming(scNow, t1);
         if (needMarkUnits && (encKey !== markUnitsFor || !markUnitsCached)) {
           markUnitsCached = markUnits(scNow.cones, nF + extraCorners.length, m.kind === 'H');
           markUnitsFor = encKey;
@@ -1089,9 +1093,7 @@ export function createPageLoop(deps) {
     protoStats.avgScale = protoStats._scaleSum / protoStats._frames;
     protoStats.avgCones = protoStats._coneSum / protoStats._frames;
     if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
-    clearTimeout(restTimer); restTimer = 0;
-    if (disc.fading()) { setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }
-    else if (!rest) restTimer = setTimeout(() => { restTimer = 0; setDirty2(true); if (fluidOn) fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
+    finishRestTimer(rest, performance.now(), fluidOn);
     if (rest && (domainGLSupported || disc.prepareGLTargets)) {
       const warmKey = anchorKey;
       if (draw2.warmedKey !== warmKey) {
@@ -1485,8 +1487,7 @@ export function createPageLoop(deps) {
         fluid.setOverlayDirty(false);
         if (canSkipFluidDraw2) {
           setScStale(true);
-          clearTimeout(restTimer);
-          restTimer = setTimeout(() => { restTimer = 0; setDirty2(true); fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (performance.now() - getMovedAt())) + 8);
+          scheduleRestRedraw(Math.max(16, NAME_REST - (performance.now() - getMovedAt())) + 8, true);
         } else {
           draw2(getMoves() === fstate.moved0 ? fstate.preScene : null, fstate.motion, true);
         }

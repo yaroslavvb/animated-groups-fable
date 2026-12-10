@@ -1,16 +1,4 @@
-// sig-pad.js — the page's own keypad for a signature, on a touch screen: its keys, and what each does to the text.
-//
-// His note, Sun 6 Dec 2026, 16:48: "Couple of times, I clicked something, and it selected the text in the Orbifold
-// editor and allowed me to do copy and cut. That's actually kinda distracting. ... maybe instead of a keyboard, it
-// pops up a user interface which is a reduced keyboard. So on the computer, I can just enter using keys, but mobile,
-// it pops up a selector where I can type with a new Orbifold keyboard using just the Orbifold-relevant symbols.
-// Numbers, O, F, dot, and star."
-//
-// On a touch screen the field brings no system keyboard and selects nothing; this pad opens instead. The text stands
-// "armed" as the pad opens: the first sign typed takes its whole place, as it did when the field selected it, and
-// Delete clears it. A tap inside the field puts a caret there, and the signs go in at the caret.
-//
-// Pure: the page draws the keys and hands each press in.
+// sig-pad.js — Touch-only reduced Orbifold symbol keypad; opens with text armed so first key replaces the signature.
 
 /** The field's own limit (its maxlength). */
 export const PAD_MAX = 32;

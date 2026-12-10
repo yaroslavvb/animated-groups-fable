@@ -1,30 +1,5 @@
-// play-keep.js — the line a slide is on, under a hand (the hyperbolic plane in the disc and in Klein's disc). Pure.
-//
-// His note of Mon 7 Dec 2026, 19:46, at ∗237 in the disc with Play on: "the thing was rotating, but I just zoomed
-// in, zoomed out, and then changed directions. That was unexpected."
-//
-// A zoom alone left the slide on its line. But two fingers that begin a pinch slide a little first (the page's
-// record of that minute has one such slide, of 17 px, 150 ms before the pinch), and a slide of the picture by a hand
-// made Play choose its line anew, from nothing: the shortest closed line nearest the middle, going leftward. That
-// is another line than the one it was on, pointing another way; at ∗237 two such touches took the slide from going
-// up, to going left, to going down.
-//
-// So under a hand the slide stays on its line:
-//   - the line rides along with the picture while the hand moves it (the controller's `ride`), named at each step
-//     from the foot of the middle on it (refoot);
-//   - when the hand has let go, the slide goes on along that line: along the pattern's own closed line where the
-//     carried one lies (snapTo). A carried line is known less and less well the further the picture slid along it:
-//     two lines that part by 1e-12 are 0.04 apart 25 further on, and a flick of two fingers goes that far;
-//   - only when the hand has carried the line far from the middle (tooFar: KEEP.far, or KEEP.more further than it
-//     was) is a line chosen anew, and then in the sense the picture was going (inSenseOf). From where the line would
-//     be that far, it rides no further: it stays where it is on the screen while the hand goes on, so that the
-//     picture does not whirl about a line far away (the middle goes cosh of the distance as fast as the line's own
-//     points: 27 times at 4).
-// The half-plane is not touched: there the slide is the chart's own zoom, along a line upright through the middle,
-// and a line is brought there anew each time, as before.
-//
-// A line is a frame F (hyp.js, frameAt): its columns are the line's direction, its normal, and a point of it. A step
-// of the slide is F tx(by) F⁻¹.
+// play-keep.js — Keeps a hyperbolic Play line anchored across hand pan/zoom in Disc/Klein until carried past KEEP.far.
+// A line frame F = [dir, normal, point] advances via F tx(ds) F^-1.
 
 import { ORIGIN, inv, mul, tx, tidy, footOn, mcross, frameAt } from './hyp.js';
 

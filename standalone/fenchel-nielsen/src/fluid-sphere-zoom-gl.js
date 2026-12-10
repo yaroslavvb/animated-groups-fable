@@ -7,29 +7,13 @@ import { sphereChartGeom, PEIRCE_GLSL } from './sphere-chart.js';
 import { toColMajor3, det3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
 import {
-  QUAD_VS,
-  ZOOM_NOISE_GLSL,
-  buildSampleCrispGLSL,
-  buildZoomCurlFS,
-  buildZoomVorticityCascadeFS,
-  buildZoomDivFS,
-  buildZoomPressureFS,
-  buildZoomGradSubFS,
-  buildZoomAdvectVelFS,
-  buildZoomAdvectDyeFS,
-  buildZoomMacCormackDyeFS,
-  createSquareFbo,
-  createZoomRuntime,
-  createZoomState,
-  runZoomPdeStep,
-  evaluateSyncGate,
-  buildDyeAnchorBlock,
-  ZOOM_SPLAT_INK_GLSL,
-  lockFactorNow,
-  smoothCurlScale,
-  advanceBlend,
-  setUniform1fIf,
-  resolveViscosityTuning,
+  QUAD_VS, GLSL_HDR, clampVelGLSL, ZOOM_NOISE_GLSL, buildSampleCrispGLSL,
+  buildZoomCurlDiffGLSL, buildZoomVelBoxGLSL, buildZoomCoreShaders,
+  createSquareFbo, createNearestDataTex, createZoomRuntime, createZoomState,
+  bindZoomShiftExtras, prepareZoomStep, packSplatPktMeta,
+  finishZoomReproject, buildZoomSplatPktLoopGLSL, advanceEnterRamp, runZoomPdeStep,
+  evaluateSyncGate, buildDyeAnchorBlock, ZOOM_SPLAT_INK_GLSL,
+  lockFactorNow, smoothCurlScale, snapHalfSpan,
 } from './fluid-zoom-core.js';
 
 export const SPHERE_ZOOM_FLAG = defineFlag('fluid.sphereZoom', true, {
@@ -96,9 +80,7 @@ vec2 pullBackSphereVel(mat3 Bnow, mat3 Bprev, vec2 wNow, vec2 wPrev, vec2 vPrev)
 
 const SAMPLE_CRISP_S_GLSL = buildSampleCrispGLSL({ fnName: 'sampleDyeCrispS', fixedCrisp: '0.45' });
 
-const SPHERE_ZOOM_BAKE_FOLD_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const SPHERE_ZOOM_BAKE_FOLD_FS = GLSL_HDR + `
 uniform sampler2D uGroupTex;
 uniform int uGroupCount;
 uniform int uRes;
@@ -147,18 +129,12 @@ float sSymPsi(vec2 w, float freq, float t, mat3 Bnow, sampler2D foldOctTex, int 
   return detSign * seamFade * zStreamRaw(f.xy * freq, t);
 }
 vec2 sSymCurlNoise(vec2 w, float freq, float t, float epsW, mat3 Bnow, sampler2D foldOctTex, int useFold) {
-  float pL = sSymPsi(w - vec2(epsW, 0.0), freq, t, Bnow, foldOctTex, useFold);
-  float pR = sSymPsi(w + vec2(epsW, 0.0), freq, t, Bnow, foldOctTex, useFold);
-  float pB = sSymPsi(w - vec2(0.0, epsW), freq, t, Bnow, foldOctTex, useFold);
-  float pT = sSymPsi(w + vec2(0.0, epsW), freq, t, Bnow, foldOctTex, useFold);
   float lam = lamSW(w);
-  return vec2(pT - pB, -(pR - pL)) / max(1e-5, 2.0 * epsW * lam * freq);
+${buildZoomCurlDiffGLSL('sSymPsi', 'w', 'epsW', ', freq, t, Bnow, foldOctTex, useFold', ' * lam')}
 }
 `;
 
-const SPHERE_ZOOM_SHIFT_INIT_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const SPHERE_ZOOM_SHIFT_INIT_FS = GLSL_HDR + `
 uniform sampler2D uSelf;
 uniform samplerCube uParentDye;
 uniform samplerCube uParentVel;
@@ -197,11 +173,9 @@ void main() {
           return;
         }
         vec2 vPrev = textureLod(uSelf, prevUv, 0.0).xy;
-        vec2 vNow = pullBackSphereVel(uBNow, uBPrev, w, wPrev, vPrev);
-        float sp = length(vNow);
-        if (!(sp >= 0.0)) vNow = vec2(0.0);
-        else if (sp > 28.0) vNow *= 28.0 / sp;
-        o = vec4(vNow, 0.0, 1.0);
+        vec2 vel = pullBackSphereVel(uBNow, uBPrev, w, wPrev, vPrev);
+` + clampVelGLSL('vel') + `
+        o = vec4(vel, 0.0, 1.0);
         return;
       }
     }
@@ -216,25 +190,14 @@ void main() {
       vec3 eX = normalize(pX - pWorld * dot(pX, pWorld));
       vec3 eY = normalize(pY - pWorld * dot(pY, pWorld));
       vec3 v3 = textureLod(uParentVel, pWorld, 0.0).xyz;
-      if (uVelBox > 0.0) {
-        v3 = vec3(0.0);
-        for (int j = -1; j <= 1; j++) {
-          for (int i = -1; i <= 1; i++) {
-            v3 += textureLod(uParentVel, normalize(pWorld + (float(i) * eX + float(j) * eY) * (uVelBox / 3.0)), 0.0).xyz;
-          }
-        }
-        v3 /= 9.0;
-      }
+${buildZoomVelBoxGLSL('vec3', 'v3', 'textureLod(uParentVel, normalize(pWorld + (float(i) * eX + float(j) * eY) * (uVelBox / 3.0)), 0.0).xyz')}
       v = vec2(dot(v3, eX), dot(v3, eY));
     }
     if (uCascadeAmp > 0.0) {
       float freq = clamp(6.0 / max(0.02, uHalfR), 6.0, 180.0);
-      vec2 cn = sSymCurlNoise(w, freq, uTime, 0.004 * uHalfR, uBNow, uFoldOctTex, uUseFold);
-      v += cn * (0.45 * clamp(uCascadeAmp, 0.0, 1.5));
+      v += sSymCurlNoise(w, freq, uTime, 0.004 * uHalfR, uBNow, uFoldOctTex, uUseFold) * (0.45 * clamp(uCascadeAmp, 0.0, 1.5));
     }
-    float sp = length(v);
-    if (!(sp >= 0.0)) v = vec2(0.0);
-    else if (sp > 28.0) v *= 28.0 / sp;
+` + clampVelGLSL('v') + `
     o = vec4(v, 0.0, 1.0);
     return;
   }
@@ -242,65 +205,29 @@ void main() {
   o = uHasParentDye != 0 ? clamp(textureLod(uParentDye, pWorld, 0.0), vec4(0.0), vec4(1.0)) : vec4(0.0);
 }`;
 
-const SPHERE_ZOOM_CURL_FS = buildZoomCurlFS({ commonGlsl: SPHERE_COMMON_GLSL, lamFn: 'lamSUv' });
-
-const SPHERE_ZOOM_VORTICITY_CASCADE_FS = buildZoomVorticityCascadeFS({
-  commonGlsl: OCT_ENCODE_DECODE_GLSL + SPHERE_COMMON_GLSL,
-  extraGlsl: SPHERE_SYM_CURL_GLSL,
-  extraUniforms: `uniform sampler2D uFoldOctTex;\nuniform int uUseFold;\nuniform float uHalfR;\nuniform mat3 uBNow;\n`,
+const S_DYE_EXTRA_UNIFORMS = `uniform int uHasParentDye;\nuniform mat3 uBNow;\n`;
+const S_DYE_ANCHOR_UNIFORMS = `uniform float uDyeLock;\nuniform float uAnchorRate;\n`;
+const {
+  curl: SPHERE_ZOOM_CURL_FS, vorticity: SPHERE_ZOOM_VORTICITY_CASCADE_FS, div: SPHERE_ZOOM_DIV_FS, pressure: SPHERE_ZOOM_PRESSURE_FS,
+  gradSub: SPHERE_ZOOM_GRAD_SUB_FS, advectVel: SPHERE_ZOOM_ADVECT_VEL_FS, advectDye: SPHERE_ZOOM_ADVECT_DYE_FS, macCormackDye: SPHERE_ZOOM_MACCORMACK_DYE_FS,
+} = buildZoomCoreShaders({
+  commonGlsl: SPHERE_COMMON_GLSL, extraVorticityGlsl: OCT_ENCODE_DECODE_GLSL + SPHERE_SYM_CURL_GLSL, lamFn: 'lamSUv', sizeUniform: 'int uRes', damped: true,
+  parentSampler: 'samplerCube uParentDye',
+  extraVorticityUniforms: `uniform sampler2D uFoldOctTex;\nuniform int uUseFold;\nuniform float uHalfR;\nuniform mat3 uBNow;\n`,
   coordInit: '  vec2 w = uvToW(uv, uHalfR);',
   flowRefExpr: 'max(length(vel), 0.35 * smoothstep(0.04, 0.25, dC.a))',
-  cascadeBody: `      float freq = clamp(6.0 / max(0.02, uHalfR), 6.0, 180.0);
-      vec2 cn = sSymCurlNoise(w, freq, uTime, 0.004 * uHalfR, uBNow, uFoldOctTex, uUseFold);`,
+  cascadeBody: `      float freq = clamp(6.0 / max(0.02, uHalfR), 6.0, 180.0);\n      vec2 cn = sSymCurlNoise(w, freq, uTime, 0.004 * uHalfR, uBNow, uFoldOctTex, uUseFold);`,
   hasParentVel: false,
-});
-
-const SPHERE_ZOOM_DIV_FS = buildZoomDivFS({ commonGlsl: SPHERE_COMMON_GLSL, lamFn: 'lamSUv' });
-const SPHERE_ZOOM_PRESSURE_FS = buildZoomPressureFS({ sizeUniform: 'int uRes', damped: true });
-const SPHERE_ZOOM_GRAD_SUB_FS = buildZoomGradSubFS({ commonGlsl: SPHERE_COMMON_GLSL, lamFn: 'lamSUv' });
-const SPHERE_ZOOM_ADVECT_VEL_FS = buildZoomAdvectVelFS({ commonGlsl: SPHERE_COMMON_GLSL, lamFn: 'lamSUv' });
-
-const S_DYE_EXTRA_UNIFORMS = `uniform int uHasParentDye;
-uniform mat3 uBNow;
-`;
-const S_DYE_ANCHOR_UNIFORMS = `uniform float uDyeLock;
-uniform float uAnchorRate;
-`;
-
-function sDyeAnchorBody(smoothTex) {
-  return buildDyeAnchorBlock({
-    guardAndSample: '    vec3 pWorld = normalize(uBNow * stereoToS2(uvToW(uv, uHalfR)));\n    vec4 parentCol = clamp(textureLod(uParentDye, pWorld, 0.0), vec4(0.0), vec4(1.0));',
-    smoothTex,
-    blurRadius: '6.0 * uTexelSize',
-    edgeWidth: '0.07',
-    edgeMix: '0.55',
-  });
-}
-
-const SPHERE_ZOOM_ADVECT_DYE_FS = buildZoomAdvectDyeFS({
-  commonGlsl: SPHERE_COMMON_GLSL,
-  lamFn: 'lamSUv',
-  parentSampler: 'samplerCube uParentDye',
-  extraUniforms: S_DYE_EXTRA_UNIFORMS,
+  extraDyeUniforms: S_DYE_EXTRA_UNIFORMS,
   anchorUniforms: S_DYE_ANCHOR_UNIFORMS,
   anchorCond: 'uAnchorParent != 0 && uHasParentDye != 0',
-  anchorBody: sDyeAnchorBody('uDye'),
+  anchorBody: (smoothTex) => buildDyeAnchorBlock({
+    guardAndSample: '    vec3 pWorld = normalize(uBNow * stereoToS2(uvToW(uv, uHalfR)));\n    vec4 parentCol = clamp(textureLod(uParentDye, pWorld, 0.0), vec4(0.0), vec4(1.0));',
+    smoothTex, blurRadius: '6.0 * uTexelSize', edgeWidth: '0.07', edgeMix: '0.55',
+  }),
 });
 
-const SPHERE_ZOOM_MACCORMACK_DYE_FS = buildZoomMacCormackDyeFS({
-  commonGlsl: SPHERE_COMMON_GLSL,
-  lamFn: 'lamSUv',
-  parentSampler: 'samplerCube uParentDye',
-  sizeUniform: 'int uRes',
-  extraUniforms: S_DYE_EXTRA_UNIFORMS,
-  anchorUniforms: S_DYE_ANCHOR_UNIFORMS,
-  anchorCond: 'uHasParentDye != 0',
-  anchorBody: sDyeAnchorBody('uDyeHat'),
-});
-
-const SPHERE_ZOOM_COMPOSITE_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const SPHERE_ZOOM_COMPOSITE_FS = GLSL_HDR + `
 uniform sampler2D uChildDye;
 uniform int uSphereChart;
 uniform float uSphereScale;
@@ -381,9 +308,7 @@ export const SPHERE_ZOOM_SHADERS = Object.freeze({
   SPHERE_ZOOM_COMPOSITE_FS,
 });
 
-const SPHERE_ZOOM_SPLAT_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const SPHERE_ZOOM_SPLAT_VEL_FS = GLSL_HDR + `
 uniform sampler2D uTarget;
 uniform int uRes;
 uniform float uHalfR;
@@ -414,15 +339,11 @@ void main() {
       vel += wt * vec2(dot(vk, e1w), dot(vk, e2w));
     }
   }
-  float sp = length(vel);
-  if (!(sp >= 0.0)) vel = vec2(0.0);
-  else if (sp > 28.0) vel *= 28.0 / sp;
+` + clampVelGLSL('vel') + `
   o = vec4(vel, 0.0, 1.0);
 }`;
 
-const SPHERE_ZOOM_SPLAT_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const SPHERE_ZOOM_SPLAT_DYE_FS = GLSL_HDR + `
 uniform sampler2D uTarget;
 uniform int uRes;
 uniform float uHalfR;
@@ -440,21 +361,14 @@ void main() {
   vec3 pWorld = normalize(uBNow * stereoToS2(w));
   vec4 cur = texelFetch(uTarget, ij, 0);
   float minR = 0.85 * (2.0 * uHalfR / float(uRes)) * lamSW(w);
-  for (int p = 0; p < 8; p++) {
-    if (p >= uPktCount) break;
-    vec2 rng = uPktRange[p]; int i0 = int(rng.x + 0.5), i1 = int(rng.y + 0.5);
-    vec4 colH = uPktColor[p];
-    float isHard = colH.w >= 0.5 ? 1.0 : 0.0, wSum = 0.0;
-    for (int i = 0; i < 24; i++) {
-      if (i < i0 || i >= i1 || i >= uCopyCount) continue;
-      vec4 pr = uSplatPR[i];
-      float rEff = max(pr.w, minR); vec3 d = pWorld - pr.xyz;
-      float arg = dot(d, d) / max(1e-6, rEff * rEff);
-      if (isHard > 0.5) { if (arg < 1.0) wSum += 1.0 - smoothstep(0.42, 1.0, arg); }
-      else if (arg < 14.0) wSum += exp(-arg);
-    }
-    cur = zBlendSplatInk(cur, min(1.2, wSum), colH, 0.35, 0.14);
-  }
+` + buildZoomSplatPktLoopGLSL({
+  maxPkt: 8,
+  maxCopy: 24,
+  pktRangeCond: 'i < i0 || i >= i1 || i >= uCopyCount',
+  argExpr: 'dot(pWorld - uSplatPR[i].xyz, pWorld - uSplatPR[i].xyz) / max(1e-6, max(uSplatPR[i].w, minR) * max(uSplatPR[i].w, minR))',
+  boostScale: '0.35',
+  boostCap: '0.14',
+}) + `
   o = cur;
 }`;
 
@@ -474,17 +388,7 @@ export function s2ToStereo(q) {
   return [q[0] * k, q[1] * k];
 }
 
-export function snapSphereSpan(wantHalfR, prevHalfR = 0) {
-  const MIN_HALF = 0.011;
-  const MAX_HALF = 0.92;
-  const safeWant = Math.max(MIN_HALF, Math.min(MAX_HALF, Number.isFinite(wantHalfR) ? wantHalfR : 0.4));
-  if (Number.isFinite(prevHalfR) && prevHalfR > 0.01 && prevHalfR <= MAX_HALF) {
-    if (safeWant <= prevHalfR * 1.12 && safeWant >= prevHalfR * 0.56) return prevHalfR;
-    if (prevHalfR >= MAX_HALF - 1e-6 && safeWant >= MAX_HALF * 0.56) return MAX_HALF;
-  }
-  const step = Math.ceil(3 * Math.log2(safeWant));
-  return Math.max(MIN_HALF, Math.min(MAX_HALF, Math.pow(2, step / 3)));
-}
+export const snapSphereSpan = (wantHalfR, prevHalfR = 0) => snapHalfSpan(wantHalfR, prevHalfR, 3, 1.12, 0.4);
 
 function transpose3(M) {
   return [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
@@ -533,18 +437,6 @@ export function createFluidSphereZoomGL(
     return tex;
   }
 
-  function createGroupTex() {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, MAX_SPHERE_ZOOM_GROUP, 3, 0, gl.RGBA, gl.FLOAT, groupData);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return tex;
-  }
-
   const rt = createZoomRuntime(gl, {
     label: 'fluid-sphere-zoom-gl',
     coreFsList: [
@@ -554,32 +446,20 @@ export function createFluidSphereZoomGL(
       SPHERE_ZOOM_MACCORMACK_DYE_FS, SPHERE_ZOOM_COMPOSITE_FS,
     ],
     getSplatFsList: () => [SPHERE_ZOOM_SPLAT_VEL_FS, SPHERE_ZOOM_SPLAT_DYE_FS],
-    simRes: SIM_RES,
-    dyeRes: DYE_RES,
-    velFmt,
-    dyeFmt,
-    scalarFmt,
-    emptyVao,
-    perf,
-    staggered,
-    splatBudget: 2,
-    queueSplatEarly: false,
-    requireReadyForSplat: false,
+    simRes: SIM_RES, dyeRes: DYE_RES, velFmt, dyeFmt, scalarFmt, emptyVao, perf, staggered,
+    splatBudget: 2, queueSplatEarly: false, requireReadyForSplat: false,
     onAssignCore: (c) => {
       [
         bakeFoldP, progs.shiftInitP, progs.curlP, progs.vorticityP, progs.divP, progs.pressureP,
         progs.gradSubP, progs.advectVelP, progs.advectDyeP, progs.macCormackDyeP, compositeP,
       ] = c;
     },
-    onAssignSplat: (idx, compiled) => {
-      if (idx === 0) splatVelP = compiled;
-      else splatDyeP = compiled;
-    },
+    onAssignSplat: (idx, compiled) => { if (idx === 0) splatVelP = compiled; else splatDyeP = compiled; },
     onSplatReady: () => !!(splatVelP && splatDyeP),
     onAllocateExtraFbos: () => {
       const foldFmt = lutFmt || dyeFmt;
       foldOctFbo = createSquareFbo(gl, FOLD_LUT_RES, { ...foldFmt, filter: gl.NEAREST }, gl.NEAREST);
-      groupTex = createGroupTex();
+      groupTex = createNearestDataTex(gl, MAX_SPHERE_ZOOM_GROUP, 3, groupData);
       dummyCubeTex = createDummyCube();
       return { fbos: [foldOctFbo], textures: [groupTex, dummyCubeTex] };
     },
@@ -656,15 +536,20 @@ export function createFluidSphereZoomGL(
     gl.uniform1f(p.u.uPrevHalfR, prevHalfR);
     gl.uniformMatrix3fv(p.u.uBNow, false, toColMajor3(nextB, mat3Scratch));
     gl.uniformMatrix3fv(p.u.uBPrev, false, toColMajor3(prevB, mat3Scratch));
-    gl.uniform1f(p.u.uCurlScale, smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU));
-    setUniform1fIf(gl, p.u.uVelBox, (isVel && !multiscale && ONE_SCALE.velBox > 0 && parentVelRes > 0) ? (2 * ONE_SCALE.velBox) / parentVelRes : 0);
-    if (p.u.uCascadeAmp !== undefined && p.u.uCascadeAmp !== null) {
-      const vtInit = resolveViscosityTuning({ velFade: st.curBaseVelFade, curl: st.curBaseCurl, viscosity: st.curViscosity, simRes: SIM_RES });
-      gl.uniform1f(p.u.uCascadeAmp, (plain || !multiscale) ? 0 : vtInit.cascadeScale);
-    }
-    gl.uniform1f(p.u.uTime, simTime);
+    bindZoomShiftExtras(gl, p.u, st, {
+      isVel, multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: parentVelRes, velBoxScale: 2,
+      simRes: SIM_RES, plain, curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), cascadeCurlScale: 1, simTime,
+    });
     rt.blit(targetDbl.write.fbo, size);
     targetDbl.swap();
+  }
+
+  function resetSphereState(clearValid) {
+    st.active = false; st.blendAlpha = 0; lastEffBlend = 0;
+    suppressedByMotion = false; needsResync = false;
+    st.targetBlend = 0; st.detailTimer = 0;
+    if (clearValid) { st.valid = false; st.stateAge = MIN_DWELL_S; }
+    return false;
   }
 
   const baseMethods = methods(rt, () => {
@@ -744,7 +629,6 @@ export function createFluidSphereZoomGL(
         if (push) hasPush = true;
         const r = pkt.radius || 0.14;
         const dr = pkt.dyeRadius || r;
-        const col = pkt.color || [0.3, 0.85, 0.8];
         const start = copyCount;
         for (let i = 0; i < cnt; i++) {
           const cp = copies[i];
@@ -754,11 +638,7 @@ export function createFluidSphereZoomGL(
           splatV3Buf[o3] = push ? cp.v[0] : 0; splatV3Buf[o3 + 1] = push ? cp.v[1] : 0; splatV3Buf[o3 + 2] = push ? cp.v[2] : 0;
           copyCount++;
         }
-        const p4 = pktCount * 4;
-        const p2 = pktCount * 2;
-        splatColBuf[p4] = col[0]; splatColBuf[p4 + 1] = col[1]; splatColBuf[p4 + 2] = col[2];
-        splatColBuf[p4 + 3] = push ? Math.min(0.48, Math.max(-0.4, (pkt.alphaGain || 1) - 1)) : 1.0;
-        splatRngBuf[p2] = start; splatRngBuf[p2 + 1] = copyCount;
+        packSplatPktMeta(splatColBuf, splatRngBuf, pktCount, pkt, push, start, copyCount);
         pktCount++;
       }
       if (pktCount > 0) flushChunk();
@@ -770,18 +650,8 @@ export function createFluidSphereZoomGL(
       parentVelTex = null, parentDyeTex = null, simTime = 0, dt = 1 / 60, forceFadeOut = false,
       suppress = false, dyeOnly = false,
     } = {}) {
-      if (!flag('fluid.sphereZoom') || !domain || domain.kind !== 'S') {
-        st.active = false; st.valid = false; st.blendAlpha = 0; lastEffBlend = 0;
-        suppressedByMotion = false; needsResync = false;
-        st.targetBlend = 0; st.detailTimer = 0; st.stateAge = MIN_DWELL_S;
-        return false;
-      }
-      if (!rt.pollReady()) {
-        st.active = false; st.blendAlpha = 0; lastEffBlend = 0;
-        suppressedByMotion = false; needsResync = false;
-        st.targetBlend = 0; st.detailTimer = 0;
-        return false;
-      }
+      if (!flag('fluid.sphereZoom') || !domain || domain.kind !== 'S') return resetSphereState(true);
+      if (!rt.pollReady()) return resetSphereState(false);
 
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       st.stateAge = Math.min(10, st.stateAge + safeDt);
@@ -823,9 +693,7 @@ export function createFluidSphereZoomGL(
         if (octaveChanged && nextHalfR > curHalfR) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.60);
       }
       st.targetBlend = 1;
-      const rampStep = safeDt > 0 ? 1 - Math.exp(-safeDt / SPHERE_ZOOM_TAU_S) : 0;
-      st.blendAlpha = st.blendAlpha + (1 - st.blendAlpha) * rampStep;
-      st.detailTimer = Math.min(DETAIL_TAU, st.detailTimer + safeDt);
+      advanceEnterRamp(st, safeDt, SPHERE_ZOOM_TAU_S, DETAIL_TAU);
 
       const prevHalfR = curHalfR;
       const prevB = curB;
@@ -846,21 +714,13 @@ export function createFluidSphereZoomGL(
         if (needReproject) {
           curHalfR = nextHalfR;
           curB = nextB;
-          const { vel, dye, pressure } = rt.getFbos();
-          rt.setPassState();
-          if (!dyeOnly) {
-            runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, coldInit, true, prevHalfR, nextHalfR, prevB, nextB, simTime);
-          } else if (coldInit) {
-            rt.clearFbo(vel.read.fbo, SIM_RES);
-            rt.clearFbo(vel.write.fbo, SIM_RES);
-          }
-          runShiftInit(dye, parentDyeTex, parentVelTex, DYE_RES, coldInit, false, prevHalfR, nextHalfR, prevB, nextB, simTime);
-          if (coldInit) {
-            rt.clearFbo(pressure.read.fbo, SIM_RES);
-            rt.clearFbo(pressure.write.fbo, SIM_RES);
-          }
+          const { vel, dye } = rt.getFbos();
+          finishZoomReproject(
+            rt, st, SIM_RES, coldInit, coldInit,
+            dyeOnly ? null : () => runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, coldInit, true, prevHalfR, nextHalfR, prevB, nextB, simTime),
+            () => runShiftInit(dye, parentDyeTex, parentVelTex, DYE_RES, coldInit, false, prevHalfR, nextHalfR, prevB, nextB, simTime),
+          );
           needsResync = false;
-          st.needsStepAfterShift = true;
         } else {
           curHalfR = prevHalfR;
           curB = prevB;
@@ -877,19 +737,15 @@ export function createFluidSphereZoomGL(
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0)) return false;
       if (parentSimRes > 0) parentVelRes = parentSimRes;
-      st.needsStepAfterShift = false;
-      if (Number.isFinite(viscosity)) st.curViscosity = Math.max(0, Math.min(1, viscosity));
-      st.curBaseVelFade = velFade;
-      st.curBaseCurl = curlStrength;
-      const vt = resolveViscosityTuning({ velFade, curl: curlStrength, viscosity: st.curViscosity, simRes: SIM_RES });
-      const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
-      if (safeDt > 0) {
-        advanceBlend(st, safeDt, SPHERE_ZOOM_TAU_S, DETAIL_TAU, 0.5);
-        if (st.targetBlend <= 0.001 && st.blendAlpha <= 0.005) {
-          st.blendAlpha = 0; lastEffBlend = 0; st.active = false; st.valid = false; st.stateAge = 0;
-          suppressedByMotion = false; needsResync = false;
-          return false;
-        }
+      const ps = prepareZoomStep(st, {
+        dt, clampDt: true, velFade, dyeFade, curlStrength, viscosity,
+        simRes: SIM_RES, blendTau: SPHERE_ZOOM_TAU_S, detailTau: DETAIL_TAU, targetThreshold: 0.5,
+        maxPressureIters: PRESSURE_ITERS, pressureIters, fadeTargetCut: 0.001, fadeAlphaCut: 0.005, fadeInclusive: true, skipAdvanceIfZeroDt: true,
+      });
+      if (!ps) {
+        st.blendAlpha = 0; lastEffBlend = 0; st.active = false; st.valid = false; st.stateAge = 0;
+        suppressedByMotion = false; needsResync = false;
+        return false;
       }
       if (suppressedByMotion || suppress) {
         suppressedByMotion = true;
@@ -898,24 +754,15 @@ export function createFluidSphereZoomGL(
       }
       rt.setPassState();
 
-      const iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.min(PRESSURE_ITERS, Math.round(pressureIters)) : PRESSURE_ITERS;
+      const { iters, vt, velDissip, dyeDissip } = ps;
       const bNowCol = toColMajor3(curB, mat3Scratch);
       const lockFrac = lockFactorNow(st.detailTimer, DETAIL_TAU);
       const anchorRate = multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate;
       const { vel } = rt.getFbos();
 
       runZoomPdeStep({
-        gl,
-        rt,
-        progs,
-        simRes: SIM_RES,
-        dyeRes: DYE_RES,
-        iters,
-        dt,
-        velDissip: Math.pow(vt.velFade, dt * 60.0),
-        dyeDissip: Math.pow(dyeFade, dt * 60.0),
-        curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU),
-        vt,
+        gl, rt, progs, simRes: SIM_RES, dyeRes: DYE_RES, iters, dt, velDissip, dyeDissip,
+        curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), vt,
         velLock: Math.min(0.85, (1.8 + 12.0 * lockFrac) * dt),
         dyeLock: Math.min(0.78, (anchorRate + 12.0 * lockFrac) * dt),
         anchorRate,
@@ -979,14 +826,11 @@ export function createFluidSphereZoomGL(
       const V = (picToDom && picToDom.view) || I3;
       const { dye } = rt.getFbos();
 
+      rt.setPassState();
       gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
       gl.viewport(0, 0, wPx, hPx);
-      gl.disable(gl.SCISSOR_TEST);
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindVertexArray(rt.vao);
 
       gl.useProgram(compositeP.prog);
       gl.uniform1i(compositeP.u.uChildDye, dye.read.attach(0));

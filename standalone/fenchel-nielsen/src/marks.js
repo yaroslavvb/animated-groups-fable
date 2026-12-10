@@ -1,24 +1,8 @@
-// marks.js — the crystallographers' marks for the points of a pattern.
-//
-// His note, Thu 3 Dec 2026: "The labels of features like T3, P3, they should appear only when I'm in the decompose
-// tab. Also, use crystallographic symbols like in https://spacesheep.dev/@yaroslavvb/classification-of-surfaces to
-// mark the location of those features".
-//
-// The pattern of Classification of Surfaces marks a point of order n as crystallographers draw it: a lens for
-// order 2, then a triangle, a square, a pentagon ... (its src/sym/pattern.js, markShape: the shape here is that
-// one, measure for measure). A point of no finite order (a cusp, an end of a handle) has no such mark: a dot.
-//
-// Which way a mark is turned: with the point's own frame (commas.js, framesOf: the frame its comma is printed in).
-// That frame is carried along by every Length and Twist without a jump, and a Cut leaves it where it is (retie), so
-// a mark never turns at a stroke. Every copy of the point is turned as the pattern's own motions turn it: the marks
-// have the pattern's symmetry, and no more (an n-gon at a point of order n).
+// marks.js — crystallographic order marks (2-lens, 3..9 n-gons, >=10 ring/badge) and shared mirror ink palette.
+// Angles follow each copy's frame (`framesOf`), so orientations evolve continuously under sliders and re-cutting.
 
 const TAU = 2 * Math.PI;
-/**
- * A mark's radius on the screen is at most this (px). The pattern of Classification of Surfaces has 6.5, and so had
- * this page for an hour; his note the same evening, Thu 3 Dec 2026: "crystallographic generator symbols right now are
- * too prominent, maybe make them a little smaller or faded". Both: a quarter smaller, and at half strength.
- */
+/** Max mark screen radius (px). */
 export const MARK_MAX = 5;
 /** How strong a mark's ink is: the picture is the chainmail's, and the marks say where its points are, quietly. */
 export const MARK_FADE = 0.5;
@@ -175,14 +159,7 @@ export function markPath(n, r) {
   return 'M' + pts.join('L') + 'Z';
 }
 
-// The ink of the mirrors' lines: one place for the three renderers that draw them (disc.js on the 2D canvas, chain-gl.js
-// and sphere-gl.js in WebGL), so that a line at rest and the same line in motion are one colour.
-// By night it was near white, rgba(210,222,232,0.8), until his note of Sat 5 Dec 2026, 12:12, of ∗642 in the half-plane
-// on his phone: "The white lines that are drawn in the Voronoi visualization, they're a little too bright. I think both
-// the regular and the motion blurred one should be more subdued gray type". Toward the rim the lines of a kaleidoscope
-// crowd, and where they crowd the picture takes the ink's own colour: that was a white band along the foot of the
-// half-plane. It is a gray now, and the band a gray one. By day the ink is as it was, a slate on a light ground; over
-// the Fluid and the Jets the lines were at half strength already, and are as they were.
+// Mirror-line RGBA inks shared by 2D canvas and WebGL renderers (night/day and over-fluid variants).
 export const MIRROR_INK = {
   night: [150, 160, 168, 0.62],
   day: [70, 84, 104, 0.75],

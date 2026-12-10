@@ -10,31 +10,24 @@ import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js
 
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 
-/**
- * How far the pane's own view may be from the middle. The pane's view is this page's in the frame of the tile the
- * pane was last handed, and the pane takes it to be near the middle: left to grow while this page slid the pattern on
- * and on, it drew noise from 15 or so away (found Tue 1 Dec 2026, in the commas after long swipes: the pane keeps its
- * view small itself only when the hand moves the pattern in the pane's own way). Beyond this the pane is handed its
- * tile anew, where the page now stands, which brings its view back.
- */
+/** Beyond this hyperbolic distance from center, rebuild the pane tile to prevent extreme spinor coordinates. */
 const PANE_FAR = Math.cosh(5);
 
 export function createPaneBridge(deps) {
   const { canvas, stage2, perf, spanPanePush, finishGlSync } = deps;
   let pane = null;
   try { pane = createPattern(canvas, { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
-  let paneGl = stage2 ? stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') : null;
-  if (paneGl) perf.registerGl('pane', paneGl);
+  let paneGl = null, paneReach = 0, paneSig = '', paneBuilds = 0, paneMark = null;
 
-  let paneReach = 0, paneSig = '', paneBuilds = 0, paneMark = null;
-
-  const finishPaneGl = () => {
+  const ensurePaneGl = () => {
     if (!paneGl && stage2) {
       paneGl = stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') || null;
       if (paneGl) perf.registerGl('pane', paneGl);
     }
-    finishGlSync(paneGl);
+    return paneGl;
   };
+  ensurePaneGl();
+  const finishPaneGl = () => finishGlSync(ensurePaneGl());
 
   function paneOff() {
     if (api.on) {
@@ -140,10 +133,7 @@ export function createPaneBridge(deps) {
     } catch { paneOff(); return null; }
     if (pane && pane.setZoom) pane.setZoom(deps.getPatZoom(), { sync: false });
     api.on = true; stage2.dataset.pane = '1'; paneBuilds++;
-    if (!paneGl && stage2) {
-      paneGl = stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') || null;
-      if (paneGl) perf.registerGl('pane', paneGl);
-    }
+    ensurePaneGl();
     paneSync();
     // (for the checks: one cone point of the pattern, in the frame of the tile the pane now has)
     paneMark = null;
@@ -186,13 +176,7 @@ export function createPaneBridge(deps) {
     }
   }
 
-  /**
-   * Stand the page on the pair of pants under the middle again (the numbers stay small). The picture is the same, told
-   * from another pair of pants: st.view is other numbers, and B (st.view = V B) changes with it, by what st.view itself
-   * changed by. (B used to be read off the pane's view here. In the middle of a move the pane has not been shown that
-   * move yet, and B then took the move into itself: the pane stood still for a frame, and its print stayed behind the
-   * names and lines this page draws over it by that much, for good.)
-   */
+  /** Sync companion view B after settle(m); compute from m.st.view delta so B never absorbs an unpushed frame move. */
   function settleAll() {
     const m = deps.getModel();
     if (!m || !m.st || !m.st.view) return;

@@ -1,54 +1,10 @@
-// figure.js — the surface as a figure in space that comes apart: where its pieces stand, and how a cut pinches one off.
+// figure.js — the surface as a 3D figure: where pieces stand, how cuts pinch/join, and plate/tube poses.
 //
-// The surface is drawn piece by piece (a piece: what the cuts made so far leave connected). A piece is a ball with a
-// SPIKE for every cone point on it (as sharp as a paper cone of that order) and an open NECK for every cut on its rim;
-// across a cut two necks face each other over a gap, and a neck is as wide as its cut is LONG.
-//
-// WHERE THE ENDS STAND. An end is a point of its ball. A figure built from nothing has the ends of every piece on a
-// ring, so it is flat, like the surface it stands for (the double of a polygon). After that an end moves only when it
-// has to. His ask, Sun 29 Nov 2026: "There are a bit of excessive rotations there when I select the cut. Can you find
-// a way to rotate the corners less?" So:
-//   - a Cut pinches the ball along a circle with the two chosen ends on one side of it and the rest on the other. If
-//     there is such a circle as the ends stand, nothing moves: the ball parts there. If there is none (the two stand
-//     opposite each other, or another end stands between them), the circle is taken that asks the ends to move least,
-//     and they lean just far enough: the ones inside it towards its middle, the others away from it;
-//   - the two halves keep every end where it was. Nothing is spread out again afterwards;
-//   - when ends had to lean, the loop often faces the eye, and the far piece would land in front of the other: then
-//     its neck swings aside as it comes off, by as little as leaves every cone point of the two in sight;
-//   - the far piece is not turned to show the twist its cut is born with. A piece turns about its neck only while
-//     the Twist slider moves (a full turn for a twist of 1). The twist itself is read off the two beads on the rims:
-//     they face each other exactly when the twist is 0;
-//   - a longer cut is a wider neck, and what stands too near it makes room, and comes back when it narrows: every end
-//     has a HOME, and stands at its home pushed off only as far as its neighbours' feet need.
-//
-// A HANDLE is a tube from one of its ends to the other, cut open at its waist: each end (o- and o+, features like the
-// cone points) is a PORT on the ball of its piece, and the tube runs from port to port through space, whichever
-// pieces the two have come to stand on. A waist is no edge of the tree of pieces: with the waists open the surface
-// is a sphere with holes, and every other cut parts it.
-//
-// A MIRROR is an end where the surface stops: a neck that leads nowhere, its rim the mirror itself. A CROWN (a
-// mirror with corners) is a neck with a gap, a cut like any other, and beyond it a cup with a point for every corner
-// (for a corner at infinity a tongue that narrows as a cusp's horn does and ends open: gl3.js).
-//
-// Everything here is plain numbers; no drawing. A LAYOUT is the tree of pieces with what places it:
+// Layout tree:
 //   { root, next, pieces: { id: { id, parent: cutId | null, R, ends: [end] } },
-//     cuts: { id: { id, a: pieceId (the near side), b: pieceId, roll, base, rho, sep, lens } } }
-//   (a handle's waist is in cuts too, with waist: true and no pieces a, b; its two ends have s = 0 and 1)
-//   end: { key, f | c (, s), d, h, fr, hf }   d: where it stands, a unit vector in its piece's own frame (the ring is the
-//        x-z plane, z up, y the front; the neck to the parent piece is at [0, 0, -1]); h: its home; fr: for a neck,
-//        the front of what hangs there (a unit vector across d), hf: that at home
-//   roll: how far the far piece is turned about the neck, roll = base - 2 pi twist; base is set when the cut is made
-//   sep: 1 = the cut stands open, below 1 the two pieces are still pinching apart (lens: how they started as one ball)
-//
-//   build(view)                  -> layout                    a figure for a model from nothing
-//   planCut(layout, view, info)  -> [phase, ...]              the phases of a cut: each { from, to, seconds }
-//   planJoin(layout, view, id)   -> [phase, ...]
-//   retarget(layout, view)       -> layout                    new lengths and twists: same pieces
-//   mix(a, b, t)                 -> layout                    between two layouts of one tree
-//   capOf(layout, view, x, y)    -> { piece, still, u, alpha } where Cut would pinch, and whether anything moves first
-//   pose(layout, view)           -> { pieces: [...], centre, radius }  where everything is, for the renderer
-//
-// view (from the model): { orders, pieces: [{ ends: [{ f } | { c }] }], cuts: [{ id, len, tw }] }
+//     cuts: { id: { id, a: pieceId, b: pieceId, roll, base, rho, sep, lens } } }
+//   end: { key, f | c (, s), d, h, fr, hf }
+//   roll = base - 2*pi*twist; sep in [0, 1] (1 = open, < 1 = pinching).
 
 import { layRound } from './round-plate.js';
 
@@ -62,20 +18,7 @@ const PAD = 5 * DEG, CAP_IN = 3 * DEG, CAP_OUT = 5 * DEG;
 const ALPHA_MAX = 86 * DEG;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
-// ---- a corner at infinity of a plate: its horn
-//
-// His note, Sat 5 Dec 2026, 23:40: "the Star 2.3 Infinity. The 3D shape is kind of ugly, so I need a better rendering
-// of the infinity tip ... in this kind of shape. So update it everywhere else as well." The tip was a tongue of the
-// plate cut off square a little way out, its two mirrors a hair apart and stopping there.
-//
-// A corner at infinity has no point: the two mirrors run on side by side for ever, ever nearer (in the half plane,
-// two upright lines: the strip between them is e^(-s) wide at the height s). So the two edges of the plate leave a
-// MOUTH open (MOUTH_HALF to either side, at MOUTH_AT of the way to where the corner was aimed), and beyond it stands
-// a HORN: HORN_LEN long, its half width falling as e^(-fall t - HORN_FALL t^2) from the mouth's (t from 0 at the
-// mouth to 1 at the end, where it is a hair), the sheet between the two mirrors curling from flat into half a
-// pipe as it goes (HORN_CURL of the way), and the mirrors themselves thinning to HORN_HAIR of their thickness. It is
-// the crown's tongue (gl3.js, crown) laid in the plate's own plane, and half of a cusp's horn, as a corner at infinity
-// is half of a cusp. The horn leaves along the mean of the two edges' own directions at the mouth.
+// Ideal corner horn parameters: mouth opens at MOUTH_AT with MOUTH_HALF width, then narrows/curls over HORN_LEN.
 export const MOUTH_AT = 1.04, MOUTH_HALF = 0.075, HORN_LEN = 0.74, HORN_FALL = 2.6, HORN_FALL_MAX = 7, HORN_PINCH = 0.8, HORN_CURL = 0.3, HORN_HAIR = 0.22, HORN_STEPS = 22;
 
 /** The horns of a plate's contour: for every open mouth at a corner at infinity { gap, mouth, tip, dir, rows }, a
@@ -131,16 +74,7 @@ const keyOf = (e) => {
 export const PILLOW_SEAM_AT = 0.85, PILLOW_SEAM_HALF = 0.92, EAR_LEN = 0.2, EAR_DIR = Object.freeze([0.6, 0.8]), EAR_REACH = 0.36, EAR_TINT = 0.34;
 export const bodyR = (k) => (k < 3 ? 0.94 : k <= 10 ? 0.64 + 0.1 * k : 1.64 + 0.18 * (k - 10));
 export const rhoOf = (len) => clamp(0.19 + 0.042 * len, 0.2, 0.5);
-/**
- * An OPEN FUNNEL's end (his ask, Wed 2 Dec 2026: "Find way to incorporate specifying open funnels ... as a valid
- * input"): beyond the rim of its neck the surface flares into a bell and stops there, open. The bell's profile is a
- * true funnel's. Beyond a cuff of length 2 pi a the funnel is, at the distance rho, a circle of length
- * 2 pi a cosh(rho); the surface of revolution with that radius has the funnel's own metric, for as long as it fits in
- * space: to sinh(rho) = 1 / a, where its lip stands straight out from the axis. One shape for every funnel (BELL_A:
- * a bell 1.7 of its neck's radius long, that widens to 1.9 of it), scaled with the neck.
- *   BELL.rings[k] = { A, B, nA, nB }: along the axis from the rim, and from the axis, in units of the rim's radius;
- *   BELL.len, BELL.wide: how far it reaches past the rim, and how wide its lip is, in the same units.
- */
+/** Flared open-funnel bell profile (surface of revolution of constant K = -1 up to sinh(rho) = 1/BELL_A). */
 export const BELL_A = 0.62;
 export const BELL = (() => {
   const a = BELL_A, top = Math.asinh(1 / a), m = 20, rings = [], w = (t) => Math.sqrt(Math.max(0, 1 - (a * Math.sinh(t)) ** 2));
@@ -155,9 +89,7 @@ export const BELL = (() => {
 })();
 /** A cone point's spike on a ball of radius R: its foot's angular radius and its height (the tip is the cone of angle 2 pi / order). */
 export function spikeOf(order, R) {
-  // (a cusp, order infinity: the cone of angle 0 has no tip to draw. A thin horn stands for it, taller than any
-  // cone's spike, that narrows as a pseudosphere does and ends open: the end of a pseudosphere is what a cusp looks
-  // like, as Chaim Goodman-Strauss put it that day)
+  // Cusp (order === Infinity): open pseudosphere horn rather than a closed cone tip.
   if (order === Infinity) return { th0: 0.17, h: 1.02 * R, cusp: true };
   const slope = Math.sqrt(order * order - 1), hmax = 0.62 * R, r0 = Math.min(0.26 * R, (1.5 * hmax) / slope);
   return { th0: r0 / R, h: (r0 * slope) / 1.5 };
@@ -342,6 +274,30 @@ function specOfPiece(mp) {
   return cloneSpec(src);
 }
 const isFlag = (v) => v !== undefined && v !== false;
+const newCutRec = (id, len, extra) => ({ id, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(len), len, sep: 1, lens: null, ...extra });
+/** Register special non-tree cuts (waist, cross-cap, mirror, crown). Returns true if handled. */
+function classifySpecialCut(cuts, e, mc) {
+  if (e.s !== undefined) { cuts[e.c] = cuts[e.c] || newCutRec(e.c, mc ? mc.len : 2, { waist: true }); return true; }
+  if (e.kind === 'cross' || (mc && isFlag(mc.cross))) {
+    const cl = mc && Number.isFinite(mc.len) ? mc.len : (Number.isFinite(e.len) ? e.len : 2.4);
+    cuts[e.c] = newCutRec(e.c, cl, { cross: true });
+    return true;
+  }
+  if (mc && mc.mir !== undefined) { cuts[e.c] = newCutRec(e.c, mc.len, { mirror: true, flare: !!mc.open }); return true; }
+  if (mc && mc.crown !== undefined) { cuts[e.c] = newCutRec(e.c, mc.len, { crown: mc.corners.slice() }); return true; }
+  return false;
+}
+function mapPieceCones(endCones, explicitCones, orders, prefix) {
+  if (!Array.isArray(explicitCones)) {
+    return endCones.map((e) => ({ f: e.f, key: e.key, order: orders[e.f] !== undefined ? orders[e.f] : (e.order || 2) }));
+  }
+  return explicitCones.map((x, i) => {
+    const fDef = endCones[i] ? endCones[i].f : (orders[i] !== undefined ? i : undefined);
+    if (typeof x === 'number') return { order: x, f: fDef, key: fDef !== undefined ? 'f' + fDef : prefix + i };
+    const f = x.f !== undefined ? x.f : fDef;
+    return { ...x, f, order: x.order ?? (f !== undefined && orders[f] !== undefined ? orders[f] : 2), key: x.key || (f !== undefined ? 'f' + f : prefix + i) };
+  });
+}
 /** Everything as it is at rest: every piece's size, every neck's width, every cut open and turned by its twist. */
 function settle(L, view) {
   const cm = cutMap(view);
@@ -399,13 +355,10 @@ export function build(view) {
     for (const e of ends) {
       if (e.c === undefined) { if (isCrossEnd(e, L.cuts)) e.rho = rhoOf(e.len ?? 2.4); continue; }
       if (e.c === parentCut) continue;
-      if (e.s !== undefined) { if (!L.cuts[e.c]) L.cuts[e.c] = { id: e.c, waist: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2), len: cm[e.c] ? cm[e.c].len : 2, sep: 1, lens: null }; continue; }
-      if (e.kind === 'cross' || (cm[e.c] && isFlag(cm[e.c].cross))) { const cl = cm[e.c] && Number.isFinite(cm[e.c].len) ? cm[e.c].len : (Number.isFinite(e.len) ? e.len : 2.4); L.cuts[e.c] = { id: e.c, cross: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cl), len: cl, sep: 1, lens: null }; continue; }
-      if (cm[e.c] && cm[e.c].mir !== undefined) { L.cuts[e.c] = { id: e.c, mirror: true, flare: !!cm[e.c].open, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), len: cm[e.c].len, sep: 1, lens: null }; continue; }
-      if (cm[e.c] && cm[e.c].crown !== undefined) { L.cuts[e.c] = { id: e.c, crown: cm[e.c].corners.slice(), a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), len: cm[e.c].len, sep: 1, lens: null }; continue; }
+      if (classifySpecialCut(L.cuts, e, cm[e.c])) continue;
       const other = view.pieces.findIndex((q, j) => j !== mi && (q.ends || []).some((x) => x.c === e.c));
       if (other < 0) continue;
-      L.cuts[e.c] = { id: e.c, a: id, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2.6), len: cm[e.c] ? cm[e.c].len : 2.6, sep: 1, lens: null };
+      L.cuts[e.c] = newCutRec(e.c, cm[e.c] ? cm[e.c].len : 2.6, { a: id });
       todo.push([other, e.c]);
     }
   }
@@ -456,10 +409,7 @@ export function mix(A, B, t) {
   return L;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// a figure at rest, written down (his ask, Sun 29 Nov 2026: "make sure that the URL encoded whatever I'm doing on
-// the screen"): a figure opened from an address stands as it stood, not built anew. At rest a layout is its tree, the
-// order of every piece's ends, each end's home and front, and each cut's base; settle() makes the rest.
+// Compact base-36 layout encoding (tree, end order, homes/fronts, cut bases); settle() derives the rest.
 const B36 = 46656;                                                        // three digits in base 36
 const b36 = (q) => (((Math.round(q) % B36) + B36) % B36).toString(36).padStart(3, '0');
 /** A unit vector in six characters: its angle from z (both poles exact) and its angle round z. */
@@ -520,12 +470,8 @@ export function layoutFrom(view, token, endOf) {
       if (e.c === undefined) continue;
       const mc = cm[e.c];
       if (!mc) return null;
-      const fresh = { id: e.c, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(mc.len), len: mc.len, sep: 1, lens: null };
-      if (e.s !== undefined) { L.cuts[e.c] = L.cuts[e.c] || { ...fresh, waist: true }; continue; }
-      if (e.kind === 'cross' || (mc.cross !== undefined && mc.cross !== false)) { L.cuts[e.c] = { ...fresh, cross: true }; continue; }
-      if (mc.mir !== undefined) { L.cuts[e.c] = { ...fresh, mirror: true, flare: !!mc.open }; continue; }
-      if (mc.crown !== undefined) { L.cuts[e.c] = { ...fresh, crown: mc.corners.slice() }; continue; }
-      const c = L.cuts[e.c] = L.cuts[e.c] || fresh;
+      if (classifySpecialCut(L.cuts, e, mc)) continue;
+      const c = L.cuts[e.c] = L.cuts[e.c] || newCutRec(e.c, mc.len);
       if (p.parent === e.c) c.b = p.id; else c.a = p.id;
     }
     // every other cut has a piece on either side, and every piece hangs from the root
@@ -898,17 +844,7 @@ function buildPlatePose(p, view, L) {
   }
   // Interior cones (explicit cfg.interiorCones or { f } entries in piece.ends)
   const endCones = (p.ends || []).filter((e) => e.f !== undefined);
-  let rawCones = [];
-  if (Array.isArray(cfg.interiorCones)) {
-    rawCones = cfg.interiorCones.map((x, i) => {
-      const fDef = endCones[i] ? endCones[i].f : (orders[i] !== undefined ? i : undefined);
-      return typeof x === 'number'
-        ? { order: x, f: fDef, key: fDef !== undefined ? 'f' + fDef : 'ic' + i }
-        : { ...x, f: x.f !== undefined ? x.f : fDef, order: x.order ?? (x.f !== undefined && orders[x.f] !== undefined ? orders[x.f] : 2), key: x.key || (x.f !== undefined ? 'f' + x.f : fDef !== undefined ? 'f' + fDef : 'ic' + i) };
-    });
-  } else {
-    rawCones = endCones.map((e) => ({ f: e.f, key: e.key, order: orders[e.f] !== undefined ? orders[e.f] : (e.order || 2) }));
-  }
+  const rawCones = mapPieceCones(endCones, cfg.interiorCones, orders, 'ic');
   // Orthogeodesic arcs (explicit cfg.arcs, cut.arc cuts, or cfg.arcs === true)
   const arcCuts = vcuts.filter((c) => isFlag(c.arc));
   let rawArcs = [];
@@ -1237,14 +1173,7 @@ function buildTubePose(p, view, L) {
   const corners = Array.isArray(cfg.corners) ? cfg.corners.slice() : [];
   const corners2 = Array.isArray(cfg.corners2) ? cfg.corners2.slice() : [];
   const endCones = (p.ends || []).filter((e) => e.f !== undefined);
-  const rawCones = Array.isArray(cfg.cones)
-    ? cfg.cones.map((x, i) => {
-      const fDef = endCones[i] ? endCones[i].f : (orders[i] !== undefined ? i : undefined);
-      return typeof x === 'number'
-        ? { order: x, f: fDef, key: fDef !== undefined ? 'f' + fDef : 'tc' + i }
-        : { ...x, f: x.f !== undefined ? x.f : fDef, order: x.order ?? (x.f !== undefined && orders[x.f] !== undefined ? orders[x.f] : 2), key: x.key || (x.f !== undefined ? 'f' + x.f : fDef !== undefined ? 'f' + fDef : 'tc' + i) };
-    })
-    : endCones.map((e) => ({ f: e.f, key: e.key, order: orders[e.f] !== undefined ? orders[e.f] : (e.order || 2) }));
+  const rawCones = mapPieceCones(endCones, cfg.cones, orders, 'tc');
 
   if (variant === 'hyperboloid') {
     const isCyl = !!(cfg.cylinder || cfg.flat || cfg.frieze || cfg.sub === 'ii' || cfg.flare === false);
@@ -1273,10 +1202,7 @@ function buildTubePose(p, view, L) {
     return { variant, style, len: effLen, waistR, halfH, flare: [isFlare, isFlare], mirrors: [hasMirror, hasMirror], openEnds: [!hasMirror, !hasMirror], corners: [], cones: [], bell: BELL, boundR };
   }
   if (variant === 'rosette') {
-    // A rosette's surface runs off for ever, and is drawn out to a rim that fades. n•: the plane rolled up about its
-    // point is a cone whose angle is a turn / n, so of half-angle a with sin a = 1 / n (order 2: 30 degrees; order
-    // 12: under 5, a needle). ∗n•: the plane folded along its mirrors is a flat wedge of pi / n between two of them.
-    // • is the plane itself, a disc that faces the eye; ∗• the half of it beside its mirror.
+    // Rosette cone (sin a = 1/n), mirror wedge (pi/n), or open/half plane fading at rim `reach`.
     const n = Math.max(1, Math.round(cfg.n || 1)), mirror = !!cfg.mirror;
     const style = mirror ? (n >= 2 ? 'wedge' : 'half') : n >= 2 ? 'cone' : 'plane';
     const reach = style === 'cone' ? 2.1 : style === 'wedge' ? 1.9 : 1.25;      // (how far out it is drawn: along the cone's side, or from the middle)
@@ -1307,13 +1233,7 @@ function buildTubePose(p, view, L) {
   const waistR = 0.56, halfH = 1.02;
   const cones = [];
   if (style === 'half-pillow') {
-    // (22∞ is a flat tube pressed shut at its near end, and the two ends of that seam are its two cone points: each
-    // is half a turn of paper, a quarter in front and a quarter behind. So a cone point here is a CORNER of the
-    // pillow, and it is drawn as one, drawn out to a point (gl3.js, emitTube): `corner` is where the seam ends,
-    // `tip` where the point is drawn to, EAR_LEN along `dir`. His note of Sun 6 Dec 2026, 11:57: "I'm looking at
-    // surface for the 22∞, and there's some caps, but they're overlapping the pillow, which looks unpleasant".
-    // Until then each was a round spike of its own, set on the corner aslant, wider than the pillow is thick there:
-    // its foot stood out of the pillow in front and behind)
+    // Flattened pillow seam: cone points sit at the seam corners with pointed ears along `dir`.
     const cList = rawCones.length >= 2 ? rawCones.slice(0, 2) : [{ order: 2, key: 'tc0' }, { order: 2, key: 'tc1' }];
     cList.forEach((ic, idx) => {
       const sg = idx === 0 ? 1 : -1, ord = ic.order || 2;

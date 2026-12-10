@@ -1,32 +1,19 @@
-// guesthelp.js — the small question mark of a view that plays in the Surface's box (Zip it up, Unfold), and its note.
-//
-// His note, Sun 6 Dec 2026, 15:39: "The zip it up interface needs to be improved. Maybe, uh, maybe give a small
-// explanation of what I'm doing ... Maybe have a little question mark where people can click to figure out what the
-// zip it up functionality actually doing."
-//
-// (He took a "?" that explained how to use the PAGE away on 3 Dec, and on 4 Dec asked for one that gives background:
-// that is the ⓘ's sheet. This one is asked for by name, inside the view, and says what the view does.)
-//
-// One key, one note. The key says whether the note is open (aria-expanded) and which it is (aria-controls). Opened,
-// the note takes the keyboard, so that a screen reader reads it; closed, the key has the keyboard back. It closes by
-// the key itself, by Escape (before anything else of the page hears that Escape), and by a press anywhere outside it.
+// guesthelp.js — Accessible help-popover toggle and rAF opacity cross-fade for Surface guest views (Zip/Unfold).
 
-/**
- * createHelp(key, note, { onToggle }) -> { isOpen, open, close }
- *   key    the button; note   the element it opens (it is given tabindex -1 if it has none)
- */
+/** Wire button `key` to toggle popover `note` with focus handoff, Escape handling, and outside click dismissal. */
 export function createHelp(key, note, { onToggle = null } = {}) {
   let open = false;
   if (!key || !note) return { isOpen: () => false, open() {}, close() {} };
   if (!note.hasAttribute('tabindex')) note.setAttribute('tabindex', '-1');
+  const focusQuiet = (el) => { try { el.focus({ preventScroll: true }); } catch { /* ignore */ } };
   const set = (on, keyboard) => {
     on = !!on;
     if (on === open) return;
     open = on;
     key.setAttribute('aria-expanded', String(on));
     note.hidden = !on;
-    if (on) { try { note.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
-    else if (keyboard || note.contains(document.activeElement)) { try { key.focus({ preventScroll: true }); } catch { /* no matter */ } }
+    if (on) focusQuiet(note);
+    else if (keyboard || note.contains(document.activeElement)) focusQuiet(key);
     if (onToggle) onToggle(on);
   };
   key.setAttribute('aria-expanded', 'false');

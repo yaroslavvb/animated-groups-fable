@@ -1,19 +1,6 @@
-// commas.js — the plain print: round every copy of a cone point of order p, a pinwheel of p commas in its colour.
-//
-// His ask (Sun 29 Nov 2026, from the page's board, while the page was being built): "actually maybe voronoi chainmail
-// is an overkill, also give an option (checkbox) to use a much simpler rendering (ie, commas) that is fast".
-//
-// A comma is RIGID and TIED TO ITS CONE POINT (his rule of 26 and 27 Nov: a motif is laid once and then only moved,
-// with the special point it is tied to). Its place is one angle per cone point, theta[f]: how far the pinwheel is
-// turned from the cone point's own frame on its pair of pants (the frame at the corner of the hexagon, heading along
-// the seam that leaves it). A Length or a Twist moves that frame continuously, and the commas with it. A Cut that
-// re-cuts the piece changes the pair of pants the frame belongs to, so the angles are re-read off the picture there
-// (retie): the commas stay exactly where they were.
-//
-//   commaPolys(order, size, kind)   -> [polygon per comma], in the frame's own coordinates (points [x, y, z])
-//   sizesFor(model)                 -> one size per cone point, from how near its nearest neighbour stands
-//   framesOf(model, theta)          -> [C_f]: world = T * C_f * polygon, T from a scene's cone entry
-//   retie(before, after, theta)     -> the angles that leave every comma where it is
+// commas.js — rigid comma & motif placements tied to feature frames across H^2, E^2, S^2.
+//   commaPolys(order, size, kind), sizesFor(model), framesOf(model, theta), retie(before, after, theta),
+//   cornerSizes(model, style), polysFor(model, sizes), figuresFor(model, sizes, style), placesFor(model, sizes, style)
 
 import { mul, inv, apply, rot, tx, ty, dist, mdot, horo, horoDist, matDiff, lineThrough, footOn, side } from './hyp.js';
 import { modelOf, move } from './flat.js';
@@ -21,7 +8,7 @@ import { scene, cornerFrame } from './pattern.js';
 import { featuresOf } from './model.js';
 import { commasEuclid } from './euclidean.js';
 import { commasSphere } from './sphere.js';
-import { figure, kaleido, lone, lift, isMotif, reachOf, cornerReachOf } from './motifs.js';
+import { figure, kaleido, lone, lift, isMotif, reachOf, cornerReachOf, buildCommaPoly } from './motifs.js';
 import { keyOf } from './tree.js';
 
 export { commasEuclid, commasSphere };
@@ -54,14 +41,7 @@ export function commaPolys(order, size, kind) {
   const p = order, rh = 0.6 * size, a = Math.min(0.38 * rh, (1.9 * rh) / p), sweep = Math.min(2.0, (0.94 * 2 * Math.PI) / p), out = [];
   const N = p > 18 ? 7 : p > 9 ? 11 : 16;
   const at = (r, phi) => (kind === 'H' ? [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)] : [r * Math.cos(phi), r * Math.sin(phi), 1]);
-  for (let k = 0; k < p; k++) {
-    const base = (2 * Math.PI * k) / p, poly = [];
-    // outer side from the head to the tip, then the inner side back, then the round of the head
-    for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, base + sweep * u)); }
-    for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, base + sweep * u)); }
-    for (let i = 1; i < 10; i++) { const t = Math.PI + (Math.PI * i) / 10, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; const r = Math.hypot(hx, hy), phi = Math.atan2(hy, hx); poly.push(at(r, base + phi)); }
-    out.push(poly);
-  }
+  for (let k = 0; k < p; k++) out.push(buildCommaPoly(N, 10, rh, a, sweep, 1, at, (2 * Math.PI * k) / p));
   return out;
 }
 
@@ -103,13 +83,7 @@ export function kaleidoPolys(order, size) {
   }
   const p = order, w = Math.PI / p, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * rh * w), phi0 = 1.25 * (a / rh), sweep = Math.max(0.05, w - 2 * phi0), N = p > 18 ? 4 : p > 9 ? 7 : 10;
   const at = (r, phi) => [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)];
-  const one = (base, hand) => {
-    const poly = [];
-    for (let i = 0; i <= N; i++) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + v, base + hand * (phi0 + sweep * u))); }
-    for (let i = N; i >= 0; i--) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - v, base + hand * (phi0 + sweep * u))); }
-    for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), base + hand * (phi0 + Math.atan2(hy, hx)))); }
-    return poly;
-  };
+  const one = (base, hand) => buildCommaPoly(N, 6, rh, a, sweep, hand, at, base + hand * phi0);
   const out = [];
   for (let k = 0; k < p; k++) { out.push(one((2 * Math.PI * k) / p, 1)); out.push(one((2 * Math.PI * k) / p, -1)); }
   return out;

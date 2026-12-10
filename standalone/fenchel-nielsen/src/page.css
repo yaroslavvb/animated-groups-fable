@@ -1,65 +1,27 @@
-/* Fenchel–Nielsen. The look follows Two features, two handles and the Classification page (palette, 44 px controls);
-   the page follows the device's theme, unless the sun or the moon beside the title has been pressed (his ask, Wed
-   2 Dec 2026: "I need the night mode"): then <html data-theme="dark|light"> says which, and wins. */
+/* Fenchel–Nielsen UI stylesheet. Follows device color scheme unless <html data-theme> is set. */
 
 :root {
-  --ink: #1a1a1f;
-  --muted: #52514a;
-  --faint: #8a8a93;
-  --hairline: #e5e5ea;
-  --card: #f7f7f8;
-  --ground: #ffffff;
-  --accent: #0f766e;
-  --accent-soft: rgba(15,118,110,0.14);
-  --warn: #c2500a;
-  --hi: #ffc400;
-  --on-accent: #ffffff;
-  --pad: 14px;
-  --tap: 44px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ink: #1a1a1f; --muted: #52514a; --faint: #8a8a93; --hairline: #e5e5ea; --card: #f7f7f8; --ground: #ffffff;
+  --accent: #0f766e; --accent-soft: rgba(15,118,110,0.14); --warn: #c2500a; --hi: #ffc400; --on-accent: #ffffff;
+  --pad: 14px; --tap: 44px; --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --ink: #ececf0;
-    --muted: #b4b4bd;
-    --faint: #7c7c87;
-    --hairline: #2f2f37;
-    --card: #1e1e24;
-    --ground: #131317;
-    --accent: #3cb8ab;
-    --accent-soft: rgba(60,184,171,0.18);
-    --warn: #f08a4b;
-    --hi: #ffd640;
-    --on-accent: #06201d;
+    --ink: #ececf0; --muted: #b4b4bd; --faint: #7c7c87; --hairline: #2f2f37; --card: #1e1e24; --ground: #131317;
+    --accent: #3cb8ab; --accent-soft: rgba(60,184,171,0.18); --warn: #f08a4b; --hi: #ffd640; --on-accent: #06201d;
   }
 }
 :root[data-theme="dark"] {
-  --ink: #ececf0;
-  --muted: #b4b4bd;
-  --faint: #7c7c87;
-  --hairline: #2f2f37;
-  --card: #1e1e24;
-  --ground: #131317;
-  --accent: #3cb8ab;
-  --accent-soft: rgba(60,184,171,0.18);
-  --warn: #f08a4b;
-  --hi: #ffd640;
-  --on-accent: #06201d;
+  --ink: #ececf0; --muted: #b4b4bd; --faint: #7c7c87; --hairline: #2f2f37; --card: #1e1e24; --ground: #131317;
+  --accent: #3cb8ab; --accent-soft: rgba(60,184,171,0.18); --warn: #f08a4b; --hi: #ffd640; --on-accent: #06201d;
   color-scheme: dark;
 }
 :root[data-theme="light"] { color-scheme: light; }
 
 *, *::before, *::after { box-sizing: border-box; }
-/* On iOS/iPadOS third-party WKWebView (CriOS/FxiOS/EdgiOS), any CSS transition or
-   @keyframes calls WKDisplayLinkHandler::setWantsHighFrameRate -> updateFrameRate(),
-   permanently clamping CADisplayLink from 120 Hz down to 60 Hz. */
-html.ios-wk-120 *,
-html.ios-wk-120 *::before,
-html.ios-wk-120 *::after {
-  transition: none !important;
-  animation: none !important;
-}
-/* the page grows when the first cut's card appears: the scrollbar's room is kept from the start, so that the panes (and the pattern in them) do not shift by its width */
+/* Prevent third-party iOS WKWebView from clamping CADisplayLink from 120 Hz down to 60 Hz on transitions/animations. */
+html.ios-wk-120 *, html.ios-wk-120 *::before, html.ios-wk-120 *::after { transition: none !important; animation: none !important; }
+/* Reserve scrollbar gutter so panes do not shift horizontally when cut cards appear. */
 html { background: var(--ground); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-y: scroll; scrollbar-gutter: stable; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.45 var(--font); }
 button, input, select { font: inherit; color: inherit; }
@@ -68,24 +30,12 @@ a { color: var(--accent); text-underline-offset: 2px; }
 [hidden] { display: none !important; }
 
 .app { max-width: 1240px; margin: 0 auto; padding: 6px max(var(--pad), env(safe-area-inset-right, 0px)) 32px max(var(--pad), env(safe-area-inset-left, 0px)); }
-/* The rate and the skips stay at the top of the screen while the page scrolls under them (his ask of Fri 4 Dec 2026:
-   "I want to see the counter on mobile, on Android ... I want it to be reported while I'm browsing things"): the line
-   is the first thing in the page, not in its header, and sticks there; on the page's ground, so that what passes under
-   it does not show through its numbers; and nothing but the meter itself takes a tap. */
 .fps-row { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40; flex: none; display: flex; align-items: center; margin: 0; height: 16px; pointer-events: none; }
-/* One rate and the skips: the sync mark (vsync.js) and its dot. On a screen narrower than the line the canvas is as wide as the screen lets it be, and page.js sets the line smaller: nothing of it is cut off. */
 .fps-meter { display: inline-flex; flex: 0 1 412px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 412px) - 8px), transparent var(--fps-tab, 412px)); cursor: pointer; line-height: 0; pointer-events: auto; }
 .fps-meter canvas { display: block; width: 100%; height: 16px; }
-/* (put away with Command+D, his note of Sat 5 Dec 2026, 17:21: the line takes no room, in the page, over the whole
-   screen and above Zip it up alike) */
 html.no-topline .fps-row { display: none; }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
-/* The book's two steps: the famous orbifold before the page's and the next, in the book's order. The keyboard's left
-   and right arrows do the same (his note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to next or
-   previous symmetries from the famous symmetries list ... maybe there should be a very faint user interface to go
-   to next previous ... Only if you can do it in a non-obtrusive fashion"). Faint, at the end of the title's line,
-   where nothing else stands; they make the line no taller, and what a finger hits is 44 px. */
 .book-steps { margin-left: auto; display: inline-flex; gap: 20px; padding-right: 6px; }
 .book-step { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.42; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .book-step::after { content: ""; position: absolute; inset: -10px; }
@@ -93,92 +43,42 @@ html.no-topline .fps-row { display: none; }
 .book-step:focus-visible { opacity: 1; }
 .book-step:not(:disabled):active { opacity: 1; color: var(--accent); }
 @media (hover: hover) { .book-step:not(:disabled):hover { opacity: 1; color: var(--ink); } }
-/* The title has its row to itself. The toy and the key for night or day stood at its far end until his notes of Fri 4
-   Dec 2026, 20:13: "I don't need the light-dark [key]. I've been going on dark, so it can go away"; "Toy does nothing,
-   so you can remove that". (A pair of scissors and a "?" stood here too on Thu 3 Dec, for a day.) The page is dark or
-   light as the device is. */
 .top { position: relative; }
 .top h1 { margin: 0; font-size: clamp(22px, 3.2vw, 28px); line-height: 1.15; font-weight: 680; letter-spacing: -0.015em; }
 .page-help-btn { position: relative; flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.62; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .page-help-btn::after { content: ""; position: absolute; inset: -9px; }
 .page-help-btn[aria-expanded="true"], .page-help-btn:active { opacity: 1; color: var(--accent); background: var(--accent-soft); }
 @media (hover: hover) { .page-help-btn:hover { opacity: 1; color: var(--ink); } }
-.page-help-pop {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 35; width: min(380px, 100%);
-  padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 10px;
-  background: var(--ground); color: var(--ink); font-size: 14px; line-height: 1.48;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.16);
-}
+.page-help-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 35; width: min(380px, 100%); padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); font-size: 14px; line-height: 1.48; box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .page-help-pop p { margin: 0; }
 .page-help-pop code { font-size: 0.92em; padding: 1px 4px; border-radius: 4px; background: var(--card); }
 .page-help-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
 .link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
-/* which surface */
-/* (--key: how tall the row is, and how large each key in it: one size for the field, the chart, Play, the round arrow
-   and the whole screen. 42 px under a pointer and 46 px under a finger, the size Play had on the picture.) */
+/* Surface & pattern controls */
 .ctrl-bar { position: relative; margin: 0 0 6px; --key: 42px; }
 @media (pointer: coarse) { .ctrl-bar { --key: 46px; } }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.chip {
-  height: 36px; min-width: 44px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--hairline); font-size: 15px; font-weight: 550; letter-spacing: 0.02em; cursor: pointer; font-variant-numeric: tabular-nums;
-}
+.chip { height: 36px; min-width: 44px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 15px; font-weight: 550; letter-spacing: 0.02em; cursor: pointer; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .chip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .chip[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
-/* The field gives way to the keys beside it: it may be as narrow as 90 px (four signs and the book) before a key is
-   sent to a second line, so the chart, Play, the round arrow and the whole screen stand beside it on any phone from
-   314 px wide (his note of Sat 5 Dec 2026, 15:14: "the layout selector is showing on iPad, but it's not fitting in
-   on the phone. So there's only space for three buttons ... make the text box smaller"). It was 110 px, which sent
-   the fourth key down on a screen narrower than 334 px. A longer signature is read by moving along it. */
 .custom-field { flex: 1 1 90px; min-width: 0; max-width: 300px; position: relative; }
-/* The book: in the field, at its end, as quiet as the hint. It opens the famous ones (his ask, Thu 3 Dec 2026: "in the
-   box where I enter the Orbifold notation, the last icon should be instead of infinity symbol. I can get rid of it; it
-   should be something that gives me a pops-up widget where I can browse to select the famous groups"). The ∞ key stood
-   here from 1 Dec; the letter i still types ∞. What a finger hits is larger than what is seen (::after: 44 px). */
 .field-key { position: absolute; right: 2px; top: 2px; display: inline-grid; place-items: center; width: 38px; height: calc(var(--key, 36px) - 4px); padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .field-key::after { content: ""; position: absolute; inset: -6px -6px -6px 0; }
 @media (hover: hover) { .field-key:hover { color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); } }
 .field-key:active { color: var(--accent); }
-.custom-in {
-  width: 100%; height: var(--key, 36px); padding: 0 42px 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--hairline); font-size: 15px;
-}
+.custom-in { width: 100%; height: var(--key, 36px); padding: 0 42px 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 15px; }
 .custom-in::placeholder { color: var(--faint); }
 .custom-in[data-on="1"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
-/* The line that says why a surface is refused comes up over the page, under the field, and pushes nothing. Until
-   Mon 7 Dec 2026 it stood in the page's flow everywhere but on the phone that cuts: the picture went 26 to 45 px
-   down at a wrong sign and up again at the next. It leaves the picture's top right corner free: the Surface's round
-   arrow stands there. (In the column of a touch screen on its side it keeps to the flow, further down: no picture
-   is under it there, and the bar of tabs is.) */
 .custom-pop { position: absolute; left: 0; top: calc(100% + 3px); z-index: 20; box-sizing: border-box; max-width: calc(100% - 52px); margin: 0; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); box-shadow: 0 6px 20px rgba(0,0,0,0.14); font-size: 13.5px; color: var(--warn); }
-/* The page's own keypad for a signature, on a touch screen (his note of Sun 6 Dec 2026, 16:48: "it selected the text
-   in the Orbifold editor and allowed me to do copy and cut. That's actually kinda distracting ... mobile, it pops up
-   a selector where I can type with a new Orbifold keyboard using just the Orbifold-relevant symbols. Numbers, O, F,
-   dot, and star"). There the field brings no keyboard of the system's and selects nothing; a tap in it opens the pad
-   at the foot of the screen, where a keyboard would stand and about half as tall as one: the picture stays in sight
-   over it and changes as the signs are typed. Three rows: the numbers; the signs; and, quieter, what an order of ten
-   or more and a half-funnel need, the system's keyboard, Done. As the field is entered its text is dimmed: the
-   first sign typed takes its whole place. On a touch screen on its side the pad stands in the column, under the
-   field. The field's text is 16 px there: under that an iPhone zooms the page in as a field is entered. */
 .sig-pad { display: none; }
 @media (pointer: coarse) {
   .custom-in { font-size: 16px; }
-  /* (on the narrowest phones the field is 90 px, and four signs of 16 px want 3 px more than its 11 px margin left them) */
   @media (max-width: 345px) { .custom-in { padding-left: 8px; } }
   .custom-in[data-armed="1"] { color: var(--faint); }
-  .sig-pad:not([hidden]) {
-    display: grid; gap: 6px; justify-items: center; position: fixed; left: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 60;
-    padding: 8px max(6px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
-    background: var(--ground); border-top: 1px solid var(--hairline); box-shadow: 0 -8px 28px rgba(0,0,0,0.18);
-    touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-  }
+  .sig-pad:not([hidden]) { display: grid; gap: 6px; justify-items: center; position: fixed; left: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 60; padding: 8px max(6px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px)); background: var(--ground); border-top: 1px solid var(--hairline); box-shadow: 0 -8px 28px rgba(0,0,0,0.18); touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .sig-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 560px); }
-  .sig-key {
-    display: grid; place-items: center; height: 46px; min-width: 0; padding: 0; border: 0; border-radius: 8px;
-    background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline);
-    font: inherit; font-size: 20px; font-weight: 600; line-height: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-  }
+  .sig-key { display: grid; place-items: center; height: 46px; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 20px; font-weight: 600; line-height: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   .sig-key:active { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
   .sig-row[data-row="2"] .sig-key { height: 40px; font-size: 16px; font-weight: 500; color: var(--muted); }
   .sig-row[data-row="2"] .sig-key[data-kind="done"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -189,57 +89,24 @@ html.no-topline .fps-row { display: none; }
   html:not([data-simple="1"]):not(.toy) .app .sig-key { height: 42px; font-size: 18px; }
   html:not([data-simple="1"]):not(.toy) .app .sig-row[data-row="2"] .sig-key { height: 38px; font-size: 15px; }
 }
-/* The pattern's keys stand in the field's row, at one size: the chart, Play, the round arrow; and after them the key
-   for the picture alone on the whole screen (his notes of Sat 5 Dec 2026, 10:52: "The play button looks larger than
-   reload. They need to be the same size. Actually, both buttons need to be moved ... in line with the box, with the
-   [orbifold] selector box. So all three buttons can be moved there. So that the top row in the half plane ... is
-   unobstructed"; and 11:10: "I should have a full screen button"). Until then the chart stood on the picture at its
-   top left, 48 px, and Play (42 px) and the arrow (32 px) at its top right. The three are the pattern's: they are
-   put away while the pattern is not on the screen (the Surface in front, and no second picture beside it). */
 .bar-keys { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .ctrl-bar[data-main="surface"] .bar-keys { display: none; }
 @media (min-width: 900px) { .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys { display: inline-flex; } }
 .btn-icon.bar-key { width: var(--key, 42px); height: var(--key, 42px); border-radius: 10px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-/* (a key of the row is as large as a finger needs: its field for a touch is the key itself, and nothing of it hangs
-   out of the row) */
 .btn-icon.bar-key::after { inset: 0; }
 @media (hover: hover) { .btn-icon.bar-key:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
 .btn-icon.bar-key:active { color: var(--accent); }
 .btn-icon.bar-key[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--faint); }
 @media (max-width: 380px) { .seg, .bar-keys { gap: 5px; } }
 
-/* The picture comes first, and what works on it stands under it (his ask, Thu 3 Dec 2026, from a Pixel 10: "Focus
-   should be on the orbifold visualization first, Voronoi chainmail, explanations, surface visualization, fenchel
-   nielsen cuts should be hidden away a bit ... The "Pattern", and "Surface" selectors should be at the bottom ...
-   we could have pattern, surface, and decompose tabs (selection below orbifold), and clicking "Decompose" allows me
-   to select the features and then activates the extra controls"). Under the picture is one bar: the two tabs,
-   Decompose beside them, and at the right the ⓘ (what surface this is) and the print, behind an icon. What cuts the
-   surface is on the page only while Decompose is pressed (#work[data-dec="1"]): the features to tap, Cut, what the
-   page says, the cards, and on a wide screen the other picture, small, beside the main one. Nothing of it stands
-   above the picture, so the picture keeps its place when it comes and goes.
-   The pattern is the main picture and a tab puts the surface there instead (his ask, Wed 2 Dec 2026: "the Poincaré
-   disk should be the main window, and I should have a tab to see the surface"). The picture that is not seen keeps a
-   size of its own, off the page, so that nothing that draws it is handed a canvas of no size. */
+/* Main workspace and bottom bar */
 .work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .win { border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); display: flex; flex-direction: column; min-width: 0; }
 .win-bar { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--hairline); }
 .tabs { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
-/* The two tabs are icons: a honeycomb for the pattern, a ring for the surface (his note, Fri 4 Dec 2026, 16:12: "I
-   should use less ... words and more icons. So for instance, the pattern and surface should also get some icons").
-   The words Pattern and Surface stood in them until then; a screen reader still hears them, and a pointer at rest. */
 .tab { display: inline-grid; place-items: center; height: 32px; min-width: 44px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
 .tab svg { display: block; }
 .tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0,0,0,0.08); }
-/* The scissors are a switch, not a third picture: they work over whichever picture is up (his note, Thu 3 Dec 2026:
-   "instead of decompose, add a little "cut" icon in bottom left corner which turns on the cutting functionality.
-   Also, add the little cut button to the end of Fenchel-Nielsen title"). Pressed, they look as a chosen surface
-   does in the row above. That evening they went to the bar's end, the one pair on the page ("The cut icon can move to
-   the end in the bottom controls ... cutting is a secondary functionality"): the bar is the two tabs, and at its far
-   end the print, the ⓘ and the scissors.
-   Since Sat 5 Dec 2026 the ⓘ is the last of them and the scissors the one before it (his note of 15:57: "When I
-   switch between the surface and ... the pattern and the surface view, the information button jumps. ... I think the
-   I button should remain in the bottom right corner"): the scissors come and go with the Surface tab, and whatever
-   stood after them moved by a key's width each time. Nothing stands after the ⓘ, so nothing moves it. */
 .btn-scissors[aria-pressed="true"], .btn-scissors[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .win-bar .btn-scissors[aria-pressed="false"] { background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
 @media (hover: hover) { .tab:hover { color: var(--ink); } }
@@ -247,31 +114,11 @@ html.no-topline .fps-row { display: none; }
 .win-bar .btn-icon { width: 38px; height: 38px; }
 .win-bar .btn-icon::after { inset: -3px 0; }
 .win-bar .btn-icon[aria-expanded="true"], .win-bar .btn-icon[aria-expanded="true"]:hover { color: var(--ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
-/* (the ⓘ is not lit while its sheet is up: the sheet lies over it and lets the picture through, and the lit key
-   showed under the sheet's words as a bright box) */
 .win-bar #info-btn[aria-expanded="true"], .win-bar #info-btn[aria-expanded="true"]:hover { color: var(--muted); background: transparent; box-shadow: none; }
-/* The print is chosen from an upward popover menu anchored over the icon in the bar (no CSS transitions or
-   animations so iPad WKWebView keeps 120 Hz). Until Sat 5 Dec 2026 it had a Kagome entry, grayed out where the
-   Kagome weave cannot be drawn clean; his note of that night, 22:22, put it under the Weave's (page.js, isWoven). */
-/* (The list and the views' note end 6 px from the bar's right edge, where the bar's last key ends and, in the picture
-   over them, the pencil: at 8 px they covered the pencil but for its last 2 px, which showed as a sliver beside
-   them.) */
-.print-menu {
-  position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6;
-  min-width: 216px; max-width: calc(100% - 12px); max-height: min(480px, calc(100dvh - 84px));
-  overflow-y: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: 2px;
-  padding: 5px; border: 1px solid var(--hairline); border-radius: 10px;
-  background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16);
-}
-.print-opt {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px;
-  border: 0; border-radius: 7px; background: transparent; color: var(--ink);
-  font-size: 14.5px; line-height: 1.25; font-weight: 500; text-align: left; cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-/* (under a finger a row is 40 px: it was 42 until the list had eight prints, Wed 9 Dec 2026. With the Jets' two
-   lines under them, eight rows of 42 stood 13 px taller than the room over the bar on a phone 360 px wide.) */
+
+/* Print popover menu */
+.print-menu { position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; min-width: 216px; max-width: calc(100% - 12px); max-height: min(480px, calc(100dvh - 84px)); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+.print-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font-size: 14.5px; line-height: 1.25; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 @media (pointer: coarse) { .print-opt { min-height: 40px; font-size: 15.5px; } }
 @media (hover: hover) { .print-opt:hover { background: var(--card); } }
 .print-opt:active { background: var(--card); }
@@ -280,96 +127,43 @@ html.no-topline .fps-row { display: none; }
 .print-chk { flex: none; width: 14px; height: 14px; display: inline-grid; place-items: center; color: var(--accent); }
 .print-opt[aria-checked="true"] .print-chk::before { content: "\2713"; font-size: 13px; font-weight: 700; line-height: 1; }
 .print-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
-.print-visc {
-  display: flex; align-items: center; gap: 8px; min-height: 40px;
-  margin-top: 4px; padding: 4px 10px 2px; border-top: 1px solid var(--hairline);
-}
+.print-visc { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 4px; padding: 4px 10px 2px; border-top: 1px solid var(--hairline); }
 .print-visc[hidden] { display: none; }
 .print-visc-lab { flex: none; color: var(--muted); font-size: 13px; font-weight: 500; }
 .print-visc input[type="range"] { flex: 1 1 auto; min-width: 84px; height: 36px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
-/* (under a finger the line is as high as a finger needs, and the slider with it) */
 @media (pointer: coarse) { .print-visc { min-height: 44px; } .print-visc input[type="range"] { height: 44px; } .print-visc-lab { font-size: 14px; } .print-visc-out { font-size: 13.5px; } }
-/* The Multiscale box, next to the Viscosity line (his note of Tue 8 Dec 2026: "get a checkbox next "viscosity
-   setting" that's enabled by default"): the row above it, so that the Viscosity line is still the list's last (what
-   is left of the list while the slider is held stands on that). A row of the list's own height, its box in the page's
-   accent, its word as the slider's. The rule that parts the prints from what tunes them is this row's now, and the
-   Viscosity line under it has none to show. The list is 46 px higher by it (48 under a finger): its most went from
-   340 to 388 px, so that it still scrolls nowhere it did not. (The Geodesics took it to 434 px and the Ripples to
-   480, both on Wed 9 Dec 2026: a row of the list each.) */
-.print-multi {
-  display: flex; align-items: center; gap: 8px; min-height: 36px;
-  margin-top: 4px; padding: 4px 10px 0; border-top: 1px solid var(--hairline);
-  color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent;
-}
+.print-multi { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 4px; padding: 4px 10px 0; border-top: 1px solid var(--hairline); color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .print-multi[hidden] { display: none; }
 .print-multi:not([hidden]) + .print-visc { margin-top: 0; border-top-color: transparent; }
 .print-multi input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .print-multi-lab { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 @media (pointer: coarse) { .print-multi { min-height: 44px; font-size: 14px; } .print-multi input[type="checkbox"] { width: 20px; height: 20px; } }
-/* The Viscosity line by itself. His note of Mon 7 Dec 2026, 21:24, asked for it because of what he saw in the
-   picture ("there's like too much details"), and the list it stands in lies over the picture: over the most of it on
-   a phone. So once the slider is taken hold of where the list stands over the picture, the rest of the list is out of
-   the way and the line is there alone, until the list is closed (page.js, setPrintTuning). Nothing moves under the
-   finger: the rows keep their places unseen, the list's own frame goes clear and lets a press through to the
-   picture, and round the line stands a frame of its own, as the list's is, laid behind it and taking no room:
-   6 px out on three sides, over the list's padding and border, so that the foot and the sides of what is left
-   stand where the list's stood (the Jets' pencil, which the list lies over, stays under it, out of sight and out
-   of reach). The list does not clip that frame: this is only done where the list has nothing to scroll (page.js). */
+/* Keep only the viscosity slider visible while scrubbing over the canvas without shifting menu rows. */
 .print-menu.tuning { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; overflow: visible; }
 .print-menu.tuning .print-opt, .print-menu.tuning .print-multi { visibility: hidden; }
 .print-menu.tuning .print-visc { pointer-events: auto; position: relative; z-index: 0; border-top-color: transparent; }
 .print-menu.tuning .print-visc::after { content: ""; position: absolute; inset: -6px; z-index: -1; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .print-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* The print is the pattern's: its icon is there only while the pattern is on the screen (his note, Thu 3 Dec 2026:
-   "if I'm in the surface visualizer view, maybe I don't need the pattern. The pattern button maybe should disappear.
-   It should only appear when I'm in the pattern visualizer"). It is the first of the icons. (On a wide screen with
-   the scissors on, both pictures are up: it stays.) */
 .work[data-main="surface"] #print-pick { display: none; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick { display: inline-grid; } }
-/* (The marks of the group had a key here from Fri 4 Dec 2026, beside the prints' key. Since his note of Tue 8 Dec 2026,
-   14:36, the letter G shows and hides them and the bar has no key for it: "get rid of the generator icon ... I don't
-   need a button for it".) */
-/* The views' question mark stands beside the ⓘ, and only where the print's key stands: while the pattern is on the
-   screen (his note of Sun 6 Dec 2026, 22:54, on his iPad: "put the question mark in the UI somewhere so that I can
-   learn what the views are. 'Cause right now for wallpaper groups, there is now three different views, and I'm not
-   sure what they are"). A bad orbifold has no pattern and no views: the key is away there, as the key at
-   the top is. Its note is the page's
-   popover, as the print's menu is, and it opens where that one does: over the bar at its right end, and on a touch
-   screen on its side downwards from the bar, in the column beside the picture. A row is a view: the key's own
-   drawing of it, its name, what it shows; the one in front is tinted and ticked. (--views-flip tells page.js
-   which of its forms the note has: a popover over the bar or under it, whose height page.js caps at the room that
-   side has, or a drawer in the page's flow: placeViewsNote.) */
-.work[data-main="surface"] #views-key { display: none; }
-#work[data-kind="B"] #views-key { display: none; }
-/* (the key shows the view in front, in the drawing the key at the top had for it: his note of Mon 7 Dec 2026, 16:54,
-   "the icon is wrong. You should use the same icon you used for the surface selection before ... it reflects the
-   current thing". The question mark the key was made with shows only until a drawing is put in.) */
+
+/* Views popover / drawer */
+.work[data-main="surface"] #views-key, #work[data-kind="B"] #views-key { display: none; }
 #views-key .views-keyic { display: none; }
 #views-key .views-keyic:not(:empty) { display: grid; place-items: center; }
 #views-key .views-keyic:not(:empty) + .views-q { display: none; }
 #views-key .views-keypic-now { display: block; width: 21px; height: 21px; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #views-key { display: inline-grid; } }
-.views-note {
-  --views-flip: up;
-  position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; box-sizing: border-box;
-  width: min(420px, calc(100% - 12px)); max-height: min(470px, calc(100dvh - 84px));
-  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
-  padding: 10px 6px 6px; border: 1px solid var(--hairline); border-radius: 10px;
-  background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16);
-}
+.views-note { --views-flip: up; position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; box-sizing: border-box; width: min(420px, calc(100% - 12px)); max-height: min(470px, calc(100dvh - 84px)); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 10px 6px 6px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .views-note[hidden] { display: none; }
 .views-head { margin: 0 8px 8px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
 .views-head b { color: var(--ink); font-weight: 650; }
 .views-keypic { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: 0 2px; vertical-align: -6px; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); }
 .views-keypic svg { display: block; width: 16px; height: 16px; }
 .views-rows { display: flex; flex-direction: column; gap: 2px; }
-.views-row {
-  display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 8px 9px;
-  border: 0; border-radius: 7px; background: transparent; color: var(--ink); font: inherit; text-align: left;
-  cursor: pointer; -webkit-tap-highlight-color: transparent;
-}
+.views-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 8px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .views-row:hover { background: var(--card); } }
 .views-row:active { background: var(--card); }
 .views-row[aria-checked="true"] { background: var(--accent-soft); }
@@ -385,12 +179,6 @@ html.no-topline .fps-row { display: none; }
 .views-note :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (pointer: coarse) { .views-name { font-size: 16px; } .views-says { font-size: 14.5px; } }
 .views-now-name, .views-now-says { display: none; margin: 0; }
-/* Where the list would cover the picture it is about (390 px of screen, a note of 455), the note is one strip: the
-   views as keys in a row, each the key's own drawing, and beside and under them the name of the view in front and
-   what it shows. The rows keep their words for a screen reader. A low window has it, and a phone on its side; and
-   so does a phone held upright, unless its drawer is the list (below). The same rules are written for both.
-   As a popover (a low window on a desk, the page on one screen) the strip opens under the bar, and over it where
-   the screen ends under the bar (page.js). */
 @media (min-width: 600px) and (max-height: 560px) {
   .views-note { --views-flip: down; left: 0; right: 0; top: calc(100% + 6px); bottom: auto; width: auto; padding: 8px 10px 10px; }
   .views-note[data-drop="up"] { top: auto; bottom: calc(100% + 6px); }
@@ -416,66 +204,31 @@ html.no-topline .fps-row { display: none; }
   .views-note:not([data-form="list"]) .views-chk { display: none; }
   .views-note:not([data-form="list"]) .views-now-name { display: block; min-width: 0; font-size: 16px; font-weight: 650; line-height: 1.25; }
   .views-note:not([data-form="list"]) .views-now-says { display: block; grid-column: 1 / -1; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
-}
-/* A phone held upright. The page scrolls there, and under the bar it is empty: the note is a drawer of the bar, in
-   the page's flow. Nothing is covered and nothing is cut. page.js slides the drawer open and shut by its height, so
-   that the page follows it instead of jumping, and slides the page up by what the screen is short of: slideViews,
-   viewsIntoSight. (The page on one screen does not scroll: toy=1, and a phone with the scissors on. There the
-   strip stays a popover, over the bench.)
-   The drawer is the list where the screen can hold the picture, the bar and the list at once: the views one under
-   another, a row a view, with its drawing, its name and what it shows; the row of the view in front is tinted. His
-   note of Tue 8 Dec 2026, 14:53, on his phone (443 by 864): "when selecting the view type ... I think they can all
-   fit vertically ... there's enough space to do a vertical selection. Right now, they're arranged horizontally".
-   (From Sun 6 Dec it was the strip on every phone.) page.js chooses as the drawer opens, chooseViewsForm, and says
-   it with data-form="list". A shorter screen keeps the strip, under the whole picture, and the strip's words get
-   the room of the longest of them: either form is one height whichever view is in front. In the list the tick's
-   column is left out, so that the words have its room, and so is the first line, how many views there are, which
-   a screen reader is still told. */
-@media (max-width: 599px) {
-  html:not(.toy) .views-note {
-    --views-flip: flow;
-    position: static; width: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
-    overflow: hidden; overscroll-behavior: auto;
-  }
+  html:not(.toy) .views-note { --views-flip: flow; position: static; width: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; overscroll-behavior: auto; }
   html:not(.toy) .views-in { padding: 8px 10px 10px; border-top: 1px solid var(--hairline); }
   html:not(.toy) .views-note[data-form="list"] .views-in { padding: 6px 4px 8px; }
   .views-note[data-form="list"] .views-head { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .views-note[data-form="list"] .views-chk { display: none; }
 }
-/* (a key of the bar that is of no use, as the prints' is on a bad orbifold, looks it) */
+
 .win-bar .btn-icon:disabled { opacity: 0.4; cursor: default; }
-/* And the scissors are the surface's: they are in the bar only while the Surface tab is the one chosen (his ask,
-   Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the "Surface" tab is active"). So the bar
-   of the pattern is the print and the ⓘ, and the bar of the surface the scissors and the ⓘ. It is the button that
-   goes, not the cutting: scissors pressed on the surface stay pressed when the pattern is looked at (the cuts'
-   sliders are worked with the pattern in sight, and a link that carries cuts opens with them on).
-   While they are pressed they stay in the bar of the pattern too, so they can be let go there (his note of the same
-   day, 14:18: "if I activate cutting and switch back to pattern, there is no way to turn it off from that view ...
-   when I'm in the cutting view, it should appear in both the pattern and the surface views. Whereas, when the
-   cutting is not activated, the pattern should not have it normally"). */
 .work[data-main="pattern"]:not([data-dec="1"]) #dec { display: none; }
-/* A phone: the bar shares out the room it has, which is the screen less the strip to scroll by. Each word begins
-   as narrow as it can be read and each icon as narrow as it can be tapped, and what room is left goes to them all,
-   up to the size they have on a wide screen. So the bar is one line down to 360 px, whatever the device's letters;
-   narrower than that, the icons go to a line of their own. */
 @media (max-width: 480px) {
   .win-bar { flex-wrap: wrap; gap: 6px 5px; padding: 6px 5px; }
   .win-bar .head-gap { display: none; }
-  .win-bar .tabs { display: flex; flex: 2 1 auto; max-width: 124px; }
+  .win-bar .tabs { display: flex; flex: 2 1 auto; max-width: 124px; margin-right: auto; }
   .win-bar .tab { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
   .win-bar .btn-icon { flex: 1 0 30px; width: auto; max-width: 38px; }
-  .win-bar .tabs { margin-right: auto; }
 }
 @media (max-width: 380px) { .win-bar .tab { font-size: 13px; padding: 0 3px; } .win-bar { gap: 6px 4px; padding: 6px 4px; } }
-/* (narrower than any phone made these ten years: the words on one line, the icons on the next, at the right) */
 @media (max-width: 345px) { .win-bar { row-gap: 3px; justify-content: flex-end; } .win-bar .head-gap { display: block; flex: 0 0 100%; height: 0; } }
 .win-foot { position: relative; }
-/* what Decompose brings: the features and what the page says, under the bar; the cards, after the window */
+
+/* Decomposition bench & stage slots */
 .bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
 .work[data-dec="0"] .bench, .work[data-dec="0"] .cards, .work[data-dec="0"] #cut, .work[data-dec="0"] .dec-only { display: none; }
 .work[data-dec="0"][data-kind="B"] .bench { display: block; }
-.work[data-dec="0"][data-kind="B"] .bench .feat-bar,
-.work[data-dec="0"][data-kind="B"] .bench #startover { display: none; }
+.work[data-dec="0"][data-kind="B"] .bench .feat-bar, .work[data-dec="0"][data-kind="B"] .bench #startover { display: none; }
 .feat-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 0 10px 5px 0; min-height: 38px; }
 .feat-bar .feat-row { padding: 0 0 0 10px; min-height: 0; }
 .feat-bar .pane-sub { flex: 1 1 12em; padding-left: 10px; white-space: normal; }
@@ -485,61 +238,24 @@ html.no-topline .fps-row { display: none; }
 .slot-main > .stage > canvas { border-radius: 7px 7px 0 0; }
 .side { min-width: 0; display: flex; flex-direction: column; }
 .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; }
-/* What the page says stands under the main picture, as wide as it is: over the cards, in the column beside the
-   picture, its text took a line more or less as a Twist moved, and the cards moved under the hand. */
 .win .status-row { margin: 0; padding: 4px 8px 6px 10px; }
-/* The round arrow stands on the surface, at its top right: Reset view (his ask, Thu 3 Dec 2026: "The "center" button
-   should maybe just be a reload icon"). The pattern's, Centre, stood on the pattern likewise until Sat 5 Dec 2026:
-   it is in the field's row now. */
 .btn-icon.on-stage { position: absolute; right: 6px; top: 6px; z-index: 3; background: color-mix(in srgb, var(--ground) 78%, transparent); }
 @media (min-width: 900px) {
-  /* One picture, in the middle, as wide as it is with the cards beside it: Decompose moves it aside and sizes
-     nothing across. (--under: what stands under the picture and is to be in sight when the page opens: the bar, and
-     with Decompose the features and the line the page says.) */
   .work { --under: 70px; }
   .work[data-dec="0"][data-kind="B"] { --under: 168px; }
   .work[data-dec="0"] .win { width: calc((100% - 12px) * 2 / 3); justify-self: center; }
-  /* (and what stands over the picture begins where the picture does: the line of the rate, the title and the box
-     for the surface were at the left edge of the page while the one picture stood in its middle. His note with a
-     picture of it, Sat 5 Dec 2026: "the heading is offset, which is a little displeasing on the browser". With the
-     scissors on, the picture is at the left edge and so are they.) */
   .app:has(> .work[data-dec="0"]) > .top, .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not(.zip-open):not(.unf-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: calc((100% - 12px) * 2 / 3); margin-left: auto; margin-right: auto; }
   .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); --under: 156px; }
   .work[data-dec="1"][data-kind="B"] { --under: 214px; }
-  /* (the main window keeps its place while the cards beside it are scrolled) */
   .win { position: sticky; top: 8px; }
-  /* (the main picture is as tall as leaves all of it, and what stands under it, in sight when the page opens:
-     --main-top is where it begins on the page, read by the script when the page opens and when the window is resized) */
   .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 160px) - var(--under))); }
-  /* (the height that is in sight now, where the browser tells it: under Safari's bars 100vh is the height without them) */
   @supports (height: 100dvh) { .slot-main { max-height: max(320px, calc(100dvh - var(--main-top, 160px) - var(--under))); } }
   .work[data-dec="1"] .slot-small { position: relative; left: auto; top: auto; width: 100%; height: clamp(230px, 34vh, 330px); visibility: visible; pointer-events: auto; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
 }
 
-/* A touch screen on its side: a tablet, or a phone turned over (his note of Sat 5 Dec 2026, 16:22: "I need better
-   support for ... rectangular layouts ... maybe there is a way to move ... the controls to the side so that the
-   surface visualization maximizes the area. Right now, things don't fit in. On the bottom, ... looking at two two two
-   F on my iPad, the bottom controls don't fit, so I need to scroll to get to them").
-   The picture stands at the left over the whole height of the screen, and everything else in one column at its
-   right, in the order it has down the page: the line of the rate, the title, the field's row, the bar, what the
-   scissors bring (the features, what the page says), the other picture and the cards. Nothing is under the picture,
-   so nothing is to be scrolled to; where the column is taller than the screen (cards after a few cuts) the page
-   scrolls and the picture stays.
-   .work and .win lay nothing out here (display: contents): the picture, the bar's block and the side are placed by
-   the page's own grid. A screen under a mouse keeps the layout it had: he looked at that one the same morning.
-   "On its side" is at least five wide to four tall: on a screen nearer to square (a tablet's window beside another
-   app's) the picture would be a tall strip, with less room for a disc than the upright layout gives it. */
+/* Landscape touch side-column layout (>= 5:4 aspect) */
 @media (min-width: 640px) and (min-aspect-ratio: 5/4) and (pointer: coarse) {
-  /* (every rule is the full page's alone: the simplified page and the toy keep their own layouts. main.app, so that
-     this rule's padding holds against the narrow touch screen's own, further down the file) */
-  html:not([data-simple="1"]):not(.toy) main.app {
-    --side-w: clamp(300px, 31vw, 400px);
-    --side-top: max(8px, env(safe-area-inset-top, 0px)); --side-bot: max(8px, env(safe-area-inset-bottom, 0px));
-    max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-rows: auto auto auto auto auto 1fr; column-gap: 10px; align-items: start;
-    /* (--host-foot: the band Spacesheep's viewer lays over the foot of a framed page. The picture ends above it, and
-       the column can be scrolled clear of it) */
-    padding-top: var(--side-top); padding-bottom: calc(var(--side-bot) + var(--host-foot, 0px));
-  }
+  html:not([data-simple="1"]):not(.toy) main.app { --side-w: clamp(300px, 31vw, 400px); --side-top: max(8px, env(safe-area-inset-top, 0px)); --side-bot: max(8px, env(safe-area-inset-bottom, 0px)); max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-rows: auto auto auto auto auto 1fr; column-gap: 10px; align-items: start; padding-top: var(--side-top); padding-bottom: calc(var(--side-bot) + var(--host-foot, 0px)); }
   html:not([data-simple="1"]):not(.toy) .app::before { display: none; }
   html:not([data-simple="1"]):not(.toy) .app > * { grid-column: 2; min-width: 0; }
   html:not([data-simple="1"]):not(.toy) .app > .fps-row { grid-row: 1; }
@@ -549,54 +265,32 @@ html.no-topline .fps-row { display: none; }
   html:not([data-simple="1"]):not(.toy) .app .win-foot { grid-column: 2; grid-row: 4; min-width: 0; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); margin: 0 0 8px; }
   html:not([data-simple="1"]):not(.toy) .app .work > .win > .bench { grid-column: 2; grid-row: 5; min-width: 0; border-top: 0; padding-top: 0; margin: 0 0 8px; }
   html:not([data-simple="1"]):not(.toy) .app .work > .side { grid-column: 2; grid-row: 6; }
-  /* (the heading and the rows under it are as wide as the column, with the scissors on or off) */
   html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .top, html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not([data-simple="1"]):not(.toy):not(.zip-open):not(.unf-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: auto; margin-left: 0; margin-right: 0; }
-  /* (the picture: all of the screen's height that is in sight, and it stays while the column is scrolled. Not over
-     the whole screen: there the picture is the screen, by its own rule) */
   html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main { grid-column: 1; grid-row: 1 / -1; position: sticky; top: var(--side-top); width: 100%; height: calc(100vh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); max-height: none; aspect-ratio: auto; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: var(--ground); }
   @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main { height: calc(100dvh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); } }
   html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main > .stage > canvas { border-radius: 7px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar { border-top: 0; }
-  /* (the bar is as wide as the column, 300 px on a phone on its side. With the scissors on it held five keys after
-     the two tabs, 34 px more than it has, and the ⓘ was cut off at the screen's edge. The tabs and the keys give way
-     together, the tabs twice as fast, down to 34 px a tab and 30 a key; with room for them they are as they were.
-     Since Wed 9 Dec 2026 the marks' key is gone (the letter G), the four that are left have room in 300 px, and the
-     rule stays for a bar that has less room than its keys ask) */
   html:not([data-simple="1"]):not(.toy) .app .win-bar .tabs { display: flex; flex: 0 2 94px; min-width: 74px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar .tab { flex: 1 1 44px; min-width: 34px; padding: 0 4px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar .btn-icon { flex: 0 1 38px; min-width: 30px; }
-  /* (the line under the field stays in the column's flow: the picture is beside it, and what is under it is the bar) */
   html:not([data-simple="1"]):not(.toy) .app .custom-pop { position: static; max-width: none; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-  /* (the list of prints opens downwards from the bar: over it is the top of the screen) */
   html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { top: 50px; bottom: auto; right: 6px; max-height: min(480px, calc(100vh - 180px)); }
-  /* (and so does the views' note: the picture it is about stays whole beside it) */
   html:not([data-simple="1"]):not(.toy) .app .win-foot .views-note { --views-flip: none; top: calc(100% + 6px); bottom: auto; left: auto; right: 6px; width: calc(100% - 12px); max-height: calc(100vh - 190px - var(--host-foot, 0px)); }
   @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy) .app .win-foot .views-note { max-height: calc(100dvh - 190px - var(--host-foot, 0px)); } }
-  /* (a phone on its side has no room under the bar: there the list stands over the picture's right edge, beside
-     the column, from the top of the screen down) */
   @media (max-height: 560px) {
     html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { position: fixed; top: 8px; right: calc(var(--side-w) + var(--pad) + 14px); max-width: 260px; max-height: calc(100vh - 16px - var(--host-foot, 0px)); }
     @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { max-height: calc(100dvh - 16px - var(--host-foot, 0px)); } }
-    /* (on a phone on its side, 390 px high, the prints, the Multiscale box and the Viscosity line are not all in
-       sight in one column: six prints fitted at a finger's 42 px, the seven of Wed 9 Dec 2026 at 36, and the eight
-       of later that day at none a finger should be asked to hit. So there the prints stand in two columns, each
-       row a finger's 40 px again, and what tunes the Jets under them across both.) */
     @media (max-height: 440px) and (pointer: coarse) {
       html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; max-width: 320px; }
-      html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-multi,
-      html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-visc { grid-column: 1 / -1; }
+      html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-multi, html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-visc { grid-column: 1 / -1; }
     }
-    /* (and there one picture at a time, as on a phone held upright, however wide the phone is: the other picture is a
-       tap on its tab away, and what is the pattern's alone leaves the rows with the pattern. The second picture
-       would take 230 px of a column that has 400 at the most. page.js: both()) */
     html:not([data-simple="1"]):not(.toy) .work[data-dec="1"] .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; border: 0; margin: 0; }
     html:not([data-simple="1"]):not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #views-key { display: none; }
   }
-  /* (over the whole screen the line of the rate is at the top left, as it is everywhere else) */
   html:not([data-simple="1"]):not(.toy).full .app > .fps-row { position: fixed; left: max(var(--pad), env(safe-area-inset-left, 0px)); top: env(safe-area-inset-top, 0px); width: min(300px, 60vw); }
 }
 
-/* the two panes (the simplified page still has them side by side) */
+/* Dual panes (simple layout) */
 .panes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 @media (min-width: 900px) { .panes { grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); } }
 .pane { border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); display: flex; flex-direction: column; min-width: 0; }
@@ -605,26 +299,13 @@ html.no-topline .fps-row { display: none; }
 .pane-sub { color: var(--muted); font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-sub b { font-weight: 650; }
 .head-gap { flex: 1 1 auto; }
-.btn-primary {
-  height: 38px; min-width: 68px; padding: 0 18px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-weight: 680; font-size: 15px; cursor: pointer;
-}
+.btn-primary { height: 38px; min-width: 68px; padding: 0 18px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-weight: 680; font-size: 15px; cursor: pointer; }
 .btn-primary:disabled { opacity: 0.38; cursor: default; }
 .btn-primary:not(:disabled):active { transform: translateY(1px); }
-/* Cut stands ON the surface's canvas, at its top left, right under the row of features (his ask from the page's
-   board, Tue 1 Dec 2026: "the Cut button should be on canvas, so there's extra vertical space for the diagram"). In a
-   row of its own, since 29 Nov, it took 51 px off the figure's height, and a figure turned or drawn larger was cut off
-   under it. The canvas has that row's height now, and the figure passes behind the button.
-   When a cut becomes possible it flashes twice, and stays ringed in the colour of the two chosen (his ask, Sun 29 Nov
-   2026: "when the cut becomes available maybe flash or highlight it") */
 .pane-surface .stage { height: calc(clamp(320px, 56vh, 560px) + 51px); }
 .stage > #cut { position: absolute; left: 12px; top: 8px; z-index: 3; }
-/* (on the full page the features stand under the picture since Thu 3 Dec 2026, and Cut with them: at the picture's
-   foot, on the left, right over the bar and the row of features) */
 .slot > .stage > #cut { left: 10px; top: auto; bottom: 10px; }
-/* (while it waits it is pale but solid: the figure behind it does not show through) */
 @supports (background: color-mix(in srgb, red 50%, blue)) { .stage > #cut:disabled { opacity: 1; background: color-mix(in srgb, var(--accent) 36%, var(--ground)); } }
-/* (where no cut can be made on the surface as it stands it is gray, not the pale accent of a button that waits for two
-   features: his note of Sun 6 Dec 2026, 00:07, "When no cuts are available, the cut button should be grayed out") */
 #cut[data-none="1"]:disabled { opacity: 1; background: var(--hairline); color: var(--faint); }
 @supports (background: color-mix(in srgb, red 50%, blue)) { #cut[data-none="1"]:disabled, .stage > #cut[data-none="1"]:disabled { background: color-mix(in srgb, var(--faint) 30%, var(--ground)); } }
 #cut { transition: box-shadow 0.18s, opacity 0.18s; }
@@ -637,7 +318,6 @@ html.no-topline .fps-row { display: none; }
   100% { transform: scale(1); box-shadow: 0 0 0 3px var(--hi), 0 0 0 17px transparent; }
 }
 @media (prefers-reduced-motion: reduce) { #cut.flash { animation: none; } }
-/* a little icon for a button (Reset view): the glyph alone, with a finger's worth of room round it */
 .btn-icon { position: relative; flex: none; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
 .btn-icon::after { content: ""; position: absolute; inset: -6px; }
 .btn-icon svg { display: block; }
@@ -646,10 +326,8 @@ html.no-topline .fps-row { display: none; }
 @media (hover: hover) { .btn-quiet:hover { color: var(--ink); } }
 .tick { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13.5px; cursor: pointer; -webkit-user-select: none; user-select: none; }
 .tick input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
-/* the list of prints (its options, as the device shows them: dark ink on white whatever the page's theme) */
 .pick { font: inherit; font-size: 14px; }
 .pick option { color: #1a1a1f; background: #ffffff; }
-/* (under a finger: 16 px, or Safari on a phone zooms the page in when the list opens) */
 @media (pointer: coarse) { .pick { font-size: 16px; } }
 
 .feat-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 5px 12px; min-height: 38px; align-items: center; }
@@ -663,13 +341,7 @@ html.no-topline .fps-row { display: none; }
 .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 0 0 7px 7px; outline-offset: -3px; cursor: grab; }
 .stage > button { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .stage > canvas:active { cursor: grabbing; }
-/* the pattern: the pane of Two features, two handles (#p2, with its own WebGL canvas put in before it) and, over it,
-   this page's own canvas (#c2): what is chosen, the names, the cuts. While the pane draws, #c2 lets every touch through */
-.chain-gl { z-index: 1; pointer-events: none; }
-.fluid-gl { z-index: 1; pointer-events: none; }
-/* (the Ripples' own canvas: waves-gl.js. It stands where the fluid's does, and one of the two shows: fluid-loop.js
-   says which programme is up) */
-.waves-gl { z-index: 1; pointer-events: none; }
+.chain-gl, .fluid-gl, .waves-gl { z-index: 1; pointer-events: none; }
 .stage:not([data-programme="waves"]) > .waves-gl, .stage:not([data-print="jets"]) > .waves-gl { visibility: hidden; pointer-events: none; }
 .stage[data-programme="waves"] > .fluid-gl { visibility: hidden; pointer-events: none; }
 #c2 { z-index: 2; }
@@ -683,61 +355,26 @@ html.no-topline .fps-row { display: none; }
 .stage-disc[data-print="jets"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }
 .stage-disc { height: auto; aspect-ratio: 1 / 1; max-height: clamp(320px, 56vh, 560px); }
 @media (min-width: 900px) { .stage-disc { aspect-ratio: auto; height: clamp(320px, 56vh, 560px); } }
-/* The chart of a hyperbolic pattern: one icon at the top left of the picture, which is the chart that is up; a tap
-   goes on to the next (disc, half-plane, Klein, and round again). His note, Thu 3 Dec 2026: "instead of a drop-down
-   selecting Klein, one of three things ... it should be icons, and as I click through them, it cycles through the
-   different visualization types". Three words stood here in a bar until then. Each icon is the same ideal triangle
-   as its chart draws it. */
-/* (it was made half as large again as the other buttons on the picture on Fri 4 Dec 2026, at his note "The button
-   which [switches] between [Klein] disk, the half plane, and, Poincare disk should be at least 50% larger. Right now,
-   it's kind of hard to click": 48 px where it was 32. In the field's row since Sat 5 Dec it has the row's size, 42 px
-   under a pointer and 46 px under a finger, with every key there.) */
-/* The slide that goes on (his note, Thu 3 Dec 2026: "an interesting direction ... keep animating in that direction
-   forever"): a triangle sets it going and two bars stop it. Not there while the scissors are on: the picture is held
-   still to be cut. (Larger than the round arrow from Fri 4 Dec 2026, "the play button should be a little bigger as
-   well. I'm missing it", until his note of Sat 5 Dec: "The play button looks larger than reload. They need to be the
-   same size." Both have Play's size now.) */
-/* Both Play/Stop SVGs stay pre-rasterized on compositor layers (opacity 0.001 -> 0/255 alpha) so toggling
-   aria-pressed mid-coast never triggers a 17-20 ms Skia/Dawn SVG raster stall inside BeginMainFrame. */
+/* Keep both Play/Stop SVGs pre-rasterized (opacity 0.001) to avoid Skia/Dawn SVG raster stalls mid-coast. */
 .bar-key.go-on { position: relative; }
 .bar-key.go-on .ic-go { position: absolute; will-change: opacity; pointer-events: none; }
 .bar-key.go-on .go-play, .bar-key.go-on[aria-pressed="true"] .go-stop { opacity: 1; }
 .bar-key.go-on .go-stop, .bar-key.go-on[aria-pressed="true"] .go-play { opacity: 0.001; }
-.ctrl-bar[data-dec="1"] .bar-key.go-on { display: none; }
-.ctrl-bar[data-kind="B"] .bar-key.go-on { display: none; }   /* (a bad orbifold has no pattern to slide) */
-.bar-key[hidden] { display: none; }
-/* (the key that stepped through the views is gone from the top row since his note of Mon 7 Dec 2026, 11:29: "I
-   actually like the question mark button at the bottom. It should be the default switcher for the view. So you can
-   just get rid of the view choice at the top". What stays of it is out of sight: the views' drawings, which the
-   note under the picture copies, and the name of the view in front.) */
+.ctrl-bar[data-dec="1"] .bar-key.go-on, .ctrl-bar[data-kind="B"] .bar-key.go-on, .bar-key[hidden] { display: none; }
 .chart-store { display: none !important; }
 .chart-cycle .ic-chart { display: none; }
 .chart-cycle[data-chart="disc"] .ic-disc, .chart-cycle[data-chart="uhp"] .ic-uhp, .chart-cycle[data-chart="klein"] .ic-klein, .chart-cycle[data-chart="globe"] .ic-globe, .chart-cycle[data-chart="stereo"] .ic-stereo, .chart-cycle[data-chart="peirce"] .ic-peirce, .chart-cycle[data-chart="plane"] .ic-plane, .chart-cycle[data-chart="proj"] .ic-proj, .chart-cycle[data-chart="riemann"] .ic-riemann, .chart-cycle[data-chart="ring"] .ic-ring, .chart-cycle[data-chart="logpolar"] .ic-logpolar { display: block; }
-/* (a frieze's flat chart is a strip, and has the strip's icon: the same cells as its ring's, in a row) */
 .chart-cycle[data-chart="plane"][data-sub="frieze"] .ic-plane { display: none; }
 .chart-cycle[data-chart="plane"][data-sub="frieze"] .ic-strip { display: block; }
 .ctrl-bar:not([data-kind="H"]):not([data-kind="S"]):not([data-kind="E"]) .chart-cycle { display: none; }
 .try-btn { display: inline-flex; align-items: center; padding: 1px 7px; margin: 1px 2px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
 .try-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
-/* Drawing, in the Fluid print and the Jets: one small pencil at the bottom right of the pattern, on or off (his notes
-   of Fri 4 Dec 2026, 20:17: "instead of the [draw-pan] bar, I think maybe I should just have a single, small icon with
-   a pencil. And when I select it, it lets me draw"; and 22:37: "it should just be a little draw icon which can be
-   active or inactive. When it's active, I can draw with a pen, and if it's inactive ... it'll just [pan]"). A bar of
-   two words, Draw and Pan, stood here until then. On, it looks as the scissors do while they are on. */
 .btn-icon.on-stage.draw-toggle { top: auto; right: 6px; bottom: 6px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); }
 .btn-icon.on-stage.draw-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .draw-toggle { display: none; }
 @media (pointer: coarse) { .btn-icon.on-stage.draw-toggle { width: 36px; height: 36px; } }
-/* (The look of the Jets had a key beside the pencil, a disc half lit, for an hour of Sat 5 Dec 2026: flashes that
-   fade, or even ink that stays. His note of 10:45: "I actually like the new one, the contrast ... I can get rid of
-   that control and just keep the new setting". An address still says jets=fill for the even look.) */
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-user-select: none; user-select: none; }
-.fig-label {
-  position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em;
-  text-shadow: 0 0 3px var(--ground), 0 0 6px var(--ground); transition: opacity 0.15s;
-  will-change: transform; contain: layout style;
-}
-.fig-label { display: inline-flex; align-items: center; gap: 3px; }
+.fig-label { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em; text-shadow: 0 0 3px var(--ground), 0 0 6px var(--ground); transition: opacity 0.15s; will-change: transform; contain: layout style; }
 .fig-mark { flex: none; display: block; fill: var(--ink); opacity: .5; }
 .fig-label.is-on .fig-mark { fill: #1a1a1f; opacity: 1; }
 .fig-label.is-on { padding: 3px 6px; margin: -3px -6px; border-radius: 6px; background: var(--hi); color: #1a1a1f !important; text-shadow: none; }
@@ -745,31 +382,18 @@ html.no-topline .fps-row { display: none; }
 .fig-label.is-cut.is-on { background: var(--hi); color: #1a1a1f !important; margin: 0; }
 .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); margin: 0; padding: 3px 10px 4px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); color: var(--muted); font-size: 13px; line-height: 16px; pointer-events: none; transition: opacity 0.4s; }
 .hint[data-off="1"] { opacity: 0; }
-/* (where no cut can be made the line that asks for a tap is not there: page.js, say) */
 .hint[data-none="1"] { display: none; }
-/* (on a phone, with Decompose pressed, Cut stands at the foot of the picture on the left: the line stands beside it) */
 @media (max-width: 480px) { .work[data-dec="1"] .slot-main .hint { left: auto; right: 8px; transform: none; max-width: calc(100% - 94px); } }
-/* (in the small pane beside the main picture the line stands in the bottom left corner: at the middle of the foot it
-   lay over the name of the figure's lowest point. The zip's key, whose corner that is, is away while the scissors
-   are on, and the line is there only then) */
 .slot-small .hint { left: 8px; bottom: 8px; transform: none; }
-/* A pencil that hovers over a picture (his note, Sat 5 Dec 2026: "I have a pencil with hover ... it should detect the
-   hover and ... incorporate it into the UI"): a small ring under its tip, where a mouse would show its pointer. Wider
-   and in the accent over what a tap would choose or turn; a dot of the brush where it would paint. The script moves
-   it (page.js); it takes no touch. */
 .pen-ring { position: fixed; left: 0; top: 0; z-index: 70; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 2.5px var(--ground); opacity: 0.75; pointer-events: none; will-change: transform; }
 .pen-ring[data-act="tap"] { width: 26px; height: 26px; margin: -13px 0 0 -13px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px var(--ground); opacity: 1; }
 .pen-ring[data-act="draw"] { width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ground); opacity: 0.85; }
-/* (no line on the Surface says how to turn it: his note of Sat 5 Dec 2026, 23:23, "get rid of the 'drag to turn'
-   description; it's already obvious I should drag to turn". With the scissors on the line says what a tap does) */
 
-/* what was said last, and starting over */
+/* Status line & cut cards */
 .status-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; min-height: 38px; }
 .status { flex: 1 1 auto; margin: 0; color: var(--muted); font-size: 14.5px; }
 .status[data-tone="warn"] { color: var(--warn); }
 .status b { color: var(--ink); font-weight: 650; }
-
-/* a card for every cut */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
 .card { border: 1px solid var(--hairline); border-radius: 8px; padding: 10px 12px 10px; background: var(--ground); }
 .card[data-on="1"] { box-shadow: 0 0 0 2px var(--hi); border-color: transparent; }
@@ -778,8 +402,6 @@ html.no-topline .fps-row { display: none; }
 .card-pick { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; padding: 4px 4px 4px 0; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: 8px; }
 .no { flex: none; min-width: 22px; height: 22px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--ink); color: var(--ground); font-size: 12.5px; font-weight: 700; }
 .parts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 15px; letter-spacing: 0.01em; }
-/* (a cut's dots: one for every feature it goes round, in the feature's colour; two rows of two at most, so that
-   every tab is as wide as every other. His note of Sun 6 Dec 2026, 15:40) */
 .dots { flex: none; display: inline-grid; grid-template-columns: repeat(2, 9px); gap: 3px; justify-content: center; align-content: center; width: 21px; }
 .dots[data-n="1"] { grid-template-columns: 9px; }
 .dots > i { width: 9px; height: 9px; border-radius: 50%; }
@@ -788,55 +410,23 @@ html.no-topline .fps-row { display: none; }
 .row label { color: var(--muted); font-size: 14px; }
 .row output { width: 58px; height: 22px; line-height: 22px; overflow: hidden; text-align: right; font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 600; contain: strict; }
 .row input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
-/* (a slider that has the keyboard: its ring is round at the ends and lies within the slider's own box, where it was
-   a square box 2 px outside it that touched the next row's) */
 .row input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .empty { grid-column: 1 / -1; margin: 0; padding: 12px 14px; border: 1px dashed var(--hairline); border-radius: 8px; color: var(--muted); font-size: 14.5px; }
 
-
-
-/* A strip to scroll by. On phones and narrow touch screens the page kept a strip at its right that no picture
-   reaches into, so that a thumb could scroll past the pictures, which take every swipe that lands on them (60 px
-   since Wed 2 Dec 2026, from 40: his note that night, from a Pixel 10, "it was too hard to scroll, so the area on the
-   right, the strip for scrolling, should be wider, maybe another 50% wider").
-   This page has none since the evening of Thu 3 Dec 2026. His note then: "You can get rid of the scroll thing on the
-   right since everything fits on a single window. I don't need to scroll in. No phone anymore." The picture has the
-   page's whole width there, 10 px from either edge. The simplified page, whose two pictures stand one under the other
-   and never fit a screen together, keeps its strip and the word in it. */
+/* Touch edge & simple scroll strip */
 @media (max-width: 600px), (max-width: 899px) and (pointer: coarse) {
-  .app {
-    padding-right: max(10px, env(safe-area-inset-right, 0px));
-    padding-left: max(10px, env(safe-area-inset-left, 0px));
-  }
-  /* (16 px under this page there, where 32 were: the picture is 50 px taller for the strip's width, and the page as
-     it opens is to go on fitting his phone's window, the viewer's band and all) */
+  .app { padding-right: max(10px, env(safe-area-inset-right, 0px)); padding-left: max(10px, env(safe-area-inset-left, 0px)); }
   html:not([data-simple]) .app { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
-  html[data-simple] .app {
-    --lane: max(60px, calc(46px + env(safe-area-inset-right, 0px)));
-    padding-right: var(--lane);
-  }
+  html[data-simple] .app { --lane: max(60px, calc(46px + env(safe-area-inset-right, 0px))); padding-right: var(--lane); }
 }
-/* The strip says what it is for: a faint word set sideways, an arrowhead over it and one under it, in the strip
-   beside each picture (his ask, Thu 3 Dec 2026: "maybe there should be a faint, some kind of thing hinting to people
-   that they can scroll. maybe slight vertical "scroll" text or something"). Only where the strip is and a finger is
-   the pointer: a mouse has its wheel, and a drag in the strip does nothing for it. It takes no touch: the finger
-   that lands on it scrolls the page, as anywhere in the strip. Two features, two handles has the same (its page.css).
-   (On the simplified page only, since that evening: this page has no strip, and no such element.) */
 .lane-hint { display: none; }
 @media (max-width: 899px) and (pointer: coarse) {
-  .lane-hint {
-    position: absolute; left: calc(100% + 1px); top: 0; bottom: 0; width: calc(var(--lane, 60px) - 2px);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-    color: var(--faint); font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0.22em;
-    pointer-events: none; -webkit-user-select: none; user-select: none;
-  }
-  /* (the space after the last letter is taken back, so that the word stands midway between the arrowheads) */
+  .lane-hint { position: absolute; left: calc(100% + 1px); top: 0; bottom: 0; width: calc(var(--lane, 60px) - 2px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--faint); font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0.22em; pointer-events: none; -webkit-user-select: none; user-select: none; }
   .lane-hint > span { writing-mode: vertical-rl; margin-bottom: -0.22em; }
   .lane-hint::before, .lane-hint::after { content: ""; flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 0 0 1.5px; }
   .lane-hint::before { transform: translateY(2px) rotate(45deg); }
   .lane-hint::after { transform: translateY(-2px) rotate(225deg); }
 }
-
 @media (max-width: 520px) {
   .pane-head { flex-wrap: wrap; row-gap: 4px; }
   .pane-sub { flex: 1 1 100%; order: 5; white-space: normal; }
@@ -844,68 +434,21 @@ html.no-topline .fps-row { display: none; }
   .pane-surface .stage { height: calc(clamp(300px, 52vh, 460px) + 51px); }
 }
 
-/* ---- Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see
-   how this surface is constructed using patches ... have a simple forward/backward navigation"). The button stands
-   on the surface, at its lower left since Sun 6 Dec 2026 (it stood at the top left: his note of Sat 5 Dec, 23:29,
-   under Unfold below). The view covered the screen until Sun 6 Dec 2026; it plays in the Surface's own box now
-   (.guest, below), and the key that opened it shuts it. */
-/* (the key is its icon alone since his note of Sat 5 Dec 2026, 10:46: "I can get rid of zip it up wording. Just the
-   zipper icon is sufficient"; the words are its name for a screen reader, and what a pointer held over it is told) */
-.btn-zip { position: absolute; left: 8px; bottom: 8px; z-index: 3; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-weight: 620; white-space: nowrap; cursor: pointer; }
-@supports (background: color-mix(in srgb, red 50%, blue)) { .btn-zip { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
-.btn-zip svg { display: block; width: 20px; height: 20px; color: var(--accent); }
-.btn-zip::after { content: ""; position: absolute; inset: -6px; }
-@media (hover: hover) { .btn-zip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
-/* (not while cutting: his note, Thu 3 Dec 2026, "when I'm cutting things, you can remove the zip it up button. it
-   should only be available in the original surface browser") */
-.work[data-dec="1"] .btn-zip { display: none; }
-/* (nor on a surface whose patch has nothing to zip, a kaleidoscope's one tile: his note, Fri 4 Dec 2026, "when zip it
-   up has zero steps, I should just not [show] that button") */
-.btn-zip[hidden] { display: none; }
-/* ---- Unfold (his note, Sat 5 Dec 2026, 23:29: "in the surface view right now ... I have a cut button that should be
-   moved in the lower corner, and in the upper right corner there should be an unfold button with an appropriate icon
-   ... the folding has the unfolding for all the wallpaper group [orbifolds], so incorporate it into this app").
-   The key he calls the cut button is read as the zipper, which stood at the surface's upper left: with the scissors
-   on, Cut stands at its lower left since 3 Dec, and the two are never up together. So the zipper stands at the lower
-   left now (above). Unfold stood at the upper right, beside the round arrow, until his note of Sun 6 Dec 2026,
-   11:59: "The unfold button should be at the upper left in the surface visualizer" (his first note named both
-   corners). So it has the upper left corner to itself. A folded sheet is its icon. It is up on the surfaces that
-   have an unfolding (unfold.js), and not while cutting, as the zipper is not. */
-/* (Since his note of Mon 7 Dec 2026, 11:40, it stands at the lower right: "move the unfold button to lower right so
-   that I can [reach] it on the phone". It is as large as the zipper there, and its strip ends short of it. Since his
-   note of 10:46 that day the strip's keys are all at its left: "only have the controls on the left ... I already
-   have a scrub bar. I don't need a reverse play button".) */
+/* Zip it up & Unfold surface overlay buttons */
+.btn-zip, .btn-unf { position: absolute; bottom: 8px; z-index: 3; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); cursor: pointer; }
+.btn-zip { left: 8px; font: inherit; font-size: 13.5px; font-weight: 620; white-space: nowrap; }
+.btn-unf { right: 8px; }
+@supports (background: color-mix(in srgb, red 50%, blue)) { .btn-zip, .btn-unf { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
+.btn-zip svg, .btn-unf svg { display: block; width: 20px; height: 20px; color: var(--accent); }
+.btn-zip::after, .btn-unf::after { content: ""; position: absolute; inset: -6px; }
+@media (hover: hover) { .btn-zip:hover, .btn-unf:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+.work[data-dec="1"] .btn-zip, .btn-zip[hidden], .work[data-dec="1"] .btn-unf, .btn-unf[hidden] { display: none; }
 #stage3:has(> .btn-unf:not([hidden])) .jbar { right: 52px; }
-.btn-unf { position: absolute; right: 8px; bottom: 8px; z-index: 3; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); cursor: pointer; }
-@supports (background: color-mix(in srgb, red 50%, blue)) { .btn-unf { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
-.btn-unf svg { display: block; width: 20px; height: 20px; color: var(--accent); }
-.btn-unf::after { content: ""; position: absolute; inset: -6px; }
-@media (hover: hover) { .btn-unf:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
-.work[data-dec="1"] .btn-unf, .btn-unf[hidden] { display: none; }
-/* (While Unfold plays in the box the zipper's key stands aside, and Unfold's strip has the room it leaves: his note of
-   Tue 8 Dec 2026, 14:29, "When I click the unfold button and it opens the scroll, maybe this ... zip it up ... button
-   can hide". The box says which view it holds (data-guest: unfoldview.js). The key is back the moment Unfold is shut,
-   by its own key, which stays where it is.) */
-#stage3[data-guest="unf"] > .btn-zip { display: none; }
+#stage3[data-guest="unf"] > .btn-zip, .win-bar[data-guest="unf"] > .btn-scissors { display: none; }
 #stage3[data-guest="unf"] .jbar { left: 8px; }
-/* (And the scissors' key stands aside in the bar under the picture: his note of Wed 9 Dec 2026, 11:54, "When I'm
-   doing the tiling and folding, the cutting thing should be turned off". The scissors themselves are off there
-   already (Unfold puts them away as it opens); what was left was their key, an inch under the strip's rail, where a
-   finger that slipped off the rail shut Unfold and began a cut. The bar is told which view the box holds, as the box
-   is (unfoldview.js). The key is back the moment Unfold is shut.) */
-.win-bar[data-guest="unf"] > .btn-scissors { display: none; }
-/* (the key of the view that is open: the page's look for a key whose thing is up, as the bar's keys have it) */
 .btn-zip[aria-pressed="true"], .btn-unf[aria-pressed="true"] { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--ground); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
-/* ---- The picture alone, on the whole screen (his note, Sat 5 Dec 2026, 11:10: "I should have a full screen button
-   which just maximizes the current view to occupy the whole screen with ... no visible control, just the pattern ...
-   and a way to get out of the full screen"). The key is the last in the field's row. <html class="full">: the main
-   picture, whichever is in front, is laid over the whole window, and every key on it is put away. Where the browser
-   lets a page have the screen (page.js, setFull) the window is the screen. The way back: Esc, or the key at the top
-   right, which comes up when the picture is tapped or a pointer moves over it and goes again after a moment. The
-   picture ends above the band of Spacesheep's viewer (--host-foot), as the other views over the page do. */
-/* (the page keeps room for its scroll bar at the right, html above: under the picture there is nothing to scroll, and
-   the room goes too, or a strip of ground would stand beside the picture where scroll bars have a width) */
+/* Fullscreen stage */
 html.full { overflow: hidden; scrollbar-gutter: auto; }
 html.full .slot-main { position: fixed; left: 0; top: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 90; width: auto; height: auto; min-height: 0; max-height: none; aspect-ratio: auto; background: var(--ground); }
 html.full .slot-main > .stage > canvas { border-radius: 0; }
@@ -914,11 +457,7 @@ html.full .slot-main .btn-icon.on-stage, html.full .slot-main .btn-zip, html.ful
 html.full .slot-main .full-exit { display: inline-grid; position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); z-index: 6; width: 44px; height: 44px; border-radius: 50%; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 @supports (background: color-mix(in srgb, red 50%, blue)) { html.full .slot-main .full-exit { background: color-mix(in srgb, var(--ground) 74%, transparent); } }
 html.full[data-full-seen="1"] .slot-main .full-exit, html.full .slot-main .full-exit:focus-visible { opacity: 1; pointer-events: auto; }
-/* (the window that holds the picture sticks to the top of a wide screen, and what sticks is a layer of its own: the
-   picture laid over the screen would lie under the line of the rate and under whatever else the page raises) */
 html.full .win { position: static; }
-/* (the line of the rate and the skips is no part of the picture: it comes and goes with the way back, so that the
-   count can be read without leaving) */
 html.full .fps-row { z-index: 92; opacity: 0; transition: opacity 0.3s; }
 html.full[data-full-seen="1"] .fps-row { opacity: 1; }
 html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
@@ -1104,29 +643,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 @keyframes famous-pop { from { opacity: 0; transform: translateY(10px) scale(0.72); } }
 @keyframes famous-up { from { opacity: 0; transform: translateY(26px); } }
 @media (prefers-reduced-motion: reduce) { .famous-sheet, .famous-bag, .famous-mini, .famous-sign, .famous-tray, .famous-tile, .famous-back, .famous-back::before { animation: none; transition: none; } }
-/* The ⓘ's card (about.js): a sheet over the page, read by pressing things (his ask, Fri 4 Dec 2026, late: "make it a
-   larger card, which pops up on the screen and has compelling lay out explaining why it's significant, personal
-   connections, maybe connections with other fields ... interactive, so it pops up, and then people can click to view
-   more things ... viewable on mobile ... It shouldn't be very heavy on text, but heavy on history, connection, and
-   people"). It is built as the book of the famous ones is: the dialog is the dimmed ground (a tap on it shuts the
-   sheet) and ends above the band of Spacesheep's viewer; on a phone the sheet stands on the screen's foot and is as
-   tall as what it holds, up to the screen; where there is room it is a card in the middle, in two columns when it has
-   a history to show beside its head. A card has the hue of its kind (--h, the hue of its bag in the book), and
-   everything coloured in it is that hue at a lightness the theme gives: the numbers below. --on-l and --on-ink, set
-   by about.js beside --h, are the lightness at which that hue is filled and that of what stands on it (famous.js,
-   fillOf: white, or dark on the yellows).
-   The sheet is a little translucent, and the ground round it is dimmed less than the book's (his note of Sat 5 Dec
-   2026, 15:36: "when I navigate in the catalog, it already updates the one, but currently I don't see it. Can you
-   make the catalog pane slightly translucent so I can see ... it being rendered underneath?"): "Show ... on the
-   page", on the card of a surface he has browsed to, puts that surface up while the sheet stays up, and the sheet
-   lies over the picture. --a-top-g and --a-low-g are the sheet's ground with that alpha; --a-top and --a-low stay whole, for the
-   dot of the timeline, which hides its line. How much: 0.88 by night and 0.90 by day, where it was 0.74 and 0.78
-   until his note of that evening, 23:40 ("Currently, the information card is translucent. Um, and I need this to
-   make sure people know that when I'm clicking a new card, it changes the background, but it's a little too
-   translucent. So make it ... less translucent"): about half as much of the picture comes through as did, enough
-   to see a new surface go up, and the words no longer have its streams to read against. It is the ground alone that lets the picture through: the words and
-   the keys keep their full ink, and nothing is blurred (a blur over a picture that moves is drawn again every
-   frame). */
+/* About card sheet (about.js) */
 .about { position: fixed; inset: 0; z-index: 82; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.16); color: var(--ink); overflow: hidden;
   --h: 174; --a-top: #ffffff; --a-low: #f6f6fa; --a-top-g: rgba(255,255,255,0.90); --a-low-g: rgba(246,246,250,0.90); --a-card-g: rgba(247,247,248,0.80); --a-rim: rgba(18,18,40,0.10); --a-shade: rgba(20,20,45,0.26); --a-glow: 0.14;
   --a-ink-s: 66%; --a-ink-l: 29%; --a-soft-s: 72%; --a-soft-l: 95%; --a-soft2-l: 90%; --a-pill-l: 91%; --a-line-s: 46%; --a-line-l: 80%; --a-dot-s: 64%; --a-dot-l: 44%; }
@@ -1136,22 +653,14 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 }
 :root[data-theme="dark"] .about { --a-top: #1e1e26; --a-low: #131318; --a-top-g: rgba(30,30,38,0.88); --a-low-g: rgba(19,19,24,0.88); --a-card-g: rgba(30,30,36,0.78); --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
   --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-pill-l: 17%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
-/* (the colours themselves, of the sheet and of whatever in it has a hue of its own: a relative's key, a kind's tile) */
 .about, .ab-card, .ab-tile, .ab-sigkey { --a-ink: hsl(var(--h), var(--a-ink-s), var(--a-ink-l)); --a-soft: hsl(var(--h), var(--a-soft-s), var(--a-soft-l)); --a-soft2: hsl(var(--h), var(--a-soft-s), var(--a-soft2-l)); --a-line: hsl(var(--h), var(--a-line-s), var(--a-line-l)); --a-dot: hsl(var(--h), var(--a-dot-s), var(--a-dot-l));
   --a-fill: linear-gradient(160deg, hsl(var(--h), 74%, calc(var(--on-l, 40%) + 5%)), hsl(calc(var(--h) + 14), 74%, calc(var(--on-l, 40%) - 5%))); --a-fill-low: hsl(var(--h), 74%, calc(var(--on-l, 40%) - 16%)); --a-on: hsl(var(--h), 70%, var(--on-ink, 100%)); }
 .about[open] { display: flex; align-items: flex-end; justify-content: center; }
 .about:not([open]) { display: none; }
 .about::backdrop { background: transparent; }
 .about :focus-visible { outline: 2.5px solid hsl(var(--h), 80%, 46%); outline-offset: 2px; }
-.about-sheet { display: flex; flex-direction: column; width: 100%; max-width: 620px; max-height: calc(100% - 22px); border-radius: 26px 26px 0 0; background: radial-gradient(130% 250px at 50% 0%, hsla(var(--h), 95%, 58%, var(--a-glow)), transparent 72%), linear-gradient(var(--a-top-g), var(--a-low-g)); box-shadow: inset 0 0 0 1px var(--a-rim), 0 -10px 40px var(--a-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
-/* (and the sheet's own cards, chips and keys, which are filled with --card, let a little less through) */
-.about-sheet { --card: var(--a-card-g); }
-/* (the sheet lets more of the picture through where nothing is read: its two margins (its head is whole: the
-   card's name stands just under it). His
-   note of Sun 6 Dec 2026, 16:10: "find some area where I'm not reading, maybe on the sides of the screen when
-   there's no text and decrease the opacity a little bit so it's more obvious that there's something happening
-   behind". The ground is a layer of its own, so that the mask thins the ground and not the words.) */
-.about-sheet { position: relative; isolation: isolate; background: none; }
+/* Translucent background lives on ::before so the edge mask fades only the ground and never blurs or dims text. */
+.about-sheet { position: relative; isolation: isolate; display: flex; flex-direction: column; width: 100%; max-width: 620px; max-height: calc(100% - 22px); border-radius: 26px 26px 0 0; background: none; box-shadow: inset 0 0 0 1px var(--a-rim), 0 -10px 40px var(--a-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; --card: var(--a-card-g); }
 .about-sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: radial-gradient(130% 250px at 50% 0%, hsla(var(--h), 95%, 58%, var(--a-glow)), transparent 72%), linear-gradient(var(--a-top-g), var(--a-low-g)); -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,var(--a-side)), #000 20px, #000 calc(100% - 20px), rgba(0,0,0,var(--a-side))); mask-image: linear-gradient(90deg, rgba(0,0,0,var(--a-side)), #000 20px, #000 calc(100% - 20px), rgba(0,0,0,var(--a-side))); }
 .about { --a-side: 0.5; }
 .about-head { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: 50px; padding: 6px 8px 0; }
@@ -1169,14 +678,12 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
   .about-grip { visibility: hidden; }
   .about-body { padding: 2px 26px 26px; }
 }
-/* a card: its head (a), what happened and where it turns up (b), its relatives and its kind (c), its foot */
 .ab-card { max-width: 580px; margin: 0 auto; font-size: 15px; line-height: 1.45; }
 .ab-card h2, .ab-card h3, .ab-card p, .ab-card ol, .ab-card ul, .ab-card dl { margin: 0; padding: 0; }
 .ab-card ol, .ab-card ul { list-style: none; }
 .ab-card button { font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .ab-more[hidden] { display: none; }
 .ab-hero { display: flex; gap: 14px; align-items: center; }
-/* (the key: the signature as the book's keys have it, filled in the card's hue, with the card's sign over it) */
 .ab-key { flex: none; display: grid; align-content: center; justify-items: center; gap: 5px; width: 104px; height: 104px; padding: 8px; border-radius: 26px; background: var(--a-fill); color: var(--a-on); box-shadow: 0 4px 0 var(--a-fill-low), 0 16px 24px -14px hsla(var(--h), 70%, 30%, 0.6); }
 .ab-sign svg { display: block; width: auto; height: 38px; opacity: 0.94; }
 .ab-sign svg[viewBox="-24 -8 48 16"] { width: 86px; height: auto; }
@@ -1196,7 +703,6 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-chev { flex: none; color: var(--faint); transition: transform 0.12s; }
 .ab-pill-btn .ab-chev, .ab-quiet .ab-chev { color: inherit; opacity: 0.7; }
 [aria-expanded="true"] > .ab-chev { transform: rotate(90deg); }
-/* (how its signature is read: a symbol, then what it says) */
 .ab-reading { display: grid; gap: 7px; margin-top: 12px !important; padding: 11px 13px !important; border-radius: 16px; background: var(--a-soft); }
 .ab-reading > div { display: grid; grid-template-columns: minmax(46px, auto) minmax(0, 1fr); gap: 11px; align-items: baseline; }
 .ab-reading dt { color: var(--a-ink); font-size: 16px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; }
@@ -1210,7 +716,6 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-show:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--a-fill-low); }
 .ab-sec { margin-top: 21px; }
 .ab-label { margin-bottom: 8px !important; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
-/* the people: a disc with two letters, a name, the years */
 .ab-chips, .ab-who { display: flex; flex-wrap: wrap; gap: 7px; }
 .ab-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 4px 11px 4px 5px; border: 0; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); text-align: left; cursor: pointer; }
 .ab-face { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--a-soft2); color: var(--a-ink); font-size: 12.5px; font-weight: 750; letter-spacing: 0.02em; }
@@ -1223,7 +728,6 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-chip-more { padding: 4px 14px; color: var(--a-ink); font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ab-chip-more[aria-expanded="true"] { display: none; }
 .ab-era:first-child { margin-top: 16px; }
-/* the history: a line of years; a year's few words open into a sentence or two */
 .ab-line { position: relative; --yw: 56px; }
 .ab-line[data-long="1"] { --yw: 82px; }
 .ab-line::before { content: ""; position: absolute; left: calc(var(--yw) + 11px); top: 16px; bottom: 16px; width: 2px; border-radius: 1px; background: var(--a-line); }
@@ -1238,7 +742,6 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-who .ab-chip { min-height: 40px; }
 .ab-who .ab-face { width: 30px; height: 30px; font-size: 11.5px; }
 .ab-kindstory { opacity: 0.96; }
-/* the connections: a field's sign, its word, the thing itself */
 .ab-links { display: grid; gap: 8px; }
 .ab-link { border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
 .ab-link > .ab-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center; padding: 8px 11px 8px 8px; }
@@ -1249,7 +752,6 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-linkt b { font-size: 15px; font-weight: 600; line-height: 1.28; }
 .ab-link > .ab-more { padding: 2px 14px 4px 59px; }
 .ab-link .ab-who { margin-bottom: 8px !important; align-items: center; }
-/* the relatives: each a key with its signature, and why it is one */
 .ab-kin { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 .ab-kin > li { display: grid; }
 .ab-kinkey { display: grid; align-content: start; justify-items: start; gap: 7px; width: 100%; min-height: 78px; padding: 10px 11px 11px; border: 0; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); text-align: left; cursor: pointer; }
@@ -1258,7 +760,6 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-sigkey-s { min-width: 36px; height: 26px; padding: 0 7px; border-radius: 8px; box-shadow: 0 2px 0 var(--a-fill-low); font-size: 12.5px; }
 .ab-sigkey-s[data-w="6"], .ab-sigkey-s[data-w="7"], .ab-sigkey-s[data-w="8"] { font-size: 11px; padding: 0 5px; }
 .ab-why { color: var(--muted); font-size: 13px; line-height: 1.3; }
-/* a way to another card: its kind, the account of the pants */
 .ab-tile { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 10px 12px 10px 10px; border: 0; border-radius: 18px; background: var(--a-soft); color: var(--ink); text-align: left; cursor: pointer; }
 .ab-tile-sign { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; background: var(--a-fill); color: var(--a-on); box-shadow: 0 2.5px 0 var(--a-fill-low); }
 .ab-tile-sign svg { width: 27px; height: 27px; }
@@ -1268,7 +769,6 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .ab-tile .ab-chev { color: var(--a-ink); }
 .ab-cut > p { margin-bottom: 9px !important; font-size: 14.5px; }
 .ab-names b { font-weight: 700; letter-spacing: 0.01em; }
-/* the foot: quiet ways on, and where the card's facts were read */
 .ab-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 4px; margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--hairline); }
 .ab-quiet { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 18px; background: transparent; color: var(--a-ink); font-size: 13.5px; font-weight: 600; line-height: 1.2; text-decoration: none; cursor: pointer; }
 .ab-who .ab-quiet { margin-left: auto; padding-right: 2px; }
@@ -1284,9 +784,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
   .ab-tile:hover { background: var(--a-soft2); }
 }
 .ab-chip:active, .ab-kinkey:active, .ab-tile:active { transform: translateY(1px); }
-/* (a phone held upright and narrow: the key gives the words more room) */
 @media (max-width: 380px) { .ab-key { width: 88px; height: 88px; border-radius: 22px; } .ab-sig { font-size: 27px; } .ab-key[data-w="4"] .ab-sig { font-size: 22.5px; } .ab-key[data-w="5"] .ab-sig { font-size: 18.5px; } .ab-key[data-w="6"] .ab-sig { font-size: 15.5px; } .ab-key[data-w="7"] .ab-sig { font-size: 13.5px; } .ab-key[data-w="8"] .ab-sig { font-size: 12px; } .ab-sign svg { height: 28px; } .ab-sign svg[viewBox="-24 -8 48 16"] { width: 72px; } .ab-name { font-size: 19px; } .ab-face-big { width: 88px; height: 88px; font-size: 32px; } }
-/* (where there is room: two columns, the history beside the head) */
 @media (min-width: 900px) and (min-height: 560px) {
   .about[data-wide="1"] .about-sheet { max-width: 960px; }
   .about[data-wide="1"] .about-body { padding: 4px 32px 28px; }
@@ -1298,20 +796,10 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
   .about[data-wide="1"] .ab-b > .ab-sec:first-child { margin-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .about-sheet, .ab-chev { animation: none; transition: none; } }
-/* ---- Zip it up and Unfold play in the Surface's own box. His notes of Sun 6 Dec 2026: 15:39, "The zip it up
-   interface needs to be improved ... the interface doesn't look uniform with the rest of the application, so it
-   needs to be redesigned. Maybe have a little question mark where people can click to figure out what the zip it up
-   functionality actually doing"; and 17:23, "Right now when I do the cut, it kind of switches to a different view.
-   I think it would be nicer if the fold unfold would actually stay in the same view". Until then each covered the
-   whole screen, with a head, a title and a Close key of its own, and keys of its own make.
-   Now each is a layer in the box (.guest), under the box's own keys: a picture, and one strip at the box's foot
-   (.jbar), the same for both: a key back, a rail, a key on, a question mark. The strip stands beside the zipper and
-   is as high as it; its keys are the page's (.btn-icon) in the look of the keys that stand on a picture, and the
-   rail has the same ground. The key a press would use next is the solid one, as Cut is. What a step does is said to
-   a screen reader and not shown (.guest-cap), as since Thu 3 Dec. */
+
+/* Zip it up & Unfold guest layers inside Surface stage */
 .guest { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .guest[hidden] { display: none; }
-/* (a view that is being shut: its picture fades out under the Surface's figure, and its strip is gone already) */
 .guest[data-closing] { z-index: 1; }
 .guest[data-closing] .jbar, .guest[data-closing] .jpop { display: none; }
 .guest[data-closing] .zip-stage { pointer-events: none; }
@@ -1321,16 +809,12 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .guest .labels { font-size: 13.5px; line-height: 1; font-weight: 680; color: var(--ink); text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 3px var(--ground); }
 .guest .labels > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
 .guest-cap { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-/* (Unfold's picture is seen through the Surface's own camera: the hand turns the Surface's canvas, under it. Its
-   points carry the page's marks, each in its feature's colour, with a rim of the ground so that it reads on the sheet) */
 .unfview > canvas, .unfview > .labels { pointer-events: none; }
 .unf-mark { transition: none; }
 .unf-mark .fig-mark { opacity: 1; stroke: var(--ground); stroke-width: 1.4; paint-order: stroke; stroke-linejoin: round; }
-/* (Zip it up has a world of its own, Classification of Surfaces' stage, and takes the hand itself) */
 .zip-stage { position: absolute; inset: 0; pointer-events: auto; }
 .zip-stage > canvas { touch-action: none; cursor: grab; outline-offset: -3px; }
 .zip-stage > canvas:active { cursor: grabbing; }
-/* (the strip: 36 px high as the zipper is, and clear of it) */
 .jbar { --thumb: 16px; position: absolute; left: 52px; right: 8px; bottom: 8px; height: 36px; display: flex; align-items: center; gap: 6px; pointer-events: auto; container: jbar / inline-size; }
 .jbar > .btn-icon, .jrail { background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .jbar > .btn-icon, .jrail { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
@@ -1343,12 +827,8 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .jkey .j-stop, .jkey[data-state="pause"] .j-go { display: none; }
 .jkey[data-state="pause"] .j-stop { display: inline; }
 .jbar > .jask[aria-expanded="true"] { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--ground); box-shadow: inset 0 0 0 1.5px var(--accent); }
-/* (the pair a key would zip or unzip: a dot of its colour at the key's corner) */
 .zip-dot { position: absolute; right: 3px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: #8a8a94; box-shadow: 0 0 0 1.5px var(--ground); pointer-events: none; }
 .zip-dot[hidden] { display: none; }
-/* (the rail: a line with the stops on it, the names of the main ones above it, a fill from the start to the thumb,
-   and the real range input on top. Unfold's is The Folding's scrubber (timeline.js takes the pointer, so the whole
-   box scrubs); Zip it up's has a stop for each step, in the colour of the pair it zips, and the count above) */
 .jrail { position: relative; flex: 1 1 auto; min-width: 64px; height: 36px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; }
 .jscrub { --rail-y: 25px; position: relative; width: 100%; height: 100%; display: block; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .jscrub[data-enhanced] { cursor: pointer; }
@@ -1369,24 +849,13 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .jscrub > input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: var(--thumb); height: var(--thumb); border: 2px solid var(--ground); border-radius: 50%; background: var(--accent); }
 .jscrub > input[type="range"]::-moz-range-track { height: 2px; border: 0; background: transparent; }
 .jscrub > input[type="range"]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb); border: 2px solid var(--ground); border-radius: 50%; background: var(--accent); }
-.jscrub > input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
-.jscrub > input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* (A finger takes the rail from further off, and its thumb is larger: his note of Wed 9 Dec 2026, 12:00, on the
-   phone, "in the unfolding view, when I try to ... go from surface to pattern, the slider is too narrow. Sometimes I
-   start rotating the shape instead. It should be made wider". The rail's box is 36 px high with the stops' names in
-   its upper third, so a finger that aimed at a name and came down a little high was on the figure, and turned it.
-   Where a finger may be the pointer, the box that takes it reaches 20 px up over the figure, down to the picture's
-   edge, and across the rail's own padding; nothing is drawn there. The Zip it up strip has the same rail, and the
-   same reach. A mouse's box is as it was.) */
+.jscrub > input[type="range"]:focus-visible::-webkit-slider-thumb, .jscrub > input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (any-pointer: coarse) {
   .jbar { --thumb: 20px; }
   .jscrub::before { content: ""; position: absolute; left: -8px; right: -8px; top: -20px; bottom: -8px; }
 }
-/* (a narrow strip: the middle name goes first, then all three: the keys say which way each goes) */
 @container jbar (max-width: 289px) { .jticks > i[data-main="mid"]::after { content: none; } }
 @container jbar (max-width: 229px) { .jticks > i[data-main]::after { content: none; } .jscrub { --rail-y: 18px; } .jcount { display: none; } }
-/* (the question mark's note: the page's popover, as the print's menu is; it opens upward from the strip and ends
-   under the box's upper keys. The words of a key that a picture stands for are for a screen reader: .jsr) */
 .jpop { position: absolute; right: 8px; bottom: 50px; z-index: 1; box-sizing: border-box; width: min(360px, calc(100% - 16px)); max-height: calc(100% - 50px - 46px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 11px 13px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16); font-size: 14px; line-height: 1.42; pointer-events: auto; -webkit-user-select: text; user-select: text; }
 .jpop[hidden] { display: none; }
 .jpop:focus { outline: none; }
@@ -1398,63 +867,32 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .jpop-foot { padding-top: 2px; font-size: 13px; }
 .jsr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .unfview[data-fold="disc"] [data-when="fold"], .unfview:not([data-fold="disc"]) [data-when="disc"] { display: none; }
-/* (a surface with handles has its own two paragraphs: unfold-handle.js) */
 .unfview[data-fold="handle"] [data-when="fold"], .unfview:not([data-fold="handle"]) [data-when="handle"] { display: none; }
-/* (the note's words for a hyperbolic surface, and for a flat one: unfoldview.js says which is up) */
 .unfview[data-geo="h"] [data-geo="e"], .unfview:not([data-geo="h"]) [data-geo="h"] { display: none; }
 
-/* ---- The toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the
-   layout should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll
-   operation and a way to get to it from the main screen"). The word after the title switches it (page.js, setToy:
-   <html class="toy">). The page is then as tall as the screen and nothing of it scrolls:
-   - the surfaces are one row that slides sideways (on a wide screen they wrap, as there is room);
-   - the picture is square if there is room and is the one thing that gives way when there is not;
-   - what the scissors bring keeps its height whatever it says, so nothing under a hand moves when the words change;
-   - the cuts stand side by side by their numbers, one of them open with its Length and its Twist;
-   - what the ⓘ says lies over the picture, and the notes over the page, instead of in it.
-   The band Spacesheep's viewer adds at the foot of a framed page is the body's last child and sticks to the foot of
-   the screen: with the body a column as tall as the screen it has its own room there, and nothing lies under it.
-   Everything below the word's own look is under html.toy: without it the page is as it was. */
+/* Toy compact mode */
 .btn-word { flex: none; height: 36px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer; }
 .btn-word[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .btn-word:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .btn-word[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
-/* (the word needs room in the title's row: with the title at 20 px the row keeps to one line down to 360 px) */
-/* (on a narrow phone the row's gaps are 6 px) */
 @media (max-width: 420px) { .title-row { gap: 6px; } }
 @media (max-width: 380px) { .top h1 { font-size: 20px; } }
-
 html.toy { overflow: hidden; scrollbar-gutter: auto; }
 html.toy body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
-/* (the page begins at no height and takes what the screen has left: the viewer's band, the column's other member, is
-   never pressed. Should a screen be too small for the least of everything, the page scrolls in itself, so that nothing
-   is ever out of reach.) */
 html.toy .app { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
-/* (a phone has the page's own 10 px at either side as a toy too: it is one while its scissors are on, since his
-   note of Sun 6 Dec 2026, 16:58, and the picture is to be as wide with them on as with them off) */
 @media (max-width: 600px), (max-width: 899px) and (pointer: coarse) {
   html.toy .app { padding-right: max(10px, env(safe-area-inset-right, 0px)); padding-left: max(10px, env(safe-area-inset-left, 0px)); }
 }
 html.toy .top { flex: none; position: relative; z-index: 30; }
 html.toy .title-row { margin: 0 0 4px; }
-/* the surface: the field, and the book at its end (the row of chips that slid here left on Fri 4 Dec 2026) */
 html.toy .ctrl-bar { flex: none; position: relative; z-index: 20; margin: 0 0 8px; }
 html.toy .seg { flex-wrap: nowrap; }
-/* (the toy's field keeps one width: the picture under it does not move as a surface is typed) */
 html.toy .custom-field { flex: 1 1 110px; width: auto; min-width: 0; max-width: 250px; }
 html.toy .custom-pop { position: absolute; left: 0; top: calc(100% + 3px); max-width: 100%; margin: 0; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); box-shadow: 0 6px 20px rgba(0,0,0,0.14); }
-/* The picture, and what stands under it. The column is a grid, and the picture is its first row: 140 px at least,
-   its own square at most, and between the two whatever the rows under it leave (the bar, what the scissors bring,
-   the cuts: each as tall as it is). The window that holds the picture, the bar and the features lends its three
-   rows to that grid (subgrid), so the picture's row is weighed against all that stands under it, not only against
-   what is in the window. When even the least does not fit, the grid is taller than the screen, and the page
-   scrolls in itself. (As a column of boxes that give way, which a browser without subgrid still gets, a window
-   pressed below its least let the features lie over the cuts.) */
 html.toy .work { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 html.toy .win { flex: 0 1 auto; min-height: 0; }
 html.toy .slot-main { flex: 0 1 auto; min-height: 140px; max-height: none; }
 html.toy .win-foot, html.toy .bench, html.toy .side { flex: none; }
 @supports (grid-template-rows: subgrid) {
-  /* (141 px: the window's own hairline is counted in its first row, and the picture keeps 140) */
   html.toy .work { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(141px, auto) auto auto auto; align-content: start; gap: 0; }
   html.toy .win { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: 1 / span 3; }
   html.toy .slot-main { align-self: stretch; min-height: 0; }
@@ -1469,17 +907,8 @@ html.toy .feat-bar .pane-sub { display: block; height: 20px; padding: 0 10px; li
 html.toy .win .status-row { align-items: flex-start; min-height: 0; padding: 2px 8px 5px 10px; }
 html.toy .status { height: calc(2 * 1.3em); overflow-y: auto; font-size: 13.5px; line-height: 1.3; touch-action: pan-y; }
 html.toy #startover { height: 34px; margin-top: 2px; }
-/* the cuts: every card is its tab, side by side and all of one size (its number and its dots: his note of Sun 6 Dec
-   2026, 15:40, "one of the tabs is really large because it lists the whole centers we're cutting. I think the tabs
-   should be uniform in size"); the open cut's tab is lit, its two keys stand at the end of the tabs' line, and its
-   two rows under them all. The box keeps room for a line of tabs and two rows whatever is in it (a mirror has no
-   Twist, a surface no cut yet); with more tabs than one line holds it grows by a line, and beyond two fifths of the
-   screen it scrolls in itself. */
 html.toy .cards { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px 6px; min-height: 130px; max-height: 42vh; padding: 6px 8px; border: 1px solid var(--hairline); border-radius: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
-html.toy .card { display: contents; }
-html.toy .card-head { display: contents; }
-/* (a tab is 64 px wide, and narrower, down to 48, where that lets all the tabs and the open cut's two keys, 84 px
-   of them, share the one line: five cuts or six on a phone. --n is how many tabs there are: buildCards) */
+html.toy .card, html.toy .card-head { display: contents; }
 html.toy .card-pick { order: 1; flex: none; justify-content: center; gap: 5px; width: clamp(48px, calc((100% - 90px) / var(--n, 1) - 6px), 64px); height: 38px; padding: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
 html.toy .card-pick .no { padding: 0 4px; }
 html.toy .card[data-word="1"] .card-pick { width: auto; padding: 0 10px; }
@@ -1492,7 +921,6 @@ html.toy .card:not([data-open="1"]) .card-head > :not(.card-pick), html.toy .car
 html.toy .card .row { order: 3; flex: 1 1 100%; min-height: 34px; }
 html.toy .card .btn-quiet { height: 32px; }
 html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; }
-/* (a phone held sideways: the cuts stand beside the picture, not under it) */
 @media (max-height: 520px) and (min-width: 600px) and (max-width: 899px) {
   html.toy .work { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; }
   html.toy .win { display: flex; flex: 1 1 0; min-width: 0; max-height: 100%; }
@@ -1503,7 +931,6 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 @media (min-width: 900px) {
   html.toy .seg { flex-wrap: wrap; }
   html.toy .custom-field { flex: 1 1 110px; width: auto; max-width: 300px; }
-  /* (two columns, as on the full page: the window in the first, as tall as the screen leaves, and in it the picture gives way) */
   html.toy .work { display: grid; grid-template-rows: minmax(0, 1fr); align-content: normal; align-items: start; gap: 12px; }
   html.toy .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   html.toy .win { display: flex; grid-row: auto; position: static; max-height: 100%; }
@@ -1511,97 +938,29 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   html.toy .side { grid-row: auto; margin-top: 0; min-height: 0; max-height: 100%; overflow-y: auto; }
 }
 
-/* ---- Repro replay bar (dynamically mounted ONLY when ?repro= / #repro= mode is active) ---- */
-.repro-bar {
-  position: fixed;
-  left: max(12px, env(safe-area-inset-left, 0px));
-  bottom: max(12px, env(safe-area-inset-bottom, 0px));
-  z-index: 900;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: min(440px, calc(100vw - 24px));
-  padding: 8px 10px;
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--ground);
-  color: var(--ink);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-  font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-variant-numeric: tabular-nums;
-}
-.repro-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.repro-title {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.repro-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-.repro-btn {
-  padding: 3px 7px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-.repro-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.repro-btn.is-on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.repro-close {
-  padding: 3px 6px;
-}
-.repro-meta {
-  color: var(--faint);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.repro-status {
-  color: var(--ink);
-  font-size: 11.5px;
-}
+/* Repro replay bar (?repro= / #repro= only) */
+.repro-bar { position: fixed; left: max(12px, env(safe-area-inset-left, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 900; display: flex; flex-direction: column; gap: 4px; max-width: min(440px, calc(100vw - 24px)); padding: 8px 10px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.repro-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.repro-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repro-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.repro-btn { padding: 3px 7px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.repro-btn:disabled { opacity: 0.5; cursor: default; }
+.repro-btn.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.repro-close { padding: 3px 6px; }
+.repro-meta { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repro-status { color: var(--ink); font-size: 11.5px; }
 
-
-/* Play's path (path-pop.js): the card under the Play key, opened by holding the key. His note of Sun 6 Dec 2026, 18:41. */
+/* Play's path popover (path-pop.js) */
 #go2 { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-.path-pop {
-  position: fixed; z-index: 40; box-sizing: border-box; width: min(320px, calc(100vw - 16px));
-  padding: 12px 14px 12px; border: 1px solid var(--hairline); border-radius: 12px;
-  background: var(--ground); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,0.22); font-size: 14.5px;
-}
+.path-pop { position: fixed; z-index: 40; box-sizing: border-box; width: min(320px, calc(100vw - 16px)); padding: 12px 14px 12px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,0.22); font-size: 14.5px; }
 .path-pop[hidden] { display: none; }
 .path-head { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
 .path-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; }
 .path-row[hidden] { display: none; }
 .path-lab { flex: none; width: 42px; color: var(--muted); font-size: 13.5px; }
-/* (the longest pace, "×11.31", is 45.9 px of words in the Mac's own font: in a box of 46 a font a little wider
-   would shorten the slider beside it as the pace passed ten) */
 .path-out { flex: none; min-width: 52px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13.5px; }
 .path-row input[type="range"] { flex: 1 1 auto; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
-.path-key {
-  min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--card); color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
-}
+.path-key { min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .path-key[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .path-key:disabled { opacity: 0.45; cursor: default; }
 .path-dial { flex: none; touch-action: none; cursor: pointer; border-radius: 50%; }

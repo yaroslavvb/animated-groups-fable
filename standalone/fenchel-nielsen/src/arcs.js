@@ -1,15 +1,5 @@
-// arcs.js — a line of the hyperbolic plane, laid into a canvas path as the arc of a circle it is.
-//
-// His note of Thu 3 Dec 2026, late: "when scrolling, my lines are kind of broken ... Find a way to keep lines looking
-// smooth and round without sacrificing speed performance". A line of the pattern (a mirror, a stretch of a crown's
-// mirror from corner to corner, the cut that would be made) is an arc of a circle in the Poincaré disc and in the
-// half-plane. Until then disc.js laid it into its path as straight pieces: 40 of them for a mirror at rest and, since
-// the motion's level of detail of that evening, 6 while the picture moved, which showed as a line with corners in it
-// and a short arc near the rim as half a hexagon. Laid as the arc itself it is one piece: less to build and to stroke
-// than the six were, and round at any speed, so nothing about a line changes when the picture starts or stops.
-//
-// Screen coordinates throughout: x to the right, y DOWN, in px. The disc has its middle at (cx, cy) and radius Rpx; a
-// point (p0, p1, p2) of the hyperboloid stands at (cx + Rpx p0 / (1 + p2), cy − Rpx p1 / (1 + p2)).
+// arcs.js — exact Poincaré-disc circular arcs (with parabolic fallback for tiny curvatures) on canvas paths.
+// Screen coordinates: x right, y down (px), disc centered at (cx, cy) with radius Rpx.
 
 /** Below this much of its circle's diameter a chord's arc is laid as a parabola (see arcOn). */
 export const FLAT = 0.06;

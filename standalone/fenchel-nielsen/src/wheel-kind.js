@@ -1,31 +1,4 @@
-// wheel-kind.js — is a wheel event a mouse's wheel, or two fingers on a trackpad?
-//
-// His note of Mon 7 Dec 2026, 10:14: "If I'm using the mouse, the mouse button should zoom in and out. Right now
-// it's scrolling up and down in the pattern view, but it should zoom in and out instead." A browser sends both as
-// `wheel` and does not say which. What tells them apart:
-//   - a mouse's wheel turns in notches. Chrome and Safari tell of them in the old `wheelDeltaY`, 120 to the notch,
-//     whatever `deltaY` says (on a Mac it is a few pixels, sped up by the system; elsewhere 100). Firefox counts in
-//     lines (`deltaMode` 1).
-//   - two fingers on a trackpad come in pixels, with `wheelDeltaY` three times `deltaY` the other way, and sooner or
-//     later a little sideways.
-// One swipe is one stream (events less than GAP ms apart): once anything in it has looked like a trackpad it is a
-// trackpad to its end, so a fast swipe whose numbers happen to fall on a notch does not start to zoom.
-// A mouse whose top is a touch surface (a Magic Mouse) sends what a trackpad sends, and is taken for one.
-//
-// His note of Mon 7 Dec 2026, 21:28, at 2∗2 on the globe: "the scroll wheel on two star two is sometimes zooming in
-// out, and other times it's scrolling, it's rotating the [planet] instead". A Mac speeds a mouse's notches up when
-// they come fast. Chrome tells of a slow notch as 4 px (a tenth of a line, at 40 px to the line), of one ten times
-// as fast as 40 px, and counts 120 for the notch either way (Chromium, components/input/
-// web_input_event_builders_mac.mm). 40 px against 120 is what a trackpad's 40 px looks like, three to the pixel:
-// that notch was taken for a trackpad, and the rest of the spin with it, so the wheel turned the globe. The second
-// notch of a quick spin is already such a one (the page's record of that minute has a spin of 44 px in 16 ms: 4 px
-// and 40).
-//
-// So one event alone is a 'mouse', a 'pad', or 'either': a notch's count with three to the pixel and nothing
-// sideways. An 'either' is what its stream is. Where its stream is nothing yet, it is what the last event that
-// told was (a hand does not go from a wheel to a trackpad between two notches), and where none has told, a mouse:
-// two fingers do not begin at 40 px with nothing sideways, and a wheel's first notch after a rest is a slow one,
-// which tells.
+// wheel-kind.js — Classifies wheel events into mouse notches vs two-finger trackpad streams (sticky per stream).
 export const WHEEL = Object.freeze({ gap: 220, notch: 120, zoom: 0.14, most: 0.42 });
 
 /** One event alone: 'mouse', 'pad', or 'either' (it could be the one or the other). */

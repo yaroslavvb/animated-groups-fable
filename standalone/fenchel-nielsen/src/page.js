@@ -590,6 +590,10 @@ function guestStage(quiet) {
   if (mainTab !== 'surface') setMain('surface', quiet);
 }
 
+const invalidateLayouts = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); };
+const redrawAll = () => { fluid.markDirty(); dirty2 = dirty3 = true; request(); };
+const onMq = (el, fn) => { if (el) (el.addEventListener ? el.addEventListener('change', fn) : el.addListener?.(fn)); };
+
 function setMain(tab, quiet = false) {
   ensureGeoFresh();
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
@@ -614,10 +618,9 @@ function setMain(tab, quiet = false) {
   governor.suppressMotionAdaptation(1200);
   governor.resetWindow();
   if (!shown3()) stage.stop();
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
+  invalidateLayouts();
   if (shown2() && paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
-  fluid.markDirty();
-  dirty2 = dirty3 = true; request();
+  redrawAll();
   if (!quiet) address();
 }
 
@@ -642,11 +645,10 @@ function setDecompose(on, quiet = false) {
   disc.resetNames();
   if (about) about.refresh();
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
+  invalidateLayouts();
   if (shown2() && paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
-  fluid.markDirty();
   stage.setCuff(on, still || !cuffSet);
-  dirty2 = dirty3 = true; request();
+  redrawAll();
   if (!quiet) { address(); if (on) chromeUI.reveal($('bench')); }
 }
 
@@ -675,9 +677,8 @@ function setToy(on, { quiet = false } = {}) {
     rootEl.classList.toggle('toy', on);
     syncOpen();
     try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
-    disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
-    fluid.markDirty();
-    dirty2 = dirty3 = true; request();
+    invalidateLayouts();
+    redrawAll();
     fitMain();
     viewsUI.placeViewsNote();                                // (a views' note that is up: a drawer no more, or one again)
   }
@@ -774,6 +775,33 @@ const markPatternDirty = () => {
   request();
 };
 
+function shiftPvFlat(dx, dy) {
+  if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1];
+}
+function mapPvFlat(at) {
+  if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]);
+}
+function stepRingX(dWx, recordTrip = false) {
+  shiftPvFlat(dWx, 0);
+  pan(m, [0, 0], [dWx, 0]);
+  m.st.view[5] = 0; if (m.euclid) fenceFlat(); m.st.view[5] = 0;
+  moves++; pageLoop.camAcc.addE([1, 0, dWx, 0], inTick);
+  if (recordTrip) trip += Math.abs(dWx);
+  disc.carryFlat(dWx, 0); movedAt = performance.now();
+  markPatternDirty();
+}
+function rotateFlatAbout(a, px = 0, py = 0) {
+  const c = Math.cos(a), s = Math.sin(a);
+  const tx = px - c * px + s * py, ty = py - s * px - c * py;
+  const R = [c, -s, tx, s, c, ty, 0, 0, 1];
+  const at = (q) => [R[0] * q[0] + R[1] * q[1] + tx, R[3] * q[0] + R[4] * q[1] + ty, 1];
+  mapPvFlat(at);
+  m.st.view = mul(R, m.st.view); moves++;
+  pageLoop.camAcc.addE([c, s, tx, ty], inTick);
+  disc.carryFlatBy(at); movedAt = performance.now();
+  return { at };
+}
+
 function movePattern(from, to, batch = false, anew = false) {
   if (m.kind === 'B') return;
   probedSlideId = null;
@@ -795,26 +823,15 @@ function movePattern(from, to, batch = false, anew = false) {
     }
     if (ec === 'ring') {
       const dTh = Math.atan2(Math.sin(to[0] - from[0]), Math.cos(to[0] - from[0]));
-      const dWx = activeEuclidGeom().ringKappa * dTh;
-      if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dWx, pv[k][1], 1];
-      pan(m, [0, 0], [dWx, 0]);
-      m.st.view[5] = 0; if (m.euclid) fenceFlat(); m.st.view[5] = 0;
-      moves++; pageLoop.camAcc.addE([1, 0, dWx, 0], inTick); trip += Math.abs(dWx);
-      disc.carryFlat(dWx, 0); movedAt = performance.now();
-      markPatternDirty();
+      stepRingX(activeEuclidGeom().ringKappa * dTh, true);
       return;
     }
     if (ec === 'logpolar') {
-      const dTh = to[0] - from[0], dLogR = to[1] - from[1], a = -dTh;
-      const c = Math.cos(a), s = Math.sin(a), R = [c, -s, 0, s, c, 0, 0, 0, 1];
-      const at = (q) => [R[0] * q[0] + R[1] * q[1], R[3] * q[0] + R[4] * q[1], 1];
-      if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]);
-      m.st.view = mul(R, m.st.view);
-      pageLoop.camAcc.addE([c, s, 0, 0], inTick);
+      const dTh = to[0] - from[0], dLogR = to[1] - from[1];
+      rotateFlatAbout(-dTh);
       lpPanY = clampLpPanY(lpPanY - dLogR);
       if (disc.setLpPanY) disc.setLpPanY(lpPanY);
-      moves++; trip += Math.hypot(dTh, dLogR);
-      disc.carryFlatBy(at); movedAt = performance.now();
+      trip += Math.hypot(dTh, dLogR);
       markPatternDirty();
       return;
     }
@@ -825,7 +842,7 @@ function movePattern(from, to, batch = false, anew = false) {
     }
     const frieze = isFrieze(m);
     let dx = to[0] - from[0], dy = frieze ? 0 : to[1] - from[1];
-    if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1];
+    shiftPvFlat(dx, dy);
     const x0 = m.st.view[2], y0 = m.st.view[5];
     pan(m, from, frieze ? [to[0], from[1]] : to);
     if (frieze) m.st.view[5] = 0;
@@ -874,22 +891,8 @@ function turnPattern(p, a, free = false, own = false) {
       if (disc.setRiemannView) disc.setRiemannView(riemannView);
       moves++; movedAt = performance.now(); markPatternDirty(); return;
     }
-    if (ec === 'ring' && !free) {
-      const dWx = -activeEuclidGeom().ringKappa * a;
-      if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dWx, pv[k][1], 1];
-      pan(m, [0, 0], [dWx, 0]);
-      m.st.view[5] = 0; if (m.euclid) fenceFlat(); m.st.view[5] = 0;
-      moves++; pageLoop.camAcc.addE([1, 0, dWx, 0], inTick);
-      disc.carryFlat(dWx, 0); movedAt = performance.now(); markPatternDirty(); return;
-    }
-    if (ec === 'logpolar' && !free) {
-      const c = Math.cos(a), s = Math.sin(a), R = [c, -s, 0, s, c, 0, 0, 0, 1];
-      const at = (q) => [R[0] * q[0] + R[1] * q[1], R[3] * q[0] + R[4] * q[1], 1];
-      if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]);
-      m.st.view = mul(R, m.st.view); moves++;
-      pageLoop.camAcc.addE([c, s, 0, 0], inTick);
-      disc.carryFlatBy(at); movedAt = performance.now(); markPatternDirty(); return;
-    }
+    if (ec === 'ring' && !free) { stepRingX(-activeEuclidGeom().ringKappa * a, false); return; }
+    if (ec === 'logpolar' && !free) { rotateFlatAbout(a); markPatternDirty(); return; }
     if (isFrieze(m) && !free) return;
     if (!free && !own && lockedRosette()) {
       const P = rosettePoint(), h = handFlat();
@@ -897,15 +900,9 @@ function turnPattern(p, a, free = false, own = false) {
       p = P;
       if (Math.abs(a) < 1e-12) return;
     }
-    const c = Math.cos(a), s = Math.sin(a), R = [c, -s, p[0] - c * p[0] + s * p[1], s, c, p[1] - s * p[0] - c * p[1], 0, 0, 1];
-    const at = (q) => [R[0] * q[0] + R[1] * q[1] + R[2], R[3] * q[0] + R[4] * q[1] + R[5], 1];
-    if (pv && pv.a) for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]);
-    m.st.view = mul(R, m.st.view); moves++;
-    pageLoop.camAcc.addE([c, s, R[2], R[5]], inTick);
     const x0 = m.st.view[2], y0 = m.st.view[5];
-    const held = m.euclid && !free && fenceFlat();
-    disc.carryFlatBy(at); movedAt = performance.now();
-    if (held) {
+    rotateFlatAbout(a, p[0], p[1]);
+    if (m.euclid && !free && fenceFlat()) {
       const hx = m.st.view[2] - x0, hy = m.st.view[5] - y0;
       disc.carryFlat(hx, hy);
       pageLoop.camAcc.addE([1, 0, hx, hy], inTick);
@@ -1436,6 +1433,10 @@ function flushSlide(moving = true) {
   return moving ? paneBuild(true) : null;
 }
 
+function finishTopologyEdit(afterFn) {
+  buildCards(); say(''); say(); paneBuild(false); address(); redrawAll();
+  if (afterFn) afterFn();
+}
 function cutNow() {
   flushSlide(false); ensureGeoFresh(); ensureLayoutFresh();
   if (sel.length !== 2) return;
@@ -1448,8 +1449,7 @@ function cutNow() {
   const view = viewOf();
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null; openCut = r.id;
-  buildCards(); say(''); say(); paneBuild(false); address();
-  fluid.markDirty(); dirty2 = dirty3 = true; request();
+  finishTopologyEdit();
 }
 function joinNow(id) {
   flushSlide(false); ensureGeoFresh(); ensureLayoutFresh();
@@ -1462,8 +1462,8 @@ function joinNow(id) {
   sel = sel.filter((e) => !(e.c !== undefined && e.c === id));
   if (active === id) active = null;
   if (openCut === id) openCut = null;
-  refreshPreview(); buildCards(); say(''); say(); paneBuild(false); address();
-  fluid.markDirty(); dirty2 = dirty3 = true; request();
+  refreshPreview();
+  finishTopologyEdit();
 }
 
 const EYE0 = { az: -0.32, el: 0.2, zoom: 1, roll: 0 };
@@ -1714,7 +1714,7 @@ function theme() {
   if (unfView) unfView.theme();
   fluid.markDirty(); dirty2 = dirty3 = true; request();
 }
-if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
+onMq(mq, theme);
 
 function fitMain() {
   if (!slotMain || chromeUI.isFull()) return;
@@ -1722,8 +1722,8 @@ function fitMain() {
   if (fitMain.top === top) return;
   fitMain.top = top;
   rootEl.style.setProperty('--main-top', top + 'px');
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
-  fluid.markDirty(); dirty2 = dirty3 = true; request();
+  invalidateLayouts();
+  redrawAll();
 }
 
 const inputUI = installPageInputListeners({
@@ -1761,7 +1761,7 @@ loop.bindVisibility(document, {
 
 pageFidelity.initScreenWatch();
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); toyAsked = asked === true; setToy(toyDue(), { quiet: true }); }
-{ const on = () => setToy(toyDue(), { quiet: true }); if (phoneMq) { if (phoneMq.addEventListener) phoneMq.addEventListener('change', on); else if (phoneMq.addListener) phoneMq.addListener(on); } }
+onMq(phoneMq, () => setToy(toyDue(), { quiet: true }));
 if (jetsLike(printWant) && !chainGl) printWant = 'chain';
 {
   let d = null;

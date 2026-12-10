@@ -1,36 +1,4 @@
-// zipview.js — "Zip it up": the surface made from one patch, a zip at a time, forward and back.
-//
-// His ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how this surface is
-// constructed using patches. IE, this visualization -- https://spacesheep.dev/@yaroslavvb/classification-of-surfaces
-// #prove&k=strange, have a simple forward/backward navigation that lets me go forward or backward in the
-// zipping/unzipping process."
-//
-// The bookkeeping, the drawing and the motion of a zip are Classification of Surfaces' own (zipper/engine.js,
-// view.js, moves.js, on its stage and The Folding's renderer), bundled into this page; nothing of them is changed.
-// What is here: the patch of THIS surface (zipword.js), a fixed order of zips, and a player that runs a zip's
-// motion forward or backward.
-//
-// It opens on the patch in pieces (zippieces.js; his note the same day: "should start with pieces laid out like in
-// [that page's strange surface] (maybe grouped by types, bands together, rings together, the middle separate)"):
-// the middle, and round it a piece for each feature, like pieces together. The first presses of Zip bring them to
-// the middle a kind at a time, and the whole settles into the one patch. That part is drawn here, with that page's
-// own flat polygons and edge lines; from the one patch on, everything is as it was.
-//
-// A zip's motion is a list of phases inside moves.js (playZip plays them and does not hand them out). They are
-// taken from it by playing the zip once on a stage that draws nothing: it notes each phase's scene and its step
-// function and goes straight on to the next. The phases are then played on the real stage, in order with u from 0
-// to 1, or in reverse order with u from 1 to 0: every phase's picture is a function of u alone.
-//
-// Until Sun 6 Dec 2026 the view covered the whole screen, with a head, a title, a Close key, a key to start over and
-// two wide keys that read Zip and Unzip. His note of that day, 15:39: "The zip it up interface needs to be improved.
-// Maybe, uh, maybe give a small explanation of what I'm doing, but, uh, the interface doesn't look uniform with the
-// rest of the application, so it needs to be redesigned. Maybe have a little question mark where people can click to
-// figure out what the zip it up functionality actually doing." So it plays in the Surface's own box, as Unfold does
-// (unfoldview.js), under the box's own keys, and the two have one strip at the box's foot (page.css, .jbar): a key
-// back, a rail, a key on, a question mark. The rail has a stop for each step, in the colour of the pair that step
-// zips; dragged, it goes straight to a step (so the key to start over is gone: the rail's left end, or Home). The
-// zipper's key on the Surface shuts the view, the round arrow resets its eye, and the question mark opens a few
-// sentences on what zipping is (guesthelp.js). The picture is still Classification of Surfaces', with its own eye.
+// zipview.js — Interactive "Zip it up" patch-assembly player inside the Surface stage using Classification of Surfaces.
 
 import { fromWords, zip, zips, isDone, countsOf } from '../../classification-of-surfaces/src/zipper/engine.js';
 import { buildScene, nextLooks, polyLook, rimKeys, makeNeighbours, fits, ballOf, slots } from '../../classification-of-surfaces/src/zipper/view.js';
@@ -339,32 +307,33 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     }, 16);
   }
 
-  /** Play a step's motion: dir +1 the zip, -1 the zip run backwards. land() when it is over, or cut short. */
-  function play(s, dir, land) {
-    const phases = stage.R.ok && !stage.R.reducedMotion ? capture(s) : [];
-    if (!phases.length) { land(); return; }
-    plays++;
-    // (the dots of the points zipped before this step keep their places while it runs)
-    const dots = dotsFor(all.steps.indexOf(s), s.looks0);
-    stage.extraMarkers = dots.length ? () => dots : null;
+  function runPhases(phases, dir, stepPhase, land) {
     let i = dir > 0 ? 0 : phases.length - 1, stop = null, over = false;
     const run = () => {
       if (over) return;
       if (i < 0 || i >= phases.length) { over = true; busy = null; if (onIdle) onIdle(); land(); return; }
       const ph = phases[i]; i += dir;
-      if (!ph.scene && dir < 0) { run(); return; }                    // (the rest at a zip's end: nothing to run backwards)
-      if (ph.scene) { ph.step(dir > 0 ? 0 : 1); stage.setScene(ph.scene, ph.frame, false); }
-      stop = animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.step(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
+      stop = stepPhase(ph, run);
     };
     busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); land(); } };
     els.root.dataset.busy = '1';
     run();
   }
-  /**
-   * Step k of the putting together: its pieces slide straight in to the middle (or, two pieces alone, to each
-   * other), and after the last the corners where they met move out, and the whole is the regular patch. dir -1: the
-   * same run backwards. Nothing turns, and nothing moves that is not coming in.
-   */
+
+  /** Play a step's motion: dir +1 the zip, -1 the zip run backwards. land() when it is over, or cut short. */
+  function play(s, dir, land) {
+    const phases = stage.R.ok && !stage.R.reducedMotion ? capture(s) : [];
+    if (!phases.length) { land(); return; }
+    plays++;
+    const dots = dotsFor(all.steps.indexOf(s), s.looks0);
+    stage.extraMarkers = dots.length ? () => dots : null;
+    runPhases(phases, dir, (ph, run) => {
+      if (!ph.scene && dir < 0) { run(); return null; }
+      if (ph.scene) { ph.step(dir > 0 ? 0 : 1); stage.setScene(ph.scene, ph.frame, false); }
+      return animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.step(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
+    }, land);
+  }
+  /** Piece-assembly animation before zipping (dir +1 joins a group to the middle; -1 reverses). */
   function playPre(k, dir, land) {
     if (!stage.R.ok || stage.R.reducedMotion) { land(); return; }
     plays++;
@@ -375,18 +344,10 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     if (dir < 0) { live.j[k] = 1; if (last) live.v = 1; }
     stage.extraMarkers = pieceLabels(live);
     stage.setScene(piecesScene(live), { center: [0, 0, 0], radius: dir < 0 && last ? FLAT : apart }, false);
-    let i = dir > 0 ? 0 : phases.length - 1, stop = null, over = false;
-    const run = () => {
-      if (over) return;
-      if (i < 0 || i >= phases.length) { over = true; busy = null; if (onIdle) onIdle(); land(); return; }
-      const ph = phases[i]; i += dir;
-      // (the view closes in on the patch as it settles, and draws back as it comes apart again)
+    runPhases(phases, dir, (ph, run) => {
       if (ph.radius) stage.R.setFrame({ center: [0, 0, 0], radius: ph.radius[dir > 0 ? 1 : 0] }, false);
-      stop = animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.set(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
-    };
-    busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); land(); } };
-    els.root.dataset.busy = '1';
-    run();
+      return animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.set(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
+    }, land);
   }
   /** Whatever is in motion lands at once. */
   const settle = () => { if (busy) busy.finish(); };

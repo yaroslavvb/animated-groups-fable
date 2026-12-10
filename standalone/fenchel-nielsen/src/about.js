@@ -1,29 +1,4 @@
-// about.js — the ⓘ's card, on the screen: a sheet over the page that is read by pressing things.
-//
-// His ask, Fri 4 Dec 2026, late: "when clicking on i, it should pop up some information explaining why that orbifold
-// is significant. Maybe make it a larger card, which pops up on the screen and has compelling lay out ... personal
-// connections, maybe connections with other fields ... you can make this card interactive, so it pops up, and then
-// people can click to view more things ... This information card should be viewable on mobile and just let the
-// person explore a bit more background about this group, including the history. Use visual diagrams if needed ...
-// It shouldn't be very heavy on text, but heavy on history, connection, and people." And, while it was made: "the
-// focus has shifted. The Fenchel-Nielsen functionality is advanced, so it's hidden away, and instead they should
-// have more generally available information there."
-//
-// What comes up (cards.js has what it is made of):
-//   a card     of the surface on the page: its signature on a key with its sign, what it is called, what it is in a
-//              sentence, and a line of why it is worth knowing. Then the people on it, each a disc with two letters;
-//              its history, a line of years, each with a few words that open into a sentence or two; where it turns
-//              up in other fields; its relatives, each a key; and its kind. A surface that is not among the famous
-//              ones has its kind's card under its own head.
-//   a person   who they were, and every card they stand on, by year: a press goes to that card, with that line open.
-//   a field    every connection to it, on every card.
-//   everyone   all the people of the cards, by the year they were born.
-// Going from one to another is browsing: it changes nothing on the page. The arrow at the sheet's head leads back,
-// step by step. A relative's card says "Show it" where the page can open that surface; only that puts it up.
-// The cutting into pairs of pants has no place on a card unless the scissors are on: then the card of the surface on
-// the page has a last part that says how it comes apart, as the old card did.
-//
-// createAbout is the sheet; it draws by setting text in, so everything that comes from the cards goes through esc.
+// about.js — Interactive orbifold/people/fields info sheet (escaped HTML rendering from cards.js).
 
 import { CARDS, PEOPLE, FIELDS, cardFor, isGeneral, hueOf, signOf, sigOfCard, factsOf, readingOf, lifeOf, whenOf, initialsOf, chipName, peopleOf, standingOf, everyone, fieldLinks, placeOf, tokenOf, HUE, KIND } from './cards.js';
 import { signSvg, fieldSvg } from './emblem.js';
@@ -41,13 +16,10 @@ export function hueOfPerson(id) {
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return h;
 }
-/** The words for how many numbers a surface's shape takes. */
-/** How many of a card's people stand in sight before the key that brings the rest. */
 const SHOWN = 6;
-/** Everyone's page, by the year they were born: [from, to, the words over them]; null: the year is not given. */
+/** Birth-year buckets for the Everyone view; null selects people without a recorded birth year. */
 const ERAS = [[-9999, 1799, 'Born before 1800'], [1800, 1849, 'Born 1800 to 1849'], [1850, 1899, 'Born 1850 to 1899'], [1900, 1949, 'Born 1900 to 1949'], [1950, 9999, 'Born since 1950'], [null, null, 'Year of birth not given']];
 export const shapeWords = (n) => (n === 0 ? 'one shape only' : n === 1 ? 'one number of shape' : `${n} numbers of shape`);
-/** The words for a surface's geometry, on its pill. */
 export const geometryWords = (f) => (f.rosette ? 'Flat: a rosette' : f.frieze ? 'Flat: a frieze' : f.flat ? 'Flat: a wallpaper' : f.geometry === 'No geometry' ? 'Bad: no geometry' : f.geometry);
 
 /**

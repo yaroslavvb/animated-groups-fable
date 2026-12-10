@@ -6,12 +6,9 @@
 // all T in SO^+(2,1) while keeping exact ray-sample counts and test invariants in pattern.js untouched.
 
 function evalCatmullH2(p0, p1, p2, p3, t) {
-  const t2 = t * t;
-  const t3 = t2 * t;
-  const w0 = 0.5 * (-t + 2 * t2 - t3);
-  const w1 = 0.5 * (2 - 5 * t2 + 3 * t3);
-  const w2 = 0.5 * (t + 4 * t2 - 3 * t3);
-  const w3 = 0.5 * (-t2 + t3);
+  const t2 = t * t, t3 = t2 * t;
+  const w0 = 0.5 * (-t + 2 * t2 - t3), w1 = 0.5 * (2 - 5 * t2 + 3 * t3);
+  const w2 = 0.5 * (t + 4 * t2 - 3 * t3), w3 = 0.5 * (-t2 + t3);
   let x = w0 * p0[0] + w1 * p1[0] + w2 * p2[0] + w3 * p3[0];
   let y = w0 * p0[1] + w1 * p1[1] + w2 * p2[1] + w3 * p3[1];
   let z = w0 * p0[2] + w1 * p1[2] + w2 * p2[2] + w3 * p3[2];
@@ -25,6 +22,13 @@ function evalCatmullH2(p0, p1, p2, p3, t) {
   }
   const invN = 1 / Math.sqrt(n2);
   return [x * invN, y * invN, z * invN];
+}
+
+function evalCatmullE2(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  const w0 = 0.5 * (-t + 2 * t2 - t3), w1 = 0.5 * (2 - 5 * t2 + 3 * t3);
+  const w2 = 0.5 * (t + 4 * t2 - 3 * t3), w3 = 0.5 * (-t2 + t3);
+  return [w0 * p0[0] + w1 * p1[0] + w2 * p2[0] + w3 * p3[0], w0 * p0[1] + w1 * p1[1] + w2 * p2[1] + w3 * p3[1], 1];
 }
 
 function copyStrandMeta(out, poly, open, hiPrev, hiNext) {
@@ -190,18 +194,7 @@ export function subdivideE2(poly, opts = {}) {
     const sub = subs[i];
     out[ptr++] = p1;
     for (let s = 1; s < sub; s++) {
-      const t = s / sub;
-      const t2 = t * t;
-      const t3 = t2 * t;
-      const w0 = 0.5 * (-t + 2 * t2 - t3);
-      const w1 = 0.5 * (2 - 5 * t2 + 3 * t3);
-      const w2 = 0.5 * (t + 4 * t2 - 3 * t3);
-      const w3 = 0.5 * (-t2 + t3);
-      out[ptr++] = [
-        w0 * p0[0] + w1 * p1[0] + w2 * p2[0] + w3 * p3[0],
-        w0 * p0[1] + w1 * p1[1] + w2 * p2[1] + w3 * p3[1],
-        1,
-      ];
+      out[ptr++] = evalCatmullE2(p0, p1, p2, p3, s / sub);
     }
   }
   if (open) out[ptr] = poly[m - 1];

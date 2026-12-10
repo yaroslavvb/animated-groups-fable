@@ -1,133 +1,10 @@
-// jets.js — the Jets print: the Fluid simulation, fed by the surface's own features and by nothing else.
-//
-// His ask (Fri 4 Dec 2026): "Implement a new pattern type called "Jets" for the fenchel-nielsen-cut.html page. The
-// idea is that I have a few strategically placed Jets which are constantly producing stuff, it's a variation on
-// "Fluid" pattern, except I don't have a way of drawing, except there are some predetermined Jets which are always
-// streaming, and I can use my finger to navigate on the orbifold. Find some way to make this visually appealing. Use
-// nice colors and come up with a way to place them on all of the pre-coded orbifolds: everything in the famous
-// orbifold list and also the ones which are listed at the top in the orbifold selector".
-//
-// And the same afternoon, once he had looked at them: "Redo the jets placement in Jets pattern of the Fenchel-Nielsen
-// visualizer to ideally avoid any black space. So they should be aimed so that fluid eventually fills everything, if
-// possible. Check this for all the famous orbifolds." With two notes of that day: on 238, "there's big black holes
-// around generators ... the generators three and two are fine, but the generator eight, there's a kind of a hole
-// there"; on *333, it "looks suspiciously symmetric ... need to make sure that for the jets visualization that,
-// things are offset when possible".
-//
-// WHY THERE WAS BLACK. Four reasons, and aim alone answers none of them in full:
-//   1. the ink faded, so ground far from every nozzle went dark again;
-//   2. a flow with a turn of order n about a point is at rest AT the point, and its speed towards it grows as
-//      r^(n-1) (two mirrors meeting at pi/n do the same to their corner): ink closes in on a point of order 2 in
-//      a second or two, on one of order 3 slowly, on one of order 8 hardly at all, however the stream is aimed.
-//      The hole is the larger the higher the order;
-//   3. a cusp and a funnel's flare run on for ever, and a stream's push dies in two or three seconds;
-//   4. where the streams of a symmetric surface part (midway between its pinwheels) none of them arrives.
-// So the placement below aims the streams apart and along the mirrors, the ink no longer fades (JET_ENGINE.dyeFade),
-// a WELL stands where no stream can come, and what is left takes ink by the SEEP.
-//
-// THE RULE: every feature of the surface carries a jet (a cusp, a handle and a funnel two), in the feature's own
-// colour, and it blows from the feature into the body of the surface.
-//
-//   a cone point of order n     beside the point, blowing away from it and round it: the group's rotations make it a
-//                               pinwheel of n streams. The n streams share TUNE.share nozzle widths between them,
-//                               so the eight of an order 8 are thin and leave one another a way out. The nozzle
-//                               stands off the frame's axis (the line to a neighbouring feature) by about a quarter
-//                               of pi/n, or three quarters, by the feature's number: never nearer than 0.15 of that
-//                               angle to a line a mirror could lie on, or to the line midway between two of them.
-//                               ON the point, a well
-//   a corner of order n         TUNE.lean of the way across one wedge, from the mirror that has the surface on its
-//                               left as one leaves the corner, blowing out and a little into the wedge. The mirrors
-//                               make it one stream in every wedge; and since every corner starts from the mirror on
-//                               the same hand, the corners of a kaleidoscope send one current round its boundary:
-//                               each mirror of a triangle has one corner's stream beside it. On the corner, a well
-//   a cusp                      two jets by its horocycle of length 1. One stands just inside it and blows up the
-//                               cusp and a little round it: what goes up a dead end comes back down beside it. The
-//                               other stands half a turn further on, just outside, and blows out into the body.
-//                               Up the cusp, above the first, TUNE.deep wells one above another
-//   a corner at infinity        the same, in the middle of a strip between two of its mirror's lines
-//   a handle                    two jets, one in the colour of each of its mouths: one on the waist, blowing through
-//                               it, and one half the waist further on, blowing round it
-//   a mirror, a crosscap        beside its line, blowing away from it: the mirror shows the stream twice, back to
-//                               back; a crosscap's glide shows it on alternate sides. A line that is all the surface
-//                               has (the sphere's * and x) carries three jets, each in its own colour; two where
-//                               the surface has one other feature
-//   a funnel                    two jets in its colour: one on its cuff, blowing into the surface, and one beyond
-//                               the cuff, blowing out along the flare (TUNE.out). A surface that is all funnel
-//                               (ff, 22f) has no body: there the jets blow along the core, opposite ways on its two
-//                               sides, each turned TUNE.splay out into the flare
-//   a frieze's open end         at the edge of the band, blowing into it
-//   a rosette's dot             the plane of a rosette (n•, ∗n•) runs off for ever, and the dot is where to: its jets
-//                               stand on a ring round the kept point, at the edge of sight, and blow IN, turned the
-//                               other way round than the point's own pinwheel blows out, so that the two colours meet
-//                               and roll up between them. With mirrors, the corner's stream goes out beside one mirror
-//                               of its wedge and the dot's comes in beside the other. The plane with one mirror (∗•):
-//                               the mirror's jet at the middle, and the dot's come in along the line from above and
-//                               from below. The plane with nothing (•): three jets, each in its own colour, unevenly
-//                               round the middle, each blowing past it
-//   nothing at all              the torus: two jets either side of the marked point, each blowing past the other.
-//                               The bare sphere: four, at the corners of a tetrahedron
-//
-// A WELL gives ink and no push: a disc of ink with an edge, laid once in TUNE.every frames, in its feature's colour
-// as it drifts between the two tones (WELL_SEC). On a cone point or a corner it is TUNE.well nozzle radii wide. Up a
-// cusp the wells are TUNE.bore wide in the surface's own units, alternate tones, the lowest where the cusp is
-// TUNE.brim nozzle radii round.
-//
-// THE SEEP is the engine's (fluid-gl.js, SEEP_DYE_FS; its numbers are JET_ENGINE's): ground that holds less ink than
-// seepCap takes thin ink UNDER what it holds, in the colour of the ink a few cells round it. It is what fills the far
-// side of a funnel's flare, the top of a cusp, the points where streams part and the coarse cells by the rim, in about
-// twenty seconds. Ink that a stream carries is full ink, so the streams stay the brightest thing in the picture.
-// Measured on the 105 pre-coded surfaces (tools/jets-gallery.mjs): 20 s after they open 103 have no bare ground, and
-// a minute after none has more than 0.4 % of its picture bare (23f, thin creases in its flare).
-//
-// HOW WIDE. On a hyperbolic surface, by the room each jet has: the body's area and the funnels' flare (out to
-// TUNE.flare from their cuffs) are shared out among the jets, and a nozzle's radius is TUNE.room of the side of its
-// share. On the plane and the sphere, and where the surface is all funnel, by the Fluid print's own brush.
-//
-// HOW FAR FROM THE FEATURE. Streams that start side by side shut one another's way out, so a nozzle stands TUNE.apart
-// of its radii from its nearest copy (round a cone point of order n that is a distance; in a wedge, a depth). Where
-// the feature has no room for that the nozzle is made narrower first.
-//
-// HOW HARD. A stream settles at TUNE.speed nozzle radii a second, whatever the surface's size: a small surface has
-// thin slow jets, a large one wide fast ones, and the pictures look alike.
-//
-// WHERE THE GRID IS TOO COARSE. The fluid lives on a grid laid over the Poincare disc, and its cells grow towards
-// the rim. On a surface of many handles some features stand out there, where no stream can be carried: such a
-// feature lends its colour to a jet on a ring round the middle of the fluid's domain instead (`moved`).
-//
-// A nozzle is a frame: its origin is where the ink enters, its x axis the way it blows. It is built in the frame the
-// page's scene gives the feature (the frames the Commas print ties its commas to: they move continuously under a
-// Length or a Twist), then carried into the fluid's fundamental domain and folded. test/jets.test.js checks, for
-// every pre-coded surface, that every feature has its jets and its wells, that they are finite, and that no nozzle
-// stands on a copy of itself.
-//
-// A nozzle stays where it is. What moves is the way it blows: it sways from side to side (in the frame's own sense,
-// so that a mirror image sways as a mirror image should), its push comes in slow waves, and its ink alternates
-// between two tones of its colour, which is what draws the bands that the flow then winds up.
-//
-// TWO LOOKS (JET_LOOKS). The one above is `fill`: ink that stays, so that no ground is bare. A day later he wrote of
-// it (Sat 5 Dec 2026): "I found it more artistically pleasing when I had some black spots. The thing I asked Fable to
-// refactor to cover no black spots because some of the black spots were static. There were some constant circles
-// around some of the high-order generators ... But the downside is that when I'm using the jets pattern setting,
-// there's less contrast, so find a way to improve contrast and keep it aesthetically pleasing. Maybe I need to add a
-// control"; and, of the simulation the Fluid print began from: "when I click, there are bright flashes of light, and
-// then it fades out, so I want this kind of contrast. Current jets: things are kind of just static brightness. I need
-// more contrast happening." So the page opens the Jets in the other look, `glow`, and a key in the picture goes back
-// to `fill`:
-//   the ink FADES again (dyeFade: to a third in four seconds), so a stream is brightest where it leaves its nozzle
-//   and goes dark as it ages: the dark is what the streams have not just crossed, and it moves as they do;
-//   every jet comes in FLASHES (jetFlash): a burst every few seconds, each jet in its own time, when it pushes more
-//   than twice as hard, its thread of ink widens and the ink is hot, white in its colour; between two bursts it
-//   streams on, weaker. So the brightness of the picture goes round from jet to jet;
-//   a WELL flashes too: it gives its ink for a second, hot at first, and then nothing for five, while what it gave
-//   fades. The points no stream comes to (the "constant circles") are lit and go dark by turns, and none of them is a
-//   black hole that stays;
-//   the SEEP keeps a floor of thin ink (seepCap 0.1 where `fill` has 0.7): ground that nothing reaches is dim, in the
-//   colour of what is nearest, and never quite bare.
-// On a light page the ink is not made white (TUNE.hot 0): white would be the colour of the ground there.
-//
-// Pure module: no DOM, no WebGL. The packets it makes are the Fluid engine's own (fluid-gl.js, queueSplat).
+// jets.js — Continuous feature-driven fluid nozzles & wells (`fill` vs `glow` looks).
+// Places jets/wells on orbifold features (cones, corners, cusps, handles, mirrors, crosscaps, funnels,
+// rosette dots, bare surfaces), aiming asymmetrically and lending coarse rim features to inner `moved` stand-ins.
+// Pure ES module (zero DOM/WebGL); outputs fluid-gl.js splat packets.
 
 import { mul, apply, mdot, toDisc, horo, rot, coordOn, det, dist, frameToward, ORIGIN } from './hyp.js';
+import { det3 } from './gl-math.js';
 import { scene, cornerFrame } from './pattern.js';
 import { TileSet, coshGap, tileHere } from './tree.js';
 import { featuresOf, sigOf } from './model.js';
@@ -228,7 +105,6 @@ const TAU = 2 * Math.PI, I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const transpose = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
 const invE = (M) => { const a = M[0], b = M[1], x = M[2], c = M[3], d = M[4], y = M[5]; return [a, c, -(a * x + c * y), b, d, -(b * x + d * y), 0, 0, 1]; };
 const wrap01 = (x) => { const r = x - Math.floor(x); return r >= 1 || r < 0 ? 0 : r; };
-const det3 = (M) => M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6]);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 /** One step along a frame's heading, in each geometry (a frame's columns: its heading, its left, its place). */
@@ -249,38 +125,24 @@ export const cellAt = (domain, z) => {
   return ((h[0] + h[1]) / GRID) * (2 / (1 - Math.min(0.985, z[0] * z[0] + z[1] * z[1])));
 };
 
-/**
- * A rosette's nozzle: its radius, and the ring its dot's jets stand on. A square picture of the plain plane shows 2.04
- * to each side of the point and 2.88 to its corners (euclidean.js, ROSETTE_VIEW), and the ring is 0.79 of the way to
- * its side, where it stood in the picture that showed the whole pool (1.95 of 2.5). (A rosette kept by its point
- * opens whole since Mon 7 Dec 2026, 3.2 to the nearer side: the ring is half-way out.)
- */
+/** Rosette nozzle radius and dot-ring distance on the 6-unit open square. */
 export const ROSETTE_NOZZLE = 0.13, ROSETTE_RING = 1.6;
 
-/** The fluid's scale on a surface: the radius of a nozzle (how wide its stream starts). */
+/** Fluid nozzle radius scale for domain `domain`. */
 export function jetRadius(domain) {
   if (!domain) return 0.05;
   if (domain.kind === 'S') return clamp(0.42 * domain.splatRadius, 0.016, 0.1);
-  // (a rosette's fluid is one square, six units wide, with the whole picture on it: a nozzle as wide on the fluid's
-  // grid as a wallpaper's, which is about as wide on the screen as the brush of the simulation the Fluid print began from)
   if (domain.kind === 'E' && domain.rosette) return ROSETTE_NOZZLE;
   if (domain.kind === 'E') return clamp(0.4 * domain.splatRadius, 0.03, 0.06);
-  // (a small domain, as a triangle group's: by its size; a large one: by the brush the Fluid print paints with)
   const base = domain.rMaxP > 0.05 && domain.rMaxP < 0.45 ? Math.max(0.03, Math.min(domain.splatRadius, 0.165 * domain.rMaxP)) : domain.splatRadius;
   return clamp(0.42 * base, 0.012, 0.075);
 }
 
-/**
- * The radius of a nozzle on a surface that carries `count` jets. On a hyperbolic surface with a body, by the room
- * each jet has: the surface's area shared out among the jets (a square of side L each), the radius TUNE.room of L.
- * Elsewhere (the plane, the sphere, a surface that is all funnel), by the fluid's own brush.
- */
+/** Nozzle radius scaled by per-jet body area (or domain brush on E, S, or pure-funnel domains). */
 export function jetBase(model, domain, count, more = 0) {
   const r = jetRadius(domain);
   if (!domain || domain.kind !== 'H' || !model || model.kind !== 'H') return r;
   const area = bodyArea(model);
-  // (a surface that is all funnel has the whole disc for its tile, and the fluid's grid is laid over all of it:
-  // a stream narrower than the Fluid print's own brush does not carry there)
   if (!(area > 0.01)) return clamp(domain.splatRadius || r, 0.05, 0.11);
   return clamp(TUNE.room * Math.sqrt((area + Math.max(0, more)) / Math.max(1, count)), 0.012, 0.13);
 }
@@ -291,12 +153,7 @@ export function bodyArea(model) {
   try { const chi = chiOf(sigOf(model)); return Math.max(0, -TAU * (chi[0] / chi[1])); } catch { return 0; }
 }
 
-/**
- * Two points of a hyperbolic surface's picture that stand nearer than this are one point (h: the point's height on
- * the hyperboloid). A distance is the root of twice an error: a point that the scene lists twice is 1e-6 from
- * itself at best, and 2e-4 where it stands at h = 40 after a long drag of a slider. No two features of a surface
- * this page draws stand a fiftieth of a unit apart: at a Length's low end of 0.6 two cone points are 0.3 apart.
- */
+// Metric floor for identifying coincident hyperboloid scene copies (accounts for slider drift scaling with h).
 const SELF = (h) => Math.max(0.02, 3e-5 * h);
 
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -381,36 +238,20 @@ function getJetMeta(geo, st) {
 
       for (let par = 0; par < 2; par++) {
         const evenM = par === 0 ? Ci : mul(Ci, refl);
-        if (e.k !== undefined && end.kind === 'cusp') {
-          const F = mul(top ? evenM : Ci, cuspCornerF);
-          byPar[par].push({ kind: 4, k: e.k, F, p0: F[2], p1: F[5], p2: F[8] });
-          continue;
-        }
-        if (e.k !== undefined) {
-          const T = mul(top ? evenM : Ci, cornerT);
-          byPar[par].push({ kind: 3, k: e.k, F: T, p0: T[2], p1: T[5], p2: T[8] });
-          continue;
-        }
-        if (isRow) {
-          const F = mul(evenM, end.K);
-          byPar[par].push({ kind: 5, c: e.c, cNum: Number(e.c), cStr: String(e.c), s: e.s, halfLenLim, F, p0: F[2], p1: F[5], p2: F[8] });
-        } else if (isEdge) {
-          const F = mul(evenM, end.K);
-          const bs = apply(F, BESIDE);
-          byPar[par].push({ kind: 6, c: e.c, cNum: Number(e.c), cStr: String(e.c), halfLenLim, flip: det(F) < 0 ? 1 : 0, b0: bs[0], b1: bs[1], b2: bs[2], F, p0: F[2], p1: F[5], p2: F[8] });
+        const addF = (kind, F, extra) => byPar[par].push({ kind, F, p0: F[2], p1: F[5], p2: F[8], ...extra });
+        if (e.k !== undefined && end.kind === 'cusp') { addF(4, mul(top ? evenM : Ci, cuspCornerF), { k: e.k }); continue; }
+        if (e.k !== undefined) { addF(3, mul(top ? evenM : Ci, cornerT), { k: e.k }); continue; }
+        if (isRow) addF(5, mul(evenM, end.K), { c: e.c, cNum: Number(e.c), cStr: String(e.c), s: e.s, halfLenLim });
+        else if (isEdge) {
+          const F = mul(evenM, end.K), bs = apply(F, BESIDE);
+          addF(6, F, { c: e.c, cNum: Number(e.c), cStr: String(e.c), halfLenLim, flip: det(F) < 0 ? 1 : 0, b0: bs[0], b1: bs[1], b2: bs[2] });
         }
         if (twinCone) {
           const Te = mul(evenM, FLIP_X), E0 = H.end[0];
-          if (E0.kind === 'cusp') {
-            const F = mul(Te, E0.K);
-            byPar[par].push({ kind: 2, f: e.f, F, p0: F[2], p1: F[5], p2: F[8] });
-          } else {
-            const p = apply(Te, E0.P);
-            byPar[par].push({ kind: 1, f: e.f, F: Te, p0: p[0], p1: p[1], p2: p[2] });
-          }
+          if (E0.kind === 'cusp') addF(2, mul(Te, E0.K), { f: e.f });
+          else { const p = apply(Te, E0.P); byPar[par].push({ kind: 1, f: e.f, F: Te, p0: p[0], p1: p[1], p2: p[2] }); }
         } else if (e.f !== undefined && end.kind === 'cusp') {
-          const F = mul(evenM, end.K);
-          byPar[par].push({ kind: 2, f: e.f, F, p0: F[2], p1: F[5], p2: F[8] });
+          addF(2, mul(evenM, end.K), { f: e.f });
         } else if (e.f !== undefined) {
           const p = apply(evenM, end.P);
           byPar[par].push({ kind: 1, f: e.f, F: evenM, p0: p[0], p1: p[1], p2: p[2] });
@@ -423,14 +264,7 @@ function getJetMeta(geo, st) {
   return meta;
 }
 
-/**
- * Fast exact hyperbolic anchor extraction when `jetNozzles` is called without a prebuilt scene.
- * Preserves the exact tile order, deduplication, nearest-copy selection, and room measurements of
- * calling `scene(model, SCENE_REACH[k], { cache: false })` + `jetAnchors(model, sc)`, while skipping
- * unused scene features (`segs`, `lines`, `funnels`, `ideal`, `tips`), avoiding per-tile matrix
- * multiplications for non-winning copies, and avoiding the wasted R=3.0 walk whenever R=4.4 proves
- * every feature is already present within R=3.0.
- */
+/** Fast exact hyperbolic anchor extraction without building unused scene segments/funnels. */
 function hyperbolicAnchors(model) {
   const { st, geo } = model;
   const feats = featuresOf(model);
@@ -494,14 +328,12 @@ function hyperbolicAnchors(model) {
   const foundInCheckR = new Uint8Array(nSlots);
 
   const collectAt = (R, checkR = 0) => {
-    const zmax = Math.cosh(R), shmax = Math.sqrt(Math.max(0, zmax * zmax - 1));
-    const zCuspLim = Math.cosh(R + 1.1);
-    const checkZ = checkR > 0 ? Math.cosh(checkR) : 0;
-    const checkCuspZ = checkR > 0 ? Math.cosh(checkR + 1.1) : 0;
-    const coshLimCache = new Map();
-    const getCoshLim = (lim) => { let v = coshLimCache.get(lim); if (v === undefined) { v = Math.cosh(R + lim); coshLimCache.set(lim, v); } return v; };
-    const checkLimCache = checkR > 0 ? new Map() : null;
-    const getCheckLim = (lim) => { let v = checkLimCache.get(lim); if (v === undefined) { v = Math.cosh(checkR + lim); checkLimCache.set(lim, v); } return v; };
+    const zmax = Math.cosh(R), shmax = Math.sqrt(Math.max(0, zmax * zmax - 1)), zCuspLim = Math.cosh(R + 1.1);
+    const checkZ = checkR > 0 ? Math.cosh(checkR) : 0, checkCuspZ = checkR > 0 ? Math.cosh(checkR + 1.1) : 0;
+    const coshLimCache = new Map(), checkLimCache = checkR > 0 ? new Map() : null;
+    const cachedCosh = (cache, base, lim) => { let v = cache.get(lim); if (v === undefined) { v = Math.cosh(base + lim); cache.set(lim, v); } return v; };
+    const getCoshLim = (lim) => cachedCosh(coshLimCache, R, lim);
+    const getCheckLim = (lim) => cachedCosh(checkLimCache, checkR, lim);
 
     bestZ.fill(Infinity);
     bestTileIdx.fill(-1);
@@ -518,21 +350,25 @@ function hyperbolicAnchors(model) {
 
     try {
       // Seed walk identically to tilesNear(geo, R, { from: start })
-      const m0 = start.M, c0 = geo.C[start.y];
-      _jwMc[0] = m0[0] * c0[0] + m0[1] * c0[3] + m0[2] * c0[6];
-      _jwMc[1] = m0[0] * c0[1] + m0[1] * c0[4] + m0[2] * c0[7];
-      _jwMc[2] = m0[0] * c0[2] + m0[1] * c0[5] + m0[2] * c0[8];
-      _jwMc[3] = m0[3] * c0[0] + m0[4] * c0[3] + m0[5] * c0[6];
-      _jwMc[4] = m0[3] * c0[1] + m0[4] * c0[4] + m0[5] * c0[7];
-      _jwMc[5] = m0[3] * c0[2] + m0[4] * c0[5] + m0[5] * c0[8];
-      _jwMc[6] = m0[6] * c0[0] + m0[7] * c0[3] + m0[8] * c0[6];
-      _jwMc[7] = m0[6] * c0[1] + m0[7] * c0[4] + m0[8] * c0[7];
-      _jwMc[8] = m0[6] * c0[2] + m0[7] * c0[5] + m0[8] * c0[8];
+      _jwMc.set(mul(start.M, geo.C[start.y]));
       _jwY[0] = start.y;
       _jwPar[0] = start.par;
       _jwIn3[0] = checkR > 0 ? 1 : 0;
       _jwV3[0] = _jwMc[2]; _jwV3[1] = _jwMc[5]; _jwV3[2] = _jwMc[8];
       tileSeen.add(start.y, start.par, _jwV3);
+
+      const recordBest = (sl, qIdx, pz, px, py, it, in3Ok, idealFlag) => {
+        if (sl === undefined) return;
+        if (in3Ok) foundInCheckR[sl] = 1;
+        if (pz < bestZ[sl]) {
+          bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = qIdx; bestItem[sl] = it;
+          if (idealFlag !== undefined) bestIdeal[sl] = idealFlag;
+        }
+      };
+      const recordSlotList = (sls, qIdx, pz, px, py, it, in3Ok) => {
+        if (!sls) return;
+        for (let si = 0; si < sls.length; si++) recordBest(sls[si], qIdx, pz, px, py, it, in3Ok);
+      };
 
       let qLen = 1;
       for (let q = 0; q < qLen && qLen < 60000; q++) {
@@ -548,98 +384,34 @@ function hyperbolicAnchors(model) {
           const it = items[ii];
           const pz = a6 * it.p0 + a7 * it.p1 + a8 * it.p2;
           const knd = it.kind;
-          if (knd === 1) {
-            // cone
-            if (pz > zmax) continue;
-            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
-            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+          const lim = knd === 1 || knd === 3 ? zmax : (knd === 2 || knd === 4 ? zCuspLim : getCoshLim(it.halfLenLim));
+          if (pz > lim) continue;
+          const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
+          const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+          if (knd === 1 || knd === 3) {
             _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
-            if (!seenP.add(it.f, 0, _jwV3)) continue;
+            const ok = knd === 1 ? seenP.add(it.f, 0, _jwV3) : seenK.add(it.k, 0, _jwV3);
+            if (!ok) continue;
             const pOff = ptCount * 3;
             if (pOff + 3 > _jwPtBuf.length) ensureJwPtCap(pOff + 3);
             _jwPtBuf[pOff] = px; _jwPtBuf[pOff + 1] = py; _jwPtBuf[pOff + 2] = pz;
             ptCount++;
-            const sl = coneSlot.get(it.f);
-            if (sl !== undefined) {
-              if (tin3 && pz <= checkZ) foundInCheckR[sl] = 1;
-              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
-            }
-          } else if (knd === 3) {
-            // finite corner
-            if (pz > zmax) continue;
-            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
-            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+            recordBest(knd === 1 ? coneSlot.get(it.f) : cornerSlot.get(it.k), q, pz, px, py, it, tin3 && pz <= checkZ, knd === 3 ? 0 : undefined);
+          } else if (knd === 2 || knd === 4) {
             _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
-            if (!seenK.add(it.k, 0, _jwV3)) continue;
-            const pOff = ptCount * 3;
-            if (pOff + 3 > _jwPtBuf.length) ensureJwPtCap(pOff + 3);
-            _jwPtBuf[pOff] = px; _jwPtBuf[pOff + 1] = py; _jwPtBuf[pOff + 2] = pz;
-            ptCount++;
-            const sl = cornerSlot.get(it.k);
-            if (sl !== undefined) {
-              if (tin3 && pz <= checkZ) foundInCheckR[sl] = 1;
-              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestIdeal[sl] = 0; bestTileIdx[sl] = q; bestItem[sl] = it; }
-            }
-          } else if (knd === 4) {
-            // ideal corner
-            if (pz > zCuspLim) continue;
-            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
-            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
-            _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
-            if (!seenK.add(it.k, 0, _jwV3)) continue;
-            const sl = cornerSlot.get(it.k);
-            if (sl !== undefined) {
-              if (tin3 && pz <= checkCuspZ) foundInCheckR[sl] = 1;
-              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestIdeal[sl] = 1; bestTileIdx[sl] = q; bestItem[sl] = it; }
-            }
-          } else if (knd === 2) {
-            // cusp
-            if (pz > zCuspLim) continue;
-            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
-            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
-            _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
-            if (!seenC.add(it.f, 0, _jwV3)) continue;
-            const sl = cuspSlot.get(it.f);
-            if (sl !== undefined) {
-              if (tin3 && pz <= checkCuspZ) foundInCheckR[sl] = 1;
-              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
-            }
+            const ok = knd === 4 ? seenK.add(it.k, 0, _jwV3) : seenC.add(it.f, 0, _jwV3);
+            if (!ok) continue;
+            recordBest(knd === 4 ? cornerSlot.get(it.k) : cuspSlot.get(it.f), q, pz, px, py, it, tin3 && pz <= checkCuspZ, knd === 4 ? 1 : undefined);
           } else if (knd === 5) {
-            // row (handle waist)
-            if (pz > getCoshLim(it.halfLenLim)) continue;
-            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
-            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
             _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
             if (!seenR.add(it.cNum, it.s, _jwV3)) continue;
-            if (it.s === 0) {
-              const sls = rowSlot.get(it.cStr);
-              if (sls) {
-                const in3Ok = tin3 && pz <= getCheckLim(it.halfLenLim);
-                for (let si = 0; si < sls.length; si++) {
-                  const sl = sls[si];
-                  if (in3Ok) foundInCheckR[sl] = 1;
-                  if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
-                }
-              }
-            }
+            if (it.s === 0) recordSlotList(rowSlot.get(it.cStr), q, pz, px, py, it, tin3 && pz <= getCheckLim(it.halfLenLim));
           } else {
-            // edge (mirror / cross / funnel / halfFunnel)
-            if (pz > getCoshLim(it.halfLenLim)) continue;
-            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
-            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
             _jwV3[0] = a0 * it.b0 + a1 * it.b1 + a2 * it.b2;
             _jwV3[1] = a3 * it.b0 + a4 * it.b1 + a5 * it.b2;
             _jwV3[2] = a6 * it.b0 + a7 * it.b1 + a8 * it.b2;
             if (!seenE.add(it.cNum, it.flip, _jwV3)) continue;
-            const sls = edgeSlot.get(it.cStr);
-            if (sls) {
-              const in3Ok = tin3 && pz <= getCheckLim(it.halfLenLim);
-              for (let si = 0; si < sls.length; si++) {
-                const sl = sls[si];
-                if (in3Ok) foundInCheckR[sl] = 1;
-                if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
-              }
-            }
+            recordSlotList(edgeSlot.get(it.cStr), q, pz, px, py, it, tin3 && pz <= getCheckLim(it.halfLenLim));
           }
         }
 
@@ -725,12 +497,7 @@ function hyperbolicAnchors(model) {
 
       return { missing, missingInCheck, buildResult };
     } finally {
-      releaseJetTileSet(tileSeen);
-      releaseJetTileSet(seenP);
-      releaseJetTileSet(seenK);
-      releaseJetTileSet(seenC);
-      releaseJetTileSet(seenR);
-      releaseJetTileSet(seenE);
+      for (const ts of [tileSeen, seenP, seenK, seenC, seenR, seenE]) releaseJetTileSet(ts);
     }
   };
 
@@ -779,12 +546,7 @@ export function jetAnchors(model, sc) {
   // (the copy nearest the picture's middle: every copy would do, and this one is the best conditioned)
   const nearest = (list, ok) => { let best = null, hb = Infinity; for (const c of list || []) { if (!ok(c)) continue; const h = height(c); if (h < hb) { hb = h; best = c; } } return best; };
   const eq = (a, b) => String(a) === String(b);
-  // (how far the nearest other point feature stands, or the nearest other copy of this one. The scene lists a
-  // point once for every tile that meets it, so the point itself is in the list too, and it must be told from a
-  // neighbour by its distance: 0 in exact numbers, but on the hyperboloid a point that stands at the height h is
-  // some 2e-6 h from itself once a slider has been dragged for long (the picture's frame is then off by 1e-12, the
-  // product of two such points by 1e-12 h^2, and a distance is the root of twice that). A far cone point of 234567
-  // stands at h = 40 and read 1e-4 to 2e-4 from itself. So: under SELF(h) is the point itself.)
+  // Self-distance floor SELF(p2) filters out coincident tile-corner copies of the same point.
   const roomOf = K === 'H'
     ? (p) => {
       const p0 = p[0], p1 = p[1], p2 = p[2], chOwn = Math.cosh(SELF(p2));
@@ -879,6 +641,19 @@ export function jetAnchors(model, sc) {
   return out;
 }
 
+function toEuclidUV(domain, p) {
+  const [ia, ib, ic, id] = domain.inv;
+  return [ia * p[0] + ib * p[1], (domain.frieze ? 0.5 : 0) + ic * p[0] + id * p[1]];
+}
+
+function euclidSymDist(domain, ua, ub, s) {
+  let du = s.M[0] * ua[0] + s.M[1] * ua[1] + s.t[0] - ub[0];
+  let dv = s.M[2] * ua[0] + s.M[3] * ua[1] + s.t[1] - ub[1];
+  if (!domain.rosette) du -= Math.round(du);
+  if (!domain.frieze && !domain.rosette) dv -= Math.round(dv);
+  return Math.hypot(du * domain.e1[0] + dv * domain.e2[0], du * domain.e1[1] + dv * domain.e2[1]);
+}
+
 /** Whether two points of the domain's own plane are the group's images of one another. */
 function sameOrbit(domain, a, b) {
   if (domain.kind === 'H') {
@@ -889,50 +664,29 @@ function sameOrbit(domain, a, b) {
     const fa = foldSpherePoint(domain, a).q, fb = foldSpherePoint(domain, b).q;
     return Math.hypot(fa[0] - fb[0], fa[1] - fb[1], fa[2] - fb[2]) < 2e-5;
   }
-  const [ia, ib, ic, id] = domain.inv;
-  const uv = (p) => [ia * p[0] + ib * p[1], (domain.frieze ? 0.5 : 0) + ic * p[0] + id * p[1]];
-  const ua = uv(a), ub = uv(b);
-  for (const s of domain.syms) {
-    let du = s.M[0] * ua[0] + s.M[1] * ua[1] + s.t[0] - ub[0], dv = s.M[2] * ua[0] + s.M[3] * ua[1] + s.t[1] - ub[1];
-    // (a rosette has no translation: its square is not rolled up)
-    if (!domain.rosette) du -= Math.round(du);
-    if (!domain.frieze && !domain.rosette) dv -= Math.round(dv);
-    if (Math.hypot(du * domain.e1[0] + dv * domain.e2[0], du * domain.e1[1] + dv * domain.e2[1]) < 2e-5) return true;
-  }
-  return false;
+  const ua = toEuclidUV(domain, a), ub = toEuclidUV(domain, b);
+  return (domain.syms || []).some((s) => euclidSymDist(domain, ua, ub, s) < 2e-5);
 }
 
-/**
- * Whether the point x of the domain's own plane lies in a mirror image of the fluid's home ground: the group's
- * element that carries x home turns the plane over. (Home: the fundamental polygon of a hyperbolic surface; on the
- * sphere and the plane, the points nearer the domain's own marked point than any image of it.)
- */
+/** Whether x lies in a mirror-flipped image of the home fundamental domain. */
 function mirrored(domain, x) {
   if (domain.kind === 'H') return !!foldPoint(domain, x).flip;
   if (domain.kind === 'S') return !!foldSpherePoint(domain, x).flip;
-  const [ia, ib, ic, id] = domain.inv, u = ia * x[0] + ib * x[1], v = (domain.frieze ? 0.5 : 0) + ic * x[0] + id * x[1], c = domain.uv0 || [0.5, 0.5];
+  const ua = toEuclidUV(domain, x), c = domain.uv0 || [0.5, 0.5];
   let best = Infinity, flip = false;
   for (const s of domain.syms || []) {
-    let du = s.M[0] * u + s.M[1] * v + s.t[0] - c[0], dv = s.M[2] * u + s.M[3] * v + s.t[1] - c[1];
-    if (!domain.rosette) du -= Math.round(du);
-    if (!domain.frieze && !domain.rosette) dv -= Math.round(dv);
-    const d = Math.hypot(du * domain.e1[0] + dv * domain.e2[0], du * domain.e1[1] + dv * domain.e2[1]);
+    const d = euclidSymDist(domain, ua, c, s);
     if (d < best - 1e-9) { best = d; flip = (s.det !== undefined ? s.det : s.M[0] * s.M[3] - s.M[1] * s.M[2]) < 0; }
   }
   return flip;
 }
 
-/** Whether a point of the plane is its own image under a symmetry other than the identity (it lies on a mirror, or is a centre of rotation). */
+/** Whether p is fixed by a non-identity plane symmetry (lies on a mirror or rotation center). */
 function fixedBySymmetry(domain, p) {
   if (domain.kind !== 'E' || !domain.syms) return false;
-  const [ia, ib, ic, id] = domain.inv, u = ia * p[0] + ib * p[1], v = (domain.frieze ? 0.5 : 0) + ic * p[0] + id * p[1];
+  const u = toEuclidUV(domain, p);
   let n = 0;
-  for (const s of domain.syms) {
-    let du = s.M[0] * u + s.M[1] * v + s.t[0] - u, dv = s.M[2] * u + s.M[3] * v + s.t[1] - v;
-    if (!domain.rosette) du -= Math.round(du);
-    if (!domain.frieze && !domain.rosette) dv -= Math.round(dv);
-    if (Math.hypot(du * domain.e1[0] + dv * domain.e2[0], du * domain.e1[1] + dv * domain.e2[1]) < 2e-5) n++;
-  }
+  for (const s of domain.syms) if (euclidSymDist(domain, u, u, s) < 2e-5) n++;
   return n > 1;
 }
 
@@ -1018,95 +772,51 @@ export function jetFrames(model, domain, sc = null) {
 export function jetNozzles(model, domain, sc = null) {
   if (!model || !domain || model.kind === 'B') return [];
   const K = domain.kind, step = STEP[K], sn = SINE[K], asn = ASINE[K];
-  // (a feature far from the picture's middle, as a handle of a surface of many: the scene is listed further out
-  // until it holds a copy of every feature. And then one step further where a feature is a point: its room is the
-  // distance to its nearest neighbour in the list, and a list that ends just beyond the feature has that
-  // neighbour at some lengths of a slider and not at others. On 33∗23 a corner's room read 1.37 and 2.71 by turns
-  // while a Length ran from 4.26 to 4.52, and its jet changed width by a third at a stroke, twice.)
   const { anchors, P2D } = anchorsIn(model, domain, sc);
-  // (how many jets there will be. A mirror or a crosscap that is all the surface has gets several along its
-  // line, and two where there is one other feature; a featureless surface gets two or three; a cusp has two.)
   const isLine = (a) => a.kind === 'mirror' || a.kind === 'cross';
   const bodiless = K === 'H' && ((model.st && !!model.st.elementary) || !(bodyArea(model) > 0.01));
   const onLine = (a) => (!isLine(a) ? 1 : anchors.length === 1 ? Math.max(1, Math.round(TUNE.few)) : anchors.length === 2 && K === 'H' && a.len > 0 ? 2 : 1);
   const twice = (a) => ((a.kind === 'cusp' || a.kind === 'ideal-corner') && TUNE.cusp === 'both') || ((a.kind === 'funnel' || a.kind === 'halfFunnel') && TUNE.out && !bodiless && K === 'H');
   const count = anchors.reduce((n, a) => n + (a.kind === 'free' ? (K === 'S' ? 4 : 2) : twice(a) ? 2 : onLine(a)), 0);
-  // (a funnel is room too: its flare, out to TUNE.flare from its cuff)
   const flare = K !== 'H' ? 0 : anchors.reduce((s, a) => s + ((a.kind === 'funnel' || a.kind === 'halfFunnel') && a.len > 0 ? (a.kind === 'halfFunnel' ? 0.5 : 1) * a.len * Math.sinh(TUNE.flare) : 0), 0);
   const r0 = jetBase(model, domain, count, flare) * TUNE.wide, out = [];
   const at = (F, rho, phi) => apply(mul(F, mul(rot(phi), step(rho))), [0, 0, 1]);
   const polar = (F, rho, phi, tilt = 0) => mul(F, mul(rot(phi), mul(step(rho), rot(tilt))));
-  // (beside a line: `along` it from the frame's origin, then `off` to its left, heading away from it)
   const beside = (F, along, off, tilt = 0) => mul(F, mul(step(along), mul(rot(off >= 0 ? Math.PI / 2 : -Math.PI / 2), mul(step(Math.abs(off)), rot(tilt)))));
   for (const a of anchors) {
     const D = mul(P2D, a.B);
     if (!D.every(Number.isFinite)) continue;
-    // (as wide as the fluid's grid can carry where the feature stands: its cells grow towards the rim of the disc)
     const r = K === 'H' ? Math.min(2.2 * r0, Math.max(r0, 1.3 * cellAt(domain, toDisc(foldPoint(domain, [D[2], D[5], D[8]]).q)))) : r0;
-    // (`part`: which corner of its crown this is. Two corners of one crown share the crown's number, and a name
-    // must tell them apart whichever of them is on the surface's own ground and whichever is stood in for.)
     const push = (J, more) => out.push({ kind: a.kind, fi: a.fi, order: a.order, part: (a.kind === 'corner' || a.kind === 'ideal-corner') && a.sub ? a.sub : 0, J, radius: r, base: r0, sway: 0.45, gain: 1, ...more });
-    // (the well on a point feature: ink and no push, on the point itself. Round a centre of order n the fluid can
-    // only turn, and what crosses it does so n ways at once, slower than any power below n - 1 of the distance:
-    // no stream, however it is aimed, carries ink onto the point. So the point has ink of its own.)
     const well = TUNE.well > 0 ? [{ J: D, radius: TUNE.well * r }] : [];
-    // (the n streams round a point of order n share TUNE.share nozzles' width between them)
     const slim = (n) => r * clamp(TUNE.share / Math.max(1, n), TUNE.thin, 1);
-    // Streams that start side by side push one another's way out shut (a ring of them is a source, and the fluid
-    // is incompressible): a nozzle stands APART nozzle radii from its nearest copy, so that the fluid can come
-    // back in between. Where the feature has no room for that (40% of the way to the next one), the nozzle is
-    // made narrower instead, down to THIN of its width, and only then set closer.
+    // Keep nozzle >= APART * rj from nearest copy (narrow down to THIN * r if tight) so fluid returns between copies.
     const fit = (half, from = r) => {
       const cap = sn(Math.min(0.42 * (a.room || Infinity), K === 'S' ? 1.2 : 2.2));
       let rj = from, sh = (TUNE.apart * sn(rj)) / (2 * half);
       if (sh > cap) { rj = Math.max(TUNE.thin * r, Math.min(rj, (cap * 2 * half) / TUNE.apart)); sh = Math.min(cap, (TUNE.apart * sn(rj)) / (2 * half)); }
       return { rj, rho: asn(Math.max(sh, 1.2 * sn(rj))) };
     };
-    // (a cusp has no end, and a stream that goes up it turns back where the cusp is as narrow as the stream: the
-    // wells stand beyond that, one above another, each as wide as the cusp is there)
-    // (`width`: how wide the cusp is on that horocycle: 1, or the half of it that lies between two mirrors. The
-    // wells begin where the cusp is TUNE.brim nozzle radii round, which is as far up as a stream goes before it
-    // turns back, and are in the ink's two tones in turn.)
     const deepWells = (F, width = 1) => {
       if (!(TUNE.well > 0)) return [];
       const d0 = Math.max(0.5, Math.log(width / Math.max(1e-6, TUNE.brim * r))), R = TUNE.bore, n = Math.max(0, Math.round(TUNE.deep));
       return Array.from({ length: n }, (_, k) => ({ J: mul(F, step(d0 + R * (1 + 1.5 * k))), radius: R, deep: k === n - 1 ? 2 : 1, tone: k % 2 }));
     };
     if (a.kind === 'cone') {
-      // n nozzles round the point: 2 sinh(rho) sin(pi / n) from one to the next
       const n = a.order, { rj, rho } = fit(Math.sin(Math.PI / n), slim(n));
-      // (where round the point: the frame's own axis runs to a neighbour, and nozzles that all stand on such
-      // lines, or midway between two of them, make a picture with mirrors the surface does not have. The n
-      // nozzles are a turn / n apart, so the lines a mirror could lie on are half of that apart, and the lines
-      // midway between those a quarter: each nozzle stands near a quarter or three quarters of the way from one
-      // line to the next, a little more or less by the feature's number, and so 0.15 of the way or more from all.)
+      // Offset nozzle angle from mirror / midpoint axes by feature index to avoid false reflection symmetry.
       const phi = TUNE.spin ? (Math.PI / n) * ((a.fi % 2 ? 0.75 : 0.25) + 0.2 * (wrap01(0.37 + 0.618034 * a.fi) - 0.5)) : 0;
       push(polar(D, rho, phi, TUNE.tilt), { radius: rj, sway: 0.4, turn: 1, wells: well });
     } else if (a.kind === 'corner') {
-      // the middle of a wedge: is the frame's x axis a mirror (it is, on a crown), or a bisector (two borders)?
       const n = a.order, w = Math.PI / n, probe = Math.max(2.5 * r, 0.02);
       const onMirror = sameOrbit(domain, at(D, probe, 0.31 * w), at(D, probe, -0.31 * w));
-      // (the wedge runs from the angle lo to lo + w in the frame's own measure. A nozzle on its bisector, blowing
-      // out along it, makes a picture that the bisector mirrors too, and every corner keeps its ink to itself.
-      // So it stands TUNE.lean of the way across, and blows out beside the nearer mirror and a little into the
-      // wedge: what comes back comes back along the other mirror, and brings the next corner's ink with it.)
       const lo = onMirror ? 0 : -w / 2, lean = clamp(TUNE.lean, 0.12, 0.5);
-      // (which mirror: the one that has the surface on its left as one leaves the corner, on the fluid's home
-      // ground. Every corner of a kaleidoscope then sends its stream along the mirror to the next corner, the
-      // streams follow one another round the boundary, and each corner is swept by the stream of the one before.
-      // The frame may be a mirror image, and so may the copy of the ground this wedge is: both are asked.)
       const turned = mirrored(domain, at(D, probe, lo + w / 2)) !== (det3(D) < 0);
-      // (a spherical corner of order 2 has mirrors at right angles: setting effLean away from the nearest mirror
-      // avoids collapsing the two mirrored jets onto each other at the corner well — fixing the 2*2 / 3*2 saddle pinch.)
+      // Avoid collapsing mirrored jets onto order-2 spherical 90-deg corners (fixes 2*2 / 3*2 saddle pinch).
       const effLean = K === 'S' && n === 2 ? Math.max(lean, 0.44) : lean;
       const { rj, rho } = fit(Math.sin((1 - effLean) * w), slim(n));
-      // (`wedge`: where the corner's wedge lies in the frame's own measure, from lo to lo + w: geodesics.js sends its rays across it)
       push(polar(D, rho, lo + (turned ? 1 - effLean : effLean) * w, (turned ? -1 : 1) * (effLean < 0.5 ? TUNE.slant : 0)), { radius: rj, sway: Math.min(0.55, 0.42 * w + 0.12), gain: 1, wells: well, wedge: [lo, w] });
     } else if (a.kind === 'cusp' && K === 'H') {
-      // Two jets. One stands inside the horocycle of length 1, where no other feature can (the turns are e^-d
-      // apart there), and blows up the cusp and a little round it; what goes up a dead end comes back down beside
-      // it. The other stands half a turn further on and just outside that horocycle, and blows out into the
-      // body of the surface.
       if (TUNE.cusp !== 'out') {
         const d = clamp(TUNE.depth, 0, Math.max(0, -Math.log(Math.min(1, TUNE.apart * r))));
         push(mul(D, mul(rot(-Math.PI / 2), mul(step(d), rot(TUNE.pitch)))), { sway: 0.45, gain: 1.1, up: 1, wells: deepWells(mul(D, rot(-Math.PI / 2))) });
@@ -1116,86 +826,53 @@ export function jetNozzles(model, domain, sc = null) {
         push(mul(D, mul(horo(0.5), mul(rot(Math.PI / 2), mul(step(h), rot(0.35))))), { sway: 0.45, sub: 1 });
       }
     } else if (a.kind === 'ideal-corner' && K === 'H') {
-      // The same two in the middle of the strip ahead of the line the frame stands on (the strips are half a unit
-      // wide on that horocycle, and 0.5 e^h wide h outside it): one blows into the corner, one out of it.
       const h = Math.max(0, Math.log(Math.max(1, 2 * TUNE.apart * r)));
       if (TUNE.cusp !== 'out') push(mul(D, mul(horo(0.25), mul(rot(Math.PI / 2), mul(step(h), rot(Math.PI))))), { sway: 0.3, up: 1, wells: deepWells(mul(D, mul(horo(0.25), rot(-Math.PI / 2))), 0.5) });
       if (TUNE.cusp !== 'in') push(mul(D, mul(horo(0.25), mul(rot(Math.PI / 2), step(h + Math.max(0.3, 5 * r))))), { sway: 0.3, gain: 0.85, sub: 1 });
     } else if (a.kind === 'port') {
-      // on the waist, blowing through it and a little along it
       push(mul(D, rot(Math.PI / 2 - 0.5)), { sway: 0.4, gain: 1.15 });
     } else if (a.kind === 'round') {
-      // half the waist further on, blowing along it and a little off it: round the handle
       push(mul(D, mul(step(0.5 * (a.len || 2)), rot(-0.35))), { sway: 0.4, gain: 1.15 });
     } else if (a.kind === 'mirror' || a.kind === 'cross') {
       const n = onLine(a);
       if (n > 1) {
-        // (jets evenly along the line; a crosscap's glide shows each again half the line further on, on the
-        // other side. How long the line is before it closes: the first of these that brings a point beside it
-        // back onto itself.)
         const off = 1.6 * r, home = at(beside(D, 0, off, 0), 0, 0);
         const whole = K === 'S' ? TAU : [0.5, 1, 2].map((k) => k * (a.len || 2)).find((w) => sameOrbit(domain, home, at(beside(D, w, off, 0), 0, 0))) || a.len || 2;
         for (let k = 0; k < n; k++) out.push({ kind: a.kind, fi: a.fi + k, order: a.order, J: beside(D, (whole * k) / n, off, 0.55), radius: r, base: r0, sway: 0.5, gain: 1 });
       } else push(beside(D, 0, 1.3 * r, 0), { sway: a.kind === 'mirror' ? 0.75 : 0.55 });
     } else if (a.kind === 'funnel' && bodiless) {
-      // (a surface that is all funnel: there is no body to blow into. Its jets blow along the core instead: on
-      // ff one each side of it, opposite ways and half the core apart, so that the two sides slide past one
-      // another all the way round.)
-      // (where the core carries cone points, as on 22f, the jet stands midway between two of them: a quarter of
-      // the cuff on from the FIRST cone point, along the frame's own heading. Which copy of that point the scene
-      // lists makes no difference then, the copies being a whole cuff apart; midway between the two listed points
-      // would be one of two places, mirror images of one another, and the choice would flip under a slider.)
+      // Pure funnels (e.g. 22f): place jet quarter-cuff past first cone point so choice doesn't flip under sliders.
       const on = anchors.filter((b) => b.kind === 'cone').map((b) => { const E = mul(P2D, b.B); return coordOn(D, [E[2], E[5], E[8]]); }).filter(Number.isFinite);
       const cuff = a.len > 0 ? a.len : on.length >= 2 ? 2 * Math.abs(on[1] - on[0]) : 2.4;
       const mid = on.length >= 2 ? on[0] + 0.25 * cuff : a.side ? 0.5 * (a.len || 2.4) : 0;
       push(beside(D, mid, 1.5 * r, -(Math.PI / 2 - clamp(TUNE.splay, 0, 1.2))), { sway: 0.35 });
     } else if (a.kind === 'funnel') {
       push(beside(D, 0, 0.5 * r, 0.4), { sway: 0.45 });
-      // (and one half the cuff further on, on its other side, blowing out along the flare: the flare is as much
-      // of the surface as the body is, and what the first jet sends into the body does not come out here)
       if (twice(a)) push(beside(D, 0.5 * (a.len || 2.4), -0.5 * r, -0.4), { sway: 0.45, sub: 1, up: 1 });
     } else if (a.kind === 'halfFunnel') {
-      // (the cuff runs between two mirrors, a quarter of its doubled length each way from the middle of its half)
       push(beside(D, 0.25 * (a.len || 2.4), 0.5 * r, 0), { sway: 0.5, gain: 0.85 });
       if (twice(a)) push(beside(D, 0.25 * (a.len || 2.4), -1.2 * r, -0.3), { sway: 0.5, gain: 0.85, sub: 1, up: 1 });
     } else if (a.kind === 'dot') {
-      // A rosette's dot. D stands at the kept point with the model's own axes; the upright mirror, where there are
-      // mirrors, is its y axis.
       const n = a.n || 1, ring = ROSETTE_RING, plain = (rho, phi, tilt, more) => push(polar(D, rho, phi, tilt), { sway: 0.4, gain: 1, ...more });
       if (a.mirror && n >= 2) {
-        // (the corner's own stream goes out TUNE.lean of the way across the wedge, from the mirror that has the
-        // ground on its left; the dot's comes in as far from the wedge's other mirror, and a little into the wedge)
         const Dc = mul(D, rot(Math.PI / 2)), w = Math.PI / n, lean = clamp(TUNE.lean, 0.12, 0.5), probe = Math.max(2.5 * r, 0.02);
         const turned = mirrored(domain, at(Dc, probe, w / 2)) !== (det3(Dc) < 0);
         push(polar(Dc, ring, (turned ? lean : 1 - lean) * w, Math.PI + (turned ? 1 : -1) * 0.3), { sway: Math.min(0.5, 0.42 * w + 0.12), gain: 1 });
       } else if (a.mirror) {
-        // (one mirror: down the line from above and up it from below, a little off it, not alike)
         plain(ring, Math.PI / 2 + 0.2, Math.PI + 0.25, { sway: 0.45 });
         plain(0.9 * ring, -Math.PI / 2 - 0.27, Math.PI - 0.35, { sway: 0.45, sub: 1 });
       } else if (n >= 2) {
-        // (the point's pinwheel blows out and round one way; the dot's jets come in turned the other way, from
-        // between two of its arms as they stand at the ring. A half turn has two of them: its arms are far apart.)
         const turn = (2 * Math.PI) / n;
         plain(ring, 0.62 * turn, Math.PI + 0.8, {});
         if (n === 2) plain(0.82 * ring, 0.17 * turn, Math.PI + 0.65, { sub: 1 });
       } else {
-        // (nothing but the plane: three jets, each in its own colour, unevenly round the middle, each blowing past it.
-        // They stand about the ring, so that their ink goes across the whole picture: it is all plane since his note
-        // of Sat 5 Dec 2026, 17:03. While the picture showed a round pool they stood at 0.6 to 0.74 of the ring, and
-        // in the picture that is all plane they left a third of it bare.)
         const three = [[1.0, 1.31, 0.62], [1.1, 3.32, 0.7], [0.92, 5.76, 0.55]];
         three.forEach(([rho, phi, past], k) => out.push({ kind: 'dot', fi: a.fi + k, order: a.order, part: 0, J: polar(D, rho * ring, phi, Math.PI - past), radius: r, base: r0, sway: 0.5, gain: 1 }));
       }
     } else if (a.kind === 'end') {
-      // (where the edge's frame stands on a mirror, as on the frieze 2*∞, a jet there would be two jets in one,
-      // swaying against one another: it stands half of APART radii to one side, and its image as far to the other)
       const J = beside(D, 0, 2.2 * r, 0.3);
       push(fixedBySymmetry(domain, [J[2], J[5]]) ? beside(D, 0.5 * TUNE.apart * r, 2.2 * r, 0.3) : J, { sway: 0.5 });
     } else if (a.kind === 'free') {
-      // nothing to stand by. The torus: two jets either side of the marked point, each blowing past the other.
-      // The bare sphere: four, at the corners of a tetrahedron that has the marked point over the middle of an
-      // edge. The two nearer the point blow one way round and towards the equator, the two beyond it the other
-      // way round and towards it too: where they meet the two halves slide past one another and roll up.
       const n = K === 'S' ? 4 : 2, TET = Math.acos(1 / Math.sqrt(3));
       for (let k = 0; k < n; k++) {
         const J = K === 'S' ? polar(D, k % 2 ? Math.PI - TET : TET, 0.4 + (Math.PI * k) / 2, k % 2 ? Math.PI + 1.2 : 1.2) : polar(D, 0.42 * Math.sqrt(domain.area || 2), 0.4 + Math.PI * k, 1.75);
@@ -1216,78 +893,50 @@ export function buildJets(model, domain, sc = null) {
   // (which of a nozzle's copies are places of their own. A domain that is not exact, as that of oooo, hands the
   // nozzle itself back several times, a thousandth of its radius apart: five jets in one, and five times the push.)
   // (the nearest to the nozzle first, so that of the nozzle's own copies the exact one is the one kept)
-  const distinctH = (copies, r, at) => {
+  const distinctCopies = (copies, key, isHyp, lim, at) => {
     const n = copies.length, at0 = at[0], at1 = at[1], at2 = at[2];
     const order = new Array(n);
-    const chAt = new Float64Array(n);
+    const keyVal = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       order[i] = i;
-      const q = copies[i].q;
-      chAt[i] = at2 * q[2] - at0 * q[0] - at1 * q[1];
+      const v = copies[i][key];
+      keyVal[i] = isHyp ? (at2 * v[2] - at0 * v[0] - at1 * v[1]) : (at0 * v[0] + at1 * v[1] + at2 * v[2]);
     }
-    order.sort((x, y) => chAt[x] - chAt[y]);
-    const chLim = Math.cosh(0.5 * r);
+    order.sort((x, y) => isHyp ? (keyVal[x] - keyVal[y]) : (keyVal[y] - keyVal[x]));
     const keep = [];
     for (let oi = 0; oi < n; oi++) {
-      const ci = copies[order[oi]], qi = ci.q;
-      const q0 = qi[0], q1 = qi[1], q2 = qi[2];
+      const ci = copies[order[oi]], vi = ci[key];
+      const v0 = vi[0], v1 = vi[1], v2 = vi[2];
       let dup = false;
       for (let j = 0; j < keep.length; j++) {
-        const qk = keep[j].q;
-        if (q2 * qk[2] - q0 * qk[0] - q1 * qk[1] < chLim) { dup = true; break; }
+        const vk = keep[j][key];
+        const ip = isHyp ? (v2 * vk[2] - v0 * vk[0] - v1 * vk[1]) : (v0 * vk[0] + v1 * vk[1] + v2 * vk[2]);
+        if (isHyp ? (ip < lim) : (ip > lim)) { dup = true; break; }
       }
       if (!dup) keep.push(ci);
     }
     return keep;
   };
-  const distinctS = (copies, r, at) => {
-    const n = copies.length, at0 = at[0], at1 = at[1], at2 = at[2];
-    const order = new Array(n);
-    const dotAt = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      order[i] = i;
-      const p = copies[i].p;
-      dotAt[i] = at0 * p[0] + at1 * p[1] + at2 * p[2];
-    }
-    order.sort((x, y) => dotAt[y] - dotAt[x]);
-    const cosLim = Math.cos(0.5 * r);
-    const keep = [];
-    for (let oi = 0; oi < n; oi++) {
-      const ci = copies[order[oi]], pi = ci.p;
-      const p0 = pi[0], p1 = pi[1], p2 = pi[2];
-      let dup = false;
-      for (let j = 0; j < keep.length; j++) {
-        const pk = keep[j].p;
-        if (p0 * pk[0] + p1 * pk[1] + p2 * pk[2] > cosLim) { dup = true; break; }
-      }
-      if (!dup) keep.push(ci);
-    }
-    return keep;
-  };
+  const distinctH = (copies, r, at) => distinctCopies(copies, 'q', true, Math.cosh(0.5 * r), at);
+  const distinctS = (copies, r, at) => distinctCopies(copies, 'p', false, Math.cos(0.5 * r), at);
   const nozzles = jetNozzles(model, domain, sc);
   const lost = [];
-  // (a colour symmetry, color-sym.js: a copy of a nozzle across the walls lays its ink with the slots permuted as
-  // those walls permute them. `c` is the number of that permutation: the one that carries the copy home.)
   const sym = K === 'H' && domain.colorSym ? domain.colorSym : null;
   const coded = (copies) => {
     if (sym) for (const c of copies) c.c = permCode(foldPoint(domain, c.q).colorPerm);
     return copies;
   };
-  // (a well: where its ink goes down, in the fluid's own domain. It has no push, so it needs no directions; and it
-  // may stand where the grid is too coarse for a stream, as far up a cusp as the fluid's domain is drawn.)
+  // Wells sit at point features / cusp tips where advection carries zero net ink onto the point itself.
   const wellAt = (wl) => {
     const J = wl.J, R = wl.radius;
     if (!(R > 0) || !(Number.isFinite(J[2]) && Number.isFinite(J[5]) && Number.isFinite(J[8]))) return null;
     if (K === 'H') {
       const q = foldPoint(domain, [J[2], J[5], J[8]]).q, z = toDisc(q);
       if (!(z[0] * z[0] + z[1] * z[1] < 0.9955)) return null;
-      // (a point out by the rim, where one cell of the fluid's grid is wider than the well: the grid can show
-      // nothing of it there, and a point that far out does not fold to one place, so that under a slider the
-      // well would hop from one copy to another (234567, the sweep of Fri 4 Dec 2026). None there. A cusp's wells
-      // stand up the cusp on purpose, and stay.)
+      // Drop shallow wells where grid cells exceed wellCoarse * R (avoids slider hopping); keep deep cusp wells.
       if (!wl.deep && cellAt(domain, z) > TUNE.wellCoarse * R) return null;
       const cs = nearbySplatCopies(domain, q, [0, 0], R, MAX_SPLAT_COPIES);
-      // Deep cusp wells sit where the parabolic period e^-d is much smaller than 0.5*R: deduplicate only near-coincident copies so parabolic neighbors across the Dirichlet wall are preserved (no sawtooth edge).
+      // Deep cusp wells need tiny dedup threshold so parabolic copies across the Dirichlet wall stay paired.
       const dedupR = wl.deep ? 2e-3 : R;
       return { radius: R, deep: wl.deep || 0, tone: wl.tone || 0, copies: coded(distinctH(cs, dedupR, q).map((c) => ({ q: c.q, v: [0, 0] }))) };
     }
@@ -1301,29 +950,22 @@ export function buildJets(model, domain, sc = null) {
   // (a well belongs to its feature, not to the feature's jet: a feature out by the rim, whose jet a stand-in has
   // taken over, keeps its wells where it is)
   const keyOf = (o) => `${o.kind}:${o.fi}:${o.part || 0}`, wells = [];
-  for (let ni = 0; ni < nozzles.length; ni++) {
-    if (jets.length >= MAX_JETS) break;
+  for (let ni = 0; ni < nozzles.length && jets.length < MAX_JETS; ni++) {
     const nz = nozzles[ni], J = nz.J, r = nz.radius, i = jets.length;
-    if (!(Number.isFinite(J[0]) && Number.isFinite(J[1]) && Number.isFinite(J[2]) && Number.isFinite(J[3]) && Number.isFinite(J[4]) && Number.isFinite(J[5]) && Number.isFinite(J[6]) && Number.isFinite(J[7]) && Number.isFinite(J[8]))) continue;
+    if (!J.every(Number.isFinite)) continue;
     const base = { index: i, kind: nz.kind, fi: nz.fi, order: nz.order, part: nz.part || 0, sway: nz.sway, gain: nz.gain, turn: nz.turn || 0, radius: r, base: nz.base || r, sub: nz.sub || 0, up: nz.up || 0 };
     if (K === 'H') {
-      const f = foldPoint(domain, [J[2], J[5], J[8]]);
-      const q = f.q, z = toDisc(q);
-      // (out by the rim, where the fluid's grid ends, or where it is too coarse to carry a stream)
+      const f = foldPoint(domain, [J[2], J[5], J[8]]), q = f.q, z = toDisc(q);
       if (!(z[0] * z[0] + z[1] * z[1] < 0.985) || cellAt(domain, z) > TUNE.coarse * (nz.base || r)) { lost.push(nz); continue; }
       const tb = tangentBasis(z), t = apply(f.M, [J[0], J[3], J[6]]), l = apply(f.M, [J[1], J[4], J[7]]);
       const ahead = [mdot(t, tb.e1), mdot(t, tb.e2)], left = [mdot(l, tb.e1), mdot(l, tb.e2)];
-      const rawCopies = nearbySplatCopies2(domain, q, ahead, left, r, MAX_SPLAT_COPIES);
-      jets.push({ ...base, q, ahead, left, copies: coded(distinctH(rawCopies, r, q)) });
+      jets.push({ ...base, q, ahead, left, copies: coded(distinctH(nearbySplatCopies2(domain, q, ahead, left, r, MAX_SPLAT_COPIES), r, q)) });
     } else if (K === 'E') {
-      const [ia, ib, ic, id] = domain.inv, x = J[2], y = J[5];
-      const u = wrap01(ia * x + ib * y), vRaw = domain.frieze ? 0.5 + ic * x + id * y : wrap01(ic * x + id * y);
-      const v = domain.frieze ? clamp(vRaw, 0.14, 0.86) : vRaw;
+      const [ia, ib, ic, id] = domain.inv, x = J[2], y = J[5], vRaw = domain.frieze ? 0.5 + ic * x + id * y : wrap01(ic * x + id * y);
       const na = Math.hypot(J[0], J[3]) || 1, nl = Math.hypot(J[1], J[4]) || 1;
-      jets.push({ ...base, uv: [u, v], ahead: [J[0] / na, J[3] / na], left: [J[1] / nl, J[4] / nl] });
+      jets.push({ ...base, uv: [wrap01(ia * x + ib * y), domain.frieze ? clamp(vRaw, 0.14, 0.86) : vRaw], ahead: [J[0] / na, J[3] / na], left: [J[1] / nl, J[4] / nl] });
     } else {
-      const p = [J[2], J[5], J[8]], t = [J[0], J[3], J[6]], l = [J[1], J[4], J[7]];
-      const rawCopies = nearbySplatCopiesS2(domain, p, t, l, r, MAX_SPLAT_COPIES);
+      const p = [J[2], J[5], J[8]], rawCopies = nearbySplatCopiesS2(domain, p, [J[0], J[3], J[6]], [J[1], J[4], J[7]], r, MAX_SPLAT_COPIES);
       const home = rawCopies.length ? rawCopies[0].p : p;
       jets.push({ ...base, p: home, copies: distinctS(rawCopies, r, home) });
     }
@@ -1519,15 +1161,15 @@ export function sparkTint(ink) {
 /** Where in its round the well of number i is at the time t: it gives ink while this is under WELL_ON. */
 export const wellPhase = (i, t) => frac(t / (WELL_FLASH_SEC + 0.37 * (i % 7)) + GOLD * i + 0.31);
 
-/**
- * What the jets add to the fluid in one frame: the engine's packets (fluid-gl.js, queueSplat).
- * `t` is the time since the print opened and `dt` the length of the frame, both in seconds.
- */
+const mixTo = (c, target, w) => { c[0] += (target[0] - c[0]) * w; c[1] += (target[1] - c[1]) * w; c[2] += (target[2] - c[2]) * w; };
+const mixWhite = (c, w) => { c[0] += (1 - c[0]) * w; c[1] += (1 - c[1]) * w; c[2] += (1 - c[2]) * w; };
+const DARK_PLUME_INK = [0.016, 0.025, 0.030];
+
+/** Emitted jet/well packets for one simulation frame. */
 export function jetPackets(set, t, dt = 1 / 60) {
   if (!set || !set.jets || !(set.jets.length || (set.wells && set.wells.length))) return [];
   const jets = set.jets, nj = jets.length, kind = set.kind;
   const out = new Array(nj), step = clamp(dt, 1 / 240, 1 / 20);
-  // (the wells give their ink once in TUNE.every frames, each in its own frame: they stand where the fluid is still)
   const every = Math.max(1, Math.round(TUNE.every)), tick = (set.tick = ((set.tick || 0) + 1) % 1048576);
   const speed = TUNE.speed, upMin = TUNE.up, swayTune = TUNE.sway, inkTune = TUNE.ink;
   const invBand = 1 / TUNE.band, tauT = TAU * t, invSway26 = 1 / (2.6 * SWAY_SEC);
@@ -1536,12 +1178,9 @@ export function jetPackets(set, t, dt = 1 / 60) {
   const sparkRate = sparking ? Math.max(0, TUNE.sparks) : 0, sparkWell = sparking ? Math.max(0, TUNE.sparkWell) : 0;
   for (let ji = 0; ji < nj; ji++) {
     const j = jets[ji];
-    // (a jet that is coming up, carryJets: its push from nothing, its ink from a third of its width)
     const k = j.index, r = j.wide === undefined ? j.radius : j.wide, live = j.live === undefined ? 1 : smooth(clamp(j.live, 0, 1));
-    // the stream settles where what a frame adds is what the flow carries off: speed^2 / (2 r) a second
     const u0 = speed * (j.base || r);
     const u = (j.up && upMin > u0 ? upMin : u0) * j.gain;
-    // (even: a slow swell. In flashes: weaker between two of them, more than twice as hard in one)
     const fl = flashing ? jetFlash(k, t) : 0;
     const wave = flashing ? 0.58 + 1.05 * fl : 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
     const push = ((u * u) / (2 * r)) * step * wave * live;
@@ -1549,87 +1188,51 @@ export function jetPackets(set, t, dt = 1 / 60) {
     const ca = push * Math.cos(ang), sa = push * Math.sin(ang);
     const ink = inkOfJet(j);
     const ph = (t * invBand + 0.37 * k) % 2, tri = ph < 1 ? ph : 2 - ph;
-    const ct = smooth(clamp((tri - 0.3) / 0.4, 0, 1));
-    const ia = ink.a, ib = ink.b;
-    const color = [ia[0] + (ib[0] - ia[0]) * ct, ia[1] + (ib[1] - ia[1]) * ct, ia[2] + (ib[2] - ia[2]) * ct];
-    // (the ink of a flash is hot: white in its colour at the peak; and its thread is wider)
+    const color = mix3(ink.a, ink.b, smooth(clamp((tri - 0.3) / 0.4, 0, 1)));
     const darkMix = (flashing && hot > 0 && TUNE.darkPlume > 0) ? clamp(TUNE.darkPlume, 0, 1) * jetDarkMix(k, t) : 0;
-    if (darkMix > 0) {
-      // Out-of-sync dark-ink contrast ribbon carving through neighboring colored plumes
-      color[0] = color[0] + (0.016 - color[0]) * darkMix;
-      color[1] = color[1] + (0.025 - color[1]) * darkMix;
-      color[2] = color[2] + (0.030 - color[2]) * darkMix;
-    } else if (hot > 0 && fl > 0) {
-      const w = hot * fl * fl;
-      color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w;
-    }
+    if (darkMix > 0) mixTo(color, DARK_PLUME_INK, darkMix);
+    else if (hot > 0 && fl > 0) mixWhite(color, hot * fl * fl);
     const dyeRadius = inkTune * r * (0.34 + 0.66 * live) * (flashing ? (darkMix > 0 ? 0.72 + 0.14 * darkMix : 0.8 + 0.45 * fl) : 1);
-    if (kind === 'H') {
-      const jc = j.copies, nc = jc.length, copies = new Array(nc);
-      for (let ci = 0; ci < nc; ci++) {
-        const c = jc[ci];
-        copies[ci] = { q: c.q, v: [ca * c.a[0] + sa * c.l[0], ca * c.a[1] + sa * c.l[1]] };
-        // (under a colour symmetry: the permutation this copy lays its ink under, buildJets)
-        if (c.c !== undefined) copies[ci].c = c.c;
-      }
-      out[ji] = { kind: 'H', copies, color, radius: r, dyeRadius };
-    } else if (kind === 'E') {
+    if (kind === 'E') {
       out[ji] = { kind: 'E', uv: j.uv, v: [ca * j.ahead[0] + sa * j.left[0], ca * j.ahead[1] + sa * j.left[1]], color, radius: r, dyeRadius };
     } else {
-      const jc = j.copies, nc = jc.length, copies = new Array(nc);
+      const jc = j.copies, nc = jc.length, copies = new Array(nc), isH = kind === 'H';
       for (let ci = 0; ci < nc; ci++) {
-        const c = jc[ci];
-        copies[ci] = { p: c.p, v: [ca * c.a[0] + sa * c.l[0], ca * c.a[1] + sa * c.l[1], ca * c.a[2] + sa * c.l[2]] };
+        const c = jc[ci], vx = ca * c.a[0] + sa * c.l[0], vy = ca * c.a[1] + sa * c.l[1];
+        copies[ci] = isH
+          ? (c.c !== undefined ? { q: c.q, v: [vx, vy], c: c.c } : { q: c.q, v: [vx, vy] })
+          : { p: c.p, v: [vx, vy, ca * c.a[2] + sa * c.l[2]] };
       }
-      out[ji] = { kind: 'S', splats: copies, copies, color, radius: r, dyeRadius };
+      out[ji] = isH ? { kind: 'H', copies, color, radius: r, dyeRadius } : { kind: 'S', splats: copies, copies, color, radius: r, dyeRadius };
     }
-    // (the sparks of a flash: more of them the nearer its peak. The engine keeps none on a sphere.)
     if (sparkRate > 0 && kind !== 'S' && fl > 0.15 && live > 0.5) {
-      j.sparkAcc = (j.sparkAcc || 0) + sparkRate * fl * fl * step;
-      const n = Math.floor(j.sparkAcc);
+      const n = Math.floor((j.sparkAcc = (j.sparkAcc || 0) + sparkRate * fl * fl * step));
       if (n > 0) {
         j.sparkAcc -= n;
-        const pk = out[ji];
-        pk.sparks = n;
-        pk.sparkFrom = ji;
-        pk.sparkKick = TUNE.sparkKick * u;
-        pk.sparkSpread = TUNE.sparkSpread;
-        pk.sparkRho = 0.9 * r;
-        pk.sparkSize = TUNE.sparkSize * (j.base || r);
-        pk.sparkTint = sparkTint(ink);
+        Object.assign(out[ji], { sparks: n, sparkFrom: ji, sparkKick: TUNE.sparkKick * u, sparkSpread: TUNE.sparkSpread, sparkRho: 0.9 * r, sparkSize: TUNE.sparkSize * (j.base || r), sparkTint: sparkTint(ink) });
       }
     }
   }
   for (const wl of set.wells || []) {
     if ((tick + 3 * wl.index) % every) continue;
-    // (a well that is coming up widens from nothing, as a jet's ink does)
     const live = wl.live === undefined ? 1 : smooth(clamp(wl.live, 0, 1));
-    if (!(live > 0)) continue;
-    // (in flashes a well gives its ink for the first part of its round, hot at first, and then lets it fade)
     const wph = flashing ? wellPhase(wl.index, t) : 0;
-    if (flashing && wph >= WELL_ON) continue;
+    if (!(live > 0) || (flashing && wph >= WELL_ON)) continue;
     const R = wl.radius * (0.2 + 0.8 * live), color = wellColor(wl, t);
-    if (hot > 0) { const hotScale = wl.deep > 0 ? 0.25 : 1; const w = hot * hotScale * 0.9 * (1 - wph / WELL_ON); color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w; }
-    if (set.kind === 'E') out.push({ kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true });
-    else if (set.kind === 'H') out.push({ kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 });
-    else out.push({ kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true });
-    // (as its ink comes on, a well throws sparks outwards: all round the point it stands on. Not up a cusp, and not on a sphere.
-    //  Last 4 emitter slots of SPARK_EMITTERS are reserved for interactive user paint strokes.)
+    if (hot > 0) mixWhite(color, hot * (wl.deep > 0 ? 0.25 : 1) * 0.9 * (1 - wph / WELL_ON));
+    const pkt = set.kind === 'E'
+      ? { kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true }
+      : set.kind === 'H'
+        ? { kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 }
+        : { kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true };
     if (sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wl.index < SPARK_EMITTERS - MAX_JETS - 4) {
-      wl.sparkAcc = (wl.sparkAcc || 0) + sparkWell * step * every;
-      const n = Math.floor(wl.sparkAcc);
+      const n = Math.floor((wl.sparkAcc = (wl.sparkAcc || 0) + sparkWell * step * every));
       if (n > 0) {
         wl.sparkAcc -= n;
-        const pk = out[out.length - 1];
-        pk.sparks = n;
-        pk.sparkFrom = MAX_JETS + wl.index;
-        pk.sparkRadial = 1;
-        pk.sparkKick = TUNE.sparkWellKick * wl.radius;
-        pk.sparkRho = 0.5 * wl.radius;
-        pk.sparkSize = (TUNE.sparkSize * wl.radius) / Math.max(0.5, TUNE.well);
-        pk.sparkTint = sparkTint(inkOfJet(wl));
+        Object.assign(pkt, { sparks: n, sparkFrom: MAX_JETS + wl.index, sparkRadial: 1, sparkKick: TUNE.sparkWellKick * wl.radius, sparkRho: 0.5 * wl.radius, sparkSize: (TUNE.sparkSize * wl.radius) / Math.max(0.5, TUNE.well), sparkTint: sparkTint(inkOfJet(wl)) });
       }
     }
+    out.push(pkt);
   }
   return out;
 }

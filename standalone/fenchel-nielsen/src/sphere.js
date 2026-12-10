@@ -1,14 +1,5 @@
-// sphere.js — all 14 spherical orbifolds and all infinite axial spherical families (2 <= n <= 99) on S^2.
-//
-// Pure math module (no DOM, no circular imports). Reuses already-bundled classification-of-surfaces/src/sym/
-// {domains,orbifold,geom}.js for the 7 polyhedral groups (332, *332, 3*2, 432, *432, 532, *532) and uses
-// exact closed-form O(3) generators for all 10 axial/low-order families (1, *, x, nn, *nn, n*, nx, 22n, *22n, 2*n)
-// so small angles pi/n (up to n = 99) never suffer BFS hash-tolerance degradation.
-//
-// Contract C exports:
-//   SPHERE_FAMILIES, sphereKey, defaultSphere, featuresSphere, piecesSphere, sphereGroup,
-//   panSphere, stepSphere, recentreSphere, sceneSphere, collarsSphere, commasSphere, weaveSphere,
-//   encodeSphere, viewTokenSphere, applyViewSphere, pickSphere, rippleStepSphere
+// sphere.js — all 14 spherical orbifolds and infinite axial families (2 <= n <= 99) on S^2.
+// Pure math module (no DOM, no circular imports).
 
 import { half } from '../../classification-of-surfaces/src/sym/domains.js';
 import { analyse, tiles as symTiles } from '../../classification-of-surfaces/src/sym/orbifold.js';
@@ -16,21 +7,21 @@ import { I3, mul, apply, det } from '../../classification-of-surfaces/src/sym/ge
 import { wrapPeircePan } from './sphere-chart.js';
 import { lone, lift, isMotif } from './motifs.js';
 
-const TAU = 2 * Math.PI;
-const OVERLAP = 1.08;
-const OWN = 0.84;
+export const TAU = 2 * Math.PI;
+export const OVERLAP = 1.08;
+export const OWN = 0.84;
 const RIB_WIDE = 0.055;
 const RIB_THIN = 0.009;
-const RING_N = 72;
+export const RING_N = 72;
 const BAND_N = 72;
 const ROUND = 0.16;
 
-const COLORS = [
+export const COLORS = [
   '#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F',
   '#332288', '#117733', '#44AA99', '#88CCEE', '#DDCC77', '#CC6677', '#AA4499', '#6699CC',
 ];
-const PARTS = ['#0072B2', '#D55E00', '#882E72', '#009E73', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F'];
-const SUB = '₀₁₂₃₄₅₆₇₈₉';
+export const PARTS = ['#0072B2', '#D55E00', '#882E72', '#009E73', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F'];
+export const SUB = '₀₁₂₃₄₅₆₇₈₉';
 
 export const SPHERE_FAMILIES = [
   '1', '*', 'x', 'nn', '*nn', 'n*', 'nx', '22n', '*22n', '2*n',
@@ -46,10 +37,86 @@ const norm3 = (v) => {
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const sdist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
 
-function ribOf(room, overlap = OVERLAP, own = OWN) {
-  if (!room) return RIB_WIDE;
+export function ribOf(room, overlap = OVERLAP, own = OWN, wide = RIB_WIDE, thin = RIB_THIN) {
+  if (!room) return wide;
   const gap = Math.min(2 * (overlap - 1) * room.oth, 2 * (1 - own) * room.own);
-  return Math.max(RIB_THIN, Math.min(RIB_WIDE, 0.5 * gap));
+  return Math.max(thin, Math.min(wide, 0.5 * gap));
+}
+
+export const fine = (v) => String(Math.round(v * 1e7) / 1e7);
+export const ordStr = (n) => (n >= 10 ? `(${n})` : String(n));
+
+export function softenLoop(rs, v, open = false) {
+  if (!(v > 0)) return rs.slice();
+  const n = rs.length, P = 12 * Math.max(1, Math.min(40, Math.ceil(v / 6))), w = Math.min(0.25, v / (2 * P));
+  let a = rs.slice();
+  for (let p = 0; p < P; p++) {
+    const b = open ? a.slice() : new Array(n);
+    for (let i = open ? 1 : 0; i < (open ? n - 1 : n); i++) {
+      b[i] = w * a[open ? i - 1 : (i + n - 1) % n] + (1 - 2 * w) * a[i] + w * a[open ? i + 1 : (i + 1) % n];
+    }
+    a = b;
+  }
+  return a;
+}
+
+export function clipHalfPlane(poly, nx, ny, rhs, eps = 0) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const da = a[0] * nx + a[1] * ny - rhs, db = b[0] * nx + b[1] * ny - rhs;
+    if (da <= eps) out.push(a);
+    if ((da < -eps && db > eps) || (da > eps && db < -eps)) {
+      const t = da / (da - db);
+      out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    }
+  }
+  return out;
+}
+
+export function buildCommaPoly({ rh, a, phi0, sweep, N, base, hand, rDecay, mapPt }) {
+  const poly = [];
+  for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(mapPt(rh * (1 - rDecay * u) + w, base + hand * (phi0 + sweep * u))); }
+  for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(mapPt(rh * (1 - rDecay * u) - w, base + hand * (phi0 + sweep * u))); }
+  for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(mapPt(Math.hypot(hx, hy), base + hand * (phi0 + Math.atan2(hy, hx)))); }
+  return poly;
+}
+
+export function finishCollar({ kind, key, order, n, open, rs, round, gap, reach, pt, room, overlap, own, ribWide, ribThin, make, extra, bounded = true, polyExtra = null }) {
+  if (make) {
+    const out = make({ kind, key, ...(order !== undefined ? { order } : {}), n, open, rs, round, gap, reach, pt, ...(extra || {}) });
+    if (polyExtra) Object.assign(out, polyExtra);
+    return out;
+  }
+  const sm = round(rs);
+  const poly = open ? Array.from({ length: n + 1 }, (_, k) => pt(k, bounded ? sm[k] : sm[k % n])) : sm.map((r, k) => pt(k, r));
+  poly.open = open;
+  poly.reach = Math.max(...sm);
+  poly.room = room;
+  poly.rib = ribOf(room, overlap, own, ribWide, ribThin);
+  poly.fine = true;
+  if (polyExtra) Object.assign(poly, polyExtra);
+  return poly;
+}
+
+export function cleanConwayStr(sig) {
+  return sig.trim()
+    .replace(/[\s,.·;]/g, '')
+    .replace(/[∗＊⋆✱⁎]/g, '*')
+    .replace(/[×✕✖X]/g, 'x')
+    .replace(/[○◦∘◯O]/g, 'o');
+}
+
+export function copySigFields(sig) {
+  return {
+    orders: (sig.orders || sig.cones || []).slice(),
+    handles: sig.handles || sig.o || 0,
+    mirrors: (sig.mirrors || sig.stars || []).map((m) => m.slice()),
+    cross: sig.cross || sig.x || 0,
+    funnels: sig.funnels || 0,
+    halfFunnels: sig.halfFunnels || 0,
+    trivial: !!sig.trivial,
+  };
 }
 
 function fixO3(M, forcedFlip = null) {
@@ -65,38 +132,26 @@ function fixO3(M, forcedFlip = null) {
 
 const fixSO3 = (M) => fixO3(M, false);
 
-function rotZ(ang) {
-  const c = Math.cos(ang), s = Math.sin(ang);
-  return [c, -s, 0, s, c, 0, 0, 0, 1];
-}
-function rotX(ang) {
-  const c = Math.cos(ang), s = Math.sin(ang);
-  return [1, 0, 0, 0, c, -s, 0, s, c];
-}
-function rotY(ang) {
-  const c = Math.cos(ang), s = Math.sin(ang);
-  return [c, 0, s, 0, 1, 0, -s, 0, c];
-}
+const rotZ = (ang) => { const c = Math.cos(ang), s = Math.sin(ang); return [c, -s, 0, s, c, 0, 0, 0, 1]; };
+const rotX = (ang) => { const c = Math.cos(ang), s = Math.sin(ang); return [1, 0, 0, 0, c, -s, 0, s, c]; };
+const rotY = (ang) => { const c = Math.cos(ang), s = Math.sin(ang); return [c, 0, s, 0, 1, 0, -s, 0, c]; };
 
 const MZ = [1, 0, 0, 0, 1, 0, 0, 0, -1];
 const MY = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 const HX = [1, 0, 0, 0, -1, 0, 0, 0, -1];
 const NEG_I3 = [-1, 0, 0, 0, -1, 0, 0, 0, -1];
 
-/** Rodrigues SO(3) rotation for angular vector (wx, wy, wz). */
 function rodrigues(wx, wy, wz) {
   const th = Math.hypot(wx, wy, wz);
   if (!(th > 1e-12)) return I3.slice();
-  const kx = wx / th, ky = wy / th, kz = wz / th;
-  const c = Math.cos(th), s = Math.sin(th), t = 1 - c;
+  const kx = wx / th, ky = wy / th, kz = wz / th, c = Math.cos(th), s = Math.sin(th), t = 1 - c;
   return [
-    c + kx * kx * t,       kx * ky * t - kz * s, kx * kz * t + ky * s,
-    ky * kx * t + kz * s,  c + ky * ky * t,      ky * kz * t - kx * s,
-    kz * kx * t - ky * s,  kz * ky * t + kx * s, c + kz * kz * t,
+    c + kx * kx * t, kx * ky * t - kz * s, kx * kz * t + ky * s,
+    ky * kx * t + kz * s, c + ky * ky * t, ky * kz * t - kx * s,
+    kz * kx * t - ky * s, kz * ky * t + kx * s, c + kz * kz * t,
   ];
 }
 
-/** Build an orthonormal O(3) frame with z-axis at p0 and x-axis along tangent dir0 (orthogonalized). */
 function frameOnS2(p0, dir0 = null, flip = false) {
   const p = norm3(p0);
   let t;
@@ -114,29 +169,19 @@ function frameOnS2(p0, dir0 = null, flip = false) {
   return [t[0], n[0], p[0], t[1], n[1], p[1], t[2], n[2], p[2]];
 }
 
-const ordStr = (n) => (n >= 10 ? `(${n})` : String(n));
-
 // ---------------------------------------------------------------------------------------------------------------
 // Classification: sphereKey(sig)
 
 function normalizeSig(sig) {
   if (!sig) return null;
   if (typeof sig === 'string') {
-    let s = sig.trim()
-      .replace(/[\s,.·;]/g, '')
-      .replace(/[∗＊⋆✱⁎]/g, '*')
-      .replace(/[×✕✖X]/g, 'x')
-      .replace(/[○◦∘◯O]/g, 'o');
+    const s = cleanConwayStr(sig);
     if (s === '1') return { orders: [], handles: 0, mirrors: [], cross: 0, funnels: 0, halfFunnels: 0, trivial: true };
     if (!s || /[fF|o∞iI]/.test(s)) return null;
-    // Parse parenthesized multi-digit orders like *22(15), (12)(12), 2*(13)
-    const parts = s.split('*');
-    const head = parts[0], tails = parts.slice(1);
+    const parts = s.split('*'), head = parts[0], tails = parts.slice(1);
     const readOrds = (str) => {
-      const out = [];
-      let i = 0;
-      const clean = str.replace(/x/g, '');
-      while (i < clean.length) {
+      const out = [], clean = str.replace(/x/g, '');
+      for (let i = 0; i < clean.length;) {
         if (clean[i] === '(') {
           const j = clean.indexOf(')', i + 1);
           if (j < 0) return null;
@@ -145,34 +190,18 @@ function normalizeSig(sig) {
           out.push(v);
           i = j + 1;
         } else if (/[2-9]/.test(clean[i])) {
-          out.push(Number(clean[i]));
-          i++;
-        } else {
-          return null;
-        }
+          out.push(Number(clean[i++]));
+        } else return null;
       }
       return out;
     };
-    const cross = (s.match(/x/g) || []).length;
-    const orders = readOrds(head);
+    const cross = (s.match(/x/g) || []).length, orders = readOrds(head);
     if (!orders) return null;
     const mirrors = [];
-    for (const t of tails) {
-      const m = readOrds(t);
-      if (!m) return null;
-      mirrors.push(m);
-    }
+    for (const t of tails) { const m = readOrds(t); if (!m) return null; mirrors.push(m); }
     return { orders, handles: 0, mirrors, cross, funnels: 0, halfFunnels: 0, trivial: false };
   }
-  return {
-    orders: (sig.orders || sig.cones || []).slice(),
-    handles: sig.handles || sig.o || 0,
-    mirrors: (sig.mirrors || sig.stars || []).map((m) => m.slice()),
-    cross: sig.cross || sig.x || 0,
-    funnels: sig.funnels || 0,
-    halfFunnels: sig.halfFunnels || 0,
-    trivial: !!sig.trivial,
-  };
+  return copySigFields(sig);
 }
 
 /**
@@ -291,16 +320,17 @@ function dedupNormals(norms, tol = 1e-6) {
   return out;
 }
 
+const POLY_DEFS = {
+  '*532': [[5, 3, 2], ['m', 'm', 'm']], 532: [[5, 3, 2], ['s', 's', 's']],
+  '*432': [[4, 3, 2], ['m', 'm', 'm']], 432: [[4, 3, 2], ['s', 's', 's']],
+  '*332': [[3, 3, 2], ['m', 'm', 'm']], 332: [[3, 3, 2], ['s', 's', 's']],
+  '3*2':  [[3, 2, 4], ['s', 'm', 's']],
+};
+
 function buildPolyhedralData(spec) {
-  let D;
-  if (spec.family === '*532') D = half([5, 3, 2], ['m', 'm', 'm']);
-  else if (spec.family === '532') D = half([5, 3, 2], ['s', 's', 's']);
-  else if (spec.family === '*432') D = half([4, 3, 2], ['m', 'm', 'm']);
-  else if (spec.family === '432') D = half([4, 3, 2], ['s', 's', 's']);
-  else if (spec.family === '*332') D = half([3, 3, 2], ['m', 'm', 'm']);
-  else if (spec.family === '332') D = half([3, 3, 2], ['s', 's', 's']);
-  else if (spec.family === '3*2') D = half([3, 2, 4], ['s', 'm', 's']);
-  else throw new Error('sphere: unknown polyhedral family ' + spec.family);
+  const def = POLY_DEFS[spec.family];
+  if (!def) throw new Error('sphere: unknown polyhedral family ' + spec.family);
+  const D = half(def[0], def[1]);
 
   const A = analyse(D);
   const rawTiles = symTiles(D, A, { radius: Infinity, max: 512 });
@@ -394,245 +424,131 @@ function buildPolyhedralData(spec) {
 }
 
 function buildAxialData(spec) {
-  const fam = spec.family;
-  const n = spec.n || 1;
-  const group = [];
-  const features = [];
-  const pointSites = [];
-  const bandSites = [];
-  const mirrorNormals = [];
-  const mirrorSegs = [];
-  const glideNormals = [];
-  let weaveNormals = [];
-  let commaAt = norm3([0.35, 0.25, 0.9]);
-  let commaClear = 0.35;
+  const fam = spec.family, n = spec.n || 1;
+  const group = [], features = [], pointSites = [], bandSites = [], mirrorNormals = [], glideNormals = [];
+  let weaveNormals = [], commaAt = norm3([0.35, 0.25, 0.9]), commaClear = 0.35;
 
   const pushG = (M, flip) => group.push({ M: fixO3(M, flip), flip });
+  const pushPolar = (fN, fS, ord, corner, flipS = false, dirS = [1, 0, 0]) => {
+    pointSites.push(
+      { f: fN, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: ord, corner },
+      { f: fS, p: [0, 0, -1], T: frameOnS2([0, 0, -1], dirS, flipS), flip: flipS, order: ord, corner },
+    );
+  };
+  const pushEq2Folds = (fA, fB, corner) => {
+    for (let k = 0; k < n; k++) {
+      const a0 = (TAU * k) / n, a1 = ((2 * k + 1) * Math.PI) / n;
+      const p0 = [Math.cos(a0), Math.sin(a0), 0], p1 = [Math.cos(a1), Math.sin(a1), 0];
+      pointSites.push(
+        { f: fA, p: p0, T: frameOnS2(p0, [0, 0, 1], false), flip: false, order: 2, corner },
+        { f: fB, p: p1, T: frameOnS2(p1, [0, 0, 1], false), flip: false, order: 2, corner },
+      );
+    }
+  };
+  const addMeridians = (arr, m) => { for (let k = 0; k < m; k++) { const a = (Math.PI * k) / m; arr.push([-Math.sin(a), Math.cos(a), 0]); } };
+  const setPolarComma = (th, phi, clear) => { commaAt = norm3([Math.sin(th) * Math.cos(phi), Math.sin(th) * Math.sin(phi), Math.cos(th)]); commaClear = clear; };
 
   if (fam === '1') {
     pushG(I3.slice(), false);
     features.push({ i: 0, key: 's0', end: { f: 0 }, kind: 'sphere', order: 1, name: '1', color: COLORS[0], siteKind: 'point' });
     pointSites.push({ f: 0, p: [0, 0, 1], T: I3.slice(), flip: false, order: 1, corner: false, polarCap: 0.65 });
     weaveNormals = [norm3([0.25, -0.35, 0.9])];
-    commaAt = norm3([0.28, 0.18, 0.94]);
-    commaClear = 0.42;
+    commaAt = norm3([0.28, 0.18, 0.94]); commaClear = 0.42;
   } else if (fam === '*') {
-    pushG(I3.slice(), false);
-    pushG(MZ.slice(), true);
+    pushG(I3.slice(), false); pushG(MZ.slice(), true);
     features.push({ i: 0, key: 'c1', end: { c: 1 }, kind: 'mirror', name: '∗', color: COLORS[0], siteKind: 'band' });
-    bandSites.push(
-      { f: 0, T: I3.slice(), flip: false, reach0: 0.55, kind: 'mirror' },
-      { f: 0, T: MZ.slice(), flip: true,  reach0: 0.55, kind: 'mirror' },
-    );
-    mirrorNormals.push([0, 0, 1]);
-    weaveNormals = [[0, 0, 1]];
-    commaAt = norm3([0.35, 0.2, 0.85]);
-    commaClear = 0.38;
+    bandSites.push({ f: 0, T: I3.slice(), flip: false, reach0: 0.55, kind: 'mirror' }, { f: 0, T: MZ.slice(), flip: true, reach0: 0.55, kind: 'mirror' });
+    mirrorNormals.push([0, 0, 1]); weaveNormals = [[0, 0, 1]];
+    commaAt = norm3([0.35, 0.2, 0.85]); commaClear = 0.38;
   } else if (fam === 'x') {
-    pushG(I3.slice(), false);
-    pushG(NEG_I3.slice(), true);
+    pushG(I3.slice(), false); pushG(NEG_I3.slice(), true);
     features.push({ i: 0, key: 'c1', end: { c: 1 }, kind: 'cross', name: '×', color: COLORS[0], siteKind: 'band' });
-    bandSites.push(
-      { f: 0, T: I3.slice(),     flip: false, reach0: 0.55, kind: 'cross' },
-      { f: 0, T: NEG_I3.slice(), flip: true,  reach0: 0.55, kind: 'cross' },
-    );
-    glideNormals.push([0, 0, 1]);
-    weaveNormals = [[0, 0, 1], [1, 0, 0], [0, 1, 0]];
-    commaAt = norm3([0.35, 0.2, 0.85]);
-    commaClear = 0.38;
+    bandSites.push({ f: 0, T: I3.slice(), flip: false, reach0: 0.55, kind: 'cross' }, { f: 0, T: NEG_I3.slice(), flip: true, reach0: 0.55, kind: 'cross' });
+    glideNormals.push([0, 0, 1]); weaveNormals = [[0, 0, 1], [1, 0, 0], [0, 1, 0]];
+    commaAt = norm3([0.35, 0.2, 0.85]); commaClear = 0.38;
   } else if (fam === 'nn') {
     for (let k = 0; k < n; k++) pushG(rotZ((TAU * k) / n), false);
     features.push(
       { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone', order: n, name: 'P' + ordStr(n), color: COLORS[0], siteKind: 'point' },
       { i: 1, key: 'f1', end: { f: 1 }, kind: 'cone', order: n, name: 'Q' + ordStr(n), color: COLORS[1], siteKind: 'point' },
     );
-    pointSites.push(
-      { f: 0, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: n, corner: false },
-      { f: 1, p: [0, 0, -1], T: frameOnS2([0, 0, -1], [1, 0, 0], false), flip: false, order: n, corner: false },
-    );
-    weaveNormals = [[0, 0, 1]];
-    const mCount = Math.min(n, 16);
-    for (let k = 0; k < mCount; k++) {
-      const a = (Math.PI * k) / mCount;
-      weaveNormals.push([-Math.sin(a), Math.cos(a), 0]);
-    }
-    const th = Math.min(0.6, Math.PI / n);
-    commaAt = norm3([Math.sin(0.95) * Math.cos(0.45 * th), Math.sin(0.95) * Math.sin(0.45 * th), Math.cos(0.95)]);
-    commaClear = Math.min(0.32, 0.7 * Math.PI / n);
+    pushPolar(0, 1, n, false);
+    weaveNormals = [[0, 0, 1]]; addMeridians(weaveNormals, Math.min(n, 16));
+    setPolarComma(0.95, 0.45 * Math.min(0.6, Math.PI / n), Math.min(0.32, (0.7 * Math.PI) / n));
   } else if (fam === '*nn') {
-    for (let k = 0; k < n; k++) {
-      const R = rotZ((TAU * k) / n);
-      pushG(R, false);
-      pushG(mul(R, MY), true);
-    }
+    for (let k = 0; k < n; k++) { const R = rotZ((TAU * k) / n); pushG(R, false); pushG(mul(R, MY), true); }
     features.push(
       { i: 0, key: 'k0', end: { k: 0 }, kind: 'corner', order: n, name: '∗' + ordStr(n) + SUB[1], color: COLORS[0], siteKind: 'point' },
       { i: 1, key: 'k1', end: { k: 1 }, kind: 'corner', order: n, name: '∗' + ordStr(n) + SUB[2], color: COLORS[1], siteKind: 'point' },
     );
-    pointSites.push(
-      { f: 0, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: n, corner: true },
-      { f: 1, p: [0, 0, -1], T: frameOnS2([0, 0, -1], [1, 0, 0], false), flip: false, order: n, corner: true },
-    );
-    for (let k = 0; k < n; k++) {
-      const a = (Math.PI * k) / n;
-      mirrorNormals.push([-Math.sin(a), Math.cos(a), 0]);
-    }
+    pushPolar(0, 1, n, true);
+    addMeridians(mirrorNormals, n);
     weaveNormals = mirrorNormals.slice(0, Math.min(n, 24));
-    const phi = (0.5 * Math.PI) / n;
-    commaAt = norm3([Math.sin(1.05) * Math.cos(phi), Math.sin(1.05) * Math.sin(phi), Math.cos(1.05)]);
-    commaClear = Math.min(0.28, 0.42 * Math.PI / n);
+    setPolarComma(1.05, (0.5 * Math.PI) / n, Math.min(0.28, (0.42 * Math.PI) / n));
   } else if (fam === 'n*') {
-    for (let k = 0; k < n; k++) {
-      const R = rotZ((TAU * k) / n);
-      pushG(R, false);
-      pushG(mul(R, MZ), true);
-    }
-    features.push(
-      { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone',   order: n, name: 'P' + ordStr(n), color: COLORS[0], siteKind: 'point' },
-      { i: 1, key: 'c1', end: { c: 1 }, kind: 'mirror',           name: '∗',             color: COLORS[1], siteKind: 'band' },
-    );
-    pointSites.push(
-      { f: 0, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: n, corner: false },
-      { f: 0, p: [0, 0, -1], T: frameOnS2([0, 0, -1], [1, 0, 0], true),  flip: true,  order: n, corner: false },
-    );
-    bandSites.push(
-      { f: 1, T: I3.slice(), flip: false, kind: 'mirror' },
-      { f: 1, T: MZ.slice(), flip: true,  kind: 'mirror' },
-    );
-    mirrorNormals.push([0, 0, 1]);
-    weaveNormals = [[0, 0, 1]];
-    const mCount = Math.min(n, 16);
-    for (let k = 0; k < mCount; k++) { const a = (Math.PI * k) / mCount; weaveNormals.push([-Math.sin(a), Math.cos(a), 0]); }
-    const phi = Math.PI / n;
-    commaAt = norm3([Math.sin(0.85) * Math.cos(0.45 * phi), Math.sin(0.85) * Math.sin(0.45 * phi), Math.cos(0.85)]);
-    commaClear = Math.min(0.26, 0.65 * Math.PI / n);
-  } else if (fam === 'nx') {
-    for (let m = 0; m < 2 * n; m++) {
-      const R = rotZ((Math.PI * m) / n);
-      const flip = (m & 1) === 1;
-      pushG(flip ? mul(R, MZ) : R, flip);
-    }
-    features.push(
-      { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone',  order: n, name: 'P' + ordStr(n), color: COLORS[0], siteKind: 'point' },
-      { i: 1, key: 'c1', end: { c: 1 }, kind: 'cross',           name: '×',             color: COLORS[1], siteKind: 'band' },
-    );
-    pointSites.push(
-      { f: 0, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: n, corner: false },
-      { f: 0, p: [0, 0, -1], T: frameOnS2([0, 0, -1], [Math.cos(Math.PI / n), Math.sin(Math.PI / n), 0], true), flip: true, order: n, corner: false },
-    );
-    bandSites.push(
-      { f: 1, T: I3.slice(),                     flip: false, kind: 'cross' },
-      { f: 1, T: mul(rotZ(Math.PI / n), MZ),     flip: true,  kind: 'cross' },
-    );
-    glideNormals.push([0, 0, 1]);
-    weaveNormals = [[0, 0, 1]];
-    const mCount = Math.min(n, 16);
-    for (let k = 0; k < mCount; k++) { const a = (Math.PI * k) / mCount; weaveNormals.push([-Math.sin(a), Math.cos(a), 0]); }
-    const phi = Math.PI / n;
-    commaAt = norm3([Math.sin(0.85) * Math.cos(0.45 * phi), Math.sin(0.85) * Math.sin(0.45 * phi), Math.cos(0.85)]);
-    commaClear = Math.min(0.26, 0.65 * Math.PI / n);
-  } else if (fam === '22n') {
-    for (let k = 0; k < n; k++) {
-      const R = rotZ((TAU * k) / n);
-      pushG(R, false);
-      pushG(mul(R, HX), false);
-    }
+    for (let k = 0; k < n; k++) { const R = rotZ((TAU * k) / n); pushG(R, false); pushG(mul(R, MZ), true); }
     features.push(
       { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone', order: n, name: 'P' + ordStr(n), color: COLORS[0], siteKind: 'point' },
-      { i: 1, key: 'f1', end: { f: 1 }, kind: 'cone', order: 2, name: 'Q2',            color: COLORS[1], siteKind: 'point' },
-      { i: 2, key: 'f2', end: { f: 2 }, kind: 'cone', order: 2, name: 'R2',            color: COLORS[2], siteKind: 'point' },
+      { i: 1, key: 'c1', end: { c: 1 }, kind: 'mirror', name: '∗', color: COLORS[1], siteKind: 'band' },
     );
-    pointSites.push(
-      { f: 0, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: n, corner: false },
-      { f: 0, p: [0, 0, -1], T: frameOnS2([0, 0, -1], [1, 0, 0], false), flip: false, order: n, corner: false },
+    pushPolar(0, 0, n, false, true);
+    bandSites.push({ f: 1, T: I3.slice(), flip: false, kind: 'mirror' }, { f: 1, T: MZ.slice(), flip: true, kind: 'mirror' });
+    mirrorNormals.push([0, 0, 1]); weaveNormals = [[0, 0, 1]]; addMeridians(weaveNormals, Math.min(n, 16));
+    setPolarComma(0.85, (0.45 * Math.PI) / n, Math.min(0.26, (0.65 * Math.PI) / n));
+  } else if (fam === 'nx') {
+    for (let m = 0; m < 2 * n; m++) { const R = rotZ((Math.PI * m) / n), flip = (m & 1) === 1; pushG(flip ? mul(R, MZ) : R, flip); }
+    features.push(
+      { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone', order: n, name: 'P' + ordStr(n), color: COLORS[0], siteKind: 'point' },
+      { i: 1, key: 'c1', end: { c: 1 }, kind: 'cross', name: '×', color: COLORS[1], siteKind: 'band' },
     );
-    for (let k = 0; k < n; k++) {
-      const a0 = (TAU * k) / n, a1 = ((2 * k + 1) * Math.PI) / n;
-      const p0 = [Math.cos(a0), Math.sin(a0), 0], p1 = [Math.cos(a1), Math.sin(a1), 0];
-      pointSites.push({ f: 1, p: p0, T: frameOnS2(p0, [0, 0, 1], false), flip: false, order: 2, corner: false });
-      pointSites.push({ f: 2, p: p1, T: frameOnS2(p1, [0, 0, 1], false), flip: false, order: 2, corner: false });
-    }
-    weaveNormals = [[0, 0, 1]];
-    const mCount = Math.min(n, 20);
-    for (let k = 0; k < mCount; k++) { const a = (Math.PI * k) / mCount; weaveNormals.push([-Math.sin(a), Math.cos(a), 0]); }
-    const phi = (0.5 * Math.PI) / n;
-    commaAt = norm3([Math.sin(0.85) * Math.cos(phi), Math.sin(0.85) * Math.sin(phi), Math.cos(0.85)]);
-    commaClear = Math.min(0.24, 0.45 * Math.PI / n);
+    pushPolar(0, 0, n, false, true, [Math.cos(Math.PI / n), Math.sin(Math.PI / n), 0]);
+    bandSites.push({ f: 1, T: I3.slice(), flip: false, kind: 'cross' }, { f: 1, T: mul(rotZ(Math.PI / n), MZ), flip: true, kind: 'cross' });
+    glideNormals.push([0, 0, 1]); weaveNormals = [[0, 0, 1]]; addMeridians(weaveNormals, Math.min(n, 16));
+    setPolarComma(0.85, (0.45 * Math.PI) / n, Math.min(0.26, (0.65 * Math.PI) / n));
+  } else if (fam === '22n') {
+    for (let k = 0; k < n; k++) { const R = rotZ((TAU * k) / n); pushG(R, false); pushG(mul(R, HX), false); }
+    features.push(
+      { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone', order: n, name: 'P' + ordStr(n), color: COLORS[0], siteKind: 'point' },
+      { i: 1, key: 'f1', end: { f: 1 }, kind: 'cone', order: 2, name: 'Q2', color: COLORS[1], siteKind: 'point' },
+      { i: 2, key: 'f2', end: { f: 2 }, kind: 'cone', order: 2, name: 'R2', color: COLORS[2], siteKind: 'point' },
+    );
+    pushPolar(0, 0, n, false); pushEq2Folds(1, 2, false);
+    weaveNormals = [[0, 0, 1]]; addMeridians(weaveNormals, Math.min(n, 20));
+    setPolarComma(0.85, (0.5 * Math.PI) / n, Math.min(0.24, (0.45 * Math.PI) / n));
   } else if (fam === '*22n') {
-    for (let k = 0; k < n; k++) {
-      const R = rotZ((TAU * k) / n);
-      pushG(R, false);
-      pushG(mul(R, MY), true);
-      pushG(mul(R, MZ), true);
-      pushG(mul(R, HX), false);
-    }
+    for (let k = 0; k < n; k++) { const R = rotZ((TAU * k) / n); pushG(R, false); pushG(mul(R, MY), true); pushG(mul(R, MZ), true); pushG(mul(R, HX), false); }
     features.push(
       { i: 0, key: 'k0', end: { k: 0 }, kind: 'corner', order: n, name: '∗' + ordStr(n), color: COLORS[0], siteKind: 'point' },
-      { i: 1, key: 'k1', end: { k: 1 }, kind: 'corner', order: 2, name: '∗2₁',           color: COLORS[1], siteKind: 'point' },
-      { i: 2, key: 'k2', end: { k: 2 }, kind: 'corner', order: 2, name: '∗2₂',           color: COLORS[2], siteKind: 'point' },
+      { i: 1, key: 'k1', end: { k: 1 }, kind: 'corner', order: 2, name: '∗2₁', color: COLORS[1], siteKind: 'point' },
+      { i: 2, key: 'k2', end: { k: 2 }, kind: 'corner', order: 2, name: '∗2₂', color: COLORS[2], siteKind: 'point' },
     );
-    pointSites.push(
-      { f: 0, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: n, corner: true },
-      { f: 0, p: [0, 0, -1], T: frameOnS2([0, 0, -1], [1, 0, 0], false), flip: false, order: n, corner: true },
-    );
-    for (let k = 0; k < n; k++) {
-      const a0 = (TAU * k) / n, a1 = ((2 * k + 1) * Math.PI) / n;
-      const p0 = [Math.cos(a0), Math.sin(a0), 0], p1 = [Math.cos(a1), Math.sin(a1), 0];
-      pointSites.push({ f: 1, p: p0, T: frameOnS2(p0, [0, 0, 1], false), flip: false, order: 2, corner: true });
-      pointSites.push({ f: 2, p: p1, T: frameOnS2(p1, [0, 0, 1], false), flip: false, order: 2, corner: true });
-    }
-    mirrorNormals.push([0, 0, 1]);
-    for (let k = 0; k < n; k++) {
-      const a = (Math.PI * k) / n;
-      mirrorNormals.push([-Math.sin(a), Math.cos(a), 0]);
-    }
+    pushPolar(0, 0, n, true); pushEq2Folds(1, 2, true);
+    mirrorNormals.push([0, 0, 1]); addMeridians(mirrorNormals, n);
     weaveNormals = mirrorNormals.slice(0, Math.min(mirrorNormals.length, 25));
-    const phi = (0.5 * Math.PI) / n;
-    commaAt = norm3([Math.sin(0.95) * Math.cos(phi), Math.sin(0.95) * Math.sin(phi), Math.cos(0.95)]);
-    commaClear = Math.min(0.22, 0.35 * Math.PI / n);
+    setPolarComma(0.95, (0.5 * Math.PI) / n, Math.min(0.22, (0.35 * Math.PI) / n));
   } else if (fam === '2*n') {
-    const halfStep = rotZ(Math.PI / n);
-    const S_rotRefl = mul(halfStep, MZ);
-    const S_halfTurn = mul(halfStep, HX);
-    for (let k = 0; k < n; k++) {
-      const R = rotZ((TAU * k) / n);
-      pushG(R, false);
-      pushG(mul(R, MY), true);
-      pushG(mul(R, S_rotRefl), true);
-      pushG(mul(R, S_halfTurn), false);
-    }
+    const halfStep = rotZ(Math.PI / n), S_rotRefl = mul(halfStep, MZ), S_halfTurn = mul(halfStep, HX);
+    for (let k = 0; k < n; k++) { const R = rotZ((TAU * k) / n); pushG(R, false); pushG(mul(R, MY), true); pushG(mul(R, S_rotRefl), true); pushG(mul(R, S_halfTurn), false); }
     features.push(
-      { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone',   order: 2, name: 'P2',            color: COLORS[0], siteKind: 'point' },
+      { i: 0, key: 'f0', end: { f: 0 }, kind: 'cone', order: 2, name: 'P2', color: COLORS[0], siteKind: 'point' },
       { i: 1, key: 'k0', end: { k: 0 }, kind: 'corner', order: n, name: '∗' + ordStr(n), color: COLORS[1], siteKind: 'point' },
     );
-    pointSites.push(
-      { f: 1, p: [0, 0,  1], T: frameOnS2([0, 0,  1], [1, 0, 0], false), flip: false, order: n, corner: true },
-      { f: 1, p: [0, 0, -1], T: frameOnS2([0, 0, -1], [1, 0, 0], false), flip: false, order: n, corner: true },
-    );
+    pushPolar(1, 1, n, true);
     for (let m = 0; m < 2 * n; m++) {
-      const a = ((m + 0.5) * Math.PI) / n;
-      const p = [Math.cos(a), Math.sin(a), 0];
+      const a = ((m + 0.5) * Math.PI) / n, p = [Math.cos(a), Math.sin(a), 0];
       pointSites.push({ f: 0, p, T: frameOnS2(p, [0, 0, 1], (m & 1) === 1), flip: (m & 1) === 1, order: 2, corner: false });
     }
-    for (let k = 0; k < n; k++) {
-      const a = (Math.PI * k) / n;
-      mirrorNormals.push([-Math.sin(a), Math.cos(a), 0]);
-    }
+    addMeridians(mirrorNormals, n);
     weaveNormals = mirrorNormals.slice(0, Math.min(n, 24));
-    const phi = (0.45 * Math.PI) / n;
-    commaAt = norm3([Math.sin(0.85) * Math.cos(phi), Math.sin(0.85) * Math.sin(phi), Math.cos(0.85)]);
-    commaClear = Math.min(0.22, 0.35 * Math.PI / n);
+    setPolarComma(0.85, (0.45 * Math.PI) / n, Math.min(0.22, (0.35 * Math.PI) / n));
   } else {
     throw new Error('sphere: unknown axial family ' + fam);
   }
 
-  // Default SO(3) view tilted slightly so both pole and equator are clearly visible
-  const defaultView = fixSO3(mul(rotX(-0.92), rotZ(-0.32)));
-
   return {
     spec, group, domain: null, features, pointSites, bandSites,
-    mirrorNormals, mirrorSegs, glideNormals, weaveNormals,
-    commaAt, commaClear, defaultView,
+    mirrorNormals, mirrorSegs: [], glideNormals, weaveNormals,
+    commaAt, commaClear, defaultView: fixSO3(mul(rotX(-0.92), rotZ(-0.32))),
   };
 }
 
@@ -697,28 +613,26 @@ export function sphereGroup(st) {
  *   sphere itself (round-plate.js). The others stand for their surface: a ball with spikes for the cone points
  *   of a sphere (nn, 22n, 332, 432, 532), a plate with a spike (n∗, 2∗n, 3∗2), a cross-cap (×, n×).
  */
+const BALL3 = [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
+const SPHERE_PIECES = {
+  1:     () => [{ ends: [], shape: 'ball' }],
+  '*':   () => [{ ends: [], shape: 'plate', plate: { corners: [], round: true } }],
+  x:     () => [{ ends: [{ c: 1, kind: 'cross' }], shape: 'ball' }],
+  nn:    () => [{ ends: [{ f: 0 }, { f: 1 }], shape: 'ball' }],
+  '*nn': (n) => [{ ends: [], shape: 'plate', plate: { corners: [n, n], round: true } }],
+  'n*':  (n) => [{ ends: [], shape: 'plate', plate: { corners: [], interiorCones: [n] } }],
+  nx:    () => [{ ends: [{ f: 0 }, { c: 1, kind: 'cross' }], shape: 'ball' }],
+  '22n': () => BALL3, 332: () => BALL3, 432: () => BALL3, 532: () => BALL3,
+  '*22n':(n) => [{ ends: [], shape: 'plate', plate: { corners: [2, 2, n], round: true } }],
+  '2*n': (n) => [{ ends: [], shape: 'plate', plate: { corners: [n], interiorCones: [2] } }],
+  '*332':() => [{ ends: [], shape: 'plate', plate: { corners: [3, 3, 2], round: true } }],
+  '3*2': () => [{ ends: [], shape: 'plate', plate: { corners: [2], interiorCones: [3] } }],
+  '*432':() => [{ ends: [], shape: 'plate', plate: { corners: [4, 3, 2], round: true } }],
+  '*532':() => [{ ends: [], shape: 'plate', plate: { corners: [5, 3, 2], round: true } }],
+};
 export function piecesSphere(st) {
-  const { family, n } = st.spec;
-  switch (family) {
-    case '1':     return [{ ends: [], shape: 'ball' }];
-    case '*':     return [{ ends: [], shape: 'plate', plate: { corners: [], round: true } }];
-    case 'x':     return [{ ends: [{ c: 1, kind: 'cross' }], shape: 'ball' }];
-    case 'nn':    return [{ ends: [{ f: 0 }, { f: 1 }], shape: 'ball' }];
-    case '*nn':   return [{ ends: [], shape: 'plate', plate: { corners: [n, n], round: true } }];
-    case 'n*':    return [{ ends: [], shape: 'plate', plate: { corners: [], interiorCones: [n] } }];
-    case 'nx':    return [{ ends: [{ f: 0 }, { c: 1, kind: 'cross' }], shape: 'ball' }];
-    case '22n':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*22n':  return [{ ends: [], shape: 'plate', plate: { corners: [2, 2, n], round: true } }];
-    case '2*n':   return [{ ends: [], shape: 'plate', plate: { corners: [n], interiorCones: [2] } }];
-    case '332':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*332':  return [{ ends: [], shape: 'plate', plate: { corners: [3, 3, 2], round: true } }];
-    case '3*2':   return [{ ends: [], shape: 'plate', plate: { corners: [2], interiorCones: [3] } }];
-    case '432':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*432':  return [{ ends: [], shape: 'plate', plate: { corners: [4, 3, 2], round: true } }];
-    case '532':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*532':  return [{ ends: [], shape: 'plate', plate: { corners: [5, 3, 2], round: true } }];
-    default:      return [{ ends: [], shape: 'ball' }];
-  }
+  const fn = SPHERE_PIECES[st.spec.family];
+  return fn ? fn(st.spec.n) : [{ ends: [], shape: 'ball' }];
 }
 
 function liftToS2(v) {
@@ -812,14 +726,9 @@ export function sceneSphere(st) {
     rims.push({ f: b.f, T, p: [T[2], T[5], T[8]], flip: !!b.flip, kind: b.kind });
   }
 
-  const mirrors = data.mirrorNormals.map((n0) => {
-    const n = norm3(apply(V, n0));
-    return { n, pts: sampleGreatCircle(n, 64) };
-  });
-  const glides = data.glideNormals.map((n0) => {
-    const n = norm3(apply(V, n0));
-    return { n, pts: sampleGreatCircle(n, 64) };
-  });
+  const mapCircles = (norms) => norms.map((n0) => { const n = norm3(apply(V, n0)); return { n, pts: sampleGreatCircle(n, 64) }; });
+  const mirrors = mapCircles(data.mirrorNormals);
+  const glides = mapCircles(data.glideNormals);
   const segs = data.mirrorSegs.length
     ? data.mirrorSegs.map(([a, b]) => [norm3(apply(V, a)), norm3(apply(V, b))])
     : mirrors.map((m) => m.pts);
@@ -844,53 +753,18 @@ export function sceneSphere(st) {
 // ---------------------------------------------------------------------------------------------------------------
 // Exact spherical Voronoi polygons & prints on S^2
 
-function clip2D(poly, nx, ny, rhs) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    const da = a[0] * nx + a[1] * ny - rhs, db = b[0] * nx + b[1] * ny - rhs;
-    if (da <= 1e-12) out.push(a);
-    if ((da < -1e-12 && db > 1e-12) || (da > 1e-12 && db < -1e-12)) {
-      const t = da / (da - db);
-      out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
-    }
-  }
-  return out;
-}
-
-/**
- * Exact gnomonic tangent-plane clipping of spherical Voronoi polygon around [0, 0, 1]
- * against perpendicular-bisector great circles <p, q_j - p_0> <= 0.
- * Returns unit 3D vertices on S^2 (or null if the cell extends to/past the equator).
- */
 function gnomonicVoronoiS2(nbrs) {
   if (!nbrs.length) return null;
   const BIG = 20;
   let poly = [[-BIG, -BIG], [BIG, -BIG], [BIG, BIG], [-BIG, BIG]];
   for (const q of nbrs) {
-    // <p, q - p0> <= 0 with p = (u, v, 1)/sqrt(1+u^2+v^2), p0 = (0, 0, 1):
-    // u * q[0] + v * q[1] <= 1 - q[2]
     const l = Math.hypot(q.p[0], q.p[1]);
     if (l < 1e-9) continue;
-    poly = clip2D(poly, q.p[0] / l, q.p[1] / l, (1 - q.p[2]) / l);
+    poly = clipHalfPlane(poly, q.p[0] / l, q.p[1] / l, (1 - q.p[2]) / l, 1e-12);
     if (poly.length < 3) return null;
   }
   if (poly.some(([u, v]) => Math.hypot(u, v) > BIG * 0.8)) return null;
   return poly.map(([u, v]) => norm3([u, v, 1]));
-}
-
-function softenClosed(rs, v) {
-  if (!(v > 0)) return rs.slice();
-  const n = rs.length;
-  const P = 12 * Math.max(1, Math.min(40, Math.ceil(v / 6)));
-  const w = Math.min(0.25, v / (2 * P));
-  let a = rs.slice();
-  for (let p = 0; p < P; p++) {
-    const b = new Array(n);
-    for (let i = 0; i < n; i++) b[i] = w * a[(i + n - 1) % n] + (1 - 2 * w) * a[i] + w * a[(i + 1) % n];
-    a = b;
-  }
-  return a;
 }
 
 export function rippleStepSphere(st) {
@@ -901,203 +775,100 @@ export function rippleStepSphere(st) {
   return Math.max(0.05, rad / 3);
 }
 
-/**
- * Exact spherical Voronoi polygons / strands on S^2, indexed by feature `f`.
- * Supports `opts.make` (prints.js `ringOf`, `pebbleOf`, `rippleOf`) and default chainmail rims.
- * Every point is a unit 3-vector [x, y, z] in the feature's local frame (transformed by copy.T in sceneSphere).
- */
 export function collarsSphere(st, overlap = OVERLAP, opts = {}) {
   const data = getGroupData(st.spec);
-  const own = opts.own === undefined ? OWN : opts.own;
-  const hold = Math.min(own, overlap);
-  const raw = !!opts.raw;
-  const make = opts.make || null;
+  const own = opts.own === undefined ? OWN : opts.own, hold = Math.min(own, overlap), raw = !!opts.raw, make = opts.make || null;
 
   return data.features.map((feat, f) => {
     if (feat.siteKind === 'point') {
       const s0 = data.pointSites.find((s) => s.f === f);
       if (!s0) return null;
 
-      // Special case: bare sphere 1 (single polar collar of radius 0.65 rad)
       if (s0.polarCap) {
-        const n = RING_N, w = TAU / n;
-        const rBase = s0.polarCap;
-        const rs = new Array(n).fill(rBase * (make ? Math.min(1, overlap) : 1));
-        const pt = (k, r) => {
-          const a = w * k, sr = Math.sin(r), cr = Math.cos(r);
-          return [sr * Math.cos(a), sr * Math.sin(a), cr];
-        };
-        const room = { own: rBase, oth: rBase, hold, overlap };
-        if (make) {
-          return make({
-            kind: 'cone', key: feat.key, order: 1, n, open: false, rs,
-            round: (a) => a.slice(), gap: (r) => w * Math.sin(r), reach: (r) => r, pt,
-          });
-        }
-        const poly = rs.map((r, k) => pt(k, r));
-        poly.open = false; poly.reach = rBase; poly.room = room; poly.rib = RIB_WIDE; poly.fine = true;
-        return poly;
+        const n = RING_N, w = TAU / n, rBase = s0.polarCap;
+        const pt = (k, r) => { const a = w * k, sr = Math.sin(r); return [sr * Math.cos(a), sr * Math.sin(a), Math.cos(r)]; };
+        return finishCollar({
+          kind: 'cone', key: feat.key, order: 1, n, open: false,
+          rs: new Array(n).fill(rBase * (make ? Math.min(1, overlap) : 1)),
+          round: (a) => a.slice(), gap: (r) => w * Math.sin(r), reach: (r) => r, pt,
+          room: { own: rBase, oth: rBase, hold, overlap }, overlap, own, ribWide: RIB_WIDE, ribThin: RIB_THIN, make,
+          polyExtra: make ? null : { reach: rBase, rib: RIB_WIDE },
+        });
       }
 
-      // Transform all competing point sites & band great circles into s0's local frame (where s0 is [0, 0, 1])
-      const Ti = [
-        s0.T[0], s0.T[3], s0.T[6],
-        s0.T[1], s0.T[4], s0.T[7],
-        s0.T[2], s0.T[5], s0.T[8],
-      ]; // transpose = inverse for O(3)!
-      const nbrs = [];
+      const Ti = [s0.T[0], s0.T[3], s0.T[6], s0.T[1], s0.T[4], s0.T[7], s0.T[2], s0.T[5], s0.T[8]];
+      const nbrs = [], bandPlanes = [], seenB = new Set();
       for (const q of data.pointSites) {
         const p = apply(Ti, q.p);
-        if (sdist(p, [0, 0, 1]) < 1e-6) continue;
-        nbrs.push({ p, own: q.f === f });
+        if (sdist(p, [0, 0, 1]) >= 1e-6) nbrs.push({ p, own: q.f === f });
       }
-      // Competing equatorial band features (e.g. n*, nx)
-      const bandPlanes = [];
-      const seenB = new Set();
       for (const b of data.bandSites) {
-        const m = norm3(apply(Ti, [b.T[2], b.T[5], b.T[8]]));
-        const sgn = m[2] < 0 ? -1 : 1;
+        const m = norm3(apply(Ti, [b.T[2], b.T[5], b.T[8]])), sgn = m[2] < 0 ? -1 : 1;
         const mn = [sgn * m[0], sgn * m[1], sgn * m[2]];
         const bk = `${b.f}:${Math.round(mn[0] * 1e3)},${Math.round(mn[1] * 1e3)},${Math.round(mn[2] * 1e3)}`;
-        if (seenB.has(bk)) continue;
-        seenB.add(bk);
-        bandPlanes.push({ m: mn, own: b.f === f });
+        if (!seenB.has(bk)) { seenB.add(bk); bandPlanes.push({ m: mn, own: b.f === f }); }
       }
 
-      const ord = feat.order || 1;
-      const n = Math.min(144, ord * Math.max(1, Math.round(RING_N / ord)));
-      const w = TAU / n;
+      const ord = feat.order || 1, n = Math.min(144, ord * Math.max(1, Math.round(RING_N / ord))), w = TAU / n;
       const rs = new Array(n);
       let minOwn = Math.PI, minOth = Math.PI;
-
       for (let k = 0; k < n; k++) {
         const a = w * k, vx = Math.cos(a), vy = Math.sin(a);
         let rOwn = Math.PI, rOth = Math.PI;
+        const take = (isOwn, r) => { if (isOwn) { if (r < rOwn) rOwn = r; } else { if (r < rOth) rOth = r; } };
         for (let i = 0; i < nbrs.length; i++) {
-          const q = nbrs[i].p;
-          const num = 1 - q[2]; // 1 - <p0, q>
-          const den = vx * q[0] + vy * q[1]; // <v, q>
-          // Exact spherical perpendicular bisector: tan r = (1 - <p0, q>) / <v, q>
-          if (den <= 1e-12) {
-            if (num > 2 - 1e-9) {
-              // Antipodal point q = (0, 0, -1): exact bisector is the equator r = pi/2
-              const r = Math.PI / 2;
-              if (nbrs[i].own) { if (r < rOwn) rOwn = r; } else { if (r < rOth) rOth = r; }
-            }
-            continue;
-          }
-          const r = Math.atan2(num, den);
-          if (nbrs[i].own) { if (r < rOwn) rOwn = r; } else { if (r < rOth) rOth = r; }
+          const q = nbrs[i].p, num = 1 - q[2], den = vx * q[0] + vy * q[1];
+          if (den <= 1e-12) { if (num > 2 - 1e-9) take(nbrs[i].own, Math.PI / 2); continue; }
+          take(nbrs[i].own, Math.atan2(num, den));
         }
         for (let i = 0; i < bandPlanes.length; i++) {
-          const m = bandPlanes[i].m;
-          // Distance from p(r) to great circle <x, m> = 0 equals r when sin r = <p(r), m>
-          // => tan r = m[2] / (1 - (vx*m[0] + vy*m[1]))
-          const den = 1 - (vx * m[0] + vy * m[1]);
-          if (!(den > 1e-9)) continue;
-          const r = Math.atan2(Math.max(0, m[2]), den);
-          if (bandPlanes[i].own) { if (r < rOwn) rOwn = r; } else { if (r < rOth) rOth = r; }
+          const m = bandPlanes[i].m, den = 1 - (vx * m[0] + vy * m[1]);
+          if (den > 1e-9) take(bandPlanes[i].own, Math.atan2(Math.max(0, m[2]), den));
         }
         if (rOwn < minOwn) minOwn = rOwn;
         if (rOth < minOth) minOth = rOth;
         rs[k] = Math.min(Math.PI - 0.05, Math.min(hold * rOwn, overlap * rOth));
       }
 
-      const room = { own: minOwn, oth: minOth, hold, overlap };
       const blur = ((ROUND * n) / TAU) ** 2;
-      const pt = (k, r) => {
-        const a = w * k, sr = Math.sin(r), cr = Math.cos(r);
-        return [sr * Math.cos(a), sr * Math.sin(a), cr];
-      };
       const voronoiVerts = !bandPlanes.length ? gnomonicVoronoiS2(nbrs) : null;
-
-      if (make) {
-        const out = make({
-          kind: 'cone', key: feat.key, order: ord, n, open: false, rs,
-          round: (a) => (raw ? a.slice() : softenClosed(a, blur)),
-          gap: (r) => w * Math.sin(r),
-          reach: (r) => r,
-          pt,
-        });
-        out.voronoiVerts = voronoiVerts;
-        return out;
-      }
-      const sm = raw ? rs : softenClosed(rs, blur);
-      const poly = sm.map((r, k) => pt(k, r));
-      poly.open = false;
-      poly.reach = Math.max(...sm);
-      poly.room = room;
-      poly.rib = ribOf(room, overlap, own);
-      poly.fine = true;
-      poly.voronoiVerts = voronoiVerts;
-      return poly;
-    }
-
-    // Equatorial band feature (*, x, n*, nx): latitude curve on S^2 along equator z = 0, rising into +z
-    const b0 = data.bandSites.find((b) => b.f === f);
-    if (!b0) return null;
-    const N = BAND_N, w = TAU / N;
-    // Latitude reach: pi/4 when competing against poles (n*, nx), or reach0 = 0.55 for pure * / x
-    const latBase = b0.reach0 || Math.PI / 4;
-    const factor = b0.reach0 ? (make ? Math.min(1, overlap) : 1) : overlap;
-    const rBand = Math.min(Math.PI / 2 - 0.05, latBase * factor);
-    const rs = new Array(N).fill(rBand);
-    const room = { own: latBase, oth: latBase, hold, overlap };
-    const pt = (k, r) => {
-      const a = w * k, cr = Math.cos(r), sr = Math.sin(r);
-      return [cr * Math.cos(a), cr * Math.sin(a), sr];
-    };
-
-    if (make) {
-      return make({
-        kind: 'band', key: feat.key, n: N, open: true, rs,
-        round: (a) => a.slice(),
-        gap: (r) => w * Math.cos(r),
-        reach: (r) => r,
-        i0: 0,
-        floor: 0,
-        pt,
+      return finishCollar({
+        kind: 'cone', key: feat.key, order: ord, n, open: false, rs,
+        round: (a) => (raw ? a.slice() : softenLoop(a, blur, false)),
+        gap: (r) => w * Math.sin(r), reach: (r) => r,
+        pt: (k, r) => { const a = w * k, sr = Math.sin(r); return [sr * Math.cos(a), sr * Math.sin(a), Math.cos(r)]; },
+        room: { own: minOwn, oth: minOth, hold, overlap }, overlap, own, ribWide: RIB_WIDE, ribThin: RIB_THIN, make,
+        polyExtra: { voronoiVerts },
       });
     }
-    const poly = [];
-    for (let k = 0; k <= N; k++) poly.push(pt(k, rs[k % N]));
-    poly.open = true;
-    poly.reach = rBand;
-    poly.room = room;
-    poly.rib = ribOf(room, overlap, own);
-    poly.fine = true;
-    return poly;
+
+    const b0 = data.bandSites.find((b) => b.f === f);
+    if (!b0) return null;
+    const N = BAND_N, w = TAU / N, latBase = b0.reach0 || Math.PI / 4;
+    const rBand = Math.min(Math.PI / 2 - 0.05, latBase * (b0.reach0 ? (make ? Math.min(1, overlap) : 1) : overlap));
+    return finishCollar({
+      kind: 'band', key: feat.key, n: N, open: true, rs: new Array(N).fill(rBand),
+      round: (a) => a.slice(), gap: (r) => w * Math.cos(r), reach: (r) => r,
+      pt: (k, r) => { const a = w * k, cr = Math.cos(r); return [cr * Math.cos(a), cr * Math.sin(a), Math.sin(r)]; },
+      room: { own: latBase, oth: latBase, hold, overlap }, overlap, own, ribWide: RIB_WIDE, ribThin: RIB_THIN, make,
+      extra: { i0: 0, floor: 0 }, bounded: false, polyExtra: make ? null : { reach: rBand },
+    });
   });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Spherical Commas (1 asymmetric spherical polygon per group element, mirror-flipped when det < 0)
+// Spherical Commas
 
 function makeLocalCommaS2(size) {
-  // Asymmetric comma around north pole [0, 0, 1], then transported to commaAt via frameOnS2
-  const rh = 0.42 * size, a = 0.36 * rh, sweep = 2.05, N = 12;
-  const poly = [];
-  const at = (r, phi) => [Math.sin(r) * Math.cos(phi), Math.sin(r) * Math.sin(phi), Math.cos(r)];
-  // Offset slightly so the comma's head sits cleanly near its tile center
-  const shift = (u, v) => {
-    const r = Math.hypot(u, v), phi = Math.atan2(v, u);
-    return at(r, phi);
-  };
-  for (let i = 0; i <= N; i++) {
-    const u = i / N, w = a * Math.pow(1 - u, 1.25), r = rh * (1 - 0.1 * u) + w, phi = sweep * u - 0.8;
-    poly.push(shift(r * Math.cos(phi) - 0.35 * rh, r * Math.sin(phi)));
-  }
-  for (let i = N; i >= 0; i--) {
-    const u = i / N, w = a * Math.pow(1 - u, 1.25), r = rh * (1 - 0.1 * u) - w, phi = sweep * u - 0.8;
-    poly.push(shift(r * Math.cos(phi) - 0.35 * rh, r * Math.sin(phi)));
-  }
-  for (let i = 1; i < 6; i++) {
-    const t = Math.PI + (Math.PI * i) / 6;
-    const hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9;
-    const r = Math.hypot(hx, hy), phi = Math.atan2(hy, hx) - 0.8;
-    poly.push(shift(r * Math.cos(phi) - 0.35 * rh, r * Math.sin(phi)));
-  }
-  return poly;
+  const rh = 0.42 * size, a = 0.36 * rh;
+  return buildCommaPoly({
+    rh, a, phi0: -0.8, sweep: 2.05, N: 12, base: 0, hand: 1, rDecay: 0.1,
+    mapPt: (r0, phi0) => {
+      const u = r0 * Math.cos(phi0) - 0.35 * rh, v = r0 * Math.sin(phi0);
+      const r = Math.hypot(u, v), phi = Math.atan2(v, u);
+      return [Math.sin(r) * Math.cos(phi), Math.sin(r) * Math.sin(phi), Math.cos(r)];
+    },
+  });
 }
 
 /**
@@ -1215,8 +986,6 @@ export function pickSphere(st, sc, p3, reach = 0.25, fullSphere = false) {
 export function encodeSphere() {
   return '';
 }
-
-const fine = (v) => String(Math.round(v * 1e7) / 1e7);
 
 function mat3ToQuat(M) {
   const m00 = M[0], m01 = M[1], m02 = M[2];

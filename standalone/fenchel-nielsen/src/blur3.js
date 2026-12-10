@@ -1,54 +1,14 @@
-// blur3.js — the shutter of the 3D figure: what the eye's own turning smears.
-//
-// His note, Thu 3 Dec 2026: "the blurring lessons from the poincare disk animations should be applied to surface
-// visualizer as well". The lessons (motion-60hz.js, and the 60 Hz motion lab they came from): frames on a 60 Hz
-// grid whatever the display's rate; each frame the picture of a shutter held open for two of them, so that a fast
-// turn is a smear and not a row of sharp copies; that smear made along the motion as it is known, not as it is
-// guessed from pictures, and in so many moments that no copies show; nothing smeared that goes less than a third
-// of a pixel, and a sharp frame as soon as the motion stops; the picture that is smeared drawn no finer than a CSS
-// pixel and no larger than 800 of them, so that a smeared frame costs no more than a sharp one; and everything the
-// smear needs made ready before the first swipe.
-//
-// In the disc the motion is one motion of the plane, the same law at every pixel, and one sharp picture smeared
-// along it is the whole truth. Here the eye turns about a figure with depth. A ball that spins where it stands
-// keeps its outline, its highlight and the shade at its rim exactly where they are while its spikes sweep round;
-// what is in front goes one way and what is behind the other; things come out from behind one another. One sharp
-// picture smeared along its points' ways gets all of that wrong (it was tried first: the spinning ball's outline
-// went soft by as much as its surface moved). So the exposure is made of TIMES first and of a smear second:
-//
-//   1. the figure is drawn as the eye saw it at K moments spread evenly through the exposure, and those K pictures
-//      are added up (K from 1 for a slow turn to MOST for a fast one: one for every STEP px that anything on the
-//      figure goes). Outlines, highlights, what hides what: all as they were at each of those moments.
-//   2. the K copies are joined into a smear: every pixel is the mean of the sum along its own way, over the gap
-//      between one copy and the next and no further. How far each point went on the screen is not worked out but
-//      drawn: the figure once more, small (half the size each way), in place of its colour the way it has gone since
-//      the shutter opened (HULL). The vertices on the side the figure is leaving are drawn where they WERE, so that
-//      this drawing covers the ground the figure has swept as well as the ground it stands on.
-//
-// A smear along a point's own way is wrong where the way of what is seen changes from pixel to pixel (an outline, a
-// highlight), by as much as the smear is long; here that is the K-th part of what the figure goes, a pixel or two.
-//
-// How fine the moments are drawn. A slow turn is one moment (the figure goes less than STEP px), and the eye follows
-// it: that moment is the frame as the page draws it to the canvas, copied from there, as fine as a still frame, and
-// if the smear cannot be made the canvas holds a sharp frame already. A fast turn is several moments, and each of
-// them a whole drawing of the figure: those are drawn small (a CSS pixel to a pixel, 800 at the most: the disc's
-// rule), with four samples to a pixel as the canvas has, and it is the smear that brings them up to the canvas's
-// size. On a card that draws slowly (measured, the Intel's built-in one, a canvas of 1596 x 1202: a sharp frame
-// 7.8 ms; six moments drawn as fine as the canvas 42 ms, where a frame has 16.7) that is the difference between a
-// turn that keeps its frames and one that does not. Adding up K pictures needs a target finer than 8 bits (half
-// floats); where there is none, K stays 1.
+// blur3.js — 3D figure motion-blur shutter (K-moment accumulation + hull motion gather).
+// Draws K camera moments through the exposure (at full size for K=1, or small <= 800 px CSS-res FBOs
+// for K>=2), then gathers them along screen-space motion vectors rendered by HULL_VS/HULL_FS.
 
-import { QUAD_VS, SRGB_GLSL as GL_SRGB_GLSL } from './gl-utils.js';
+import { GLSL_HEAD, QUAD_VS, SRGB_GLSL as GL_SRGB_GLSL } from './gl-utils.js';
 
-const DMAX = 1024;      // the longest way told, px (a way is written in 16 bits to a side: 1/32 px)
-export const MOST = 6;  // the most moments drawn for one exposure
-const SMALL = 800;      // the longest side of a moment drawn small, px
+const DMAX = 1024;      // max encoded motion displacement (16-bit signed: 1/32 px resolution)
+export const MOST = 6;  // max moments per exposure
+const SMALL = 800;      // longest side of offscreen multi-moment FBOs, px
 
-// one program for every surface of the figure: a ball (uBall: its centre and radius, on the unit sphere mesh) or a
-// surface given where it lies (uBall.w = 0: aPos, aNrm)
-const HULL_VS = `#version 300 es
-precision highp float;
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=4) in vec3 aPrevPos;
+const HULL_VS = `${GLSL_HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=4) in vec3 aPrevPos;
 uniform mat4 uVP; uniform mat4 uVPs; uniform vec4 uBall; uniform vec4 uPrevBall; uniform int uUsePrev; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uHalf;
 out vec2 vD;
 void main() {
@@ -56,12 +16,10 @@ void main() {
   vec3 prevWorld = uUsePrev == 0 ? world : (uBall.w > 0.0 ? uPrevBall.xyz + uPrevBall.w * aPos : aPrevPos);
   vec4 a = uVP * vec4(world, 1.0), b = uVPs * vec4(prevWorld, 1.0);
   vD = (a.xy / a.w - b.xy / b.w) * uHalf;
-  // (which way the surface faces on the screen: against its motion, it is on the side being left)
+  // Trailing surface side stretches back to prevWorld so the gather covers swept ground
   gl_Position = dot(vec2(dot(n, uRight), dot(n, uUp)), vD) < 0.0 ? b : a;
 }`;
-const HULL_FS = `#version 300 es
-precision highp float;
-in vec2 vD; out vec4 o;
+const HULL_FS = `${GLSL_HEAD}in vec2 vD; out vec4 o;
 void main() {
   vec2 u = floor(clamp(vD / ${DMAX}.0, -1.0, 1.0) * 32767.0 + 32768.5), hi = floor(u / 256.0), lo = u - hi * 256.0;
   o = vec4(hi.x, lo.x, hi.y, lo.y) / 255.0;
@@ -77,14 +35,10 @@ vec4 encodePremul(vec4 lin) {
   float a = clamp(lin.a, 0.0, 1.0);
   return vec4(linToSrgb(clamp(lin.rgb / lin.a, 0.0, 1.0)) * a, a);
 }`;
-const ADD_FS = `#version 300 es
-precision highp float;
-uniform highp sampler2D uSrc; out vec4 o;
+const ADD_FS = `${GLSL_HEAD}uniform highp sampler2D uSrc; out vec4 o;
 ${SRGB_GLSL}
 void main() { o = toLinPremul(texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0)); }`;
-const GATHER_FS = `#version 300 es
-precision highp float;
-uniform highp sampler2D uSrc; uniform highp sampler2D uWay;
+const GATHER_FS = `${GLSL_HEAD}uniform highp sampler2D uSrc; uniform highp sampler2D uWay;
 uniform vec2 uInv; uniform vec2 uSmall; uniform vec2 uSpan; uniform int uTaps; uniform float uScale; uniform int uLinear;
 out vec4 o;
 ${SRGB_GLSL}
@@ -170,10 +124,9 @@ export function createGuard(watch = 60, late = 5, calm = 300) {
         // (the cheapest frame there is comes late too. No nearer to its time than the frames were with everything
         // drawn? Then the moments are not what makes them late: all of it back, and look away for a while)
         if (fall && mean >= SAME * fall.mean) {
-          G.most = fall.most; G.fine = fall.fine; fall = null;
-          ring.fine.length = ring.small.length = 0; good.fine = good.small = 0;
-          wait.fine = wait.small = calm; tried.fine = false; tried.small = 0;
-          G.away = lookAgain; lookAgain = Math.min(2 * lookAgain, 64 * calm); onTime = 0;
+          G.most = fall.most; G.fine = fall.fine;
+          resetGuardState(true);
+          G.away = lookAgain; lookAgain = Math.min(2 * lookAgain, 64 * calm);
         } else r.length = 0;
         return;
       }
@@ -206,10 +159,15 @@ export function createGuard(watch = 60, late = 5, calm = 300) {
     }
     if (!G.fine && was.K === 1 && ++good.fine >= wait.fine) { G.fine = true; tried.fine = true; good.fine = 0; ring.fine.length = 0; }
   };
+  const resetGuardState = (keepAway = false) => {
+    ring.fine.length = ring.small.length = 0; good.fine = good.small = 0;
+    wait.fine = wait.small = calm; tried.fine = false; tried.small = 0;
+    fall = null; onTime = 0;
+    if (!keepAway) { G.away = 0; lookAgain = calm; }
+  };
   G.reset = (n = G.cap) => {
-    G.cap = G.most = Math.max(1, Math.min(MOST, Math.round(n))); G.fine = true; G.away = 0;
-    ring.fine.length = ring.small.length = 0; good.fine = good.small = 0; wait.fine = wait.small = calm;
-    tried.fine = false; tried.small = 0; fall = null; onTime = 0; lookAgain = calm;
+    G.cap = G.most = Math.max(1, Math.min(MOST, Math.round(n))); G.fine = true;
+    resetGuardState(false);
   };
   return G;
 }

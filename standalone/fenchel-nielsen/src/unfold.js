@@ -1,63 +1,4 @@
-// unfold.js — a flat surface unfolded into its tile, and the tile into its pattern: The Folding's journey.
-//
-// His note, Sat 5 Dec 2026, 23:29, with the page open: "I should incorporate the unfold functionality. So, in the
-// surface view right now ... I have a cut button that should be moved in the lower corner, and in the upper right
-// corner there should be an unfold button with an appropriate icon. And for that, make use of the previous unfolding
-// functionality. So, for instance, the twist of O has a really nice unfolding, and generally there is the most
-// up-to-date view is called the folding. So the folding has the unfolding for all the wallpaper group [orbifolds],
-// so incorporate it into this app. ... when I click it, it will just unfold, show how it unfolds and forms a tile.
-// I just need to do unfolding, don't need to do the tiling, but maybe keep the coloring scheme of the folding page
-// ... Yeah, maybe there should be a way to go next and do the tile."
-//
-// So nothing of the motion is made here. The tile, its mesh, its fold, its print and the copies that make the
-// pattern are The Folding's own modules (standalone/the-folding/src: groups, domain, mesh, folds/, pattern,
-// replicate, tiling3d, journey), bundled into this page unchanged, and drawn by its renderer, which the page has
-// already (Zip it up draws on it). What is here is what that page's app.js does between those modules and the
-// renderer (buildScene, mapScene, sceneLines, sceneMarkers, tilingLines, the paper's colours and the words over the
-// pane): app.js is the whole of that page and cannot be taken in. It is done for the one cut each group opens on,
-// with The Folding's default print, and with an ink that can be the night's.
-//
-// The colouring scheme of that note ("maybe keep the coloring scheme of the folding page") is superseded by his asks
-// of Sun 6 Dec 2026. Typed, about 12:30: "For the Folding/Unfolding integrations, try to match the style of existing
-// surfaces". Spoken, 17:23: "Right now when I do the cut, it kind of switches to a different view. I think it would be
-// nicer if the fold unfold would actually stay in the same view, so maybe it would nicely transform from, uh, the
-// sphere to the pillow and then do the cut and then do the tiling." So, since that day:
-//   - the sheet has the colours of the page's own Surface figure (pageLook): its teal outside, its sand inside, in two
-//     quiet tones; the seams in colours that no feature of a flat surface has; a mirror in the page's red;
-//   - a first leg stands before the fold (placeOnFigure, mapLead, layoutOf with a lead): from the page's figure as it
-//     stands in the Surface's stage to the surface The Folding cuts. A sphere with cone points becomes the pillow by a
-//     motion; a plate of mirrors becomes the tile; where the two figures cannot be matched point for point, The
-//     Folding's surface stands in the figure's place, at its size, and the view fades from one to the other;
-//   - the eye is the page's own (eyeFor): The Folding's coordinates are laid on the figure by one similarity, and the
-//     view shows them through the Surface's camera.
-// The Folding's default print (Paisley) stays: it is what shows the pattern's symmetry at the end.
-//
-// Since Tue 8 Dec 2026 a hyperbolic surface that is a kaleidoscope's cell doubled (a sphere with cone points, a
-// kaleidoscope, cone points inside one mirror) unfolds too: unfold-hyp.js makes its scene from The Folding:
-// hyperbolic, in this file's shape, and this file plays it (the first leg, the look, the layout, the eye), handing
-// over to that file where the plane's own modules are asked (the fold, the copies, their lines and words).
-//
-// Pure: no DOM, no WebGL (test/unfold.test.js runs it in node).
-//
-//   UNFOLD_IDS                    the seventeen flat surfaces, as The Folding writes them ('o', '2222', '*632' ...)
-//   canUnfold(id)                 is it one of them, or a hyperbolic surface's key (unfold-hyp.js: 'h:2.3.7')?
-//   buildUnfold(id)            -> a scene: everything that does not depend on the time (null for another surface)
-//   mapUnfold(scene, t)           t = 1 the surface, t = 0 the flat tile: fills scene.pos, the lines, the marks
-//   unfoldLines(scene, k, look)   the lines for the renderer; unfoldMarkers(scene, k, look) the cone points
-//   unfoldPoints(scene)           the same points for a view that draws the page's marks itself
-//   paperOf(scene, t, look, tone) the renderer's style for the sheet at t (look: pageLook; without one, The Folding's)
-//   pageLook(theme, dark)         the colours of the page's Surface figure, for the lines and the sheet
-//   layoutOf(scene, lead)      -> { lay, stops, lam }: the scrubber of journey.js for this fold and this tile's copies,
-//                                 with `lead` seconds of first leg before the fold; stateWithLead(L, j) -> { t, tile, w }
-//   placeOnFigure(scene, fig)  -> where The Folding's coordinates lie on the page's figure, and how the first leg goes
-//   mapLead(scene, place, w)      the first leg at w (0 the page's figure, 1 the surface that is cut)
-//   leadLook(place, w)            how much of each picture shows at w, and how strong the print is
-//   eyeFor(place, cam, aspect, R) the renderer's view for the page's camera; frameFor(place, pos, n, pad) what both hold
-//   frameOverPattern(scene, place, pad, u)  the same over the pattern: the eye backs away along one line
-//   tilingOf(scene)            -> the pattern in the 3D pane (tiling3d.js), made when it is first asked for
-//   mapTiling(scene, u)           u = 0 the tile alone, 1 the pattern
-//   tilingLines(scene, u, k, look), tilingMarkers(scene, k, look)
-//   wordsAt(scene, st, short)     what is being done at the state { t, tile }: '' where the picture needs no words
+// unfold.js — Flat (and hyperbolic via unfold-hyp.js) surface unfolding into tile and pattern. Pure: no DOM, no WebGL.
 
 import { BY_ID, GROUPS, latticeCoords } from '../../the-folding/src/groups.js';
 import { apply } from '../../the-folding/src/geom.js';
@@ -69,57 +10,40 @@ import { replicationPlan, planCaption } from '../../the-folding/src/replicate.js
 import { buildTiling3D, mapTiling3D, copyPlace, placePoint } from '../../the-folding/src/tiling3d.js';
 import { journeyLayout, journeyStops } from '../../the-folding/src/journey.js';
 import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BACK, PRINT_OPACITY, SURFACE_FRONT, SURFACE_BACK, SURFACE_OPACITY } from '../../the-folding/src/palette.js';
-// (a hyperbolic surface's scene is made and moved by unfold-hyp.js, from The Folding: hyperbolic; it has this file's
-// shape of scene, with `hyp` set, and the functions below that cannot play it as it is hand it over at their doors)
+import {
+  clamp01, smooth, frameOf, UNFOLD_WIDTHS, EDGE_XRAY, CREASE_GONE,
+  EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
+} from './unfold-handle.js';
 import { canUnfoldHyp, buildUnfoldHyp, mapUnfoldHyp, tilingOfHyp, mapTilingHyp, tilingLinesHyp, wordsAtHyp, frameOverPatternHyp } from './unfold-hyp.js';
 
 export { journeyOf, stateOf, stopOf, nextTarget, segmentSeconds, normalizeState, AT_STOP } from '../../the-folding/src/journey.js';
-
-const clamp01 = (v) => { const x = Number(v); return x > 0 ? (x < 1 ? x : 1) : 0; };
-const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+export { EYE_PACE };
 
 /** The seventeen, in The Folding's order. */
 export const UNFOLD_IDS = Object.freeze(GROUPS.map((g) => g.id));
 export const canUnfold = (id) => typeof id === 'string' && (Object.prototype.hasOwnProperty.call(BY_ID, id) || canUnfoldHyp(id));
 
-// ---- as The Folding's app.js draws (its constants, by their names there) -------------------------------------------
-export const WIDTHS = Object.freeze({ edge: 4.5, crease: 1.6, axis: 2.2, cut: 1.9, copy: 1.1, copyMoving: 2.6, copyMirror: 2.2 });
-const EDGE_XRAY = 0.42, KALEIDO_EDGE_XRAY = 0.85;
-const CREASE_SAMPLES = 13, CREASE_GONE = 0.07;
+// ---- drawing constants & page look ----------------------------------------------------------------------------------
+export const WIDTHS = Object.freeze({
+  edge: UNFOLD_WIDTHS.edge, crease: UNFOLD_WIDTHS.crease, axis: UNFOLD_WIDTHS.axis, cut: UNFOLD_WIDTHS.cut,
+  copy: UNFOLD_WIDTHS.copy, copyMoving: UNFOLD_WIDTHS.copyMoving, copyMirror: UNFOLD_WIDTHS.copyMirror,
+});
+const CREASE_SAMPLES = 13;
 const CREASE_FADE = { hinge: [0.45, 1], crosscap: [0.2, 0.47] };
-/** A copy of a point of the orbifold loses its label as it nears an earlier copy (3D distance, in tile sizes). */
 export const LABEL_FADE = Object.freeze([0.12, 0.4]);
-/** ... and every label goes as the eye backs off to hold the pattern (the frame's radius in tile radii). */
 export const PATTERN_LABELS = Object.freeze([1.5, 2.6]);
-const ZWSP = '​';       // tags the label of a copy (invisible): the view finds the label by it and sets its strength
-const PATTERN_TAG = 24;      // the tags of the pattern's labels start here
-/** How many invisible tags a label's text ends with. */
+const ZWSP = '​';
+const PATTERN_TAG = 24;
 export const tagOf = (s) => { let n = 0; while (n < s.length && s.charCodeAt(s.length - 1 - n) === 0x200b) n++; return n; };
 
 const CREASE_RGB = hexToRgb(CREASE_COLOR), CUT_RGB = hexToRgb(RECUT_COLOR), COPY_RGB = hexToRgb('#8a8a93');
 const PRINT_FRONT_RGB = PRINT_FRONT.map(hexToRgb), PRINT_BACK_RGB = PRINT_BACK.map(hexToRgb);
-/** The day's look: The Folding's own ink. look.ink is what a mirror edge, a mark and the double line are drawn in. */
 export const DAY_LOOK = Object.freeze({ ink: Object.freeze(hexToRgb('#1a1a1f')) });
 
-// ---- the page's look (his ask of Sun 6 Dec 2026: "try to match the style of existing surfaces") -------------------
-/** The page's red for a mirror (gl3.js, mirrorCol). */
 export const PAGE_MIRROR = Object.freeze([0.85, 0.23, 0.2]);
-/**
- * The seams' colours on the page: the classes of zipped edges take them in order. None is a colour a feature of a
- * flat surface has (signature.js, COLORS: such a surface has four features at most, the palette's first four), and
- * each stands off both the teal and the sand of the sheet.
- */
 export const PAGE_SEAMS = Object.freeze(['#CC79A7', '#332288', '#994F00', '#56B4E9', '#BB5566', '#5D3A9B', '#117733', '#6699CC'].map((h) => Object.freeze(hexToRgb(h))));
-/** The darker of the print's two tones, as a share of the lighter: quiet, the picture is the figure's and not the print's. */
 export const PRINT_TONE = 0.87;
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-/**
- * The look of the page's Surface figure, for the sheet and its lines.
- *   theme   { front, back, ink } as page.js hands them to the Surface's stage (stage.setTheme): the figure's outside,
- *           its inside, the ink
- *   dark    is the page dark now (the gray of a re-cut tile's cut and of the copies' outlines follows)
- * -> { ink, cut, copy, mirror, seams, outside: [light, dark], inside: [light, dark] }
- */
 export function pageLook(theme, dark = false) {
   const two = (c) => [[c[0], c[1], c[2]], [c[0] * PRINT_TONE, c[1] * PRINT_TONE, c[2] * PRINT_TONE]];
   const seams = dark ? PAGE_SEAMS.map((c) => mix3(c, [1, 1, 1], 0.22)) : PAGE_SEAMS;
@@ -128,7 +52,6 @@ export function pageLook(theme, dark = false) {
     mirror: PAGE_MIRROR, seams, outside: two(theme.front), inside: two(theme.back),
   };
 }
-/** The colour of a seam: the page's for its class where the look has them, else The Folding's own. */
 const seamColour = (look, e) => (look && look.seams && e.seam >= 0 ? look.seams[e.seam % look.seams.length] : e.color);
 
 function nearestSample(pts, x, y) {
@@ -288,25 +211,6 @@ export function seenTop(scene, G = 56) {
   return seen ? tops / seen : 1;
 }
 
-/** The bounding sphere of n points: about the middle of their box. */
-function frameOf(pos, n, size) {
-  if (!n) return null;
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-  for (let k = 0; k < 3 * n; k += 3) {
-    const px = pos[k], py = pos[k + 1], pz = pos[k + 2];
-    if (px < x0) x0 = px; if (px > x1) x1 = px;
-    if (py < y0) y0 = py; if (py > y1) y1 = py;
-    if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
-  }
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
-  let r2 = 0;
-  for (let k = 0; k < 3 * n; k += 3) {
-    const dx = pos[k] - cx, dy = pos[k + 1] - cy, dz = pos[k + 2] - cz, d = dx * dx + dy * dy + dz * dz;
-    if (d > r2) r2 = d;
-  }
-  return { center: [cx, cy, cz], radius: Math.sqrt(r2) || size };
-}
-
 function toPolylines(v) {
   if (!v) return [];
   if (ArrayBuffer.isView(v)) return v.length >= 6 ? [v] : [];
@@ -387,23 +291,15 @@ export function unfoldLines(scene, k = 1, look = DAY_LOOK) {
     const list = !(scene.t > 0) && scene.cutsFlat.length ? scene.cutsFlat : scene.cuts;
     if (cs && cs.alpha > 0.004) for (const c of list) lines.push({ points: c.out, color: look.cut || CUT_RGB, width: WIDTHS.cut * cs.width * thin, alpha: cs.alpha, dashed: !!cs.dashed, xray: 0.45 });
   }
-  for (const e of scene.edges) if (!e.mirror) lines.push({ points: e.out, color: seamColour(look, e), width: WIDTHS.edge * k, xray: EDGE_XRAY });
-  const mx = scene.group.fold === 'disc' ? KALEIDO_EDGE_XRAY : EDGE_XRAY;
-  for (const e of scene.edges) if (e.mirror) lines.push({ points: e.out, color: look.mirror || ink, width: WIDTHS.edge * k, xray: mx });
+  pushBaseEdges(lines, scene, k, look, (e) => seamColour(look, e));
   for (const p of scene.axis) lines.push({ points: p, color: ink, width: WIDTHS.axis * thin, dashed: true, xray: 0.7 });
   return lines;
 }
 
 export const labelFade = (d) => smooth((d - LABEL_FADE[0]) / (LABEL_FADE[1] - LABEL_FADE[0]));
 
-/**
- * The cone points of the mapped scene: a dot with its order; a ring with ∗n for a corner on a mirror. One label for
- * each point of the orbifold: the first copy of a point is always labelled; a later copy keeps its dot while its
- * label fades as it nears an earlier one (labelAlpha, and an invisible tag on its text for the view to find it by),
- * and is one mark with it once they have met.
- */
-export function unfoldMarkers(scene, k = 1, look = DAY_LOOK) {
-  const eps = 2e-3 * scene.size, first = [], later = [], cones = scene.cones;
+function visibleCones(scene) {
+  const eps = 2e-3 * scene.size, cones = scene.cones, out = [];
   for (let i = 0; i < cones.length; i++) {
     const c = cones[i];
     let d = Infinity;
@@ -411,8 +307,15 @@ export function unfoldMarkers(scene, k = 1, look = DAY_LOOK) {
       const o = cones[j];
       if (o.cls === c.cls) d = Math.min(d, Math.hypot(o.p[0] - c.p[0], o.p[1] - c.p[1], o.p[2] - c.p[2]));
     }
-    if (d < eps) continue;
-    const m = { p: [c.p[0], c.p[1], c.p[2]], color: look.ink, size: (c.onMirror ? 12 : 11) * Math.max(k, 0.8), shape: c.onMirror ? 'ring' : 'dot', label: c.label };
+    if (d >= eps) out.push({ c, d, i });
+  }
+  return out;
+}
+
+export function unfoldMarkers(scene, k = 1, look = DAY_LOOK) {
+  const first = [], later = [], sz = Math.max(k, 0.8);
+  for (const { c, d, i } of visibleCones(scene)) {
+    const m = { p: [c.p[0], c.p[1], c.p[2]], color: look.ink, size: (c.onMirror ? 12 : 11) * sz, shape: c.onMirror ? 'ring' : 'dot', label: c.label };
     if (d === Infinity) { first.push(m); continue; }
     const a = labelFade(d / scene.size);
     m.labelAlpha = a;
@@ -422,26 +325,10 @@ export function unfoldMarkers(scene, k = 1, look = DAY_LOOK) {
   return first.concat(later);
 }
 
-/**
- * The marked points of the mapped scene for a view that draws the page's own marks (marks.js: a lens, a triangle, a
- * square ...) and no digits: every copy of a cone point or of a mirror's corner that does not lie on an earlier copy
- * of the same point. alpha: 1 for the first copy of a point; a later copy comes up by degrees as it leaves an
- * earlier one (as its label does in The Folding), so that two marks never stand half on each other.
- * -> [{ p, order, onMirror, cls, alpha }]
- */
 export function unfoldPoints(scene) {
-  const eps = 2e-3 * scene.size, out = [], cones = scene.cones;
-  for (let i = 0; i < cones.length; i++) {
-    const c = cones[i];
-    let d = Infinity;
-    for (let j = 0; j < i; j++) {
-      const o = cones[j];
-      if (o.cls === c.cls) d = Math.min(d, Math.hypot(o.p[0] - c.p[0], o.p[1] - c.p[1], o.p[2] - c.p[2]));
-    }
-    if (d < eps) continue;
-    out.push({ p: [c.p[0], c.p[1], c.p[2]], order: c.order, onMirror: c.onMirror, cls: c.cls, alpha: d === Infinity ? 1 : labelFade(d / scene.size) });
-  }
-  return out;
+  return visibleCones(scene).map(({ c, d }) => ({
+    p: [c.p[0], c.p[1], c.p[2]], order: c.order, onMirror: c.onMirror, cls: c.cls, alpha: d === Infinity ? 1 : labelFade(d / scene.size),
+  }));
 }
 
 /** How far the paper's two sides are swapped at t (a tile that ends up turned over; ** turns its page on the way). */
@@ -538,9 +425,7 @@ export function tilingLines(scene, u, k = 1, look = DAY_LOOK) {
     lines.push({ points: L.out, color: first ? own : look.copy || COPY_RGB, width: (first ? WIDTHS.copyMoving : WIDTHS.copy) * thin, xray: L.under ? 0 : 0.25 });
   }
   for (const L of T.outlines) if (L.shown && L.mirror) lines.push({ points: L.out, color: look.mirror || ink, width: WIDTHS.copyMirror * thin, xray: L.under ? 0 : 0.3 });
-  const mx = scene.group.fold === 'disc' ? KALEIDO_EDGE_XRAY : EDGE_XRAY;
-  for (const e of scene.edges) if (!e.mirror) lines.push({ points: e.out, color: seamColour(look, e), width: WIDTHS.edge * k, xray: EDGE_XRAY });
-  for (const e of scene.edges) if (e.mirror) lines.push({ points: e.out, color: look.mirror || ink, width: WIDTHS.edge * k, xray: mx });
+  pushBaseEdges(lines, scene, k, look, (e) => seamColour(look, e));
   return lines;
 }
 
@@ -816,17 +701,52 @@ export function placeOnFigure(scene, fig) {
   const one = pose.pieces.length === 1 ? pose.pieces[0] : null;
   const planar = (X, c) => [(X[0] - c[0]) * PLANE_U[0] + (X[1] - c[1]) * PLANE_U[1] + (X[2] - c[2]) * PLANE_U[2], (X[0] - c[0]) * PLANE_V[0] + (X[1] - c[1]) * PLANE_V[1] + (X[2] - c[2]) * PLANE_V[2]];
   const orderOf = (f) => (feats[f] && Number.isFinite(feats[f].order) ? feats[f].order : 0);
+  const makeXform = (sc, ax, ay, cf, cw) => {
+    const az = PLANE_N;
+    const toWorld = (p, out = [0, 0, 0]) => {
+      const x = (p[0] - cf[0]) * sc, y = (p[1] - cf[1]) * sc, z = (p[2] - cf[2]) * sc;
+      out[0] = cw[0] + x * ax[0] + y * ay[0] + z * az[0]; out[1] = cw[1] + x * ax[1] + y * ay[1] + z * az[1]; out[2] = cw[2] + x * ax[2] + y * ay[2] + z * az[2];
+      return out;
+    };
+    const toFold = (X, out = [0, 0, 0]) => {
+      const d = [X[0] - cw[0], X[1] - cw[1], X[2] - cw[2]];
+      out[0] = cf[0] + dot3(d, ax) / sc; out[1] = cf[1] + dot3(d, ay) / sc; out[2] = cf[2] + dot3(d, az) / sc;
+      return out;
+    };
+    return { q: quatOfFrame(ax, ay, az), toWorld, toFold };
+  };
+  const makeStartSets = (startFn) => {
+    const side = sidesOf(scene), sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1), tmp = [0, 0, 0];
+    const pair = (arr, cellAt) => {
+      const to = Float32Array.from(arr), from = new Float32Array(arr.length);
+      for (let k = 0, i = 0; k < arr.length; k += 3, i++) {
+        startFn(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp);
+        from[k] = tmp[0]; from[k + 1] = tmp[1]; from[k + 2] = tmp[2];
+      }
+      return { arr, from, to };
+    };
+    const sets = [pair(scene.pos, (v) => scene.M.cell[v])];
+    for (const e of scene.edges) sets.push(pair(e.out, (i) => (e.cells ? e.cells[i] : -1)));
+    for (const c of scene.creases) sets.push(pair(c.out, () => c.cell));
+    for (const c of scene.cuts) sets.push(pair(c.out, (i) => (c.cells ? c.cells[i] : -1)));
+    for (const c of scene.cones) sets.push(pair(c.p, () => c.cell));
+    return sets;
+  };
+  const worldFromPlate = (baseC, u, v, h, out = [0, 0, 0]) => {
+    out[0] = baseC[0] + u * PLANE_U[0] + v * PLANE_V[0] + h * PLANE_N[0];
+    out[1] = baseC[1] + u * PLANE_U[1] + v * PLANE_V[1] + h * PLANE_N[1];
+    out[2] = baseC[2] + u * PLANE_U[2] + v * PLANE_V[2] + h * PLANE_N[2];
+    return out;
+  };
   let kind = 'fade', M = null, dst = null, ball = null, plate = null;
   if (one && !one.shape && scene.group.fold === 'hinge' && corners.every((c) => !c.onMirror && Math.abs(c.z) < 1e-6 * scene.size + 1e-9)
     && one.ends.length === corners.length && one.ends.every((e) => e.kind === 'spike' && Math.abs(e.dir[1]) < 1e-3)) {
-    // a ball whose ends are cone points on its ring: each corner of the pillow goes to the tip of its spike
     dst = one.ends.map((e) => ({ order: orderOf(e.f), f: e.f, xy: planar([one.c[0] + (one.R + e.h) * e.dir[0], one.c[1] + (one.R + e.h) * e.dir[1], one.c[2] + (one.R + e.h) * e.dir[2]], one.c), end: e }));
     M = bestMatch(corners, dst);
     if (M) { kind = 'morph'; ball = one; }
   } else if (one && one.shape === 'plate' && one.plate && scene.group.fold === 'disc' && corners.every((c) => c.onMirror)) {
     const cps = (one.plate.cornerPts || []).filter((cp) => !cp.ideal);
     if (cps.length === corners.length && !(one.plate.interiorCones || []).length) {
-      // (figure.js numbers a plate's corners as model.js numbers the features that are corners)
       const cornerFeats = feats.filter((x) => x.kind === 'corner');
       dst = cps.map((cp, i) => ({ order: cp.order, f: cornerFeats[cp.idx] ? cornerFeats[cp.idx].i : (cornerFeats[i] ? cornerFeats[i].i : -1), xy: planar([one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]], one.c) }));
       M = bestMatch(corners, dst);
@@ -835,80 +755,30 @@ export function placeOnFigure(scene, fig) {
   } else if (one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
     const cps = (one.plate.cornerPts || []).filter((cp) => !cp.ideal);
     const ics = one.plate.interiorCones || [];
-    const mirCorners = corners.filter((c) => c.onMirror);
-    const coneCorners = corners.filter((c) => !c.onMirror);
+    const mirCorners = corners.filter((c) => c.onMirror), coneCorners = corners.filter((c) => !c.onMirror);
     if (cps.length === 2 && ics.length === 1 && mirCorners.length === 2 && coneCorners.length === 1
       && cps.every((cp) => cp.order === mirCorners[0].order) && ics[0].order === coneCorners[0].order
       && one.plate.contour && one.plate.contour.length >= 3) {
-      const cf = scene.frame.center, cw = home.c.slice();
-      const sc = (STAND_IN * home.r) / scene.frame.radius;
-      const ax = PLANE_U.slice(), ay = PLANE_V.slice(), az = PLANE_N;
-      const toWorld = (p, out = [0, 0, 0]) => {
-        const x = (p[0] - cf[0]) * sc, y = (p[1] - cf[1]) * sc, z = (p[2] - cf[2]) * sc;
-        out[0] = cw[0] + x * ax[0] + y * ay[0] + z * az[0]; out[1] = cw[1] + x * ax[1] + y * ay[1] + z * az[1]; out[2] = cw[2] + x * ax[2] + y * ay[2] + z * az[2];
-        return out;
-      };
-      const toFold = (X, out = [0, 0, 0]) => {
-        const d = [X[0] - cw[0], X[1] - cw[1], X[2] - cw[2]];
-        out[0] = cf[0] + dot3(d, ax) / sc; out[1] = cf[1] + dot3(d, ay) / sc; out[2] = cf[2] + dot3(d, az) / sc;
-        return out;
-      };
+      const cf = scene.frame.center, cw = home.c.slice(), sc = (STAND_IN * home.r) / scene.frame.radius;
+      const { q, toWorld, toFold } = makeXform(sc, PLANE_U.slice(), PLANE_V.slice(), cf, cw);
       const cornerFeats = feats.filter((x) => x.kind === 'corner');
-      const cpSorted = cps.slice().sort((a, b) => b.u - a.u);
-      const mirSorted = mirCorners.slice().sort((a, b) => b.z - a.z);
+      const cpSorted = cps.slice().sort((a, b) => b.u - a.u), mirSorted = mirCorners.slice().sort((a, b) => b.z - a.z);
       const matchCP = new Map();
-      mirSorted.forEach((c, k) => {
-        const cp = cpSorted[k];
-        const ft = cornerFeats[cp.idx] || cornerFeats[k];
-        matchCP.set(c.cls, ft ? ft.i : -1);
-      });
+      mirSorted.forEach((c, k) => { const cp = cpSorted[k], ft = cornerFeats[cp.idx] || cornerFeats[k]; matchCP.set(c.cls, ft ? ft.i : -1); });
       matchCP.set(coneCorners[0].cls, ics[0].f);
 
-      const cx0 = coneCorners[0].xy[0], cy0 = coneCorners[0].xy[1];
-      const mx0 = mirCorners[0].xy[0], my0 = mirCorners[0].xy[1];
-      const dx = mx0 - cx0, dy = my0 - cy0;
+      const cx0 = coneCorners[0].xy[0], cy0 = coneCorners[0].xy[1], dx = mirCorners[0].xy[0] - cx0, dy = mirCorners[0].xy[1] - cy0;
       if (Math.abs(dx) > 1e-9 && Math.abs(dy) > 1e-9) {
-        const contour = one.plate.contour;
-        // (the plate's own rim. Until Wed 9 Dec 2026 this was a circle of radius 1 whatever the plate: the crossing
-        // was worked out with its sign wrong and the farthest was kept, so the sheet began as a disc wider than
-        // the figure it stood on, and the figure showed through it as it faded)
-        const rayR = (theta) => rimAlong(contour, theta);
-        const ic = ics[0], dome = Number.isFinite(one.plate.dome) ? one.plate.dome : 0;
-        const hemi = !!one.plate.hemisphere, side = sidesOf(scene);
-        const sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1);
-        const tmp = [0, 0, 0], W = [0, 0, 0];
-        const startCP = (x, y, sd, out) => {
-          const s = Math.max(0, Math.min(1, (x - cx0) / dx));
-          const t = Math.max(0, Math.min(1, (y - cy0) / dy));
-          const r = Math.max(s, t);
-          const alpha = r > 1e-12 ? (Math.PI / 2) * ((s - t) / r) : 0;
-          const theta = sd >= 0 ? alpha : Math.PI - alpha;
-          const rb = rayR(theta);
-          const u = (1 - r) * ic.u + r * rb * Math.cos(theta);
-          const v = (1 - r) * ic.v + r * rb * Math.sin(theta);
+        const contour = one.plate.contour, ic = ics[0], dome = Number.isFinite(one.plate.dome) ? one.plate.dome : 0, hemi = !!one.plate.hemisphere, W = [0, 0, 0];
+        const sets = makeStartSets((x, y, sd, out) => {
+          const s = Math.max(0, Math.min(1, (x - cx0) / dx)), t = Math.max(0, Math.min(1, (y - cy0) / dy)), r = Math.max(s, t);
+          const alpha = r > 1e-12 ? (Math.PI / 2) * ((s - t) / r) : 0, theta = sd >= 0 ? alpha : Math.PI - alpha, rb = rimAlong(contour, theta);
+          const u = (1 - r) * ic.u + r * rb * Math.cos(theta), v = (1 - r) * ic.v + r * rb * Math.sin(theta);
           const domeH = hemi ? dome * Math.sqrt(Math.max(0, 1 - r * r)) : dome * (1 - r * r);
-          const dc = Math.hypot(u - ic.u, v - ic.v);
-          const spikeH = dc < ic.r0 ? ic.h * Math.pow(1 - dc / ic.r0, 1.5) : 0;
-          const h = domeH + spikeH;
-          W[0] = one.c[0] + u * PLANE_U[0] + v * PLANE_V[0] + h * PLANE_N[0];
-          W[1] = one.c[1] + u * PLANE_U[1] + v * PLANE_V[1] + h * PLANE_N[1];
-          W[2] = one.c[2] + u * PLANE_U[2] + v * PLANE_V[2] + h * PLANE_N[2];
-          return toFold(W, out);
-        };
-        const pairCP = (arr, cellAt) => {
-          const to = Float32Array.from(arr), from = new Float32Array(arr.length);
-          for (let k = 0, i = 0; k < arr.length; k += 3, i++) {
-            startCP(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp);
-            from[k] = tmp[0]; from[k + 1] = tmp[1]; from[k + 2] = tmp[2];
-          }
-          return { arr, from, to };
-        };
-        const sets = [pairCP(scene.pos, (v) => scene.M.cell[v])];
-        for (const e of scene.edges) sets.push(pairCP(e.out, (i) => (e.cells ? e.cells[i] : -1)));
-        for (const c of scene.creases) sets.push(pairCP(c.out, () => c.cell));
-        for (const c of scene.cuts) sets.push(pairCP(c.out, (i) => (c.cells ? c.cells[i] : -1)));
-        for (const c of scene.cones) sets.push(pairCP(c.p, () => c.cell));
-        return { kind: 'cone-plate', sc, turn: 0, cf: [cf[0], cf[1], 0], cw, q: quatOfFrame(ax, ay, az), toWorld, toFold, home, match: matchCP, id: scene.id, err: 0, sets };
+          const dc = Math.hypot(u - ic.u, v - ic.v), h = domeH + (dc < ic.r0 ? ic.h * Math.pow(1 - dc / ic.r0, 1.5) : 0);
+          return toFold(worldFromPlate(one.c, u, v, h, W), out);
+        });
+        return { kind: 'cone-plate', sc, turn: 0, cf: [cf[0], cf[1], 0], cw, q, toWorld, toFold, home, match: matchCP, id: scene.id, err: 0, sets };
       }
     }
   }
@@ -998,34 +868,14 @@ export function placeOnFigure(scene, fig) {
     const ct = Math.cos(turn), st = Math.sin(turn);
     const ax = [ct * PLANE_U[0] + st * PLANE_V[0], ct * PLANE_U[1] + st * PLANE_V[1], ct * PLANE_U[2] + st * PLANE_V[2]];
     const ay = [-st * PLANE_U[0] + ct * PLANE_V[0], -st * PLANE_U[1] + ct * PLANE_V[1], -st * PLANE_U[2] + ct * PLANE_V[2]];
-    const az = PLANE_N;
-    const toWorld = (p, out = [0, 0, 0]) => {
-      const x = (p[0] - cf[0]) * sc, y = (p[1] - cf[1]) * sc, z = (p[2] - cf[2]) * sc;
-      out[0] = cw[0] + x * ax[0] + y * ay[0] + z * az[0]; out[1] = cw[1] + x * ax[1] + y * ay[1] + z * az[1]; out[2] = cw[2] + x * ax[2] + y * ay[2] + z * az[2];
-      return out;
-    };
-    const toFold = (X, out = [0, 0, 0]) => {
-      const d = [X[0] - cw[0], X[1] - cw[1], X[2] - cw[2]];
-      out[0] = cf[0] + dot3(d, ax) / sc; out[1] = cf[1] + dot3(d, ay) / sc; out[2] = cf[2] + dot3(d, az) / sc;
-      return out;
-    };
-    return { kind: kind2, sc, turn, cf, cw, q: quatOfFrame(ax, ay, az), toWorld, toFold, home, match, id: scene.id, err: M ? M.fit.err : 0, sets: null };
+    return { kind: kind2, sc, turn, cf, cw, ...makeXform(sc, ax, ay, cf, cw), home, match, id: scene.id, err: M ? M.fit.err : 0, sets: null };
   };
-  // ---- a plate with one cone and one corner on its rim (4∗2, 3∗3). The folded sheet is a triangle of two leaves:
-  // the cone O at one corner, the plate's corner V at another, and at the third, K, the fold O–K meets the mirror
-  // K–V. The leaves are joined along the fold and zipped along O–V. On the plate the zip is the line from the cone
-  // to the corner's tip, the fold the line from the cone to the rim across from the tip, and the mirror is the
-  // rim: the base leaf starts on the half of the plate to the fold's side of that line, the flap on the other
-  // half, and comes over. (His notes of Tue 8 Dec 2026, 13:57 and 14:30, the second on 4∗2: "the morphing from
-  // that surface to when I start folding, the morphing is kind of bad". It was a cross-fade between two figures
-  // of one place: the cone in the middle of the one and at a corner of the other.)
   if (!M && !scene.hyp && one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
     const pl = one.plate, cps = (pl.cornerPts || []).filter((cp) => !cp.ideal), ics = pl.interiorCones || [], contour = pl.contour;
     const mir = corners.filter((c) => c.onMirror), con = corners.filter((c) => !c.onMirror);
     if (cps.length === 1 && ics.length === 1 && mir.length === 1 && con.length === 1 && cps[0].order === mir[0].order && ics[0].order === con[0].order
       && contour && contour.length >= 3 && !pl.round) {
       const O = con[0].xy, V = mir[0].xy, ex = V[0] - O[0], ey = V[1] - O[1], el = Math.hypot(ex, ey);
-      // (K: the point of the sheet farthest from the line O–V)
       let kx = 0, ky = 0, far = 0;
       for (let v = 0; v < scene.n; v++) {
         const x = scene.pos[3 * v] - O[0], y = scene.pos[3 * v + 1] - O[1], d = Math.abs(ex * y - ey * x);
@@ -1033,41 +883,21 @@ export function placeOnFigure(scene, fig) {
       }
       const det = ex * ky - ey * kx;
       if (el > 1e-9 && Math.abs(det) > 1e-6 * el * el) {
-        // (where the sheet stands at the end: as the stand-in does, turned so that its two points are near the figure's)
         const base = standIn(), ic = ics[0], tip = Math.atan2(cps[0].v, cps[0].u), way = det > 0 ? 1 : -1;
-        const side = sidesOf(scene), sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1);
         const dome = Number.isFinite(pl.dome) ? pl.dome : 0, hemi = !!pl.hemisphere;
         let maxR2 = 0.25;
         for (const q of contour) maxR2 = Math.max(maxR2, q.u * q.u + q.v * q.v);
-        const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax);
-        const tmp = [0, 0, 0], W = [0, 0, 0];
-        const start = (x, y, sd, out) => {
-          // (the point is O + a (V - O) + b (K - O): a + b is 1 on the mirror, b / (a + b) goes from the zip to the fold)
+        const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax), W = [0, 0, 0];
+        const sets = makeStartSets((x, y, sd, out) => {
           const px = x - O[0], py = y - O[1];
           const a = Math.max(0, (px * ky - py * kx) / det), b = Math.max(0, (ex * py - ey * px) / det);
           const r = Math.min(1, a + b), w = a + b > 1e-12 ? b / (a + b) : 0;
-          // (the leaf toward the eye keeps its sense on the plate, and the leaf under it lies there turned over: both
-          // show the side the figure shows)
           const theta = tip + (sd < 0 ? -way : way) * Math.PI * w, rb = rimAlong(contour, theta);
           const u = (1 - r) * ic.u + r * rb * Math.cos(theta), v = (1 - r) * ic.v + r * rb * Math.sin(theta);
-          // (the plate's own height there, as its mesh has it: gl3-mesh.js; and the cone's spike)
           const dc = Math.hypot(u - ic.u, v - ic.v), spike = dc < ic.r0 ? ic.h * Math.pow(1 - dc / ic.r0, 1.5) : 0;
           const h = (hemi ? (Rcap * Math.cos(Math.asin(Math.min(1, r * sinMax))) - zOff) * (dome / Math.max(0.1, Rcap - zOff)) : dome * Math.max(0, 1 - 0.55 * ((u * u + v * v) / maxR2)) * (1 - Math.pow(r, 3.2))) + spike;
-          W[0] = one.c[0] + u * PLANE_U[0] + v * PLANE_V[0] + h * PLANE_N[0];
-          W[1] = one.c[1] + u * PLANE_U[1] + v * PLANE_V[1] + h * PLANE_N[1];
-          W[2] = one.c[2] + u * PLANE_U[2] + v * PLANE_V[2] + h * PLANE_N[2];
-          return base.toFold(W, out);
-        };
-        const pair = (arr, cellAt) => {
-          const to = Float32Array.from(arr), from = new Float32Array(arr.length);
-          for (let k = 0, i = 0; k < arr.length; k += 3, i++) { start(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp); from[k] = tmp[0]; from[k + 1] = tmp[1]; from[k + 2] = tmp[2]; }
-          return { arr, from, to };
-        };
-        const sets = [pair(scene.pos, (v) => scene.M.cell[v])];
-        for (const e of scene.edges) sets.push(pair(e.out, (i) => (e.cells ? e.cells[i] : -1)));
-        for (const c of scene.creases) sets.push(pair(c.out, () => c.cell));
-        for (const c of scene.cuts) sets.push(pair(c.out, (i) => (c.cells ? c.cells[i] : -1)));
-        for (const c of scene.cones) sets.push(pair(c.p, () => c.cell));
+          return base.toFold(worldFromPlate(one.c, u, v, h, W), out);
+        });
         return { ...base, kind: 'cone-plate', err: 0, sets };
       }
     }
@@ -1078,20 +908,14 @@ export function placeOnFigure(scene, fig) {
   const place = similarity(kind, f.s, f.turn, [f.ca[0], f.ca[1], 0], [o[0] + f.cb[0] * PLANE_U[0] + f.cb[1] * PLANE_V[0], o[1] + f.cb[0] * PLANE_U[1] + f.cb[1] * PLANE_V[1], o[2] + f.cb[0] * PLANE_U[2] + f.cb[1] * PLANE_V[2]]);
   const toFold = place.toFold;
 
-  // ---- a motion: where every point of the folded sheet starts, on the page's figure
   const src = sectorsOf(corners.map((c) => c.xy)), at = { k: 0, al: 0, be: 0 };
   if (!src.convex) return standIn();
-  const side = sidesOf(scene), tmp = [0, 0, 0], W = [0, 0, 0];
-  // the targets of the corners, in the source's order round its rim
-  const tgt = src.order.map((i) => dst[M.perm[i]]);
+  const W = [0, 0, 0], tgt = src.order.map((i) => dst[M.perm[i]]);
   let start;
   if (ball) {
-    // On the ball a point of the pillow at the rim's share u of the way out, between corners k and k + 1, lies the
-    // share u of a quarter circle from the pole (the front pole for a flap, the back for the base), at the azimuth
-    // that is as far between the two spikes. The rim is the ring, and each corner its spike's tip.
     const psi = tgt.map((d) => Math.atan2(d.end.dir[0] * PLANE_V[0] + d.end.dir[1] * PLANE_V[1] + d.end.dir[2] * PLANE_V[2], d.end.dir[0] * PLANE_U[0] + d.end.dir[1] * PLANE_U[1] + d.end.dir[2] * PLANE_U[2]));
     const dpsi = psi.map((p, k) => { let d = psi[(k + 1) % psi.length] - p; while (d <= 0) d += 2 * Math.PI; return d; });
-    if (Math.abs(dpsi.reduce((s, d) => s + d, 0) - 2 * Math.PI) > 1e-6) return standIn();      // (the spikes go round the other way)
+    if (Math.abs(dpsi.reduce((s, d) => s + d, 0) - 2 * Math.PI) > 1e-6) return standIn();
     const spikes = ball.ends.map((e) => ({ dir: e.dir, th0: e.th0, h: e.h }));
     start = (x, y, sd, out) => {
       src.at(x, y, at);
@@ -1105,30 +929,17 @@ export function placeOnFigure(scene, fig) {
       return toFold(W, out);
     };
   } else {
-    // On the plate the tile's sectors go to the plate's own, corner to corner, and the plate's dome stands over them.
     const T = tgt.map((d) => d.xy), tc = [0, 0];
     for (const p of T) { tc[0] += p[0] / T.length; tc[1] += p[1] / T.length; }
     const dome = Number.isFinite(plate.plate.dome) ? plate.plate.dome : 0;
     start = (x, y, sd, out) => {
       src.at(x, y, at);
       const P = T[at.k], Q = T[(at.k + 1) % T.length], u = Math.min(1, at.al + at.be);
-      const px = tc[0] + at.al * (P[0] - tc[0]) + at.be * (Q[0] - tc[0]), py = tc[1] + at.al * (P[1] - tc[1]) + at.be * (Q[1] - tc[1]), h = dome * (1 - u * u);
-      W[0] = plate.c[0] + px * PLANE_U[0] + py * PLANE_V[0] + h * PLANE_N[0]; W[1] = plate.c[1] + px * PLANE_U[1] + py * PLANE_V[1] + h * PLANE_N[1]; W[2] = plate.c[2] + px * PLANE_U[2] + py * PLANE_V[2] + h * PLANE_N[2];
-      return toFold(W, out);
+      const px = tc[0] + at.al * (P[0] - tc[0]) + at.be * (Q[0] - tc[0]), py = tc[1] + at.al * (P[1] - tc[1]) + at.be * (Q[1] - tc[1]);
+      return toFold(worldFromPlate(plate.c, px, py, dome * (1 - u * u), W), out);
     };
   }
-  const sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1);
-  const pair = (arr, cellAt) => {
-    const to = Float32Array.from(arr), from = new Float32Array(arr.length);
-    for (let k = 0, i = 0; k < arr.length; k += 3, i++) { start(arr[k], arr[k + 1], sideOf(cellAt(i), arr[k + 2]), tmp); from[k] = tmp[0]; from[k + 1] = tmp[1]; from[k + 2] = tmp[2]; }
-    return { arr, from, to };
-  };
-  const sets = [pair(scene.pos, (v) => scene.M.cell[v])];
-  for (const e of scene.edges) sets.push(pair(e.out, (i) => (e.cells ? e.cells[i] : -1)));
-  for (const c of scene.creases) sets.push(pair(c.out, () => c.cell));
-  for (const c of scene.cuts) sets.push(pair(c.out, (i) => (c.cells ? c.cells[i] : -1)));
-  for (const c of scene.cones) sets.push(pair(c.p, () => c.cell));
-  place.sets = sets;
+  place.sets = makeStartSets(start);
   return place;
 }
 
@@ -1215,12 +1026,7 @@ function frameIn(place, pos, n, k) {
 //   - a pace with a limit: it sets out before a layer does, so that it need never go faster than EYE_PACE of the
 //     whole way in the pattern's half of the scrubber. The way is measured as the eye sees it, by the logarithm of
 //     the radius: equal steps are equal changes of the picture's size.
-/** The most of the eye's whole way over the pattern that it goes in the pattern's half of the scrubber, were it kept up. */
-export const EYE_PACE = 2.2;
-/** In how many steps the pattern's half is measured, and the share of it over which the eye takes up its pace from rest. */
-const EYE_STEPS = 240, EYE_START = 0.015;
 const REST_PLACE = Object.freeze({ A: Object.freeze({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }), kind: 'rest', s: 1, lift: 0, axis: null });
-/** The corners of the convex hull of n points of the plane (x0, y0, x1, y1, ...): what of a tile can be outermost. */
 function hullOf(xy, n) {
   const idx = Array.from({ length: n }, (_, i) => i).sort((p, q) => xy[2 * p] - xy[2 * q] || xy[2 * p + 1] - xy[2 * q + 1]);
   const cr = (o, a, b) => (xy[2 * a] - xy[2 * o]) * (xy[2 * b + 1] - xy[2 * o + 1]) - (xy[2 * a + 1] - xy[2 * o + 1]) * (xy[2 * b] - xy[2 * o]);
@@ -1231,20 +1037,12 @@ function hullOf(xy, n) {
   return lower.concat(upper).map((i) => [xy[2 * i], xy[2 * i + 1]]);
 }
 const eyes = new WeakMap();
-/**
- * The eye's way over the pattern of a scene standing at `place`, with `pad` of room: made once for a place and a pad.
- * -> { F0: { c, r }, dc, dr, rho, g: Float32Array(EYE_STEPS + 1), k }: the frame of the tile, the way to the frame of
- *    the pattern, and how far along it (0 .. 1, by the logarithm of the radius) the eye is at each step of u.
- * A copy is the image of the tile by a map that is affine on it (its turn or slide seen from above, and a height
- * that is a share of its distance from an axis it lies on one side of), so what is outermost of it is the image of a
- * corner of the tile's hull: those are the points measured, not the mesh.
- */
 export function eyeOverPattern(scene, place, pad = 1) {
   const k = Math.max(1, pad), was = eyes.get(place);
   if (was && was.k === k && was.scene === scene) return was;
   const T = tilingOf(scene), plan = T.plan;
   if (scene.t !== 0) mapUnfold(scene, 0);
-  const F0 = frameIn(place, scene.pos, scene.n, k);                         // (the frame at the flat tile, as frameFor has it)
+  const F0 = frameIn(place, scene.pos, scene.n, k);
   if (!T.hull) T.hull = hullOf(T.xy, T.nv);
   const H = T.hull, buf = new Float32Array(3 * T.copies.length * H.length), out = [0, 0, 0];
   const at = (u) => {
@@ -1258,13 +1056,11 @@ export function eyeOverPattern(scene, place, pad = 1) {
     return m;
   };
   const F1 = frameIn(place, buf, at(1) / 3, k);
-  const dc = [F1.c[0] - F0.c[0], F1.c[1] - F0.c[1], F1.c[2] - F0.c[2]], dl = Math.hypot(dc[0], dc[1], dc[2]);
-  const dr = Math.max(F1.r, F0.r + dl) - F0.r, rho = (F0.r + dr) / F0.r, g = new Float32Array(EYE_STEPS + 1);
-  const eye = { scene, k, F0, dc, dr, rho, g };
+  const eye = { scene, k, F0: null, dc: null, dr: 0, rho: 1, g: new Float32Array(EYE_STEPS + 1) };
+  const { dr, rho, A, lg } = finalizeEyeWay(eye, F0, F1);
   eyes.set(place, eye);
-  if (!(dr > 1e-9 * F0.r)) return eye;                                       // (a pattern no wider than its tile: the eye stays)
-  // the least sphere of the family that holds a point: (dl^2 - dr^2) x^2 - 2 B x + C = 0, its root from 0 on
-  const A = dl * dl - dr * dr, c0 = F0.c, r0 = F0.r, lg = Math.log(rho);
+  if (!(dr > 1e-9 * F0.r)) return eye;
+  const { dc, g } = eye, c0 = F0.c, r0 = F0.r;
   for (let i = 1; i <= EYE_STEPS; i++) {
     const m = at(i / EYE_STEPS);
     let x = 0;
@@ -1274,30 +1070,14 @@ export function eyeOverPattern(scene, place, pad = 1) {
       const B = px * dc[0] + py * dc[1] + pz * dc[2] + r0 * dr, den = B + Math.sqrt(Math.max(0, B * B - A * C)), q = den > 0 ? C / den : 1;
       if (q > x) x = q;
     }
-    // (a copy in the air may pass the last sphere: the eye does not go past the pattern for it)
     g[i] = Math.max(g[i - 1], Math.log(1 + Math.min(1, x) * (rho - 1)) / lg);
   }
-  const raw = Float32Array.from(g);
-  for (let i = EYE_STEPS - 1; i >= 0; i--) g[i] = Math.max(g[i], g[i + 1] - EYE_PACE / EYE_STEPS);
-  // It leaves the tile's frame from rest. The first copies double the picture, which is a good part of the whole
-  // way, and no pace within the limit is ahead of them from a standing start: so from the tile the eye goes at the
-  // least steady pace that holds every copy (M u, taken up softly over EYE_START: M u^2 / (u + EYE_START)), until
-  // that meets the way laid above.
-  let M = 0;
-  for (let i = 1; i <= EYE_STEPS; i++) { const u = i / EYE_STEPS; M = Math.max(M, (raw[i] * (u + EYE_START)) / (u * u)); }
-  for (let i = 0; i <= EYE_STEPS; i++) { const u = i / EYE_STEPS; g[i] = Math.min(g[i], (M * u * u) / (u + EYE_START)); }
-  eye.pace = M;
-  return eye;
+  return smoothEyeWay(eye);
 }
-/** frameFor over the pattern at u (0 the tile alone, 1 every copy made): { c, r } in the world's measure. */
-export function frameOverPattern(scene, place, pad, u) {
-  if (scene.hyp) return frameOverPatternHyp(scene, place, pad, u, frameIn);
-  const E = eyeOverPattern(scene, place, pad), x = clamp01(u) * EYE_STEPS, i = Math.min(EYE_STEPS - 1, Math.floor(x));
-  const g = E.g[i] + (E.g[i + 1] - E.g[i]) * (x - i);
-  if (!(g > 0)) return E.F0.home ? { c: place.home.c.slice(), r: place.home.r } : { c: place.toWorld(E.F0.c), r: E.F0.r * E.k * place.sc };
-  const lam = E.rho > 1 + 1e-9 ? (Math.pow(E.rho, g) - 1) / (E.rho - 1) : g;
-  return { c: place.toWorld([E.F0.c[0] + lam * E.dc[0], E.F0.c[1] + lam * E.dc[1], E.F0.c[2] + lam * E.dc[2]]), r: (E.F0.r + lam * E.dr) * E.k * place.sc };
-}
+
+export const frameOverPattern = (scene, place, pad, u) => (
+  scene.hyp ? frameOverPatternHyp(scene, place, pad, u, frameIn) : evalEyeFrame(eyeOverPattern(scene, place, pad), place, u)
+);
 /**
  * The renderer's view of The Folding's world for the page's camera, so that a point of it is seen where the page's
  * camera sees the point of the figure it lies on.

@@ -1,28 +1,5 @@
-// screen.js — the screen's own word on its refreshes, from a helper outside the page.
-//
-// His words (Fri 4 Dec 2026), to "Feed the mark from the native counter, so the Dell's own skips show on it?":
-// "Yes, build it". The sync mark (vsync.js) counts a skip when the page handed its picture over late. A picture
-// handed over in time that the display still did not show is beyond any page: on his Dell about one refresh in 19 s
-// (tools/frame-truth, "With nothing recording"). A helper on the Mac counts those with no recording,
-//
-//   node tools/frame-truth/present-live.mjs
-//
-// (two small see-through windows on each display that ask the system when each of their frames was presented), and
-// tells whoever listens on http://127.0.0.1:8949/events. This module listens, when asked (`sync=screen` in the
-// address, or fn.sync.set({ screen: true })), and hands each refresh that the display the page's window is on passed
-// over to the monitor, placed on the page's own clock. Nothing is asked of any other computer: the address is this
-// one's own, and a page that was not asked never tries.
-//
-// What comes (Server-Sent Events, a line of JSON each):
-//   hello / displays   the displays as the helper sees them: id, name, x, y, w, h (points from the main display's top
-//                      left, which is what screenX and screenY count in), and how many counters are judging on each
-//   beat               about four a second for each display: the helper's clock (nowMs) and how many counters judge
-//   skip               atMs, n, how: at the refresh at atMs the display did not show the frame that was due.
-//                      how is "held" (its old picture stayed, for n refreshes) or "lost" (the window server left a
-//                      frame out on its way to the screen). seen of the `of` counters saw it: one counter alone may
-//                      have been late itself, so only what all of them saw is handed on.
-// The helper's times are on the Mac's host clock. The page's clock runs at the same rate from another zero: the
-// smallest of (arrival - nowMs) over the last beats is the offset, good to a millisecond.
+// screen.js — Loopback SSE link to native display-present monitor (tools/frame-truth/present-live.mjs).
+// Receives hello/displays, beat (for min-offset clock sync), and skip events ('held' | 'lost') on http://127.0.0.1:8949/events.
 
 export const SCREEN_URL = 'http://127.0.0.1:8949';
 const RETRY_MS = [2000, 4000, 8000, 16000, 30000];        // (a helper that is not there is asked again, less and less often)

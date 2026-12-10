@@ -326,51 +326,36 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
     };
   }
 
-  const clampedBaseHz = () => {
-    const h = baseHz();
-    return h > capHz ? capHz : h;
+  const clampedBaseHz = () => Math.min(baseHz(), capHz);
+  const clampedBaseDiv = () => (baseHz() > capHz ? (isNativeRate() ? 1 : Math.max(1, Math.round(capHz / 60))) : baseDiv());
+  const curRate = () => {
+    const live = isOverrideLive();
+    const hz = live ? overrideHz : clampedBaseHz();
+    const div = live ? overrideDiv : clampedBaseDiv();
+    const nominalMs = 1000 / hz;
+    return { live, hz, div, drawHz: hz / div, nominalMs, frameMs: div * nominalMs };
   };
-  const clampedBaseDiv = () => {
-    const h = baseHz();
-    if (h > capHz) return isNativeRate() ? 1 : Math.max(1, Math.round(capHz / 60));
-    return baseDiv();
-  };
-  function effHz() { return isOverrideLive() ? overrideHz : clampedBaseHz(); }
-  function effDiv() { return isOverrideLive() ? overrideDiv : clampedBaseDiv(); }
-  function effDrawHz() { return isOverrideLive() ? overrideHz / overrideDiv : clampedBaseHz() / clampedBaseDiv(); }
-  function effNominalMs() { return isOverrideLive() ? 1000 / overrideHz : 1000 / clampedBaseHz(); }
-  function effFrameMs() { return isOverrideLive() ? (overrideDiv * 1000) / overrideHz : (clampedBaseDiv() * 1000) / clampedBaseHz(); }
+  const effHz = () => curRate().hz;
+  const effDiv = () => curRate().div;
+  const effDrawHz = () => curRate().drawHz;
+  const effNominalMs = () => curRate().nominalMs;
+  const effFrameMs = () => curRate().frameMs;
 
   function snapshot() {
     const s = baseSnapshot ? baseSnapshot() : {
       ...baseGetConfig(),
-      hz: baseHz(),
-      drawHz: baseDrawHz(),
-      div: baseDiv(),
-      nominalMs: baseNominalMs(),
-      frameMs: baseFrameMs(),
+      hz: baseHz(), drawHz: baseDrawHz(), div: baseDiv(), nominalMs: baseNominalMs(), frameMs: baseFrameMs(),
       known: typeof pacer.known === 'function' ? pacer.known() : false,
       lateRefreshes: typeof pacer.lateRefreshes === 'function' ? pacer.lateRefreshes() : 0,
     };
-    if (!isOverrideLive()) return clampSnap(s);
-    return {
-      ...s,
-      hz: overrideHz,
-      div: overrideDiv,
-      drawHz: overrideHz / overrideDiv,
-      nominalMs: 1000 / overrideHz,
-      frameMs: (overrideDiv * 1000) / overrideHz,
-    };
+    const r = curRate();
+    if (!r.live) return clampSnap(s);
+    return { ...s, hz: r.hz, div: r.div, drawHz: r.drawHz, nominalMs: r.nominalMs, frameMs: r.frameMs };
   }
 
   function info() {
     const s = snapshot();
-    return {
-      ...s,
-      every: s.div,
-      paceHz: s.hz,
-      fastStepUp: isOverrideLive(),
-    };
+    return { ...s, every: s.div, paceHz: s.hz, fastStepUp: isOverrideLive() };
   }
 
   pacer.step = step;

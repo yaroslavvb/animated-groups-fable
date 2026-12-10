@@ -1,81 +1,7 @@
-// geodesics.js — the Geodesics print: travellers that go straight.
-//
-// His note, Tue 8 Dec 2026, 22:40, typed in the session: "come up with an idea for another interesting parameterized
-// pattern. Like Voronoi. Maybe it's animated, like things traveling in a surface appropriate grid or something, add
-// it to the list of patterns. The idea is to have something that lets me understand how the surface behaves."
-//
-// THE IDEA. How a surface behaves is how its straight lines behave. So: from every feature of the surface travellers
-// set out together, each along a geodesic, all at one speed, and at a steady beat more set out after them. Each
-// lays a thread of ink that fades behind it.
-//
-//   - The travellers of one start stand on a circle about their point, and the circles of one start about two
-//     neighbouring points meet on the line that is as far from one as from the other: the Voronoi wall. The grid is
-//     the surface's own: the rays and the circles about its special points.
-//   - Past the wall nothing stops them, and there the surface shows itself. Two neighbours stay side by side on a
-//     flat surface, draw together on a sphere (what leaves a great circle squarely meets at its pole), and part
-//     faster and faster on a hyperbolic one. A mirror sends them back, as a wall a ball. A cusp sends them down
-//     side by side from one point at infinity. A handle's waist is drawn as a line with a comb on either side, and
-//     a Twist slides one comb along the other.
-//   - A traveller's place is a continuous function of every Length and Twist: nothing leaps while a slider moves
-//     (tools/geodesics-sweep.mjs sweeps every slider of every pre-coded surface for that).
-//   - What it is NOT: the same however the surface is cut. A point's star is the surface's own. A handle is drawn
-//     by its waist as the page has cut it (as the Jets' two nozzles of a handle are), and the bare torus and the
-//     bare sphere, which have no feature at all, by the Jets' own nozzles for them.
-//
-// THE RULE. Travellers set out from the features of the surface themselves, and from each in the one way that
-// feature has:
-//   a cone point of order n     from the point, evenly round it: in the surface's own corner of 2 pi / n there are
-//                               ceil(TUNE.round / n) rays, so round every copy of the point in the pattern at least
-//                               TUNE.round. The first stands TUNE.off of a gap from the frame's own axis, which runs
-//                               to a neighbouring feature: a ray into a cone point has no way on.
-//   a corner of order n         from the corner, evenly across its wedge between the two mirrors and as far from
-//                               each as from one another: the mirrors make them even round the corner too
-//   a line                      (a mirror with no corner, a crosscap, the cuff of a funnel, the waist of a handle,
-//                               the edge of a frieze) square to the line and evenly along it, TUNE.comb of them. A
-//                               cuff sends them both ways, into the surface and out along the flare; a handle's
-//                               waist too, each side in the colour of that side's feature. And along the line
-//                               itself, once round it each way: the line is seen, and what is square to it is
-//                               seen to be.
-//   a cusp                      down from its point at infinity, evenly across it: square to its horocycles, and
-//                               begun TUNE.up above the horocycle of length 1. A corner at infinity the same,
-//                               across its strip between the two mirrors.
-//   what is left                (the bare torus and sphere, a rosette's dot) is no place to set out from. The Jets
-//                               have nozzles for it that look into the surface (jets.js, jetNozzles): from each a
-//                               fan of TUNE.fan rays, TUNE.spread wide in all.
-// So the travellers of one start stand on the three kinds of curve a constant distance from something: circles
-// about the points, the curves beside the lines, horocycles under the cusps.
-// A traveller goes TUNE.reach radii of the disc that has its feature's share of the PATTERN: of the surface, an
-// equal share each, and of a point of order n the n copies of it that meet there (2 n at a corner, 2 on a mirror).
-// The star of a point of order 7 is larger than that of a point of order 2, as its cell in the pattern is.
-//
-// A traveller's place is worked out from where it set out, which way, and how far it has gone: P cosh s + T sinh s
-// on a hyperbolic surface, P + s T on a flat one, P cos s + T sin s on a sphere. All that is carried from frame to
-// frame is one number, the set's phase (stepRays).
-//
-// WHICH COPY. A feature's frame is one of its copies in the plane, and which one is the picture's business: after a
-// step of a slider it may be another, turned about or mirrored. What is laid must not depend on it. So a point's
-// rays are taken in the copy that heads home (buildRays, `same`), a line's comb stands evenly about the frame's own
-// place and the line is travelled both ways, a crosscap's comb is even in number, a line's and a cusp's rays stand
-// in the stretch of the line nearest the middle of the fluid's ground (a line that closes is the same place once
-// round), and every ray of a hyperbolic surface begins on that ground.
-//
-// HOW IT IS DRAWN. By the fluid of the Jets print, standing still (RAY_ENGINE: no eddies, no seep, ink that
-// fades): a traveller is a small disc of ink laid where it is, in its feature's colour, in every frame (ink alone,
-// as a well of the Jets). The engine shows the surface's symmetry of whatever is laid, in
-// every chart, and a zoom has its window. fluid-loop.js runs it as it runs the Jets, with this file's set in place
-// of the jets'. What it costs the engine is counted in copies (rayPackets, rayPlan): two or three passes a frame.
-//
+// geodesics.js — Geodesics print: geodesic rays launched periodically from surface features as fluid-domain ink packets.
 // Pure: no DOM, no WebGL (test/geodesics.test.js).
-//
-//   buildRays(model, domain)       -> a set: { kind, key, radius, step, unit, rays: [{ index, fi, from, ink, P, T, reach }], jets: [], wells: [] }
-//   stepRays(set, dt, domain)      the set's clock goes on (set.phase)
-//   rayPackets(set, domain)        -> the ink of this frame: the travellers that are on their way, as packets
-//   travellerPlace(set, ray, s)    -> where the ray's traveller stands that has gone s, in the fluid's own coordinates
-//   rayPlace(set, ray, s)          -> the point s along the ray from its start
-//   rayPlan(set, domain)           -> { gap, speed, most }: how the travellers come
-//   travellersAt(set)              -> [{ ray, s, u, k }]: who is on the way, how far each has gone, and
-//                                     how much of its way that is
-//   RAY_TUNE, RAY_ENGINE
+//   buildRays(model, domain, sc, prev), stepRays(set, dt, domain), rayPackets(set, domain),
+//   travellerPlace(set, ray, s), rayPlace(set, ray, s), rayPlan(set, domain), travellersAt(set), RAY_TUNE, RAY_ENGINE
 
 import { jetNozzles, jetFrames, jetRadius, cellAt, JET_INKS } from './jets.js';
 import { pointSlots, permCode, mulPerm, invPerm } from './color-sym.js';
@@ -178,24 +104,18 @@ export function buildRays(model, domain, sc = null, prev = null) {
   // each of its rays n times round, a corner 2 n times)
   const add = (F, alpha, o, from, own, same = null) => {
     const r = rayOf(F, alpha);
-    if (![...r.P, ...r.T].every(Number.isFinite)) return;
+    const finite6 = (p, t) => Number.isFinite(p[0] + p[1] + p[2] + t[0] + t[1] + t[2]);
+    if (!finite6(r.P, r.T)) return;
     if (K === 'H') {
-      // (a ray begins on the fluid's own ground: the feature's frame may stand far out in the plane, where a place
-      // is known to fewer figures and takes many steps to bring home. The motion that brings its start home
-      // carries its way with it.)
       const f = foldPoint(domain, r.P, FOLDS);
       r.P = f.q; r.T = apply(f.M, r.T);
-      // (and of a point's equal rays, the one that heads most nearly home, to the middle of the ground. Far from
-      // the middle the fluid has no ground, and what goes out there is not brought back: a ray that heads out is
-      // lost to the picture, and its equal that heads in is all in it. Which of them a frame offers first is the
-      // frame's, and may be another after a step of a slider: this choice is the same after it.)
+      // Pick the canonical symmetry-equivalent direction pointing most inward toward the origin
       if (same) for (const a of same) { const t = apply(f.M, rayOf(F, a).T); if (t[2] < r.T[2] - 1e-9) r.T = t; }
-      // (tidied: a unit way, square to the place)
       const pt = r.P[0] * r.T[0] + r.P[1] * r.T[1] - r.P[2] * r.T[2];
       r.T = [r.T[0] + pt * r.P[0], r.T[1] + pt * r.P[1], r.T[2] + pt * r.P[2]];
       const tl = Math.sqrt(Math.max(1e-300, r.T[0] * r.T[0] + r.T[1] * r.T[1] - r.T[2] * r.T[2]));
       r.T = [r.T[0] / tl, r.T[1] / tl, r.T[2] / tl];
-      if (![...r.P, ...r.T].every(Number.isFinite)) return;
+      if (!finite6(r.P, r.T)) return;
     }
     const R = radiusOf(K, r0, own);
     radii.push(R);

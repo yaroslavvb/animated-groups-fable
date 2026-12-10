@@ -12,6 +12,8 @@ import {
   deleteDoubleFbo,
 } from './gl-utils.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
+import { GLSL_HDR, clampVelGLSL, buildCatmull5TapGLSL, setPassStateGl } from './fluid-shaders-common.js';
+export { GLSL_HDR, clampVelGLSL };
 
 export { QUAD_VS };
 
@@ -87,6 +89,102 @@ export function advanceBlend(state, dt, tau, detailTau = 0.45, targetThreshold =
   } else {
     state.detailTimer = Math.max(0, state.detailTimer - dt);
   }
+}
+
+/** Exponential blend ramp + detail-timer update during active syncWindow frame. */
+export function advanceEnterRamp(state, dt, tau, detailTau = 0.45) {
+  const k = dt > 0 ? 1 - Math.exp(-dt / tau) : 0;
+  state.blendAlpha = state.blendAlpha + (1 - state.blendAlpha) * k;
+  state.detailTimer = Math.min(detailTau, state.detailTimer + dt);
+}
+
+/** Allocate and upload an RGBA32F NEAREST lookup texture (wall/group tables). */
+export function createNearestDataTex(gl, width, height, data) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, data);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return tex;
+}
+
+export function assignZoomCoreProgs(progs, compiled) {
+  [
+    progs.shiftInitP, progs.curlP, progs.vorticityP, progs.divP, progs.pressureP,
+    progs.gradSubP, progs.advectVelP, progs.advectDyeP, progs.macCormackDyeP,
+  ] = compiled;
+}
+
+export function encodeSplatGain(pkt, push) {
+  return push ? Math.min(0.48, Math.max(-0.4, (pkt.alphaGain || 1) - 1)) : 1.0;
+}
+
+/** Shared post-shiftInit uniform bindings (curlScale, parentCrisp, velBox, cascadeAmp). */
+export function bindZoomShiftExtras(gl, u, st, {
+  isVel, multiscale, velBoxPx = 0, parentWidth = 0, velBoxScale = 1, parentCrisp = undefined,
+  simRes, plain = false, curlScale, cascadeCurlScale = 1, simTime = 0,
+}) {
+  setUniform1fIf(gl, u.uCurlScale, curlScale);
+  if (parentCrisp !== undefined) setUniform1fIf(gl, u.uParentCrisp, parentCrisp);
+  if (u.uVelBox !== undefined && u.uVelBox !== null) {
+    gl.uniform1f(u.uVelBox, (isVel && !multiscale && velBoxPx > 0 && parentWidth > 0) ? (velBoxScale * velBoxPx) / parentWidth : 0);
+  }
+  if (u.uCascadeAmp !== undefined && u.uCascadeAmp !== null) {
+    const vt = resolveViscosityTuning({ velFade: st.curBaseVelFade, curl: st.curBaseCurl, viscosity: st.curViscosity, simRes });
+    gl.uniform1f(u.uCascadeAmp, (plain || !multiscale) ? 0 : vt.cascadeScale * cascadeCurlScale);
+  }
+  setUniform1fIf(gl, u.uTime, simTime);
+}
+
+export function packSplatPktMeta(colBuf, rngBuf, pktIdx, pkt, push, start, end) {
+  const col = pkt.color || [0.3, 0.85, 0.8];
+  const p4 = pktIdx * 4, p2 = pktIdx * 2;
+  colBuf[p4] = col[0]; colBuf[p4 + 1] = col[1]; colBuf[p4 + 2] = col[2];
+  colBuf[p4 + 3] = encodeSplatGain(pkt, push);
+  rngBuf[p2] = start; rngBuf[p2 + 1] = end;
+}
+
+export function finishZoomReproject(rt, st, simRes, clearVel, clearPressure, runVel, runDye) {
+  const { vel, pressure } = rt.getFbos();
+  rt.setPassState();
+  if (runVel) runVel();
+  else if (clearVel) { rt.clearFbo(vel.read.fbo, simRes); rt.clearFbo(vel.write.fbo, simRes); }
+  runDye();
+  if (clearPressure) { rt.clearFbo(pressure.read.fbo, simRes); rt.clearFbo(pressure.write.fbo, simRes); }
+  st.needsStepAfterShift = true;
+}
+
+/** Shared step preamble: update tuning, advance blend/fade-out, and compute dissipation & iteration count. */
+export function prepareZoomStep(st, {
+  dt = 1 / 60, clampDt = true, velFade = 0.985, dyeFade = 0.9975, curlStrength = 28.0, viscosity,
+  simRes, blendTau, detailTau = 0.45, targetThreshold = 0.001, maxPressureIters, pressureIters,
+  fadeTargetCut = 0, fadeAlphaCut = 0.005, fadeInclusive = false, skipAdvanceIfZeroDt = false,
+}) {
+  st.needsStepAfterShift = false;
+  if (Number.isFinite(viscosity)) st.curViscosity = Math.max(0, Math.min(1, viscosity));
+  st.curBaseVelFade = velFade;
+  st.curBaseCurl = curlStrength;
+  const vt = resolveViscosityTuning({ velFade, curl: curlStrength, viscosity: st.curViscosity, simRes });
+  const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
+  const stepDt = clampDt ? safeDt : dt;
+  if (!skipAdvanceIfZeroDt || safeDt > 0) {
+    advanceBlend(st, stepDt, blendTau, detailTau, targetThreshold);
+    const faded = fadeInclusive ? st.blendAlpha <= fadeAlphaCut : st.blendAlpha < fadeAlphaCut;
+    if (st.targetBlend <= fadeTargetCut && faded) return null;
+  }
+  const iters = Number.isFinite(pressureIters) && pressureIters >= 1
+    ? Math.min(maxPressureIters, Math.round(pressureIters))
+    : maxPressureIters;
+  return {
+    vt,
+    safeDt,
+    iters,
+    velDissip: Math.pow(vt.velFade, dt * 60.0),
+    dyeDissip: Math.pow(dyeFade, dt * 60.0),
+  };
 }
 
 /** Shared hysteresis + dwell + smooth fade-out state gate for nested zoom windows. */
@@ -258,19 +356,22 @@ export function createZoomRuntime(gl, {
     }
   }
 
-  function queueSplatBatchIfNeeded() {
-    if (splatFailed || pendingSplatBatch || onSplatReady()) return;
-    pendingSplatBatch = startBatch(getSplatFsList()).map((item, idx) => ({ ...item, slotIdx: idx }));
-  }
+  const buildSplatBatch = () => startBatch(getSplatFsList()).map((item, slotIdx) => ({ ...item, slotIdx }));
+  const queueSplatBatchIfNeeded = () => {
+    if (!splatFailed && !pendingSplatBatch && !onSplatReady()) pendingSplatBatch = buildSplatBatch();
+  };
+  const failSplatBatch = (batch) => {
+    splatFailed = true;
+    if (batch) cleanupStagedPrograms(gl, batch);
+    pendingSplatBatch = null;
+    return false;
+  };
 
   function warmSplatStep(budget = 1) {
-    const blockedByReady = requireReadyForSplat ? (!ready && !hasParallelCompile) : !ready;
-    if (onSplatReady() || splatFailed || blockedByReady || failed) return onSplatReady();
+    const blocked = requireReadyForSplat ? (!ready && !hasParallelCompile) : !ready;
+    if (onSplatReady() || splatFailed || blocked || failed) return onSplatReady();
     try {
-      if (!pendingSplatBatch) {
-        queueSplatBatchIfNeeded();
-        return false;
-      }
+      if (!pendingSplatBatch) { queueSplatBatchIfNeeded(); return false; }
       const limit = Math.max(1, budget | 0);
       let linked = 0;
       while (pendingSplatBatch.length > 0 && linked < limit) {
@@ -282,14 +383,7 @@ export function createZoomRuntime(gl, {
       }
       if (pendingSplatBatch.length === 0) pendingSplatBatch = null;
       return onSplatReady();
-    } catch {
-      splatFailed = true;
-      if (pendingSplatBatch) {
-        cleanupStagedPrograms(gl, pendingSplatBatch);
-        pendingSplatBatch = null;
-      }
-      return false;
-    }
+    } catch { return failSplatBatch(pendingSplatBatch); }
   }
 
   function allCoreCompiled() {
@@ -305,8 +399,7 @@ export function createZoomRuntime(gl, {
     const b = Math.max(1, budget | 0);
     if (compiledQueued < coreFsList.length) {
       const end = Math.min(coreFsList.length, compiledQueued + b);
-      for (let i = compiledQueued; i < end; i++) pendingBatch.push(startBatch([coreFsList[i]])[0]);
-      compiledQueued = end;
+      while (compiledQueued < end) pendingBatch.push(startBatch([coreFsList[compiledQueued++]])[0]);
       if (queueSplatEarly && hasParallelCompile && compiledQueued >= coreFsList.length) queueSplatBatchIfNeeded();
       return false;
     }
@@ -320,10 +413,7 @@ export function createZoomRuntime(gl, {
   function pollReady() {
     if (ready) { if (queueSplatEarly && hasParallelCompile) warmSplatStep(splatBudget); return true; }
     if (failed) return false;
-    while (compiledQueued < coreFsList.length) {
-      pendingBatch.push(startBatch([coreFsList[compiledQueued]])[0]);
-      compiledQueued++;
-    }
+    while (compiledQueued < coreFsList.length) pendingBatch.push(startBatch([coreFsList[compiledQueued++]])[0]);
     if (queueSplatEarly && hasParallelCompile) queueSplatBatchIfNeeded();
     if (!pendingBatch && linkedCoreCount < coreFsList.length) return false;
     if (hasParallelCompile && linkedCoreCount < coreFsList.length && !allCoreCompiled()) return false;
@@ -336,16 +426,12 @@ export function createZoomRuntime(gl, {
     if (onSplatReady()) return true;
     if (!ready || failed || splatFailed) return false;
     if (hasParallelCompile && queueSplatEarly) return warmSplatStep(splatBudget) && onSplatReady();
-    const batch = pendingSplatBatch || startBatch(getSplatFsList()).map((item, idx) => ({ ...item, slotIdx: idx }));
+    const batch = pendingSplatBatch || buildSplatBatch();
     pendingSplatBatch = null;
     try {
       for (const item of batch) onAssignSplat(item.slotIdx, linkCompiledItem(item));
       return onSplatReady();
-    } catch {
-      splatFailed = true;
-      cleanupStagedPrograms(gl, batch);
-      return false;
-    }
+    } catch { return failSplatBatch(batch); }
   }
 
   if (!hasParallelCompile && !staggered) finalizeBatch(false);
@@ -360,13 +446,7 @@ export function createZoomRuntime(gl, {
     getFbos: () => ({ vel, dye, pressure, curlFbo, divFbo, dyeTmpFbo }),
     startBatch,
     linkCompiledItem,
-    setPassState() {
-      gl.disable(gl.SCISSOR_TEST);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
-      gl.bindVertexArray(vao);
-    },
+    setPassState() { setPassStateGl(gl, vao); },
     blit(fbo, size) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, size, size);
@@ -402,6 +482,20 @@ export function createZoomRuntime(gl, {
       lastFbo = null;
     },
   };
+}
+
+export const SNAP_MIN_HALF = 0.011;
+export const SNAP_MAX_HALF = 0.92;
+
+/** Quantize local zoom half-extent in `octSteps` per octave with hysteresis. */
+export function snapHalfSpan(wantHalfR, prevHalfR = 0, octSteps = 6, upperHyst = 1.03, defWant = 0.5) {
+  const safeWant = Math.max(SNAP_MIN_HALF, Math.min(SNAP_MAX_HALF, Number.isFinite(wantHalfR) ? wantHalfR : defWant));
+  if (Number.isFinite(prevHalfR) && prevHalfR > 0.01 && prevHalfR <= SNAP_MAX_HALF) {
+    if (safeWant <= prevHalfR * upperHyst && safeWant >= prevHalfR * 0.56) return prevHalfR;
+    if (prevHalfR >= SNAP_MAX_HALF - 1e-6 && safeWant >= SNAP_MAX_HALF * 0.56) return SNAP_MAX_HALF;
+  }
+  const step = Math.ceil(octSteps * Math.log2(safeWant));
+  return Math.max(SNAP_MIN_HALF, Math.min(SNAP_MAX_HALF, Math.pow(2, step / octSteps)));
 }
 
 /**
@@ -490,6 +584,24 @@ float zStreamRaw(vec2 q, float t) {
 }
 `;
 
+export function buildZoomVelBoxGLSL(vecType, dstVar, sampleCall) {
+  return `    if (uVelBox > 0.0) {
+      ${dstVar} = ${vecType}(0.0);
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) ${dstVar} += ${sampleCall};
+      }
+      ${dstVar} /= 9.0;
+    }`;
+}
+
+export function buildZoomCurlDiffGLSL(fnCallPrefix, coordVar, epsExpr, argSuffix, denomScale = '') {
+  return `  float pL = ${fnCallPrefix}(${coordVar} - vec2(${epsExpr}, 0.0)${argSuffix});
+  float pR = ${fnCallPrefix}(${coordVar} + vec2(${epsExpr}, 0.0)${argSuffix});
+  float pB = ${fnCallPrefix}(${coordVar} - vec2(0.0, ${epsExpr})${argSuffix});
+  float pT = ${fnCallPrefix}(${coordVar} + vec2(0.0, ${epsExpr})${argSuffix});
+  return vec2(pT - pB, -(pR - pL)) / max(1e-5, 2.0 * ${epsExpr}${denomScale} * freq);`;
+}
+
 /** Shared splat dye ink blend GLSL helper (used across E^2, H^2, and S^2 splat shaders). */
 export const ZOOM_SPLAT_INK_GLSL = `
 vec4 zBlendSplatInk(vec4 cur, float wSum, vec4 colH, float boostScale, float boostCap) {
@@ -504,47 +616,46 @@ vec4 zBlendSplatInk(vec4 cur, float wSum, vec4 colH, float boostScale, float boo
 }
 `;
 
+export function buildZoomSplatPktLoopGLSL({ maxPkt, maxCopy, pktRangeCond, argExpr, boostScale, boostCap }) {
+  return `  for (int p = 0; p < ${maxPkt}; p++) {
+    if (p >= uPktCount) break;
+    vec2 rng = uPktRange[p]; int i0 = int(rng.x + 0.5), i1 = int(rng.y + 0.5);
+    vec4 colH = uPktColor[p];
+    float isHard = colH.w >= 0.5 ? 1.0 : 0.0, wSum = 0.0;
+    for (int i = 0; i < ${maxCopy}; i++) {
+      if (${pktRangeCond}) continue;
+      float arg = ${argExpr};
+      if (isHard > 0.5) { if (arg < 1.0) wSum += 1.0 - smoothstep(0.42, 1.0, arg); }
+      else if (arg < 14.0) wSum += exp(-arg);
+    }
+    cur = zBlendSplatInk(cur, min(1.2, wSum), colH, ${boostScale}, ${boostCap});
+  }`;
+}
+
 /** Build the 5-tap Catmull-Rom + unsharp-clamped dye sampler GLSL function. */
 export function buildSampleCrispGLSL({ fnName = 'sampleDyeCrisp', domainClamp = false, fixedCrisp = null } = {}) {
   const params = domainClamp
     ? 'sampler2D tex, vec2 uv, float res, int domainType, float crisp'
     : (fixedCrisp !== null ? 'sampler2D tex, vec2 uv, float res' : 'sampler2D tex, vec2 uv, float res, float crisp');
-  const crispExpr = fixedCrisp !== null ? fixedCrisp : 'crisp';
   const clampEdge = domainClamp
     ? `  if (domainType == 1) { tc0.y = clamp(tc0.y, eps, hi); tc12.y = clamp(tc12.y, eps, hi); tc3.y = clamp(tc3.y, eps, hi); }
   else if (domainType == 2) { tc0 = clamp(tc0, vec2(eps), vec2(hi)); tc12 = clamp(tc12, vec2(eps), vec2(hi)); tc3 = clamp(tc3, vec2(eps), vec2(hi)); }`
     : `  tc0 = clamp(tc0, vec2(eps), vec2(hi)); tc12 = clamp(tc12, vec2(eps), vec2(hi)); tc3 = clamp(tc3, vec2(eps), vec2(hi));`;
-
   return `
 vec4 ${fnName}(${params}) {
-  float eps = 0.5 / max(1.0, res);
-  float hi = 1.0 - eps;
-  vec2 samplePos = ${domainClamp ? 'uv' : 'clamp(uv, vec2(eps), vec2(hi))'} * res;
-  vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
-  vec2 f = samplePos - texPos1;
-  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-  vec2 w3 = f * f * (-0.5 + 0.5 * f);
-  vec2 w12 = w1 + w2;
-  vec2 tc0 = (texPos1 - 1.0) / res;
-  vec2 tc3 = (texPos1 + 2.0) / res;
-  vec2 tc12 = (texPos1 + w2 / max(vec2(1e-5), w12)) / res;
-${clampEdge}
-  float s0 = w0.x * w12.y, s1 = w12.x * w0.y, s2 = w12.x * w12.y, s3 = w12.x * w3.y, s4 = w3.x * w12.y;
-  vec4 t0 = textureLod(tex, vec2(tc0.x, tc12.y), 0.0), t1 = textureLod(tex, vec2(tc12.x, tc0.y), 0.0);
-  vec4 t2 = textureLod(tex, tc12, 0.0);
-  vec4 t3 = textureLod(tex, vec2(tc12.x, tc3.y), 0.0), t4 = textureLod(tex, vec2(tc3.x, tc12.y), 0.0);
-  vec4 c = (s0 * t0 + s1 * t1 + s2 * t2 + s3 * t3 + s4 * t4) / max(1e-5, s0 + s1 + s2 + s3 + s4);
-  vec4 nbMin = min(t2, min(min(t0, t4), min(t1, t3))), nbMax = max(t2, max(max(t0, t4), max(t1, t3)));
-  c = clamp(c + ${crispExpr} * (t2 - 0.25 * (t0 + t1 + t3 + t4)), nbMin, nbMax);
-  return clamp(c, vec4(0.0), vec4(1.0));
+  float eps = 0.5 / max(1.0, res), hi = 1.0 - eps;
+` + buildCatmull5TapGLSL({
+  uvExpr: domainClamp ? 'uv' : 'clamp(uv, vec2(eps), vec2(hi))',
+  resExpr: 'res',
+  prepCoords: clampEdge,
+  sharpExpr: fixedCrisp !== null ? fixedCrisp : 'crisp',
+}) + `
+  return clamp(resCol, vec4(0.0), vec4(1.0));
 }
 `;
 }
 
-const GLSL_HDR = `#version 300 es\nprecision highp float;\nprecision highp int;\n`;
-const CLAMP_VEL_GLSL = `  float sp = length(vel);\n  if (!(sp >= 0.0)) vel = vec2(0.0);\n  else if (sp > 28.0) vel *= 28.0 / sp;`;
+const CLAMP_VEL_GLSL = clampVelGLSL('vel');
 
 /** Build low-frequency parent dye anchoring + border blend GLSL block. */
 export function buildDyeAnchorBlock({
@@ -844,32 +955,26 @@ export function runZoomPdeStep({
 
   const effDyeAdvect = dyeOnly ? 'semilag' : dyeAdvect;
   const dyeDt = dyeOnly ? 0.0 : dt;
+  const runAdvectDye = (dyeDtArg, dissipArg, anchorInt, lockArg, rateArg, extraFn, targetFbo, swapDye) => {
+    gl.useProgram(advectDyeP.prog);
+    gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
+    gl.uniform1i(advectDyeP.u.uDye, dye.read.attach(1));
+    gl.uniform2f(advectDyeP.u.uTexelSize, invDye, invDye);
+    gl.uniform1f(advectDyeP.u.uDt, dyeDtArg);
+    bindAdvectVelExtent(advectDyeP.u);
+    gl.uniform1f(advectDyeP.u.uDissip, dissipArg);
+    gl.uniform1i(advectDyeP.u.uAnchorParent, anchorInt);
+    setUniform1fIf(gl, advectDyeP.u.uDyeLock, lockArg);
+    if (rateArg !== null) setUniform1fIf(gl, advectDyeP.u.uAnchorRate, rateArg);
+    extraFn(advectDyeP.u, !!anchorInt);
+    rt.blit(targetFbo, dyeRes);
+    if (swapDye) dye.swap();
+  };
+
   if (effDyeAdvect === 'semilag') {
-    gl.useProgram(advectDyeP.prog);
-    gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
-    gl.uniform1i(advectDyeP.u.uDye, dye.read.attach(1));
-    gl.uniform2f(advectDyeP.u.uTexelSize, invDye, invDye);
-    gl.uniform1f(advectDyeP.u.uDt, dyeDt);
-    bindAdvectVelExtent(advectDyeP.u);
-    gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
-    gl.uniform1i(advectDyeP.u.uAnchorParent, dyeOnly ? 0 : 1);
-    setUniform1fIf(gl, advectDyeP.u.uDyeLock, dyeLock);
-    setUniform1fIf(gl, advectDyeP.u.uAnchorRate, anchorRate);
-    bindDyeAdvectExtra(advectDyeP.u, true);
-    rt.blit(dye.write.fbo, dyeRes);
-    dye.swap();
+    runAdvectDye(dyeDt, dyeDissip, dyeOnly ? 0 : 1, dyeLock, anchorRate, bindDyeAdvectExtra, dye.write.fbo, true);
   } else {
-    gl.useProgram(advectDyeP.prog);
-    gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
-    gl.uniform1i(advectDyeP.u.uDye, dye.read.attach(1));
-    gl.uniform2f(advectDyeP.u.uTexelSize, invDye, invDye);
-    gl.uniform1f(advectDyeP.u.uDt, dt);
-    bindAdvectVelExtent(advectDyeP.u);
-    gl.uniform1f(advectDyeP.u.uDissip, 1.0);
-    gl.uniform1i(advectDyeP.u.uAnchorParent, 0);
-    setUniform1fIf(gl, advectDyeP.u.uDyeLock, 0);
-    bindDyeAdvectExtra(advectDyeP.u, false);
-    rt.blit(dyeTmpFbo.fbo, dyeRes);
+    runAdvectDye(dt, 1.0, 0, 0, null, bindDyeAdvectExtra, dyeTmpFbo.fbo, false);
 
     gl.useProgram(macCormackDyeP.prog);
     gl.uniform1i(macCormackDyeP.u.uVelocity, vel.read.attach(0));
@@ -885,6 +990,36 @@ export function runZoomPdeStep({
     rt.blit(dye.write.fbo, dyeRes);
     dye.swap();
   }
+}
+
+export function buildZoomCoreShaders({
+  commonGlsl = '', extraVorticityGlsl = '', extraDyeGlsl = '', lamFn = null, sizeUniform = 'int uRes', damped = true,
+  parentSampler = 'sampler2D uParentDye', extraVorticityUniforms = '', coordInit = '', parentVelBlock = '',
+  flowRefExpr = 'max(length(vel), length(parentVel))', cascadeBody = '', hasParentVel = true,
+  postMask = '', lazyNeighbors = false, extraDyeUniforms = '', anchorUniforms = '',
+  anchorCond = 'uAnchorParent != 0', anchorBody = '',
+}) {
+  return {
+    curl: buildZoomCurlFS({ commonGlsl, lamFn }),
+    vorticity: buildZoomVorticityCascadeFS({
+      commonGlsl, extraGlsl: extraVorticityGlsl, extraUniforms: extraVorticityUniforms, coordInit, parentVelBlock,
+      flowRefExpr, cascadeBody, hasParentVel, postMask, lazyNeighbors,
+    }),
+    div: buildZoomDivFS({ commonGlsl, lamFn }),
+    pressure: buildZoomPressureFS({ sizeUniform, damped }),
+    gradSub: buildZoomGradSubFS({ commonGlsl, lamFn }),
+    advectVel: buildZoomAdvectVelFS({ commonGlsl, lamFn }),
+    advectDye: buildZoomAdvectDyeFS({
+      commonGlsl, extraGlsl: extraDyeGlsl, lamFn, parentSampler,
+      extraUniforms: extraDyeUniforms, anchorUniforms, anchorCond, anchorBody: anchorBody('uDye'),
+    }),
+    macCormackDye: buildZoomMacCormackDyeFS({
+      commonGlsl, extraGlsl: extraDyeGlsl, lamFn, parentSampler, sizeUniform,
+      extraUniforms: extraDyeUniforms, anchorUniforms,
+      anchorCond: anchorCond === 'uAnchorParent != 0' ? null : anchorCond.replace('uAnchorParent != 0 && ', ''),
+      anchorBody: anchorBody('uDyeHat'),
+    }),
+  };
 }
 
 export { resolveViscosityTuning };

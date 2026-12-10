@@ -1,15 +1,4 @@
-// sheet-pull.js — a sheet that is pulled down by a finger: when the pull begins, how far the sheet follows, and
-// what the finger's leaving does.
-//
-// His notes of Sun 6 Dec 2026. 15:59, of the catalog: "I also wanna be able to swipe down to dismiss it. Or swipe
-// down to go up the category. And then in the next one, swipe down just dismisses it completely." 16:10, of the
-// information cards: "I should be able to swipe down to dismiss it on my phone."
-//
-// Mon 7 Dec 2026, 14:29, of the catalog: "there's a button to go up. I should be able to have an animation where I
-// swipe ... down to return to the top card." So a pull may move a thing on the sheet in the sheet's place (an open
-// bag's board), and the page may take that thing from where the finger left it and play what follows itself.
-//
-// Pure: the page hands in the finger's points and moves the sheet by what comes back.
+// sheet-pull.js — Touch pull-down gesture recognizer and sheet/board follower for modal drawers.
 
 export const PULL = {
   slop: 10,        // px a finger may wander before the pull is told from a tap

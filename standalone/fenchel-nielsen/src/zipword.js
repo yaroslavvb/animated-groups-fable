@@ -1,26 +1,5 @@
-// zipword.js — the surface as ONE patch: a polygon whose edges are zipped together in pairs.
-//
-// His ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how this surface is
-// constructed using patches. IE, this visualization -- [Classification of Surfaces, Zip it up], have a simple
-// forward/backward navigation that lets me go forward or backward in the zipping/unzipping process."
-//
-// The patch is the tile that Classification of Surfaces outlines for a signature (its Symmetries tab), with the
-// page's own names on its edges. Round the polygon, in the order of the features:
-//     P P-          a cone point or a cusp: two edges that meet at a corner, and the corner is the point itself
-//     a b a- b-     a handle: zip a and a tube is left with two open ends, zip b and the ends meet at the waist
-//     h m! h-       a mirror, an open funnel or a crown: a seam h out to a rim that is zipped to nothing (m!, once
-//                   for each stretch between two corners of a crown)
-// The open flat surfaces (the friezes and the rosettes; his note of Sat 5 Dec 2026, 22:54, of a rosette's Surface:
-// "does it make sense to use the cone and the zipper tape? ... I also need to check if it's correct"):
-//     an end of its own (∞∞, ∞×, ∞∗, 22∞)   a seam out to an open rim, as a funnel has
-//     an end that a mirror runs out to       no rim of its own: a stretch of that mirror's rim, open where the mirror
-//       (∗∞∞, 2∗∞, ∗22∞, ∗n•, ∗•)            is not (e!). The strip between two mirrors is one disc: mirror, end,
-//                                            mirror, end. With nothing else on it there is nothing to zip.
-//     a rosette's turn alone (n•)            P P- m!: one wedge of the plane, a turn / n wide; its two sides are the
-//                                            pair, and its far side is open. No seam is cut to it. • alone is the
-//                                            plane: nothing to zip.
-// A trailing "-" turns an edge's arrow and a trailing "!" marks a free edge: the grammar of zipper/engine.js
-// (fromWords) in Classification of Surfaces, whose engine and motion draw it. Pure: read off the features alone.
+// zipword.js — Fundamental polygon word (`fromWords` grammar) built from a surface's features (`featuresOf`).
+// Trailing `-` flips edge orientation; trailing `!` marks an open/mirror boundary edge.
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const word = (n) => (n >= 0 && n < WORDS.length ? WORDS[n] : String(n));

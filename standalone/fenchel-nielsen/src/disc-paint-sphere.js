@@ -2,18 +2,54 @@
 // globe / stereographic / Peirce 2D canvas painting extracted from disc.js.
 
 import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, peirceConformalScale, markAngleSphere, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
-import { createSphereDrawer } from './sphere-draw.js';
+import { createSphereDrawer, xform3, xformMat3, norm3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush } from './sphere-draw.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
-import { roundOutline, mixHex, EDGE_MIN } from './disc-paint-2d.js';
+import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
 
 const TAU = 2 * Math.PI;
 
-function xform3(M, q) {
-  return [
-    M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
-    M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
-    M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
-  ];
+function traceS2ClippedZ0(path, w, closed, cx, cy, Rpx) {
+  const m = w.length, total = closed ? m : m - 1;
+  let penDown = false, drew = false;
+  for (let i = 0; i < total; i++) {
+    const a = w[i], b = w[(i + 1) % m];
+    if (a[2] < 0 && b[2] < 0) { penDown = false; continue; }
+    let p0 = a, p1 = b, broke = false;
+    if (a[2] < 0 && b[2] >= 0) {
+      const t = a[2] / (a[2] - b[2]);
+      p0 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
+      penDown = false;
+    } else if (a[2] >= 0 && b[2] < 0) {
+      const t = a[2] / (a[2] - b[2]);
+      p1 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
+      broke = true;
+    }
+    const x0 = cx + Rpx * p0[0], y0 = cy - Rpx * p0[1];
+    const x1 = cx + Rpx * p1[0], y1 = cy - Rpx * p1[1];
+    if (!penDown) { path.moveTo(x0, y0); penDown = true; }
+    path.lineTo(x1, y1);
+    drew = true;
+    if (broke) penDown = false;
+  }
+  return drew;
+}
+
+function addLimbArc(path, prev, cur, w, m, cx, cy, Rpx) {
+  const angA = Math.atan2(-prev.p[1], prev.p[0]), angB = Math.atan2(-cur.p[1], cur.p[0]);
+  let d = angB - angA;
+  while (d > Math.PI) d -= TAU;
+  while (d <= -Math.PI) d += TAU;
+  let ccw = d < 0, mx = 0, my = 0;
+  for (let k = (prev.idx + 1) % m; k !== (cur.idx + 1) % m; k = (k + 1) % m) {
+    mx += w[k][0]; my += w[k][1];
+  }
+  if (mx * mx + my * my > 1e-10) {
+    const angM = Math.atan2(-my, mx);
+    const ccwSpan = ((angA - angB) % TAU + TAU) % TAU;
+    const midFromA = ((angA - angM) % TAU + TAU) % TAU;
+    ccw = midFromA <= ccwSpan + 1e-4;
+  }
+  path.arc(cx, cy, Rpx, angA, angB, ccw);
 }
 
 /**
@@ -130,6 +166,23 @@ export function createSpherePainter() {
   let s2x = new Float64Array(64), s2y = new Float64Array(64);
   const _outP = [0, 0, 0], _pq = [0, 0];
 
+  function recordSphereMark(markStats, ctx, ringBadges, c, ord, px, py, r, angFn) {
+    if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+      if (ringBadges) ringBadges.push({ n: ord, x: px, y: py, r, f: c.f });
+      if (markStats) recordMarkStat(markStats, ord, px, py, r, 0, c.corner);
+      return false;
+    }
+    if (marked(ord) && r >= 1.6) {
+      const ang = angFn ? angFn() : 0;
+      if (markStats) recordMarkStat(markStats, ord, px, py, r, ang, c.corner);
+      if (ctx) markShape(ctx, ord, px, py, r, ang);
+    } else {
+      if (markStats) markStats.dots++;
+      if (ctx) { ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU); }
+    }
+    return true;
+  }
+
   /**
    * Populate `markStats` after WebGL2 renders a spherical chart (globe / stereo / peirce).
    */
@@ -137,29 +190,20 @@ export function createSpherePainter() {
     if (marksOff || o.motion || !refSc.cones) return;
     const ordsS = o.orders || null;
     if (sphereChart === 'globe') {
-      for (let i = 0; i < refSc.cones.length; i++) {
-        const c = refSc.cones[i];
+      for (const c of refSc.cones) {
         if (!c.p) continue;
         const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
         if (p[2] < 0.02) continue;
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         const px = cx + Rpx * p[0], py = cy - Rpx * p[1];
         const r = Math.max(3.0, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.82 + 0.18 * p[2])));
-        if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
-        } else if (marked(ord) && r >= 1.6) {
+        recordSphereMark(markStats, null, null, c, ord, px, py, r, () => {
           const t0 = c.T ? (useViewOnRef ? xform3(viewS, [c.T[0], c.T[3], c.T[6]]) : [c.T[0], c.T[3], c.T[6]]) : [1, 0, 0];
-          const ang = Math.atan2(-t0[1], t0[0]);
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
-        } else {
-          markStats.dots++;
-        }
+          return Math.atan2(-t0[1], t0[0]);
+        });
       }
     } else if (sphereChart === 'stereo') {
-      for (let i = 0; i < refSc.cones.length; i++) {
-        const c = refSc.cones[i];
+      for (const c of refSc.cones) {
         if (!c.p) continue;
         const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
         if (p[2] < G.zCut) continue;
@@ -168,50 +212,28 @@ export function createSpherePainter() {
         if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
-        if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
-        } else if (marked(ord) && r >= 1.6) {
-          const T = c.T && useViewOnRef ? [
-            viewS[0] * c.T[0] + viewS[1] * c.T[3] + viewS[2] * c.T[6], 0, 0,
-            viewS[3] * c.T[0] + viewS[4] * c.T[3] + viewS[5] * c.T[6], 0, 0,
-            viewS[6] * c.T[0] + viewS[7] * c.T[3] + viewS[8] * c.T[6], 0, 0,
-          ] : c.T;
-          const ang = markAngleSphere(G, T, p);
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
-        } else {
-          markStats.dots++;
-        }
+        recordSphereMark(markStats, null, null, c, ord, px, py, r, () => {
+          const T = c.T && useViewOnRef ? xformMat3(viewS, [c.T[0], 0, 0, c.T[3], 0, 0, c.T[6], 0, 0]) : c.T;
+          return markAngleSphere(G, T, p);
+        });
       }
     } else {
       const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
-      for (let i = 0; i < refSc.cones.length; i++) {
-        const c = refSc.cones[i];
+      for (const c of refSc.cones) {
         if (!c.p) continue;
         const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
         s2ToPeirce(p, _pq);
         const u0 = _pq[0], v0 = _pq[1];
-        const k = G.S * peirceConformalScale(p);
-        const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
+        const r = Math.max(1.8, Math.min(9.5, markRadius(G.S * peirceConformalScale(p) * 0.72, MARK_UNIT)));
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         const onBranch = Math.abs(p[2]) < 1e-4 && (Math.abs(Math.abs(p[0]) - 1) < 1e-4 || Math.abs(Math.abs(p[1]) - 1) < 1e-4);
         for (let ti = 0; ti < markTiles.length; ti++) {
           const tile = markTiles[ti];
           if (onBranch && !tile.even) continue;
-          const u = tile.even ? tile.m * PEIRCE_TILE + u0 : tile.m * PEIRCE_TILE - u0;
-          const v = tile.even ? tile.n * PEIRCE_TILE + v0 : tile.n * PEIRCE_TILE - v0;
-          const px = G.cx + G.S * (u + G.ox), py = G.cy - G.S * (v + G.oy);
+          const s = tile.even ? 1 : -1;
+          const px = G.cx + G.S * (tile.m * PEIRCE_TILE + s * u0 + G.ox), py = G.cy - G.S * (tile.n * PEIRCE_TILE + s * v0 + G.oy);
           if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-          if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
-          } else if (marked(ord) && r >= 1.6) {
-            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
-          } else {
-            markStats.dots++;
-          }
+          recordSphereMark(markStats, null, null, c, ord, px, py, r, null);
         }
       }
     }
@@ -229,9 +251,7 @@ export function createSpherePainter() {
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
         const traceGlobeArc = (path, pts, closed = false) => {
           if (!pts || pts.length < 2) return false;
-          const m = pts.length;
-          const sub = [];
-          const nSeg = closed ? m : m - 1;
+          const m = pts.length, sub = [], nSeg = closed ? m : m - 1;
           for (let i = 0; i < nSeg; i++) {
             const a0 = useViewOnRef ? xform3(viewS, pts[i]) : pts[i];
             const b0 = useViewOnRef ? xform3(viewS, pts[(i + 1) % m]) : pts[(i + 1) % m];
@@ -241,107 +261,52 @@ export function createSpherePainter() {
               if (s === 0) sub.push(a0);
               else {
                 const t = s / steps;
-                const sx = a0[0] + t * (b0[0] - a0[0]), sy = a0[1] + t * (b0[1] - a0[1]), sz = a0[2] + t * (b0[2] - a0[2]);
-                const sl = Math.hypot(sx, sy, sz) || 1;
-                sub.push([sx / sl, sy / sl, sz / sl]);
+                sub.push(norm3([a0[0] + t * (b0[0] - a0[0]), a0[1] + t * (b0[1] - a0[1]), a0[2] + t * (b0[2] - a0[2])]));
               }
             }
           }
-          if (!closed) {
-            const last = pts[m - 1];
-            sub.push(useViewOnRef ? xform3(viewS, last) : last);
-          }
-          const sm = sub.length, tot = closed ? sm : sm - 1;
-          let penDown = false, drew = false;
-          for (let i = 0; i < tot; i++) {
-            const a = sub[i], b = sub[(i + 1) % sm];
-            if (a[2] < 0 && b[2] < 0) { penDown = false; continue; }
-            let p0 = a, p1 = b, broke = false;
-            if (a[2] < 0 && b[2] >= 0) {
-              const t = a[2] / (a[2] - b[2]);
-              p0 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
-              penDown = false;
-            } else if (a[2] >= 0 && b[2] < 0) {
-              const t = a[2] / (a[2] - b[2]);
-              p1 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
-              broke = true;
-            }
-            const x0 = cx + Rpx * p0[0], y0 = cy - Rpx * p0[1];
-            const x1 = cx + Rpx * p1[0], y1 = cy - Rpx * p1[1];
-            if (!penDown) { path.moveTo(x0, y0); penDown = true; }
-            path.lineTo(x1, y1);
-            drew = true;
-            if (broke) penDown = false;
-          }
-          return drew;
+          if (!closed) { const last = pts[m - 1]; sub.push(useViewOnRef ? xform3(viewS, last) : last); }
+          return traceS2ClippedZ0(path, sub, closed, cx, cy, Rpx);
         };
         const mInkS = o.mirrorInk || mirrorInk(dark, false);
         if (refSc.segs && refSc.segs.length) {
           const mp = new Path2D();
           let hasM = false;
-          for (let i = 0; i < refSc.segs.length; i++) {
-            const seg = refSc.segs[i];
-            if (Array.isArray(seg) && seg.length >= 2 && traceGlobeArc(mp, seg, false)) hasM = true;
-          }
-          if (hasM) {
-            ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
-          }
+          for (const seg of refSc.segs) if (Array.isArray(seg) && seg.length >= 2 && traceGlobeArc(mp, seg, false)) hasM = true;
+          if (hasM) { ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore(); }
         }
         if (refSc.glides && refSc.glides.length) {
           const gp = new Path2D();
           let hasG = false;
-          for (let i = 0; i < refSc.glides.length; i++) {
-            const g = refSc.glides[i], pts = g.pts || g;
-            if (Array.isArray(pts) && pts.length >= 2 && traceGlobeArc(gp, pts, true)) hasG = true;
-          }
-          if (hasG) {
-            ctx.save(); ctx.setLineDash([3, 4]); ctx.lineWidth = 1.25;
-            ctx.strokeStyle = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
-            ctx.stroke(gp); ctx.restore();
-          }
+          for (const g of refSc.glides) { const pts = g.pts || g; if (Array.isArray(pts) && pts.length >= 2 && traceGlobeArc(gp, pts, true)) hasG = true; }
+          if (hasG) { ctx.save(); ctx.setLineDash([3, 4]); ctx.lineWidth = 1.25; ctx.strokeStyle = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)'; ctx.stroke(gp); ctx.restore(); }
         }
         if (refSc.cones && refSc.cones.length) {
           const ordsS = o.orders || null, ringBadgesS = [];
           ctx.beginPath();
           let hasDotsS = false;
-          for (let i = 0; i < refSc.cones.length; i++) {
-            const c = refSc.cones[i];
+          for (const c of refSc.cones) {
             if (!c.p) continue;
             const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
             if (p[2] < 0.02) continue;
             const ord = ordsS ? ordsS[c.f] : (c.order || 0);
             const px = cx + Rpx * p[0], py = cy - Rpx * p[1];
             const r = Math.max(3.0, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.82 + 0.18 * p[2])));
-            if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-              ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
-              continue;
-            }
-            if (marked(ord) && r >= 1.6) {
+            if (recordSphereMark(null, ctx, ringBadgesS, c, ord, px, py, r, () => {
               const t0 = c.T ? (useViewOnRef ? xform3(viewS, [c.T[0], c.T[3], c.T[6]]) : [c.T[0], c.T[3], c.T[6]]) : [1, 0, 0];
-              const ang = Math.atan2(-t0[1], t0[0]);
-              markShape(ctx, ord, px, py, r, ang);
-            } else {
-              ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
-            }
-            hasDotsS = true;
+              return Math.atan2(-t0[1], t0[0]);
+            })) hasDotsS = true;
           }
-          if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
-          for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, ink, ground);
+          paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: MARK_FADE });
         }
         ctx.restore();
       } else {
-        // Stereographic & Peirce: crisp native-DPR dashed mirrors, glides, marks, and name pills via drawSphereProjected overlay mode.
         let projSc = refSc;
         if (useViewOnRef) {
-          const xformMat = (T) => [
-            viewS[0] * T[0] + viewS[1] * T[3] + viewS[2] * T[6], viewS[0] * T[1] + viewS[1] * T[4] + viewS[2] * T[7], viewS[0] * T[2] + viewS[1] * T[5] + viewS[2] * T[8],
-            viewS[3] * T[0] + viewS[4] * T[3] + viewS[5] * T[6], viewS[3] * T[1] + viewS[4] * T[4] + viewS[5] * T[7], viewS[3] * T[2] + viewS[4] * T[5] + viewS[5] * T[8],
-            viewS[6] * T[0] + viewS[7] * T[3] + viewS[8] * T[6], viewS[6] * T[1] + viewS[7] * T[4] + viewS[8] * T[7], viewS[6] * T[2] + viewS[7] * T[5] + viewS[8] * T[8],
-          ];
           projSc = {
             ...refSc,
             view: viewS,
-            cones: (refSc.cones || []).map((c) => ({ ...c, p: xform3(viewS, c.p), T: c.T ? xformMat(c.T) : null })),
+            cones: (refSc.cones || []).map((c) => ({ ...c, p: xform3(viewS, c.p), T: c.T ? xformMat3(viewS, c.T) : null })),
             segs: (refSc.segs || []).map((seg) => (Array.isArray(seg) ? seg.map((pt) => xform3(viewS, pt)) : seg)),
             mirrors: refSc.mirrors ? refSc.mirrors.map((mObj) => (mObj && mObj.pts ? { ...mObj, pts: mObj.pts.map((pt) => xform3(viewS, pt)) } : mObj)) : undefined,
             glides: (refSc.glides || []).map((g) => (g && g.pts ? { ...g, pts: g.pts.map((pt) => xform3(viewS, pt)) } : (Array.isArray(g) ? g.map((pt) => xform3(viewS, pt)) : g))),
@@ -366,11 +331,7 @@ export function createSpherePainter() {
           const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
           if (p[2] > 0.15 && (!bestP || p[2] > bestP[2])) bestP = p;
         }
-        if (!bestP) continue;
-        const px = cx + Rpx * bestP[0], py = cy - Rpx * bestP[1] - 14;
-        const w = ctx.measureText(text).width + 8;
-        ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
-        ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+        if (bestP) drawNamePill(ctx, text, cx + Rpx * bestP[0], cy - Rpx * bestP[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
       }
     } else if (sphereChart === 'stereo') {
       for (let f = 0; f < nS; f++) {
@@ -387,11 +348,7 @@ export function createSpherePainter() {
           const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
           if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
         }
-        if (!best) continue;
-        const px = best[0], py = best[1] - 14;
-        const w = ctx.measureText(text).width + 8;
-        ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
-        ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+        if (best) drawNamePill(ctx, text, best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
       }
     } else {
       const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
@@ -403,10 +360,8 @@ export function createSpherePainter() {
         s2ToPeirce(p, _pq);
         const u0 = _pq[0], v0 = _pq[1];
         for (let ti = 0; ti < markTiles.length; ti++) {
-          const tile = markTiles[ti];
-          const u = tile.even ? tile.m * PEIRCE_TILE + u0 : tile.m * PEIRCE_TILE - u0;
-          const v = tile.even ? tile.n * PEIRCE_TILE + v0 : tile.n * PEIRCE_TILE - v0;
-          const px = G.cx + G.S * (u + G.ox), py = G.cy - G.S * (v + G.oy);
+          const tile = markTiles[ti], s = tile.even ? 1 : -1;
+          const px = G.cx + G.S * (tile.m * PEIRCE_TILE + s * u0 + G.ox), py = G.cy - G.S * (tile.n * PEIRCE_TILE + s * v0 + G.oy);
           if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
           const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
           if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = [px, py]; }
@@ -414,12 +369,7 @@ export function createSpherePainter() {
       }
       for (let f = 0; f < nS; f++) {
         const best = bestPerF[f];
-        if (!best) continue;
-        const text = o.names[f];
-        const px = best[0], py = best[1] - 14;
-        const w = ctx.measureText(text).width + 8;
-        ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
-        ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+        if (best) drawNamePill(ctx, o.names[f], best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
       }
     }
   }
@@ -477,51 +427,12 @@ export function createSpherePainter() {
             if (py < minY) minY = py;
             if (py > maxY) maxY = py;
           }
-          if (i === 0) {
-            path.moveTo(px, py);
-          } else if (cur.limbEnter && Math.abs(prev.p[2]) < 1e-6 && Math.abs(cur.p[2]) < 1e-6) {
-            const angA = Math.atan2(-prev.p[1], prev.p[0]);
-            const angB = Math.atan2(-cur.p[1], cur.p[0]);
-            let d = angB - angA;
-            while (d > Math.PI) d -= TAU;
-            while (d <= -Math.PI) d += TAU;
-            let ccw = d < 0;
-            // Verify arc orientation using the midpoint of skipped behind-limb vertices when available
-            let mx = 0, my = 0;
-            for (let k = (prev.idx + 1) % m; k !== (cur.idx + 1) % m; k = (k + 1) % m) {
-              mx += w[k][0]; my += w[k][1];
-            }
-            if (mx * mx + my * my > 1e-10) {
-              const angM = Math.atan2(-my, mx);
-              const ccwSpan = ((angA - angB) % TAU + TAU) % TAU;
-              const midFromA = ((angA - angM) % TAU + TAU) % TAU;
-              ccw = midFromA <= ccwSpan + 1e-4;
-            }
-            path.arc(cx, cy, Rpx, angA, angB, ccw);
-          } else {
-            path.lineTo(px, py);
-          }
+          if (i === 0) path.moveTo(px, py);
+          else if (cur.limbEnter && Math.abs(prev.p[2]) < 1e-6 && Math.abs(cur.p[2]) < 1e-6) addLimbArc(path, prev, cur, w, m, cx, cy, Rpx);
+          else path.lineTo(px, py);
         }
         const first = clipped[0], last = clipped[clipped.length - 1];
-        if (first.limbEnter && Math.abs(last.p[2]) < 1e-6 && Math.abs(first.p[2]) < 1e-6) {
-          const angA = Math.atan2(-last.p[1], last.p[0]);
-          const angB = Math.atan2(-first.p[1], first.p[0]);
-          let d = angB - angA;
-          while (d > Math.PI) d -= TAU;
-          while (d <= -Math.PI) d += TAU;
-          let ccw = d < 0;
-          let mx = 0, my = 0;
-          for (let k = (last.idx + 1) % m; k !== (first.idx + 1) % m; k = (k + 1) % m) {
-            mx += w[k][0]; my += w[k][1];
-          }
-          if (mx * mx + my * my > 1e-10) {
-            const angM = Math.atan2(-my, mx);
-            const ccwSpan = ((angA - angB) % TAU + TAU) % TAU;
-            const midFromA = ((angA - angM) % TAU + TAU) % TAU;
-            ccw = midFromA <= ccwSpan + 1e-4;
-          }
-          path.arc(cx, cy, Rpx, angA, angB, ccw);
-        }
+        if (first.limbEnter && Math.abs(last.p[2]) < 1e-6 && Math.abs(first.p[2]) < 1e-6) addLimbArc(path, last, first, w, m, cx, cy, Rpx);
         if (trackCommaSpan && commaStats && maxX >= minX && maxY >= minY) {
           const spanFrac = Math.max(maxX - minX, maxY - minY) / minDim;
           if (spanFrac > (commaStats.maxSpanFrac || 0)) commaStats.maxSpanFrac = spanFrac;
@@ -529,28 +440,7 @@ export function createSpherePainter() {
         path.closePath();
         return true;
       }
-      const total = closed ? m : m - 1;
-      let penDown = false;
-      for (let i = 0; i < total; i++) {
-        const a = w[i], b = w[(i + 1) % m];
-        if (a[2] < 0 && b[2] < 0) { penDown = false; continue; }
-        let p0 = a, p1 = b, broke = false;
-        if (a[2] < 0 && b[2] >= 0) {
-          const t = a[2] / (a[2] - b[2]);
-          p0 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
-          penDown = false;
-        } else if (a[2] >= 0 && b[2] < 0) {
-          const t = a[2] / (a[2] - b[2]);
-          p1 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
-          broke = true;
-        }
-        const x0 = cx + Rpx * p0[0], y0 = cy - Rpx * p0[1];
-        const x1 = cx + Rpx * p1[0], y1 = cy - Rpx * p1[1];
-        if (!penDown) { path.moveTo(x0, y0); penDown = true; }
-        path.lineTo(x1, y1);
-        if (broke) penDown = false;
-      }
-      return true;
+      return traceS2ClippedZ0(path, w, closed, cx, cy, Rpx);
     };
 
     ctx.save();
@@ -570,105 +460,40 @@ export function createSpherePainter() {
       const bands = o.sphereWeave.bands;
       if (o.woven) {
         const bandWidth = (b) => Math.max(2.0, Math.min(13, (b.half || 0.03) * 2.35 * Rpx));
-        const viewNormals = bands.map((b) => {
-          const v = xform3(viewS, b.n);
-          const l = Math.hypot(v[0], v[1], v[2]) || 1;
-          return [v[0] / l, v[1] / l, v[2] / l];
-        });
-        // Pass 1: paint every band with halo (over earlier bands), dark edge, and body
         for (let bi = 0; bi < bands.length; bi++) {
-          const b = bands[bi];
-          const path = new Path2D();
+          const b = bands[bi], path = new Path2D();
           if (!traceS2(path, b.pts, viewS, true, false)) continue;
-          const w = bandWidth(b);
-          const edgeW = w + Math.max(1.4, w * 0.36);
-          const haloW = edgeW + Math.max(2.2, w * 0.65);
-          if (bi > 0 && globeGrad) {
-            ctx.strokeStyle = globeGrad;
-            ctx.lineWidth = haloW;
-            ctx.stroke(path);
-          }
-          ctx.strokeStyle = mixHex(b.color, edge, 0.62);
-          ctx.lineWidth = edgeW;
-          ctx.stroke(path);
-          ctx.strokeStyle = b.color;
-          ctx.lineWidth = w;
-          ctx.stroke(path);
+          const w = bandWidth(b), edgeW = w + Math.max(1.4, w * 0.36), haloW = edgeW + Math.max(2.2, w * 0.65);
+          if (bi > 0 && globeGrad) { ctx.strokeStyle = globeGrad; ctx.lineWidth = haloW; ctx.stroke(path); }
+          ctx.strokeStyle = mixHex(b.color, edge, 0.62); ctx.lineWidth = edgeW; ctx.stroke(path);
+          ctx.strokeStyle = b.color; ctx.lineWidth = w; ctx.stroke(path);
         }
-        // Pass 2: repaint interlaced over-crossing arcs on the front hemisphere
-        const crossings = o.sphereWeave.crossings || [];
-        const vertexDone = [];
-        const sampleArc = (q, tVec, angHalf) => {
-          const N = 8, pts = new Array(N + 1);
-          for (let i = 0; i <= N; i++) {
-            const a = -angHalf + (2 * angHalf * i) / N;
-            const ca = Math.cos(a), sa = Math.sin(a);
-            pts[i] = [ca * q[0] + sa * tVec[0], ca * q[1] + sa * tVec[1], ca * q[2] + sa * tVec[2]];
-          }
-          return pts;
-        };
-        const paintPatch = (band, q, angHalf) => {
-          const nv = viewNormals[band.index];
-          const tx0 = nv[1] * q[2] - nv[2] * q[1];
-          const ty0 = nv[2] * q[0] - nv[0] * q[2];
-          const tz0 = nv[0] * q[1] - nv[1] * q[0];
-          const tl = Math.hypot(tx0, ty0, tz0);
-          if (!(tl > 1e-6)) return;
-          const tVec = [tx0 / tl, ty0 / tl, tz0 / tl];
-          const w = bandWidth(band);
-          const edgeW = w + Math.max(1.4, w * 0.36);
-          const haloW = edgeW + Math.max(2.2, w * 0.65);
+        forEachSphereKagomePatch(bands, o.sphereWeave.crossings || [], viewS, {
+          bothHemispheres: false,
+          acceptQ: (q) => q[2] >= 0.02,
+        }, (band, q, tVec, near, bUnder, sinCross) => {
+          const angHalf = near
+            ? Math.min(0.32, Math.max(0.075, (Math.max(...near.map((bi) => bandWidth(bands[bi]))) * 1.6 + 6) / Rpx))
+            : Math.min(0.34, Math.max(0.065, ((bandWidth(bUnder) * 1.55 + 6) / sinCross) / Rpx));
+          const w = bandWidth(band), edgeW = w + Math.max(1.4, w * 0.36), haloW = edgeW + Math.max(2.2, w * 0.65);
           const haloP = new Path2D(), rimP = new Path2D(), bodyP = new Path2D();
-          const hasH = traceS2(haloP, sampleArc(q, tVec, angHalf), null, false, false);
-          traceS2(rimP, sampleArc(q, tVec, angHalf * 1.04), null, false, false);
-          traceS2(bodyP, sampleArc(q, tVec, angHalf * 1.08), null, false, false);
-          if (!hasH) return;
+          if (!traceS2(haloP, sampleArcS2(q, tVec, angHalf, 8), null, false, false)) return;
+          traceS2(rimP, sampleArcS2(q, tVec, angHalf * 1.04, 8), null, false, false);
+          traceS2(bodyP, sampleArcS2(q, tVec, angHalf * 1.08, 8), null, false, false);
           ctx.save();
           ctx.lineCap = 'butt';
           if (globeGrad) { ctx.strokeStyle = globeGrad; ctx.lineWidth = haloW; ctx.stroke(haloP); }
           ctx.strokeStyle = mixHex(band.color, edge, 0.62); ctx.lineWidth = edgeW; ctx.stroke(rimP);
           ctx.strokeStyle = band.color; ctx.lineWidth = w; ctx.stroke(bodyP);
           ctx.restore();
-        };
-        for (const cr of crossings) {
-          let q = xform3(viewS, cr.p);
-          if (q[2] < 0) q = [-q[0], -q[1], -q[2]];
-          if (q[2] < 0.02) continue;
-          // Detect multi-way vertices where >= 3 bands meet so we paint one clean winning band there
-          const near = [];
-          for (let bi = 0; bi < bands.length; bi++) {
-            const nv = viewNormals[bi];
-            if (Math.abs(q[0] * nv[0] + q[1] * nv[1] + q[2] * nv[2]) < 0.045) near.push(bi);
-          }
-          if (near.length >= 3) {
-            if (vertexDone.some((u) => Math.hypot(u[0] - q[0], u[1] - q[1], u[2] - q[2]) < 0.08)) continue;
-            vertexDone.push(q);
-            const winIdx = near[0];
-            const wMax = Math.max(...near.map((bi) => bandWidth(bands[bi])));
-            const angHalf = Math.min(0.32, Math.max(0.075, (wMax * 1.6 + 6) / Rpx));
-            paintPatch(bands[winIdx], q, angHalf);
-            continue;
-          }
-          if (cr.over > cr.under) continue;
-          const bOver = bands[cr.over], bUnder = bands[cr.under];
-          const na = viewNormals[cr.over], nb = viewNormals[cr.under];
-          const cxv = na[1] * nb[2] - na[2] * nb[1], cyv = na[2] * nb[0] - na[0] * nb[2], czv = na[0] * nb[1] - na[1] * nb[0];
-          const sinCross = Math.max(0.22, Math.hypot(cxv, cyv, czv));
-          const underW = bandWidth(bUnder);
-          const angHalf = Math.min(0.34, Math.max(0.065, ((underW * 1.55 + 6) / sinCross) / Rpx));
-          paintPatch(bOver, q, angHalf);
-        }
+        });
       } else {
         for (const b of bands) {
           const path = new Path2D();
           if (!traceS2(path, b.pts, viewS, true, false)) continue;
           const w = Math.max(1.6, Math.min(11, (b.half || 0.03) * 2 * Rpx));
-          ctx.strokeStyle = mixHex(b.color, edge, 0.62);
-          ctx.lineWidth = w + Math.max(1.2, w * 0.34);
-          ctx.stroke(path);
-          ctx.strokeStyle = b.color;
-          ctx.lineWidth = w;
-          ctx.stroke(path);
+          ctx.strokeStyle = mixHex(b.color, edge, 0.62); ctx.lineWidth = w + Math.max(1.2, w * 0.34); ctx.stroke(path);
+          ctx.strokeStyle = b.color; ctx.lineWidth = w; ctx.stroke(path);
         }
       }
     }
@@ -811,28 +636,12 @@ export function createSpherePainter() {
       if (!c.p || c.p[2] < 0.02) continue;
       const ord = ordsS ? ordsS[c.f] : (c.order || 0);
       const px = cx + Rpx * c.p[0], py = cy - Rpx * c.p[1];
-      const foreshort = 0.82 + 0.18 * c.p[2];
-      const r = Math.max(3.0, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * foreshort));
-      if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-        ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
-        markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-        if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
-        continue;
+      const r = Math.max(3.0, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.82 + 0.18 * c.p[2])));
+      if (recordSphereMark(markStats, ctx, ringBadgesS, c, ord, px, py, r, () => Math.atan2(c.T ? -c.T[3] : 0, c.T ? c.T[0] : 1))) {
+        hasDotsS = true;
       }
-      if (marked(ord) && r >= 1.6) {
-        const tx0 = c.T ? c.T[0] : 1, ty0 = c.T ? -c.T[3] : 0;
-        const ang = Math.atan2(ty0, tx0);
-        markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-        if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
-        markShape(ctx, ord, px, py, r, ang);
-      } else {
-        markStats.dots++;
-        ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
-      }
-      hasDotsS = true;
     }
-    if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = isFluid ? 0.78 : MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
-    for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, isFluid ? o.colors[b.f] || ink : ink, ground);
+    paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: isFluid ? 0.78 : MARK_FADE, colors: isFluid ? o.colors : null });
 
     // Selected cones & feature name pills on front hemisphere when decomposing
     if (o.names && o.names.some(Boolean)) {
@@ -844,11 +653,7 @@ export function createSpherePainter() {
         if (!text) continue;
         let best = null;
         for (const c of byFS[f]) if (c.p && c.p[2] > 0.15 && (!best || c.p[2] > best.p[2])) best = c;
-        if (!best) continue;
-        const px = cx + Rpx * best.p[0], py = cy - Rpx * best.p[1] - 14;
-        const w = ctx.measureText(text).width + 8;
-        ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
-        ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+        if (best) drawNamePill(ctx, text, cx + Rpx * best.p[0], cy - Rpx * best.p[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
       }
     }
 

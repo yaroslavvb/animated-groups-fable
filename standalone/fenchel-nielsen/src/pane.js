@@ -1,26 +1,4 @@
-// pane.js — the pattern as the Poincaré pane of "Two features, two handles" wants it: ONE convex tile, its edges
-// glued in pairs, and the print once.
-//
-// His ask (Sun 29 Nov 2026, session b28002b1): "For the Poincaré disk, reuse the poincare visualizer developed in
-// https://spacesheep.dev/@yaroslavvb/two-features-two-handles page". That pane (createPattern in
-// ../../two-features-two-handles/src/pattern-ext.js, with its WebGL renderer pattern-gl.js) takes a tile D
-// (classification-of-surfaces/src/sym/domains.js: corners counter-clockwise, each edge a mirror or glued to another)
-// and what analyse() reads off it, and folds every pixel into that tile by the gluings. This page's own engine
-// (tree.js) has no such tile: a surface is pairs of pants, each two hexagons. So here the tile is cut out of the
-// engine's own tiling:
-//
-//   the DIRICHLET TILE of a point p0: all that is nearer to p0 than to any of its copies. It is convex, whatever the
-//   lengths and twists; an edge lies on the line half-way to the copy g(p0), and is glued by g to the edge half-way
-//   to g^-1(p0). A copy by a mirror gives a mirror edge; a copy by a half turn gives an edge glued to itself, written
-//   as two halves glued to each other (the turn's centre is their common corner, a flat one).
-//
-// The copies of p0 are found without a long walk: the symmetries near by are read off the engine's tiles (the copies
-// of the standing hexagon within a short reach), and the farther ones are their products. The tile is right exactly
-// when its area is the surface's (Gauss-Bonnet): that is checked every time, and products are added until it holds.
-//
-//   tileOf(model)   -> { D, A, C, Ci, p0, n, rounds, reach } | null   the tile in its OWN frame (p0 at the origin);
-//                      C carries the picture into that frame, Ci back; p0 is the point in the picture
-//   spinorOf(M)     -> [ar, ai, br, bi, flip]                           the motion M as the pane's spinor
+// pane.js — Extracts a convex Dirichlet tile (with glued edges and spinor maps) from tree.js for the Poincaré pane.
 
 import { mul, inv, apply, det, dist, toOrigin } from './hyp.js';
 import { tilesWithin, areaOf, geometry, cusped, funnelled } from './tree.js';
@@ -103,7 +81,7 @@ function clipAll(ws) {
     const eps = 1e-12 * (1 + w[2]), Q = [], qo = [];
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ina = s[i] <= eps, inb = s[j] <= eps;
-      if (ina) { Q.push(P[i]); qo.push(inb ? own[i] : own[i]); }
+      if (ina) { Q.push(P[i]); qo.push(own[i]); }
       if (ina !== inb) {
         const t = s[i] / (s[i] - s[j]), X = [P[i][0] + t * (P[j][0] - P[i][0]), P[i][1] + t * (P[j][1] - P[i][1])];
         Q.push(X); qo.push(ina ? k : own[i]);
@@ -156,10 +134,7 @@ function tileFrom(poly, els, Ci, C, p0) {
     edges[i] = { to: j, rev: e.flip, owner: edges[i].owner };
   }
   for (const e of edges) delete e.owner;
-  // The tile stays in its OWN frame, p0 at the origin, and C / Ci carry the picture to it and back. The pane walks
-  // from copy to copy by the gluings: a tile lying 2 or 3 off its frame's origin has gluings with entries a
-  // hundred times larger, the walk no longer knows a copy it has met, and runs into its time limit (1.5 s a
-  // slider step: his report of Mon 30 Nov 2026, "this cut is freezing up", on oo with a cut 6.4 long).
+  // Keep the tile centered at origin (via C/Ci) so pane boundary walks avoid large-coordinate cancellation.
   const maps = gOf.map((e) => e.g);
   const D = makeDomain(GH, corners, edges, { at: [0, 0, 1] });
   let A;
