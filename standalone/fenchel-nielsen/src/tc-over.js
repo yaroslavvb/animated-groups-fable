@@ -1,9 +1,10 @@
 // tc-over.js — what a generator does, drawn over the pattern ("Time + Color": the pointer on a generator's row).
 //
 // His words (Thu 10 Dec 2026): "Hovering over the generator should help me visualize what the generator is doing
-// geometrically." What is drawn: the surface's own piece (the part of it nearer to the fluid's point p0 than to any
-// copy of p0), a small mark in it that is not its own mirror image, the copy of both that the generator makes, the
-// generator's own line or centre, and the way p0 goes to its copy.
+// geometrically." What is drawn, since his note of Fri 11 Dec 2026 ("too noisy ... just highlight the mirror or the
+// rotation generator"): the generator's own line or centre. Until then also the surface's own piece (the part of it
+// nearer to the fluid's point p0 than to any copy of p0), a small mark in it that is not its own mirror image, the
+// copy of both that the generator makes, and the way p0 goes to its copy. tcGenShapes still finds all of them.
 //
 // The shapes are found in the frame of the fluid's domain, as rows of points of the model (the plane, the sphere, the
 // hyperboloid): tcGenShapes, pure. createTcOverlay puts them on a canvas over the picture.
@@ -262,34 +263,26 @@ export function createTcOverlay(deps) {
       ctx.setLineDash(dash || []); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
       ctx.setLineDash([]);
     };
-    const fill = (pts, color) => { if (trace(pts, true) === pts.length) { ctx.fillStyle = color; ctx.fill(); } };
-    // the two pieces, the copy filled the more
+    // The generator's own line, or its centre, and nothing else: his note of Fri 11 Dec 2026, 10:20, "it's too noisy
+    // so I should just highlight the mirror or the rotation generator. Don't draw the extra arrows showing ... the
+    // delay that's happening". Until then the surface's piece and its copy were drawn as well, filled, a mark in
+    // each, and the way the piece's point goes to its copy, with an arrow's head. (tcGenShapes still finds them:
+    // `carry` and the checks use where the piece's point goes.)
     ctx.globalAlpha = 1;
-    fill(shapes.home, shown.fillHome || 'rgba(255,255,255,0.10)');
-    fill(shapes.image, shown.fillImage || 'rgba(255,214,64,0.20)');
-    if (shapes.line) stroke(shapes.line, false, ink.image, 2.2, shapes.dashed ? [7, 6] : null);
-    stroke(shapes.home, true, ink.home, 1.8);
-    stroke(shapes.image, true, ink.image, 2.2);
-    stroke(shapes.flag, false, ink.home, 2.4);
-    stroke(shapes.flagImage, false, ink.image, 2.4);
-    // the way p0 goes: the turn or the slide, then the hop across the mirror; an arrow's head where it arrives
-    const way = shapes.hop ? shapes.path.concat(shapes.hop) : shapes.path;
-    if (shapes.path.length > 1) stroke(shapes.path, false, ink.home, 2);
-    if (shapes.hop) stroke(shapes.hop, false, ink.home, 2, shapes.path.length > 1 ? [3, 5] : null);
-    const a = at(way[way.length - 1]);
-    let b = null;
-    for (let k = way.length - 2; k >= 0 && !b; k--) { const s = at(way[k]); if (s && a && Math.hypot(s[0] - a[0], s[1] - a[1]) > 6) b = s; }
-    if (a && b) {
-      const ux = (a[0] - b[0]), uy = (a[1] - b[1]), l = Math.hypot(ux, uy) || 1, x = ux / l, y = uy / l, L = 11, Wd = 5.5;
-      const head = () => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0] - L * x + Wd * y, a[1] - L * y - Wd * x); ctx.lineTo(a[0] - L * x - Wd * y, a[1] - L * y + Wd * x); ctx.closePath(); };
-      head(); ctx.strokeStyle = ink.halo; ctx.lineWidth = 3; ctx.stroke();
-      head(); ctx.fillStyle = ink.home; ctx.fill();
-    }
+    const dot = (x, r) => { const c = at(x); if (!c) return; ctx.beginPath(); ctx.arc(c[0], c[1], r + 2, 0, TAU); ctx.fillStyle = ink.halo; ctx.fill(); ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, TAU); ctx.fillStyle = ink.image; ctx.fill(); };
+    if (kind === 'E' && shapes.what.type === 'slide' && shapes.path.length > 1) {
+      // (a slide of the plane has no line of its own: the step it takes is shown, from the piece's point to its copy)
+      stroke(shapes.path, false, ink.image, 3);
+      dot(shapes.path[0], 4.5); dot(shapes.path[shapes.path.length - 1], 4.5);
+    } else if (shapes.line) stroke(shapes.line, false, ink.image, 3, shapes.dashed ? [9, 7] : null);
     if (shapes.centre) {
       const c = at(shapes.centre);
       if (c) {
-        ctx.beginPath(); ctx.arc(c[0], c[1], 6.5, 0, TAU); ctx.fillStyle = ink.halo; ctx.fill();
-        ctx.beginPath(); ctx.arc(c[0], c[1], 4.5, 0, TAU); ctx.fillStyle = ink.image; ctx.fill();
+        // (a turn's centre: a dot, and a ring round it so that it is found on a busy picture)
+        ctx.beginPath(); ctx.arc(c[0], c[1], 12.5, 0, TAU); ctx.strokeStyle = ink.halo; ctx.lineWidth = 5; ctx.stroke();
+        ctx.beginPath(); ctx.arc(c[0], c[1], 12.5, 0, TAU); ctx.strokeStyle = ink.image; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.arc(c[0], c[1], 7, 0, TAU); ctx.fillStyle = ink.halo; ctx.fill();
+        ctx.beginPath(); ctx.arc(c[0], c[1], 5, 0, TAU); ctx.fillStyle = ink.image; ctx.fill();
       }
     }
     const o = at(grp.p0), e = at(shapes.to);

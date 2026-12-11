@@ -1029,3 +1029,39 @@ test('2*2 sphere BAKE_FOLD_SPEC applies delta-proportional pole and mirror-plane
   assert.ok(minPoleDist > 2e-4, `even-grid texel poleDist=${minPoleDist.toFixed(5)} exceeded legacy 2e-4 threshold`);
   assert.ok(minPoleDist < 2.25 * delta, `even-grid texel poleDist=${minPoleDist.toFixed(5)} sits inside 2.25*delta=${(2.25 * delta).toFixed(5)} damping collar`);
 });
+
+// His note of Fri 11 Dec 2026, 10:27, on ∗223 in the stereographic view with Play on: "I have a circular thing in the
+// middle and the thing outside ... there's like a sharp transition ... It's like a circular rotation inside and
+// outside." The second pass of the moving picture reads the first pass's sheet where the sheet reaches, and the dye
+// itself beyond it, through uPicToDom. That matrix was kept in the engine's scratch array, which the first pass's own
+// two matrices overwrote before the second pass read it (since the refactor of Thu 10 Dec, c45070b4).
+test('the moving sphere: the second tent pass samples the dye through the view\'s own matrix, in the globe and in the stereographic view', () => {
+  for (const chart of ['stereo', 'globe']) {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+    const set = [];
+    gl.uniformMatrix3fv = (loc, _transpose, value) => { if (loc && loc.name) set.push({ name: loc.name, value: Array.from(value) }); };
+    const solver = createSphereFluidGL(gl, { isPhone: false, gpuClass: 'desktop_high' });
+    const d = buildFluidDomain(makeModel(parseSignature('*532')));
+    solver.setDomain(d, { preserve: false });
+    solver.step({ dt: 1 / 60, splats: starterSplats(d), tier: 0 });
+    const ang = 0.08, c = Math.cos(ang), s = Math.sin(ang);
+    const viewNow = [c, 0, s, 0, 1, 0, -s, 0, c], viewBefore = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    set.length = 0;
+    stats.drawsByProgram.clear();
+    assert.equal(solver.render({
+      wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260, chart,
+      picToDom: { view: viewNow, peircePan: [0, 0] }, before: { view: viewBefore, peircePan: [0, 0] }, nTaps: 8, open: 1.0, tier: 0,
+    }), true);
+    assert.equal(stats.drawsByProgram.get('unknown'), 2, `${chart}: the two tent passes drew the frame`);
+    // (in order: the first pass's two matrices, then the second pass's view matrix and its two)
+    const names = set.map((x) => x.name);
+    assert.deepEqual(names, ['uStartCan', 'uStepCan', 'uPicToDom', 'uStartRot', 'uStepRot'], `${chart}: ${names.join(' ')}`);
+    const pic = set.find((x) => x.name === 'uPicToDom').value, step = set.find((x) => x.name === 'uStepCan').value;
+    // uPicToDom is the transpose of the view, column by column: the numbers of the view itself, in its own order
+    const off = Math.max(...pic.map((v, i) => Math.abs(v - viewNow[i])));
+    assert.ok(off < 1e-6, `${chart}: uPicToDom is the view's matrix (off by ${off.toExponential(1)})`);
+    const same = Math.max(...pic.map((v, i) => Math.abs(v - step[i])));
+    assert.ok(same > 1e-3, `${chart}: and it is not the first pass's step, which the scratch array held last (${same.toExponential(1)} apart)`);
+    solver.destroy();
+  }
+});

@@ -200,6 +200,7 @@ export function installPageApi(deps) {
       open: () => famous.open(),
       close: () => famous.close(),
       back: () => famous.back(),
+      dive: () => famous.dive(),
       step: (d) => famous.step(d),
       walk: (d) => bookStep(d),
       slideStep: (d) => bookGo(d),

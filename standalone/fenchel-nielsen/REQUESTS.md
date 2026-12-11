@@ -4525,3 +4525,161 @@ colour as well as the time. Nothing was found wrong.
 yet. The Geodesics could take them as the Jets do; the Ripples not without another schedule (their pebbles fall
 on points that the group's turns keep in place). Neither is built.
 
+## Fri 11 Dec 2026, typed in the session: the UI suggestions of his voice notes, and polish
+
+(Session `11c0ea7a`, on the Intel, Fri 11 Dec.)
+
+> go through UI suggestions in my voice notes for fenchel nielsen and apply UI suggestions + necessary polish
+
+His spoken notes of Thu 10 Dec (from 11:13) and of Fri 11 Dec (to 11:04) were read from the check-ins page. The
+ones that suggest something about the interface follow, each with what became of it. README, "Notes on the
+interface: one press of Unfold, gray scissors, no dots, the catalog's swipes, a generator drawn alone".
+
+### Thu 10 Dec 2026, 17:28: no adjustable parameter, a gray cut button
+
+> I'm back to Fenchel Nielsen. I think if an orbifold has no adjustable parameter, the cut button should look
+> grayed out. And when I click it, maybe it'll give a message, something like no adjustable parameters.
+
+(Spoken; "a Norbifold" and "look great out" in the first transcription, "greyed out" in the second.)
+
+→ **Built.** Where nothing is left to cut and there is no card, the scissors are gray, and a press brings the
+words "No adjustable parameters" over the key for a moment.
+
+→ **His to judge:** which surfaces count (nothing to cut and no card); the gray; how long the words stay; and
+that the key no longer puts the names of such a surface's features on its pattern (an address with `dec=1` does).
+
+### Thu 10 Dec 2026, 17:29: unfold and tile at one press
+
+> Right now, to unfold and tile it requires two presses of a button. Make it so that it's just a single press.
+> Maybe there is, like, a pause in the middle before the tiling, but it should happen autonomously. I don't need to
+> hunt for the button to press things twice. This is feedback for Fenchel Nielsen.
+
+→ **Built.** One press plays the surface to its tile, rests there 0.9 s, and goes on by itself to the pattern. A
+press on the way stops it.
+
+→ **His to judge:** the length of the rest. **Not built:** a setting for it; with reduced motion it is still two
+presses.
+
+### Thu 10 Dec 2026, 17:31: dots on the famous orbifolds
+
+> Right now I have dots around the famous orbifolds. Instead of using a dot, maybe make it a little bit highlighted
+> or make the other ones a little bit less prominent. So use a more subtle way of marking the ones with extra
+> information. This was feedback for Fenchel Nielsen.
+
+→ **Built.** No dots. A group with a history has its sign in a lifted ink (nearer to white by night, darker by
+day); the others keep the ink every sign had, in a thinner hand.
+
+→ **His to judge:** the first of his two ways was taken. The second, fading the others, was built first and
+measured: at 0.66 of their ink every one of their signs read at under 4.5 to 1 against its key by night.
+
+### Fri 11 Dec 2026, 10:15 and 10:18: the catalog's swipe down, and the swipe up
+
+> Feedback to Fenchel Nielsen. On my computer, the right and the left swipes work on my trackpad, but the swipe
+> down doesn't go up. So the swipe down should go up to... Go up a level of catalog and swipe up again should
+> dismiss it.
+
+> Feedback to Fenchel Nielsen on my iPad. Swiping down brings up the catalog, but swiping up should bring me back
+> to the original orbifold tag I was looking at.
+
+→ **Built.** On a trackpad two fingers down in an open bag go up to the kinds, and two fingers up bring the bag
+back. Under a finger the pull down was there; the swipe up that brings the bag back is new.
+
+→ **My reading, his to judge:** "swipe up again should dismiss it" as: the swipe up undoes the step up. It does
+not close the sheet. On the kinds a swipe down on a trackpad closes the sheet, as a finger's pull does there.
+
+### Fri 11 Dec 2026, 10:20: Time + Color's drawing is too noisy
+
+> Feedback to Fenchel Nielsen. Right now when I use time and color there is a specification of what the operation
+> does. I think it's too noisy so I should I should just highlight the mirror or the rotation generator. Don't draw
+> the extra arrows showing what is showing the delay that's happening.
+
+→ **Built.** With the pointer on a generator's row its own line is drawn, or its own centre, and no more: no
+piece, no copy, no arrow, no travelling dot. In the Time + Color session's file (`src/tc-over.js`), its drawing
+only.
+
+→ **His to judge:** a slide of the plane, which has neither line nor centre, is drawn as its step, two dots and
+the segment between.
+
+### Thu 10 Dec 2026, 14:49: the pencil on `4∗3` is extremely thin
+
+> Feedback to Fenchel Nielsen. I'm looking at the 4 star 3 in the JETS visualization. There's something wrong with
+> the scale I'm drawing. When I draw with my pen, it seems like the stream is extremely thin. So I guess if I zoom
+> in, yeah, I think the drawing scale is not off. The drawing scale should be proportional to the pixel size of my
+> screen.
+
+→ **On main when I read it** (the other session, `df6d3b60`, that evening). Measured: on his iPad's picture the
+stroke was 1.8 px of the pencil's 14 at the middle on the build he had, and is 11.2 px now. Away from the middle
+it still narrows with the tiles (7.2 px at 0.6 of the disc's radius). Nothing changed here.
+
+→ **His to say:** whether it still reads thin away from the middle. The bound is one number, and raising it makes
+the ribbon thicker in every tile.
+
+### Thu 10 Dec 2026, 16:06: the name
+
+> So to do for the Fenchel Nielsen I should really rename the Zorbi Flow and polish it up a bit.
+
+(The other transcriptions: "re-rename the Zorbi flow", "rename the Zorbiflow".)
+
+→ **Not done; asked of him.** Read as a note to himself that the page should be called "Orbiflow". The name is
+uncertain in all three transcriptions, and it is the title of a public page.
+
+### Thu 10 Dec 2026, 12:44 to 15:48: seven notes that main had when I read them
+
+Built by the other sessions before this one read the notes. They are here for the record of his words.
+
+> (12:44) I don't need explanation for the view selector like Poincaré disc, upper half plane. I just need the
+> labels like Poincaré disc. Drop the description.
+
+> (14:14) I just selected a whole bunch of 22222's on my iPad and geodesics is not one of the options there. I
+> should try to make parity between different devices.
+
+> (14:20) The selectors... I want to get rid of the words right now. There's like... words in stereographic, 3D
+> globe, Peirce quincuncial. But basically I just need the name, I don't need the description.
+
+> (14:23) I'm trying to do the cut on the 642 and I'm noticing that Q4, the angle, it's hard to click if it's a
+> little bit in the back. I should extend the range... I should also be able to click on the name, not just the
+> cone point.
+
+> (14:38) (the line of the meter near the top: a development setting, a parameter of the page, on by default for
+> his devices and off for everybody else, with a control to remove it)
+
+> (14:43) I can go back and forward with right and left buttons on my iPad, but it's a little jittery, like the
+> whole transition spread over three or four frames. It should be more frames.
+
+> (15:48) FFF, the zip it up visualization and 3D viewer. There's no inertia, like I flick with my finger on my
+> phone, it doesn't continue spinning. This needs to be uniform with other views.
+
+(14:38 is given in short; the others as spoken, with the names of the views set right.)
+
+### Fri 11 Dec 2026, 10:27: the Jets in the stereographic view look broken
+
+> Feedback to Fenchel Nielsen. I'm looking at the star 223 on my iPad. The stereographic view of the jets seem
+> broken. I have a circular thing in the middle and the thing outside. Yeah there's like a sharp transition but
+> let's see the Peirce quincuncial works fine. The 3d globe works fine. The stereographic there's something wrong
+> with the rendering of jets there. It's like a circular rotation inside and outside.
+
+(No suggestion about the interface. It was looked at because it was there, and the cause was two lines.)
+
+→ **Mended.** Play was on. The moving picture's second pass turned the far part of the sphere by a matrix that
+the first pass had overwritten (`src/fluid-sphere-gl.js`), since the refactor of Thu 10 Dec, 10:34 (`c45070b4`).
+README, "The sphere's Jets in the stereographic view under Play: one picture again".
+
+### Fri 11 Dec 2026, 11:04: does the telemetry record the unfolding view
+
+> Feedback to Fenchel Nielsen. The telemetry should also record where I was if I'm in the unfolding view, so the
+> other views should also be recorded. Maybe it's already recorded, so double check.
+
+→ **Checked: it is recorded.** An episode in the Unfold view says `mode: unfold`, `ui.unfoldOpen`, `ui.mainTab`,
+has `unfold` among its actions, and its address ends in `unf=` with the place on the journey. Zip it up likewise
+(`mode: zip`, `zip=`). Read from his own episodes of Thu 10 Dec, 14:47 and 14:48.
+
+### Read and left
+
+- To the sessions that have the engine (speed, sharpness, the fluid): Thu 11:13 (`2∗2` blurry when zoomed), 12:11
+  (`3∗3` dragged at 45 frames), 14:07, 14:09, 14:17, 14:24, 14:32, 14:42, 14:45, 14:59, 15:04, 15:18, 17:25; Fri
+  10:14 (jerks while Pebbles scroll on `632`), 10:23 (skips on `632` in the Jets with a time offset; cache
+  something to scroll quickly).
+- To the Time + Color session, which is building these now: Fri 10:29 (the rosette `4•` "has no generators to
+  give offsets to", and it has one, the quarter turn), 10:30 and 10:32 (adding a time offset stretches what is
+  shown, on `∞∞`, also under Play: "find a way to make it so that visually there is no change"), 11:01 (the Clocks:
+  "the commas look kind of ugly ... use the sprite from the scrolls pattern").

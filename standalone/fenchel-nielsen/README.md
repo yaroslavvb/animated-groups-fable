@@ -15468,7 +15468,244 @@ tables of "Time + Color" above are its answer.
 - `tools/clocks-drag.mjs` times the print while the picture is dragged (the numbers of "How it is drawn"); it
   needs a GPU and is run by hand.
 
+## Notes on the interface: one press of Unfold, gray scissors, no dots, the catalog's swipes, a generator drawn alone (Fri 11 Dec 2026)
+
+**His ask**, typed in the session on Fri 11 Dec 2026: *"go through UI suggestions in my voice notes for fenchel
+nielsen and apply UI suggestions + necessary polish"*. His spoken notes of Thu 10 Dec (from 11:13) and of Fri 11 Dec
+(to 11:04) were read. Those that suggest something about the interface, and what became of each (`REQUESTS.md` has
+his words):
+
+| when | his note, in short | what became of it |
+|---|---|---|
+| Thu 12:44, 14:20 | the selector of views: the names, no descriptions | on main when I read it |
+| Thu 14:14 | Geodesics is not in the list of prints on the iPad | on main when I read it |
+| Thu 14:23 | a corner at the back of the Surface is hard to tap; its name should take a tap too | on main when I read it |
+| Thu 14:38 | the line of the meter as a setting, on for his own devices | on main when I read it |
+| Thu 14:43 | the catalog's step left and right, over more frames | on main when I read it |
+| Thu 14:49 | the pencil on `4∗3` is extremely thin | on main when I read it; measured, below |
+| Thu 15:48 | Zip it up has no inertia under a flick | on main when I read it |
+| Thu 16:06 | "rename the Zorbi Flow and polish it up a bit" | not done: it is asked of him, below |
+| Thu 17:28 | no adjustable parameter: the cut button gray, and a message at a press | **built** |
+| Thu 17:29 | Unfold and tile at one press | **built** |
+| Thu 17:31 | no dots on the catalog's keys: a subtler mark | **built** |
+| Fri 10:15 | a trackpad's swipe down goes up a level of the catalog, a swipe up back | **built** |
+| Fri 10:18 | on the iPad a swipe up brings back what the swipe down left | **built** |
+| Fri 10:20 | Time + Color: just highlight the mirror or the rotation | **built** |
+| Fri 10:27 | the Jets in the stereographic view: a circle, and another picture outside it | no suggestion, a fault: **mended**, below |
+
+### One press of Unfold goes through the tile to the pattern
+
+> Right now, to unfold and tile it requires two presses of a button. Make it so that it's just a single press.
+> Maybe there is, like, a pause in the middle before the tiling, but it should happen autonomously. I don't need to
+> hunt for the button to press things twice.
+
+- **A press plays both legs.** The surface unfolds to its tile, the picture rests there for 0.9 s
+  (`TILE_REST_MS`), and the copies of the tile come by themselves. That is so for the key on the Surface, which
+  opens the view and plays, and for the view's own key. Through the rest the key is still Pause.
+- **A press on the way stops it.** In a leg: where it is. In the rest: at the tile. The key is then Unfold or
+  Tile, and a press goes on from there. From the tile that is the one leg to the pattern, with no rest.
+- **The rest of the journey is as it was:** at the pattern the key is Tile again; the rail takes a finger at any
+  time, and a finger on it in the rest ends the rest; the stops are where they were.
+- **With reduced motion** nothing plays by itself, so a press still goes to the tile and the next to the pattern.
+- **The question mark's note** says "After a moment, copies of the tile make the pattern" where it said "Once
+  more, and".
+- **In the code.** The legs a press asks for are `routeToPattern` (`src/unfoldview.js`, pure;
+  `test/unfold-through.test.js`); a rest is a leg of the route, `{ rest }`. The flag `unfold.through` turns it
+  off, `?opt=unfold.through:0`. The browser checks that were written for the two presses open the page with that
+  (it rides in the address's query, which the page keeps when it rewrites its hash). The new section opens the
+  page as it ships.
+- On `2222` on a desk the tile stands 9.0 s after the press on the Surface's key, and the pattern 16.3 s after it.
+
+### Scissors with nothing to cut and nothing to adjust are gray, and say so
+
+> I think if an orbifold has no adjustable parameter, the cut button should look grayed out. And when I click it,
+> maybe it'll give a message, something like no adjustable parameters.
+
+- **Which surfaces.** Read as: nothing is left to cut and there is no card, so no Length and no Twist
+  (`!cutLeft() && cutsOf(m).length === 0`, in `say()` of `src/page.js`). That is `∗642`, `237`, `∗532`, `23∞`, a
+  rosette. It is not `3333`, `2222`, the torus, two handles or `∗2222`.
+- **Gray.** There the scissors are at 0.4 of their ink. A reader of the screen hears it too (`aria-disabled`, and
+  the key's title: "No adjustable parameters: this surface has one shape only").
+- **A press** opens no bench. A few words come up over the key, "No adjustable parameters", stay 2.2 s and go by
+  themselves (`keyNote` in `src/page-ui-input.js`; `.key-note`, a `role="status"`).
+- **Scissors that are on** when such a surface comes (an address with `dec=1`, or the surface before it could be
+  cut) keep their look, are no key that is off, and a press puts them away.
+- **What went with it.** On such a surface the scissors were also the way to see the names of its features on
+  the pattern. An address with `dec=1` still shows them; the key does not.
+- The scissors stand under the Surface, as before (under the Pattern only while they are on).
+
+### The catalog marks a group with a history without a dot
+
+> Right now I have dots around the famous orbifolds. Instead of using a dot, maybe make it a little bit highlighted
+> or make the other ones a little bit less prominent. So use a more subtle way of marking the ones with extra
+> information.
+
+- **The dot is gone.** A group whose card has a history (three events or more: 61 of 146) has its sign in a
+  lifted ink: nearer to white by night, darker by day (`--f-story-s`, `--f-story-l`, `src/page.css`), in the
+  heavy hand every sign had. The others keep the ink every sign had, in a thinner hand (weight 500 for 700).
+- **Why the others are not faded.** I built that first, his second way taken at its word: the others at 0.66 of
+  their ink. Measured against its own key, by night every one of their 123 signs then read at under 4.5 to 1
+  (3.1 at the least), and by day 90 of them (2.7 at the least, 26 under 3 to 1), on signs as small as 10 px. As
+  it is no sign reads worse than it did (5.63 at the least on the kinds and 4.87 in a bag by night, 5.67 and 5.34
+  by day), and the signs with a history read better (5.92 and 5.12; 9.8 and 9.3).
+- A thinner hand alone, with no change of ink, did not show. A plainer ink for the others (less colour) made them
+  the brighter ones by night.
+- The key of the group on the page, and a key that leads nowhere, are as they were.
+
+### In the catalog a swipe down goes up a level, and a swipe up comes back
+
+> On my computer, the right and the left swipes work on my trackpad, but the swipe down doesn't go up. So the swipe
+> down should go up a level of catalog and swipe up again should dismiss it.
+
+> (on my iPad) Swiping down brings up the catalog, but swiping up should bring me back to the original orbifold tag
+> I was looking at.
+
+- **Two fingers on a trackpad.** In an open bag a swipe down goes up to the kinds, as a finger's pull did. On the
+  kinds a swipe up goes back into the bag one came from. On the kinds a swipe down puts the sheet away, as a
+  finger's pull does there. What is left of that last swipe is kept from the picture under the sheet, which it
+  would zoom (until the stream has been quiet for 140 ms, and 1.5 s at most).
+- **Under a finger.** The pull down was there. New: on the kinds a swipe up goes back into the bag.
+- **Where "back" is.** The bag one stepped up from (`cameFrom`). If the kinds were reached some other way (the
+  sheet opened on them), it is the bag that holds the group on the page (`downTo`).
+- **One swipe is one step.** A swipe is taken when its fingers have gone 44 px, and more up or down than across
+  by 1.2. The rest of its stream, the coast included, is no second swipe: the next is taken when the stream has
+  paused or a new push begins (`createWheelTail`, as for the swipes left and right).
+- **A mouse's wheel is no swipe** (`createWheelKind` tells the two apart), and a board that scrolls is scrolled
+  first.
+- `VSWIPE`, `dive`, `swipeWheelV` and `guardTail` in `src/famous.js`; `fn.famous.dive()`; the sheet's state says
+  `cameFrom`, `downTo` and `vSwipes`.
+
+### Time + Color: a generator is drawn as its own line, or its own centre
+
+> Right now when I use time and color there is a specification of what the operation does. I think it's too noisy
+> so I should just highlight the mirror or the rotation generator. Don't draw the extra arrows showing the delay
+> that's happening.
+
+- **Before**, with the pointer on a generator's row, the picture had: the surface's piece, filled; its copy,
+  filled; a mark in each; the generator's line; the way the piece's point goes to its copy, with an arrow's head;
+  and a dot travelling along it.
+- **Now** a mirror is its line. A glide is its axis, dashed. A turn is its centre, a dot in a ring. A slide of the
+  hyperbolic plane is its axis. A slide of the plane has no line of its own and is drawn as its step, a segment
+  between two dots.
+- On `∗632` a mirror's drawing is 0.94 in a hundred of the picture's pixels. On `333` a turn's is within 30 px.
+- The file is the Time + Color session's (`src/tc-over.js`). Only what `draw()` puts on the canvas changed:
+  `tcGenShapes` finds what it found, and `carry` and the checks still use where the piece's point goes.
+
+### The sphere's Jets in the stereographic view under Play: one picture again
+
+> I'm looking at the star 223 on my iPad. The stereographic view of the jets seems broken. I have a circular thing
+> in the middle and the thing outside. Yeah there's like a sharp transition [...] The 3D globe works fine. [...]
+> It's like a circular rotation inside and outside.
+
+(His note of Fri 11 Dec, 10:27. Not a suggestion about the interface; it was found on the way and is mended here.)
+
+- **What it was.** The page's own record of that minute has Play on. While the picture moves, the sphere's Jets
+  are drawn in two passes: the first lays the dye out on a sheet, a stereographic picture out to the radius 2;
+  the second reads that sheet where it reaches (where `1 + z > 0.56`) and the dye itself beyond. For "beyond" it
+  turns each point by the view's matrix, `uPicToDom`. That matrix was kept in the engine's one scratch array,
+  and the first pass wrote its own two matrices into the same array before the second pass read it
+  (`src/fluid-sphere-gl.js`, `Vcol`). So beyond the circle of stereographic radius 1.6 the picture was turned by
+  the wrong matrix: a circle, the right picture inside it and another outside.
+- **Since when.** The build of Wed 9 Dec, 23:12 (`e3cb0fc9`) is right and the build of Thu 10 Dec, 10:34
+  (`c45070b4`, "refactor src for conciseness and compactness") has the circle: found by a still of `∗532` on six
+  of main's builds. The globe has the same two passes, but its sheet covers all of the half that is seen.
+- **Mended.** The view's matrix has an array of its own (`mat3View`). Two lines.
+- **Checked.** Unit: the second pass's `uPicToDom` is the view's matrix, in the globe and in the stereographic
+  view (`test/fluid-sphere-gl.test.js`; it fails on the old line, off by 0.09). In the browser: a screenshot of
+  the moving picture of `∗532` and of `∗223`, and how much it changes over 6 px across that circle against three
+  circles inside it. With the fault 1.9 to 4.1 times as much; mended 0.8 to 0.9 times.
+
+### The pencil on `4∗3` (Thu 14:49) was mended on main that evening
+
+> I'm looking at the 4 star 3 in the Jets visualization. There's something wrong with the scale I'm drawing. When I
+> draw with my pen, it seems like the stream is extremely thin. [...] The drawing scale should be proportional to
+> the pixel size of my screen.
+
+- **What he had.** The page's own record of that minute: his iPad, the picture 935 by 869 px, the disc at zoom 1,
+  then a pinch to 1.81. His build (`fdb9209`) bounded the pencil by the tile's nearest wall, and on `4∗3` a mirror
+  runs 0.0525 from the tile's own point. That left 1.8 px of the pencil's 14 at the middle of the picture.
+- **Now.** The other session's commit of that evening (`df6d3b60`) reads the tile by its area. The same stroke is
+  11.2 px at the middle, 7.2 px at 0.6 of the disc's radius and 3.1 px at 0.85 (`tools/pen-width.mjs`, new, prints
+  the table for any surface and picture size).
+- **Away from the middle it still narrows,** with the tiles: the bound is a part of the tile (0.24 of its radius,
+  and 0.7 of that in the Jets), so that a stroke is a ribbon in each tile and does not fill it (his notes of 4 Dec
+  on `∗237` and of 7 Dec on `632`). Nothing was changed here. If it still reads thin out there, the bound is the
+  number to raise, and the price is a thicker ribbon in every tile.
+
+### Asked of him
+
+**The name (Thu 16:06).** *"So to do for the Fenchel Nielsen I should really rename the Zorbi Flow and polish it up
+a bit."* I read this as a note to himself: the page should be called "Orbiflow". The three transcriptions differ
+("the Zorbi Flow", "re-rename the Zorbi flow", "the Zorbiflow"), and a name on a public page is his to say, so the
+page is still "Fenchel–Nielsen". A rename would change the title in the page and in the tab; the two addresses
+would stay.
+
+### How it was checked
+
+- `tools/check.mjs` has a new section for the six notes: 18 checks, on the page as it ships. One press on
+  `2222` (the rest, the key through it, the pattern, the address) and on `237` on a phone; a press in the rest
+  and in a leg; the scissors of `∗642` and of eight more surfaces; the catalog's keys on the kinds and in a bag,
+  by night and by day, each sign's contrast against its own key; the trackpad's swipes with a long tail, a
+  mouse's notches, and the sheet put away with the zoom unmoved; a finger's pull and swipe on a tablet; the
+  drawing of a mirror on `∗632` and of a turn on `333`, counted in pixels. And a section for the stereographic
+  view under Play, above.
+- **Three older checks said what is no longer so,** and say the new thing now: the dot under a key with a
+  history; "a sweep upward leaves the book where it is" (it goes down into a bag now); and the scissors pressed
+  on `23∞`, which has nothing to cut (they are put on there as an address does).
+- The Time + Color section's two checks of the drawing count every pixel now (a ring and a dot are few), and their
+  words say what is drawn.
+- Unit: `test/unfold-through.test.js` (7), the sphere's second pass (1), and `test/famous.test.js` has the step
+  down and the two inks. The whole unit suite on the mini: 1457 of 1457.
+- The whole browser check on the mini: 2126 of 2217 pass. On main's own tree (`c5eed1ac`) the same run: 2109 of 2195.
+  85 checks fail in both, the same ones. The six that failed in mine alone are one section, the pencil's colour on `∗5•`, which goes by chance: run alone twice on each build it gave 16 and 17 of 19 on mine, 17 and 16 on main's.
+- Stills of the changed places were looked at in both themes at a desk's size, an iPad's (upright, and on its
+  side as his is, 1376 by 900) and a phone's.
+- The 120 Hz run was skipped, at his word of 3 Dec. Nothing was tried on his own devices: the swipes are
+  Chrome's on the mini with a trackpad's stream of events made by the test, and a finger's by Chrome's own
+  protocol.
+
+### Choices of mine he has not judged
+
+- **The rest at the tile is 0.9 s.** He said "maybe a pause in the middle".
+- **With reduced motion it is two presses still.**
+- **"No adjustable parameter"** read as nothing to cut and no card. The words are his: "No adjustable
+  parameters". They stay 2.2 s. The gray is 0.4 of the ink. And the key no longer puts the features' names on
+  the pattern of such a surface.
+- **The catalog's mark is the first of his two ways,** a little highlight, and a thinner hand for the others;
+  not the second, a fading of the others, for what it cost in reading.
+- **"Swipe up again should dismiss it"** read as: the swipe up undoes the step up, back into the bag. It does not
+  close the sheet.
+- **On the kinds a swipe down on a trackpad puts the sheet away,** as a finger's pull does there.
+- **A swipe up on the kinds, when one did not come from a bag,** goes into the bag of the group on the page.
+- **A swipe is 44 px,** and steeper than 1.2.
+- **A slide of the plane is drawn as its step,** two dots and the segment between. It has no line or centre to
+  highlight.
+- **The turn's ring** is 12.5 px, so that the centre is found on a busy picture.
+
+### Not built
+
+- **The rename** (above).
+- A setting for the length of the rest, and a way to ask for two presses from the page itself (the flag is in the
+  address only).
+- The scissors' words under the Pattern: the scissors are not there.
+- The catalog's swipe up and down by the keyboard (Escape and the arrows are as they were).
+- **Left to the sessions whose field they are,** read and not touched: the notes on speed and sharpness (Thu
+  11:13, 12:11, 14:07 to 15:18, 17:25; Fri 10:14, 10:23); and four notes on Time + Color and the Clocks, which
+  that session is building now (Fri 10:29: `4•` has a generator, the quarter turn; 10:30 and 10:32: adding a time
+  offset should change nothing one sees; 11:01: the Clocks should use the Scrolls' sprite).
+- **His note of Fri 11:04** ("the telemetry should also record where I was if I'm in the unfolding view ... maybe
+  it's already recorded, so double check"): it is recorded. An episode in the Unfold view says `mode: unfold`,
+  `ui.unfoldOpen` and `ui.mainTab`, its actions name `unfold`, and its address ends in `unf=` with the place on
+  the journey (0 the surface, 1 the pattern, the tile between). Zip it up likewise, `mode: zip` and `zip=`.
+
 ## Choices of mine he has not judged
+
+- Notes on the interface (Fri 11 Dec 2026): the rest at the tile is 0.9 s, and with reduced motion Unfold is
+  two presses still; "no adjustable parameter" read as nothing to cut and no card, the words stay 2.2 s, and
+  the key no longer puts such a surface's names on its pattern; the catalog's keys with a history a little
+  highlighted, the others thinner and not faded; "swipe up again should dismiss it" read as back into the
+  bag, and on the kinds a trackpad's swipe down closes the sheet; a slide of the plane drawn as its step. The
+  list is in that section.
 
 - Time + Color (Thu 10 Dec 2026): two tabs, where he wrote "Type, Time, and another one called Color"; a card
   that is not a modal dialog, at the right of the window, moved by a grip; the card opens on the least count that
@@ -15987,6 +16224,10 @@ tables of "Time + Color" above are its answer.
 - Eight colours, one per cone point (blue, vermillion, green, purple, as on PQRS, then four more).
 
 ## Not built
+
+- Of the notes on the interface (Fri 11 Dec 2026): the rename he spoke of on Thu 10 Dec, 16:06, which is asked
+  of him; a setting for the length of the rest at the tile; and the notes left to the sessions whose field
+  they are: speed and sharpness, and four on Time + Color and the Clocks. The list is in that section.
 
 - Of Time + Color (Thu 10 Dec 2026): the hand that holds the flow to the law is on flat surfaces only, and on
   the flow, not the ink; no readout in the card of how well the film comes round; no surface with a cusp

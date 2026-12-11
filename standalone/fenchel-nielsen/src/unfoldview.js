@@ -7,6 +7,7 @@ import { markPath } from './marks.js';
 import { createHelp, fade } from './guesthelp.js';
 import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
 import { stampOf } from './release.js';
+import { defineFlag, flag } from './flags.js';
 import {
   buildUnfold, mapUnfold, mapLead, unfoldLines, unfoldPoints, paperOf, pageLook, mapTiling, tilingLines, layoutOf, stateWithLead,
   placeOnFigure, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
@@ -14,6 +15,26 @@ import {
 
 const GATHER = 3.2, KALEIDO_GATHER = 1.5, REPLAY_GATHER = 7;
 export const OPEN_HOLD_MS = 450;
+// One press takes the surface all the way to its pattern: it unfolds to its tile, rests there, and goes on by itself
+// to the pattern (his note of Thu 10 Dec 2026, 17:29: "To unfold and tile, it requires two presses of a button. Make
+// it so that it's just a single press. Maybe there is like a pause in the middle before the tiling, but it should
+// happen autonomously"). TILE_REST_MS: the rest at the tile. A press on the way, or in the rest, stops it where it
+// is; the key then goes on from there. With the flag off the journey stops at the tile, as it did, and the key is
+// pressed once more for the pattern (`opt=unfold.through:0`; the checks that look at the tile ask for that).
+export const TILE_REST_MS = 900;
+defineFlag('unfold.through', true, { desc: 'One press of Unfold goes on from the tile to the pattern, after a rest at the tile' });
+/**
+ * The legs one press of the key plays toward the pattern from place j of the journey (0 the surface, lay.a the
+ * tile, 1 the pattern), in order: { j, gather } a leg to play to j, { rest } a wait of so many ms before the next.
+ * From the surface's side of the tile: to the tile, and with `through` a rest there and on to the pattern. From the
+ * tile or past it: to the pattern. At the pattern: the copies gathered back onto the tile and made once more.
+ */
+export function routeToPattern(lay, j, through = true) {
+  if (j >= 1 - AT_STOP) return [{ j: lay.a, gather: REPLAY_GATHER }, { j: 1, gather: 1 }];
+  const next = nextTarget(lay, j, 'pattern'), pts = [{ j: next, gather: 1 }];
+  if (through && next < 1 - AT_STOP) pts.push({ rest: TILE_REST_MS }, { j: 1, gather: 1 });
+  return pts;
+}
 const ROOM_FOLDING = 1.1, ROOM_PAGE = 1.02;
 const MARK_PX = 20;
 const SHUT_MS = 220;
@@ -42,6 +63,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   let lead = 'pattern';             // the way the last play went
   let route = [], leg = null;       // the legs still ahead of the play under way, and where the leg under way ends
   let loaded = null, paperKey = '', printKey = '', draws = 0, plays = 0, holdTimer = 0, eyeKey = '', shownFrame = null, alpha = { guest: 1, page: 0 };
+  let resting = false;                                       // (the rest at the tile, on the way to the pattern: holdTimer has its end)
   let frameT = 0, inFrame = false, wasPlaying = false, points = [], padFull = 0, feats = [], closing = false, endFade = null;
   const markEls = [];
   // Fallback damped quaternion flick-spin inertia (RUN_TAU = 500 ms) when Unfold drives its own renderer (!place).
@@ -219,7 +241,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   const restLead = () => { const j = timeline.get(); return j <= AT_STOP ? 'pattern' : j >= 1 - AT_STOP ? 'surface' : lead; };
   function syncTransport() {
     if (!timeline || !lay) return;
-    const j = timeline.get(), a = lay.a, playing = timeline.isPlaying();
+    // (the rest at the tile is part of the play: the key is Pause through it)
+    const j = timeline.get(), a = lay.a, playing = timeline.isPlaying() || resting;
     const foldPlays = playing && going === 'surface', nextPlays = playing && going === 'pattern';
     const attr = (node, k, v) => { if (v === null) { if (node.hasAttribute(k)) node.removeAttribute(k); } else if (node.getAttribute(k) !== v) node.setAttribute(k, v); };
     const solid = playing && going ? going : restLead();
@@ -236,7 +259,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     const onFold = j < a - AT_STOP;
     attr(els.next, 'data-state', nextPlays ? 'pause' : onFold ? 'unfold' : 'tile');
     attr(els.next, 'data-quiet', !els.fold || solid === 'pattern' ? null : '');   // (alone, it is the solid key)
-    const nextSays = nextPlays ? 'Pause' : onFold ? 'Unfold the surface into its ' + tileWords() : j >= 1 - AT_STOP ? 'Tile again: make the copies of the tile once more' : 'Tile: make the copies of the tile, the pattern';
+    const nextSays = nextPlays ? 'Pause' : onFold ? 'Unfold the surface into its ' + tileWords() + (flag('unfold.through') ? ', and then make the copies of the tile: the pattern' : '') : j >= 1 - AT_STOP ? 'Tile again: make the copies of the tile once more' : 'Tile: make the copies of the tile, the pattern';
     attr(els.next, 'aria-label', nextSays); attr(els.next, 'title', nextPlays ? 'Pause' : onFold ? 'Unfold' : j >= 1 - AT_STOP ? 'Tile again' : 'Tile');
     els.root.dataset.playing = playing ? '1' : '0';
     els.root.dataset.stop = stopOf(lay, j) || '';
@@ -268,7 +291,19 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     return true;
   }
   function stepRoute() {
-    while (route.length) { const nx = route.shift(); if (startLeg(nx.j, nx.gather)) { syncTransport(); return; } }
+    while (route.length) {
+      const nx = route.shift();
+      if (nx.rest > 0) {
+        // (a rest on the way: the picture stands, the key stays Pause, and the route goes on by itself)
+        if (!route.length) break;
+        resting = true;
+        holdTimer = setTimeout(() => { holdTimer = 0; resting = false; if (open) stepRoute(); }, nx.rest);
+        syncTransport();
+        say();
+        return;
+      }
+      if (startLeg(nx.j, nx.gather)) { syncTransport(); return; }
+    }
     going = null; leg = null;
     syncTransport();
     rest();
@@ -281,7 +316,12 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     syncTransport();
     rest();
   }
-  function pausePlay() { route = []; timeline.stop(); }
+  /** Stop where it is: a leg under way, or (`wasResting`) the rest at the tile, which cancelHold has just ended. */
+  function pausePlay(wasResting = false) {
+    route = [];
+    if (timeline.isPlaying()) { timeline.stop(); return; }
+    if (wasResting) { going = null; leg = null; syncTransport(); rest(); }
+  }
   function playToward(dir) {
     if (!timeline || !lay) return;
     cancelHold();
@@ -294,11 +334,18 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       playRoute(pts, 'surface');
       return;
     }
-    if (j >= 1 - AT_STOP) { playRoute([{ j: a, gather: REPLAY_GATHER }, { j: 1, gather: 1 }], 'pattern'); return; }
-    playRoute([{ j: nextTarget(lay, j, 'pattern'), gather: 1 }], 'pattern');
+    // (from the surface: on through the tile to the pattern, with a rest at the tile)
+    playRoute(routeToPattern(lay, j, !!flag('unfold.through') && !still()), 'pattern');
   }
-  const toggle = () => { if (!timeline) return; cancelHold(); if (timeline.isPlaying()) pausePlay(); else playToward(restLead()); };
-  function cancelHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } }
+  const toggle = () => { if (!timeline) return; const wasResting = cancelHold(); if (timeline.isPlaying() || wasResting) pausePlay(wasResting); else playToward(restLead()); };
+  /** A wait is over before its time: the one before the first play, or the rest at the tile (then true: the route
+   *  that was to go on is dropped, and the caller says what happens instead). */
+  function cancelHold() {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+    if (!resting) return false;
+    resting = false; route = [];
+    return true;
+  }
   function setJourney(j) {
     stopSpin(false);
     cancelHold();
@@ -345,7 +392,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     // (the thumb let go, or a key on the slider: the address follows where it rests)
     els.range.addEventListener('change', () => { if (!timeline.isPlaying()) rest(); });
     els.range.addEventListener('keyup', () => { if (!timeline.isPlaying()) rest(); });
-    els.scrub.addEventListener('pointerdown', cancelHold);
+    els.scrub.addEventListener('pointerdown', () => { if (cancelHold()) { going = null; leg = null; syncTransport(); } });
     if (els.nav) {
       const stopToStage = (ev) => { ev.stopPropagation(); };
       for (const type of ['pointerdown', 'mousedown', 'touchstart']) els.nav.addEventListener(type, stopToStage);
@@ -356,15 +403,15 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       }
     };
     if (els.fold) els.fold.addEventListener('click', () => {
-      cancelHold();
+      if (cancelHold()) { going = null; leg = null; }
       if (going === 'surface' && timeline.isPlaying()) { pausePlay(); return; }
       if (timeline.get() <= AT_STOP) { emitUnfNoop('unf-fold', 'at-surface'); return; }
       playToward('surface');
     });
     els.next.addEventListener('click', () => {
-      cancelHold();
+      const wasResting = cancelHold();
       if (R && R.ok === false) { emitUnfNoop('unf-next', 'renderer-unavailable'); return; }
-      if (going === 'pattern' && timeline.isPlaying()) pausePlay();
+      if (going === 'pattern' && (timeline.isPlaying() || wasResting)) pausePlay(wasResting);
       else playToward('pattern');
     });
     help = createHelp(els.help, els.pop);
@@ -541,7 +588,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     busy: () => !!(timeline && (timeline.isPlaying() || route.length || holdTimer)),
     to(j) { if (open) setJourney(j); },
     play(dir) { if (open) playToward(dir === 'surface' ? 'surface' : 'pattern'); },
-    pause() { if (open && timeline.isPlaying()) pausePlay(); cancelHold(); },
+    pause() { if (!open) return; const wasResting = cancelHold(); if (timeline.isPlaying() || wasResting) pausePlay(wasResting); },
     /** The Surface's camera moved (a hand turned it, its zoom, its round arrow): the picture follows. */
     eye() { syncEye(false); },
     /** The page turned to night or to day: the sheet, the lines and the marks follow. */
@@ -553,7 +600,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       const marks = markEls.filter((el) => el._c.vis).map((el) => { const r = el.getBoundingClientRect(), c = els.canvas.getBoundingClientRect(); return { order: Number(el.dataset.order), mirror: el.dataset.mirror === '1', cls: Number(el.dataset.cls), alpha: el.style.opacity === '' ? 1 : Number(el.style.opacity), x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top, fill: el.firstChild ? el.firstChild.style.fill : '' }; });
       const word = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
       return {
-        open, id, j, t: state.t, tile: state.tile, w: state.w, a: lay.a, lam: L.lam, lead: place ? place.kind : 'none', fit: place ? place.err : 0, stop: stopOf(lay, j), playing: timeline.isPlaying(), holding: !!holdTimer, going, plays, draws,
+        open, id, j, t: state.t, tile: state.tile, w: state.w, a: lay.a, lam: L.lam, lead: place ? place.kind : 'none', fit: place ? place.err : 0, stop: stopOf(lay, j), playing: timeline.isPlaying(), holding: !!holdTimer, resting, through: !!flag('unfold.through'), going, plays, draws,
         fold: els.fold ? word(els.fold.dataset.state) : '', next: word(els.next.dataset.state),
         foldOff: els.fold ? !!els.fold.disabled : true, foldQuiet: els.fold ? els.fold.hasAttribute('data-quiet') : true, nextQuiet: els.next.hasAttribute('data-quiet'),
         shape: scene.group.shape, foldType: scene.group.fold, seconds: lay.seconds, foldSeconds: lay.fold, tileSeconds: lay.tile, leadSeconds: leadSecondsOf(place), leadExact: !!(place && place.exact),

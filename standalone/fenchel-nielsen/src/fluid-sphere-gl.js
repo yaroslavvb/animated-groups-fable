@@ -117,6 +117,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   const pktColorBuf = new Float32Array(MAX_SPHERE_SPLAT_BATCH * 3);
   const mat3Scratch = new Float32Array(9);
   const mat3Tmp = new Float32Array(9);
+  const mat3View = new Float32Array(9);   // (render()'s view matrix, kept through a frame: see Vcol there)
   const transposeToCol3 = (M) => {
     mat3Tmp[0] = M[0]; mat3Tmp[1] = M[3]; mat3Tmp[2] = M[6];
     mat3Tmp[3] = M[1]; mat3Tmp[4] = M[4]; mat3Tmp[5] = M[7];
@@ -1307,7 +1308,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const meshR = (Rpx + 3.0 / curDpr) / 0.9659258262890683;
       const V = (picToDom && picToDom.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
       const Vt = [V[0], V[3], V[6], V[1], V[4], V[7], V[2], V[5], V[8]];
-      const Vcol = toColMajor3(Vt, mat3Scratch);
+      // (the view's matrix has an array of its own. In mat3Scratch it was overwritten by the first tent pass's two
+      //  matrices before the second pass read it as uPicToDom, so what that pass samples from the dye itself, the part
+      //  of the sphere the first pass's sheet does not reach, was turned wrongly: in the stereographic view under Play
+      //  a circle, with the picture inside it and the picture outside it out of step. His note of Fri 11 Dec 2026,
+      //  10:27: "I have a circular thing in the middle and the thing outside ... a sharp transition".)
+      const Vcol = toColMajor3(Vt, mat3View);
 
       const bindSphereDisplayBase = (u, prog) => {
         gl.useProgram(prog);

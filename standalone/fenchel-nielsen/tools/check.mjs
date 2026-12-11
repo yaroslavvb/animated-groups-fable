@@ -101,14 +101,20 @@ const stripAsThen = (hash) => {
   sig = sig.replace(/∞/g, 'i').replace(/×/g, 'x').replace(/∗/g, '*');
   return FRIEZE_SIGS.has(sig) ? hash + '&chart=plane' : hash;
 };
-const openBare = (ctxOpts, hash, plain = true) => open(ctxOpts, hash, true, plain, true);
-async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = false) {
+const openBare = (ctxOpts, hash, plain = true, o = {}) => open(ctxOpts, hash, true, plain, true, o);
+// (Unfold, as these sections were written for it: it stops at its tile, and the key is pressed once more for the
+// pattern. Since Fri 11 Dec 2026 one press goes all the way, with a rest at the tile (his note of Thu 10 Dec, 17:29);
+// the flag that turns that off rides in the address's query, which the page keeps when it rewrites its hash, and a
+// section that wants the page as it ships asks for it with { shipped: true }.)
+const STEPWISE = 'opt=unfold.through:0';
+const baseFor = (o = {}) => (o && o.shipped ? base : base + (base.includes('?') ? '&' : '?') + STEPWISE);
+async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = false, o = {}) {
   if (!bare) hash = stripAsThen(namedAsThen(hash, asIs));
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base + (hash ? '#' + hash : ''), { waitUntil: 'load' });
+  await page.goto(baseFor(o) + (hash ? '#' + hash : ''), { waitUntil: 'load' });
   await page.waitForFunction(() => window.fn && window.fn.state);
   if (!plain) await page.evaluate(() => window.fn.setDecompose(true));
   if (!asIs && !/print=/.test(hash)) {
@@ -6492,7 +6498,9 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
       `(the turn stopped at ${inter.first ? ((inter.first.done * 180) / Math.PI).toFixed(0) : '?'}° of 120; the trace of what was played after it ${Number.isFinite(after1) ? after1.toFixed(9) : '?'}, a half-turn's being -1; of the whole motion ${trace(gTwo).toFixed(4)}, where a third alone has 0 and a half alone -1)`);
     // ---- with the scissors on a tap chooses, and nothing is played
     await D.click('#reset2'); await rest(D);
-    await scissors(D); await rest(D);
+    // (23∞ has nothing to cut and nothing to adjust: since Fri 11 Dec 2026 its scissors are gray, and a press on
+    //  them says so and opens nothing. They are put on here as an address does, `dec=1`; on, the key puts them away)
+    await D.evaluate(() => window.fn.setDecompose(true)); await rest(D);
     const noGo = !(await seen(D, '#go2')), at3d = await discAt(D, 1);
     await D.mouse.click(at3d[0], at3d[1]); await waitFrames(D, 6);
     const chose = await state(D), quiet = !(await playing(D));
@@ -8565,13 +8573,20 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     ok(y0 === 0 && small0.join() === '2,2,2,2,2,true,true,true,true,true,true,true', 'a phone 360 by 640: the eight bags, two a row, fit the sheet with nothing to scroll and no symbol cut; a symbol in one is 30 px tall or more', `(the page ${y0} px down; ${small0.join()}; bags ${bagPx} px at their narrowest; symbols of ${Math.round(Math.min(...sb.map((b) => b.miniW)))} by ${Math.round(Math.min(...sb.map((b) => b.miniH)))} px; the tightest has ${bagTight} px to spare)`);
     ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.cut).join(' | ') === '17:2/2 1/2 2/2 | 25:2/2 2/2 2/2 | 22:2/1 2/2 2/2 | 18:1/2 2/2 1/2', 'and so do the trays of its largest bags: every key 44 px or more, every symbol whole (∗3333 and ∗2223 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px in rows ${x.cut}, ${x.tight} to spare${x.ok ? '' : ' (not right)'}`).join('; ')})`);
     await S.evaluate(() => window.fn.famous.go('surfaces-moduli')); await famousStill(S);
+    // (a dot at the foot of the key marked the entries with a history until Fri 11 Dec 2026. His note of Thu 10 Dec,
+    //  17:31: "Instead of using a dot, maybe make it a little bit highlighted or make the other ones a little bit
+    //  less prominent": no dot now; the sign of an entry with a history is in a lifted ink of its own, and the sign
+    //  of one without in the ink every sign had, in a thinner hand. Neither is faded.)
     const dotCheck = await S.evaluate(() => {
       const yes = document.querySelector('.famous-tile[data-id="star-2223"]');
       const no = document.querySelector('.famous-tile[data-id="2225"]');
       const aYes = getComputedStyle(yes, '::after'), aNo = getComputedStyle(no, '::after');
-      return { yesStory: yes.dataset.story, noStory: no.dataset.story || '', yesContent: aYes.content, noContent: aNo.content, w: parseFloat(aYes.width), h: parseFloat(aYes.height), op: parseFloat(aYes.opacity) };
+      const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return 1; const p = m[1].split(/[,/ ]+/).filter(Boolean); return p.length >= 4 ? Number(p[3]) : 1; };
+      const cy = getComputedStyle(yes), cn = getComputedStyle(no);
+      return { yesStory: yes.dataset.story, noStory: no.dataset.story || '', yesContent: aYes.content, noContent: aNo.content, yesInk: cy.color, noInk: cn.color, yesAlpha: alpha(cy.color), noAlpha: alpha(cn.color), yesWeight: Number(cy.fontWeight), noWeight: Number(cn.fontWeight) };
     });
-    ok(dotCheck.yesStory === '1' && dotCheck.noStory === '' && dotCheck.yesContent !== 'none' && dotCheck.noContent === 'none' && dotCheck.w >= 3 && dotCheck.h >= 3 && dotCheck.op > 0.4, 'entries with significant history render a subtle dot at the bottom of the tile, and entries without do not', `(${JSON.stringify(dotCheck)})`);
+    ok(dotCheck.yesStory === '1' && dotCheck.noStory === '' && dotCheck.yesContent === 'none' && dotCheck.noContent === 'none' && dotCheck.yesInk !== dotCheck.noInk && dotCheck.yesAlpha > 0.99 && dotCheck.noAlpha > 0.99 && dotCheck.yesWeight >= 700 && dotCheck.noWeight <= 520,
+      'an entry with a history is marked without a dot: its sign is in a lifted ink of its own, and the sign of an entry without one is in the ink every sign had, in a thinner hand; neither is faded', `(${JSON.stringify(dotCheck)})`);
     await S.evaluate(() => window.fn.famous.go('hyperbolic-triangles')); await famousStill(S);
     await S.tap('.famous-tile[data-id="2-3-30"]'); await rest(S);
     const lastS = await state(S), lastSh = await famousSheet(S);
@@ -14644,7 +14659,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   const coneSeats = [], coneSaid = [], coneWide = [], coneWideSaid = [], rollWide = [], rollWideSaid = [], rollSeats = [], rollSeatSaid = [];
   let worstJump = 0;
   for (const sig of ['o', '2222', '**', 'xx', '*x', '22x', '22*', '*2222', '2*22', '333', '442', '632', '3*3', '4*2', '*333', '*442', '*632']) {
-    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
     const up = await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 20000 }).then(() => true, () => false);
     if (!up) { const v = await P.evaluate(() => ({ u: window.fn && window.fn.unfold ? window.fn.unfold.state() : null, s: window.fn && window.fn.state ? { sig: window.fn.state().sig, key: window.fn.state().unfold, main: window.fn.state().main, address: window.fn.state().address } : null, hash: location.hash })); bad.push(`${sig} did not open: ${JSON.stringify(v).slice(0, 420)}`); continue; }
     await waitFrames(P, 2);
@@ -14780,7 +14795,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   // (237 and 2223 stood in this list until Tue 8 Dec 2026: a hyperbolic pillow unfolds now, the section after this one;
   // and ∗532 until Thu 10 Dec 2026: a kaleidoscope of the sphere unfolds on a globe now, the section of that day)
   for (const sig of ['1', '2*i', '22i', '5.', '*5.', 'oi', 'o*', 'of', '23i', '23f']) {
-    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
     if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
@@ -14788,7 +14803,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   ok(none.length === 0, 'the bare sphere, a frieze, a rosette, and a hyperbolic surface with a cusp or a funnel (or a handle beside a cusp, a mirror or a funnel) have no such key, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 2∗∞ 22∞ 5• ∗5• o∞ o∗ o with a funnel 23∞ 23f'})`);
   // an address read while a view is open: nothing of the page's own goes into the bar until all of it is read (the
   // browser takes each write as it comes: a reload between two of them opens whatever the first one said)
-  await P.goto(base + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();
+  await P.goto(baseFor() + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();
   await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 20000 }); await rest(P);
   const wrote = await P.evaluate(async () => {
     const log = [], rs = history.replaceState;
@@ -15962,11 +15977,17 @@ section('his notes of Sun 6 Dec 2026, 15:59 and 16:10: a pull down puts the book
   for (let i = 0; i < 3 && (await sheetOf(F, 'famous')).open; i++) await finger(F, cdp, 'famous', cx, Math.round(s.top + s.h / 2), 4, 150, 1, 0);
   ok(!(await sheetOf(F, 'famous')).open, 'a flick down, 150 px at one go (short of the way a slow pull must make), from the middle of the kinds: the book is put away as well');
   await openBook('');
-  await finger(F, cdp, 'famous', cx, Math.round(s.top + s.h / 2), 3, -160, 6, 16);
-  const up = await sheetOf(F, 'famous');
   await finger(F, cdp, 'famous', cx - 80, Math.round(s.top + s.h / 2), 170, 60, 6, 16);
   const slant = await sheetOf(F, 'famous');
-  ok(up.open && up.dy === 0 && slant.open && slant.level === 0, 'a sweep upward, and one mostly across, leave the book where it is');
+  await finger(F, cdp, 'famous', cx, Math.round(s.top + s.h / 2), 3, -160, 6, 16);
+  await F.waitForFunction(() => !window.fn.famous.state().slide.on, null, { timeout: 4000 }).catch(() => null);
+  const up = await sheetOf(F, 'famous');
+  // (until Fri 11 Dec 2026 a sweep upward left the book where it was too. Since his note of that day, 10:18,
+  //  "swiping up should bring me back to the original ... I was looking at", it goes down from the kinds into a bag:
+  //  the one that was left by a pull, or, as here, the bag of the group on the page)
+  ok(slant.open && slant.level === 0 && up.open && up.dy === 0 && Math.abs(up.top - s.top) < 0.5 && up.level === 1 && up.cat === 'wallpapers' && (await state(F)).sig === '2222',
+    'a sweep mostly across leaves the book where it is; a sweep upward on the kinds goes down into the bag of the group on the page, the sheet in its place, and no group is chosen',
+    `(after the sweep across: level ${slant.level}; after the sweep up: level ${up.level}, ${up.cat}, the sheet at ${up.top.toFixed(1)} for ${s.top.toFixed(1)})`);
 
   // in an open bag
   await openBook('friezes');
@@ -18566,7 +18587,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     const hues = {}; for (const x of (j && j.jets) || []) hues[x.hue || '-'] = (hues[x.hue || '-'] || 0) + 1;
     const over = document.getElementById('tc-over');
     let ink = 0;
-    if (over && !over.hidden && over.width) { const d = over.getContext('2d').getImageData(0, 0, over.width, over.height).data; for (let i = 3; i < d.length; i += 64) if (d[i] > 40) ink++; }
+    if (over && !over.hidden && over.width) { const d = over.getContext('2d').getImageData(0, 0, over.width, over.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) ink++; }
     return {
       print: s.print, address: s.address, text: t.text, index: t.index, problem: t.info.problem, jets: j ? j.jets.length : 0, hues, card: t.card, over: t.over, ink,
       open: !!menu && !menu.hidden, menu: box(menu), scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1,
@@ -18638,8 +18659,8 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
   const e2 = await look(D);
   const inStage = (p, L) => !!p && p[0] > 0 && p[1] > 0 && p[0] < L.stage.w && p[1] < L.stage.h;
   ok(e.over.on && e.over.type === 'mirror' && inStage(e.over.at, e) && inStage(e.over.to, e) && Math.hypot(e.over.at[0] - e.over.to[0], e.over.at[1] - e.over.to[1]) > 8 && e.ink > 20 && !e2.over.on && e2.ink === 0,
-    'with the pointer on the row of b the mirror is drawn over the picture: the surface\'s piece, its mirror image and the line between, the piece\'s own point and its copy both in the picture; with the pointer off the card nothing is drawn',
-    `(drawn ${e.over.on}, a ${e.over.type}; the piece's point at ${e.over.at ? e.over.at.map(R).join(',') : '-'}, its copy at ${e.over.to ? e.over.to.map(R).join(',') : '-'}; ${e.ink} inked samples of the canvas; then drawn ${e2.over.on}, ${e2.ink} inked)`);
+    'with the pointer on the row of b the mirror is drawn over the picture, as its own line (his note of Fri 11 Dec: "just highlight the mirror or the rotation generator"), the piece\'s own point and its copy both in the picture; with the pointer off the card nothing is drawn',
+    `(drawn ${e.over.on}, a ${e.over.type}; the piece's point at ${e.over.at ? e.over.at.map(R).join(',') : '-'}, its copy at ${e.over.to ? e.over.to.map(R).join(',') : '-'}; ${e.ink} inked px of the canvas; then drawn ${e2.over.on}, ${e2.ink} inked)`);
 
   // -- the smaller set of generators: the same map of the group, said in a mirror and a sixth of a turn
   await press(D, '[data-act="set"][data-val="1"]', 8);
@@ -18649,7 +18670,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     `(${gensOf(f)}; ${f.text}; index ${f.index}; ${f.jets} jets ${JSON.stringify(f.hues)})`);
   await D.hover('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(D, 6);
   const f2 = await look(D);
-  ok(f2.over.on && f2.over.type === 'turn' && f2.ink > 20, 'with the pointer on the row of ab the sixth of a turn is drawn: the piece, its copy turned about the centre, and the way of its point', `(a ${f2.over.type}; ${f2.ink} inked samples)`);
+  ok(f2.over.on && f2.over.type === 'turn' && f2.ink > 20, 'with the pointer on the row of ab the sixth of a turn is drawn, as its centre', `(a ${f2.over.type}; ${f2.ink} inked px)`);
   await D.mouse.move(40, 400); await waitFrames(D, 3);
   await press(D, '[data-act="set"][data-val="0"]', 8);
   const f3 = await look(D);
@@ -19089,7 +19110,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   const bad = [], kinds = [], jumps = [], loose = [], out = [], said = [], lit = [], notes = [];
   let worstJump = 0;
   for (const [sig, key, want] of CASES) {
-    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
     const up = await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 30000 }).then(() => true, () => false);
     if (!up) { bad.push(`${sig}: the view did not open`); continue; }
     await waitFrames(P, 2);
@@ -19145,7 +19166,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   ok(notes.length === 0, 'the question mark\'s note speaks of a sheet of the hyperbolic plane and of the Poincaré disc, and nowhere of a flat surface', notes.join('; '));
 
   // -- the key itself: pressed, the surface unfolds by itself to its tile; once more, to its pattern; a flat surface's note is as it was
-  await P.goto(base + '#k=2223&tab=surface'); await P.reload();
+  await P.goto(baseFor() + '#k=2223&tab=surface'); await P.reload();
   await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
   const c0 = await gvCorner(P);
   await P.click('#unf-open');
@@ -19159,7 +19180,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   ok(c0.key === 'h:2.2.2.3' && !!c0.unf && c0.unf.hit && c0.shut && toTile && t1.plays >= 1 && t1.nonFinite === 0 && toPattern && t2.shown === t2.copies && /(^|&)unf=1(&|$)/.test(addr) && !t3.open,
     'on 2223 the key is in the Surface\'s corner; pressed, the pillow unfolds by itself to its flat tile; the key on once more, and its copies make the pattern to the rim, and the address says so; Escape shuts the view',
     `(key ${c0.key}; to the tile: ${toTile}, in ${t1.plays} play${t1.plays === 1 ? '' : 's'}; to the pattern: ${toPattern}, ${t2.shown} of ${t2.copies} copies; ${addr}; open after Escape: ${t3.open})`);
-  await P.goto(base + '#k=2222&tab=surface&unf=0.5'); await P.reload();
+  await P.goto(baseFor() + '#k=2222&tab=surface&unf=0.5'); await P.reload();
   await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 20000 }).catch(() => null);
   const flat = await P.evaluate(() => ({ geo: document.getElementById('unfview').dataset.geo, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
   ok(flat.geo === 'e' && flat.note.length === 3 && /^This flat surface is a sheet of paper/.test(flat.note[0]) && !flat.note.some((t) => /hyperbolic|Poincaré/.test(t)),
@@ -19212,7 +19233,7 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
     }, shot);
   };
   for (const [sig, key, g, k] of CASES) {
-    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
     const up = await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 30000 }).then(() => true, () => false);
     if (!up) { bad.push(`${sig}: the view did not open`); continue; }
     await waitFrames(P, 2);
@@ -19272,7 +19293,7 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
   ok(notes.length === 0, 'the question mark\'s note says what the key does here: each handle is a tube, the key cuts it round its middle and draws the halves back, then opens the ball like a book into the Poincaré disc', notes.join('; '));
 
   // -- the key itself: pressed, the surface unfolds by itself to its tile; once more, to its pattern
-  await P.goto(base + '#k=oo&tab=surface'); await P.reload();
+  await P.goto(baseFor() + '#k=oo&tab=surface'); await P.reload();
   await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
   const c0 = await gvCorner(P);
   await P.click('#unf-open');
@@ -19287,7 +19308,7 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
     'on oo the key is in the Surface\'s corner; pressed, the surface unfolds by itself to its flat tile; the key on once more, and its copies make the pattern, and the address says so; Escape shuts the view',
     `(key ${c0.key}; to the tile: ${toTile}, in ${t1.plays} play${t1.plays === 1 ? '' : 's'}, ${t1.foldSeconds} s of fold; to the pattern: ${toPattern}, ${t2.shown} of ${t2.copies} copies in ${t2.tileSeconds} s; ${addr}; open after Escape: ${t3.open})`);
   // -- a pillow's note is as it was
-  await P.goto(base + '#k=3333&tab=surface&unf=0.5'); await P.reload();
+  await P.goto(baseFor() + '#k=3333&tab=surface&unf=0.5'); await P.reload();
   await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 20000 }).catch(() => null);
   const pillow = await P.evaluate(() => ({ fold: document.getElementById('unfview').dataset.fold, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
   ok(pillow.fold === 'hinge' && pillow.note.length === 3 && /^This surface is a sheet of the hyperbolic plane, folded up and closed along its seams/.test(pillow.note[0]) && !pillow.note.some((t) => /handle/.test(t)),
@@ -19336,7 +19357,7 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
     }, shot);
   };
   for (const [sig, key, want, order] of CASES) {
-    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
     const up = await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 30000 }).then(() => true, () => false);
     if (!up) { bad.push(`${sig}: the view did not open`); continue; }
     await waitFrames(P, 3);
@@ -19420,7 +19441,7 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
   ok(notes.length === 0, 'the question mark\'s note speaks of a sheet of the sphere, or of a piece of it with a mirror along its edge (half the sphere has one side and no corner: no polygon), and of a globe, and nowhere of a flat surface, the hyperbolic plane or the Poincaré disc', notes.join('; '));
 
   // -- the key itself: pressed, the surface unfolds by itself to its tile; once more, to its pattern; Escape shuts the view
-  await P.goto(base + '#k=532&tab=surface'); await P.reload();
+  await P.goto(baseFor() + '#k=532&tab=surface'); await P.reload();
   await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
   const c0 = await gvCorner(P);
   await P.click('#unf-open');
@@ -19439,7 +19460,7 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
   // -- the bare sphere and the sphere's cross-caps have no key (their tile would be the whole globe, or half of it folded onto itself)
   const none = [];
   for (const sig of ['1', 'x', '2x', '5x']) {
-    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
     if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
@@ -21192,6 +21213,282 @@ section('his notes of Wed 9 Dec 2026, 15:05 and 16:35 ("pick a subgroup of star 
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 14);
+
+// His voice notes of Thu 10 Dec 2026, 17:28:11, 17:29:23, 17:31:43, and of Fri 11 Dec, 10:15:31, 10:18:33 and
+// 10:20:18: six suggestions about the interface, each read here on the page as shipped (the other sections open the
+// page with Unfold's two presses kept apart, `opt=unfold.through:0`; this one passes `shipped`).
+section('his notes of Thu 10 Dec 2026, 17:28 to 17:31, and of Fri 11 Dec, 10:15 to 10:20 ("To unfold and tile, it requires two presses of a button. Make it so that it\'s just a single press"; "if an orbifold has no adjustable parameter, the cut button should look grayed out ... a message, something like no adjustable parameters"; "Instead of using a dot ... make the other ones a little bit less prominent"; "the swipe down should go up a level of catalog and swipe up again should dismiss it"; "swiping up should bring me back to the original ... I was looking at"; "just highlight the mirror or the rotation generator. Don\'t draw the extra arrows"): one press of Unfold goes through the tile to the pattern; the scissors of a rigid surface are gray and say why; the catalog marks its storied groups without dots; a swipe down in the catalog goes up a level and a swipe up comes back; a generator is drawn as its line or its centre alone', async () => {
+  const err0 = errors.length;
+  const desk = { viewport: { width: 1100, height: 800 }, colorScheme: 'dark' };
+
+  // ---- Unfold: one press, a rest at the tile, the pattern; a press on the way stops it
+  let { ctx: xc, page: P } = await open(desk, 'k=2222&tab=surface', true, true, false, { shipped: true });
+  const us = () => P.evaluate(() => { const u = window.fn.unfold.state(); return { open: u.open, j: u.j, stop: u.stop, playing: u.playing, holding: u.holding, resting: u.resting, through: u.through, next: u.next, plays: u.plays, shown: u.shown, copies: u.copies }; });
+  await P.waitForFunction(() => !!document.getElementById('unf-open') && !document.getElementById('unf-open').hidden);
+  const t0 = Date.now();
+  await P.click('#unf-open');
+  const rested = await P.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && u.resting && u.stop === 'tile'; }, null, { timeout: 25000 }).then(() => true, () => false);
+  const r1 = await us(), tRest = Date.now() - t0;
+  const ended = await P.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && !u.playing && !u.holding && u.stop === 'pattern'; }, null, { timeout: 40000 }).then(() => true, () => false);
+  const r2 = await us(), tEnd = Date.now() - t0, addr = await P.evaluate(() => window.fn.state().address);
+  ok(rested && r1.through && !r1.playing && r1.holding && r1.next === 'Pause' && ended && r2.plays === 2 && r2.shown === r2.copies && r2.copies > 4 && /(^|&)unf=1(&|$)/.test(addr),
+    'one press of Unfold on 2222 unfolds the surface to its tile, rests there with the key still Pause, and goes on by itself to the pattern: nothing is pressed a second time',
+    `(at the tile after ${(tRest / 1000).toFixed(1)} s, the key "${r1.next}"; the pattern after ${(tEnd / 1000).toFixed(1)} s, ${r2.plays} legs played, ${r2.shown} of ${r2.copies} copies; ${addr})`);
+  // (the rest is not a second's worth of nothing: the address waits for the end, and the picture stands at the tile)
+  ok(tEnd - tRest > 900 && Math.abs(r1.j - (await P.evaluate(() => window.fn.unfold.state().a))) < 1e-6, 'the rest at the tile is a rest: the picture stands at the tile for most of a second before the copies come', `(${((tEnd - tRest) / 1000).toFixed(1)} s from the rest's beginning to the pattern)`);
+  // again from the surface; this time the key is pressed in the rest: it stops there, and a press more goes on
+  await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 3);
+  await P.click('#unf-next');
+  await P.waitForFunction(() => window.fn.unfold.state().resting, null, { timeout: 25000 }).catch(() => null);
+  await P.click('#unf-next'); await waitFrames(P, 3);
+  const s1 = await us();
+  await P.waitForTimeout(1500);
+  const s2 = await us();
+  await P.click('#unf-next');
+  const went = await P.waitForFunction(() => { const u = window.fn.unfold.state(); return !u.playing && !u.holding && u.stop === 'pattern'; }, null, { timeout: 30000 }).then(() => true, () => false);
+  ok(!s1.playing && !s1.holding && !s1.resting && s1.stop === 'tile' && s1.next === 'Tile' && s2.stop === 'tile' && !s2.playing && went,
+    'a press in the rest stops the journey at the tile, where it stays; the key is then Tile, and a press more makes the pattern',
+    `(after the press: at the ${s1.stop}, the key "${s1.next}"; a second and a half on: at the ${s2.stop}; then the pattern ${went})`);
+  // a press while a leg is under way stops it where it is, as before
+  await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 3);
+  await P.click('#unf-next'); await P.waitForFunction(() => { const u = window.fn.unfold.state(); return u.playing && u.j > 0.08; }, null, { timeout: 15000 }).catch(() => null);
+  await P.click('#unf-next'); await waitFrames(P, 4);
+  const m1 = await us(); await P.waitForTimeout(1300); const m2 = await us();
+  ok(!m1.playing && !m1.holding && m1.j > 0.05 && m1.j < 0.49 && Math.abs(m2.j - m1.j) < 1e-9, 'a press while the surface is unfolding stops it where it is, and nothing goes on behind it', `(stopped at ${m1.j.toFixed(3)} of the way; ${m2.j.toFixed(3)} a second later)`);
+  await xc.close();
+  // the same under a finger, on a phone, on a surface of the hyperbolic plane: one tap
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' }, 'k=237&tab=surface', true, true, false, { shipped: true }));
+  await rest(P);
+  await P.tap('#unf-open');
+  const hRest = await P.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && u.resting && u.stop === 'tile'; }, null, { timeout: 40000 }).then(() => true, () => false);
+  const hEnd = await P.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && !u.playing && !u.holding && u.stop === 'pattern'; }, null, { timeout: 60000 }).then(() => true, () => false);
+  const k2 = await us();
+  ok(hRest && hEnd && k2.plays >= 2 && k2.shown === k2.copies && k2.copies > 4, 'on a phone one tap of Unfold takes 237, a pillow of the hyperbolic plane, through its tile to its pattern too', `(rested at the tile ${hRest}; ${k2.plays} legs; ${k2.shown} of ${k2.copies} copies)`);
+  await xc.close();
+
+  // ---- the scissors of a surface with nothing to cut and nothing to adjust
+  ({ ctx: xc, page: P } = await open(desk, 'k=*642&tab=surface', true, true));
+  const dec = () => P.evaluate(() => {
+    const b = document.getElementById('dec'), n = document.getElementById('key-note'), cs = getComputedStyle(b), r = b.getBoundingClientRect(), nr = n ? n.getBoundingClientRect() : null, foot = b.closest('.win-foot').getBoundingClientRect();
+    return { none: b.dataset.none, off: b.getAttribute('aria-disabled'), pressed: b.getAttribute('aria-pressed'), opacity: Number(cs.opacity), title: b.title, seen: r.width > 0 && cs.display !== 'none', dec: !!window.fn.state().dec,
+      note: n ? { text: n.textContent, on: n.dataset.on, opacity: Number(getComputedStyle(n).opacity), over: nr.bottom <= r.top + 1, inBar: nr.left >= foot.left - 0.5 && nr.right <= foot.right + 0.5, right: Math.abs(nr.right - r.right) } : null };
+  });
+  const d0 = await dec();
+  await P.evaluate(() => document.getElementById('dec').click()); await P.waitForTimeout(350);
+  const d1 = await dec();
+  await P.waitForTimeout(2600);
+  const d2 = await dec();
+  ok(d0.seen && d0.none === '1' && d0.off === 'true' && d0.opacity < 0.5 && /^No adjustable parameters/.test(d0.title) && !d0.dec && !d0.note,
+    '∗642 is one pair of pants, with nothing to cut and nothing to adjust: its scissors are gray', `(opacity ${d0.opacity}; "${d0.title}")`);
+  ok(!d1.dec && d1.pressed === 'false' && !!d1.note && d1.note.text === 'No adjustable parameters' && d1.note.on === '1' && d1.note.opacity > 0.9 && d1.note.over && d1.note.inBar && d1.note.right < 2 && !!d2.note && d2.note.on === '0' && d2.note.opacity < 0.05,
+    'a press on them opens nothing and says "No adjustable parameters" in a few words over the key, which go away by themselves',
+    d1.note ? `("${d1.note.text}", opacity ${d1.note.opacity.toFixed(2)}, over the key ${d1.note.over}, inside the bar ${d1.note.inBar}; two and a half seconds on: opacity ${d2.note ? d2.note.opacity.toFixed(2) : '?'})` : '(no words)');
+  // scissors that are on (the bench was open when the surface came) can still be put away
+  await P.evaluate(() => window.fn.setDecompose(true)); await waitFrames(P, 3);
+  const d3 = await dec();
+  await P.evaluate(() => document.getElementById('dec').click()); await waitFrames(P, 3);
+  const d4 = await dec();
+  ok(d3.dec && d3.pressed === 'true' && d3.opacity > 0.9 && d3.off === 'false' && !d4.dec && d4.off === 'true', 'scissors that are on keep their look there and are no key that is off, and a press puts them away', `(on: opacity ${d3.opacity}, off to a reader ${d3.off}; after the press: on ${d4.dec}, off to a reader ${d4.off})`);
+  // and where there is something to cut or to adjust they are as they were
+  const kinds = [];
+  for (const [sig, want] of [['3333', '0'], ['2222', '0'], ['o', '0'], ['*532', '1'], ['237', '1'], ['oo', '0'], ['*2222', '0'], ['5.', '1']]) {
+    await P.fill('#custom-in', sig).catch(() => null);
+    await P.waitForFunction((s) => window.fn.state().sig.replace(/∗/g, '*').replace(/•/g, '.') === s, sig, { timeout: 8000 }).catch(() => null);
+    await waitFrames(P, 3);
+    const d = await dec();
+    kinds.push({ sig, want, none: d.none, opacity: d.opacity });
+  }
+  ok(kinds.every((k) => k.none === k.want && (k.want === '1' ? k.opacity < 0.5 : k.opacity > 0.9)),
+    'gray on the rigid ones (∗532, 237, a rosette), as they were on what can be cut or adjusted (3333, 2222, the torus, two handles, ∗2222)', `(${kinds.map((k) => `${k.sig}: ${k.none === '1' ? 'gray' : 'plain'}`).join(', ')})`);
+  await xc.close();
+
+  // ---- the catalog: no dots; the groups without a history a little quieter
+  ({ ctx: xc, page: P } = await open(desk, 'k=*642&print=jets', true, true));
+  await P.click('#famous-key'); await P.waitForFunction(() => window.fn.famous.state().open); await waitFrames(P, 4);
+  const marksIn = (pg) => pg.evaluate(() => {
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+    const parse = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s || ''); if (!m) return null; const p = m[1].split(/[,/ ]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+    // (a key's face: the two ends of its gradient, or its one colour)
+    const faces = (el) => { const cs = getComputedStyle(el), out = [], re = /rgba?\([^)]+\)/g; let m; while ((m = re.exec(cs.backgroundImage))) out.push(parse(m[0])); if (!out.length) out.push(parse(cs.backgroundColor)); return out.filter((x) => x && x.a > 0.5); };
+    return [...document.querySelectorAll('#famous .famous-mini, #famous .famous-tile')].filter((b) => b.dataset.live === '1' && b.getAttribute('aria-current') !== 'true').map((b) => {
+      const cs = getComputedStyle(b), af = getComputedStyle(b, '::after'), ink = parse(cs.color), li = lum(ink);
+      let c = 99;
+      for (const f of faces(b)) { const lf = lum(f); c = Math.min(c, (Math.max(li, lf) + 0.05) / (Math.min(li, lf) + 0.05)); }
+      return { story: b.dataset.story === '1', alpha: ink.a, ink: li, contrast: c, weight: Number(cs.fontWeight), hue: cs.getPropertyValue('--h').trim(), dot: af.content !== 'none' && af.content !== 'normal' && af.content !== '' };
+    });
+  });
+  // (the lifted ink against the plain ink of a key of the same hue: brighter by night, darker by day)
+  const told = (L, night) => {
+    const a = L.filter((x) => x.story), b = L.filter((x) => !x.story);
+    const lifted = a.filter((x) => { const q = b.find((y) => y.hue === x.hue); return !q || (night ? x.ink > q.ink + 0.02 : x.ink < q.ink - 0.004); }).length;
+    return { a, b, lifted, least: L.length ? Math.min(...L.map((x) => x.contrast)) : 0, leastPlain: b.length ? Math.min(...b.map((x) => x.contrast)) : 0,
+      ok: a.length >= 3 && b.length >= 3 && L.every((x) => !x.dot && x.alpha > 0.99 && x.contrast >= 4.5) && a.every((x) => x.weight >= 700) && b.every((x) => x.weight <= 520) && lifted === a.length };
+  };
+  const mk = await marksIn(P);
+  await P.evaluate(() => window.fn.famous.go('hyperbolic-triangles')); await waitFrames(P, 6);
+  const mt = await marksIn(P);
+  const K = told(mk, true), T = told(mt, true);
+  // (and by day)
+  const { ctx: lc, page: LP } = await open({ viewport: { width: 1100, height: 800 }, colorScheme: 'light' }, 'k=*642&print=jets', true, true);
+  await LP.click('#famous-key'); await LP.waitForFunction(() => window.fn.famous.state().open); await waitFrames(LP, 4);
+  const lk = await marksIn(LP);
+  await LP.evaluate(() => window.fn.famous.go('hyperbolic-triangles')); await waitFrames(LP, 6);
+  const lt = await marksIn(LP);
+  await lc.close();
+  const DK = told(lk, false), DT = told(lt, false);
+  const two = (v) => v.toFixed(2);
+  ok(K.ok && T.ok && DK.ok && DT.ok, 'in the catalog no key has a dot; a group whose card has a history has its sign in a lifted ink (brighter by night, darker by day) and a heavy hand, and the others have the ink every sign had in a thinner hand; no sign is faded, and each reads at 4.5 to 1 or better against its own key, on the kinds and in an open bag, by night and by day',
+    `(by night, the kinds: ${K.a.length} with a history, ${K.b.length} without, the least contrast ${two(K.least)}; the triangles: ${T.a.length} and ${T.b.length}, ${two(T.least)}; by day: ${DK.a.length} and ${DK.b.length}, ${two(DK.least)}; ${DT.a.length} and ${DT.b.length}, ${two(DT.least)}; weights ${K.a[0] ? K.a[0].weight : '?'} and ${K.b[0] ? K.b[0].weight : '?'})`);
+
+  // ---- the catalog: two fingers down on a trackpad go up a level, up comes back; the tail of a swipe is no second swipe
+  const fs = () => P.evaluate(() => { const s = window.fn.famous.state(); return { open: s.open, level: s.level, cat: s.cat, cameFrom: s.cameFrom, downTo: s.downTo, sliding: s.slide.on, zoom: window.fn.state().zoom }; });
+  const box = await P.evaluate(() => { const r = document.querySelector('#famous .famous-sheet').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  // (a trackpad's stream: whole pixels, a little of it across, sixty to the second; `n` events of `dy` each)
+  const pad = async (dy, n = 6) => { await P.mouse.move(box.x, box.y); for (let i = 0; i < n; i++) { await P.mouse.wheel(0.5, dy); await P.waitForTimeout(16); } };
+  const calm = async () => { await P.waitForFunction(() => !window.fn.famous.state().slide.on, null, { timeout: 5000 }).catch(() => null); await P.waitForTimeout(320); };
+  const w0 = await fs();
+  await pad(-24); await calm();
+  const w1 = await fs();
+  await pad(24); await calm();
+  const w2 = await fs();
+  ok(w0.level === 1 && w0.cat === 'hyperbolic-triangles' && w1.open && w1.level === 0 && w1.cameFrom === 'hyperbolic-triangles' && w2.level === 1 && w2.cat === 'hyperbolic-triangles' && w2.cameFrom === null,
+    'in an open bag two fingers down on a trackpad go up a level, to the kinds, as a finger\'s pull does; two fingers up then bring back the bag one was looking at',
+    `(${w0.cat} → level ${w1.level}, from ${w1.cameFrom} → level ${w2.level}, ${w2.cat})`);
+  // one long swipe with its tail (forty events going on for half a second and more) is one step
+  await pad(-30, 40); await calm();
+  const w3 = await fs();
+  ok(w3.open && w3.level === 0, 'a swipe down with a long tail is one step up, not two: the sheet is still open, on the kinds', `(open ${w3.open}, level ${w3.level})`);
+  // a mouse's wheel is no swipe (its notches as Chrome on a Mac tells of them: 4 px, and one notch in the old count)
+  const notches = (dir) => P.evaluate(async ([x, y, dir]) => {
+    const el = document.elementFromPoint(x, y);
+    for (let i = 0; i < 4; i++) {
+      const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: 0, deltaY: dir * 4, deltaMode: 0 });
+      Object.defineProperty(e, 'wheelDeltaY', { value: -dir * 120 }); Object.defineProperty(e, 'wheelDeltaX', { value: 0 });
+      el.dispatchEvent(e);
+      await new Promise((r) => setTimeout(r, 34));
+    }
+  }, [box.x, box.y, dir]);
+  await P.waitForTimeout(400);
+  await notches(1); await calm();
+  const w4 = await fs();
+  await notches(-1); await calm();
+  const w4b = await fs();
+  ok(w4.open && w4.level === 0 && w4b.open && w4b.level === 0, 'a mouse\'s wheel there is no swipe: its notches, either way, change no level and put nothing away', `(away from the hand: open ${w4.open}, level ${w4.level}; towards it: open ${w4b.open}, level ${w4b.level})`);
+  // from the kinds two fingers down put the sheet away, and the swipe's tail does not reach the picture under it
+  await pad(-24, 30); await P.waitForTimeout(500);
+  const w5 = await fs();
+  ok(!w5.open && Math.abs(w5.zoom - w0.zoom) < 1e-9, 'from the kinds two fingers down put the sheet away, as a finger\'s pull does, and what is left of the swipe does not zoom the picture under it', `(open ${w5.open}; zoom ${w5.zoom})`);
+  await xc.close();
+
+  // ---- the same under a finger, on a tablet: a pull down, then a swipe up
+  const pad10 = { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true, colorScheme: 'dark' };
+  ({ ctx: xc, page: P } = await open(pad10, 'k=3333&print=jets', true, true));
+  await P.tap('#famous-key'); await P.waitForFunction(() => window.fn.famous.state().open); await waitFrames(P, 4);
+  const cdp = await xc.newCDPSession(P);
+  const sheet = await P.evaluate(() => { const r = document.querySelector('#famous .famous-sheet').getBoundingClientRect(); return { x: r.left + r.width / 2, top: r.top, h: r.height }; });
+  const finger = async (y0, y1) => {
+    const pt = (y) => [{ x: Math.round(sheet.x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(y0) });
+    for (let i = 1; i <= 10; i++) { await P.waitForTimeout(16); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(y0 + ((y1 - y0) * i) / 10) }); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await P.waitForFunction(() => !window.fn.famous.state().slide.on, null, { timeout: 5000 }).catch(() => null); await P.waitForTimeout(300);
+  };
+  const f0 = await fs();
+  await finger(sheet.top + 0.7 * sheet.h, sheet.top + 0.25 * sheet.h);
+  const f1 = await fs();
+  await finger(sheet.top + 0.3 * sheet.h, sheet.top + 0.85 * sheet.h);
+  const f2 = await fs();
+  await finger(sheet.top + 0.7 * sheet.h, sheet.top + 0.25 * sheet.h);
+  const f3 = await fs();
+  ok(f0.level === 0 && !!f0.downTo && f1.level === 1 && f1.cat === f0.downTo && f2.level === 0 && f2.cameFrom === f1.cat && f3.level === 1 && f3.cat === f1.cat,
+    'under a finger: on the kinds a swipe up goes down into the bag of the group on the page; a pull down comes up to the kinds; and a swipe up brings that bag back',
+    `(the kinds → ${f1.cat} → level ${f2.level}, from ${f2.cameFrom} → ${f3.cat})`);
+  await cdp.detach().catch(() => null);
+  await xc.close();
+
+  // ---- Time + Color: a generator under the pointer is its own line, or its own centre, and no more
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=*632&print=jets', true, true));
+  const drawn = () => P.evaluate(() => {
+    const c = document.getElementById('tc-over'), o = window.fn.tc().over;
+    if (!c || c.hidden || !c.width) return { on: o.on, type: o.type, n: 0, box: null, total: 0 };
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[4 * (y * c.width + x) + 3] > 40) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return { on: o.on, type: o.type, n, total: c.width * c.height, box: n ? [x1 - x0 + 1, y1 - y0 + 1] : null, dpr: c.width / c.clientWidth };
+  });
+  const openCard = async () => { await P.click('#print-pick'); await waitFrames(P, 3); await P.click('#print-tc'); await waitFrames(P, 6); };
+  await openCard();
+  await P.hover('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(P, 6);
+  const g1 = await drawn();
+  // (a line three px wide with its halo, from side to side of the picture: under a hundredth of the canvas. The piece
+  // and its copy, filled, were several times that.)
+  ok(g1.on && g1.type === 'mirror' && g1.n > 400 && g1.n < 0.012 * g1.total, 'on ∗632 a mirror under the pointer is drawn as its own line across the picture and nothing else: no piece, no copy, no arrow', `(${g1.n} px of ${g1.total}: ${(100 * g1.n / g1.total).toFixed(2)} in a hundred; ${g1.box ? g1.box.join(' by ') : '-'})`);
+  await P.fill('#custom-in', '333').catch(() => null);
+  await P.waitForFunction(() => window.fn.state().sig === '333', null, { timeout: 8000 }).catch(() => null); await waitFrames(P, 4);
+  if (!(await P.evaluate(() => window.fn.tc().card.open))) await openCard();
+  await P.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(P, 6);
+  const g2 = await drawn();
+  ok(g2.on && g2.type === 'turn' && g2.n > 100 && !!g2.box && g2.box[0] <= 34 * g2.dpr && g2.box[1] <= 34 * g2.dpr, 'on 333 a rotation under the pointer is drawn as its centre alone: a dot in a ring, all of it within 34 px', `(${g2.n} px, in a box of ${g2.box ? g2.box.map((v) => Math.round(v / g2.dpr)).join(' by ') : '-'} px)`);
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+  await xc.close();
+}, 16);
+
+// His note of Fri 11 Dec 2026, 10:27, on `∗223` on his iPad, the stereographic view, the Jets, Play on: "The
+// stereographic view of the jets seems broken. I have a circular thing in the middle and the thing outside. Yeah
+// there's like a sharp transition ... The 3D globe works fine ... It's like a circular rotation inside and outside."
+// The moving picture is drawn in two passes: the first lays the dye out on a sheet (a stereographic picture out to the
+// radius 2), the second reads that sheet where 1 + z > 0.56 and the dye itself beyond. The view's matrix for "beyond"
+// was the scratch array the first pass had just written into (fluid-sphere-gl.js, since the refactor of Thu 10 Dec),
+// so beyond the circle of stereographic radius sqrt(1.44 / 0.56) the picture was turned wrongly.
+section('his note of Fri 11 Dec 2026, 10:27 ("The stereographic view of the jets seems broken. I have a circular thing in the middle and the thing outside ... a sharp transition"): under Play the sphere\'s Jets are one picture in the stereographic view, with no circle where the moving picture passes from its sheet to the dye itself', async () => {
+  const err0 = errors.length;
+  const desk = { viewport: { width: 1100, height: 800 }, colorScheme: 'dark' };
+  const rows = [];
+  for (const sig of ['*532', '*223']) {
+    const { ctx, page: P } = await openBare(desk, `k=${sig}&chart=stereo&print=jets&play=1`);
+    await P.waitForFunction(() => { const s = window.fn.state(); return s.chart === 'stereo' && s.moving; }, null, { timeout: 15000 }).catch(() => null);
+    await P.waitForTimeout(4500);
+    const geo = await P.evaluate(() => { const pv = window.fn.disc.paintView(), c = document.getElementById('stage2').getBoundingClientRect(), s = window.fn.state(); return { S: pv.sphereGeom ? pv.sphereGeom.S : 0, w: c.width, h: c.height, chart: s.chart, moving: s.moving }; });
+    const got = [];
+    for (let i = 0; i < 4; i++) {
+      const b64 = (await P.locator('#stage2').screenshot()).toString('base64');
+      got.push(await P.evaluate(async ([b64, S, cw]) => {
+        const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+        const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+        const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, cv.width, cv.height).data, w = cv.width, h = cv.height, k = w / cw;
+        const cx = w / 2, cy = h / 2, R = S * Math.sqrt(1.44 / 0.56) * k, gap = 3 * k;
+        const at = (x, y) => { const j = 4 * (Math.round(y) * w + Math.round(x)); return [d[j], d[j + 1], d[j + 2]]; };
+        // (how much the picture changes over 6 px across the circle of radius r, on the average round the circle)
+        const ring = (r) => {
+          let sum = 0, n = 0;
+          for (let a = 0; a < 360; a += 0.5) {
+            const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180);
+            const x0 = cx + (r - gap) * c, y0 = cy + (r - gap) * s, x1 = cx + (r + gap) * c, y1 = cy + (r + gap) * s;
+            if (x0 < 1 || y0 < 1 || x1 < 1 || y1 < 1 || x0 > w - 2 || y0 > h - 2 || x1 > w - 2 || y1 > h - 2) continue;
+            const p = at(x0, y0), q = at(x1, y1);
+            sum += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); n++;
+          }
+          return n >= 300 ? sum / n : -1;
+        };
+        return { seam: ring(R), in60: ring(0.6 * R), in75: ring(0.75 * R), in88: ring(0.88 * R), R: R / k };
+      }, [b64, geo.S, geo.w]));
+      await P.waitForTimeout(450);
+    }
+    await ctx.close();
+    // (against the picture's own change over the same 6 px, on three circles inside it)
+    const ratio = got.map((m) => m.seam / Math.max(1, (m.in60 + m.in75 + m.in88) / 3));
+    rows.push({ sig, geo, got, worst: Math.max(...ratio), measured: got.every((m) => m.seam >= 0 && m.in60 >= 0 && m.in75 >= 0 && m.in88 >= 0) });
+  }
+  for (const r of rows) {
+    // (with the fault the change across the circle was 1.9 to 4.1 times the change across the circles inside; mended, 0.8 to 0.9)
+    ok(r.geo.chart === 'stereo' && r.geo.moving && r.measured && r.worst < 1.4,
+      `${r.sig}, stereographic, Play on: across the circle where the moving picture's second pass leaves the first pass's sheet the picture changes no more than it does across circles inside it: one picture, no "circular thing in the middle and the thing outside"`,
+      `(the circle at ${r.got[0] ? r.got[0].R.toFixed(0) : '?'} px of a picture ${r.geo.w.toFixed(0)} px wide; in four frames the change across it was ${r.got.map((m) => m.seam.toFixed(0)).join(', ')}, across the circles inside ${r.got.map((m) => ((m.in60 + m.in75 + m.in88) / 3).toFixed(0)).join(', ')}: at most ${r.worst.toFixed(2)} times)`);
+  }
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 4).join(' | '));
+}, 4);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

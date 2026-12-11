@@ -586,6 +586,16 @@ const shortSide = () => !!shortSideMq && shortSideMq.matches && !document.docume
 let mainTab = 'pattern';
 let decomposing = !workEl;
 const decBtn = $('dec'), infoBtn = $('info-btn');
+/** What the scissors say on a surface that has nothing to cut and nothing to adjust (say() grays them there). */
+const RIGID_SAYS = 'No adjustable parameters';
+let decTitle = null;
+/** The scissors are off, to a reader of the screen, where a press would open nothing: on such a surface, while they
+ *  are not on. (Scissors that are on can always be put away.) */
+const syncDecOff = () => {
+  if (!decBtn) return;
+  const off = String(decBtn.dataset.none === '1' && !decomposing);
+  if (decBtn.getAttribute('aria-disabled') !== off) decBtn.setAttribute('aria-disabled', off);
+};
 let about = null;
 const infoUp = () => !!(about && about.isOpen());
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing && !shortSide());
@@ -653,7 +663,7 @@ function setDecompose(on, quiet = false) {
   decomposing = on;
   if (workEl) workEl.dataset.dec = on ? '1' : '0';
   if (barEl) barEl.dataset.dec = on ? '1' : '0';
-  if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
+  if (decBtn) { decBtn.setAttribute('aria-pressed', String(on)); syncDecOff(); }
   if (!changed) return;
   if (on && workEl) closeGuests();
   setToy(toyDue(), { quiet: true });
@@ -1321,6 +1331,19 @@ function say(text = null, tone = '') {
   if (cutBtn.disabled !== !ready) cutBtn.disabled = !ready;
   const none = !ready && !cutLeft();
   if (cutBtn.dataset.none !== (none ? '1' : '0')) { cutBtn.dataset.none = none ? '1' : '0'; cutBtn.title = none ? 'Nothing is left to cut on this surface' : ''; }
+  // (a surface with nothing to cut and no cut to adjust has no number of its own: the scissors are gray, and a press
+  //  says so. His note of Thu 10 Dec 2026, 17:28: "if an orbifold has no adjustable parameter, the cut button should
+  //  look grayed out. And when I click it, maybe it'll give a message, something like no adjustable parameters")
+  if (decBtn) {
+    const rigid = !cutLeft() && cutsOf(m).length === 0;
+    if (decBtn.dataset.none !== (rigid ? '1' : '0')) {
+      decBtn.dataset.none = rigid ? '1' : '0';
+      if (!decTitle) decTitle = { title: decBtn.title, label: decBtn.getAttribute('aria-label') || '' };
+      decBtn.title = rigid ? RIGID_SAYS + ': this surface has one shape only' : decTitle.title;
+      decBtn.setAttribute('aria-label', rigid ? `${decTitle.label}: ${RIGID_SAYS.toLowerCase()}, this surface has one shape only` : decTitle.label);
+    }
+    syncDecOff();
+  }
   { const h3 = $('hint3'); if (h3 && stage.ok && h3.dataset.none !== (none ? '1' : '0')) h3.dataset.none = none ? '1' : '0'; }
   if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) { const v = String(Number(li.dataset.step) === next); if (li.dataset.on !== v) li.dataset.on = v; } }
   let nextSub;

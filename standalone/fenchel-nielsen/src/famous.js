@@ -7,6 +7,7 @@ import { sigTextOf as canonicalSigTextOf } from './signature.js';
 import { attachPull } from './sheet-pull.js';
 import { GLIDE, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slidePace, glidePlan, glidePace, glideBlur, glideTop, glideThrift } from './slide.js';
 import { createWheelTail } from './wheel-tail.js';
+import { createWheelKind } from './wheel-kind.js';
 
 /** The showcase: every entry has a card there, opened by #id=<its id>. */
 export const SHOWCASE = 'https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html';
@@ -555,6 +556,14 @@ export const SWIPE = { far: 56, slope: 0.85, ms: 700 };
  *  `cooldown` of 380 ms and a `tailMs` of 120 here: the least time, and the silence, before another swipe would be
  *  heard at all, and a swipe begun sooner was lost with its own tail (his note of 10:56 that day). */
 export const WHEEL = { slop: 8, endMs: 100, commit: 0.35, again: 160 };
+/** A swipe up or down over the sheet (his notes of Fri 11 Dec 2026, 10:15 and 10:18: "the swipe down should go up a
+ *  level of catalog and swipe up again should dismiss it"; "swiping up should bring me back to the original ... I was
+ *  looking at"). Down, as a finger's pull down does: from an open bag up to the kinds, and from the kinds the sheet is
+ *  put away. Up, from the kinds: back down into the bag one came up from, or the bag of the group on the page.
+ *  `far`: how far two fingers on a trackpad go, or one on the glass, before it is a swipe; `steep`: at least this many
+ *  px up or down for each px across; `quiet`: after a swipe that closed the sheet, its tail is kept from the page
+ *  until the stream has stopped for so long (ms), `guard` at most. */
+export const VSWIPE = { far: 44, steep: 1.2, quiet: 140, guard: 1500 };
 export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, onEvent = null, from = null } = {}) {
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const emitEvent = (ev) => {
@@ -563,6 +572,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     }
   };
   let tree = null, open = false, at = null, focusOn = null, laid = null, keepOn = null;
+  let cameFrom = null;            // the bag the kinds were reached from by a step up, while the sheet stays open
   let lastRoom = null;
   let bagCache = null;            // { cols, rows, minis: [{ el, entry, hue }], bags: [{ el, cat }] }
   let warmState = null;           // Incremental slice state for warmStep()
@@ -814,7 +824,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }
   // Spring-driven board glides with motion blur (thrifty fallback disables mid-glide blur updates on frame drops).
   const noMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let sliding = null, slideN = 0, upN = 0, dragX = 0, pair = null, glideV = 0, glideMs = 0;
+  let sliding = null, slideN = 0, upN = 0, downN = 0, dragX = 0, pair = null, glideV = 0, glideMs = 0;
   // (a browser that was seen to lose a frame to a redraw of the blur: from then on the blur is put on once in a
   //  glide and taken off once. `thriftSet`: the checks set it one way or the other)
   let dear = false, thriftSet = null;
@@ -1040,12 +1050,50 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     run = glide([{ node: ghost, from: a.out, to: b.out }, { node: board, from: a.in, to: b.in }], { v0, up: true, done: () => { if (ghost.parentNode) ghost.remove(); delete els.body.dataset.rising; if (run && sliding === run) sliding = null; } });
     sliding = run.running() ? run : null;
   }
+  /** Play the push down into a bag, already rendered: the kinds (their copy) go up and out, and the bag's board
+   *  comes in from below, the two a room's height apart all the way. The way back of `rise`. */
+  function sink(ghost, v0 = 0) {
+    const room = els.body && els.body.clientHeight ? els.body.clientHeight : 0;
+    putAt(board, 0, 0);
+    if (!ghost || !room || noMotion()) { if (ghost && ghost.parentNode) ghost.remove(); return; }
+    els.body.appendChild(ghost);
+    const o = els.body.getBoundingClientRect(), span = Math.max(room, ghost.getBoundingClientRect().bottom - o.top);
+    els.body.dataset.rising = '1';                                           // (nothing of the two makes the room scroll on its way)
+    slideN++; downN++;
+    const a = slidePlan(0, 1, span, 0), b = slidePlan(0, 1, span, 1);
+    let run = null;
+    run = glide([{ node: ghost, from: a.out, to: b.out }, { node: board, from: a.in, to: b.in }], { v0, up: true, done: () => { if (ghost.parentNode) ghost.remove(); delete els.body.dataset.rising; if (run && sliding === run) sliding = null; } });
+    sliding = run.running() ? run : null;
+  }
+  /** Where a step down from the kinds leads: the bag one came up from, or the bag of the group on the page. */
+  function downTo() {
+    if (!tree) return null;
+    if (cameFrom && opens(cameFrom)) return cameFrom;
+    const now = current(), c = tree.cats.find((x) => x.n > 0 && x.entries.some((e) => e.live && e.text === now));
+    return c ? c.id : null;
+  }
+  /** Step down from the kinds into a bag by a push (a swipe up): the kinds go up and out, its board comes from below. */
+  function dive(v0 = 0) {
+    const cat = open && !at ? downTo() : null;
+    if (!cat) return false;
+    cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0;
+    endSlide();
+    const ghost = noMotion() ? null : ghostOf();
+    at = cat; cameFrom = null;
+    board.removeAttribute('data-from');
+    render();
+    if (ghost) board.dataset.from = 'below';                                 // (a board that comes by a push does not pop)
+    sink(ghost, typeof v0 === 'number' && v0 > 0 ? v0 : 0);
+    emitEvent({ kind: 'down', from: '', cat, v: Math.round(typeof v0 === 'number' && v0 > 0 ? v0 : 0), ms: Math.round(glideMs || 0) });
+    return true;
+  }
   /** Step out from an open category up to the top-level bags grid (y0/v0 from vertical pull gesture). */
   function back(y0 = 0, v0 = 0) {
     if (!open || !at) return;
     cancelWheel(false); cancelMouseDrag(false); dragOn = false; dragX = 0;
     endSlide();
     const prevAt = at;
+    cameFrom = at;
     const from = typeof y0 === 'number' && y0 > 0 ? y0 : 0;
     const ghost = noMotion() ? null : ghostOf();
     focusOn = at; at = null;
@@ -1058,7 +1106,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function close(silent = false) {
     if (!open) return;
     const prevAt = at || '';
-    open = false;
+    open = false; cameFrom = null;
     cancelWheel(false); cancelMouseDrag(false);
     wheelLocked = false; clearTimeout(wheelTakeTimer); wheelTakeTimer = 0; suppressClickUntil = 0;
     endSlide(); dragOn = false; dragX = 0;                                   // (nothing is left half-way on a sheet that is put away)
@@ -1105,6 +1153,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     endSlide();
     const prevAt = at || '';
     at = cat && opens(cat) ? cat : null;
+    cameFrom = null;
     if (open) {
       board.removeAttribute('data-from');
       render();
@@ -1116,7 +1165,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       if (!b.disabled && opens(b.dataset.open)) {
         const prevAt = at || '';
         endSlide();
-        at = b.dataset.open;
+        at = b.dataset.open; cameFrom = null;
         board.removeAttribute('data-from');
         render();
         emitEvent({ kind: 'cat', from: prevAt, cat: at });
@@ -1416,6 +1465,13 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   dlg.addEventListener('touchend', (ev) => {
     const was = hasTouch0, wasDrag = dragOn;
     hasTouch0 = false;
+    // (on the kinds, a finger's swipe up: back down into the bag one came up from. Not where the kinds themselves
+    //  have more below to scroll to, and not a slow drag.)
+    if (was && touchIn && !at && open && !wasDrag && ev.changedTouches && ev.changedTouches.length === 1 && !(ev.touches && ev.touches.length) && !(pull && pull.state().pulling)) {
+      const dx = ev.changedTouches[0].clientX - touchX0, dy = ev.changedTouches[0].clientY - touchY0, ms = clock() - touchT0;
+      const more = els.body.scrollHeight > els.body.clientHeight + 1 && els.body.scrollTop + els.body.clientHeight < els.body.scrollHeight - 1;
+      if (-dy >= VSWIPE.far && -dy >= VSWIPE.steep * Math.abs(dx) && ms <= SWIPE.ms && !more && dive((-dy / Math.max(60, ms)) * 1000)) { suppressClickUntil = clock() + 250; return; }
+    }
     if (!was || !touchIn || !at || !ev.changedTouches || ev.changedTouches.length !== 1 || (ev.touches && ev.touches.length)) { if (!(ev.touches && ev.touches.length)) dropDrag(); return; }
     if (wasDrag) suppressClickUntil = clock() + 250;
     const dx = ev.changedTouches[0].clientX - touchX0, dy = ev.changedTouches[0].clientY - touchY0;
@@ -1522,9 +1578,63 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     wheelTimer = setTimeout(wheelFinish, WHEEL.endMs);
     return true;
   }
+  // ---- a trackpad's swipe up or down (VSWIPE) ------------------------------------------------------------------------
+  const vKind = createWheelKind(), vTail = createWheelTail();
+  let vAcc = 0, vAccX = 0, vAt = -1e9, vLocked = false, vLockedAt = -1e9, vTaken = 0;
+  /** The tail of a swipe that closed the sheet would go on to the page under it, and zoom or slide its picture: it is
+   *  kept from the page until it has stopped. */
+  function guardTail() {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    const t0 = clock();
+    let last = t0;
+    const eat = (ev) => {
+      const now = clock();
+      if (now - last > VSWIPE.quiet || now - t0 > VSWIPE.guard) { window.removeEventListener('wheel', eat, true); return; }
+      last = now;
+      if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+    };
+    window.addEventListener('wheel', eat, { capture: true, passive: false });
+  }
+  /** Two fingers up or down on a trackpad, over the sheet; true where the event was taken. A mouse's wheel is none. */
+  function swipeWheelV(ev) {
+    const scale = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? (els.body && els.body.clientHeight ? els.body.clientHeight : 400) : 1;
+    const dx = (Number(ev.deltaX) || 0) * scale, dy = (Number(ev.deltaY) || 0) * scale, absX = Math.abs(dx), absY = Math.abs(dy);
+    const t = stamp(ev);
+    if (vKind.kind(ev, t) !== 'pad') return false;
+    if (!(absY > absX) || !absY) return false;
+    // (a board with more to show that way scrolls first: a swipe is made where it can go no further)
+    const body = els.body;
+    if (body.scrollHeight > body.clientHeight + 1 && (dy < 0 ? body.scrollTop > 0 : body.scrollTop + body.clientHeight < body.scrollHeight - 1)) { vAcc = 0; vAccX = 0; return false; }
+    if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+    const now = clock();
+    if (vLocked) {
+      // (the tail of the swipe that was taken. Or a new swipe: one that shows in the tail, or the first event after
+      //  the stream had stopped; and it waits for the last push to be at rest)
+      const anew = vTail.paused(dy, t, WHEEL.endMs) ? vTail.anew(dy, t) : vTail.told(dy, t);
+      if (!anew || sliding || now - vLockedAt < WHEEL.again) return true;
+      vLocked = false;
+      vAcc = -vTail.carried(); vAccX = 0;
+    } else {
+      if (now - vAt > 150) { vAcc = 0; vAccX = 0; }
+      vAcc += -dy; vAccX += -dx;                                             // (as the fingers go: down is above zero)
+    }
+    vAt = now;
+    if (Math.abs(vAcc) < VSWIPE.far || Math.abs(vAcc) < VSWIPE.steep * Math.abs(vAccX)) return true;
+    const down = vAcc > 0, pace = Math.min(3000, vTail.pace() * 1000 || 0);
+    vAcc = 0; vAccX = 0;
+    let took = false;
+    if (down) {
+      if (at) { back(0, pace); took = true; }
+      else { close(); guardTail(); return true; }
+    } else if (!at) took = dive(pace);
+    if (took) { vLocked = true; vLockedAt = now; vTaken++; vTail.begin(dy > 0 ? 1 : -1, t); }
+    return true;
+  }
   const onWheel = (ev) => {
     const tEl = elOf(ev);
     const inSheet = !!(tEl && tEl.closest('.famous-sheet'));
+    if (open && inSheet && !ev.ctrlKey && !dragOn && !wheelOn && swipeWheelV(ev)) return;
     if (open && at && inSheet && !ev.ctrlKey && !dragOn && swipeWheel(ev)) return;
     if (wheelOn) { if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault(); return; }
     holdWheel(ev);
@@ -1606,12 +1716,15 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       while (!warmStep()) {}
     },
     isOpen: () => open,
+    /** From the kinds, back down into the bag one came up from (or the bag of the group on the page). */
+    dive: () => dive(),
     summary: () => ({
       open,
       level: at ? 1 : 0,
       cat: at || '',
       slideN,
       upN,
+      downN,
       glideV: Math.round(glideV || 0),
       glideMs: Math.round(glideMs || 0),
     }),
@@ -1626,7 +1739,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     state: () => ({
       open, level: at ? 1 : 0, cat: at, pull: pull ? pull.state() : null,
       before: beside(-1) ? beside(-1).id : null, after: beside(1) ? beside(1).id : null, from: board.dataset.from || '',
-      slide: { on: !!sliding, n: slideN, up: upN, drag: dragX, beside: pair ? pair.cat.id : null, v: glideV, ms: glideMs, thrift: thrifty(), dear, warm: !!at && warmFor === at, ghosts: els.body && els.body.querySelectorAll ? els.body.querySelectorAll('.famous-ghost').length : 0 },
+      cameFrom, downTo: open && !at ? downTo() : null, vSwipes: vTaken,
+      slide: { on: !!sliding, n: slideN, up: upN, down: downN, drag: dragX, beside: pair ? pair.cat.id : null, v: glideV, ms: glideMs, thrift: thrifty(), dear, warm: !!at && warmFor === at, ghosts: els.body && els.body.querySelectorAll ? els.body.querySelectorAll('.famous-ghost').length : 0 },
       cols: laid ? laid.cols : 0,
       key: laid && laid.level === 1 ? laid.key : 0,
       fits: laid && laid.level === 1 ? laid.fits : true,

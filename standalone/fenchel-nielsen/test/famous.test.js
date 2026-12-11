@@ -990,7 +990,7 @@ test('T1.9e: catalog glide emits glide-done telemetry with 1st/2nd-half frame ti
   }
 });
 
-test('entries with significant history (>= 3 events) carry story: true, render data-story="1" with CSS dot, and keyOfSig separates *2323 from *2233', () => {
+test('entries with significant history (>= 3 events) carry story: true, render data-story="1" with a lifted ink (no dot), the others a thinner hand, and keyOfSig separates *2323 from *2233', () => {
   const stories = storyIdsOf();
   assert.equal(SIGNIFICANT_EVENTS, 3);
   assert.equal(stories.has('star-532'), true);
@@ -1001,7 +1001,14 @@ test('entries with significant history (>= 3 events) carry story: true, render d
     const hasStory = (CARDS[e.id]?.events?.length || 0) >= SIGNIFICANT_EVENTS;
     assert.equal(!!e.story, hasStory, `${e.id}: story flag matches CARDS events (${CARDS[e.id]?.events?.length || 0})`);
   }
-  assert.match(css, /\.famous-mini\[data-story="1"\]::after,\s*\.famous-tile\[data-story="1"\]::after/);
+  // (his note of Thu 10 Dec 2026, 17:31: no dot. The keys with a history have a lifted ink of their own, set by day
+  //  and in both of the night's blocks; the others a thinner hand, in the ink every key had. No sign is faded: at 0.66
+  //  of its ink every sign of the others read at under 4.5 to 1 against its key.)
+  assert.doesNotMatch(css, /\[data-story="1"\]::after/);
+  assert.match(css, /\.famous-mini\[data-live="1"\]\[data-story="1"\]:not\(\[aria-current="true"\]\),\s*\.famous-tile\[data-live="1"\]\[data-story="1"\]:not\(\[aria-current="true"\]\)\s*\{\s*color: hsl\(var\(--h\), var\(--f-story-s\), var\(--f-story-l\)\);\s*\}/);
+  assert.match(css, /\.famous-mini\[data-live="1"\]:not\(\[data-story="1"\]\):not\(\[aria-current="true"\]\),\s*\.famous-tile\[data-live="1"\]:not\(\[data-story="1"\]\):not\(\[aria-current="true"\]\)\s*\{\s*font-weight: 500;\s*\}/);
+  assert.equal((css.match(/--f-story-l: \d+%;/g) || []).length, 3);
+  assert.doesNotMatch(css, /--f-plain/);
   assert.notEqual(keyOfSig(parseSignature('*2323')), keyOfSig(parseSignature('*2233')));
   assert.equal(keyOfSig(parseSignature('*452')), keyOfSig(parseSignature('*245')));
 
@@ -1043,6 +1050,31 @@ test('entries with significant history (>= 3 events) carry story: true, render d
     const st1 = sheet.state();
     assert.equal(st1.keys.find((k) => k.id === 'rosette-star-8').story, true);
     assert.equal(st1.keys.find((k) => k.id === 'rosette-7').story, false);
+    // (his notes of Fri 11 Dec 2026, 10:15 and 10:18: a swipe down goes up a level, and a swipe up goes back down to
+    //  where one was. The step down, asked for by itself: from the kinds into the bag one came up from; and on a
+    //  sheet that shows the kinds without having come up from a bag, into the bag of the group on the page.)
+    assert.equal(st1.cameFrom, null);
+    assert.equal(sheet.dive(), false, 'in a bag there is no step down');
+    sheet.back();
+    const st2 = sheet.state();
+    assert.equal(st2.level, 0);
+    assert.equal(st2.cameFrom, 'rosettes');
+    assert.equal(st2.downTo, 'rosettes');
+    assert.equal(sheet.dive(), true);
+    const st3 = sheet.state();
+    assert.equal(st3.level, 1);
+    assert.equal(st3.cat, 'rosettes');
+    assert.equal(st3.cameFrom, null, 'the way back is used once');
+    assert.equal(st3.slide.down, 0, 'no push without a board to copy; the step is taken all the same');
+    sheet.go(null);
+    const st4 = sheet.state(), bagOf3333 = FAMOUS.entries.find((e) => e.sig === '3333').cat;
+    assert.equal(st4.level, 0);
+    assert.equal(st4.cameFrom, null, 'the kinds reached by a key are not reached from a bag');
+    assert.equal(st4.downTo, bagOf3333, 'then the step down leads to the bag of the group on the page');
+    assert.equal(sheet.dive(), true);
+    assert.equal(sheet.state().cat, bagOf3333);
+    sheet.back(); sheet.close(); sheet.open();
+    assert.equal(sheet.state().cameFrom, null, 'a sheet that was put away has forgotten where it came up from');
   } finally {
     globalThis.document = prevDoc; globalThis.Element = prevEl; globalThis.getComputedStyle = prevGcs;
   }

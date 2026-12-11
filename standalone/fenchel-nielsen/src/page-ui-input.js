@@ -1279,6 +1279,24 @@ export function installPageInputListeners(deps) {
   };
   const emitNoop = (control, reason) => dispatchUiNoop(control, curSigText(), reason);
 
+  // A few words over a key of the bar, for the two seconds they take to read: why a press did nothing.
+  let noteEl = null, noteTimer = 0;
+  const keyNote = (btn, text, ms = 2200) => {
+    const foot = btn && btn.closest ? btn.closest('.win-foot') : null;
+    if (!foot) return;
+    if (!noteEl) { noteEl = document.createElement('div'); noteEl.className = 'key-note'; noteEl.id = 'key-note'; noteEl.setAttribute('role', 'status'); noteEl.setAttribute('aria-live', 'polite'); }
+    if (noteEl.parentNode !== foot) foot.appendChild(noteEl);
+    noteEl.textContent = text;
+    const f = foot.getBoundingClientRect(), b = btn.getBoundingClientRect();
+    // (over the key, its right edge on the key's, and inside the bar)
+    noteEl.style.right = `${Math.max(6, Math.round(f.right - b.right))}px`;
+    noteEl.dataset.on = '0';
+    void noteEl.offsetWidth;
+    noteEl.dataset.on = '1';
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { if (noteEl) noteEl.dataset.on = '0'; }, ms);
+  };
+
   // Detect clicks/taps on disabled action controls (browsers suppress native 'click' on <button disabled>)
   if (typeof document !== 'undefined') {
     const ACTION_BTN_SEL = '#cut, #unf-open, #zip-open, #go2, #dec, #views-key, #book-prev, #book-next, #unf-fold, #unf-next, #zip-back, #zip-next';
@@ -1331,6 +1349,9 @@ export function installPageInputListeners(deps) {
     const u = getUnfView(), z = getZipView();
     if ((u && u.isOpen()) || (z && z.isOpen())) { emitNoop('dec', 'guest-open'); return; }
     const was = isDecomposing();
+    // (nothing to cut and nothing to adjust, page.js say(): the key is gray, and a press says why and opens nothing.
+    //  Scissors that are on can still be put away.)
+    if (!was && decBtn.dataset.none === '1') { keyNote(decBtn, 'No adjustable parameters'); emitNoop('dec', 'rigid'); return; }
     setDecompose(!was);
     if (isDecomposing() === was) emitNoop('dec', 'unavailable');
   });
