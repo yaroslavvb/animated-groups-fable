@@ -54,9 +54,10 @@ function assertSO3(R, label = 'R') {
 
 test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChart, and euclidChartOf', () => {
   assert.deepEqual(EUCLID_WALLPAPER_CHARTS, ['plane', 'proj', 'riemann']);
-  // (his note of Sun 6 Dec 2026, 19:38: a frieze opens in its ring, the strip is its second view, and it has no sphere)
-  assert.deepEqual(EUCLID_FRIEZE_CHARTS, ['ring', 'plane']);
-  assert.equal(defaultEuclidChart('frieze'), 'ring');
+  // (his note of Fri 11 Dec 2026, 11:41: "for the frieze patterns, make the flat strip the default view". From Sun 6
+  //  Dec, at his word of that day, a frieze opened in its ring; the ring is its second view now. It has no sphere.)
+  assert.deepEqual(EUCLID_FRIEZE_CHARTS, ['plane', 'ring']);
+  assert.equal(defaultEuclidChart('frieze'), 'plane');
   assert.equal(defaultEuclidChart('wallpaper'), 'plane');
   assert.equal(defaultEuclidChart('rosette'), 'plane');
   assert.equal(defaultEuclidChart(), 'plane');
@@ -99,11 +100,12 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(normEuclidChart('PROJ', 'wallpaper'), 'proj');
   assert.equal(normEuclidChart('ring', 'wallpaper'), 'plane');
   assert.equal(normEuclidChart(3, 'frieze'), 'ring');
-  assert.equal(normEuclidChart('logpolar', 'frieze'), 'ring');
-  assert.equal(normEuclidChart('riemann', 'frieze'), 'ring');
-  assert.equal(normEuclidChart(2, 'frieze'), 'ring');
+  assert.equal(normEuclidChart('logpolar', 'frieze'), 'plane');
+  assert.equal(normEuclidChart('riemann', 'frieze'), 'plane');
+  assert.equal(normEuclidChart(2, 'frieze'), 'plane');
   assert.equal(normEuclidChart('plane', 'frieze'), 'plane');
-  assert.equal(normEuclidChart(undefined, 'frieze'), 'ring');
+  assert.equal(normEuclidChart('ring', 'frieze'), 'ring');
+  assert.equal(normEuclidChart(undefined, 'frieze'), 'plane');
   assert.equal(normEuclidChart(4, 'rosette'), 'logpolar');
   assert.equal(normEuclidChart(2, 'rosette'), 'riemann');
   assert.equal(normEuclidChart('bogus', 'rosette'), 'plane');
@@ -113,7 +115,7 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(nextEuclidChart('riemann', 'wallpaper'), 'plane');
   assert.equal(nextEuclidChart('ring', 'frieze'), 'plane');
   assert.equal(nextEuclidChart('plane', 'frieze'), 'ring');
-  assert.equal(nextEuclidChart('riemann', 'frieze'), 'plane');   // (no such view: taken for the ring, whose next is the strip)
+  assert.equal(nextEuclidChart('riemann', 'frieze'), 'ring');    // (no such view: taken for the strip, whose next is the ring)
   assert.equal(nextEuclidChart('plane', 'rosette'), 'logpolar');
   assert.equal(nextEuclidChart('logpolar', 'rosette'), 'riemann');
   assert.equal(nextEuclidChart('riemann', 'rosette'), 'plane');
@@ -127,11 +129,11 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(euclidChartOf('#k=5.&chart=logpolar', 'rosette'), 'logpolar');
   assert.equal(euclidChartOf('#k=5.&chart=ring', 'rosette'), 'plane');
   assert.equal(euclidChartOf('', 'wallpaper'), 'plane');
-  assert.equal(euclidChartOf(null, 'frieze'), 'ring');
-  assert.equal(euclidChartOf('', 'frieze'), 'ring');
-  assert.equal(euclidChartOf('#k=ii', 'frieze'), 'ring');
+  assert.equal(euclidChartOf(null, 'frieze'), 'plane');
+  assert.equal(euclidChartOf('', 'frieze'), 'plane');
+  assert.equal(euclidChartOf('#k=ii', 'frieze'), 'plane');
   assert.equal(euclidChartOf('#k=ii&chart=plane', 'frieze'), 'plane');
-  assert.equal(euclidChartOf('#k=ii&chart=riemann', 'frieze'), 'ring');   // (an older address of the view that is gone)
+  assert.equal(euclidChartOf('#k=ii&chart=riemann', 'frieze'), 'plane');   // (an older address of the view that is gone)
   assert.equal(euclidChartOf('#k=333', 'wallpaper'), 'plane');
   assert.equal(euclidChartOf('#k=5.', 'rosette'), 'plane');
 

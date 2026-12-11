@@ -16,11 +16,14 @@
 
 import { tcGet, tcSet, tcClear, tcListen, tcImages, tcIsPlain, tcInfo, TC_PERIOD } from './tc-store.js';
 import { tcGroup, tcGenSets, tcRows, tcCheck, valueOfWord } from './tc-kernel.js';
-import { offsetsWith, offsetsOpen, offsetsFit, permId, permShift, permCycles, wordText, gcd } from './tc-group.js';
+import { offsetsWith, offsetsOpen, offsetsFit, countOpen, permId, permShift, permCycles, wordText, gcd } from './tc-group.js';
 import { tcSigOf } from './fluid-domain.js';
+import { sigText } from './model.js';
 import { tcInk } from './jets.js';
 
 const COLOR_COUNTS = [2, 3, 4, 5, 6, 7, 8], TIME_PARTS = [2, 3, 4, 5, 6, 8, 12];
+const PART_WORDS = { 2: 'halves', 3: 'thirds', 4: 'quarters', 5: 'fifths', 6: 'sixths', 8: 'eighths', 12: 'twelfths' };
+const WHY_MS = 2600;   // (how long the card's line says why a gray count is gray, after a press on it)
 const FRACS = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const fresh = () => ({ sig: '', set: 0, n: 1, generic: false, col: [], perms: [], m: 1, time: [] });
@@ -105,6 +108,8 @@ export function createTcDialog(deps) {
   let open = false, tab = 'time', draft = null, armed = null, hover = -1, pinned = -1, lastKey = '', watch = 0, keptPerms = null, drag = null, moving = null;
   let pressing = false, owed = false, soon = [];   // (a pointer is down in the card; a look that waits for it to be let go; looks to come)
   let view = null;      // what the card shows now: { sig, base, grp, sets, gens, rows, a, k, off (why nothing can be set, or '') }
+  const openMemo = { key: '', at: new Map() };   // (which counts have anything to set, for the surface and set that are up)
+  let whyNot = '', whyTimer = 0;   // (what a press on a gray count was told, for the moment the card's line says it)
 
   const mine = () => { const a = tcGet(), m = deps.getModel(); return m && a.sig && a.sig === tcSigOf(m) ? a : fresh(); };
   /** The print that is up draws an assignment with no fluid (the Clocks): nothing of the fluid's limits applies. */
@@ -150,9 +155,21 @@ export function createTcDialog(deps) {
   /** The names of a set's generators: the standard ones a, b, c; a smaller set's by their words in those. */
   const nameOf = (g, set) => (set ? wordText(g.word).replace(/ /g, '') : g.name);
 
-  function chipsHtml(act, gen, values, cur, text, title, disabled, swatch = null) {
+  /** `none(v)`: the value has nothing to set on this surface, and why, in a few words. Its chip is gray and chooses
+   *  nothing, and a press on it is told why (so it is `aria-disabled`, which still hears a press, and not `disabled`,
+   *  which a finger cannot reach). The one that is on stays a key. */
+  function chipsHtml(act, gen, values, cur, text, title, disabled, swatch = null, none = null) {
     const has = values.includes(cur);   // (the Tab key stops at the chip that is on; where none is, at the first)
-    return values.map((v, vi) => `<button type="button" class="tc-chip" role="radio" aria-checked="${v === cur}" tabindex="${v === cur || (!has && !vi) ? 0 : -1}" data-act="${act}"${gen >= 0 ? ` data-gen="${gen}"` : ''} data-val="${v}"${disabled ? ' disabled' : ''}${title ? ` title="${esc(title(v))}"` : ''}>${swatch ? `<i class="tc-sw" style="background:${swatch(v)}"></i>` : ''}${esc(text(v))}</button>`).join('');
+    return values.map((v, vi) => { const why = none && !disabled && v !== cur ? none(v) : ''; return `<button type="button" class="tc-chip" role="radio" aria-checked="${v === cur}" tabindex="${v === cur || (!has && !vi) ? 0 : -1}" data-act="${act}"${gen >= 0 ? ` data-gen="${gen}"` : ''} data-val="${v}"${disabled ? ' disabled' : ''}${why ? ' aria-disabled="true" data-none="1"' : ''}${why ? ` title="${esc(why)}"` : title ? ` title="${esc(title(v))}"` : ''}>${swatch ? `<i class="tc-sw" style="background:${swatch(v)}"></i>` : ''}${esc(text(v))}</button>`; }).join('');
+  }
+
+  /** A press that changed nothing, for the page's own record of them (skip-log-capture.js hears it), with the
+   *  surface's signature as the page's other keys give it. */
+  function tellNoop(control, reason) {
+    if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+    let sig = '';
+    try { const m = deps.getModel(); sig = m ? sigText(m) : ''; } catch { sig = ''; }
+    window.dispatchEvent(new CustomEvent('fn:ui-noop', { detail: { control, sig, reason } }));
   }
 
   function wiresHtml(gen, p, n, name) {
@@ -181,11 +198,18 @@ export function createTcDialog(deps) {
     const v = view, a = v.a, info = tcInfo(), n = v.n, m = v.m;
     const shownPerms = draft && draft.sig === v.sig && draft.set === (v.set || 0) && draft.n === n ? draft.perms : (a.generic ? a.perms : null);
     if (draft && shownPerms !== draft.perms) draft = null;
-    const key = JSON.stringify([v.sig, tab, a, n, m, draft, v.off, !!v.wait, v.set, v.sets.map((s) => s.map((g) => g.what.type + (g.what.order || '') + wordText(g.word)).join(',')), info.sig === v.sig ? [info.problem, info.index] : 0, armed, pinned]);
+    const key = JSON.stringify([v.sig, tab, a, n, m, draft, v.off, !!v.wait, v.set, v.sets.map((s) => s.map((g) => g.what.type + (g.what.order || '') + wordText(g.word)).join(',')), info.sig === v.sig ? [info.problem, info.index] : 0, armed, pinned, whyNot]);
     if (!force && key === lastKey) return;
     lastKey = key;
     const act = document.activeElement, keep = act && pop.contains(act) ? { act: act.dataset.act, gen: act.dataset.gen, val: act.dataset.val, top: act.dataset.top, id: act.id, sel: act.selectionStart } : null;
     const dis = !!v.off || !!v.wait;
+    // (a count that gives no generator an offset to take has nothing to set, and its chip is gray: his note of Fri 11
+    //  Dec 2026, 11:36, "if a period has no possible settings, gray it out". Found once for a surface and a set of
+    //  generators, and kept: the relations do not change under the sliders.)
+    const setKey = v.sig + '|' + (v.set || 0);
+    if (openMemo.key !== setKey) { openMemo.key = setKey; openMemo.at = new Map(); }
+    const hasSet = (cnt) => { if (dis || !v.k) return true; if (!openMemo.at.has(cnt)) openMemo.at.set(cnt, countOpen(v.rows, v.k, cnt)); return openMemo.at.get(cnt); };
+    const partWord = (x) => PART_WORDS[x] || x + 'ths';
     const plainTime = !a.time.some((x) => x % a.m), plainColor = a.generic ? !(a.perms || []).some((q) => Array.isArray(q) && q.some((x, c) => x !== c)) : !a.col.some((x) => x % a.n);
     let h = '';
     h += `<div class="tc-head"><span class="tc-grip" aria-hidden="true" title="Drag to move the card"></span><div class="tc-tabs" role="tablist" aria-label="Time or color">`
@@ -195,8 +219,9 @@ export function createTcDialog(deps) {
     h += `<div class="tc-panel" id="tc-panel" role="tabpanel" aria-labelledby="tc-tab-${tab}">`;
     if (tab === 'time') {
       const parts = TIME_PARTS.includes(m) ? TIME_PARTS : TIME_PARTS.concat([m]).sort((x, y) => x - y);
-      h += `<div class="tc-row"><span class="tc-lab" id="tc-m-lab">Period ÷</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-m-lab">${chipsHtml('m', -1, parts, m, String, (x) => `Offsets in ${x === 2 ? 'halves' : x === 3 ? 'thirds' : x === 4 ? 'quarters' : x + 'ths'} of the period`, dis)}</span></div>`;
+      h += `<div class="tc-row"><span class="tc-lab" id="tc-m-lab">Period ÷</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-m-lab">${chipsHtml('m', -1, parts, m, String, (x) => `Offsets in ${partWord(x)} of the period`, dis, null, (x) => (hasSet(x) ? '' : `No offsets in ${partWord(x)} of the period on this surface`))}</span></div>`;
     } else {
+      // (no count of colours is gray: one that no generator can turn on by an offset can still be set with "Any permutation")
       h += `<div class="tc-row"><span class="tc-lab" id="tc-n-lab">Colors</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-n-lab">${chipsHtml('n', -1, COLOR_COUNTS, n, String, (x) => `${x} colors`, dis)}</span></div>`;
     }
     if (v.sets.length > 1) {
@@ -229,6 +254,7 @@ export function createTcDialog(deps) {
     const plainHere = tab === 'time' ? plainTime : plainColor;
     if (v.wait) note = 'One moment: the Jets are getting ready.';
     else if (v.off) { note = v.off; tone = 'warn'; }
+    else if (whyNot) note = whyNot + '.';   // (a gray count was pressed: why it is gray, for a moment)
     else if (draft && tab === 'color') { note = 'Not on the picture yet: ' + draft.bad + '.'; tone = 'warn'; }
     else if (info.sig === v.sig && info.problem && !tcIsPlain(a)) { note = info.problem; tone = 'warn'; }
     else if (plainHere) note = !v.k ? '' : tab === 'time' ? 'Each generator can play the picture later by a part of the period.' : a.generic ? 'Each generator can permute the colors.' : 'Each generator can move every color on by an offset.';
@@ -345,6 +371,17 @@ export function createTcDialog(deps) {
       if (armed && armed.gen === gen) { const i = armed.i; armed = null; route(gen, i, Number(bot.dataset.bot)); render(true); }
       return;
     }
+    // (a gray count: there is nothing to set there. The press is not dead: the card's line says why for a moment,
+    // as the gray scissors do, and the press goes into the record of those that changed nothing)
+    if (t && !t.disabled && t.dataset.none === '1' && t.getAttribute('aria-disabled') === 'true') {
+      whyNot = t.getAttribute('title') || '';
+      clearTimeout(whyTimer);
+      whyTimer = setTimeout(() => { whyNot = ''; render(); }, WHY_MS);
+      tellNoop('tc-' + t.dataset.act, 'none');
+      render(true);
+      return;
+    }
+    whyNot = '';
     if (!t || t.disabled) {
       // (a tap on a generator's own name, on a touch screen where nothing hovers: its picture stays until the next tap)
       const row = ev.target instanceof Element ? ev.target.closest('.tc-gen') : null;
@@ -381,7 +418,7 @@ export function createTcDialog(deps) {
     if (t.classList.contains('tc-chip') || t.classList.contains('tc-tab')) {
       const d = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
       if (!d) return;
-      const group = t.parentElement, items = [...group.children].filter((b) => !b.disabled), i = items.indexOf(t);
+      const group = t.parentElement, items = [...group.children].filter((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true'), i = items.indexOf(t);
       if (i < 0 || items.length < 2) return;
       ev.preventDefault();
       const to = items[(i + d + items.length) % items.length];
@@ -492,6 +529,7 @@ export function createTcDialog(deps) {
     if (!open) return;
     open = false; pop.hidden = true;
     hover = -1; pinned = -1; armed = null; drag = null; moving = null; pressing = false; owed = false;
+    whyNot = ''; clearTimeout(whyTimer);
     for (const t of soon) clearTimeout(t);
     soon = [];
     clearInterval(watch); watch = 0;

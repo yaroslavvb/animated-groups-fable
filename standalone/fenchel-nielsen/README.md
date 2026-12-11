@@ -12892,6 +12892,10 @@ To see it: [2223 from its figure](https://yaroslavvb.github.io/animated-groups-f
 
 ## Geodesics: travellers that go straight (Wed 9 Dec 2026)
 
+**Out of the list of prints since Fri 11 Dec 2026**, at his word of 12:09 that day: "I can get rid of the
+geodesics. Geodesics looks kind of weird." The page keeps the print, and an address that says `print=geodesics`
+opens it ("Five more notes on the interface", below). What follows is the print as it was built.
+
 His note of Tue 8 Dec 2026, 22:40, typed in the session:
 
 > After that, come up with an idea for another interesting parameterized pattern. Like Voronoi. Maybe it's
@@ -15663,6 +15667,10 @@ would stay.
   85 checks fail in both, the same ones. The six that failed in mine alone are one section, the pencil's colour on `∗5•`, which goes by chance: run alone twice on each build it gave 16 and 17 of 19 on mine, 17 and 16 on main's.
 - Stills of the changed places were looked at in both themes at a desk's size, an iPad's (upright, and on its
   side as his is, 1376 by 900) and a phone's.
+- **Live** as `f8e7e847` (bundles `18f17d7f`), Fri 11 Dec, 12:22. GitHub Pages served the committed build byte for
+  byte, and the two new sections passed against it (22 of 22 with the run's own line). The Spacesheep space
+  (version `27f8cab0995b`) holds the same script; through its viewer the frame ran that build with no dot in the
+  catalog, the scissors' words on `∗642`, and one press of Unfold on `2222` to the pattern in 16.3 s.
 - The 120 Hz run was skipped, at his word of 3 Dec. Nothing was tried on his own devices: the swipes are
   Chrome's on the mini with a trackpad's stream of events made by the test, and a finger's by Chrome's own
   protocol.
@@ -15837,7 +15845,166 @@ disc's rim and never gets there." A point at infinity has no mark under Unfold, 
 **Not tried:** in hand, his iPad, Safari. I saw the journey as stills along the rail (day and night), not as it
 plays. How many frames a second the pattern of `23∞` keeps (181,000 triangles) was not measured.
 
+## Five more notes on the interface: gray periods, a frieze in its flat strip, drawings for two words, a thicker default, no Geodesics in the list (Fri 11 Dec 2026)
+
+Spoken between 11:36 and 12:09 that day, while the notes of the section above were being built; the same ask covers
+them. (`REQUESTS.md` has his words.)
+
+### Time + Color: a period with nothing to set is gray
+
+> Feedback for Fenchel Nielsen in the Time and Color selector. If a period has no possible settings, gray it out.
+
+- **Which.** A count of the row "Period ÷" has something to set where some generator can take an offset other than
+  0 in it (`countOpen`, `src/tc-group.js`: the card's own `offsetsOpen`, asked of every generator). On `∗632`,
+  whose generators are mirrors, that is 2, 4, 6, 8 and 12; 3 and 5 are gray. On `333`: 3, 6 and 12.
+- **Gray** is the look a chip that cannot be pressed has in that card already, 0.45 of its ink. A gray count sets
+  nothing, and a press on it is not dead: the card's own line says why for 2.6 s, "No offsets in thirds of the
+  period on this surface.", as the gray scissors say "No adjustable parameters". The same words are its title, the
+  arrow keys step over it, and the press goes into the page's record of presses that changed nothing
+  (`fn:ui-noop`, `tc-m`). That is rule 6 of `DESIGN_PRINCIPLES.md`, "No dead press", written the same day: a
+  control acts, or it is gray and says why in a few words. So the chip is `aria-disabled`, which still hears a
+  press, and not `disabled`, which a finger cannot reach.
+- The count that is on is never gray. The answer is found once for a surface and a set of generators and kept.
+- **Not the colours.** A count of colours that no generator can turn on by an offset can still be set with "Any
+  permutation", so none of those is gray. I had grayed them too at first, and the Time + Color section's own
+  check, which chooses three colours on `∗632` before it ticks the box, showed what that would have cost.
+- In the Time + Color session's files (`src/tc-ui.js`, `src/tc-group.js`), a few lines in each.
+
+### A frieze opens in its flat strip
+
+> Feedback to Fenchel Nielsen for the frieze patterns, make the flat strip the default view.
+
+- The seven friezes open in the flat strip, and the ring is their second view: `EUCLID_FRIEZE_CHARTS` is
+  `['plane', 'ring']` (`src/euclid-chart.js`), and everything else follows from the order.
+- An address names a view only where it is another than the first, so a frieze's address now says `chart=ring`
+  for the ring and nothing for the strip. An address of before today that says nothing opened the ring and opens
+  the strip now; one that says `chart=plane` opens the strip, as it did.
+- This turns back his note of Sun 6 Dec, 19:38 ("make this original circular one the default, and the strip should
+  be the second view"), at his word.
+
+### Drawings for the words Time + Color and Viscosity
+
+> User interface feedback to Fenchel Nielsen. Replace the time plus color and viscosity words with appropriate
+> icons in the jets selector.
+
+- In the list of prints of the Jets a clock, a small plus and three overlapping circles stand where "Time + Color"
+  stood, and a drop where "Viscosity" stood. They are drawn in the page's own line (2 px, round ends), 19 px.
+- The words are still there for a reader of the screen (`.jsr`) and in each row's title.
+- The nine prints above them keep their names: he named these two.
+
+### The viscosity opens at 0.75
+
+> Feedback to Fenchel Nielsen makes the default viscosity 50% higher.
+
+- 0.75 where it was 0.5, one number that everything has from one place (`src/viscosity.js`): the two looks of the
+  Jets, the slider and its figure, the address.
+- An address says `visc=` only where the slider stands elsewhere: one of before today that says nothing opened at
+  0.5 and opens at 0.75 now, and with the slider at 0.5 the address says `visc=0.5`.
+
+### The Geodesics leave the list of prints
+
+> Feedback to Fenchel Nielsen. I can get rid of the geodesics. Geodesics looks kind of weird.
+
+- Spoken at 12:09 on his iPad, with `23∞` up. The page's own record has him in the list of prints from 12:09:02
+  to 12:09:24: on the Ripples, the Clocks and the Geodesics, then on Scrolls and Voronoi.
+- **The list holds eight:** Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Ripples, Clocks. The entry is out of
+  the page's template, so it is in no list, on any surface or screen.
+- **The page keeps the print,** as it kept the Pinwheels on 6 Dec ("Get rid of the pinwheels category"): an
+  address that says `print=geodesics` opens it, and the list names it at its foot then. None of its code is
+  removed (`src/geodesics.js`, the fluid's second programme, `tools/geodesics-sweep.mjs`), so one line of the
+  template brings the entry back.
+- This takes back, at his word, the entry that his ask of Tue 8 Dec, 22:40 brought ("add it to the list of
+  patterns") and that his note of Thu 10 Dec, 14:14 put in every list.
+- I had first left this note as "his to do or to ask". `DESIGN_PRINCIPLES.md`, which landed on main meanwhile,
+  reads it as settled, and its rule 9 says: "When he says he does not use a control, it goes."
+
+### How it was checked
+
+- `tools/check.mjs` has a section for the first four notes (13 checks) and one for the Geodesics (5):
+  - the viscosity as the page opens, at 0.5 and back;
+  - the drawings: three and one, each 19 px, no word in sight in either row, the words kept for a reader of the
+    screen;
+  - the counts of `∗632` and of `333`, gray and not; a press of the mouse on a gray one (nothing set, the card's
+    line says why, the press recorded, the card's height kept, the line back after a moment); the arrow keys
+    over the gray ones; a finger on a gray one on a phone; no gray among the colours;
+  - every frieze of the page's own list (`EUCLID_FRIEZES`, seven), as it opens of itself and in the Weave, and
+    the ring by its name;
+  - the list of prints on a desk, a tablet on its side and a phone: the same eight, all in sight; and the
+    Geodesics by their address, picked away and back.
+- **Older checks that said what is no longer so,** and say the new thing now: the section of 6 Dec on the friezes'
+  views (the ring first), which also had two checks of the key's title that had failed since the names lost their
+  descriptions on 10 Dec; the Viscosity line's opening figure; and every place that counted nine prints or named
+  the Geodesics in the list (in thirteen sections).
+- Unit: `countOpen` on `∗632`, `333` and the torus; `test/viscosity.test.js`; a gray count's markup and press;
+  and the tests that held the old order, the old 0.5 and the Geodesics' entry. The whole unit suite on the mini:
+  1466 of 1466.
+- The whole browser check on the mini: 2161 of 2247 pass; on main's own tree just before this
+  (`c7556071`), 2144 of 2229. 81 failures are the same in both. Of the five in this run alone: a check that still
+  named the Geodesics in its list of prints, corrected after the run; a frieze's views on a phone, which fails on
+  main's tree too, with the other view's name in it; and three by chance. A zoom under Play on Voronoi fell short
+  of its mark under load (it passed in the seven other runs). The twisted Fluid of `o∗∞` fails in seven of the
+  eight runs, main's tree of that morning among them. A black stroke drawn through the Jets' flower is the Jets', so I ran it alone on
+  the same build, four times at 0.75 and four at 0.5: it passed three times at 0.75 and once at 0.5, so the
+  thicker default is not its cause. Of the four that fail on main's tree alone, two are the key's titles that
+  the section of 6 Dec now reads right, one is that frieze check under its other name, and one is chance (a
+  rosette's drag and Play in the log-polar view).
+- Stills were looked at, on a desk, an iPad on its side and a phone: the list; the card with a gray count
+  pressed, by night and by day; all seven friezes as they open.
+- The 120 Hz run was skipped, at his word of 3 Dec. Nothing was tried on his own devices.
+
+### By the design principles
+
+`DESIGN_PRINCIPLES.md` landed on main while this was being built, and asks for one line for each rule a change
+touches:
+
+- **0, the class.** Gray counts: the Period row for every surface and set of generators (the card's own
+  predicate), under a mouse, a finger and the arrow keys; narrowed on purpose to that row. Friezes: all seven,
+  whatever the print. The viscosity: one number for both looks of the Jets, the slider and the address. The
+  Geodesics: out of the one list that every screen shows.
+- **1, every list.** The friezes are taken from `EUCLID_FRIEZES`. The gray counts are checked on two surfaces
+  written out (`∗632`, `333`): not swept over the catalogue.
+- **5, a choice is sticky.** No new state. The address names the ring, and a viscosity other than 0.75, and
+  says nothing for the two defaults. Both hosts open alike, from one source.
+- **6, no dead press.** A gray count says why at a press, and the press is recorded.
+- **7, no change he did not make.** The card keeps its height while its line says why (measured on a desk and on
+  a phone).
+- **9, names, not paragraphs.** Two words became drawings, and a print he has no use for left the list.
+- **10, the meter.** The page's record of presses that changed nothing has the gray count's (`tc-m`, `none`).
+- **11, closed where he saw it.** Not closed there: his notes came from his iPad, his phone and his Mac, and
+  nothing here was tried on them. Chrome on the mini stood in, at a desk's, a tablet's and a phone's size.
+
+### Choices of mine he has not judged
+
+- **The drawings themselves:** a clock and three circles for Time + Color, a drop for Viscosity.
+- **What a gray count says at a press:** "No offsets in thirds of the period on this surface.", in the card's line,
+  for 2.6 s.
+- **Old addresses of friezes and of the Jets** change what they open: the strip for the ring, 0.75 for 0.5.
+- **The Geodesics are still a print of the page:** only the entry is gone, and an address still opens them.
+
+### Not built
+
+- **Read and left, spoken after 11:00 that day.** To the sessions that have the engine: jitter when `∗532` is first
+  turned (11:24) and when "the dot animation" is spun (11:25); ghosting on `23∞` near its cusp (11:35) and on `4∗2`
+  scrolled fast on the phone (12:16). To the session that has the Clocks: their commas (11:01, the Scrolls'
+  sprite; 11:27 and 11:43, the paisley of the `∗×` unfolding in place of the comma, "still call it comma"),
+  their jerks on `3333` (11:48), what appears and disappears on `2∗` (11:54), ghosting on `24∞` and the rim of
+  `23∞` (12:04). To the session that has Unfold: the tiling of a surface with many handles, one colour of edge at
+  a time (11:40).
+- **His note of 12:07** ("something broke with my two-fingered navigation with the trackpad. It's now zooming in
+  instead of rotating"): not mended, because I could not make it happen. The page's own record has it: on his
+  Mac, on the globe of `532` in the Jets, on main's build of 10:10 (before anything of this section was live),
+  two-finger slides that the page read as a trackpad's, with neither Control nor ⌘ on them, zoomed the globe, by
+  exactly the amount a slide zooms while a zoom key is held. On that build and on this one a plain two-finger
+  slide turns the globe in Chrome on the mini. The page takes four keys for "zoom while sliding": Control, ⌘,
+  Option, and Z. So either Option or Z was down, or the page believed Z was (it forgets Z at a key-up or when the
+  window loses focus). The routing itself has not changed since 9 Dec.
+
 ## Choices of mine he has not judged
+
+- Five more notes on the interface (Fri 11 Dec 2026): the drawings that stand for Time + Color and Viscosity;
+  what a gray count of the card says at a press, and for how long; the Geodesics kept as a print that an
+  address opens, with only their entry gone; older addresses of friezes and of
+  the Jets open the strip and 0.75 where they opened the ring and 0.5. The list is in that section.
 
 - Notes on the interface (Fri 11 Dec 2026): the rest at the tile is 0.9 s, and with reduced motion Unfold is
   two presses still; "no adjustable parameter" read as nothing to cut and no card, the words stay 2.2 s, and
@@ -16363,6 +16530,10 @@ plays. How many frames a second the pattern of `23∞` keeps (181,000 triangles)
 - Eight colours, one per cone point (blue, vermillion, green, purple, as on PQRS, then four more).
 
 ## Not built
+
+- Of the five more notes on the interface (Fri 11 Dec 2026): his note of 12:07, two fingers on the trackpad
+  zooming where they turned, which could not be made to happen and is asked of him; and the notes spoken after
+  11:00 that were left to the sessions whose field they are. The list is in that section.
 
 - Of the notes on the interface (Fri 11 Dec 2026): the rename he spoke of on Thu 10 Dec, 16:06, which is asked
   of him; a setting for the length of the rest at the tile; and the notes left to the sessions whose field

@@ -3,8 +3,10 @@
 // Pure ES module with zero DOM dependencies.
 
 export const EUCLID_WALLPAPER_CHARTS = ['plane', 'proj', 'riemann'];
-// Friezes open in conformal ring, with flat strip as secondary view.
-export const EUCLID_FRIEZE_CHARTS = ['ring', 'plane'];
+// Friezes open in their flat strip, with the conformal ring as the second view: his note of Fri 11 Dec 2026, 11:41,
+// "for the frieze patterns, make the flat strip the default view". (From Sun 6 Dec, at his word of that day, the
+// ring was the first: "make this original circular one the default, and the strip should be the second view".)
+export const EUCLID_FRIEZE_CHARTS = ['plane', 'ring'];
 export const EUCLID_ROSETTE_CHARTS = ['plane', 'logpolar', 'riemann'];
 export const EUCLID_CHARTS = ['plane', 'proj', 'riemann', 'ring', 'logpolar'];
 
@@ -57,8 +59,8 @@ export function euclidChartsFor(subtype) {
 }
 
 /**
- * The chart a surface of `subtype` opens in, where nothing else is asked: the first of its list (a frieze's ring, the
- * flat plane of the others). An address names a chart only where it is another.
+ * The chart a surface of `subtype` opens in, where nothing else is asked: the first of its list (the flat plane; of
+ * a frieze, its flat strip). An address names a chart only where it is another.
  */
 export function defaultEuclidChart(subtype = 'wallpaper') {
   return euclidChartsFor(subtype)[0];

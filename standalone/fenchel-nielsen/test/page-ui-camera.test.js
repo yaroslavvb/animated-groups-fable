@@ -43,7 +43,8 @@ test('page.template.html, page.js, api.js, and page-address.js wire Jets viscosi
 
   // Template slider markup
   assert.match(pageHtml, /id="print-visc"[^>]*hidden/);
-  assert.match(pageHtml, /id="visc-range"[^>]*min="0"[^>]*max="1"[^>]*step="0\.05"[^>]*value="0\.5"/);
+  // (the slider opens at 0.75 since his note of Fri 11 Dec 2026, 11:47: "make the default viscosity 50% higher")
+  assert.match(pageHtml, /id="visc-range"[^>]*min="0"[^>]*max="1"[^>]*step="0\.05"[^>]*value="0\.75"/);
   assert.match(pageCss, /\.print-visc\s*\{/);
   assert.match(pageCss, /\.print-visc input\[type="range"\]:focus-visible/);
 
@@ -71,7 +72,7 @@ test('page.template.html, page.js, api.js, and page-address.js wire Jets viscosi
   assert.equal(api.fluid.viscosity(), 0.25);
 });
 
-test('page-address persists non-default Jets viscosity as visc=... and omits default 0.5', () => {
+test('page-address persists non-default Jets viscosity as visc=... and omits the default, 0.75', () => {
   const m = makeModel(parseSignature('3333'));
   const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
   const baseState = {
@@ -89,7 +90,7 @@ test('page-address persists non-default Jets viscosity as visc=... and omits def
     marksOn: false,
     marksDefault: false,
     jetsLook: 'glow',
-    jetsViscosity: 0.5,
+    jetsViscosity: 0.75,
     patZoom: 1,
     stageView: { az: 0, el: 0, zoom: 1, roll: 0 },
     eye0: { az: 0, el: 0, zoom: 1, roll: 0 },
@@ -107,9 +108,10 @@ test('page-address persists non-default Jets viscosity as visc=... and omits def
     isPlayingGo: false,
   };
 
-  // Default 0.5 omitted
+  // The default, 0.75, is omitted; the 0.5 it was until Fri 11 Dec 2026 is said
   const addrDefault = fullAddress(baseState);
-  assert.equal(/(^|&)visc=/.test(addrDefault), false, `default 0.5 omitted: ${addrDefault}`);
+  assert.equal(/(^|&)visc=/.test(addrDefault), false, `default 0.75 omitted: ${addrDefault}`);
+  assert.match(fullAddress({ ...baseState, jetsViscosity: 0.5 }), /(^|&)visc=0\.5(&|$)/);
 
   // Non-default 0.25 persisted
   const addrCustom = fullAddress({ ...baseState, jetsViscosity: 0.25 });

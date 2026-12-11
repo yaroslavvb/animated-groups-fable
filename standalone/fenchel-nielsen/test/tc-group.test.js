@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mul3, apply3, invIso, cayleyBall, relationLattice, offsetsFit, offsetsWith, offsetsOpen, describeIso, dirichletFaces,
+  mul3, apply3, invIso, cayleyBall, relationLattice, offsetsFit, offsetsWith, offsetsOpen, countOpen, describeIso, dirichletFaces,
   standardGens, smallerSets, mapBall, permShift, permCycles, permMul, permInv, wordText, reduceWord, imageOf, latticeAdd,
 } from '../src/tc-group.js';
 
@@ -43,6 +43,20 @@ test('a ball of ∗632: the relations give its maps into Z/2 and no others', () 
   assert.deepEqual(offsetsOpen(rows, 3, 4, 0), [0, 2]);
   // giving b the offset 1 takes c along
   assert.deepEqual(offsetsWith(rows, [0, 0, 0], 2, 1, 1), [0, 1, 1]);
+});
+
+// His note of Fri 11 Dec 2026, 11:36: "if a period has no possible settings, gray it out". A count has something to
+// set where some generator can take an offset other than 0.
+test('which counts have anything to set: ∗632 the even ones, 333 the multiples of three, the torus all', () => {
+  const counts = [2, 3, 4, 5, 6, 7, 8, 12], open = (rows, k) => counts.filter((n) => countOpen(rows, k, n)).join();
+  const r632 = relationLattice(cayleyBall('E', P632, star632(), { maxDepth: 8 }));
+  assert.equal(open(r632, 3), '2,4,6,8,12', 'mirrors: an offset is its own negative, so only a half fits');
+  const g333 = [turnE(0, 0, 2 * PI / 3), turnE(1, 0, 2 * PI / 3)];
+  const r333 = relationLattice(cayleyBall('E', [0.31, 0.17, 1], g333, { maxDepth: 8 }));
+  assert.equal(open(r333, 2), '3,6,12', 'turns by a third: thirds, and the counts that hold thirds');
+  const rO = relationLattice(cayleyBall('E', [0.3, 0.2, 1], [slideE(1, 0), slideE(0.3, 1.1)], { maxDepth: 6 }));
+  assert.equal(open(rO, 2), counts.join(), 'two slides that commute: any offsets fit');
+  assert.equal(countOpen([], 0, 2), false, 'no generator, nothing to set');
 });
 
 test('the rotations 333 map onto Z/3; 632 onto Z/6', () => {

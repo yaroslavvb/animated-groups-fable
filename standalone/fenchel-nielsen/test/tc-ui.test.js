@@ -153,7 +153,10 @@ test('the page: the key in the list of prints, the card, the canvas over the pic
   const html = read('src/page.template.html'), css = read('src/page.css'), page = read('src/page.js'), ui = read('src/page-ui-input.js');
   assert.doesNotMatch(html, /print-multi|multi-check|Multiscale/, 'the Multiscale box is gone from the page');
   assert.match(html, /<button class="print-tc" type="button" id="print-tc" role="menuitem" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop"[^>]*hidden>/);
-  assert.match(html, /<span class="print-tc-lab">Time \+ Color<\/span>/);
+  // (the words are there for a reader of the screen, and a clock and three colours stand for them: his note of Fri
+  //  11 Dec 2026, 11:42, "Replace the time plus color and viscosity words with appropriate icons in the jets selector")
+  assert.match(html, /<span class="print-tc-ico" aria-hidden="true">(<svg[^>]*>.*?<\/svg>){3}<\/span><span class="print-tc-lab jsr">Time \+ Color<\/span>/);
+  assert.match(html, /<label class="print-visc-lab" for="visc-range" title="Viscosity"><svg class="print-visc-ico"[^>]*>.*?<\/svg><span class="jsr">Viscosity<\/span><\/label>/);
   const at = (s) => html.indexOf(s);
   assert.ok(at('id="print-tc"') > at('data-print="pebbles"'), 'after the prints');
   assert.ok(at('id="print-tc"') < at('id="print-visc"'), 'and above the Viscosity line: where the box was');
@@ -207,4 +210,17 @@ test('an address says tc= while an assignment is on under the Jets, and reads it
   // (Multiscale has no place in an address since the box went: it is neither written nor read)
   assert.equal(/(^|&)multi=/.test(fullAddress({ ...base, jetsMultiscale: true })), false);
   assert.equal(lookOf('#k=3333&print=jets&multi=1', m, opts).multi, undefined);
+});
+
+// His note of Fri 11 Dec 2026, 11:36 ("if a period has no possible settings, gray it out"), with rule 6 of
+// DESIGN_PRINCIPLES.md, "No dead press": a gray count sets nothing, hears a press and says why in a few words.
+test('a gray count of the card hears a press: aria-disabled and never disabled, with its reason in a few words', () => {
+  const src = read('src/tc-ui.js'), css = read('src/page.css');
+  assert.match(src, /\$\{why \? ' aria-disabled="true" data-none="1"' : ''\}/, 'gray by aria-disabled, and marked');
+  assert.match(src, /\$\{disabled \? ' disabled' : ''\}/, 'disabled only where the whole row is');
+  assert.match(src, /No offsets in \$\{partWord\(x\)\} of the period on this surface/, 'the reason, in the words of the chips that can be pressed');
+  assert.match(src, /t\.dataset\.none === '1' && t\.getAttribute\('aria-disabled'\) === 'true'[\s\S]{0,400}tellNoop\('tc-' \+ t\.dataset\.act, 'none'\)/, 'the press is told why, and recorded as one that changed nothing');
+  assert.match(src, /else if \(whyNot\) note = whyNot \+ '\.'/, 'in the card\'s own line');
+  assert.match(src, /filter\(\(b\) => !b\.disabled && b\.getAttribute\('aria-disabled'\) !== 'true'\)/, 'the arrow keys step over it');
+  assert.match(css, /\.tc-chip:disabled, \.tc-chip\[aria-disabled="true"\] \{ opacity: 0\.45; cursor: default; \}/, 'and it looks as a chip that cannot be pressed looks');
 });

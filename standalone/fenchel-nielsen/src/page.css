@@ -134,7 +134,11 @@ html.no-topline .fps-row { display: none; }
 .print-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 .print-visc { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 4px; padding: 4px 10px 2px; border-top: 1px solid var(--hairline); }
 .print-visc[hidden] { display: none; }
-.print-visc-lab { flex: none; color: var(--muted); font-size: 13px; font-weight: 500; }
+/* (a drawing stands for the word Viscosity, and two for Time + Color: his note of Fri 11 Dec 2026, 11:42, "Replace
+   the time plus color and viscosity words with appropriate icons in the jets selector". The words are there for a
+   reader of the screen, .jsr, and in each one's title.) */
+.print-visc-lab { flex: none; display: inline-flex; align-items: center; color: var(--muted); font-size: 13px; font-weight: 500; }
+.print-visc-ico { display: block; }
 .print-visc input[type="range"] { flex: 1 1 auto; min-width: 84px; height: 36px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
@@ -146,6 +150,9 @@ html.no-topline .fps-row { display: none; }
 .print-tc:active { background: var(--card); }
 .print-tc:not([hidden]) + .print-visc { margin-top: 0; border-top-color: transparent; }
 .print-tc-lab { flex: none; white-space: nowrap; }
+.print-tc-ico { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
+.print-tc-ico svg { display: block; }
+.print-tc-plus { opacity: 0.8; }
 .print-tc-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--accent); font-size: 12.5px; font-weight: 600; }
 .print-tc-go { flex: none; color: var(--faint); }
 @media (pointer: coarse) { .print-tc { min-height: 44px; font-size: 15.5px; } }
@@ -1023,8 +1030,10 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; min-height: 30px; padding: 0 7px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tc-setchip { justify-content: flex-start; padding: 5px 9px; text-align: left; line-height: 1.2; font-size: 13px; }
 .tc-chip[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 650; }
-.tc-chip:disabled { opacity: 0.45; cursor: default; }
-@media (hover: hover) { .tc-chip:not(:disabled):not([aria-checked="true"]):hover { box-shadow: inset 0 0 0 1px var(--faint); } }
+/* (a gray count, one with nothing to set on this surface, is `aria-disabled`: it still hears a press, and the card's
+   line says why) */
+.tc-chip:disabled, .tc-chip[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+@media (hover: hover) { .tc-chip:not(:disabled):not([aria-disabled="true"]):not([aria-checked="true"]):hover { box-shadow: inset 0 0 0 1px var(--faint); } }
 .tc-sw { flex: none; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
 .tc-gens { display: grid; gap: 2px; margin: 6px -6px 0; }
 .tc-gen { display: grid; grid-template-columns: minmax(26px, auto) minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 38px; padding: 3px 6px; border-radius: 9px; cursor: default; }

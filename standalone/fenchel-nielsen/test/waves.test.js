@@ -407,7 +407,8 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), loop = read('src/fluid-loop.js'), html = read('src/page.template.html'), css = read('src/page.css'), gl = read('src/waves-gl.js');
   assert.ok(js.includes("'fluid', 'jets', 'geodesics', 'waves', 'clocks'];"), 'a print of the page');
   assert.match(html, /<button class="print-opt"[^>]*data-print="waves"[^>]*>.*<span class="print-name">Ripples<\/span><\/button>/, 'in the list of prints, by the name he gave it');
-  assert.ok(html.indexOf('data-print="waves"') > html.indexOf('data-print="geodesics"') && html.indexOf('data-print="waves"') < html.indexOf('data-print="clocks"') && html.indexOf('data-print="waves"') < html.indexOf('id="print-tc"'), 'after the Geodesics, before the Clocks and what tunes the Jets');
+  // (the Geodesics stood between the Pebbles and the Ripples until Fri 11 Dec 2026, when they left the list)
+  assert.ok(html.indexOf('data-print="waves"') > html.indexOf('data-print="pebbles"') && html.indexOf('data-print="pebbles"') > 0 && html.indexOf('data-print="waves"') < html.indexOf('data-print="clocks"') && html.indexOf('data-print="waves"') < html.indexOf('id="print-tc"'), 'after the Pebbles, before the Clocks and what tunes the Jets');
   assert.ok(js.includes("const isWavesPrint = (kind) => kind === 'waves';") && js.includes("const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);"), 'it has the Jets\' place on the page');
   assert.ok(js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),"));
   assert.ok(js.includes("k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples'"), 'the older print of rings drawn still is listed under another name where an address opens it');

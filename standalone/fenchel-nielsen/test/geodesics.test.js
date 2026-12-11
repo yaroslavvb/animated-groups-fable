@@ -331,11 +331,14 @@ test('a line\'s frame stands on the line and its length is where a point beside 
   assert.ok(fr('**').every((f) => f.kind === 'mirror' && f.whole > 0));
 });
 
-test('the page lists Geodesics, the fluid\'s loop runs it as a second programme of the Jets\' engine, and an address names it', () => {
+// (the Geodesics stood in the list of prints from Wed 9 Dec 2026 to Fri 11 Dec, his note of 12:09: "I can get rid of
+//  the geodesics. Geodesics looks kind of weird." The page still knows the print, and an address still opens it.)
+test('the page knows the Geodesics and lists them no more: the fluid\'s loop runs them as a second programme of the Jets\' engine, and an address names them', () => {
   const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), loop = read('src/fluid-loop.js'), html = read('src/page.template.html');
   assert.ok(js.includes("'fluid', 'jets', 'geodesics', 'waves', 'clocks'];"), 'a print of the page');
-  assert.match(html, /<button class="print-opt"[^>]*data-print="geodesics"[^>]*>.*<span class="print-name">Geodesics<\/span><\/button>/, 'in the list of prints');
-  assert.ok(html.indexOf('data-print="geodesics"') > html.indexOf('data-print="pebbles"') && html.indexOf('data-print="geodesics"') < html.indexOf('id="print-tc"'), 'after the prints he knows, before what tunes the Jets');
+  assert.doesNotMatch(html, /data-print="geodesics"/, 'not in the list of prints');
+  assert.match(js, /function listed\(kind\) \{\s*\n\s*if \(!PRINTS\.includes\(kind\)\) return;/, 'the list names a print that an address opens and the list does not hold');
+  assert.match(js, /const nameOfPrint = \(k\) => \(k === 'ripples' \? 'Still ripples' : k === 'waves' \? 'Ripples' : k\[0\]\.toUpperCase\(\) \+ k\.slice\(1\)\);/, 'by its own word: Geodesics');
   assert.ok(js.includes("getPrintKind: () => enginePrint(print.kind),") && js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),"), 'to the fluid it is the Jets, with another programme');
   assert.ok(js.includes('fluid.applyOnPrintChange(enginePrint(kind), wasFluid)'));
   assert.ok(js.includes("const fluidy = () => print.kind === 'fluid' || jetsLike(print.kind);"));

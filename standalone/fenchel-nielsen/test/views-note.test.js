@@ -69,8 +69,9 @@ test('viewRows: the key\'s order and the key\'s names, with one row in front', (
   }
   const w = viewRows('wallpaper', FAMILIES.wallpaper.ids, FAMILIES.wallpaper.nameOf, 'proj');
   assert.deepEqual(w.map((r) => r.name), ['Flat plane', 'Projective disc', 'Riemann sphere']);
+  // (the strip is a frieze's first view since his note of Fri 11 Dec 2026, 11:41; the ring was, from Sun 6 Dec)
   const fr = viewRows('frieze', FAMILIES.frieze.ids, FAMILIES.frieze.nameOf, 'ring');
-  assert.deepEqual(fr.map((r) => r.name), ['Conformal ring', 'Flat strip']);
+  assert.deepEqual(fr.map((r) => r.name), ['Flat strip', 'Conformal ring']);
   // (a view that has no words is left out, and so is every view of a family that is not one; nothing is in front then)
   assert.deepEqual(viewRows('H', ['disc', 'nope', 'klein'], FAMILIES.H.nameOf, 'nope').map((r) => r.id + ':' + r.now), ['disc:false', 'klein:false']);
   assert.deepEqual(viewRows('B', ['disc'], FAMILIES.H.nameOf, 'disc'), []);
@@ -395,7 +396,9 @@ test('222222222222 Geodesics print-menu parity and non-clipping responsive layou
   const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
   const simpleTpl = fs.readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
-  assert.match(tpl, /data-print="geodesics"[^>]*><span class="print-chk"[^>]*><\/span><span class="print-name">Geodesics<\/span>/);
+  // (the Geodesics left the list of prints on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics".
+  //  The simple page's select, which no one sees, still holds every print an address can name.)
+  assert.doesNotMatch(tpl, /data-print="geodesics"/);
   assert.match(simpleTpl, /<option value="geodesics">Geodesics<\/option>/);
   assert.match(css, /\.win-foot\s*\{\s*position:\s*relative;\s*z-index:\s*12;\s*\}/);
   assert.match(css, /\.print-menu\[data-compact="1"\]\s*\{[^}]*grid-template-columns:\s*1fr\s+1fr/);

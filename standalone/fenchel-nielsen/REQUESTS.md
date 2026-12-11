@@ -4723,3 +4723,74 @@ of 103. The figure's horn becomes the pillow's needle, the needle runs to the di
 cusp are made by the motion round it.
 
 → **Not built**: a handle beside a cusp (`o∞`, `o∗∞`), funnels, the friezes.
+
+## Fri 11 Dec 2026, 11:36 to 12:09: five more notes on the interface, spoken while the last were being built
+
+(Session `11c0ea7a`; the ask of that morning covers them. README, "Five more notes on the interface: gray periods,
+a frieze in its flat strip, drawings for two words, a thicker default, no Geodesics in the list".)
+
+### 11:36: a period with no possible settings
+
+> Feedback for Fenchel Nielsen in the Time and Color selector. If a period has no possible settings, gray it out.
+
+→ **Built.** In the card's row "Period ÷" a count at which no generator can take an offset is gray and sets
+nothing. A press on it is told why in the card's line ("No offsets in thirds of the period on this surface."), as
+the gray scissors of his note of Thu 17:28 are. On `∗632`: 3 and 5.
+
+→ **Narrowed, on purpose:** the counts of colours are not grayed. "Any permutation" can still set a count that no
+offset can.
+
+### 11:41: the friezes' default view
+
+> Feedback to Fenchel Nielsen for the frieze patterns, make the flat strip the default view.
+
+→ **Built.** The seven friezes open in the flat strip; the ring is the second view, and the address names it.
+This turns back his note of Sun 6 Dec, 19:38, at his word.
+
+### 11:42: icons for two words
+
+> User interface feedback to Fenchel Nielsen. Replace the time plus color and viscosity words with appropriate
+> icons in the jets selector.
+
+→ **Built.** A clock, a plus and three circles for Time + Color; a drop for Viscosity. The words stay for a reader
+of the screen and in the titles.
+
+→ **His to judge:** the drawings.
+
+### 11:47: the default viscosity
+
+> Feedback to Fenchel Nielsen makes the default viscosity 50% higher.
+
+→ **Built.** 0.75 where it was 0.5. An address that names no viscosity opens at 0.75 now.
+
+### 12:07: two fingers on the trackpad zoom instead of rotating
+
+> Feedback to Fenchel Nielsen. Yeah, something broke with my two-fingered navigation with the trackpad. It's now
+> zooming in instead of rotating.
+
+→ **Not mended: it could not be made to happen.** The page's own record of 12:07 to 12:08 has it on his Mac, the
+globe of `532` in the Jets, on main's build of 10:10: slides read as a trackpad's, with neither Control nor ⌘ on
+them, zoomed by the amount a slide zooms while a zoom key is held. A plain two-finger slide turns the globe on
+that build and on the present one, in Chrome on the mini. The keys the page takes for it are Control, ⌘, Option
+and Z. **Asked of him:** whether Option was down, or Z had been pressed.
+
+### 12:09: the Geodesics
+
+> Feedback to Fenchel Nielsen. I can get rid of the geodesics. Geodesics looks kind of weird.
+
+→ **Built.** The Geodesics are out of the list of prints, which holds eight now. The page keeps the print, as it
+kept the Pinwheels on 6 Dec: an address that says `print=geodesics` still opens it, and the list names it then.
+This takes back the entry his ask of Tue 8 Dec, 22:40 brought, at his word.
+
+→ **His to judge:** whether the print should go from the page altogether.
+
+### Read and left, spoken after 11:00
+
+- To the sessions that have the engine: 11:24 (`∗532` jitters when first turned), 11:25 ("the dot animation"
+  jerks when spun), 11:35 (ghosting on `23∞` near the cusp), 12:16 (ghosting on `4∗2` scrolled fast on the phone).
+- To the session that has the Clocks: 11:01 and 11:27 and 11:43 (the commas "look kind of ugly": the Scrolls'
+  sprite; then the paisley of the `∗×` unfolding, "still call it comma"; "I want to avoid this kind of sharp
+  angles"), 11:48 (jerks on `3333` on the phone), 11:54 (things appear and disappear on `2∗`), 12:04 (ghosting on
+  `24∞`; the rim of `23∞` blinks; "this kind of thing should be caught automatically").
+- To the session that has Unfold: 11:40 (the tiling of a surface with many handles is noisy: "only do first the
+  purple edge tiles then the orange then the pink").

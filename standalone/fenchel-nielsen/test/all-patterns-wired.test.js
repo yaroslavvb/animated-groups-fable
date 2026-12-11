@@ -324,7 +324,9 @@ test('simple.template.html & page.template.html expose #print options compatible
   // parameterized pattern ... add it to the list of patterns")
   // (and the Ripples after them that day, his note: "Add a new pattern called "Ripples"". The entry's name is
   // Ripples and its print is `waves`: `ripples` is the older print of rings drawn still, which an address still opens.)
-  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'geodesics', 'waves', 'clocks'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), and one entry for the two weaves');
+  // (and the Geodesics left the list on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics. Geodesics
+  // looks kind of weird." They are still a print of the page: an address names them, and the sweep above draws them.)
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), one entry for the two weaves, and no Geodesics');
   assert.ok(!/pinwheels/i.test(pageHtml), 'the Pinwheels are named nowhere in the template');
   assert.match(pageHtml, /data-print="drops"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Commas</, 'the entry of the comma with an edge is named Commas');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');

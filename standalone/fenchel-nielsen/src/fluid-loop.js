@@ -10,6 +10,7 @@ import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { JETS_VISCOSITY } from './viscosity.js';
 import { untwistRgb } from './color-sym.js';
 import { buildRays, rayPackets, rayPlan, stepRays, travellersAt, RAY_TUNE, RAY_ENGINE } from './geodesics.js';
 import { buildWaves, carryWaves, stepWaves, dropsAt, waveAt, groundPoint, WAVE_TUNE } from './waves.js';
@@ -167,7 +168,7 @@ export function createFluidLoop(deps) {
   const inkMode = () => (deps.getPrintKind() === 'jets' ? jetsMode : fluidMode);
   const penScale = () => (deps.getPrintKind() === 'jets' ? JETS_PEN : 1);
   let jetsLook = setJetLook('glow');
-  let jetsViscosity = 0.5;
+  let jetsViscosity = JETS_VISCOSITY;
   let jetsMultiscale = MULTISCALE_DEFAULT; // page-wide multiscale toggle (ONE_SCALE when false)
   let fluidDomain = null;
   let fluidDomainKey = '';
@@ -371,9 +372,9 @@ export function createFluidLoop(deps) {
     reqFrame(reason);
   };
 
-  /** Set normalized fluid/jets viscosity in [0, 1] (default 0.5). */
+  /** Set normalized fluid/jets viscosity in [0, 1] (default JETS_VISCOSITY). */
   function setViscosity(v) {
-    const next = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+    const next = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : JETS_VISCOSITY;
     jetsViscosity = next;
     JET_ENGINE.viscosity = next;
     applyEngineTuning('jets-viscosity');

@@ -21,6 +21,7 @@ import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
 import { SPHERE_CHARTS, sphereChartOf } from './sphere-chart.js';
 import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
+import { JETS_VISCOSITY } from './viscosity.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, cusped, funnelled } from './tree.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
@@ -138,7 +139,12 @@ const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
 const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves', 'clocks'];
-/** The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default. */
+/**
+ * The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default.
+ * It stood in the list of prints from Wed 9 Dec 2026 to Fri 11 Dec, when he said (12:09): "I can get rid of the
+ * geodesics. Geodesics looks kind of weird." The page still knows it: an address that names it opens it, and the
+ * list names it then, as it does the Rings and the Pinwheels (page-ui-input.js, `listed`).
+ */
 const isRaysPrint = (kind) => kind === 'geodesics';
 /**
  * The Ripples print (`waves.js`; his note of Wed 9 Dec 2026, 09:14). The list calls it Ripples and an address `waves`:
@@ -1656,7 +1662,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   else if (tabForBad && m.kind !== 'B') setMain('pattern', true);
   if (!(look && look.named) && isWoven(print.kind)) print.kind = wovenKind();
   listed(print.kind);
-  if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : 0.5, { syncAddr: false });
+  if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : JETS_VISCOSITY, { syncAddr: false });
   else if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(getViscosity());
   // ("Time + Color": an address's assignment is this surface's; without an address, one made on another surface is put down)
   if (look) { const a = look.tc ? tcParse(look.tc) : null; if (a) tcSet({ ...a, sig: tcSigOf(m) }); else if (tcGet().sig) tcClear(); }

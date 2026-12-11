@@ -17,6 +17,7 @@ import { runBookSlide } from './slide.js';
 import { parseToplineParam } from './page-meter.js';
 import { parseSyncConfig } from './vsync.js';
 import { parseTierConfig } from './governor.js';
+import { JETS_VISCOSITY } from './viscosity.js';
 
 const PEN_SLOP = 16;
 const PEN_LONG = 800;
@@ -671,7 +672,7 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, 
 }
 
 /**
- * Compute responsive print-menu height clamp and 2-column compact fallback so bottom entries (Geodesics, Ripples)
+ * Compute responsive print-menu height clamp and 2-column compact fallback so bottom entries (the Ripples, the Clocks)
  * are never silently clipped off-screen or behind invisible iPadOS scrollbars.
  */
 export function computePrintMenuLayout({
@@ -746,8 +747,8 @@ export function createPrintMenuUI(deps) {
   const printViscEl = $('print-visc'), viscRangeEl = $('visc-range'), viscOutEl = $('visc-out');
   const printTcEl = $('print-tc'), printTcNowEl = $('print-tc-now');
 
-  let jetsViscosity = 0.5;
-  const clampViscosity = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5);
+  let jetsViscosity = JETS_VISCOSITY;
+  const clampViscosity = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : JETS_VISCOSITY);
   function getViscosity() {
     const fluid = getFluid();
     return fluid && typeof fluid.getViscosity === 'function' ? clampViscosity(fluid.getViscosity()) : jetsViscosity;
@@ -910,7 +911,7 @@ export function createPrintMenuUI(deps) {
     printMenuOpen = true;
     printMenuEl.hidden = false;
     // Clamp upward-opening phone menus at the top edge and downward-opening landscape iPad menus at the bottom edge
-    // (switching downward landscape touch menus to 2 columns when tight so Geodesics & Ripples are never clipped).
+    // (switching downward landscape touch menus to 2 columns when tight so the entries at the foot are never clipped).
     placePrintMenu();
     printPickBtn.setAttribute('aria-expanded', 'true');
     const skipLog = getSkipLog();

@@ -269,6 +269,13 @@ export function offsetsOpen(rows, k, n, i) {
   return out;
 }
 
+/** Whether some generator can have an offset other than 0 in a fitting map into Z/n: whether the count n has
+ *  anything to set at all. */
+export function countOpen(rows, k, n) {
+  for (let i = 0; i < k; i++) if (offsetsOpen(rows, k, n, i).length > 1) return true;
+  return false;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // permutations of the colours: p[c] is what the colour c becomes
 
