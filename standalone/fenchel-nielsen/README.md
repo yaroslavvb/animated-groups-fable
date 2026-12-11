@@ -15950,6 +15950,14 @@ them. (`REQUESTS.md` has his words.)
   rosette's drag and Play in the log-polar view).
 - Stills were looked at, on a desk, an iPad on its side and a phone: the list; the card with a gray count
   pressed, by night and by day; all seven friezes as they open.
+- **Live** as `0e9cc3b2` (bundles `78aa38e8`), Fri 11 Dec, 14:38. The Spacesheep space served it as version
+  `5ea580fa242b` that minute, the same script; through its viewer the frame ran that build with the Jets lit, the
+  viscosity at 0.75, the eight prints with the two drawings, 3 and 5 gray on `∗632` and a press on 3 told why, and
+  `22∞` in its strip. GitHub Pages served the committed build byte for byte at 14:41.
+- At 14:46 another session pushed on top of it (`691cf009`: dark by default everywhere, and the trackpad of 12:07,
+  below). Against the Pages copy of that build the two new sections passed, and so did the old commas' check. One
+  check of figures by day failed there, as my tree still made it with the device set to light; that commit makes
+  it with `theme=light` now.
 - The 120 Hz run was skipped, at his word of 3 Dec. Nothing was tried on his own devices.
 
 ### By the design principles
@@ -15989,15 +15997,18 @@ touches:
   sprite; 11:27 and 11:43, the paisley of the `∗×` unfolding in place of the comma, "still call it comma"),
   their jerks on `3333` (11:48), what appears and disappears on `2∗` (11:54), ghosting on `24∞` and the rim of
   `23∞` (12:04). To the session that has Unfold: the tiling of a surface with many handles, one colour of edge at
-  a time (11:40).
+  a time (11:40). To the sessions that have the engine again: ghosting at the edges when a generator is clicked to
+  turn the picture (14:39).
+- **Withdrawn by him:** his note of 14:32, one click on the views' key to open the list and step to the next
+  view: "Actually, never mind. Ignore that. ... Don't implement it."
 - **His note of 12:07** ("something broke with my two-fingered navigation with the trackpad. It's now zooming in
-  instead of rotating"): not mended, because I could not make it happen. The page's own record has it: on his
-  Mac, on the globe of `532` in the Jets, on main's build of 10:10 (before anything of this section was live),
-  two-finger slides that the page read as a trackpad's, with neither Control nor ⌘ on them, zoomed the globe, by
-  exactly the amount a slide zooms while a zoom key is held. On that build and on this one a plain two-finger
-  slide turns the globe in Chrome on the mini. The page takes four keys for "zoom while sliding": Control, ⌘,
-  Option, and Z. So either Option or Z was down, or the page believed Z was (it forgets Z at a key-up or when the
-  window loses focus). The routing itself has not changed since 9 Dec.
+  instead of rotating"): not mended here, because I could not make it happen; **mended in another session** at
+  14:46 (`691cf009`, "sync stuck-modifier trackpad fix"). There the page takes Control, Option or ⌘ on a wheel
+  event only after it has seen that key go down, so a flag left stuck by the system or the browser no longer
+  turns a two-finger slide into a zoom. That is where the page's own record pointed: on his Mac, on the globe of
+  `532` in the Jets, on main's build of 10:10, slides read as a trackpad's, with neither Control nor ⌘ on them,
+  zoomed by exactly the amount a slide zooms while a zoom key is held, so Option or Z was taken as held. A plain
+  two-finger slide turns the globe in Chrome on the mini, before that commit and after it. Not tried on his Mac.
 
 ## Choices of mine he has not judged
 
@@ -16531,9 +16542,9 @@ touches:
 
 ## Not built
 
-- Of the five more notes on the interface (Fri 11 Dec 2026): his note of 12:07, two fingers on the trackpad
-  zooming where they turned, which could not be made to happen and is asked of him; and the notes spoken after
-  11:00 that were left to the sessions whose field they are. The list is in that section.
+- Of the five more notes on the interface (Fri 11 Dec 2026): the notes spoken after 11:00 that were left to the
+  sessions whose field they are. (His note of 12:07, two fingers on the trackpad zooming where they turned, was
+  mended in another session at 14:46.) The list is in that section.
 
 - Of the notes on the interface (Fri 11 Dec 2026): the rename he spoke of on Thu 10 Dec, 16:06, which is asked
   of him; a setting for the length of the rest at the tile; and the notes left to the sessions whose field

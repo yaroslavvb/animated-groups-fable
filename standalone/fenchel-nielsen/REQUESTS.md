@@ -4772,7 +4772,11 @@ of the screen and in the titles.
 globe of `532` in the Jets, on main's build of 10:10: slides read as a trackpad's, with neither Control nor ⌘ on
 them, zoomed by the amount a slide zooms while a zoom key is held. A plain two-finger slide turns the globe on
 that build and on the present one, in Chrome on the mini. The keys the page takes for it are Control, ⌘, Option
-and Z. **Asked of him:** whether Option was down, or Z had been pressed.
+and Z, so one of them was taken as held.
+
+→ **Mended in another session**, 14:46 (`691cf009`, "sync stuck-modifier trackpad fix"): the page takes Control,
+Option or ⌘ on a wheel event only after it has seen that key go down, so a flag left stuck by the system or the
+browser no longer turns a two-finger slide into a zoom. Not tried on his Mac.
 
 ### 12:09: the Geodesics
 
@@ -4794,3 +4798,7 @@ This takes back the entry his ask of Tue 8 Dec, 22:40 brought, at his word.
   `24∞`; the rim of `23∞` blinks; "this kind of thing should be caught automatically").
 - To the session that has Unfold: 11:40 (the tiling of a surface with many handles is noisy: "only do first the
   purple edge tiles then the orange then the pink").
+- To the sessions that have the engine: 14:39 ("I just clicked the generator to rotate it and I was seeing a lot
+  of ghosting around the edges").
+- Withdrawn by him: 14:32 (one click on the views' key to open the list and step to the next view): "Actually,
+  never mind. Ignore that. ... Don't implement it."
