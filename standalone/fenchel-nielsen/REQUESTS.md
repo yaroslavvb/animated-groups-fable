@@ -4700,7 +4700,9 @@ one at a time: 413 of them point at something that was already on the page. One 
 names a case; the work is the class) and eleven under it, each with its count, the dated requests that came back,
 what it would have prevented, and what holds it in this code today. A table says what a new print, chart, surface,
 pane, control, gesture, piece of state or meter must have before it ships. Root `AGENTS.md` now sends every
-session that changes this page to that file.
+session that changes this page to that file, and the README's first lines link it. The same words as a page to
+read on a phone, in tabs, with the counts drawn:
+[on spacesheep](https://spacesheep.dev/@yaroslavvb/fenchel-nielsen-design-principles) (private).
 
 **His to judge:** the eleven rules and their names; the four questions under "His to decide" there (the wheel,
 Play across surfaces, quality in motion, a print over its frame budget); the point in `AGENTS.md`, which he had

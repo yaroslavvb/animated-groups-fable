@@ -12,6 +12,9 @@ points, or Voronoi chainmail) is not moved by a cut and not broken by a slider.
   (random carvings, Reshuffle) and the Voronoi chainmail of [PQRS weaves](https://spacesheep.dev/@yaroslavvb/pqrs-weaves).
 - **Quality guidelines & perceptual audit:** [QUALITY_GUIDELINES.md](QUALITY_GUIDELINES.md) — root-cause post-mortem,
   5 mandatory quality gates, and `node tools/perceptual-audit.mjs --analytic --live --telemetry`.
+- **Design principles:** [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md). Read it before changing the page: one rule above
+  eleven, each with the requests that kept coming back as its reason, and a table of what a new print, chart, surface,
+  pane, control, gesture, piece of state or meter must have before it ships (Fri 11 Dec 2026, at his ask).
 
 ## The ask (Sat 28 Nov 2026, 23:23, session `b28002b1`)
 

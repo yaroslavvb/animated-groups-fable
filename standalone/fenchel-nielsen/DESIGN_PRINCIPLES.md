@@ -162,8 +162,8 @@ later change moves it unseen. A note is closed on the device, the browser and th
 first line of the report says that it was not, and what stood in. After a sibling session's commit lands, the
 pins are run again before the page ships.
 
-*Because* 40 notes say in his words that a thing came back, and `REQUESTS.md` has 73 lines that begin "Not
-tried" (a real phone, a real iPad, Safari). *"I like the old speed better."* (5 Dec) *"Still not working on my M5
+*Because* 40 notes say in his words that a thing came back, and `REQUESTS.md` says "Not tried" on 73 lines (a
+real phone, a real iPad, Safari). *"I like the old speed better."* (5 Dec) *"Still not working on my M5
 Chrome."* (4 Dec) [The record](#why-11)
 
 ## When you add something
@@ -250,9 +250,9 @@ all groups"* (23:44). Each ask got a tool for the print or the fault of that day
 |---|---|
 | `tools/jets-sweep.mjs`, `geodesics-sweep.mjs`, `waves-sweep.mjs` | every slider of every pre-coded surface; one script a print |
 | `tools/perf/slider-pop-survey.mjs` | six cases written by hand (`chain`, `jets`, `weave`) |
-| `tools/perf/play-all-views-gate.mjs` | Jets on 16 named surfaces (`24∞` and `3333` of his 7 Dec notes among them), Pebbles on 2 |
-| `tools/perf/ghosting-metric.mjs` | `chain`, `jets`, `pebbles`, `commas` |
-| `tools/perceptual-audit.mjs` | the whole catalogue; the Jets' sharpness only |
+| `tools/perf/play-all-views-gate.mjs` | Jets on 18 named surfaces (`24∞` and `3333` of his 7 Dec notes among them), Pebbles on 2 |
+| `tools/perf/ghosting-metric.mjs` | nine named cases in `chain`, `jets`, `pebbles`, `commas` |
+| `tools/perceptual-audit.mjs` | the whole catalogue by formula, for the Jets' sharpness; in a browser, a few named cases |
 
 At commit `18f17d7f` no tool takes its prints from `PRINTS`; `tools/check.mjs` reads `fn.state().prints` only to
 compare the list with a literal. So the three newest prints, Geodesics and Ripples (9 Dec) and Clocks (11 Dec),
@@ -398,13 +398,15 @@ edges (5 Dec 22:37), a fast scroll that looks jagged (6 Dec 12:00), blurring one
 - **The hosts** (a note outside the 18). 7 Dec 21:16: the Spacesheep copy opened light where the GitHub one
   opens dark.
 
-**Would have prevented.** 9 of the 11 notes on Play (two are about how long a played path lasts) and the 5 on
-other state.
+**Would have prevented.** 9 of the 11 notes on Play (two are about how long a played path lasts) and the 5 above
+on other state. The other two of the 18 are a new ask (a played path that a link can carry, 6 Dec 18:41) and the
+black first view of `o` (7 Dec 09:39, principle 4).
 
 **How to hold it.**
 
-- Today: the address keys are `k p c v eye z visc print g s tab dec info zip unf play marks jets tc inks`
-  (`src/page-address.js`); `tools/check.mjs` round-trips many of them, a section a note.
+- Today: the address is written in one function, `fullAddress` in `src/page-address.js`: the surface (`k`, with
+  `p` and `c`, or `e`), then `chart print marks jets visc tc inks a v z eye g s tab dec info toy zip unf`, Play's
+  path (`rate`, `dir`) and `play`. `tools/check.mjs` round-trips many of them, a section a note.
 - Not built: a table of state (key, owner, default, in the address or not, what may change it), and a test that
   performs every action along every axis and fails when a key the action does not own has changed. A new key or
   a new action is then one row.
@@ -583,10 +585,10 @@ before the top line was trusted; and the notes on each new layer.
   to reuse the same experience for everything else."* 5 Dec 23:48: *"the scale looks fine … I'm using this kind
   of scale."* 10 Dec 15:16: *"the turbulence modification and default scale looks great. So keep that."*
 - **His devices.** 107 of the 459 notes name what was in his hand (by a word match): the iPad 40, the laptop 29,
-  the phone 26, the Pencil 15, Safari 5. `REQUESTS.md` has 153 entries and 73 lines that begin "**Not tried:**":
-  a real phone, a real iPad, Safari's engine, a real trackpad, a pencil. Many notes were closed without the
-  device they came from, and some came back: 4 Dec 09:21 *"still does nothing"*, 23:02 *"still not working on my
-  M5 Chrome"* (the entry for 09:21 says, in its last lines, that Chrome on a Mac reports no twist).
+  the phone 26, the Pencil 15, Safari 5. At `18f17d7f` `REQUESTS.md` has 153 entries and says "Not tried" on 73
+  lines: 54 of them name a phone, 48 an iPad, 43 Safari, a few a trackpad or a pencil. Many notes were closed
+  without the device they came from, and some came back: 4 Dec 09:21 *"still does nothing"*, 23:02 *"still not
+  working on my M5 Chrome"* (the entry for 09:21 says, in its last lines, that Chrome on a Mac reports no twist).
 
 **Would have prevented.** The regressions of 5 and 7 Dec (a speed and a look he had approved, moved by later
 work), and the repeats that are one device's.
