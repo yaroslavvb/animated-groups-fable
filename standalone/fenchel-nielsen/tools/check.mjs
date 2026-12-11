@@ -2068,7 +2068,7 @@ section('his note of Sun 6 Dec 2026, 00:07: the Cut button is gray where no cut 
     await rest(pg);
   };
   for (const scheme of ['dark', 'light']) {
-    const { ctx, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: scheme }, 'k=2345&print=chain', true, false);
+    const { ctx, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: scheme }, `k=2345&print=chain&theme=${scheme}`, true, false);
     await rest(P);
     const when = scheme === 'dark' ? 'by night' : 'by day';
     // -- a surface that takes a cut: the button waits, in the pale accent; with two features chosen it is the accent
@@ -2171,15 +2171,15 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
 
   // -- by day: the same figures on the light ground, with the light theme's edge
   {
-    await P.emulateMedia({ colorScheme: 'light' });
-    await P.waitForFunction(() => window.matchMedia('(prefers-color-scheme: light)').matches); await rest(P); await waitFrames(P, 3);
+    await P.evaluate(() => window.fn.setTheme('light'));
+    await P.waitForFunction(() => !window.fn.state().dark); await rest(P); await waitFrames(P, 3);
     const f = await figs(P), cols = f.colors;
     const t = await tally(P, [GROUND.light, GROUND.dark, ...cols, ...cols.map((c) => mix(c, EDGE.light, 0.62))]);
     const fills = t.n.slice(2, 6), edges = t.n.slice(6);
     ok(t.n[0] > 0.2 * t.all && t.n[1] < 0.002 * t.all && fills.every((v) => v > 400) && edges.every((v) => v > 60), 'by day the same figures stand on the light ground, in the same colours, with the light theme\'s edge: the print follows the theme',
       `(of ${t.all} pixels the light ground has ${t.n[0]}, the dark one ${t.n[1]}; figures ${fills.join(' ')}; edges ${edges.join(' ')})`);
-    await P.emulateMedia({ colorScheme: 'dark' });
-    await P.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches); await rest(P);
+    await P.evaluate(() => window.fn.setTheme('dark'));
+    await P.waitForFunction(() => window.fn.state().dark); await rest(P);
   }
 
   // -- the same print on every kind of surface: one look everywhere (the commas were pale green in the pane on some
@@ -3185,16 +3185,16 @@ section('the pattern as the main window', async () => {
     return { ground: lum(rgb(getComputedStyle(document.body).backgroundColor)), ink: lum(rgb(getComputedStyle(document.body).color)), pattern: sum / n, dark: window.fn.state().dark, attr: document.documentElement.dataset.theme || '', key: !!b, kept };
   });
   const d0 = await tone(W);
-  await W.evaluate(() => window.fn.setTheme('dark')); await W.waitForFunction(() => window.fn.state().dark === true); await waitFrames(W, 2);
+  await W.evaluate(() => window.fn.setTheme('light')); await W.waitForFunction(() => window.fn.state().dark === false); await waitFrames(W, 2);
   const d1 = await tone(W);
-  ok(!d0.dark && !d0.key && d0.kept === null && d0.ground > 200 && d0.ink < 80 && d1.dark && d1.attr === 'dark' && d1.kept === 'dark' && d1.ground < 60 && d1.ink > 180 && d1.pattern < d0.pattern - 40, 'no key at the head turns night mode on any more (his note of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away"): the page follows the device; made dark, it is dark with light ink, and the pattern is painted on a dark ground', `(the page's ground ${Math.round(d0.ground)} to ${Math.round(d1.ground)}, the pattern's mean ${Math.round(d0.pattern)} to ${Math.round(d1.pattern)})`);
+  ok(d0.dark && !d0.key && d0.kept === null && d0.attr === 'dark' && d0.ground < 60 && d0.ink > 180 && !d1.dark && d1.attr === 'light' && d1.kept === 'light' && d1.ground > 200 && d1.ink < 80 && d1.pattern > d0.pattern + 40, 'no key at the head toggles theme any more (his notes of Fri 4 Dec 20:13, Mon 7 Dec 21:16, Fri 11 Dec): the page defaults to dark; made light, it turns light with dark ink, and the pattern is painted on a light ground', `(the page's ground ${Math.round(d0.ground)} to ${Math.round(d1.ground)}, the pattern's mean ${Math.round(d0.pattern)} to ${Math.round(d1.pattern)})`);
   await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await waitFrames(W, 2);
   const d2 = await tone(W);
-  await W.evaluate(() => window.fn.setTheme('light')); await W.waitForFunction(() => window.fn.state().dark === false); await waitFrames(W, 2);
+  await W.evaluate(() => window.fn.setTheme('dark')); await W.waitForFunction(() => window.fn.state().dark === true); await waitFrames(W, 2);
   const d3 = await tone(W);
   await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await waitFrames(W, 2);
   const d4 = await tone(W);
-  ok(d2.dark && d2.ground < 60 && d2.pattern < d0.pattern - 40 && !d3.dark && d3.attr === '' && d3.ground > 200 && !d4.dark && d4.ground > 200 && Math.abs(d4.pattern - d0.pattern) < 6, 'a device on which the page had been made dark keeps it dark when the page is opened again; made light where the device is light, it follows the device as before', `(opened again: ground ${Math.round(d2.ground)}; turned off and opened again: ${Math.round(d4.ground)})`);
+  ok(!d2.dark && d2.ground > 200 && d2.pattern > d0.pattern + 40 && d3.dark && d3.attr === 'dark' && d3.kept === null && d3.ground < 60 && d4.dark && d4.ground < 60 && Math.abs(d4.pattern - d0.pattern) < 6, 'a device on which the page had been made light keeps it light when reopened; made dark again, it returns to default dark and clears the override', `(opened again: ground ${Math.round(d2.ground)}; turned dark and opened again: ${Math.round(d4.ground)})`);
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
@@ -10278,7 +10278,7 @@ section('Jets: flashes that fade', async () => {
   ok(!bad, 'on the flat 2222, the sphere 2∗2 and the kaleidoscope ∗632 it is the same: dark ground, bright ink, and a beat', bad || `(${list})`);
   await gc.close();
   // (by day the ground is white, and the ink fades to it: no white is mixed into the ink there)
-  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets', true, true);
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets&theme=light', true, true);
   await upJ(D);
   await D.evaluate(() => window.fn.jetsStep(900));
   const day = await D.evaluate(() => {
@@ -10374,7 +10374,7 @@ section('Jets: sparks in a flash', async () => {
   ok(s4.born === b2 && s4.alive === 0 && !s4.lit, 'a sphere has none yet: ten seconds of the Jets on 2∗2 throw no spark', `(${s4.born - b2} thrown)`);
   await gc.close();
   // (by day a spark is a drop of its jet's ink: darker than the ground it flies over, never lighter)
-  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets', true, true);
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets&theme=light', true, true);
   await upJ(D);
   await D.evaluate(() => window.fn.jetsStep(600));
   await until(D, 12);
@@ -11172,12 +11172,12 @@ section('his notes of Sat 5 Dec 2026, afternoon: the ⓘ in its corner, its shee
     const word = sheet.querySelector('#about-name') || sheet.querySelector('h2'), wc = word ? getComputedStyle(word) : null;
     return { top: alpha(cs.getPropertyValue('--a-top-g')), low: alpha(cs.getPropertyValue('--a-low-g')), card: alpha(cs.getPropertyValue('--a-card-g')), dim: alpha(cs.backgroundColor), blur: getComputedStyle(sheet).backdropFilter || 'none', ink: wc ? alpha(wc.color) : 0, opacity: +getComputedStyle(sheet).opacity, book: alpha(getComputedStyle(document.querySelector('.famous')).getPropertyValue('--f-top')) };
   });
-  for (const [name, opts, how] of [
-    ['on a desk by night', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }, 'click'],
-    ['on a desk by day', { viewport: { width: 1440, height: 900 }, colorScheme: 'light' }, 'click'],
-    ['on a phone by night', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' }, 'tap'],
+  for (const [name, opts, how, hsh] of [
+    ['on a desk by night', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }, 'click', 'k=*632'],
+    ['on a desk by day', { viewport: { width: 1440, height: 900 }, colorScheme: 'light' }, 'click', 'k=*632&theme=light'],
+    ['on a phone by night', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' }, 'tap', 'k=*632'],
   ]) {
-    const { ctx, page: P } = await open(opts, 'k=*632', true, true);
+    const { ctx, page: P } = await open(opts, hsh, true, true);
     await rest(P);
     await P[how]('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2); await aboutRest(P);
     const g = await glass(P), t = await through(P);
@@ -12603,7 +12603,7 @@ section('his note of Sat 5 Dec 2026, 17:22: specks afloat in the Jets', async ()
   await oc.close();
 
   // --- by day a speck is a dark grain, with no ring
-  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets', true, true);
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets&theme=light', true, true);
   await upJ(D);
   await run(D, 300);
   await D.evaluate(() => window.fn.jetsTune({ jets: { sparks: 0, sparkWell: 0 } }));
@@ -18145,7 +18145,7 @@ section('his note of Mon 7 Dec 2026, 22:11: in the Jets a stroke is of the colou
   }
   // ---- by day
   {
-    const { ctx: lc, page: L } = await openBare({ ...desk, colorScheme: 'light' }, 'k=*x&print=jets');
+    const { ctx: lc, page: L } = await openBare({ ...desk, colorScheme: 'light' }, 'k=*x&print=jets&theme=light');
     await ready(L);
     const lgot = await strokeAt(L, vivid, { dx: 8, dy: 0, first: 2, n: 5 }), q = lgot.s;
     const scene = q ? q.scene.c : null;
@@ -19888,10 +19888,10 @@ section('his note of Mon 7 Dec 2026, 21:16: in a viewer\'s frame the page is dar
   const lum = (rgb) => { const m = /(\d+)[^\d]+(\d+)[^\d]+(\d+)/.exec(String(rgb)); return m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : NaN; };
   const VIEW = { viewport: { width: 1000, height: 760 } };
   const started = (f) => f.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving);
-  // (the page by itself, on a device set to light and on one set to dark: the two looks, and that nothing is set)
-  const alone = async (scheme) => { const { ctx, page } = await openBare({ ...VIEW, colorScheme: scheme }, 'k=333'); await rest(page); const s = await page.evaluate(says); await ctx.close(); return s; };
-  const light = await alone('light'), dark = await alone('dark');
-  ok(light.theme === '' && dark.theme === '' && !light.dark && dark.dark && lum(light.ground) > 0.8 && lum(dark.ground) < 0.15, 'by itself the page follows the device, as before: light on a device set to light, dark on one set to dark, and nothing is set on it', `(grounds ${light.ground} and ${dark.ground})`);
+  // (the page by itself defaults to dark on both light and dark devices; #theme=light opens the light look explicitly)
+  const alone = async (scheme, hash = 'k=333') => { const { ctx, page } = await openBare({ ...VIEW, colorScheme: scheme }, hash); await rest(page); const s = await page.evaluate(says); await ctx.close(); return s; };
+  const lightDev = await alone('light'), dark = await alone('dark'), explicitLight = await alone('light', 'k=333&theme=light');
+  ok(lightDev.theme === 'dark' && dark.theme === 'dark' && lightDev.dark && dark.dark && lum(lightDev.ground) < 0.15 && lum(dark.ground) < 0.15 && explicitLight.theme === 'light' && !explicitLight.dark && lum(explicitLight.ground) > 0.8, 'by itself the page defaults to dark on both light and dark devices, while #theme=light opens the light look explicitly', `(light-dev ${lightDev.ground}, dark-dev ${dark.ground}, explicit-light ${explicitLight.ground})`);
   // In a frame. "another site": a page of another site round it, as Spacesheep's viewer is (here the page's own
   // server under its other name, localhost, or, against a live address, a page of a made-up site). "no site": a page
   // of no address, where Chrome refuses the framed page its store. "own": a page of the page's own site.
@@ -19927,7 +19927,7 @@ section('his note of Mon 7 Dec 2026, 21:16: in a viewer\'s frame the page is dar
   const b = await framedBy('dark', 'another site');
   ok(b.up && b.apart && b.theme === 'dark' && b.dark && b.ground === dark.ground, 'and on a device set to dark it is dark there as it was', `(its ground ${b.ground})`);
   const c = await framedBy('light', 'own');
-  ok(c.up && c.inFrame && !c.apart && c.theme === '' && !c.dark && c.ground === light.ground, 'in a frame of a page of its own site it follows the device still', `(the page says ${c.theme || 'nothing'}; its ground ${c.ground})`);
+  ok(c.up && c.inFrame && !c.apart && c.theme === 'dark' && c.dark && c.ground === dark.ground, 'in a frame of a page of its own site it also defaults to dark', `(the page says ${c.theme || 'nothing'}; its ground ${c.ground})`);
   // (found on the way: where the browser refuses a framed page its store, the page did not start at all)
   const d = await framedBy('light', 'no site');
   ok(d.up && d.apart && d.theme === 'dark' && d.dark && d.ground === dark.ground, 'in the frame of a page of no site, where Chrome refuses the page its store, the page starts all the same, and dark (two reads of the store there stopped it: "Failed to read the \'localStorage\' property from \'Window\': Access is denied for this document")', `(started: ${d.up ? 'yes' : 'NO'}; its store ${d.store}; its ground ${d.ground})`);
@@ -20490,7 +20490,7 @@ section('his note of Wed 9 Dec 2026 ("Add a new pattern called "Ripples" which l
 
   // -- a light ground, and a phone
   {
-    const { ctx: c4, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' }, 'k=237&print=waves&marks=0', true, true);
+    const { ctx: c4, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' }, 'k=237&print=waves&marks=0&theme=light', true, true);
     await settled(P);
     await P.waitForFunction(() => !!window.fn.waves().on);
     await seek(P, 1.1);
@@ -21460,7 +21460,7 @@ section('his notes of Thu 10 Dec 2026, 17:28 to 17:31, and of Fri 11 Dec, 10:15 
   const mt = await marksIn(P);
   const K = told(mk, true), T = told(mt, true);
   // (and by day)
-  const { ctx: lc, page: LP } = await open({ viewport: { width: 1100, height: 800 }, colorScheme: 'light' }, 'k=*642&print=jets', true, true);
+  const { ctx: lc, page: LP } = await open({ viewport: { width: 1100, height: 800 }, colorScheme: 'light' }, 'k=*642&print=jets&theme=light', true, true);
   await LP.click('#famous-key'); await LP.waitForFunction(() => window.fn.famous.state().open); await waitFrames(LP, 4);
   const lk = await marksIn(LP);
   await LP.evaluate(() => window.fn.famous.go('hyperbolic-triangles')); await waitFrames(LP, 6);

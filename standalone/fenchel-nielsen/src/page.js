@@ -79,16 +79,31 @@ const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.k !== undefined ? { k: 
 const RGB = COLORS.map(hex3);
 const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const THEME_KEY = 'fn_theme_v1', rootEl = document.documentElement;
-try { const kept = localStorage.getItem(THEME_KEY); if (kept === 'dark') rootEl.dataset.theme = kept; else if (kept !== null) localStorage.removeItem(THEME_KEY); } catch { /* nothing kept */ }
 const FRAMED_ELSEWHERE = (() => { try { if (window.parent === window) return false; void window.parent.location.href; return false; } catch { return true; } })();
-if (FRAMED_ELSEWHERE) rootEl.dataset.theme = 'dark';
-const isDark = () => (rootEl.dataset.theme === 'dark' ? true : rootEl.dataset.theme === 'light' ? false : !!(mq && mq.matches));
+const urlTheme = (() => {
+  try {
+    const sp = new URLSearchParams(location.search || '');
+    const hp = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+    const v = hp.get('theme') || sp.get('theme');
+    return v === 'light' || v === 'dark' ? v : '';
+  } catch { return ''; }
+})();
+// Default dark everywhere (standalone GitHub Pages and framed Spacesheep; his notes of Fri 4 Dec 20:13,
+// Mon 7 Dec 21:16, and Fri 11 Dec 14:26), honoring explicit ?theme=light/#theme=light or stored 'light'
+// override (setTheme('light')). Shared THEME_KEY keeps yaroslavvb.github.io pages in lockstep.
+if (urlTheme) rootEl.dataset.theme = urlTheme;
+else if (FRAMED_ELSEWHERE) rootEl.dataset.theme = 'dark';
+else {
+  let kept = null;
+  try { kept = localStorage.getItem(THEME_KEY); if (kept !== 'light' && kept !== null) localStorage.removeItem(THEME_KEY); } catch { /* nothing kept */ }
+  rootEl.dataset.theme = kept === 'light' ? 'light' : 'dark';
+}
+const isDark = () => (rootEl.dataset.theme === 'light' ? false : true);
 function setTheme(want) {
   if (want !== 'dark' && want !== 'light') return;
   if (pageFidelity) pageFidelity.fidelity.suppress(450);
-  const own = mq && mq.matches ? 'dark' : 'light';
-  if (want === own) delete rootEl.dataset.theme; else rootEl.dataset.theme = want;
-  try { if (want === own) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, want); } catch { /* ignore */ }
+  rootEl.dataset.theme = want;
+  try { if (want === 'dark') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, 'light'); } catch { /* ignore */ }
   theme();
 }
 const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

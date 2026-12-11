@@ -13,16 +13,18 @@ import { build } from '../src/figure.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-test('page.js enforces dark mode in cross-origin viewer frames while preserving device scheme standalone', () => {
+test('page.js defaults dark mode everywhere while honoring explicit theme=light override', () => {
   const pageHtml = fs.readFileSync(path.join(ROOT, 'src/page.template.html'), 'utf8');
   const simpleHtml = fs.readFileSync(path.join(ROOT, 'src/simple.template.html'), 'utf8');
   const pageJs = ['page.js', 'page-loop.js', 'page-fidelity.js', 'page-ui-input.js', 'page-api.js']
     .map((f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
 
-  assert.doesNotMatch(pageHtml, /<html[^>]*\bdata-theme="dark"/, 'page.template.html lets page.js follow device standalone');
-  assert.doesNotMatch(simpleHtml, /<html[^>]*\bdata-theme="dark"/, 'simple.template.html lets page.js follow device standalone');
+  assert.match(pageHtml, /<html[^>]*\bdata-theme="dark"/, 'page.template.html defaults dark before script runs');
+  assert.match(simpleHtml, /<html[^>]*\bdata-theme="dark"/, 'simple.template.html defaults dark before script runs');
+  assert.match(pageJs, /const THEME_KEY = 'fn_theme_v1'/);
   assert.match(pageJs, /const FRAMED_ELSEWHERE = \(\(\) =>/);
-  assert.match(pageJs, /if \(FRAMED_ELSEWHERE\) rootEl\.dataset\.theme = 'dark';/);
+  assert.match(pageJs, /else if \(FRAMED_ELSEWHERE\) rootEl\.dataset\.theme = 'dark';/);
+  assert.match(pageJs, /rootEl\.dataset\.theme = kept === 'light' \? 'light' : 'dark';/);
   assert.match(pageJs, /theme: \(want\) =>/);
 });
 

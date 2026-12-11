@@ -1,7 +1,7 @@
 // wheel-route.test.js — a slide does what it began as, and a pinch is told from a slide that carries a Control key
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWheelRoute, wheelIsPinch, WHEEL_ROUTE } from '../src/wheel-route.js';
+import { createWheelRoute, wheelIsPinch, createModifierTracker, WHEEL_ROUTE } from '../src/wheel-route.js';
 
 // (two fingers sliding, as Chrome and Safari tell of them: three to the pixel in the old count, the other way)
 const slide = (dy, more = {}) => ({ deltaMode: 0, deltaX: 0, deltaY: dy, wheelDeltaX: 0, wheelDeltaY: -3 * dy, ...more });
@@ -34,6 +34,68 @@ test('a pinch is told from a slide that carries a Control key: by the event wher
   assert.equal(wheelIsPinch({ deltaMode: 0, deltaX: 0, deltaY: -1.5, wheelDeltaY: 4, ctrlKey: true }, false), true);
   // a wheel that counts in lines is no pinch
   assert.equal(wheelIsPinch({ deltaMode: 1, deltaY: -3, ctrlKey: true }, false), false);
+  // any sideways motion is a trackpad slide, never a browser pinch (even without wheelDeltaY, e.g. Firefox)
+  assert.equal(wheelIsPinch({ deltaMode: 0, deltaX: -12, deltaY: 5, ctrlKey: true }, false), false);
+});
+
+test('createModifierTracker ignores stuck OS modifier bits on trusted wheel events while honoring live keydown/keyup/blur', () => {
+  const winListeners = new Map(), docListeners = new Map();
+  const makeBus = (map) => ({
+    addEventListener(type, fn) { if (!map.has(type)) map.set(type, []); map.get(type).push(fn); },
+    emit(type, ev) { for (const fn of map.get(type) || []) fn(ev); },
+  });
+  const win = makeBus(winListeners);
+  const doc = { ...makeBus(docListeners), hidden: false };
+  const tr = createModifierTracker(win, doc);
+  tr.watch();
+
+  // Stuck OS altKey / metaKey / ctrlKey / shiftKey on a trusted wheel with no keydown on the page -> ignored
+  for (const [mod, flag] of [['alt', 'altKey'], ['meta', 'metaKey'], ['ctrl', 'ctrlKey'], ['shift', 'shiftKey']]) {
+    assert.equal(tr.wheelMod({ isTrusted: true, [flag]: true }, mod), false, `stuck ${mod} ignored on trusted wheel`);
+    assert.equal(tr.wheelMod({ isTrusted: false, [flag]: true }, mod), true, `synthetic ${mod} still honored`);
+    assert.equal(tr.wheelMod({ [flag]: true }, mod), true, `unit-test mock ${mod} still honored`);
+  }
+
+  // Unrelated keydown carrying a stuck OS altKey bit must not poison alt tracking
+  win.emit('keydown', { key: 'g', altKey: true, ctrlKey: true, metaKey: true, shiftKey: true });
+  assert.equal(tr.held('alt'), false);
+  assert.equal(tr.held('ctrl'), false);
+  assert.equal(tr.held('meta'), false);
+  assert.equal(tr.held('shift'), false);
+  assert.equal(tr.wheelMod({ isTrusted: true, altKey: true }, 'alt'), false);
+
+  // Genuine keydown('Alt') activates alt zoom until keyup('Alt') or blur/visibilitychange
+  win.emit('keydown', { key: 'Alt', altKey: true });
+  assert.equal(tr.held('alt'), true);
+  assert.equal(tr.wheelMod({ isTrusted: true, altKey: true }, 'alt'), true);
+  win.emit('keyup', { key: 'Alt', altKey: false });
+  assert.equal(tr.held('alt'), false);
+  assert.equal(tr.wheelMod({ isTrusted: true, altKey: true }, 'alt'), false);
+
+  // Blur clears modifiers (e.g. Option+Tab / Cmd+Option+Arrow switching away before keyup)
+  win.emit('keydown', { key: 'Alt', altKey: true });
+  win.emit('keydown', { key: 'Meta', metaKey: true });
+  assert.equal(tr.held('alt'), true);
+  assert.equal(tr.held('meta'), true);
+  win.emit('blur', {});
+  assert.equal(tr.held('alt'), false);
+  assert.equal(tr.held('meta'), false);
+
+  // visibilitychange(hidden) also clears modifiers
+  win.emit('keydown', { key: 'Control', ctrlKey: true });
+  assert.equal(tr.held('ctrl'), true);
+  doc.hidden = true;
+  doc.emit('visibilitychange', {});
+  assert.equal(tr.held('ctrl'), false);
+
+  // Self-heal if a keyup was dropped while focused and a trusted wheel/pointerdown arrives without the modifier
+  win.emit('keydown', { key: 'Alt', altKey: true });
+  assert.equal(tr.held('alt'), true);
+  assert.equal(tr.wheelMod({ isTrusted: true, altKey: false }, 'alt'), false);
+  assert.equal(tr.held('alt'), false);
+  win.emit('keydown', { key: 'Alt', altKey: true });
+  win.emit('pointerdown', { isTrusted: true, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
+  assert.equal(tr.held('alt'), false);
 });
 
 test('a slide goes on as a slide under a key that comes down part-way, to the end of its coast; after a rest the key counts', () => {

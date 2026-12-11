@@ -17,6 +17,7 @@ import { enhanceRange } from '../../the-folding/src/timeline.js';
 import { createHelp, fade } from './guesthelp.js';
 import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
 import { stampOf } from './release.js';
+import { watchModifiers, wheelIsPinch, wheelModHeld } from './wheel-route.js';
 
 const rgbOf = (hex) => { const h = String(hex || '').replace('#', ''), v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h; const n = parseInt(v, 16); return Number.isFinite(n) && v.length === 6 ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.4, 0.4, 0.45]; };
 
@@ -226,10 +227,11 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       window.addEventListener('keyup', (ev) => { if (ev.key === 'z' || ev.key === 'Z') zipZHeld = false; });
       window.addEventListener('blur', () => { zipZHeld = false; dragPts.clear(); dragTrail = []; });
     }
+    watchModifiers();
     els.root.addEventListener('wheel', (ev) => {
       if (!open || !stage || ev.target !== els.canvas) return;
       stopSpin(true);
-      if (ev.altKey || ev.metaKey || zipZHeld) {
+      if (wheelModHeld(ev, 'alt') || wheelModHeld(ev, 'meta') || zipZHeld) {
         ev.preventDefault();
         ev.stopPropagation();
         const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
@@ -244,7 +246,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
         watchView();
         return;
       }
-      if (ev.ctrlKey) return;
+      if (wheelIsPinch(ev) || wheelModHeld(ev, 'ctrl')) return;
       ev.preventDefault();
       ev.stopPropagation();
       if (dragPts.size > 0) return;

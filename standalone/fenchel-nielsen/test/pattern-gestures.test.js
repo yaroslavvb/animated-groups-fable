@@ -1631,3 +1631,87 @@ test('stepped and intermittent M5 wheel-burst / notch pan streams glide monotoni
   }
 });
 
+// Regression for Fri 11 Dec 2026 12:07:28 voice note ("something broke with my two-fingered navigation with the
+// trackpad. It's now zooming in instead of rotating"): telemetry episodes 11166-11195 on M5 Max Chrome 158 showed
+// trusted trackpad wheel events arriving with stuck OS altKey=true across tabs/reloads, routing slides to zoom
+// (-dy*0.0025) and degrading real trackpad pinch sensitivity 4x.
+test('stuck OS modifier flags on trusted trackpad wheel events still pan/rotate and keep pinch at full speed without poisoning wheelKind', () => {
+  const play = (D, from, n) => { for (let i = 1; i <= n; i++) D.step(from + i * 16, 16); };
+
+  // 1. Stuck altKey / metaKey / ctrlKey (3:1 trackpad slide) / shiftKey on trusted trackpad slides pan/rotate on S globe and H disc
+  for (const kind of ['S', 'H']) {
+    for (const stuck of [{ altKey: true }, { metaKey: true }, { ctrlKey: true }, { shiftKey: true }]) {
+      const name = Object.keys(stuck)[0];
+      const rig = makeGestureRig({ kind });
+      let t = 1000;
+      for (let i = 0; i < 8; i++, t += 16) {
+        const e = {
+          isTrusted: true,
+          clientX: 210, clientY: 220,
+          deltaMode: 0, deltaX: -12, deltaY: 20,
+          wheelDeltaX: 36, wheelDeltaY: -60,
+          timeStamp: t,
+          preventDefault() { this.prevented = true; },
+          ...stuck,
+        };
+        assert.equal(rig.D.wheel(e), true);
+        assert.equal(e.prevented, true);
+      }
+      play(rig.D, t, 40);
+      assert.equal(rig.zooms.length, 0, `${kind} stuck ${name}: must not zoom`);
+      assert.equal(rig.turns.length, 0, `${kind} stuck ${name}: must not turn`);
+      assert.ok(rig.pans.length > 0, `${kind} stuck ${name}: must still pan/rotate`);
+      assert.equal(rig.D.wheelKind(), 'pad', `${kind} stuck ${name}: stays classified as pad`);
+    }
+  }
+
+  // 2. Real Chrome trackpad pinch while altKey is stuck still zooms at full -dy * 0.01 sensitivity and does not poison wheelOf into 'mouse'
+  {
+    const rig = makeGestureRig({ kind: 'S' });
+    let t = 1000;
+    for (let i = 0; i < 4; i++, t += 16) {
+      const e = {
+        isTrusted: true,
+        clientX: 210, clientY: 220,
+        deltaMode: 0, deltaX: 0, deltaY: -8,
+        wheelDeltaX: 0, wheelDeltaY: 120,
+        ctrlKey: true, altKey: true,
+        timeStamp: t,
+        preventDefault() { this.prevented = true; },
+      };
+      assert.equal(rig.D.wheel(e), true);
+    }
+    play(rig.D, t, 60);
+    const totalPinch = rig.zooms.reduce((p, z) => p * z.factor, 1);
+    assert.ok(Math.abs(totalPinch - Math.exp(4 * 0.08)) < 1e-3, `pinch with stuck altKey stays at full -dy*0.01 rate (got ${totalPinch.toFixed(4)} vs ${Math.exp(0.32).toFixed(4)})`);
+    assert.equal(rig.D.wheelKind(), 'pad', 'trackpad pinch reports kind=pad, not mouse');
+
+    // Immediately following pinch with a trackpad slide (first event 3:1 small, then 40px vertical 'either') still pans and never zooms
+    const zoomsAfterPinch = rig.zooms.length;
+    t += 300;
+    rig.D.wheel({ isTrusted: true, clientX: 210, clientY: 220, deltaMode: 0, deltaX: 0, deltaY: 12, wheelDeltaX: 0, wheelDeltaY: -36, altKey: true, timeStamp: t, preventDefault() {} });
+    rig.D.wheel({ isTrusted: true, clientX: 210, clientY: 220, deltaMode: 0, deltaX: 0, deltaY: 40, wheelDeltaX: 0, wheelDeltaY: -120, altKey: true, timeStamp: t + 16, preventDefault() {} });
+    play(rig.D, t + 16, 40);
+    assert.equal(rig.zooms.length, zoomsAfterPinch, 'vertical trackpad slide after pinch must not zoom');
+    assert.ok(rig.pans.length > 0, 'vertical trackpad slide after pinch rotates/pans');
+  }
+
+  // 3. Plain mouse wheel with stuck altKey still zooms at full mouse-notch step (WHEEL.zoom = 0.14)
+  {
+    const rig = makeGestureRig({ kind: 'E' });
+    rig.D.wheel({
+      isTrusted: true,
+      clientX: 210, clientY: 220,
+      deltaMode: 0, deltaX: 0, deltaY: -4.000244140625,
+      wheelDeltaX: 0, wheelDeltaY: 120,
+      altKey: true,
+      timeStamp: 1000,
+      preventDefault() {},
+    });
+    play(rig.D, 1000, 80);
+    const total = rig.zooms.reduce((p, z) => p * z.factor, 1);
+    assert.ok(Math.abs(total - Math.exp(0.14)) < 1e-4, `mouse notch with stuck altKey zooms by e^0.14 (got ${total.toFixed(5)})`);
+    assert.equal(rig.D.wheelKind(), 'mouse');
+  }
+});
+

@@ -27,7 +27,7 @@ import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, sub, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitPlate, emitTube, buildExtendedMesh } from './gl3-mesh.js';
 import { stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
-import { createWheelRoute, wheelIsPinch } from './wheel-route.js';
+import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
 import { GLSL_HEAD, compileProgramWithUniforms, createGlBuffer } from './gl-utils.js';
 
@@ -1861,8 +1861,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     run = null;
     // (a mouse's wheel zooms with no key held, as on the pattern since his note of Mon 7 Dec 2026, 10:14; two fingers
     //  on a trackpad turn the figure as before)
-    const kind = wheelOf.kind(ev), keyed = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
-    const mouse = kind === 'mouse' && !keyed && !ev.shiftKey;
+    const tWheel = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
+    const pinch = wheelIsPinch(ev);
+    const kind = pinch ? 'pad' : wheelOf.kind(ev, tWheel);
+    const ctrlZoom = wheelModHeld(ev, 'ctrl'), altZoom = wheelModHeld(ev, 'alt'), metaZoom = wheelModHeld(ev, 'meta'), shiftTurn = wheelModHeld(ev, 'shift');
+    const keyed = !!(pinch || ctrlZoom || altZoom || metaZoom || isWheelZoomKey());
+    const mouse = kind === 'mouse' && !keyed && !shiftTurn;
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
     const dx = Math.max(-1600, Math.min(1600, ev.deltaX * unit)), dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
     // A slide of two fingers does what it began as, to the end of its coast: a key that comes down once the fingers
@@ -1871,10 +1875,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     // in rapidly ... If I'm not touching, the Control should not zoom it in"). A pinch, and a mouse's notch, are no
     // part of a slide: each does what it asks as it comes.
     const want = mouse || keyed ? 'zoom' : 'slide';
-    const does = kind === 'mouse' || wheelIsPinch(ev) ? want : wheelRoute.of(want, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
+    const inSlide = wheelRoute.began(tWheel) === 'slide';
+    const does = kind === 'mouse' || (!(inSlide && (ctrlHeld() || isWheelZoomKey())) && pinch) ? want : wheelRoute.of(want, tWheel);
     if (does === 'none') return;
     if (does === 'zoom') {
-      const trackpadPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
+      const trackpadPinch = pinch && !altZoom && !metaZoom && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
       const dZm = mouse ? wheelZoom(ev) : trackpadPinch ? -dy * 0.012 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
       wRemZm += dZm;
     } else {

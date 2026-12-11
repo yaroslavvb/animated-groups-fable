@@ -1,5 +1,7 @@
 // skip-log-capture.js — DOM gesture capture (pointer/wheel/slider) and collector queue/persistence for skip-log.js.
 
+import { wheelIsPinch, wheelModHeld } from './wheel-route.js';
+
 import {
   SKIP_LOG_STORAGE_KEY,
   SKIP_LOG_ENDPOINT_KEY,
@@ -468,7 +470,7 @@ export function createGestureCaptureController({
         if (!ev) return;
         flushSlideBatch();
         const tNow = now(); noteActivity(tNow);
-        const op = (ev.ctrlKey || ev.metaKey) ? 'zoom' : 'wheel';
+        const op = (wheelIsPinch(ev) || wheelModHeld(ev, 'ctrl') || wheelModHeld(ev, 'meta')) ? 'zoom' : 'wheel';
         if (wheelBatch && (wheelBatch.op !== op || wheelBatch.target !== targetKind || tNow - wheelBatch.lastAt > 250)) flushWheelBatch();
         if (!wheelBatch) {
           const rect = getRect(), w = Math.max(1, rect.width || 1), h = Math.max(1, rect.height || 1);

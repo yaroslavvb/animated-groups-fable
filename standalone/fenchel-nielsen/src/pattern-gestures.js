@@ -4,7 +4,7 @@
 import { dist } from './hyp.js';
 import { releaseKeep, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
-import { createWheelRoute, wheelIsPinch, ctrlHeld } from './wheel-route.js';
+import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 
 /**
  * Wire pointer, wheel, inertia, two-finger pinch/rotate, and Safari gesture listeners onto `canvas` and `D`.
@@ -727,18 +727,26 @@ export function attachPatternGestures(
   D.wheel = (ev) => {
     const r = wheeling || zooming ? getWheelRect() : getRect();
     // (a mouse's wheel, or two fingers on a trackpad: every event is read, so that a swipe is one stream)
-    lastWheelKind = wheelOf.kind(ev);
+    const tWheel = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
+    const pinch = wheelIsPinch(ev);
+    // Keep browser trackpad pinches (ctrlKey + 120-notch wheelDeltaY) from poisoning wheelOf into 'mouse'.
+    lastWheelKind = pinch ? 'pad' : wheelOf.kind(ev, tWheel);
     const x = ev.clientX - r.left, y = ev.clientY - r.top;
     // A slide of two fingers does what it began as, to the end of its coast (wheel-route.js; his note of Wed 9 Dec
     // 2026, 10:31: "when I release ... the trackpad on my laptop and I press down Control, it, uh, zooms in rapidly
     // ... If I'm not touching, the Control should not zoom it in"): a key that comes down part-way makes no zoom, and
     // no turn, of what is left of it, and a key let go ends the zoom or the turn it began. A pinch, and a mouse's
     // notch, are no part of a slide: each does what it asks as it comes.
-    const tWheel = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
-    const keyed = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
-    const want = ev.shiftKey && !keyed ? 'turn' : (lastWheelKind === 'mouse' && !ev.shiftKey) || keyed ? 'zoom' : 'slide';
+    // On trusted browser events, wheelModHeld requires an observed keydown so a stuck OS/Chrome modifier flag
+    // (e.g. Option/Alt stuck after a global hotkey or tab switch) never hijacks two-finger trackpad pan/rotation into zoom.
+    const ctrlZoom = wheelModHeld(ev, 'ctrl');
+    const altZoom = wheelModHeld(ev, 'alt');
+    const metaZoom = wheelModHeld(ev, 'meta');
+    const shiftTurn = wheelModHeld(ev, 'shift');
+    const keyed = !!(pinch || ctrlZoom || altZoom || metaZoom || isWheelZoomKey());
+    const want = shiftTurn && !keyed ? 'turn' : (lastWheelKind === 'mouse' && !shiftTurn) || keyed ? 'zoom' : 'slide';
     const inSlide = wheelRoute.began(tWheel) === 'slide';
-    const does = lastWheelKind === 'mouse' || (!(inSlide && (ctrlHeld() || isWheelZoomKey())) && wheelIsPinch(ev)) ? want : wheelRoute.of(want, tWheel);
+    const does = lastWheelKind === 'mouse' || (!(inSlide && (ctrlHeld() || isWheelZoomKey())) && pinch) ? want : wheelRoute.of(want, tWheel);
     if (does === 'none') {
       if (x < 0 || x > r.width || y < 0 || y > r.height) return false;
       ev.preventDefault();
@@ -770,8 +778,8 @@ export function attachPatternGestures(
     // it's scrolling up and down in the pattern view, but it should zoom in and out instead." So a mouse's wheel
     // zooms with no key held, about the point under the pointer, a notch at a time (wheel-kind.js tells it from two
     // fingers on a trackpad, which slide the picture as before).
-    const mouse = lastWheelKind === 'mouse' && !keyed && !ev.shiftKey;
-    const smoothMouse = lastWheelKind === 'mouse' && !ev.ctrlKey;
+    const mouse = lastWheelKind === 'mouse' && !keyed && !shiftTurn;
+    const smoothMouse = lastWheelKind === 'mouse' && !pinch && !ctrlZoom;
     if (does === 'zoom') {
       const box = Number.isFinite(r.width) && Number.isFinite(r.height) ? r : getRect();
       const bx = ev.clientX - box.left, by = ev.clientY - box.top;
@@ -783,7 +791,7 @@ export function attachPatternGestures(
       if (!dy) return true;
       const when = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
       noteWheelGap(when);
-      const isPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
+      const isPinch = pinch && !altZoom && !metaZoom && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
       const dLogZ = mouse ? wheelZoom(ev) : isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
       // His note of Wed 9 Dec 2026, 11:32, on the laptop with a mouse, the disc of 3333 in front: "The mouse is
       // simultaneously zoom and turn." A zoom about the point under the pointer keeps that point where it is by
@@ -803,7 +811,7 @@ export function attachPatternGestures(
     const at = D.toPoint(x, y);
     // (a slide that goes on under a key that came down part-way: off the picture it moves nothing, and is still
     //  kept from the browser, which would zoom the page for a wheel with Control)
-    if (!at) { if (!keyed && !ev.shiftKey) return false; if (x < 0 || x > r.width || y < 0 || y > r.height) return false; ev.preventDefault(); return true; }
+    if (!at) { if (!keyed && !shiftTurn) return false; if (x < 0 || x > r.width || y < 0 || y > r.height) return false; ev.preventDefault(); return true; }
     ev.preventDefault();
     const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = D.lockY ? 0 : Math.max(-2000, Math.min(2000, ev.deltaY * unit));
     if (!dx && !dy) return true;
