@@ -4710,6 +4710,15 @@ not read when it went in.
 
 **Not built:** anything the file lists as "Not built". No code of the page was changed.
 
+**Found that afternoon, and said here because the paragraph above claims more:** root `AGENTS.md` reaches the
+agents that read that name. Claude Code reads `CLAUDE.md`, and this repository has none, so a Claude Code session
+here is given nothing of `AGENTS.md` unless it opens the file. **And the move:** his words the same afternoon,
+*"We're moving the Fenchel–Nielsen to Orbiflow. … port these high-level lessons into that repo so that agents
+working on orbiflow repo know how to work with things (especially the design principles)"*. The principles, a
+`LESSONS.md`, a `REQUESTS.md` that goes on from this one, and a `CLAUDE.md` that links to its `AGENTS.md` are
+in [`yaroslavvb/orbiflow`](https://github.com/yaroslavvb/orbiflow) since then; `DESIGN_PRINCIPLES.md` here says
+so in its last lines.
+
 ## Fri 11 Dec 2026, typed in the session: the Unfold on a surface with a cusp
 
 (Session `e838d1af`, on the Intel, Fri 11 Dec, while the Clocks print was being shipped.)

@@ -371,7 +371,9 @@ edges (5 Dec 22:37), a fast scroll that looks jagged (6 Dec 12:00), blurring one
 **How to hold it.**
 
 - Today: `tools/perceptual-audit.mjs` measures the Jets' sharpness over the whole catalogue;
-  `QUALITY_GUIDELINES.md` gates it. Nothing measures a speed, a pen or a mark across the catalogue.
+  `QUALITY_GUIDELINES.md` gates it. `tools/pen-width.mjs` reads the pencil's width on the screen for sixteen
+  hyperbolic surfaces, or the ones named to it (made 11 Dec for his note of 10 Dec 14:49). Nothing measures a
+  speed or a mark across the catalogue.
 - Not built: one function from (surface, chart, viewport) to the first view, with its invariants written down
   and swept with stills; one conversion between screen pixels and the model's length at a point of a chart, used
   by the pen, the blots, the marks and the speeds; a sweep that reads the feature's size in pixels and the
@@ -595,8 +597,11 @@ work), and the repeats that are one device's.
 
 **How to hold it.**
 
-- Today: his phone answers over adb (`tools/sync-android.mjs`), Safari's engine runs in Playwright's WebKit,
-  Chrome on the mini. Nothing reaches his iPad or the Pencil: say so in the first line, not the last.
+- Today: his phone answers over adb, with swipes that come through Android's own input
+  (`tools/sync-android.mjs`). His iPads open the built page and run its scripted scenarios (`npm run perf:ios`).
+  Safari runs on the M5 (`npm run perf:safari`), Safari's engine in Playwright's WebKit, and Chrome on the mini.
+  A finger on the iPad and the Pencil are moved by nothing here: say so in the first line of the report, not the
+  last.
 - An approval is the cheapest test he will ever hand over. Pin it in `test/` or as a section of
   `tools/check.mjs` the day he says it, with his words and the date beside it.
 - Not built: the pins as a suite of their own, run after every rebase onto `main`.
@@ -640,3 +645,7 @@ Settled by a later note, and kept here because the earlier one is still in the r
 - When a note comes back that no rule here covers, add the rule, with the note as its reason.
 - When a "Not built" line is built, change it to "Today", with the tool's name.
 - When he settles one of "His to decide", move it into its rule with his words and the date.
+- Since Fri 11 Dec 2026 the page is being moved to [`yaroslavvb/orbiflow`](https://github.com/yaroslavvb/orbiflow)
+  (his words that day: *"We're moving the Fenchel–Nielsen to Orbiflow"*). That repository has this file with its
+  statements about the code read again in its own tree, the rules of the picture he set before the notes, and a
+  `LESSONS.md`. A rule added or changed here is added or changed there too, until this folder is retired.
