@@ -9,6 +9,8 @@
 //   a corner of T between two glued sides, angle π/m       a cone point of order m
 //   ... between two mirrors                                 a corner point of order m
 //   ... between a glued side and a mirror (m even)          a corner point of order m / 2 (none when m = 2)
+//   a corner of T at infinity (m = Infinity, the angle 0)   a cusp between two glued sides; else a corner of the
+//                                                           mirror at infinity (kaleido.js: K.cusped)
 //
 // ORBIFOLDS: the definitions. buildOrbifold(def) -> O with the kaleidoscope K, placed for the page's view.
 // defFor({ cones, corners }) -> the definition of any orbifold that is such a doubled cell: one of ORBIFOLDS where it
@@ -18,7 +20,7 @@
 //   O.seedOf(preset)    the preset's seed, a point of T
 
 import { makeKaleidoscope, trianglePolygon, lambertPolygon, tangentialPolygon, polygonVertices, incentre, middle } from './kaleido.js';
-import { form, onSheet, footOn } from './h2.js';
+import { form, onSheet, footOn, meet } from './h2.js';
 
 const DEG = Math.PI / 180;
 
@@ -82,9 +84,22 @@ export const DEFAULT_ID = '237';
 // mirror. The orbifold is  a1 … ak ∗ [b] c1 … cj [b′] cj … c1  (b, b′: the corners on the line, where it ends on one).
 
 const hyperbolicAngles = (orders) => orders.length >= 3 && orders.reduce((sum, m) => sum + 1 / m, 0) < orders.length - 2 - 1e-9;
-const wholeOrders = (list) => Array.isArray(list) && list.every((m) => Number.isInteger(m) && m >= 2 && m <= 99);
-/** Orders written as a signature writes them: side by side, or between dots when one of them has two digits. */
-const written = (list) => (list.some((m) => m > 9) ? list.join('.') : list.join(''));
+const wholeOrders = (list) => Array.isArray(list) && list.every((m) => m === Infinity || (Number.isInteger(m) && m >= 2 && m <= 99));
+/**
+ * Orders written as a signature writes them: side by side, or between dots when one of them has two digits. A point
+ * at infinity is `i` in an id (the letter the page types for it) and ∞ where it is read.
+ */
+const letter = (m) => (m === Infinity ? 'i' : String(m));
+const written = (list) => (list.some((m) => m !== Infinity && m > 9) ? list.map(letter).join('.') : list.map(letter).join(''));
+const read = (id) => id.replace('*', '∗').replace(/i/g, '∞');
+const orderRead = (m) => (m === Infinity ? '∞' : String(m));
+/** The points of a sphere in words: its cone points by their orders, and its cusps. */
+function pointsRead(orders) {
+  const cones = orders.filter((m) => m !== Infinity), cusps = orders.length - cones.length, parts = [];
+  if (cones.length) parts.push(`${cones.length === 1 ? 'a cone point' : 'cone points'} of order ${cones.join(', ')}`);
+  if (cusps) parts.push(cusps === 1 ? 'a cusp' : `${cusps} cusps`);
+  return parts.join(' and ');
+}
 
 /**
  * The ways a ring of corners can lie about a mirror line: -> [{ q, p, side }] with q, p the orders of the cell's
@@ -125,7 +140,15 @@ function sameRing(a, b) {
  * and the two for four. Up to 2.86 no cell was found twice; 2.6 leaves room.
  */
 export const RHO_MOST = 2.6;
-const reachOf = (orders) => Math.max(...polygonVertices(tangentialPolygon(orders).normals).map((v) => Math.acosh(Math.max(1, v[2]))));
+const reachOf = (orders) => {
+  const N = tangentialPolygon(orders).normals;
+  if (!orders.includes(Infinity)) return Math.max(...polygonVertices(N).map((v) => Math.acosh(Math.max(1, v[2]))));
+  // (a corner at infinity is no point of the plane, and nothing is searched round it: the cells about it are found
+  // by going round, each a step from the last. The guard is for the corners in the plane.)
+  let far = 0;
+  for (let i = 0; i < N.length; i++) if (orders[i] !== Infinity) far = Math.max(far, Math.acosh(Math.max(1, meet(N[(i + N.length - 1) % N.length], N[i])[2])));
+  return far;
+};
 
 const made = new Map();
 /**
@@ -138,7 +161,7 @@ export function defFor({ cones = [], corners = null } = {}) {
   const id = written(cones) + (corners ? '*' + written(corners) : '');
   if (made.has(id)) return made.get(id);
   const keep = (def) => { made.set(id, def); return def; };
-  const sorted = (list) => list.slice().sort((a, b) => a - b);
+  const sorted = (list) => list.slice().sort((a, b) => (a === b ? 0 : a < b ? -1 : 1));
   let def = null;
   if (corners === null) {
     // a sphere with cone points: three have one shape, and its corners in any order are one pillow
@@ -148,8 +171,8 @@ export function defFor({ cones = [], corners = null } = {}) {
     const orders = cones.length === 3 ? sorted(cones) : cones.slice();
     if (!(reachOf(orders) <= RHO_MOST)) return keep(null);
     def = {
-      id, label: id, surface: 'sphere', shape: orders.length === 3 ? 'triangular pillow' : 'pillow',
-      topology: `a sphere with cone points of order ${orders.join(', ')}`,
+      id, label: read(id), surface: 'sphere', shape: orders.length === 3 ? 'triangular pillow' : 'pillow',
+      topology: `a sphere with ${pointsRead(orders)}`,
       polygon: () => tangentialPolygon(orders), glued: orders.map(() => 1), turn: 0,
       presets: [{ name: 'Envelope', at: 'centre' }],
     };
@@ -160,8 +183,8 @@ export function defFor({ cones = [], corners = null } = {}) {
     const orders = corners.length === 3 ? sorted(corners) : corners.slice();
     if (!(reachOf(orders) <= RHO_MOST)) return keep(null);
     def = {
-      id, label: id.replace('*', '∗'), surface: 'disk', shape: orders.length === 3 ? 'triangle' : 'polygon',
-      topology: `a punched sphere; its rim is a mirror with corners of order ${orders.join(', ')}`,
+      id, label: read(id), surface: 'disk', shape: orders.length === 3 ? 'triangle' : 'polygon',
+      topology: `a punched sphere; its rim is a mirror with corners of order ${orders.map(orderRead).join(', ')}`,
       polygon: () => tangentialPolygon(orders), glued: orders.map(() => 0), turn: 0,
       presets: [{ name: 'Tile', at: 'centre' }],
     };
@@ -174,8 +197,8 @@ export function defFor({ cones = [], corners = null } = {}) {
       // sides: cone to cone and the last cone to Q are glued, Q through the side's corners to P the mirror, P to the first cone glued
       const glued = orders.map((_, i) => (i < cones.length || i === orders.length - 1 ? 1 : 0));
       def = {
-        id, label: id.replace('*', '∗'), surface: 'disk', shape: cones.length === 1 ? 'cone pouch' : 'pouch',
-        topology: `a punched sphere with ${cones.length === 1 ? 'a cone point' : 'cone points'} of order ${cones.join(', ')}; its rim is a mirror${corners.length ? ' with ' + (corners.length === 1 ? 'a corner' : 'corners') + ' of order ' + corners.join(', ') : ''}`,
+        id, label: read(id), surface: 'disk', shape: cones.length === 1 ? 'cone pouch' : 'pouch',
+        topology: `a punched sphere with ${pointsRead(cones)}; its rim is a mirror${corners.length ? ' with ' + (corners.length === 1 ? 'a corner' : 'corners') + ' of order ' + corners.map(orderRead).join(', ') : ''}`,
         polygon: () => tangentialPolygon(orders), glued, turn: 0,
         presets: [{ name: 'Pouch', at: 'centre' }],
       };
@@ -202,7 +225,10 @@ export function buildOrbifold(defOrId) {
   const features = [];
   for (let i = 0; i < k; i++) {
     const a = glued[(i + k - 1) % k], b = glued[i], m = poly.orders[i];
-    if (a && b) features.push({ kind: 'cone', order: m, label: String(m) });
+    // (m = Infinity, a corner of T at infinity: a cusp between two glued sides, else a corner of the mirror at
+    // infinity. `ideal` says so; the order stays Infinity, and half of it is Infinity)
+    if (m === Infinity) features.push({ kind: a && b ? 'cone' : 'corner', order: Infinity, label: a && b ? '∞' : '∗∞', ideal: true });
+    else if (a && b) features.push({ kind: 'cone', order: m, label: String(m) });
     else if (!a && !b) features.push({ kind: 'corner', order: m, label: '∗' + m });
     else {
       if (m % 2) throw new Error(`${def.id}: a glued side and a mirror meet at the odd corner ${m}`);
@@ -235,7 +261,7 @@ export function buildOrbifold(defOrId) {
   O.clearance = (p) => {
     let d = Infinity;
     for (let i = 0; i < k; i++) if (!glued[i]) d = Math.min(d, Math.asinh(form(p, K.normals[i])));
-    for (let i = 0; i < k; i++) if (features[i] && features[i].kind === 'cone') d = Math.min(d, Math.acosh(Math.max(1, -form(p, K.verts[i]))));
+    for (let i = 0; i < k; i++) if (features[i] && features[i].kind === 'cone' && !features[i].ideal) d = Math.min(d, Math.acosh(Math.max(1, -form(p, K.verts[i]))));
     return d;
   };
   built.set(def.id, O);

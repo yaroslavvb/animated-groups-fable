@@ -4709,3 +4709,17 @@ Play across surfaces, quality in motion, a print over its frame budget); the poi
 not read when it went in.
 
 **Not built:** anything the file lists as "Not built". No code of the page was changed.
+
+## Fri 11 Dec 2026, typed in the session: the Unfold on a surface with a cusp
+
+(Session `e838d1af`, on the Intel, Fri 11 Dec, while the Clocks print was being shipped.)
+
+> add the Unfolding animation to surfaces with infinities like 23i
+
+→ **A surface with a point at infinity unfolds** (README, "Unfold on a surface with a cusp"): the spheres with
+cusps (`23∞`, `∞∞∞`, `2∞∞`, `222∞` and the rest), the kaleidoscopes with a corner at infinity (`∗23∞`, `∗∞∞∞`),
+and cone points or a cusp inside one mirror (`22∗∞`, `333∗∞`). Thirteen of the catalog's entries; it stands at 71
+of 103. The figure's horn becomes the pillow's needle, the needle runs to the disc's rim, and the copies round a
+cusp are made by the motion round it.
+
+→ **Not built**: a handle beside a cusp (`o∞`, `o∗∞`), funnels, the friezes.

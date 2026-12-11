@@ -37,7 +37,8 @@ test('the polygon whose sides touch one circle: its angles, its circle, its side
   const a = polygonVertices(tangentialPolygon([7, 2, 3]).normals), b = polygonVertices(trianglePolygon(7, 2, 3).normals);
   for (let i = 0; i < 3; i++) near(dist(a[i], a[(i + 1) % 3]), dist(b[i], b[(i + 1) % 3]), 1e-12, 'the same triangle');
   // not a hyperbolic polygon, or not a polygon
-  for (const bad of [[2, 3, 6], [3, 3, 3], [2, 2, 2, 2], [2, 3, 5], [2, 3], [2, 3, 1], [2, 3, Infinity], [2, 3, NaN]]) assert.throws(() => tangentialPolygon(bad), undefined, String(bad));
+  // (a corner at infinity is a polygon's since Fri 11 Dec 2026: test/cusps.test.js)
+  for (const bad of [[2, 3, 6], [3, 3, 3], [2, 2, 2, 2], [2, 3, 5], [2, 3], [2, 3, 1], [2, 2, Infinity], [2, 3, NaN]]) assert.throws(() => tangentialPolygon(bad), undefined, String(bad));
 });
 
 test('five corners and more: the fan about the middle is a triangulation of the cell, the same along a side from either end', () => {

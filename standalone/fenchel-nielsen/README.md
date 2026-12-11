@@ -15701,6 +15701,140 @@ would stay.
   `ui.unfoldOpen` and `ui.mainTab`, its actions name `unfold`, and its address ends in `unf=` with the place on
   the journey (0 the surface, 1 the pattern, the tile between). Zip it up likewise, `mode: zip` and `zip=`.
 
+## Unfold on a surface with a cusp (Fri 11 Dec 2026)
+
+**His words**, typed in the session on Fri 11 Dec 2026: "add the Unfolding animation to surfaces with infinities
+like 23i"
+
+**What was there.** The Unfold key stood on 58 of the catalog's 103 signatures, and on none with a point at
+infinity. `src/unfold-hyp.js` refused an order that is not a number, and The Folding: hyperbolic's modules, which
+make the tile, had no polygon with a corner on the rim of the plane.
+
+**Now.** A hyperbolic surface that is a kaleidoscope's cell doubled may have corners at infinity, and the key
+stands on it:
+
+- a sphere with cone points and cusps: `23∞`, `∞∞∞`, `2∞∞`, `3∞∞`, `∞∞∞∞`, `24∞`, `25∞`, `26∞`, `222∞`;
+- a kaleidoscope whose mirror has corners at infinity: `∗23∞`, `∗∞∞∞`;
+- cone points, or a cusp, inside one mirror: `22∗∞`, `333∗∞`, and typed `3∗∞`, `∞∗2`.
+
+Thirteen of the catalog's entries. The catalog stands at **71 of 103**. The key is the signature with the letter
+the page types for ∞: `h:2.3.i`, `h:*2.3.i`, `h:2.2*i`.
+
+1. *The page's figure* becomes the surface that is cut. A ball with spikes and a horn becomes the pillow by a
+   motion, and the horn becomes the pillow's needle: the sheet starts wrapped round the horn. A plate of mirrors
+   becomes its tile, corner on corner. A surface with a mirror round it fades in, as `3∗4` does.
+2. *The seams open toward the eye* and the sheet lies in the Poincaré disc: one tile, whose needle runs to the
+   disc's rim.
+3. *Copies of the tile* make the pattern. The first of them name their motion; round a cusp the words are
+   "slides round the cusp ∞".
+
+| the surface | the cell | the tile | copies shown | the first leg |
+|---|---|---|---|---|
+| `23∞` | the triangle 2, 3, ∞, all sides glued | 5 edges, one needle | 892 | a motion |
+| `∞∞∞` | the triangle with three corners at infinity | 6 edges, three needles | 253 | a motion |
+| `2∞∞`, `3∞∞` | a triangle with two corners at infinity | 5, 6 edges | 396, 297 | a motion |
+| `24∞`, `25∞`, `26∞` | the triangle 2, $N$, ∞ | 5 edges | 578, 498, 441 | a motion |
+| `222∞`, `∞∞∞∞` | a quadrilateral | 5, 8 edges | 286, 157 | a motion |
+| `∗23∞`, `∗∞∞∞` | the same triangles, no side glued | the cell itself | 1769, 508 | the plate becomes the tile |
+| `22∗∞`, `333∗∞`, `3∗∞` | the corner at infinity lies on the cell's mirror line | 6, 10, 4 edges | 286, 93, 883 | a fade |
+| `∞∗2` | the cusp between two glued sides | 4 edges | 578 | a fade |
+
+### A corner at infinity in the geometry
+
+The work is in The Folding: hyperbolic's modules (its README, "A corner at infinity"); the compact surfaces go
+through the same code as before, and their tests and that page's 36 browser checks pass unchanged.
+
+- **The cell.** `tangentialPolygon` takes the order ∞: the angle 0, two sides that meet on the rim. No point of
+  the plane is that corner, so a point stands for it: 8 along the ray from the cell's middle, a hair from both
+  sides, 0.0007 of the disc's radius from the rim. The sides, and everything measured by them, are exact.
+- **The search for cells** used to look a cell's own reach beyond a disc. A cell with a corner at infinity has no
+  reach. It needs no margin: a cell is the set of points nearer to its own middle than to any other cell's, so
+  along the straight way from a point to a middle within a radius every cell that is crossed has its middle
+  within that radius too.
+- **The tile** is cut by the seed's neighbours within a reach that grows until the polygon's area is the
+  orbifold's: a polygon cut by some of the neighbours holds the tile, and two convex polygons of one area, one
+  inside the other, are one. Two of its edges run side by side to the rim's point. At a cusp they are paired by
+  a parabolic motion $g = I + A$ with $A^3 = 0$, and the copy goes from the tile to its place by
+  $s \mapsto I + sA + \tfrac{s^2 - s}{2}A^2$: along the horocycles about the cusp.
+- **The mesh** has rows down each needle, 0.35 apart, on horocycles, to 6.6 beyond the cell's corners in the
+  plane. One long triangle to the corner was not enough, and not because of the tile: round a point of the rim
+  the copies stand in a row without end, and the $k$-th is a sliver bent along a circle of the radius $1/k$ of
+  the disc's. Its needle is most of what is seen of it. A long triangle is drawn straight where the sliver
+  bends, and can come out turned over, showing the paper's other side.
+- **The pattern.** A copy is shown while its middle is within 0.99 of the radius, as before, *or* one of its
+  needles is 0.035 of the radius long: cut by the middles alone, each row stopped early and left two bites out of
+  the picture beside the point, a tenth of the radius long. Each copy's outline is grown by what that copy's own
+  chords stray in the picture, not once for all the copies of a mesh (a needle grown by the tile's own measure
+  would be many times its width). Each copy's triangles are named in the order the picture has them where the
+  copy lies: one in forty stood the other way round. `23∞` has 892 copies, 136,000 vertices and 181,000
+  triangles; the most a tile that reaches the rim may have is 150,000 vertices, where the others have 64,000.
+- **The frame.** The disc that frames the pattern went from the tile's disc to the plane's by how far the copies'
+  discs reached. A copy that reaches the rim says nothing that way, and the tile's own disc can pass the rim:
+  on `22∗∞` the eye stayed on the tile while the pattern filled the plane. It now goes by how far the farthest
+  copy has come.
+- **The fold.** The puff falls away down a cusp's needle as the needle narrows: a horn. At a mirror's corner at
+  infinity the mirror is the pillow's open rim, and there the two leaves stand apart by more than the needle is
+  wide: a fin.
+
+### The first leg on the horn
+
+`unfold.js`, `placeOnFigure`. A cusp's feature has the order ∞ and is matched to the tile's point at infinity (it
+used to count as the order 0, and nothing matched). The pillow's corners go to the tips of the figure's spikes by
+sectors, as before. Near a cusp that would lay the needle, which is thinner than a line, along one line of the
+horn. So there a point goes by where it is in the needle: the needle's width at the point, against its width at
+the mouth, is how far up the horn it starts (the horn's own width falls the same way, `gl3.js`, `hornRings`),
+and its share of the way across the needle is its share of half the way round the horn, on its leaf's side. The
+mouth is where the needle is 0.35 as wide as at the cell's middle; between that and 2.2 times that the two rules
+are mixed.
+
+A kaleidoscope's plate has a tongue beyond the mouth of its corner at infinity. The tile's corner goes to the
+mouth, and the tongue fades with the page's figure.
+
+### The page
+
+The key is `hypUnfoldKey`'s. The question mark's note has a fourth paragraph on such a surface: "A point at
+infinity, ∞, is not a point of the sheet: toward it the sheet narrows without end, a needle that runs to the
+disc's rim and never gets there." A point at infinity has no mark under Unfold, as it has none on the page
+(`marks.js`, `marked`).
+
+### Checks
+
+- `standalone/the-folding/hyperbolic/test/cusps.test.js`, ten tests: the cell and its point that stands for the
+  corner; the search without a margin against a deeper walk; the definitions; the tile's area, pairings and
+  needles, and that its points are nearer to the seed than to any copy; the parabolic motion as one group along
+  the horocycles; the marked points; the mesh (counter-clockwise, in the tile, its area the tile's less the
+  needles' ends, no crack, no chord longer than a step down a needle); the fold closed along its glued edges;
+  the pattern (the rows round a cusp, each copy's growth, none turned over); the print across every pairing.
+- `test/unfold-cusp.test.js`, five tests: the key; the scene; the first leg (every point of the sheet on the
+  ball, a spike or the horn, the needle all the way round its horn and up to its top); the pattern and its
+  words; the eye without a jump or a step back.
+- `tools/check.mjs`, a section of eleven checks on eight surfaces in the browser, the key pressed on `23∞` among
+  them.
+- Both unit suites and both pages' browser checks, the numbers under "Live" below.
+
+### His to judge
+
+- The cell is the roundest (its sides touch one circle) and the tile is the one about its middle, as for the
+  compact surfaces. On `23∞` the pillow is a thin wedge with the cusp far to one side.
+- A needle's mesh ends a thousandth of the disc's radius short of the rim.
+- The copies shown round a point of the rim: bites no longer than 0.035 of the radius are left beside it.
+- The words "slides round the cusp ∞", and the note's sentence.
+- No mark at a point at infinity.
+- The horn's first leg, and that a surface with a mirror round it only fades in.
+- A mirror's corner at infinity, folded, is a fin (the two leaves stand apart there).
+
+### Not built
+
+- `o∞` and `o∗∞`: a handle beside a cusp. `src/unfold-handle.js` has its own cell and its own tile, and they have
+  no corner at infinity.
+- A funnel (`ff∞`, `f∞∞`, `23f`): its tile is not finite. Cross-caps; several mirrors.
+- The friezes (`22∞`, `∞∞`, `∗∞∞` and the other four): they are flat, and no frieze unfolds.
+- The Folding: hyperbolic's own page lists none of these surfaces.
+- A grown print: each has one comma in the middle of its cell.
+
+**Not tried:** in hand, his iPad, Safari. I saw the journey as stills along the rail (day and night), not as it
+plays. How many frames a second the pattern of `23∞` keeps (181,000 triangles) was not measured.
+
 ## Choices of mine he has not judged
 
 - Notes on the interface (Fri 11 Dec 2026): the rest at the tile is 0.9 s, and with reduced motion Unfold is

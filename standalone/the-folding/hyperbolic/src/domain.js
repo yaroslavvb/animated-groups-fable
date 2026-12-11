@@ -23,8 +23,20 @@
 //     contains(p, eps),               p on the hyperboloid
 //     centre, radius,                 a disc of the plane that holds D: its middle on the hyperboloid, hyperbolic radius
 //   }
+//
+// A tile with a corner at infinity (an orbifold with a cusp, or with a mirror's corner at infinity: kaleido.js,
+// K.cusped). It is not compact: two of its edges run to one point of the rim, side by side. Then also
+//     cusped: true,   ideal[i]: is vertex i at infinity,   xi[i]: the rim's point [x, y, 1] (null elsewhere),
+//     body            how far its corners in the plane are from the seed
+// verts[i] and poly[i] of such a vertex are the point that STANDS FOR it, TIP_DEPTH along the ray from the seed to
+// the rim's point: in the tile, a hair from both edges, less than a thousandth of the disc's radius from the rim.
+// The edges' normals and `contains` are exact: they are the tile itself, all the way to the rim. `centre` is the
+// seed, and `radius` reaches the standing-in points. An edge that runs to a cusp is paired by a PARABOLIC motion,
+// which h2.js's classify does not know: its `motion` is { kind: 'parabolic', A, A2 } with g = I + A, A³ = 0, so that
+// the motion from the identity to g is s -> I + s A + (s² − s) / 2 A² (tiling.js).
 
-import { form, onSheet, unit, apply, inv, det, matEquals, dist, toKlein, fromKlein, angleAt, classify } from './h2.js';
+import { form, onSheet, unit, apply, inv, det, mul, matEquals, dist, toKlein, fromKlein, angleAt, classify } from './h2.js';
+import { TIP_DEPTH, towardRim } from './kaleido.js';
 
 const MERGE = 1e-9;      // Klein distance under which two vertices are one
 
@@ -62,9 +74,90 @@ function tidy(V, L) {
   }
 }
 
+/** Is the motion g (orientation kept) parabolic: one fixed point, on the rim. Its trace is 3, and it is not the identity. */
+const parabolic = (g) => det(g) > 0 && Math.abs(g[0] + g[4] + g[8] - 3) < 1e-9 && !matEquals(g, [1, 0, 0, 0, 1, 0, 0, 0, 1], 1e-9);
+/** An edge's motion: classify's, or { kind: 'parabolic', A, A2 } (g = I + A, A2 = A²). */
+function motionOf(g) {
+  if (!parabolic(g)) return classify(g);
+  const A = g.slice();
+  A[0] -= 1; A[4] -= 1; A[8] -= 1;
+  return { kind: 'parabolic', A, A2: mul(A, A) };
+}
+
+/**
+ * The tile of an orbifold with a corner at infinity (see the head of this file).
+ *
+ * The neighbours are looked for within a reach that grows until the polygon they cut is the tile. It is the tile
+ * when its area is the orbifold's: every polygon cut by some of the neighbours holds the tile, and two convex
+ * polygons of one area, one inside the other, are one. The area is read from the corners' angles, 0 at a corner on
+ * the rim; a polygon that still passes the rim along an arc is not closed yet.
+ */
+function cuspedDomain(O, p) {
+  const K = O.K, off = dist(p, [0, 0, 1]);
+  let far = 0;
+  K.verts.forEach((v, i) => { if (!K.ideal[i]) far = Math.max(far, dist(p, v)); });
+  let reach = Math.max(4.2 * K.inradius + 2 * off, 2.05 * far), V = null, L = null, near = null, found = false, onRim = null, normals = null, angles = null, area = 0;
+  for (let round = 0; round < 16 && !found; round++, reach *= 1.3) {
+    // (the copy of the seed in a cell is as far from the cell's middle as the seed is from T's)
+    const cells = K.cellsNear(p, reach + off + 1e-9).filter((c) => c.word.length > 0 && O.inG(c));
+    near = [];
+    for (const c of cells) {
+      const q = onSheet(apply(c.M, p)), d = dist(p, q);
+      if (d < 1e-7 || d > reach) continue;
+      near.push({ cell: c, q, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    V = [[-2, -2], [2, -2], [2, 2], [-2, 2]]; L = [-1, -1, -1, -1];
+    for (let i = 0; i < near.length; i++) {
+      const q = near[i].q, h = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+      near[i].h = h;
+      const s = Math.hypot(h[0], h[1]) || 1;
+      [V, L] = clip(V, L, [h[0] / s, h[1] / s, h[2] / s], i, 1e-11);
+      if (V.length < 3) throw new Error(`${O.id}: the tile vanished while clipping`);
+    }
+    tidy(V, L);
+    if (L.some((l) => l < 0) || V.some((v) => v[0] * v[0] + v[1] * v[1] > 1 + 1e-9)) continue;
+    const n = V.length;
+    onRim = V.map((v) => Math.abs(v[0] * v[0] + v[1] * v[1] - 1) <= 1e-9);
+    normals = L.map((l) => unit([p[0] - near[l].q[0], p[1] - near[l].q[1], p[2] - near[l].q[2]]));
+    // (the angle between two edges, from their inward normals: form(n, m) = −cos of it)
+    angles = V.map((v, i) => (onRim[i] ? 0 : Math.acos(Math.max(-1, Math.min(1, -form(normals[(i + n - 1) % n], normals[i]))))));
+    area = (n - 2) * Math.PI - angles.reduce((sum, a) => sum + a, 0);
+    found = Math.abs(area - O.area) < 1e-6;
+  }
+  if (!found) throw new Error(`${O.id}: the tile was not found (its neighbours within ${reach.toFixed(1)} do not close it)`);
+  const n = V.length;
+  const xi = V.map((v, i) => { if (!onRim[i]) return null; const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l, 1]; });
+  const verts = V.map((v, i) => (onRim[i] ? towardRim(p, xi[i], TIP_DEPTH) : fromKlein(v[0], v[1])));
+  const poly = V.map((v, i) => (onRim[i] ? toKlein(verts[i]) : v));
+  const edges = L.map((l, i) => {
+    const nb = near[l], g = nb.cell.M, h = nb.h, s = Math.hypot(h[0], h[1]) || 1, cls0 = motionOf(g);
+    return { g, cell: nb.cell, kind: cls0.kind === 'reflection' ? 'mirror' : 'cut', motion: cls0, partner: -1, cls: -1,
+      halfTurn: cls0.kind === 'rotation' && Math.abs(Math.abs(cls0.angle) - Math.PI) < 1e-7, normal: normals[i], h: [h[0] / s, h[1] / s, h[2] / s], flip: det(g) < 0 };
+  });
+  let classes = 0;
+  for (let i = 0; i < n; i++) {
+    const e = edges[i];
+    if (e.kind === 'mirror') { e.partner = i; continue; }
+    if (e.partner >= 0) continue;
+    const gi = inv(e.g);
+    let j = -1;
+    for (let k = 0; k < n; k++) if (matEquals(edges[k].g, gi, 1e-7)) { j = k; break; }
+    if (j < 0) throw new Error(`${O.id}: an edge of the tile has no partner`);
+    e.partner = j; edges[j].partner = i;
+    e.cls = edges[j].cls = classes++;
+  }
+  let radius = 0, body = 0;
+  verts.forEach((v, i) => { const d = dist(p, v); radius = Math.max(radius, d); if (!onRim[i]) body = Math.max(body, d); });
+  if (!(body > 0)) body = 2 * K.inradius;
+  const contains = (x, eps = 0) => { for (const e of edges) if (form(x, e.normal) < -eps) return false; return true; };
+  return { O, seed: p, poly, verts, edges, classes, angles, area, contains, centre: p.slice(), radius, cusped: true, ideal: onRim, xi, body };
+}
+
 export function buildDomain(O, seed) {
   const K = O.K, p = onSheet(seed);
   if (!(O.clearance(p) > 1e-6)) throw new Error(`${O.id}: the seed lies on a mirror or a cone point of the group`);
+  if (K.cusped) return cuspedDomain(O, p);
   // The neighbours: every g p with g in G within `reach`. A neighbour farther than twice the tile's own reach from p
   // cannot cut it, so the tile is final once reach >= 2 max dist(p, vertex); start small and grow until then.
   // (A kaleidoscope that keeps its search tight, K.tight: the tile of a seed lies within twice the seed's distance to
@@ -140,16 +233,35 @@ export function buildDomain(O, seed) {
  */
 export function tilePoints(D) {
   const O = D.O, K = O.K, out = [], seen = [];
-  const cells = K.cellsNear(D.centre, D.radius + K.margin);
+  // (a tile that reaches the rim: the cells that meet it, found by walking over it)
+  const cells = D.cusped ? K.cellsOver(D.seed, D.poly) : K.cellsNear(D.centre, D.radius + K.margin);
   for (const c of cells) {
     for (let i = 0; i < K.k; i++) {
       const f = O.features[i];
-      if (!f) continue;
+      if (!f || f.ideal) continue;
       const q = onSheet(apply(c.M, K.verts[i]));
       if (!D.contains(q, 1e-7)) continue;
       if (seen.some((s) => dist(s, q) < 1e-6)) continue;
       seen.push(q);
       out.push({ p: q, kind: f.kind, order: f.order, label: f.label, vertex: i });
+    }
+  }
+  // A cusp, or a mirror's corner at infinity: one for each corner of the tile on the rim. It is the corner of T that
+  // some cell over the tile has there; `p` is the tile's point that stands for it.
+  if (D.cusped) {
+    for (let v = 0; v < D.verts.length; v++) {
+      if (!D.ideal[v]) continue;
+      let at = -1;
+      for (const c of cells) {
+        for (let i = 0; i < K.k && at < 0; i++) {
+          if (!K.ideal[i]) continue;
+          const x = apply(c.M, K.xi[i]);
+          if (Math.hypot(x[0] / x[2] - D.xi[v][0], x[1] / x[2] - D.xi[v][1]) < 1e-6) at = i;
+        }
+        if (at >= 0) break;
+      }
+      const f = at >= 0 ? O.features[at] : null;
+      if (f) out.push({ p: D.verts[v], kind: f.kind, order: f.order, label: f.label, vertex: at, ideal: true, xi: D.xi[v] });
     }
   }
   return out;

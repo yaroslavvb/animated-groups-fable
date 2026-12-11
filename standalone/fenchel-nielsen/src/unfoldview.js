@@ -541,6 +541,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       els.scrub.style.setProperty('--a', String(lay.a));
       els.root.dataset.fold = scene.group.fold;
       els.root.dataset.geo = scene.hyp ? scene.hyp.geo || 'h' : 'e';         // (the note's words: a flat surface, a hyperbolic one, or one of the sphere)
+      els.root.dataset.far = scene.cones.some((c) => c.ideal) ? '1' : '0';   // (and a paragraph more where the surface has a point at infinity)
       els.root.dataset.lead = place ? place.kind : 'none';
       els.range.setAttribute('aria-label', 'From the surface, through its ' + tileWords() + ', to the pattern');
       els.root.hidden = false; open = true;

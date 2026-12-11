@@ -889,6 +889,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .unfview[data-fold="disc"] [data-when="fold"], .unfview:not([data-fold="disc"]) [data-when="disc"] { display: none; }
 .unfview[data-fold="handle"] [data-when="fold"], .unfview:not([data-fold="handle"]) [data-when="handle"] { display: none; }
 .unfview[data-geo="h"] [data-geo]:not([data-geo="h"]), .unfview[data-geo="s"] [data-geo]:not([data-geo="s"]), .unfview:not([data-geo="h"]):not([data-geo="s"]) [data-geo]:not([data-geo="e"]) { display: none; }
+.unfview:not([data-far="1"]) [data-far] { display: none; }
 
 /* Toy compact mode */
 .btn-word { flex: none; height: 36px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer; }

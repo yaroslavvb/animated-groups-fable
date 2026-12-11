@@ -331,7 +331,8 @@ export function unfoldMarkers(scene, k = 1, look = DAY_LOOK) {
 }
 
 export function unfoldPoints(scene) {
-  return visibleCones(scene).map(({ c, d }) => ({
+  // (a point at infinity has no mark, as on the page: marks.js, `marked`)
+  return visibleCones(scene).filter(({ c }) => Number.isFinite(c.order)).map(({ c, d }) => ({
     p: [c.p[0], c.p[1], c.p[2]], order: c.order, onMirror: c.onMirror, cls: c.cls, alpha: d === Infinity ? 1 : labelFade(d / scene.size),
   }));
 }
@@ -569,6 +570,10 @@ const WAYS_MOST = 60000;
 const FIT_WORST = 0.4;
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross2 = (a, b) => a[0] * b[1] - a[1] * b[0];
+/** A cusp's horn on the page's figure narrows to a twentieth of its foot (gl3.js, hornRings: T0 = 0.05). */
+export const HORN_LOG = Math.log(20), HORN_TOP = 0.05;
+/** A pillow's needle is on the horn where it is no wider than its mouth, and comes off it by HORN_BLEND times that width. */
+export const HORN_BLEND = 2.2;
 
 /** The turn, scale and shift of the plane that best take the points a onto the points b (least squares, no mirror). */
 export function fit2(a, b) {
@@ -708,13 +713,16 @@ export function placeOnFigure(scene, fig) {
   const corners = foldedCorners(scene), home = { c: [pose.centre[0], pose.centre[1], pose.centre[2]], r: pose.radius };
   const one = pose.pieces.length === 1 ? pose.pieces[0] : null;
   const planar = (X, c) => [(X[0] - c[0]) * PLANE_U[0] + (X[1] - c[1]) * PLANE_U[1] + (X[2] - c[2]) * PLANE_U[2], (X[0] - c[0]) * PLANE_V[0] + (X[1] - c[1]) * PLANE_V[1] + (X[2] - c[2]) * PLANE_V[2]];
-  const orderOf = (f) => (feats[f] && Number.isFinite(feats[f].order) ? feats[f].order : 0);
+  // (a cusp's order is Infinity, and so is that of the tile's point at infinity: unfold-hyp.js)
+  const orderOf = (f) => (feats[f] && (Number.isFinite(feats[f].order) || feats[f].order === Infinity) ? feats[f].order : 0);
   // A plate's corner points and the page's features they are: the corner feature a point names (its `idx`) if that
   // one has the point's order, and else the first of its order that no other point has (a kaleidoscope of the sphere
   // lists the corners of ∗22N as 2, 2, N on its plate and as N, 2, 2 among its features). With none of its order:
   // the feature it names, as before.
-  const cornerFeatsOf = (cps) => {
-    const list = feats.filter((x) => x.kind === 'corner'), taken = new Set(), out = new Array(cps.length).fill(null);
+  // (withIdeal: the corners at infinity count too, among the plate's points and among the features: a kaleidoscope
+  // whose tile reaches the rim, unfold-hyp.js)
+  const cornerFeatsOf = (cps, withIdeal = false) => {
+    const list = feats.filter((x) => x.kind === 'corner' || (withIdeal && x.kind === 'ideal-corner')), taken = new Set(), out = new Array(cps.length).fill(null);
     cps.forEach((cp, i) => { const ft = list[cp.idx]; if (ft && ft.order === cp.order && !taken.has(ft)) { out[i] = ft; taken.add(ft); } });
     cps.forEach((cp, i) => { if (out[i]) return; const ft = list.find((x) => x.order === cp.order && !taken.has(x)); if (ft) { out[i] = ft; taken.add(ft); } });
     cps.forEach((cp, i) => { if (!out[i]) out[i] = list[cp.idx] || list[i] || null; });
@@ -809,9 +817,11 @@ export function placeOnFigure(scene, fig) {
     M = bestMatch(corners, dst);
     if (M) { kind = 'morph'; ball = one; }
   } else if (one && one.shape === 'plate' && one.plate && scene.group.fold === 'disc' && corners.every((c) => c.onMirror)) {
-    const cps = (one.plate.cornerPts || []).filter((cp) => !cp.ideal);
+    // (a tile with a corner at infinity has that corner among its marked points, and the plate has its tip)
+    const far = corners.some((c) => c.order === Infinity);
+    const cps = (one.plate.cornerPts || []).filter((cp) => far || !cp.ideal);
     if (cps.length === corners.length && !(one.plate.interiorCones || []).length) {
-      const fts = cornerFeatsOf(cps);
+      const fts = cornerFeatsOf(cps, far);
       dst = cps.map((cp, i) => ({ order: cp.order, f: fts[i] ? fts[i].i : -1, xy: planar([one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]], one.c) }));
       M = bestMatch(corners, dst);
       if (M) { kind = 'plate'; plate = one; }
@@ -1024,15 +1034,50 @@ export function placeOnFigure(scene, fig) {
     const psi = tgt.map((d) => Math.atan2(d.end.dir[0] * PLANE_V[0] + d.end.dir[1] * PLANE_V[1] + d.end.dir[2] * PLANE_V[2], d.end.dir[0] * PLANE_U[0] + d.end.dir[1] * PLANE_U[1] + d.end.dir[2] * PLANE_U[2]));
     const dpsi = psi.map((p, k) => { let d = psi[(k + 1) % psi.length] - p; while (d <= 0) d += 2 * Math.PI; return d; });
     if (Math.abs(dpsi.reduce((s, d) => s + d, 0) - 2 * Math.PI) > 1e-6) return standIn();
-    const spikes = ball.ends.map((e) => ({ dir: e.dir, th0: e.th0, h: e.h }));
-    start = (x, y, sd, out) => {
+    // (a cusp's end is a horn, gl3.js hornRings: at the angle g from its axis it stands h s^1.5 high, s = ln(th0 / g) / ln 20, 1 at most)
+    const spikes = ball.ends.map((e) => ({ dir: e.dir, th0: e.th0, h: e.h, cusp: !!e.cusp }));
+    // A cusp. The pillow has a needle there, two leaves of it, that runs to the rim of its world and is thinner
+    // than a line for most of the way; the figure has a horn. The sectors above would lay the needle along one line
+    // of the horn. So near a cusp a point goes by where it is in the needle: how wide the needle is there, against
+    // its width at the mouth, is how far up the horn it starts (the horn's own width falls the same way), and its
+    // share of the way across, from one side of the needle to the other, is its share of half the way round the
+    // horn, on its leaf's side. (unfold-hyp.js names the cusps: the rim's point, the two sides, the mouth's width.)
+    const horns = [];
+    for (const cu of (scene.hyp && scene.hyp.cusps) || []) {
+      const k = corners.findIndex((c) => c.cls === cu.cls), e = k >= 0 ? dst[M.perm[k]].end : null;
+      if (!e || !e.cusp || !(cu.mouth > 0)) continue;
+      // (across the horn, in the figure's plane, toward the needle's second side: the pillow's own direction, carried by the place)
+      const o0 = place.toWorld([0, 0, 0]), o1 = place.toWorld([cu.across[0], cu.across[1], 0]), wb = [o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]];
+      const kA = dot3(wb, e.dir), B = [wb[0] - kA * e.dir[0], wb[1] - kA * e.dir[1], wb[2] - kA * e.dir[2]], lb = Math.hypot(B[0], B[1], B[2]);
+      if (!(lb > 1e-9)) continue;
+      horns.push({ n1: cu.n1, n2: cu.n2, mouth: cu.mouth, A: e.dir, B: [B[0] / lb, B[1] / lb, B[2] / lb], th0: e.th0 });
+    }
+    start = (x, y, sd, out, z = 0) => {
       src.at(x, y, at);
       const u = Math.min(1, at.al + at.be), tau = at.al + at.be > 1e-12 ? at.be / (at.al + at.be) : 0;
       const az2 = psi[at.k] + tau * dpsi[at.k], th = (u * Math.PI) / 2, sn = Math.sin(th), cs = Math.cos(th) * (sd < 0 ? -1 : 1);
       const ca = Math.cos(az2), sa = Math.sin(az2);
       const d = [cs * PLANE_N[0] + sn * (ca * PLANE_U[0] + sa * PLANE_V[0]), cs * PLANE_N[1] + sn * (ca * PLANE_U[1] + sa * PLANE_V[1]), cs * PLANE_N[2] + sn * (ca * PLANE_U[2] + sa * PLANE_V[2])];
+      if (horns.length) {
+        // (the point of the paper under this point of the ball's picture, up to a factor: the two forms' ratio and their sum are all that is read)
+        const r2 = x * x + y * y + z * z, f = r2 < 1 ? 1 / (1 - r2) : 0, P0 = 2 * x * f, P1 = 2 * y * f, P2 = (1 + r2) * f;
+        for (const H of horns) {
+          const a = Math.max(0, P0 * H.n1[0] + P1 * H.n1[1] - P2 * H.n1[2]), b = Math.max(0, P0 * H.n2[0] + P1 * H.n2[1] - P2 * H.n2[2]);
+          const t = f > 0 ? (a + b) / H.mouth : 0;
+          if (!(t < HORN_BLEND)) continue;
+          const om = smooth((HORN_BLEND - t) / (HORN_BLEND - 1)), w = a + b > 1e-300 ? a / (a + b) : 0.5;
+          const g = H.th0 * Math.max(HORN_TOP, Math.min(1, t)), cg = Math.cos(g), sg = Math.sin(g), cw = -Math.cos(Math.PI * w), sw = Math.sin(Math.PI * w) * (sd < 0 ? -1 : 1);
+          for (let i = 0; i < 3; i++) d[i] = (1 - om) * d[i] + om * (cg * H.A[i] + sg * (cw * H.B[i] + sw * PLANE_N[i]));
+          const l = Math.hypot(d[0], d[1], d[2]) || 1;
+          d[0] /= l; d[1] /= l; d[2] /= l;
+        }
+      }
       let r = ball.R;
-      for (const e of spikes) { const g = Math.acos(Math.max(-1, Math.min(1, dot3(d, e.dir)))); if (g < e.th0) r += e.h * Math.pow(1 - g / e.th0, 1.5); }
+      for (const e of spikes) {
+        const g = Math.acos(Math.max(-1, Math.min(1, dot3(d, e.dir))));
+        if (!(g < e.th0)) continue;
+        r += e.cusp ? e.h * Math.pow(Math.min(1, Math.log(e.th0 / Math.max(g, 1e-12)) / HORN_LOG), 1.5) : e.h * Math.pow(1 - g / e.th0, 1.5);
+      }
       W[0] = ball.c[0] + r * d[0]; W[1] = ball.c[1] + r * d[1]; W[2] = ball.c[2] + r * d[2];
       return toFold(W, out);
     };

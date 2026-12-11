@@ -21,9 +21,35 @@
 //     creases: [{ a, b, X: Float64Array(3k) }]    the hinge segments inside the tile (a the parent's piece, b the child's)
 //     pieceOf(x)                   a piece holding the point x of the tile (hyperboloid)
 //   }
+//
+// A cell with a corner at infinity (kaleido.js, K.cusped): its triangulation is laid out to the rim's point itself,
+// and the one vertex that would lie there is the point that stands for the corner. So the points along a side are on
+// the side, a cell and its mirror image still match along it vertex for vertex, and only the last triangle of each
+// (some six hundredths of the disc's radius long, and thinner than a line) has an edge a hair off. The Klein picture
+// crowds everything near the rim into nothing while the Poincaré picture, which is drawn, does not: so the points of
+// an outline or a crease that runs to the rim are paced by the square of the way (PACE), which is even steps in what
+// is drawn. The pieces of a tile that reaches the rim are found by walking over it (K.cellsOver), not within a disc.
 
 import { form, onSheet, apply, inv, fromKlein, toKlein, toDisc, dist } from './h2.js';
-import { PointIndex } from './kaleido.js';
+import { PointIndex, towardRim } from './kaleido.js';
+
+/**
+ * A cell with a corner at infinity has a NEEDLE there, and the needle has rows: lines across it, NEEDLE_STEP apart
+ * (hyperbolic), from where the cell's own triangulation thins out down to NEEDLE_DEEP beyond the cell's corners in
+ * the plane. There the mesh ends: 7 from the middle of the cell, a thousandth of the disc's radius short of the rim
+ * and a millionth wide. (A last triangle from there to the corner would be longer than everything before it, and in
+ * the copies it is what is drawn wrong.) A row has as many points as keep them NEEDLE_APART (the mouth's number at
+ * most, two at least): the closed pillow's needle is round near its mouth, and a row is half its girth; and a
+ * triangle much longer than it is wide comes out turned over where the picture bends (a chord of the length L
+ * strays from its arc by L² / 8 at most, in the plane's own measure, wherever it is drawn).
+ *
+ * Why: in the tile itself a needle runs straight to the rim and is thinner than a line long before it. But round a
+ * point of the rim the copies stand in a row without end (tiling.js, NEEDLE), and the k-th of them is a sliver bent
+ * along a circle of the radius 1 / k of the disc's: its needle is most of what is seen of it, and the part of the
+ * needle that is seen lies as deep as ln k and deeper. One long triangle down the needle is drawn as a straight
+ * line where the sliver bends, and may come out turned over. A step of NEEDLE_STEP bends by that angle at most.
+ */
+export const NEEDLE_STEP = 0.35, NEEDLE_DEEP = 6.6, NEEDLE_APART = 0.035;
 
 /** The fine triangulation of T, in T's frame: { P: [[kx, ky], …] Klein points, tri: [[i, j, k], …] counter-clockwise }. */
 const fineCache = new WeakMap();
@@ -31,7 +57,11 @@ export function fineCell(K, density) {
   let per = fineCache.get(K);
   if (!per) { per = new Map(); fineCache.set(K, per); }
   if (per.has(density)) return per.get(density);
-  const N = Math.max(1, Math.round(density)), V = K.verts.map((v) => toKlein(v)), P = [], tri = [];
+  // (a corner at infinity is laid out as the rim's point: see the head of this file)
+  // (a cell with two corners at infinity, or with four corners and more: three steps at least, so that the triangles
+  // at one corner at infinity do not reach another: needleRows)
+  const few = K.cusped && (K.k > 3 || K.ideal.filter(Boolean).length > 1) ? 3 : 1;
+  const N = Math.max(few, Math.round(density)), V = K.verts.map((v, i) => (K.cusped && K.ideal[i] ? [K.xi[i][0], K.xi[i][1]] : toKlein(v))), P = [], tri = [];
   if (K.k === 3) {
     const id = (i, j) => (i * (2 * N + 3 - i)) / 2 + j;          // i + j <= N
     for (let i = 0; i <= N; i++) for (let j = 0; j <= N - i; j++) {
@@ -73,6 +103,17 @@ export function fineCell(K, density) {
       if (m < j) tri.push([id(j, i, m), id(j + 1, i, m + 1), id(j, i, m + 1)]);
     }
   }
+  if (K.cusped) {
+    needleRows(K, P, tri, N);
+    // the vertex on the rim: the point that stands for that corner
+    for (const q of P) {
+      if (q[0] * q[0] + q[1] * q[1] < 1 - 1e-12) continue;
+      let at = -1, bd = Infinity;
+      K.xi.forEach((x, i) => { if (!x) return; const d = Math.hypot(q[0] - x[0], q[1] - x[1]); if (d < bd) { bd = d; at = i; } });
+      const t = toKlein(K.verts[at]);
+      q[0] = t[0]; q[1] = t[1];
+    }
+  }
   // make every triangle counter-clockwise
   for (const t of tri) {
     const a = P[t[0]], b = P[t[1]], c = P[t[2]];
@@ -81,6 +122,112 @@ export function fineCell(K, density) {
   const out = { P, tri, H: P.map((p) => fromKlein(p[0], p[1])) };
   per.set(density, out);
   return out;
+}
+
+/**
+ * The rows of a cell's needles (see NEEDLE_STEP): P, the Klein points, and tri, the triangles, are changed in place.
+ * At each corner at infinity the triangles within a few steps of the corner's vertex are taken out (m: 4 to 6 steps
+ * of a fine triangulation, where its own rows are still close; 1 of a coarse one), which leaves a mouth: a line of
+ * vertices across the needle. Beyond the mouth, rows are set NEEDLE_STEP apart, their points on the geodesics from
+ * the mouth to the rim's point (the ends stay on the cell's sides, which are such geodesics: a cell and its mirror
+ * image still match: a mirror keeps its own points), each joined to the last. The corner's own vertex is left
+ * without a triangle.
+ */
+function needleRows(K, P, tri, N) {
+  const deep = (K.rho > 0 ? K.rho : K.inradius) + NEEDLE_DEEP;
+  for (let c = 0; c < K.k; c++) {
+    if (!K.ideal[c]) continue;
+    const xi = K.xi[c];
+    let q = -1, qd = 1e-6;
+    for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - xi[0], P[i][1] - xi[1]); if (d < qd) { qd = d; q = i; } }
+    if (q < 0) continue;
+    // how many steps of the triangulation each vertex is from the corner's
+    const nb = new Map(), link = (a, b) => { if (!nb.has(a)) nb.set(a, []); nb.get(a).push(b); };
+    for (const t of tri) for (let e = 0; e < 3; e++) { link(t[e], t[(e + 1) % 3]); link(t[(e + 1) % 3], t[e]); }
+    const steps = new Map([[q, 0]]);
+    for (let Q = [q], h = 0; h < Q.length; h++) for (const b of nb.get(Q[h]) || []) if (!steps.has(b)) { steps.set(b, steps.get(Q[h]) + 1); Q.push(b); }
+    // (the tile that folds, 22 steps: a mouth of seven points, so that its needle is round where the pillow is closed)
+    let m = N >= 20 ? 6 : N >= 8 ? 4 : N >= 5 ? 2 : 1;
+    // (the mouth may not hold another corner at infinity)
+    const onRim = (i) => P[i][0] * P[i][0] + P[i][1] * P[i][1] >= 1 - 1e-12;
+    while (m > 1 && [...steps].some(([v, d]) => d === m && onRim(v))) m--;
+    const keep = [], seen = new Map();
+    for (const t of tri) {
+      if (Math.min(steps.get(t[0]), steps.get(t[1]), steps.get(t[2])) >= m) { keep.push(t); continue; }
+      for (let e = 0; e < 3; e++) {
+        const a = t[e], b = t[(e + 1) % 3];
+        if (steps.get(a) !== m || steps.get(b) !== m) continue;
+        const key = a < b ? a + ',' + b : b + ',' + a;
+        seen.set(key, (seen.get(key) || 0) + 1);
+      }
+    }
+    // the mouth: the edges between two vertices m steps away that one triangle taken out had; in order, end to end
+    const next = new Map();
+    for (const [key, n] of seen) {
+      if (n !== 1) continue;
+      const [a, b] = key.split(',').map(Number);
+      if (!next.has(a)) next.set(a, []);
+      if (!next.has(b)) next.set(b, []);
+      next.get(a).push(b); next.get(b).push(a);
+    }
+    const ends = [...next].filter(([, l]) => l.length === 1).map(([v]) => v);
+    if (ends.length !== 2 || [...next].some(([v, l]) => l.length > 2 || onRim(v))) continue;      // (no clean mouth: the cell keeps its triangles)
+    const mouth = [ends[0]];
+    for (let prev = -1, at = ends[0]; ;) {
+      const to = next.get(at).find((v) => v !== prev);
+      if (to === undefined) break;
+      mouth.push(to); prev = at; at = to;
+      if (mouth.length > next.size) break;
+    }
+    if (mouth.length !== next.size) continue;
+    tri.length = 0;
+    for (const t of keep) tri.push(t);
+    // The rows lie on horocycles about the rim's point: the lines of one height toward it, height(p) = −ln(−form(p, xi)),
+    // which grows by one for each unit along a ray to that point. So no row crosses another, whatever the shape of
+    // the mouth, which is not such a line. The first is NEEDLE_STEP / 2 beyond the mouth's deepest vertex.
+    const n0 = mouth.length, all = mouth.map((v) => fromKlein(P[v][0], P[v][1])), height = (x) => -Math.log(-form(x, xi));
+    const top = Math.max(...all.map(height)) + NEEDLE_STEP / 2;
+    // the point of the mouth at the share t of the way across it (by its vertices)
+    const across = (t) => {
+      const u = t * (n0 - 1), i = Math.min(n0 - 2, Math.floor(u)), f = u - i, a = P[mouth[i]], b = P[mouth[i + 1]];
+      return fromKlein(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]));
+    };
+    const down = (x, level) => towardRim(x, xi, level - height(x));
+    const far = (a, b) => dist(fromKlein(P[a][0], P[a][1]), fromKlein(P[b][0], P[b][1]));
+    // Two rows joined. With as many points in each, point to point, each four-cornered piece cut the shorter way
+    // (no triangle flatter than it has to be); else by the share of the way across, whichever row's next point comes first.
+    // (a four-cornered piece under a bent mouth may have a corner that points inward: then only one way across lies
+    // inside it. `way`: how three points stand, in the Klein picture, where a geodesic is a straight line.)
+    const way = (a, b, c) => Math.sign((P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]));
+    const zip = (U, W) => {
+      const even = U.length === W.length, right = way(U[0], U[U.length - 1], W[0]);
+      let i = 0, j = 0;
+      while (i < U.length - 1 || j < W.length - 1) {
+        let up;
+        if (j === W.length - 1) up = true;
+        else if (i === U.length - 1) up = false;
+        else if (!even) up = (i + 1) / (U.length - 1) <= (j + 1) / (W.length - 1);
+        else if (i !== j) up = i < j;
+        else {
+          const first = way(U[i], U[i + 1], W[j]) === right && way(U[i + 1], W[j + 1], W[j]) === right;
+          const other = way(U[i], W[j + 1], W[j]) === right && way(U[i], U[i + 1], W[j + 1]) === right;
+          up = first !== other ? first : far(U[i + 1], W[j]) <= far(U[i], W[j + 1]);
+        }
+        if (up) { tri.push([U[i], U[i + 1], W[j]]); i++; } else { tri.push([U[i], W[j + 1], W[j]]); j++; }
+      }
+    };
+    let last = mouth;
+    for (let r = 0; r < 60; r++) {
+      const level = top + r * NEEDLE_STEP, A = down(all[0], level), B = down(all[n0 - 1], level), wide = dist(A, B);
+      // (the first row has the mouth's own number, point under point: the mouth is no level line, and only so is the
+      // piece between them cut safely; from then on a row has as many as keep apart, and never more than the last)
+      const n = r === 0 ? n0 : Math.max(2, Math.min(last.length, 1 + Math.floor(wide / NEEDLE_APART))), row = [];
+      for (let i = 0; i < n; i++) { const k = toKlein(i === 0 ? A : i === n - 1 ? B : down(n === n0 ? all[i] : across(i / (n - 1)), level)); P.push([k[0], k[1]]); row.push(P.length - 1); }
+      zip(last, row);
+      last = row;
+      if (Math.min(Math.acosh(Math.max(1, A[2])), Math.acosh(Math.max(1, B[2]))) >= deep) break;
+    }
+  }
 }
 
 // a convex polygon [[x, y], …] cut by the half-plane h0 x + h1 y <= h2
@@ -113,11 +260,26 @@ function inside(a, b, halves, eps = 1e-12) {
   return [t0, t1];
 }
 
+/** A point of the Klein disc counts as near the rim from here on: 1 − |k|² under this (2.6 from the middle, and more). */
+const NEAR_RIM = 0.02;
+const nearRim = (q) => 1 - q[0] * q[0] - q[1] * q[1] < NEAR_RIM;
+/**
+ * The pace along a Klein segment whose end a, b or both lie near the rim: { at(x): the share of the way at the step
+ * x in [0, 1], of(t): the step of a share }. Even steps of x are even steps of the Poincaré picture near such an end.
+ */
+function PACE(a, b) {
+  const da = nearRim(a), db = nearRim(b);
+  if (da && db) return { at: (x) => (1 - Math.cos(Math.PI * x)) / 2, of: (t) => Math.acos(Math.max(-1, Math.min(1, 1 - 2 * t))) / Math.PI, deep: true };
+  if (db) return { at: (x) => 1 - (1 - x) * (1 - x), of: (t) => 1 - Math.sqrt(Math.max(0, 1 - t)), deep: true };
+  if (da) return { at: (x) => x * x, of: (t) => Math.sqrt(Math.max(0, t)), deep: true };
+  return { at: (x) => x, of: (t) => t, deep: false };
+}
+
 export function buildMesh(O, D, opts = {}) {
   const K = O.K, density = opts.density || 22, fine = fineCell(K, density);
   const tileHalves = D.edges.map((e) => halfOf(e.normal));
   // ---- the pieces --------------------------------------------------------------------------------------------------
-  const cells = K.cellsNear(D.centre, D.radius + K.margin), pieces = [], index = new PointIndex();
+  const cells = D.cusped ? K.cellsOver(D.seed, D.poly) : K.cellsNear(D.centre, D.radius + K.margin), pieces = [], index = new PointIndex();
   const byMid = new Map();
   for (const c of cells) {
     const normals = K.normals.map((n) => apply(c.M, n)), halves = normals.map(halfOf);
@@ -162,8 +324,8 @@ export function buildMesh(O, D, opts = {}) {
   for (const pc of pieces) if (pc.depth < 0) throw new Error(`${O.id}: a piece of the tile is not hinged to the rest`);
   for (const pc of pieces) {
     if (pc.parent < 0) continue;
-    const m = 14, X = new Float64Array(3 * m), [a, b] = pc.seg;
-    for (let i = 0; i < m; i++) { const t = i / (m - 1), p = fromKlein(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])); X[3 * i] = p[0]; X[3 * i + 1] = p[1]; X[3 * i + 2] = p[2]; }
+    const [a, b] = pc.seg, pace = D.cusped ? PACE(a, b) : null, m = pace && pace.deep ? 40 : 14, X = new Float64Array(3 * m);
+    for (let i = 0; i < m; i++) { const t = pace ? pace.at(i / (m - 1)) : i / (m - 1), p = fromKlein(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])); X[3 * i] = p[0]; X[3 * i + 1] = p[1]; X[3 * i + 2] = p[2]; }
     creases.push({ a: pc.parent, b: pc.index, X });
   }
   // ---- the triangles -------------------------------------------------------------------------------------------------
@@ -217,7 +379,19 @@ export function buildMesh(O, D, opts = {}) {
     for (const p of parts) { if (p.t1 <= at + 1e-9) continue; kept.push({ piece: p.piece, t0: Math.max(p.t0, at), t1: p.t1 }); at = p.t1; }
     const xs = [], ps = [];
     const len = dist(D.verts[i], D.verts[(i + 1) % D.verts.length]);
-    for (const p of kept) {
+    const pace = D.cusped ? PACE(a, b) : null;
+    if (pace && pace.deep) {
+      // an edge that runs to the rim: paced by what is drawn (twice its length in the Poincaré picture stands for its
+      // length, which is without end)
+      const A = toDisc(D.verts[i]), B = toDisc(D.verts[(i + 1) % D.verts.length]), drawn = 2.4 * Math.hypot(A[0] - B[0], A[1] - B[1]);
+      for (const p of kept) {
+        const x0 = pace.of(p.t0), x1 = pace.of(p.t1), m = Math.max(2, Math.ceil(((x1 - x0) * drawn) / step) + 1);
+        for (let j = 0; j < m; j++) {
+          const t = j === 0 ? p.t0 : j === m - 1 ? p.t1 : pace.at(x0 + ((x1 - x0) * j) / (m - 1)), q = fromKlein(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]));
+          xs.push(q[0], q[1], q[2]); ps.push(p.piece);
+        }
+      }
+    } else for (const p of kept) {
       const m = Math.max(2, Math.ceil(((p.t1 - p.t0) * len) / step) + 1);
       for (let j = 0; j < m; j++) {
         const t = p.t0 + ((p.t1 - p.t0) * j) / (m - 1), q = fromKlein(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]));

@@ -14,6 +14,8 @@
 //   reflection    a half-turn of space about the mirror line, UNDER the paper: it comes up on the far side with its
 //                 back up (the sand side)
 //   glide         that half-turn while it slides along the axis, sunk by its own half-width
+//   parabolic     (a tile with a cusp: domain.js) slides round its cusp, along the horocycles about that point of the
+//                 rim, over the paper
 // On the paper each of them ends as the side pairing itself, so the copies at rest are exactly the tiles g(D).
 //
 //   buildPlan(O, D, limits)       -> plan: { copies, layers, phases, T (seconds), stops }
@@ -29,6 +31,14 @@ import { buildMesh } from './mesh.js';
 
 /** What is shown: copies whose middle is within `rim` of the disc's radius, at most `copies` of them. */
 export const LIMITS = Object.freeze({ rim: 0.99, copies: 9000 });
+/**
+ * A tile that reaches the rim (domain.js, D.cusped). Round a point of the rim where copies meet, they stand in a
+ * row without end, each with a needle to that point; their middles near the rim fast, their needles stay long. Cut
+ * by the middles alone, the row stops early and leaves two bites out of the picture beside each such point, a
+ * tenth of the radius long. So a copy is shown too while one of its needles is at least NEEDLE of the radius long
+ * in the picture: the bites are then no longer than that.
+ */
+export const NEEDLE = 0.035;
 /**
  * Timing (seconds), as The Folding's REP_TIMING: in the first layer each zipper (and each mirror) moves alone, `first`
  * s each; from the second layer on a layer moves at once, `next` s, then shorter by `decay` per layer down to `min`,
@@ -54,6 +64,16 @@ export function discOf(c, R) {
 
 export function buildPlan(O, D, limits = {}) {
   const lim = { ...LIMITS, ...limits }, n = D.edges.length;
+  // (a tile that reaches the rim: is one of the copy's needles NEEDLE long in the picture, from its middle d to the rim?)
+  const needle = lim.needle > 0 ? lim.needle : NEEDLE;
+  const longNeedle = !D.cusped ? null : (g, d) => {
+    for (const x of D.xi) {
+      if (!x) continue;
+      const w = g[6] * x[0] + g[7] * x[1] + g[8] * x[2], ex = (g[0] * x[0] + g[1] * x[1] + g[2] * x[2]) / w - d[0], ey = (g[3] * x[0] + g[4] * x[1] + g[5] * x[2]) / w - d[1];
+      if (ex * ex + ey * ey >= needle * needle) return true;
+    }
+    return false;
+  };
   const grow = (rim) => {
     const index = new PointIndex(), copies = [];
     const c0 = D.centre, d0 = toDisc(c0);
@@ -66,7 +86,7 @@ export function buildPlan(O, D, limits = {}) {
         const h = copies[a];
         for (let i = 0; i < n; i++) {
           const g = mul(h.g, D.edges[i].g), c = onSheet(apply(g, c0)), d = toDisc(c), r = Math.hypot(d[0], d[1]);
-          if (r > rim) continue;
+          if (r > rim && !(longNeedle && longNeedle(g, d))) continue;
           if (index.find(c) >= 0) continue;
           const key = Math.round(c[0] * 1e5) + ',' + Math.round(c[1] * 1e5);
           const was = found.get(key);
@@ -140,8 +160,22 @@ export function copyState(plan, c, tau) {
  * The motion of a side pairing in the tile's own frame: the 4 x 4 isometry of space at s in [0, 1], from the identity
  * to (on the paper) the pairing itself. `lift`: a height in hyperbolic units for a turn or a slide (0: in the paper).
  */
+/** The parabolic motion I + A at the share s of its way: I + s A + (s² − s) / 2 A² (A³ = 0, so this is exp(s log(I + A))). */
+export function parabolicAt(m, s, out = new Array(9)) {
+  const A = m.A, B = m.A2, h = (s * s - s) / 2;
+  for (let i = 0; i < 9; i++) out[i] = s * A[i] + h * B[i];
+  out[0] += 1; out[4] += 1; out[8] += 1;
+  return out;
+}
+
 export function motionAt(D, edge, s, lift = 0, out = new Array(16)) {
   const e = D.edges[edge], m = e.motion;
+  if (m.kind === 'parabolic') {
+    const g = parabolicAt(m, s);
+    embed(g, out);
+    if (lift) mul4(liftAt(onSheet(apply(g, D.centre)), lift), out, out);
+    return out;
+  }
   if (m.kind === 'rotation') {
     embed(rotationAbout(m.centre, s * m.angle), out);
   } else if (m.kind === 'translation') {
@@ -200,8 +234,49 @@ export const DENSITIES = Object.freeze([1, 2, 3, 4, 6, 8, 10, 14]);
  * radius r of its middle. More vertices than MAX_VERTICES: the tolerance is loosened until they fit.
  */
 export const TOLERANCE = 1e-3, NEAR = 0.35, MAX_VERTICES = 64000;
+/**
+ * A tile that reaches the rim (domain.js, D.cusped) may have this many vertices: the copies in the rows round its
+ * points on the rim (NEEDLE) are long, thin and bent, and each needs a mesh fine enough along its needle.
+ */
+export const MAX_VERTICES_RIM = 150000;
 /** A mesh of the ladder is grown by GROW times the sagitta (in hyperbolic length) of its longest chord. */
 export const GROW = 1.2;
+/**
+ * A tile that reaches the rim (domain.js, D.cusped). Down its needles a mesh has chords that are long in the
+ * plane's own measure and short in the picture, and the square of such a length is no sagitta any more: grown by
+ * it, a needle would be drawn many times its width, and a coarse copy near the rim would cover the middle of the
+ * picture. So such a tile's meshes are not grown once for all the copies that take them. EACH COPY's outline is
+ * grown by what that copy's own chords stray from their arcs in the picture (grownOutline): a little more than it
+ * needs, wherever it lies. A chord counts only as far as CHORD_DEEP beyond the tile's corners in the plane, in this
+ * and in how far a mesh strays: that is as deep as a needle has rows (mesh.js, NEEDLE_DEEP), and the one chord
+ * beyond them bends by a few degrees in the copies that are shown. No vertex is moved by more than GROW_MOST.
+ */
+export const CHORD_DEEP = 5.4, GROW_MOST = 0.2;
+
+/**
+ * The part of a chord that is measured (a tile that reaches the rim): P[o .. o + 5] holds its two ends on the
+ * hyperboloid; an end deeper than CHORD_DEEP is moved up the chord's own geodesic to that depth. false: all of it is
+ * deeper.
+ */
+function measuredPart(D, P, o) {
+  const sd = D.seed, deep = Math.cosh(D.body + CHORD_DEEP);
+  const wa = P[o + 2] * sd[2] - P[o] * sd[0] - P[o + 1] * sd[1], wb = P[o + 5] * sd[2] - P[o + 3] * sd[0] - P[o + 4] * sd[1];
+  if (wa <= deep && wb <= deep) return true;
+  if (wa > deep && wb > deep) return false;
+  const sh = wa <= wb ? o : o + 3, dp = wa <= wb ? o + 3 : o;
+  const ax = P[sh], ay = P[sh + 1], aw = P[sh + 2], ch = Math.max(1, aw * P[dp + 2] - ax * P[dp] - ay * P[dp + 1]), l = Math.acosh(ch), sn = Math.sqrt(ch * ch - 1);
+  if (!(sn > 1e-12)) return false;
+  const ux = (P[dp] - ch * ax) / sn, uy = (P[dp + 1] - ch * ay) / sn, uw = (P[dp + 2] - ch * aw) / sn;
+  let lo = 0, hi = l;
+  for (let it = 0; it < 44; it++) {
+    const mid = (lo + hi) / 2, c = Math.cosh(mid), q = Math.sinh(mid), x = c * ax + q * ux, y = c * ay + q * uy, w = c * aw + q * uw;
+    if (w * sd[2] - x * sd[0] - y * sd[1] > deep) hi = mid; else lo = mid;
+  }
+  if (!(lo > 1e-9)) return false;
+  const c = Math.cosh(lo), q = Math.sinh(lo);
+  P[dp] = c * ax + q * ux; P[dp + 1] = c * ay + q * uy; P[dp + 2] = c * aw + q * uw;
+  return true;
+}
 
 /** One mesh of the tile as the pattern uses it: its outline's chords, and (grow) its outline moved outward. */
 function makeLevel(D, M, grow) {
@@ -213,17 +288,28 @@ function makeLevel(D, M, grow) {
   const ends = [];
   for (const [key, c] of count) if (c === 1) ends.push(Math.floor(key / nv), key % nv);
   // every chord of the outline: its two ends and the middle of its arc, on the hyperboloid
-  const ns = ends.length / 2, seg = new Float64Array(9 * ns);
+  // (a tile that reaches the rim: the part of each chord that is measured, measuredPart; all of the outline is grown)
+  const all = ends.length / 2, E = new Float64Array(6 * all), chordV = [];
+  let ns = 0;
+  for (let i = 0; i < all; i++) {
+    const a = 3 * ends[2 * i], b = 3 * ends[2 * i + 1], o = 6 * ns;
+    E[o] = X0[a]; E[o + 1] = X0[a + 1]; E[o + 2] = X0[a + 2]; E[o + 3] = X0[b]; E[o + 4] = X0[b + 1]; E[o + 5] = X0[b + 2];
+    if (!D.cusped) { ns++; continue; }
+    if (!measuredPart(D, E, o)) continue;
+    chordV.push(ends[2 * i], ends[2 * i + 1]);
+    ns++;
+  }
+  const seg = new Float64Array(9 * ns);
   let lmax = 0;
   for (let i = 0; i < ns; i++) {
-    const a = 3 * ends[2 * i], b = 3 * ends[2 * i + 1], o = 9 * i;
-    const mx = X0[a] + X0[b], my = X0[a + 1] + X0[b + 1], mw = X0[a + 2] + X0[b + 2], q = Math.sqrt(mw * mw - mx * mx - my * my);
-    seg[o] = X0[a]; seg[o + 1] = X0[a + 1]; seg[o + 2] = X0[a + 2]; seg[o + 3] = X0[b]; seg[o + 4] = X0[b + 1]; seg[o + 5] = X0[b + 2];
+    const a = 6 * i, b = a + 3, o = 9 * i;
+    const mx = E[a] + E[b], my = E[a + 1] + E[b + 1], mw = E[a + 2] + E[b + 2], q = Math.sqrt(mw * mw - mx * mx - my * my);
+    seg[o] = E[a]; seg[o + 1] = E[a + 1]; seg[o + 2] = E[a + 2]; seg[o + 3] = E[b]; seg[o + 4] = E[b + 1]; seg[o + 5] = E[b + 2];
     seg[o + 6] = mx / q; seg[o + 7] = my / q; seg[o + 8] = mw / q;
-    lmax = Math.max(lmax, Math.acosh(Math.max(1, X0[a + 2] * X0[b + 2] - X0[a] * X0[b] - X0[a + 1] * X0[b + 1])));
+    lmax = Math.max(lmax, Math.acosh(Math.max(1, E[a + 2] * E[b + 2] - E[a] * E[b] - E[a + 1] * E[b + 1])));
   }
   let X = X0, uv = M.uv, delta = 0;
-  if (grow && ns) {
+  if (grow && ns && !D.cusped) {
     delta = (GROW * lmax * lmax) / 8;
     X = Float64Array.from(X0); uv = Float32Array.from(M.uv);
     for (const v of new Set(ends)) {
@@ -237,7 +323,57 @@ function makeLevel(D, M, grow) {
       X[3 * v] = y[0]; X[3 * v + 1] = y[1]; X[3 * v + 2] = y[2]; uv[2 * v] = q[0]; uv[2 * v + 1] = q[1];
     }
   }
-  return { density: M.density, mesh: M, nv, mt: tri.length / 3, tri, X, uv, X0, seg, ns, lmax, delta, copies: 0 };
+  return { density: M.density, mesh: M, nv, mt: tri.length / 3, tri, X, uv, X0, seg, ns, lmax, delta, copies: 0, outline: D.cusped ? ends : null, chordV: D.cusped ? chordV : null, rim: null, need: null };
+}
+
+/** (A tile that reaches the rim.) The vertices of a level's outline that lie on the tile's edges, and the way out of the tile at each. */
+function rimOf(D, L) {
+  const X0 = L.X0, v = [], u = [], kk = [], ll = [];
+  for (const i of new Set(L.outline)) {
+    const x = [X0[3 * i], X0[3 * i + 1], X0[3 * i + 2]];
+    let ux = 0, uy = 0, uw = 0, k = 0;
+    for (const e of D.edges) if (Math.abs(form(x, e.normal)) < 1e-7 * (1 + x[2])) { ux -= e.normal[0]; uy -= e.normal[1]; uw -= e.normal[2]; k++; }
+    const len = Math.sqrt(Math.max(0, ux * ux + uy * uy - uw * uw));   // 1 on an edge, 2 sin(α/2) at a corner of angle α
+    if (!k || len < 1e-9) continue;
+    v.push(i); u.push(ux, uy, uw); kk.push(k); ll.push(len);
+  }
+  return { v: Uint32Array.from(v), u: Float64Array.from(u), k: Uint8Array.from(kk), len: Float64Array.from(ll) };
+}
+
+/**
+ * (A tile that reaches the rim.) The outline of the copy g of a level, grown for that copy: -> { v: the vertices,
+ * X: Float64Array(3n) where they go, in the tile's frame, uv: Float32Array(2n) their paper coordinates, most: the
+ * farthest any of them moves }.
+ * A chord of the outline strays from its arc by d in the picture (as strayOf measures it). A vertex that moves out
+ * by the hyperbolic length e moves in the picture by e (1 − r²) / 2, r its distance from the middle of the disc. So
+ * an end of that chord has to move by d / ((1 − r²) / 2), and each vertex takes GROW times the most its chords ask.
+ */
+export function grownOutline(D, L, g) {
+  const R = L.rim || (L.rim = rimOf(D, L)), need = L.need || (L.need = new Float64Array(L.nv)), A = L.seg, V = L.chordV;
+  need.fill(0);
+  for (let i = 0, o = 0; i < L.ns; i++, o += 9) {
+    const wa = 1 / (1 + g[6] * A[o] + g[7] * A[o + 1] + g[8] * A[o + 2]);
+    const ax = (g[0] * A[o] + g[1] * A[o + 1] + g[2] * A[o + 2]) * wa, ay = (g[3] * A[o] + g[4] * A[o + 1] + g[5] * A[o + 2]) * wa;
+    const wb = 1 / (1 + g[6] * A[o + 3] + g[7] * A[o + 4] + g[8] * A[o + 5]);
+    const bx = (g[0] * A[o + 3] + g[1] * A[o + 4] + g[2] * A[o + 5]) * wb, by = (g[3] * A[o + 3] + g[4] * A[o + 4] + g[5] * A[o + 5]) * wb;
+    const wm = 1 / (1 + g[6] * A[o + 6] + g[7] * A[o + 7] + g[8] * A[o + 8]);
+    const mx = (g[0] * A[o + 6] + g[1] * A[o + 7] + g[2] * A[o + 8]) * wm, my = (g[3] * A[o + 6] + g[4] * A[o + 7] + g[5] * A[o + 8]) * wm;
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), d = l > 1e-300 ? Math.abs((mx - ax) * dy - (my - ay) * dx) / l : 0;
+    // ((1 − r²) / 2 of a point of the hyperboloid is 1 / (1 + w): wa, wb)
+    const va = V[2 * i], vb = V[2 * i + 1], na = d / wa, nb = d / wb;
+    if (na > need[va]) need[va] = na;
+    if (nb > need[vb]) need[vb] = nb;
+  }
+  const n = R.v.length, X = new Float64Array(3 * n), uv = new Float32Array(2 * n), X0 = L.X0;
+  let most = 0;
+  for (let j = 0; j < n; j++) {
+    const v = R.v[j], delta = Math.min(GROW * need[v], GROW_MOST), len = R.len[j];
+    const d = R.k[j] === 1 ? delta : Math.min((2 * delta) / len, 2 * delta), ch = Math.cosh(d), sh = Math.sinh(d) / len;
+    const y = onSheet([X0[3 * v] * ch + R.u[3 * j] * sh, X0[3 * v + 1] * ch + R.u[3 * j + 1] * sh, X0[3 * v + 2] * ch + R.u[3 * j + 2] * sh]), q = toDisc(y);
+    X[3 * j] = y[0]; X[3 * j + 1] = y[1]; X[3 * j + 2] = y[2]; uv[2 * j] = q[0]; uv[2 * j + 1] = q[1];
+    if (d > most) most = d;
+  }
+  return { v: R.v, X, uv, most };
 }
 
 /** How far the chords of a level's outline stray from its arcs in the copy g of the tile: disc radii. */
@@ -276,7 +412,7 @@ export function buildTiling(O, D, plan, opts = {}) {
   const ladder = (opts.densities || DENSITIES).map((density) => makeLevel(D, meshOf(density), true));
   const fine = ladder[ladder.length - 1];
   const own = makeLevel(D, opts.tileMesh || fine.mesh, false), all = [own, ...ladder];
-  const level = new Uint8Array(K), budget = opts.vertices || MAX_VERTICES;
+  const level = new Uint8Array(K), budget = opts.vertices || (D.cusped ? MAX_VERTICES_RIM : MAX_VERTICES);
   let tol = opts.tolerance || TOLERANCE, n = 0;
   for (let round = 0; round < 12; round++) {
     n = own.nv;
@@ -290,15 +426,27 @@ export function buildTiling(O, D, plan, opts = {}) {
     tol *= 1.3;
   }
   const off = new Uint32Array(K + 1), toff = new Uint32Array(K + 1);
-  let m = 0;
+  let m = 0, turned = 0;
   for (const L of all) L.copies = 0;
   for (let k = 0; k < K; k++) { const L = all[level[k]]; off[k + 1] = off[k] + L.nv; m += L.mt; toff[k + 1] = m; L.copies++; }
   const pos = new Float32Array(3 * n), tri = new Uint32Array(3 * m), uv = new Float32Array(2 * n);
+  // (a tile that reaches the rim: each copy's own grown outline, grownOutline; the tile itself is as it is)
+  const rims = D.cusped ? new Array(K).fill(null) : null;
   for (let k = 0, o = 0; k < K; k++) {
     const L = all[level[k]], b = off[k], t = L.tri;
     uv.set(L.uv, 2 * b);
     for (let i = 0; i < t.length; i++) tri[o + i] = t[i] + b;
     o += t.length;
+    if (rims && k > 0) {
+      const G = grownOutline(D, L, copies[k].g);
+      rims[k] = G;
+      for (let j = 0; j < G.v.length; j++) { uv[2 * (b + G.v[j])] = G.uv[2 * j]; uv[2 * (b + G.v[j]) + 1] = G.uv[2 * j + 1]; }
+    }
+    // A tile that reaches the rim has triangles down its needles that are many times longer than wide, and the
+    // picture bends: where a copy lies, three corners of such a triangle can stand the other way round than in the
+    // tile, and it would show the paper's other side, a speck of the wrong colour. So each copy's triangles are
+    // named in the order they have in the picture where the copy lies (clockwise for a copy that is turned over).
+    if (rims) turned += windAsDrawn(L, rims[k], copies[k].g, tri, o - t.length);
   }
   // outlines for the copies large enough to carry one, the nearest first. They fade with the copy's scale, and are
   // gone where they stop (at the first copy left out, when there are more than OUTLINE_MAX). An edge two copies
@@ -331,13 +479,13 @@ export function buildTiling(O, D, plan, opts = {}) {
   const discs = copies.map((c) => c.disc);
   if (opts.tileDisc) discs[0] = [opts.tileDisc[0], opts.tileDisc[1], opts.tileDisc[2]];
   return { O, D, plan, levels: all, level, off, toff, n, m, pos, tri, uv, outlines, state, discs, sOf: new Float32Array(K), frame: null, shown: 0, u: -1,
-    size: Math.sqrt(D.area), tolerance: tol };
+    size: Math.sqrt(D.area), tolerance: tol, rims, turned };
 }
 
 const M16 = new Array(16);
 /** The pattern at the progress u (0 the tile alone, 1 every copy made): fills T.pos, the outlines and T.frame. */
 export function mapTiling(T, u) {
-  const { plan, levels, level, off, pos, state, discs, sOf } = T, copies = plan.copies, D = plan.D;
+  const { plan, levels, level, off, pos, state, discs, sOf, rims } = T, copies = plan.copies, D = plan.D;
   const tau = Math.max(0, Math.min(1, u)) * plan.T;
   const hd = toDisc(D.centre);
   let shown = 0, ext = 0;
@@ -355,12 +503,19 @@ export function mapTiling(T, u) {
     const L = levels[level[k]], X = L.X, nv = L.nv;
     let o = 3 * off[k];
     if (code === 0) { for (let v = 0; v < nv; v++, o += 3) { pos[o] = hd[0]; pos[o + 1] = hd[1]; pos[o + 2] = 0; } continue; }
+    // (a tile that reaches the rim: this copy's own grown outline takes the place of those vertices)
+    const G = rims ? rims[k] : null;
     if (code === 2) {
       const g = c.g;
       for (let v = 0; v < nv; v++, o += 3) {
         const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2];
         const k2 = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
         pos[o] = (g[0] * x + g[1] * y + g[2] * w) * k2; pos[o + 1] = (g[3] * x + g[4] * y + g[5] * w) * k2; pos[o + 2] = 0;
+      }
+      if (G) for (let j = 0, b = 3 * off[k]; j < G.v.length; j++) {
+        const x = G.X[3 * j], y = G.X[3 * j + 1], w = G.X[3 * j + 2], q = b + 3 * G.v[j];
+        const k2 = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+        pos[q] = (g[0] * x + g[1] * y + g[2] * w) * k2; pos[q + 1] = (g[3] * x + g[4] * y + g[5] * w) * k2; pos[q + 2] = 0;
       }
       continue;
     }
@@ -369,6 +524,11 @@ export function mapTiling(T, u) {
       const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2];
       const k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
       pos[o] = (M[0] * x + M[1] * y + M[3] * w) * k2; pos[o + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; pos[o + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
+    }
+    if (G) for (let j = 0, b = 3 * off[k]; j < G.v.length; j++) {
+      const x = G.X[3 * j], y = G.X[3 * j + 1], w = G.X[3 * j + 2], q = b + 3 * G.v[j];
+      const k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
+      pos[q] = (M[0] * x + M[1] * y + M[3] * w) * k2; pos[q + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; pos[q + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
     }
   }
   // the frame: a disc about a point that goes from the tile's middle to the disc's as the pattern grows; every copy
@@ -389,6 +549,14 @@ export function mapTiling(T, u) {
   }
   T.frame = { center: [cx, cy, 0], radius: rad };
   T.grown = q;
+  if (D.cusped) {
+    // A tile that reaches the rim: so does every copy, and a copy's own disc says nothing (the tile's may even
+    // pass the rim, being a disc about a long shape). The frame goes from the tile's disc to the whole disc as the
+    // copy that has come farthest comes.
+    const f = rimFrame(discs[0], sOf, state);
+    T.frame = { center: [f[0], f[1], 0], radius: f[2] };
+    T.grown = f[3];
+  }
   for (const L of T.outlines) {
     const k = L.copy, code = state[k];
     L.shown = code > 0 && !(code === 2 && L.dup >= 0 && state[L.dup] === 2); L.moving = code === 1;
@@ -406,6 +574,48 @@ export function mapTiling(T, u) {
   return T;
 }
 
+/**
+ * (A tile that reaches the rim.) The triangles of the copy g of the level L, as the picture has them where the copy
+ * lies (its outline grown: G, or null for the tile itself): a triangle whose corners stand the other way round there
+ * than the copy does has two of its corners exchanged in `tri` (from `at`, the copy's first index). -> how many.
+ */
+const XY = { a: new Float64Array(0) };
+function windAsDrawn(L, G, g, tri, at) {
+  const nv = L.nv, X = L.X0;
+  if (XY.a.length < 2 * nv) XY.a = new Float64Array(2 * nv);
+  const xy = XY.a;
+  for (let v = 0; v < nv; v++) {
+    const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2], k = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+    xy[2 * v] = (g[0] * x + g[1] * y + g[2] * w) * k; xy[2 * v + 1] = (g[3] * x + g[4] * y + g[5] * w) * k;
+  }
+  if (G) for (let j = 0; j < G.v.length; j++) {
+    const x = G.X[3 * j], y = G.X[3 * j + 1], w = G.X[3 * j + 2], k = 1 / (1 + g[6] * x + g[7] * y + g[8] * w), v = G.v[j];
+    xy[2 * v] = (g[0] * x + g[1] * y + g[2] * w) * k; xy[2 * v + 1] = (g[3] * x + g[4] * y + g[5] * w) * k;
+  }
+  const want = det(g) < 0 ? -1 : 1, t = L.tri;
+  let turned = 0;
+  for (let i = 0; i < t.length; i += 3) {
+    const a = 2 * t[i], b = 2 * t[i + 1], c = 2 * t[i + 2];
+    const cr = (xy[b] - xy[a]) * (xy[c + 1] - xy[a + 1]) - (xy[b + 1] - xy[a + 1]) * (xy[c] - xy[a]);
+    if (cr * want >= 0) continue;
+    const x = tri[at + i + 1];
+    tri[at + i + 1] = tri[at + i + 2]; tri[at + i + 2] = x;
+    turned++;
+  }
+  return turned;
+}
+
+/**
+ * (A tile that reaches the rim.) The disc that frames the pattern: the tile's own disc d0 = [x, y, radius] while it
+ * is alone, the whole disc of the plane once a copy has landed, and between them by how far the farthest copy has
+ * come (S[k]; shown: which copies count, or none for all that have begun). -> [x, y, radius, q].
+ */
+export function rimFrame(d0, S, shown = null) {
+  let q = 0;
+  for (let k = 1; k < S.length; k++) if ((!shown || shown[k]) && S[k] > q) q = S[k];
+  return [d0[0] * (1 - q), d0[1] * (1 - q), (1 - q) * d0[2] + q, q];
+}
+
 /** The words for what acts at tau: the first layer names its motion, the later ones their number. '' when nothing moves. */
 export function planCaption(plan, tau) {
   if (!(tau > 0) || tau >= plan.T) return '';
@@ -418,6 +628,7 @@ export function planCaption(plan, tau) {
     return order === 2 ? 'a half-turn about the cone point 2' : `turns by ±2π/${order} about the cone point ${order}`;
   }
   if (m.kind === 'translation') return 'a slide along its axis';
+  if (m.kind === 'parabolic') return 'slides round the cusp ∞';
   if (m.kind === 'reflection') return 'turns over its mirror, under the paper';
   return 'a glide: turns over its axis while it slides';
 }

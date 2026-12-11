@@ -116,6 +116,46 @@ to the rim ran out of memory the same way, by their number alone.
 **Not done here:** none of the new orbifolds is on this page (its list is still four); none has a grown print
 (`print.js` gives it one comma in the middle of its cell; `dev/grow-print.mjs` would grow one).
 
+## A corner at infinity (Fri 11 Dec 2026)
+
+For the Fenchel–Nielsen page's Unfold on a surface with a cusp (his ask of that day, there:
+`standalone/fenchel-nielsen/README.md`, "Unfold on a surface with a cusp"). A kaleidoscope's cell may have a
+corner on the rim of the plane: the order ∞, the angle 0. The orbifold then has a cusp there (between two glued
+sides) or its mirror a corner at infinity. This page is as it was: its four orbifolds go through the code they
+went through, and its tests (104 of them before, 114 now) and its 36 browser checks pass.
+
+- `kaleido.js`: `tangentialPolygon` takes ∞. A kaleidoscope of such a polygon says so (`K.cusped`, `K.ideal[i]`,
+  `K.xi[i]`, the rim's point as a null vector), and `K.verts[i]` of such a corner is a point that stands for it:
+  `TIP_DEPTH` = 8 along the ray from the middle. `K.rho` and `K.diam` are those of the corners in the plane.
+- `kaleido.js`, the search: for such a kaleidoscope `cellsNear` walks through the middles within the radius and
+  adds no margin. A cell is the set of points nearer to its own middle than to any other cell's (a side is the
+  bisector of two middles), so every cell crossed on the straight way to a middle within the radius has its
+  middle within the radius. `K.cellsOver(seed, poly)` walks the cells that meet a convex polygon, with no radius:
+  a tile that reaches the rim is met by finitely many cells.
+- `domain.js`: the tile is closed when its area, read from its corners' angles (0 on the rim), is the
+  orbifold's. `D.cusped`, `D.ideal`, `D.xi`, `D.body`; the vertex on the rim is a point that stands for it; the
+  edges' normals and `contains` are exact. An edge that runs to a cusp has the motion
+  `{ kind: 'parabolic', A, A2 }`, $g = I + A$, $A^3 = 0$.
+- `mesh.js`: the cell's triangulation is laid out to the rim's point; the triangles within a few steps of that
+  corner are taken out, and rows are put in down the needle (`needleRows`: `NEEDLE_STEP` = 0.35 apart, on
+  horocycles about the rim's point, to `NEEDLE_DEEP` = 6.6 beyond the cell's corners in the plane, as many points
+  in a row as keep `NEEDLE_APART` = 0.035). The mesh ends there. An outline or a crease that runs to the rim is
+  sampled by the square of the way, which is even steps in the Poincaré picture.
+- `tiling.js`: `motionAt` knows the parabolic motion (`parabolicAt`: $I + sA + \tfrac{s^2 - s}{2}A^2$); a copy is
+  shown too while one of its needles is `NEEDLE` = 0.035 of the radius long; each copy's outline is grown for
+  that copy (`grownOutline`) and its triangles are named as the picture has them (`windAsDrawn`); the frame is
+  `rimFrame`'s; such a tile may have `MAX_VERTICES_RIM` = 150,000 vertices.
+- `print.js`: such a tile's commas are baked `PRINT_DEEP` = 3.4 beyond its corners in the plane. Deeper, the
+  needle is thinner than a texel.
+- `orbifolds.js`: `defFor` takes ∞ among the cone points and among the corners. An id writes it `i` (`23i`,
+  `*23i`, `22*i`), a label ∞. The guard `RHO_MOST` is for the corners in the plane.
+
+**Why rows on horocycles.** The rows were first the mouth's own line, moved down the needle. The mouth is bent,
+and two bent rows joined the shorter way across folded over each other: the triangles covered more than the cell
+(`2 3 ∞` at 14 steps: 0.527 for a cell of 0.524). Lines of one height toward the rim's point cannot cross.
+
+**Not done here:** none of these orbifolds is on this page; none has a grown print.
+
 ## Not built
 
 - The plane pane of The Folding: no drag of the cut, no Wavy, no second print. The cuts are the chips.

@@ -5,9 +5,10 @@ import { defFor, buildOrbifold } from '../../the-folding/hyperbolic/src/orbifold
 import { buildDomain, tilePoints } from '../../the-folding/hyperbolic/src/domain.js';
 import { buildMesh } from '../../the-folding/hyperbolic/src/mesh.js';
 import { createFold } from '../../the-folding/hyperbolic/src/fold.js';
-import { buildPlan, buildTiling, mapTiling, planCaption, START_S } from '../../the-folding/hyperbolic/src/tiling.js';
+import { buildPlan, buildTiling, mapTiling, planCaption, rimFrame, START_S } from '../../the-folding/hyperbolic/src/tiling.js';
 import { bakePrint } from '../../the-folding/hyperbolic/src/print.js';
 import { classColor, hexToRgb, CREASE_COLOR } from '../../the-folding/src/palette.js';
+import { form, apply } from '../../the-folding/hyperbolic/src/h2.js';
 import {
   handleUnfoldKey, canUnfoldHandle, buildUnfoldHandle,
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, CREASE_GONE,
@@ -19,12 +20,17 @@ export { PRINT_SIZE };
 
 /** Mesh density of the tile that folds (The Folding: hyperbolic's DENSITY). */
 export const DENSITY = 22;
+/** A cusp's needle counts as begun where it is this share as wide as at the middle of the cell (the first leg: unfold.js). */
+export const HORN_MOUTH = 0.35;
 const CREASE_RGB = hexToRgb(CREASE_COLOR), COPY_RGB = hexToRgb('#8a8a93');
 const RIM = (() => { const n = 240, p = new Float32Array(3 * (n + 1)); for (let i = 0; i <= n; i++) { const a = (2 * Math.PI * i) / n; p[3 * i] = Math.cos(a); p[3 * i + 1] = Math.sin(a); } return p; })();
 
 // ---- the key ---------------------------------------------------------------------------------------------------------
-const KEY = /^h:((?:\d+(?:\.\d+)*)?)(?:\*((?:\d+(?:\.\d+)*)?))?$/;
-const listOf = (s) => (s ? s.split('.').map(Number) : []);
+// h:2.3.7, h:3*4, h:*2.3.7; a point at infinity (a cusp, or a mirror's corner at infinity) is the letter i, as the
+// page types it: h:2.3.i, h:*2.3.i, h:2.2*i.
+const KEY = /^h:((?:(?:\d+|i)(?:\.(?:\d+|i))*)?)(?:\*((?:(?:\d+|i)(?:\.(?:\d+|i))*)?))?$/;
+const listOf = (s) => (s ? s.split('.').map((x) => (x === 'i' ? Infinity : Number(x))) : []);
+const lettersOf = (list) => list.map((x) => (x === Infinity ? 'i' : String(x))).join('.');
 function partsOf(key) {
   const m = typeof key === 'string' ? KEY.exec(key) : null;
   return m ? { cones: listOf(m[1]), corners: m[2] === undefined ? null : listOf(m[2]) } : null;
@@ -41,10 +47,10 @@ function defOf(key) {
 export function hypUnfoldKey(sig) {
   if (sig && sig.handles) return handleUnfoldKey(sig);
   if (!sig || sig.bad || sig.cross || sig.funnels || sig.trivial) return null;
-  const whole = (list) => Array.isArray(list) && list.every((x) => Number.isInteger(x) && x >= 2);
+  const whole = (list) => Array.isArray(list) && list.every((x) => x === Infinity || (Number.isInteger(x) && x >= 2));
   const orders = sig.orders || [], mirrors = sig.mirrors || [];
   if (!whole(orders) || mirrors.length > 1 || (mirrors.length && !whole(mirrors[0]))) return null;
-  const key = 'h:' + orders.join('.') + (mirrors.length ? '*' + mirrors[0].join('.') : '');
+  const key = 'h:' + lettersOf(orders) + (mirrors.length ? '*' + lettersOf(mirrors[0]) : '');
   return defOf(key) ? key : null;
 }
 export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key))) || canUnfoldSph(key));
@@ -77,8 +83,25 @@ export function buildUnfoldHyp(key) {
     const piece = mesh.pieceOf(c.p);
     let cls = c.vertex;
     if (twoSided(c.vertex)) { let par = 0; for (const s of K.fold(c.p).word) if (O.glued[s]) par ^= 1; if (par) cls += K.k; }
-    return { q: c.p, cell: piece, h: fold.heightOf(c.p, piece), order: c.order, onMirror: c.kind === 'corner', label: c.label, cls, p: [0, 0, 0] };
+    // (a point at infinity: the tile's point that stands for it, in the paper; its order is Infinity)
+    return { q: c.p, cell: piece, h: c.ideal ? 0 : fold.heightOf(c.p, piece), order: c.order, onMirror: c.kind === 'corner', label: c.label, cls, p: [0, 0, 0], ideal: !!c.ideal };
   });
+  // The cusps of a pillow, for its first leg (unfold.js, placeOnFigure): each as the closed pillow has it, which lies
+  // on the root's cell. xi: the rim's point; n1, n2: the two sides of the needle (their normals, into the cell);
+  // mouth: the needle's width (the sum of the two forms) where it counts as begun, HORN_MOUTH of its width at the
+  // cell's middle; across: the direction of the paper from the first side to the second there.
+  const cusps = [];
+  if (K.cusped && !O.kaleidoscope) {
+    const R = mesh.pieces[mesh.root].M;
+    for (let i = 0; i < K.k; i++) {
+      const f = O.features[i];
+      if (!f || !f.ideal || f.kind !== 'cone') continue;
+      const xr = apply(R, K.xi[i]), xi = [xr[0] / xr[2], xr[1] / xr[2], 1], n1 = apply(R, K.normals[(i + K.k - 1) % K.k]), n2 = apply(R, K.normals[i]), mid = apply(R, [0, 0, 1]);
+      // (across: at right angles to the way to the rim's point, on the side where the second side's form falls)
+      const ax = -xi[1], ay = xi[0], side = ax * n2[0] + ay * n2[1] < 0 ? 1 : -1;
+      cusps.push({ cls: i, xi, n1, n2, mouth: HORN_MOUTH * (form(mid, n1) + form(mid, n2)), across: [side * ax, side * ay] });
+    }
+  }
   let print = null;
   try {
     print = bakePrint(O, D, { size: bakeDiscSize(D) });
@@ -92,7 +115,7 @@ export function buildUnfoldHyp(key) {
     pos: new Float32Array(3 * n), edges, creases, cuts: [], cutsFlat: [], cones,
     stops: fold.stops || [], duration: fold.still ? 0 : fold.duration,
     axis: [], frame: null, nonFinite: 0, t: -1, tiling: null, seenTop: 0,
-    hyp: { O, D, mesh, fold, def, flat: null },
+    hyp: { O, D, mesh, fold, def, flat: null, cusps },
   };
   return initHypScene(scene, mapUnfoldHyp);
 }
@@ -182,6 +205,8 @@ export function patternDisc(T, u) {
     }
     S[k] = s;
   }
+  // (a tile that reaches the rim: tiling.js, rimFrame)
+  if (T.D && T.D.cusped) { const f = rimFrame(discs[0], S); return [f[0], f[1], f[2]]; }
   const reach = (k, cx, cy) => { const d = discs[k]; return Math.hypot(d[0] - cx, d[1] - cy) + d[2]; };
   const most = (cx, cy) => {
     let m = 0;

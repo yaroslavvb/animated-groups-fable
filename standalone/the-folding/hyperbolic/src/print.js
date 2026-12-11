@@ -174,6 +174,8 @@ export function printBox(D, margin = 0.09) {
 export const RANGE_TEXELS = 6;
 /** A print's square whose corners lie within this of the middle of the Poincaré disc is baked whole. */
 export const BOX_WHOLE = 0.9;
+/** A tile that reaches the rim (domain.js, D.cusped): how far beyond its corners in the plane its commas are baked. */
+export const PRINT_DEEP = 3.4;
 
 /**
  * The print of the orbifold for the tile D, as the renderer's shape print: a signed-distance texture over printBox(D).
@@ -186,7 +188,11 @@ export function bakePrint(O, D, opts = {}) {
   // field's reach of the tile are baked. (A small tile's square is baked whole, as it always was.)
   const corner = Math.hypot(Math.abs(box[0] + side / 2) + side / 2, Math.abs(box[1] + side / 2) + side / 2);
   let near = null;
-  if (corner > BOX_WHOLE) {
+  if (D.cusped) {
+    // A tile that reaches the rim: its needle is thinner than a texel long before the rim, and the copies along it
+    // are without number. The commas are baked as far as PRINT_DEEP beyond the tile's corners in the plane.
+    near = { centre: D.centre, radius: D.body + PRINT_DEEP };
+  } else if (corner > BOX_WHOLE) {
     const rt = Math.tanh((Math.acosh(Math.max(1, D.centre[2])) + D.radius) / 2);
     near = { centre: D.centre, radius: D.radius + 2 * (Math.atanh(Math.min(0.99995, rt + range)) - Math.atanh(rt)) };
   }

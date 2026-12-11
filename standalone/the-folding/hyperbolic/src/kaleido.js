@@ -10,6 +10,14 @@
 //   makeKaleidoscope(poly, opts)    -> K: T moved so that a chosen point of it is the origin, with its mirrors
 //   K.fold(p)                       the point of T in the orbit of p, and the cell p lies in
 //   K.cellsNear(centre, radius)     the cells whose middle is within `radius` of `centre`
+//   K.cellsOver(seed, poly)         the cells that meet a convex polygon of the Klein disc, walked from the cell of `seed`
+//
+// A corner may lie at infinity (its order is Infinity, its angle 0: two sides that meet on the rim). Such a polygon
+// is not compact, and its kaleidoscope says so: K.cusped, K.ideal[i], and K.xi[i] = [x, y, 1], the rim's point. No
+// point of the plane is that corner, so K.verts[i] is a point that STANDS FOR it: TIP_DEPTH along the ray from the
+// kaleidoscope's middle to the corner, inside T, a hair from both sides. Nothing that is drawn can tell it from the
+// corner (it is less than a thousandth of the disc's radius from the rim), and everything that is measured goes by
+// the sides themselves, which are exact.
 //
 // A polygon is { normals, orders }: side i runs from vertex i to vertex i + 1, normals[i] is the unit normal of its
 // geodesic pointing INTO T, and orders[i] = m at vertex i (the corner between side i − 1 and side i) for the angle π/m.
@@ -48,8 +56,9 @@ export function lambertPolygon(m) {
 export function tangentialPolygon(orders) {
   const k = orders.length;
   if (k < 3) throw new Error('a polygon has three corners at least');
-  for (const m of orders) if (!(Number.isFinite(m) && m >= 2)) throw new Error(`a corner of the order ${m}: not a kaleidoscope's`);
-  const half = orders.map((m) => PI / (2 * m));
+  // (a corner at infinity: the order Infinity, the angle 0)
+  for (const m of orders) if (!(m === Infinity || (Number.isFinite(m) && m >= 2))) throw new Error(`a corner of the order ${m}: not a kaleidoscope's`);
+  const half = orders.map((m) => (m === Infinity ? 0 : PI / (2 * m)));
   const turn = (r) => { const ch = Math.cosh(r); let s = 0; for (const a of half) s += Math.asin(Math.min(1, Math.cos(a) / ch)); return s; };
   if (!(turn(0) > PI + 1e-9)) throw new Error(`the polygon ${orders.join(' ')} is not hyperbolic`);
   let lo = 0, hi = 1;
@@ -70,6 +79,32 @@ export function polygonVertices(normals) {
   const k = normals.length, V = [];
   for (let i = 0; i < k; i++) V.push(meet(normals[(i + k - 1) % k], normals[i]));
   return V;
+}
+
+/** How far from a kaleidoscope's middle the point that stands for a corner at infinity lies (hyperbolic). */
+export const TIP_DEPTH = 8;
+/** The rim's point where two sides meet at infinity, as the null vector [x, y, 1]. */
+export function rimPoint(n, m) {
+  const x = n[1] * m[2] - n[2] * m[1], y = n[2] * m[0] - n[0] * m[2], w = -(n[0] * m[1] - n[1] * m[0]);
+  const l = Math.hypot(x / w, y / w) || 1;
+  return [x / w / l, y / w / l, 1];
+}
+/** The point at the distance s along the ray from the point p toward the rim's point xi = [x, y, 1]. */
+export function towardRim(p, xi, s) {
+  const c = -form(p, xi), e = Math.exp(-s), sh = Math.sinh(s) / c;
+  return onSheet([e * p[0] + sh * xi[0], e * p[1] + sh * xi[1], e * p[2] + sh * xi[2]]);
+}
+/** A convex polygon [[x, y], …] of the Klein disc cut by the half-plane h0 x + h1 y <= h2. */
+export function cutKlein(poly, h, eps = 1e-12) {
+  const out = [], n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n], sa = h[2] - h[0] * a[0] - h[1] * a[1], sb = h[2] - h[0] * b[0] - h[1] * b[1];
+    if (sa >= -eps) {
+      out.push(a);
+      if (sb < -eps) { const t = sa / (sa - sb); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); }
+    } else if (sb >= -eps) { const t = sa / (sa - sb); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); }
+  }
+  return out;
 }
 
 /** The point of the polygon equally far from all its sides when there is one (a triangle's incentre); else null. */
@@ -138,22 +173,33 @@ export const CELLS_MOST = 120000;
  */
 export function makeKaleidoscope(poly, opts = {}) {
   const k = poly.normals.length;
-  let normals = poly.normals.map((n) => unit(n)), verts = polygonVertices(normals);
+  // (corners at infinity: see the head of this file. `corners`: the vertices, a corner at infinity as its rim's point
+  // (a null vector) while the middle is looked for, and as the point that stands for it once T is in its place)
+  const ideal = poly.orders.map((m) => m === Infinity), cusped = ideal.some(Boolean);
+  const corners = (N, placed) => (!cusped ? polygonVertices(N) : N.map((n, i) => {
+    const m = N[(i + k - 1) % k];
+    if (!ideal[i]) return meet(m, n);
+    const xi = rimPoint(m, n);
+    return placed ? towardRim([0, 0, 1], xi, TIP_DEPTH) : xi;
+  }));
+  let normals = poly.normals.map((n) => unit(n)), verts = corners(normals, false);
   const c = opts.centre ? opts.centre(normals, verts) : middle(verts);
   const A = mul(rotation(opts.turn || 0), inv(boost(c)));
   normals = normals.map((n) => unit(apply(A, n)));
-  verts = polygonVertices(normals);
+  verts = corners(normals, true);
+  const xi = normals.map((n, i) => (ideal[i] ? rimPoint(normals[(i + k - 1) % k], n) : null));
   for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) {
     if (form(verts[j], normals[i]) < -1e-9) throw new Error('kaleido: the polygon is not convex, or its sides are not in counter-clockwise order');
   }
   const refl = normals.map((n) => reflection(n));
+  // (a kaleidoscope with a corner at infinity: diam and rho are those of its corners in the plane, 0 with none)
   let diam = 0, rho = 0;
-  for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) diam = Math.max(diam, dist(verts[i], verts[j]));
-  for (let i = 0; i < k; i++) rho = Math.max(rho, dist([0, 0, 1], verts[i]));
+  for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) if (!ideal[i] && !ideal[j]) diam = Math.max(diam, dist(verts[i], verts[j]));
+  for (let i = 0; i < k; i++) if (!ideal[i]) rho = Math.max(rho, dist([0, 0, 1], verts[i]));
   const tight = !!opts.tight, margin = tight ? rho : diam;
   // the largest disc in T: a few steps of climbing the smallest distance to a side, from the middle
-  let best = middle(verts), inr = Math.min(...normals.map((n) => Math.asinh(form(best, n))));
-  for (let it = 0, step = 0.25 * diam; it < 60; it++, step *= 0.8) {
+  let best = cusped ? [0, 0, 1] : middle(verts), inr = Math.min(...normals.map((n) => Math.asinh(form(best, n))));
+  for (let it = 0, step = 0.25 * (cusped ? Math.max(diam, 1) : diam); it < 60; it++, step *= 0.8) {
     for (let a = 0; a < 8; a++) {
       const kx = toKlein(best), q = [kx[0] + step * 0.5 * Math.cos((a * PI) / 4), kx[1] + step * 0.5 * Math.sin((a * PI) / 4)];
       if (q[0] * q[0] + q[1] * q[1] >= 1) continue;
@@ -188,7 +234,7 @@ export function makeKaleidoscope(poly, opts = {}) {
   // (the last few searches are kept: the meshes of a tile's ladder all ask for the same disc)
   const kept = [];
   function cellsNear(centre, radius) {
-    if (tight) {
+    if (tight || cusped) {
       for (const k of kept) if (k.r === radius && k.c[0] === centre[0] && k.c[1] === centre[1] && k.c[2] === centre[2]) return k.out;
       const out = search(centre, radius);
       kept.push({ c: [centre[0], centre[1], centre[2]], r: radius, out });
@@ -201,8 +247,14 @@ export function makeKaleidoscope(poly, opts = {}) {
     const index = new PointIndex(), cells = [], mid = [0, 0, 1];
     // (a tight search stops at CELLS_MOST: far out a cell can be found twice, each copy then finds its neighbours
     // again, and the search would not end. No cell the page makes comes near it: orbifolds.js, RHO_MOST)
-    const most = tight ? CELLS_MOST : Infinity;
-    const reach = radius + margin + 1e-9;
+    const most = tight || cusped ? CELLS_MOST : Infinity;
+    // (How far the walk looks. A cell is the set of points nearer to its own middle than to any other cell's: the
+    // side between two cells is the bisector of their middles. So along the straight way from `centre` to a middle m
+    // within `radius`, every point x is in a cell whose middle is no farther from x than m is, hence no farther from
+    // `centre` than m: the walk through the cells whose middles are within `radius` finds them all, and nothing has
+    // to be added. A kaleidoscope with a corner at infinity needs that: its cell reaches to the rim, and no margin
+    // would hold it. The others keep the margin they always had, so that nothing of them changes.)
+    const reach = cusped ? radius + 1e-9 : radius + margin + 1e-9;
     let start = { M: ident(), flip: 0, word: [], mid: [0, 0, 1] };
     if (dist(mid, centre) > reach) { const f = fold(centre); start = { M: f.M, flip: f.flip, word: f.word, mid: onSheet(apply(f.M, mid)) }; }
     index.add(start.mid); cells.push(start);
@@ -223,5 +275,39 @@ export function makeKaleidoscope(poly, opts = {}) {
     return first >= 0 ? [out[first], ...rest] : rest;
   }
 
-  return { k, normals, verts, orders: poly.orders.slice(), refl, centre: [0, 0, 1], inCentre: best, inradius: inr, diam, rho, margin, tight, area, fold, cellsNear };
+  /**
+   * The cells that meet a convex polygon of the Klein disc ([[x, y], …], counter-clockwise) in more than a hair
+   * (`least`: twice a Klein area), walked across the sides from the cell that holds `seed`, a point of the polygon.
+   * No radius: a tile that reaches the rim is met by finitely many cells all the same.
+   */
+  function cellsOver(seed, poly, least = 1e-10) {
+    const f = fold(seed), index = new PointIndex(), mid = [0, 0, 1];
+    const meets = (M) => {
+      let q = poly;
+      for (let i = 0; i < k; i++) {
+        const n = apply(M, normals[i]), s = Math.hypot(n[0], n[1]) || 1;
+        q = cutKlein(q, [-n[0] / s, -n[1] / s, -n[2] / s], 1e-11);
+        if (q.length < 3) return false;
+      }
+      let a2 = 0;
+      for (let i = 0, m = q.length; i < m; i++) { const a = q[i], b = q[(i + 1) % m]; a2 += a[0] * b[1] - a[1] * b[0]; }
+      return a2 >= least;
+    };
+    const cells = [{ M: f.M, flip: f.flip, word: f.word, mid: onSheet(apply(f.M, mid)) }];
+    index.add(cells[0].mid);
+    for (let h = 0; h < cells.length; h++) {
+      const cell = cells[h];
+      for (let i = 0; i < k; i++) {
+        const M = mul(cell.M, refl[i]), m = onSheet(apply(M, mid));
+        if (index.find(m) >= 0) continue;
+        index.add(m);
+        if (!meets(M)) continue;
+        cells.push({ M, flip: cell.flip ^ 1, word: cell.word.concat(i), mid: m });
+        if (cells.length > CELLS_MOST) throw new Error(`kaleido: more than ${CELLS_MOST} cells over one polygon`);
+      }
+    }
+    return cells;
+  }
+
+  return { k, normals, verts, orders: poly.orders.slice(), refl, centre: [0, 0, 1], inCentre: best, inradius: inr, diam, rho, margin, tight, area, fold, cellsNear, cellsOver, cusped, ideal, xi };
 }
