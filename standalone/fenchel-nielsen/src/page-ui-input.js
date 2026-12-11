@@ -10,6 +10,7 @@ import { sphereChartOf } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { ORIGIN } from './hyp.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
+import { tcSummary } from './tc-ui.js';
 import { toyOf } from './toy.js';
 import { createFamous, sigTextOf, SWIPE } from './famous.js';
 import { SLIDE, slideThrough, runSlide } from './slide.js';
@@ -711,7 +712,7 @@ export function createPrintMenuUI(deps) {
 
   const printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
   const printViscEl = $('print-visc'), viscRangeEl = $('visc-range'), viscOutEl = $('visc-out');
-  const printMultiEl = $('print-multi'), multiCheckEl = $('multi-check');
+  const printTcEl = $('print-tc'), printTcNowEl = $('print-tc-now');
 
   let jetsViscosity = 0.5;
   const clampViscosity = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5);
@@ -737,27 +738,27 @@ export function createPrintMenuUI(deps) {
     return next;
   }
 
+  // (Multiscale: the page has no box for it since Thu 10 Dec 2026, when "Time + Color" took its place in the list
+  // ("replace multiscale checkbox (shoudl be fixed to off by default)"), and no address sets it. The Jets are at one
+  // scale. The fluid can still be told otherwise through the page's API, for a comparison: fn.fluid.multiscale(true).)
   let jetsMultiscale = MULTISCALE_DEFAULT;
   function getMultiscale() {
     const fluid = getFluid();
     return fluid && typeof fluid.getMultiscale === 'function' ? fluid.getMultiscale() === true : jetsMultiscale;
   }
-  function syncMultiscaleUI() {
-    const on = getMultiscale();
-    jetsMultiscale = on;
-    if (multiCheckEl && multiCheckEl.checked !== on) multiCheckEl.checked = on;
-  }
-  function setMultiscale(on, { syncAddr = true } = {}) {
+  function setMultiscale(on) {
     const next = on === undefined || on === null ? MULTISCALE_DEFAULT : !(on === false || on === 0 || on === '0');
     const was = getMultiscale();
     jetsMultiscale = next;
     const fluid = getFluid();
     if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(next);
-    syncMultiscaleUI();
     const skipLog = getSkipLog();
     if (was !== next && skipLog) skipLog.recordEvent('multiscale', { to: next ? 'on' : 'off' });
-    if (syncAddr && getModel()) touch();
     return next;
+  }
+  /** What the key "Time + Color" says of the assignment that is on: "2 colors", "period ÷ 3", or nothing. */
+  function syncTimeColorKey() {
+    if (printTcNowEl) { const t = tcSummary(); if (printTcNowEl.textContent !== t) printTcNowEl.textContent = t; }
   }
 
   let printMenuOpen = false;
@@ -791,7 +792,7 @@ export function createPrintMenuUI(deps) {
       const chk = document.createElement('span'); chk.className = 'print-chk'; chk.setAttribute('aria-hidden', 'true');
       const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = nameOfPrint(entry);
       b.append(chk, nm);
-      const tune = [printMultiEl, printViscEl].find((el) => el && el.parentElement === printMenuEl);
+      const tune = [printTcEl, printViscEl].find((el) => el && el.parentElement === printMenuEl);
       if (tune) printMenuEl.insertBefore(b, tune);
       else printMenuEl.appendChild(b);
     }
@@ -819,9 +820,9 @@ export function createPrintMenuUI(deps) {
       printViscEl.hidden = isBad || print.kind !== 'jets';
       syncViscosityUI();
     }
-    if (printMultiEl) {
-      printMultiEl.hidden = isBad || print.kind !== 'jets';
-      syncMultiscaleUI();
+    if (printTcEl) {
+      printTcEl.hidden = isBad || print.kind !== 'jets';
+      syncTimeColorKey();
     }
     if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }
   }
@@ -902,6 +903,8 @@ export function createPrintMenuUI(deps) {
       }
     });
     printMenuEl.addEventListener('click', (ev) => {
+      // (the key "Time + Color": the list goes, and the card opens)
+      if (ev.target instanceof Element && ev.target.closest('#print-tc')) { closePrintMenu(false); if (deps.openTimeColor) deps.openTimeColor(); return; }
       const b = ev.target instanceof Element ? ev.target.closest('.print-opt') : null;
       if (!b) return;
       const k = b.dataset.print;
@@ -911,8 +914,8 @@ export function createPrintMenuUI(deps) {
     const viscStop = () => !!viscRangeEl && !!printViscEl && !printViscEl.hidden;
     const toStop = (el) => { if (el !== viscRangeEl) setPrintTuning(false); el.focus(); };
     printMenuEl.addEventListener('keydown', (ev) => {
-      const multiStop = !!multiCheckEl && !!printMultiEl && !printMultiEl.hidden;
-      const opts = printOpts().filter((o) => !o.hidden), stops = [...opts, ...(multiStop ? [multiCheckEl] : []), ...(viscStop() ? [viscRangeEl] : [])], i = stops.indexOf(document.activeElement);
+      const tcStop = !!printTcEl && !printTcEl.hidden;
+      const opts = printOpts().filter((o) => !o.hidden), stops = [...opts, ...(tcStop ? [printTcEl] : []), ...(viscStop() ? [viscRangeEl] : [])], i = stops.indexOf(document.activeElement);
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
       else if (ev.key === 'Tab') { closePrintMenu(false); }
       else if (ev.key === 'ArrowDown' && stops.length) { ev.preventDefault(); toStop(stops[(i + 1 + stops.length) % stops.length]); }
@@ -934,7 +937,6 @@ export function createPrintMenuUI(deps) {
       viscRangeEl.addEventListener('input', () => onVisc(false));
       viscRangeEl.addEventListener('change', () => onVisc(true));
     }
-    if (multiCheckEl) multiCheckEl.addEventListener('change', () => { setMultiscale(multiCheckEl.checked, { syncAddr: false }); address(); });
   }
   document.addEventListener('pointerdown', (ev) => {
     if (!(ev.target instanceof Element)) return;
@@ -946,6 +948,7 @@ export function createPrintMenuUI(deps) {
     setViscosity,
     getMultiscale,
     setMultiscale,
+    syncTimeColorKey,
     listed,
     syncPrintUI,
     openPrintMenu,
@@ -1310,7 +1313,12 @@ export function installPageInputListeners(deps) {
       if (ev.key === 'Escape') { unfView.close(); ev.preventDefault(); return; }
       if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && !isTypingTarget(document.activeElement) && !arrowsOwn(document.activeElement)) { unfView.play(ev.key === 'ArrowRight' ? 'pattern' : 'surface'); ev.preventDefault(); return; }
     }
-    if (ev.key === 'Escape') { if (isPrintMenuOpen()) { closePrintMenu(true); ev.preventDefault(); } else choose(null); return; }
+    if (ev.key === 'Escape') {
+      if (isPrintMenuOpen()) { closePrintMenu(true); ev.preventDefault(); }
+      else if (typeof deps.isTimeColorOpen === 'function' && deps.isTimeColorOpen()) { deps.closeTimeColor(); ev.preventDefault(); }   // (the card "Time + Color", with the keyboard outside it)
+      else choose(null);
+      return;
+    }
     if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && bookWalks() && !arrowsOwn(document.activeElement)) { bookGo(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
     if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) {

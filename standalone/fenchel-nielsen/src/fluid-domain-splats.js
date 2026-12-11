@@ -9,6 +9,7 @@ import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 import { computeBrushNormalization } from './fluid-quality.js';
 import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
+import { tcViewInto } from './tc-kernel.js';
 
 export const MAX_SPLAT_COPIES = 12;
 
@@ -301,6 +302,9 @@ export function picToDomMatrix(model, domain) {
   }
   const geo = model.geo || geometry(model.st);
   let T = mul(domain.C0, inv(geo.M[domain.domPants]));
+  // (a colouring or a timing is on, tc-kernel.js: the fluid's piece is several copies of the surface's own, and the
+  // view keeps to the copy it stands on while the page moves it from tile to tile)
+  if (domain.tc) T = tcViewInto(domain.tc, T);
   const walls = domain.walls || [];
   let colorPerm = domain.colorSym ? ((model.st && model.st.colorPerm) || [0, 1, 2]).slice() : null;
   for (let s = 0; s < 64; s++) {

@@ -134,15 +134,19 @@ html.no-topline .fps-row { display: none; }
 .print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
 @media (pointer: coarse) { .print-visc { min-height: 44px; } .print-visc input[type="range"] { height: 44px; } .print-visc-lab { font-size: 14px; } .print-visc-out { font-size: 13.5px; } }
-.print-multi { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 4px; padding: 4px 10px 0; border-top: 1px solid var(--hairline); color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.print-multi[hidden] { display: none; }
-.print-multi:not([hidden]) + .print-visc { margin-top: 0; border-top-color: transparent; }
-.print-multi input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.print-multi-lab { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
-@media (pointer: coarse) { .print-multi { min-height: 44px; font-size: 14px; } .print-multi input[type="checkbox"] { width: 20px; height: 20px; } }
+/* "Time + Color": the key in the list of prints (the Jets' own), where the Multiscale box stood */
+.print-tc { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 4px; padding: 6px 10px 4px; border: 0; border-top: 1px solid var(--hairline); border-radius: 0 0 7px 7px; background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.print-tc[hidden] { display: none; }
+@media (hover: hover) { .print-tc:hover { background: var(--card); } }
+.print-tc:active { background: var(--card); }
+.print-tc:not([hidden]) + .print-visc { margin-top: 0; border-top-color: transparent; }
+.print-tc-lab { flex: none; white-space: nowrap; }
+.print-tc-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.print-tc-go { flex: none; color: var(--faint); }
+@media (pointer: coarse) { .print-tc { min-height: 44px; font-size: 15.5px; } }
 /* Keep only the viscosity slider visible while scrubbing over the canvas without shifting menu rows. */
 .print-menu.tuning { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; overflow: visible; }
-.print-menu.tuning .print-opt, .print-menu.tuning .print-multi { visibility: hidden; }
+.print-menu.tuning .print-opt, .print-menu.tuning .print-tc { visibility: hidden; }
 .print-menu.tuning .print-visc { pointer-events: auto; position: relative; z-index: 0; border-top-color: transparent; }
 .print-menu.tuning .print-visc::after { content: ""; position: absolute; inset: -6px; z-index: -1; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .print-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -271,7 +275,7 @@ html.no-topline .fps-row { display: none; }
     @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { max-height: calc(100dvh - 16px - var(--host-foot, 0px)); } }
     @media (max-height: 440px) and (pointer: coarse) {
       html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; max-width: 320px; }
-      html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-multi, html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-visc { grid-column: 1 / -1; }
+      html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-tc, html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu .print-visc { grid-column: 1 / -1; }
     }
     html:not([data-simple="1"]):not(.toy) .work[data-dec="1"] .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; border: 0; margin: 0; }
     html:not([data-simple="1"]):not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #views-key { display: none; }
@@ -970,3 +974,59 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .path-said { color: var(--muted); font-size: 13.5px; }
 .path-pop :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .path-row input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
+
+/* "Time + Color" (tc-ui.js): the card, and the generator drawn over the picture (tc-over.js) */
+.tc-over { z-index: 3; pointer-events: none; cursor: default; }
+.tc-over[hidden] { display: none; }
+.tc-pop { position: fixed; z-index: 45; right: max(12px, env(safe-area-inset-right, 0px)); top: 84px; box-sizing: border-box; width: min(352px, calc(100vw - 16px)); max-height: calc(100vh - 100px - var(--host-foot, 0px)); overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 10px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,0.26); font-size: 14px; line-height: 1.3; }
+@supports (height: 100dvh) { .tc-pop { max-height: calc(100dvh - 100px - var(--host-foot, 0px)); } }
+.tc-pop[hidden] { display: none; }
+@media (max-width: 700px) { .tc-pop { left: 8px; right: 8px; top: auto; bottom: calc(8px + var(--host-foot, 0px) + env(safe-area-inset-bottom, 0px)); width: auto; max-height: min(46vh, 420px); border-radius: 14px; } }
+.tc-head { display: flex; align-items: center; gap: 6px; margin: 0 -4px 8px 0; }
+.tc-shut { flex: none; width: 32px; height: 32px; }
+.tc-grip { flex: none; width: 12px; height: 26px; margin-left: -4px; border-radius: 4px; cursor: grab; touch-action: none; background: radial-gradient(circle, var(--faint) 1.1px, transparent 1.5px) 0 1px / 6px 6px; }
+.tc-pop.moving, .tc-pop.moving .tc-grip { cursor: grabbing; }
+.tc-pop.moving { user-select: none; -webkit-user-select: none; }
+@media (max-width: 700px) { .tc-grip { display: none; } .tc-pop { left: 8px !important; right: 8px !important; top: auto !important; } }
+.tc-tabs { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
+.tc-on { display: inline-block; width: 6px; height: 6px; margin: 0 0 1px 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.tc-tab { min-height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tc-tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 3px rgba(0,0,0,0.14); }
+.tc-row { display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 4px; }
+.tc-sets { align-items: flex-start; }
+.tc-sets .tc-lab { padding-top: 7px; }
+.tc-lab { flex: none; width: 66px; color: var(--muted); font-size: 12.5px; }
+.tc-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.tc-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; min-height: 30px; padding: 0 7px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tc-setchip { justify-content: flex-start; padding: 5px 9px; text-align: left; line-height: 1.2; font-size: 13px; }
+.tc-chip[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 650; }
+.tc-chip:disabled { opacity: 0.45; cursor: default; }
+@media (hover: hover) { .tc-chip:not(:disabled):not([aria-checked="true"]):hover { box-shadow: inset 0 0 0 1px var(--faint); } }
+.tc-sw { flex: none; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
+.tc-gens { display: grid; gap: 2px; margin: 6px -6px 0; }
+.tc-gen { display: grid; grid-template-columns: minmax(26px, auto) minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 38px; padding: 3px 6px; border-radius: 9px; cursor: default; }
+@media (hover: hover) { .tc-gen:hover { background: var(--card); } }
+.tc-gen:focus-within, .tc-gen.pinned { background: var(--card); }
+.tc-gen.pinned { box-shadow: inset 0 0 0 1px var(--hi); }
+.tc-name { justify-self: start; min-width: 22px; padding: 2px 6px; border-radius: 6px; background: var(--hi); color: #1a1a1f; font-weight: 700; font-size: 13px; text-align: center; font-style: italic; white-space: nowrap; }
+.tc-what { min-width: 0; color: var(--ink); font-size: 13px; }
+.tc-gen .tc-chips { justify-content: flex-end; max-width: 168px; }
+.tc-gen-perm { grid-template-columns: minmax(26px, auto) minmax(0, 1fr) auto; row-gap: 4px; padding-bottom: 8px; }
+.tc-cyc { width: 104px; min-height: 30px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.tc-cyc.bad { box-shadow: inset 0 0 0 1.5px var(--warn); }
+.tc-wires { grid-column: 1 / -1; justify-self: end; max-width: 100%; height: auto; overflow: visible; touch-action: none; }
+.tc-wire { stroke-width: 3; stroke-linecap: round; opacity: 0.95; pointer-events: none; }
+.tc-wires.dragging .tc-wire:not(.tc-rubber) { opacity: 0.35; }
+.tc-dot { stroke: rgba(0,0,0,0.35); stroke-width: 1; cursor: pointer; }
+.tc-dot.armed { stroke: var(--ink); stroke-width: 2.5; }
+.tc-dot:focus-visible { outline: none; stroke: var(--accent); stroke-width: 2.5; }
+.tc-any { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 6px 0 0; color: var(--ink); font-size: 13.5px; cursor: pointer; }
+.tc-any input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.tc-any input:disabled + span { color: var(--faint); }
+.tc-note { flex: 1 1 auto; min-width: 0; min-height: 17px; margin: 0; color: var(--muted); font-size: 12.5px; }
+.tc-note.warn { color: var(--warn); }
+.tc-foot { display: flex; align-items: center; gap: 10px; min-height: 34px; margin-top: 8px; }
+.tc-key { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; cursor: pointer; }
+.tc-key:disabled { opacity: 0.45; cursor: default; }
+.tc-pop :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .tc-chip { min-width: 34px; min-height: 40px; font-size: 15px; } .tc-row > .tc-chips .tc-chip:not(.tc-setchip) { min-width: 31px; padding: 0 4px; } .tc-lab { width: 62px; } .tc-tab { min-height: 40px; } .tc-key { min-height: 40px; } .tc-shut { width: 40px; height: 40px; } .tc-gen { min-height: 46px; } .tc-cyc { min-height: 38px; font-size: 16px; } .tc-any { min-height: 44px; } .tc-any input { width: 20px; height: 20px; } }

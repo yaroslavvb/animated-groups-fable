@@ -14,9 +14,9 @@
 // be drawn as dark belts on top, a tick box: he asked for it to go.)
 
 import { apply, mdot } from './hyp.js';
-import { chartGeom, scaleAt as chartScaleAt, unproject, viewRadius, sightOf } from './chart.js';
-import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
-import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, clampLpPanY, euclidChartGeom, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
+import { chartGeom, scaleAt as chartScaleAt, project, unproject, viewRadius, sightOf } from './chart.js';
+import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphere, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
+import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, clampLpPanY, euclidChartGeom, projectEuclid, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
 import { flatFit } from './euclidean.js';
 import { createEuclidDrawer } from './euclid-draw.js';
 import { createChainGL } from './chain-gl.js';
@@ -331,6 +331,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (D.kind === 'E' && D.euclidChart !== 'plane') return unprojectEuclid(D.euclidGeom(), x, y);
     const u = (x - cx) / D.scaleE, v = -(y - cy) / D.scaleE;
     return { z: [u, v], p: [u, v, 1] };
+  };
+  /**
+   * Where a point of the picture is drawn, in css pixels of the canvas: [x, y]. Null where the chart does not show
+   * it (the far side of a globe). The other way round from toPoint. (tc-over.js draws a generator over the picture.)
+   */
+  D.toScreen = (p) => {
+    ensureSize();
+    if (D.kind === 'B' || !p) return null;
+    let out;
+    if (D.kind === 'H') out = project(geom(), p);
+    else if (D.kind === 'S') { if (D.sphereChart === 'globe' && p[2] < 0) return null; out = projectSphere(sphereGeom(), p); }
+    else if (D.kind === 'E' && D.euclidChart !== 'plane') out = projectEuclid(D.euclidGeom(), p);
+    else out = [cx + p[0] * D.scaleE, cy - p[1] * D.scaleE];
+    return Number.isFinite(out[0]) && Number.isFinite(out[1]) ? [out[0], out[1]] : null;
   };
   let drawG = null;
   /** css pixels per unit of length at a point. */

@@ -54,6 +54,7 @@
           <button class="btn-primary" type="button" id="cut" disabled>Cut</button>
           <canvas id="p2" tabindex="0" aria-label="The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and −; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a feature to choose it." data-ss-comments="off"></canvas>
           <canvas id="c2" aria-label="The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and −; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn; G shows and hides the marks. With the scissors on, tap a collar or a belt to choose that feature." data-ss-comments="off"></canvas>
+          <canvas id="tc-over" class="tc-over" aria-hidden="true" hidden></canvas>
           <button class="btn-icon on-stage draw-toggle" type="button" id="draw-btn" data-fluid-mode="draw" data-fluid-toggle="1" aria-pressed="true" aria-label="Drawing: a drag paints. Press to slide the picture instead." title="Drawing: a drag paints. Tap to slide the picture instead." hidden><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11.6 2.4a1.7 1.7 0 0 1 2.4 2.4L6.3 12.5 2.5 13.5l1-3.8z"/><path d="M10.2 3.8l2 2"/></svg></button>
         </div>
         <button class="btn-icon full-exit" type="button" id="full-exit" aria-label="Bring the page back" title="Bring the page back (Esc)" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3.5v4h-4M16.5 7.5h-4v-4M12.5 16.5v-4h4M3.5 12.5h4v4"/></svg></button>
@@ -79,10 +80,11 @@
         <button class="print-opt" type="button" role="menuitemradio" data-print="pebbles" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Pebbles</span></button>
         <button class="print-opt" type="button" role="menuitemradio" data-print="geodesics" aria-checked="false" title="From every special point travellers set out along straight lines, all at one speed"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Geodesics</span></button>
         <button class="print-opt" type="button" role="menuitemradio" data-print="waves" aria-checked="false" title="A pebble falls on each special place of the surface in turn, and its rings spread over the water at one speed"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Ripples</span></button>
-        <label class="print-multi" id="print-multi" title="Unticked: one scale, and a zoom shows the same flow larger, its ink drawn out in smooth lines. Ticked: a zoom adds finer eddies of its own" hidden>
-          <input type="checkbox" id="multi-check">
-          <span class="print-multi-lab">Multiscale</span>
-        </label>
+        <button class="print-tc" type="button" id="print-tc" role="menuitem" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop" title="Time + Color: for each generator of the surface's group, an offset in time and an offset of the colors" hidden>
+          <span class="print-tc-lab">Time + Color</span>
+          <span class="print-tc-now" id="print-tc-now" aria-hidden="true"></span>
+          <svg class="print-tc-go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </button>
         <div class="print-visc" id="print-visc" hidden>
           <label class="print-visc-lab" for="visc-range">Viscosity</label>
           <input type="range" id="visc-range" min="0" max="1" step="0.05" value="0.5" aria-label="Jets viscosity">
@@ -195,6 +197,7 @@
   <div class="path-row path-share"><input type="text" id="path-link" readonly aria-label="A link to this animation" spellcheck="false"><button type="button" class="path-key" id="path-copy">Copy link</button></div>
   <div class="path-row path-foot"><button type="button" class="path-key" id="path-own">The page&rsquo;s own</button><span class="path-said" id="path-said" role="status"></span></div>
 </div>
+<div class="tc-pop" id="tc-pop" role="dialog" aria-label="Time + Color" hidden></div>
 <dialog class="famous" id="famous" aria-label="Famous orbifolds" data-level="0">
   <div class="famous-sheet">
     <div class="famous-head">

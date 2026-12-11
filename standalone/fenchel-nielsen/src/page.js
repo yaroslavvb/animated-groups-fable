@@ -37,7 +37,11 @@ import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
 import { hypUnfoldKey } from './unfold-hyp.js';
 import { sphUnfoldKey } from './unfold-sph.js';
-import { MULTISCALE_DEFAULT } from './fluid-quality.js';
+import { tcSigOf, tcAddressText, baseFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
+import { tcGet, tcSet, tcClear, tcParse, tcListen, tcSetLiveTest, tcUid } from './tc-store.js';
+import { tcGroup } from './tc-kernel.js';
+import { createTcDialog } from './tc-ui.js';
+import { createTcOverlay } from './tc-over.js';
 import { marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { PLAY, createPlayController } from './play-controller.js';
@@ -297,6 +301,8 @@ fluid = createFluidLoop({
   perf,
 });
 knobsSnap = getKnobs();
+// ("Time + Color", tc-store.js: an assignment is looked at under the Jets alone)
+tcSetLiveTest(() => print.kind === 'jets');
 
 let disc = null;
 disc = createDisc($('c2'), {
@@ -1476,7 +1482,7 @@ function fullAddress() {
   return buildFullAddress({
     m, viewOf, fresh, L, chartKind, sphereChart, activeEuclidChart: activeEuclidChart(), opensIn,
     simple: SIMPLE, print, defaultPrintOf, marksOn: marksOn(), marksDefault: marksDefault(),
-    jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), jetsMultiscale: getMultiscale(), waveInks: fluid.getWaveInks(),
+    jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
     patZoom, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,
     hasWorkEl: !!workEl, decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
@@ -1615,12 +1621,16 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   listed(print.kind);
   if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : 0.5, { syncAddr: false });
   else if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(getViscosity());
-  if (look) setMultiscale(typeof look.multi === 'boolean' ? look.multi : MULTISCALE_DEFAULT, { syncAddr: false });
-  else if (fluid && typeof fluid.setMultiscale === 'function') fluid.setMultiscale(getMultiscale());
+  // ("Time + Color": an address's assignment is this surface's; without an address, one made on another surface is put down)
+  if (look) { const a = look.tc ? tcParse(look.tc) : null; if (a) tcSet({ ...a, sig: tcSigOf(m) }); else if (tcGet().sig) tcClear(); }
+  else if (tcGet().sig && tcGet().sig !== tcSigOf(m)) tcClear();
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   if (look) fluid.setWaveInks(look.inks || 'kind', true);
   fluid.applyOnLoad();
   syncPrintUI();
+  // (the card "Time + Color" is the Jets' own; it stays open from one surface to the next)
+  printMenuUI.syncTimeColorKey();
+  if (m.kind === 'B' || print.kind !== 'jets') tcDialog.close(false); else tcDialog.sync();
   if (look) marksHis = typeof look.marks === 'boolean' ? look.marks : marksDefault();
   else if (marksHis === null) marksHis = marksDefault();
   else if (marksHis && !jetsWere && !marksDefault()) marksHis = false;
@@ -1659,10 +1669,49 @@ const printMenuUI = createPrintMenuUI({
   getPlayCtrl: () => playCtrl, closeViewsNote, sizeFigures, evalKagomeStatus, wovenKind, paneBuild, say, address, touch,
   setCollarFor: (v) => { collarFor = v; }, setScStale: (v) => { scStale = v; }, setDirty2: (v) => { dirty2 = v; }, request,
   onSetPrint: (kind, exact) => setPrint(kind, exact),
+  openTimeColor: () => tcDialog.open(),
 });
 const { getViscosity, setViscosity, getMultiscale, setMultiscale, listed, syncPrintUI, openPrintMenu, closePrintMenu } = printMenuUI;
+
+// "Time + Color" (his ask of Thu 10 Dec 2026): the card that gives each generator of the surface's group an offset in
+// time and an offset of the colours (tc-ui.js), and the generator under the pointer drawn over the picture (tc-over.js).
+// The surface's own piece for the fluid, whatever assignment is on: the fluid's own where it is this surface's, else
+// built here once.
+let tcBaseMemo = { key: '', base: null };
+const tcFluidDomain = () => {
+  const d = fluid && fluid.getDomain ? fluid.getDomain() : null;
+  if (!d || !m || m.kind === 'B' || d.kind !== m.kind) return null;
+  if (fluid.getDomainKey() === domainShapeKey(m)) return d;
+  // (a slider is moving and the fluid's piece is a frame or two behind: its generators are the ones the offsets are said in)
+  return d.tc && d.tc.sig === tcSigOf(m) && d.tc.uid === tcUid() ? d : null;
+};
+function tcBase() {
+  if (!m || m.kind === 'B') return null;
+  const d = tcFluidDomain();
+  if (d) return d.tc ? d.tc.base : d;
+  const key = domainShapeKey(m);
+  if (tcBaseMemo.key !== key) { let base = null; try { base = baseFluidDomain(m); } catch { base = null; } tcBaseMemo = { key, base }; }
+  return tcBaseMemo.base;
+}
+const tcOverlay = createTcOverlay({
+  canvas: $('tc-over'), getModel: () => m, getDomain: tcFluidDomain, getDisc: () => disc, picToDom: picToDomMatrix,
+  getGroup: () => { const b = tcBase(); return b ? tcGroup(b) : null; },
+});
+const tcDialog = createTcDialog({
+  pop: $('tc-pop'), key: $('print-tc'), back: $('print-pick'), getModel: () => m, getBase: tcBase, overlay: tcOverlay,
+});
+// (a change of the assignment is a new piece of surface for the fluid, which the loop takes up at its next frame, and
+// a new address; the key in the list of prints says what is on)
+tcListen((a, how) => {
+  printMenuUI.syncTimeColorKey();
+  if (!m) return;
+  // (the same assignment said in the generators of a reshaped surface is no change of the picture: the address alone)
+  if (!(how && how.rewrite) && fluid && fluidy()) { fluid.markDirty(); dirty2 = true; }
+  touch(); request('tc');
+});
 function setPrint(kind, exact = false) {
   if (!printMenuUI.applyPrint(kind, exact)) return;
+  if (print.kind !== 'jets') tcDialog.close(false);                        // (the card is the Jets' own)
   const skipLog = pageFidelity.getSkipLog();
   if (skipLog) skipLog.onViewChange('print');
   if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
@@ -1741,6 +1790,7 @@ const inputUI = installPageInputListeners({
   decode, openLook, holdTier: pageFidelity.holdTier, setScreenWatch: pageFidelity.setScreenWatch,
   getToyAsked: () => toyAsked, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, fitMain, sizeLatencyCanvas,
   isPrintMenuOpen: printMenuUI.isPrintMenuOpen, closePrintMenu, isFull: chromeUI.isFull, setFull,
+  isTimeColorOpen: () => tcDialog.isOpen(), closeTimeColor: () => tcDialog.close(true),
   activeTouchPtrs, activeAllPtrs, setLastInputAt: (v) => { lastInputAt = v; },
   setLastGestureTouch: (v) => { lastGestureTouch = v; }, setLastWheelAt: (v) => { lastWheelAt = v; },
   setZKeyHeld: (v) => { zKeyHeld = v; }, setDirty2: (v) => { dirty2 = v; }, setDirty3: (v) => { dirty3 = v; },
@@ -1816,7 +1866,7 @@ installPageApi({
   getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, aim, aims, aimLook, playable, goOn, goLine,
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
-  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps,
+  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay,
   // (the Ripples' colours, and the address says so where every feature has its own)
   setWaveInks: (mode) => { const got = fluid.setWaveInks(mode); if (m) address(); return got; },
 });

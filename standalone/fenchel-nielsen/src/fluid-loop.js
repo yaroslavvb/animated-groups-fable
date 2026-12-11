@@ -5,7 +5,7 @@
 // `fluid.advect`, `fluid.render`) + `fboPasses` counter and policy-free `knobs.js` hooks whose
 // defaults preserve exact existing rendering and simulation behavior.
 
-import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, starterSplats } from './fluid-domain.js';
+import { buildFluidDomain, domainShapeKey, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, starterSplats } from './fluid-domain.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
@@ -51,6 +51,9 @@ export const JETS_PEN = 0.7;
 
 export function speckCount(domain, perArea = JET_TUNE.specks) {
   if (!domain || domain.kind === 'S' || !(perArea > 0)) return 0;
+  // (a colouring or a timing is on, tc-kernel.js: the ink is kept on several copies of the surface's own piece, and
+  // the specks are as many to a unit of area as without it)
+  if (domain.tc && domain.tc.base) return Math.min(SPECK_N, speckCount(domain.tc.base, perArea) * (domain.kind === 'E' ? domain.tcCells || 1 : domain.tc.N));
   let area = Number.isFinite(domain.area) && domain.area > 0 ? domain.area : 2.5;
   if (domain.kind === 'E') {
     // (a rosette's fluid is the round middle of its square)
@@ -73,7 +76,8 @@ function domainTopologyKey(m, shapeKey) {
     return p3 >= 0 ? shapeKey.slice(0, p3) : shapeKey;
   }
   if (m.kind === 'E') {
-    return 'E|' + String(m.euclid && m.st ? (m.st.key || '') : (m.st && Array.isArray(m.st.pair) ? m.st.pair.join(',') : ''));
+    // (a colouring or a timing is on: the fluid's torus is another one, tcKeySuffix)
+    return 'E|' + String(m.euclid && m.st ? (m.st.key || '') : (m.st && Array.isArray(m.st.pair) ? m.st.pair.join(',') : '')) + tcKeySuffix(m);
   }
   return shapeKey;
 }
@@ -1562,7 +1566,7 @@ export function createFluidLoop(deps) {
   return {
     gl: fluidGL, isFluidPrint, isActive: () => engineLive(), isWaves,
     isRunning: () => isFluidPrint() && deps.isShown2() && engineLive() && (isJetsOn() || fluidGL.isAwake() || pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
-    isJetsOn, isPainting, hasDomain: () => !!fluidDomain, getDomain: () => fluidDomain,
+    isJetsOn, isPainting, hasDomain: () => !!fluidDomain, getDomain: () => fluidDomain, getDomainKey: () => fluidDomainKey,
     getMode: () => inkMode(), setMode: setFluidMode,
     getJetsLook: () => jetsLook, setJetsLook, getViscosity, setViscosity, getMultiscale, setMultiscale,
     getWaveInks, setWaveInks, wasShut: () => lastRenderedShut,

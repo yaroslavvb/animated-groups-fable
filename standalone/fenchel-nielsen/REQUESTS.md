@@ -4439,3 +4439,50 @@ are turned a quarter in the picture's plane, and their tiles with them; the leg 
 → **Not built:** the Klein bottle `xx` and the cross-cap `22x` still fade.
 
 → **Not tried:** in hand, his iPad, Safari; seen as stills along the rail, not as it plays.
+
+## Thu 10 Dec 2026, his notes typed in the session: Time + Color
+
+(Session `e838d1af`, on the Intel, Thu 10 Dec.)
+
+> I want a new selector for Jets called Time added to https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html .
+> add a new controlled to select colors for the colorings for their color groups. I want you to replace multiscale
+> checkbox (shoudl be fixed to off by default) by new control which allows me to specify coloring of the group. I want
+> to implement a subset of colorings in https://github.com/vbulatov2011/colorsym-catalog with a simplified notation
+> which only allows cyclic colorings. Two aspects of the control:
+> 1. I want to see the list of generators, and then for each generator, I specify an offset.
+> 2. The colorings are cyclic, so I can do an offset. For each generator, it can give me a choice of what offset to
+> do under action of that generator. And then maybe I need a way to select.  When I click Time + Color, I have a
+> dialog with two tabs: Type, Time, and another one called Color. I'll just have a list of generators there, and for
+> each, I can specify an offset. Meanwhile, for colorings I can select an offset, but there is a checkbox which
+> unlocks generic color permutations and the dialog there lets me select a permutation for each generator. Give a
+> nice interface for selecting a permutation. Additionally, "Out of the 146 entries (145 distinct groups plus ∗238c)
+> in your Fenchel–Nielsen catalog (famous-data.js), 20 distinct groups (21 / 146 entries counting ∗238c) can be
+> generated with strictly fewer generators than their standard orbifold / Coxeter presentation (d(G) < s(G)), just
+> like ∗632 dropping from 3 mirrors to 2 generators.". So in that case, I should have a selector which lets me select
+> the minimal generator set.  For instance *632 has a regular set of three mirrors, but there is also another
+> generator set. Hovering over the generator should help me visualize what the generator is doing geometrically.
+
+> Note that it's both time and color. The time should specify an offset, like I've had in animations in
+> https://yaroslavvb.github.io/animated-groups-fable/correspondence-p4g.html and find a periodic solution . So this
+> may need a solver, we talked about the time-symmetric solver in https://spacesheep.dev/@yaroslavvb/clockwork-orbits
+
+> feel free to use modal GPUs (check gyroscope for isntructions) to test out finding some intermediate solutions
+
+→ **Built**: the key "Time + Color" in the list of prints of the Jets, where the Multiscale box stood (the page is
+at one scale); a card with two tabs, Time and Color; each generator of the surface's group given an offset in
+time and an offset of the colours, or with "Any permutation" a permutation; a row to choose a smaller set of
+generators where there is one (`∗632`: "3 mirrors" or "mirror + 6-fold rotation"); the generator under the
+pointer drawn over the picture; the address's `tc=`; and under a slider the assignment stays the same map of
+the group. On the plane, the sphere and the hyperbolic plane. README, "Time + Color".
+
+→ **"Find a periodic solution"**: measured, not solved in the page. With mirrors the Jets' film is periodic by
+itself (it comes round to a thirtieth of what it changes in half a period); without mirrors it needs more
+Viscosity; the symmetry in time holds as well as the period on some surfaces and to a quarter on others (`∗632`).
+README, "Does the film come round?", and what the solver tried on Modal found, "A solver, tried off the page".
+
+→ **Open, his to say**: whether the page should have a solver's film (and which: one piece's film shown late in
+the other copies, or a frame found by Newton's method off the page and played); a readout of how well the film
+comes round; a control for the period; cusps and funnels.
+
+(His note of Wed 9 Dec, 17:18, a subgroup selector for colourings: a colouring is given here by its generators'
+values, not picked from a list of subgroups. That note stays open.)

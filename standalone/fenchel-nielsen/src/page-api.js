@@ -15,6 +15,8 @@ import { describe } from './describe.js';
 import { isMotif } from './motifs.js';
 import { geoWorker } from './geo-worker-client.js';
 import { createReproRunner } from './repro.js';
+import { tcSigOf, tcAddressText } from './fluid-domain.js';
+import { tcGet, tcSet, tcClear, tcParse, tcInfo } from './tc-store.js';
 
 export function installPageApi(deps) {
   const {
@@ -100,6 +102,26 @@ export function installPageApi(deps) {
   extendApi('fluid', {
     viscosity: (v) => (v === undefined ? getViscosity() : setViscosity(v)),
     multiscale: (on) => (on === undefined ? getMultiscale() : setMultiscale(on)),
+  });
+  // ("Time + Color", tc-store.js: the assignment that is on, as an address says it. With a text, that one is put on
+  // for the surface that is up; with '', none. `info` is what the fluid's builder had to say of it, `index` how many
+  // copies of the surface's piece the fluid's piece holds.)
+  registerApi({
+    tc: (text) => {
+      const m = getModel();
+      if (text !== undefined && m) { const a = text ? tcParse(String(text)) : null; if (a) tcSet({ ...a, sig: tcSigOf(m) }); else tcClear(); }
+      const a = tcGet(), d = fluid.getDomain();
+      return {
+        text: m ? tcAddressText(m) : '', sig: a.sig, n: a.n, m: a.m, set: a.set, generic: !!a.generic,
+        info: { ...tcInfo() }, index: d && d.tc ? d.tc.N : 1, kind: d ? d.kind : null, period: d && d.tc ? d.tc.period : 0,
+        card: deps.tcDialog ? deps.tcDialog.state() : { open: false }, over: deps.tcOverlay ? deps.tcOverlay.state() : { on: false },
+      };
+    },
+    // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)
+    tcCard: (tab) => {
+      if (deps.tcDialog && tab !== undefined) { if (tab === false) deps.tcDialog.close(false); else deps.tcDialog.open(tab === 'color' ? 'color' : 'time'); }
+      return deps.tcDialog ? deps.tcDialog.state() : { open: false };
+    },
   });
   // (the Ripples' colours: `kind`, one for each kind of feature, or `own`, every feature its own)
   registerApi({ waveInks: (mode) => (mode === undefined ? fluid.getWaveInks() : (typeof deps.setWaveInks === 'function' ? deps.setWaveInks(mode) : fluid.setWaveInks(mode))) });

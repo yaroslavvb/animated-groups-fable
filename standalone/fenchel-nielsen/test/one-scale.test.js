@@ -2,8 +2,10 @@
 // next "viscosity setting" that's enabled by default ... when I uncheck the checkbox it uses a single scale, and when
 // I zoom in, instead of adding more turbulence, I just get nice flowing lines"): what one scale runs on, how the page
 // is wired for it, and what an address says of it. What the windows do with it is in the three fluid-*zoom-gl tests.
-// His note of the same day, 22:39: "make "not multiscale" the default". The page opens at one scale, its box
-// unticked, and an address says multi=1 while the box is ticked.
+// His note of the same day, 22:39: "make "not multiscale" the default". The page opens at one scale.
+// Thu 10 Dec 2026: "replace multiscale checkbox (shoudl be fixed to off by default) by new control": the box is gone
+// from the page ("Time + Color" stands where it stood, test/tc-ui.test.js), no address says or sets the scales, and
+// the fluid can still be told otherwise through the page's API, for a comparison.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -45,28 +47,18 @@ test('the three windows take all their one-scale numbers from fluid-quality.js',
   }
 });
 
-test('the page has the Multiscale box above the Viscosity line, not ticked, and wires it to the fluid, the address and the keyboard', () => {
+test('the page has no Multiscale box: the Jets are at one scale, and the fluid can still be told otherwise through the API', () => {
   const html = read('src/page.template.html'), css = read('src/page.css'), js = ['src/page.js', 'src/page-ui-input.js', 'src/page-api.js'].map(read).join('\n'), loop = read('src/fluid-loop.js');
   assert.equal(MULTISCALE_DEFAULT, false, 'the page opens at one scale');
-  assert.match(html, /<label class="print-multi" id="print-multi"[^>]*hidden>\s*<input type="checkbox" id="multi-check">\s*<span class="print-multi-lab">Multiscale<\/span>/, 'the box as the page is written: not ticked');
-  const at = (s) => html.indexOf(s);
-  assert.ok(at('id="print-multi"') > at('data-print="pebbles"'), 'after the prints');
-  assert.ok(at('id="print-multi"') < at('id="print-visc"'), 'and above the Viscosity line, which stays the list\'s last');
-  assert.match(html.slice(at('id="print-visc"')), /^[\s\S]*?<\/div>\s*<\/div>/, 'the Viscosity line closes the list');
-  assert.match(css, /\.print-multi\s*\{/);
-  assert.match(css, /\.print-multi\[hidden\] \{ display: none; \}/);
-  assert.match(css, /\.print-menu\.tuning \.print-opt, \.print-menu\.tuning \.print-multi \{ visibility: hidden; \}/, 'out of the way with the prints while the slider is held');
-  assert.match(css, /@media \(pointer: coarse\) \{ \.print-multi \{ min-height: 44px;/, 'as high as a finger needs');
-  // the page: state, fluid, address, the list's own round
+  assert.doesNotMatch(html, /print-multi|multi-check|Multiscale/, 'no box in the list of prints');
+  assert.doesNotMatch(css, /\.print-multi/, 'and no styles for one');
+  assert.doesNotMatch(js, /multiCheckEl|printMultiEl/, 'nor code that reads one');
+  // the page: state and fluid, and the API's hook
   assert.ok(js.includes("typeof fluid.setMultiscale === 'function'"));
   assert.ok(js.includes("typeof fluid.getMultiscale === 'function'"));
-  assert.ok(js.includes('jetsMultiscale: getMultiscale(),'));
-  assert.ok(js.includes("setMultiscale(typeof look.multi === 'boolean' ? look.multi : MULTISCALE_DEFAULT, { syncAddr: false })"), 'an address that says nothing of it opens as the page does');
   assert.ok(js.includes('let jetsMultiscale = MULTISCALE_DEFAULT;'));
   assert.ok(js.includes("multiscale: (on) => (on === undefined ? getMultiscale() : setMultiscale(on)),"), 'fn.fluid.multiscale');
-  assert.ok(js.includes("printMultiEl.hidden = isBad || print.kind !== 'jets';"), 'the box is the Jets\', as the slider is');
-  assert.ok(js.includes('...(multiStop ? [multiCheckEl] : []), ...(viscStop() ? [viscRangeEl] : [])'), 'the keyboard: the prints, the box, the slider');
-  assert.ok(js.includes("multiCheckEl.addEventListener('change'"));
+  assert.doesNotMatch(js, /look\.multi\b/, 'no address sets it');
   // the loop hands it on with every tuning it gives the fluid
   assert.ok(loop.includes('let jetsMultiscale = MULTISCALE_DEFAULT;'));
   assert.ok(loop.includes("jetsMultiscale = typeof on === 'boolean' ? on : MULTISCALE_DEFAULT;"), 'told nothing, the loop is as the page opens');
@@ -74,7 +66,7 @@ test('the page has the Multiscale box above the Viscosity line, not ticked, and 
   assert.doesNotMatch(loop, /setTuning\([^)]*\{ viscosity: jetsViscosity \}\)/, 'no tuning leaves the choice out');
 });
 
-test('an address says multi=1 while the Jets\' box is ticked, and nothing of it at one scale, as the page opens', () => {
+test('an address says nothing of the scales, and reads nothing of them', () => {
   const m = makeModel(parseSignature('3333'));
   const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
   const base = {
@@ -85,22 +77,12 @@ test('an address says multi=1 while the Jets\' box is ticked, and nothing of it 
     zipPos: null, unfPos: null, playPath: null, isPlayingGo: false,
   };
   const has = (a) => /(^|&)multi=/.test(a);
-  assert.equal(has(fullAddress({ ...base, jetsMultiscale: false })), false, 'one scale, as the page opens: not said');
-  assert.equal(has(fullAddress({ ...base, jetsMultiscale: undefined })), false, 'not known: not said');
-  const many = fullAddress(base);
-  assert.match(many, /(^|&)multi=1(&|$)/, `the box ticked is said: ${many}`);
-  assert.equal(has(fullAddress({ ...base, print: { kind: 'chain', theta: [0, 0, 0, 0] } })), false, 'another print says nothing of it');
-  // it stands with the viscosity, after the print
-  const both = fullAddress({ ...base, jetsViscosity: 0.25 });
-  assert.match(both, /print=jets&visc=0\.25&multi=1/);
-
+  assert.equal(has(fullAddress(base)), false, 'not said, whatever the fluid was told through the API');
+  assert.equal(has(fullAddress({ ...base, jetsViscosity: 0.25 })), false);
   const opts = { prints: ['jets', 'chain'], eye0: { az: 0, el: 0, zoom: 1, roll: 0 }, flatChartOf: () => 'plane', clampPatZoom: (z) => z, defaultTabOf: () => 'pattern' };
-  assert.equal(lookOf('#k=3333&print=jets', m, opts).multi, null, 'an address that says nothing');
-  assert.equal(lookOf('#k=3333&print=jets&multi=0', m, opts).multi, false);
-  assert.equal(lookOf('#k=3333&print=jets&multi=1', m, opts).multi, true);
-  assert.equal(lookOf('#' + many, m, opts).multi, true, 'what the page writes, it reads');
-  // (an address of the afternoon of Tue 8 Dec 2026, when the page opened multiscale and said multi=0: read as it was meant)
-  assert.equal(lookOf('#k=3333&p=01a.a23&c=1.3_0_0&print=jets&multi=0&z=4', m, opts).multi, false);
+  // (an address of Tue 8 or Wed 9 Dec 2026 that says multi=1 or multi=0 opens at one scale, as every address does now)
+  assert.equal(lookOf('#k=3333&print=jets&multi=1', m, opts).multi, undefined);
+  assert.equal(lookOf('#k=3333&p=01a.a23&c=1.3_0_0&print=jets&multi=0&z=4', m, opts).multi, undefined);
 });
 
 test('one-scale deep zoom (multi=0, zoom=6 on 3333) runs 2560 MacCormack child dye with 0 vorticity cascade, native splats, C^2 cubic B-spline parent dye, and sharp simPpt', () => {

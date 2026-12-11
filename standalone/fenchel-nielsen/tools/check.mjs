@@ -18404,13 +18404,14 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const seen = [];
     const note = async (k) => { await key(D, k); const L = await look(D); seen.push(`${k}: ${L.focus}${L.tuning ? ' (alone)' : ''}${L.visc !== x.visc ? ' ' + L.visc : ''}`); return L; };
     await D.focus('#print-pick');
-    // (the Multiscale box stands between the last print and the slider since Tue 8 Dec 2026: one stop more each way)
+    // (the key "Time + Color" stands between the last print and the slider, where the Multiscale box stood from Tue 8
+    // to Thu 10 Dec 2026: one stop more each way)
     const k1 = await note('ArrowDown'), k2 = await note('End'), kb = await note('ArrowDown'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), kc = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
     const want = Math.round(100 * Math.min(1, x.visc + 0.05)) / 100;
-    ok(k1.open && k1.focus === 'jets' && k2.focus === 'waves' && kb.focus === 'multi-check' && !kb.tuning && seenRows(kb) === 8 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 8
+    ok(k1.open && k1.focus === 'jets' && k2.focus === 'waves' && kb.focus === 'print-tc' && !kb.tuning && seenRows(kb) === 8 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 8
         && k4.focus === 'visc-range' && k4.tuning && Math.abs(k4.visc - want) < 1e-9 && seenRows(k4) === 0
-        && k5.focus === 'multi-check' && !k5.tuning && seenRows(k5) === 8 && kc.focus === 'waves' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
-      'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, one arrow down from it is the Multiscale box and one more the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the box again, the list whole, and one more the last print; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
+        && k5.focus === 'print-tc' && !k5.tuning && seenRows(k5) === 8 && kc.focus === 'waves' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
+      'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, one arrow down from it is the key Time + Color and one more the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the box again, the list whole, and one more the last print; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
       `(${seen.join('; ')})`);
     await key(D, 'Escape');
 
@@ -18452,9 +18453,9 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const r0 = await look(Q), stops = [r0.focus];
     for (let i = 0; i < r0.rows.length + 3; i++) { await key(Q, 'ArrowDown'); stops.push((await look(Q)).focus); }
     const has = r0.rows.map((r) => r.k), all = await Q.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].length);
-    const round = r0.print === 'jets' ? [...has, 'multi-check', 'visc-range'] : has, from = round.indexOf(stops[0]);
+    const round = r0.print === 'jets' ? [...has, 'print-tc', 'visc-range'] : has, from = round.indexOf(stops[0]);
     ok(r0.open && has.length >= 1 && has.length < all && from >= 0 && stops.every((s, i) => s === round[(from + i) % round.length]),
-      'a rosette\'s list (∗5•) has fewer prints than the list holds, and the arrows go round those it has, and the Multiscale box and the slider where they are in the Jets: no stop is a print out of sight',
+      'a rosette\'s list (∗5•) has fewer prints than the list holds, and the arrows go round those it has, and the key Time + Color and the slider where they are in the Jets: no stop is a print out of sight',
       `(${r0.print}; ${has.length} of ${all} prints: ${has.join(' ')}; the round: ${stops.join(' → ')})`);
     await c3.close();
   }
@@ -18483,55 +18484,36 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
 // visually pleasing. Currently it's multiscale, I want to move, get a checkbox next "viscosity setting" that's enabled
 // by default. But also figure out a nice setting for a single scale, which is visually pleasing. Basically, when I
 // uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice
-// flowing lines." The box stands above the Viscosity line of the list of prints, ticked. Unticked, the windows that
-// follow a zoom run no flow of their own (fluid-quality.js, ONE_SCALE): the fluid says so, and draws fewer passes.
-section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice flowing lines"), and of 22:39 that day ("make "not multiscale" the default"): it opens unticked', async () => {
+// flowing lines." The box stood above the Viscosity line of the list of prints until Thu 10 Dec 2026, when he asked
+// for "Time + Color" in its place ("replace multiscale checkbox (shoudl be fixed to off by default)"): the page is at
+// one scale, no address says or sets the scales, and the fluid can still be told otherwise through the page's API.
+// At one scale the windows that follow a zoom run no flow of their own (fluid-quality.js, ONE_SCALE): the fluid says
+// so, and draws fewer passes.
+section('his note of Tue 8 Dec 2026 ("when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of adding more turbulence, I just get nice flowing lines") and of Thu 10 Dec ("replace multiscale checkbox (shoudl be fixed to off by default)"): the Jets are at one scale, with no box', async () => {
   const err0 = errors.length;
-  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
   const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
   const JETS = 'k=442&print=jets';
   const look = (pg) => pg.evaluate(() => {
-    const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, seen: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }; };
-    const s = window.fn.state(), f = window.fn.fluid(), menu = document.getElementById('print-menu'), chk = document.getElementById('multi-check'), ae = document.activeElement;
-    const rows = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) }));
-    return { print: s.print, multi: s.jetsMultiscale, api: window.fn.fluid.multiscale(), engine: f.multiscale, address: s.address, open: !!menu && !menu.hidden, tuning: s.printTuning,
-      menu: box(menu), scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1, row: box(document.getElementById('print-multi')), chk: box(chk), checked: !!chk && chk.checked,
-      word: (document.querySelector('.print-multi-lab') || {}).textContent || '', line: box(document.getElementById('print-visc')), rows,
-      window: !!(f.zoomActive || f.hypZoomActive || f.sphereZoomActive), zoom: s.zoom, focus: ae ? (ae.id || (ae.dataset && ae.dataset.print) || ae.tagName) : null };
+    const s = window.fn.state(), f = window.fn.fluid(), menu = document.getElementById('print-menu');
+    return { print: s.print, multi: s.jetsMultiscale, api: window.fn.fluid.multiscale(), engine: f.multiscale, address: s.address, open: !!menu && !menu.hidden,
+      box: !!document.getElementById('print-multi') || !!document.getElementById('multi-check') || /Multiscale/.test(menu ? menu.textContent : ''),
+      window: !!(f.zoomActive || f.hypZoomActive || f.sphereZoomActive), zoom: s.zoom };
   });
-  // (the page opens at one scale since his word of 22:39: an address says multi=1 while the box is ticked, and nothing while it is not)
-  const says = (L) => /(^|&)multi=1(&|$)/.test(L.address), silent = (L) => !/(^|&)multi=/.test(L.address);
-  const R = (v) => Math.round(v);
+  const silent = (L) => !/(^|&)multi=/.test(L.address);
   // (how many passes the fluid draws a frame, by the page's own count: the middle one of the last twelve frames, read
   // more than a second after the mode was set, so that every one of them is of that mode on a busy machine too)
   const passes = async (pg) => { await pg.waitForTimeout(1300); return pg.evaluate(() => { const c = window.fn.perf.summary(12).counts.fboPasses; return c ? c.p50 : NaN; }); };
 
-  // -- a desk: where the box stands, and what a press does
   const { ctx, page: D } = await open(desk, JETS, true, true);
   await settled(D);
   await D.click('#print-pick'); await waitFrames(D, 3);
   const a = await look(D);
-  ok(a.open && a.rows.length === 8 && a.row.seen && a.chk.seen && !a.checked && a.word === 'Multiscale' && a.multi === false && a.api === false && a.engine === false && silent(a)
-      && a.row.y >= a.rows[7].b - 0.5 && a.row.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
-    'on a desk (1280 by 800) the list of prints of the Jets has, under its eight prints and above the Viscosity line, a box named Multiscale, not ticked; the Jets are at one scale, the fluid says so, and the address says nothing of it; the list does not scroll',
-    `("${a.word}" ${a.checked ? 'ticked' : 'not ticked'}; the box's row from ${R(a.row.y)} to ${R(a.row.b)} px, the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
-
-  await D.click('#multi-check'); await waitFrames(D, 3);
-  const b = await look(D);
-  ok(b.open && b.checked && b.multi === true && b.api === true && b.engine === true && says(b) && b.print === 'jets' && !b.tuning,
-    'a press on the box ticks it: a zoom into the Jets has eddies of its own, the fluid says so, the address says multi=1 at once, and the list stays as it is',
-    `(ticked ${b.checked}; the page ${b.multi}, the fluid ${b.engine}; list open ${b.open}; ${b.address})`);
-  await D.click('.print-multi-lab'); await waitFrames(D, 3);
-  const c = await look(D);
-  await D.click('.print-multi-lab'); await waitFrames(D, 3);
-  const c2 = await look(D);
-  ok(!c.checked && c.multi === false && c.engine === false && silent(c) && c2.checked && c2.multi === true && says(c2),
-    'a press on its word unticks it again (the address says nothing of it then), and one more ticks it',
-    `(after the word: ticked ${c.checked}, ${c.address}; once more: ticked ${c2.checked}, ${c2.address})`);
+  ok(a.open && !a.box && a.multi === false && a.api === false && a.engine === false && silent(a),
+    'the list of prints of the Jets has no Multiscale box; the Jets are at one scale, the fluid says so, and the address says nothing of it',
+    `(a box on the page: ${a.box}; the page ${a.multi}, the fluid ${a.engine}; ${a.address})`);
   await D.keyboard.press('Escape'); await waitFrames(D, 2);
 
   // -- zoomed in four times, a window follows the zoom in both modes; at one scale it draws fewer passes
-  await D.evaluate(() => window.fn.fluid.multiscale(false)); await waitFrames(D, 2);
   await D.evaluate(async () => { for (let i = 1; i <= 6; i++) { window.fn.setZoom(Math.exp((Math.log(4) * i) / 6)); await new Promise((r) => setTimeout(r, 140)); } });
   await D.waitForFunction(() => window.fn.fluid().zoomActive, null, { timeout: 8000 }).catch(() => null);
   await D.evaluate(() => window.fn.jetsStep(60));
@@ -18541,63 +18523,244 @@ section('his note of Tue 8 Dec 2026: the Multiscale box of the list of prints ("
   const many = await look(D), pMany = await passes(D);
   await D.evaluate(() => window.fn.fluid.multiscale(false)); await waitFrames(D, 3);
   const pOne2 = await passes(D);
-  ok(one.window && many.window && one.engine === false && many.engine === true && Math.abs(one.zoom - 4) < 0.01 && pOne > 0 && pMany >= pOne + 10 && Math.abs(pOne2 - pOne) < 1.5,
-    'zoomed in four times on 442 a window follows the zoom in both modes; at one scale the fluid draws at least ten passes a frame fewer than with eddies of the window\'s own (the window\'s flow is the parent\'s, read once), and the same again when the box is unticked a second time',
-    `(zoom ${one.zoom}; a window in use: ${one.window} at one scale, ${many.window} multiscale; passes a frame: ${pOne.toFixed(1)} at one scale, ${pMany.toFixed(1)} multiscale, ${pOne2.toFixed(1)} at one scale again)`);
+  ok(one.window && many.window && one.engine === false && many.engine === true && many.api === true && silent(many) && Math.abs(one.zoom - 4) < 0.01 && pOne > 0 && pMany >= pOne + 10 && Math.abs(pOne2 - pOne) < 1.5,
+    'zoomed in four times on 442 a window follows the zoom; told through the API to be multiscale (fn.fluid.multiscale(true)), the fluid draws at least ten passes a frame more, eddies of the window\'s own, and the address still says nothing of it; told to be at one scale again, it draws as few as before',
+    `(zoom ${one.zoom}; a window in use: ${one.window} at one scale, ${many.window} multiscale; passes a frame: ${pOne.toFixed(1)} at one scale, ${pMany.toFixed(1)} multiscale, ${pOne2.toFixed(1)} at one scale again; ${many.address})`);
   const shot1 = await D.evaluate(() => { const s = window.fn.shot(); let lit = 0; for (let i = 0; i < s.data.length; i += 16) if (s.data[i] + s.data[i + 1] + s.data[i + 2] > 60) lit++; return lit / (s.data.length / 16); });
   ok(shot1 > 0.5, 'and the picture at one scale is a picture: more than half of it is lit', `(${Math.round(100 * shot1)} in a hundred of it lit)`);
 
-  // -- the address: what the page writes, a page opened on it reads
-  await D.evaluate(() => window.fn.fluid.multiscale(true)); await waitFrames(D, 3);
-  const addr = (await look(D)).address;
-  await D.goto(D.url().split('#')[0] + '#' + addr); await D.reload(); await settled(D);
+  // -- an address of Tue 8 or Wed 9 Dec 2026 that says multi=1 or multi=0 opens at one scale, as every address does
+  await D.goto(D.url().split('#')[0] + '#k=442&print=jets&multi=1'); await D.reload(); await settled(D);
   const e = await look(D);
-  await D.goto(D.url().split('#')[0] + '#k=442&print=jets'); await D.reload(); await settled(D);
-  const e2 = await look(D);
-  // (an address of that afternoon, when the page opened multiscale and said multi=0 for one scale)
   await D.goto(D.url().split('#')[0] + '#k=442&print=jets&multi=0'); await D.reload(); await settled(D);
   const e3 = await look(D);
-  ok(says({ address: addr }) && e.multi === true && e.engine === true && e.checked && says(e) && e2.multi === false && e2.engine === false && !e2.checked && silent(e2) && e3.multi === false && e3.engine === false && !e3.checked && silent(e3),
-    'a page opened on that address is multiscale, its box ticked; a page opened on an address that says nothing of it is at one scale, its box unticked; and so is one opened on an address of that afternoon that says multi=0',
-    `(${addr}: the page ${e.multi}, ticked ${e.checked}; a bare address: the page ${e2.multi}, ticked ${e2.checked}; multi=0: the page ${e3.multi}, ticked ${e3.checked}, ${e3.address})`);
+  ok(e.multi === false && e.engine === false && e3.multi === false && e3.engine === false,
+    'a page opened on an address of those days that says multi=1, or multi=0, is at one scale',
+    `(multi=1: the page ${e.multi}, the fluid ${e.engine}; multi=0: the page ${e3.multi}, the fluid ${e3.engine})`);
+  await ctx.close();
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 10);
 
-  // -- it is the page's, like the viscosity: another surface keeps it; another print has no box and says nothing; the Jets again have it as it was
-  await D.evaluate(() => window.fn.fluid.multiscale(true)); await waitFrames(D, 2);
-  await D.fill('#custom-in', '3333'); await D.keyboard.press('Enter'); await settled(D);
+// ---- his ask of Thu 10 Dec 2026: "I want a new selector for Jets called Time ... add a new controlled to select
+// colors for the colorings for their color groups. I want you to replace multiscale checkbox ... by new control which
+// allows me to specify coloring of the group ... I want to see the list of generators, and then for each generator, I
+// specify an offset ... When I click Time + Color, I have a dialog with two tabs: Type, Time, and another one called
+// Color ... there is a checkbox which unlocks generic color permutations and the dialog there lets me select a
+// permutation for each generator ... I should have a selector which lets me select the minimal generator set. For
+// instance *632 has a regular set of three mirrors, but there is also another generator set. Hovering over the
+// generator should help me visualize what the generator is doing geometrically." And, the same hour: "Note that it's
+// both time and color. The time should specify an offset". The key stands where the Multiscale box stood; the card is
+// tc-ui.js, the drawing over the picture tc-over.js, what an assignment means for the fluid tc-kernel.js.
+section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the Jets opens a card with two tabs, Time and Color: each generator of the surface\'s group is given an offset in time and an offset (or a permutation) of the colours, a smaller set of generators can be chosen, and a generator under the pointer is drawn over the picture', async () => {
+  const err0 = errors.length;
+  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
+  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
+  const JETS = 'k=*632&print=jets';
+  const R = (v) => Math.round(v);
+  const look = (pg) => pg.evaluate(() => {
+    const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, seen: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }; };
+    const s = window.fn.state(), t = window.fn.tc(), j = window.fn.jets(), menu = document.getElementById('print-menu'), pop = document.getElementById('tc-pop'), ae = document.activeElement;
+    const hues = {}; for (const x of (j && j.jets) || []) hues[x.hue || '-'] = (hues[x.hue || '-'] || 0) + 1;
+    const over = document.getElementById('tc-over');
+    let ink = 0;
+    if (over && !over.hidden && over.width) { const d = over.getContext('2d').getImageData(0, 0, over.width, over.height).data; for (let i = 3; i < d.length; i += 64) if (d[i] > 40) ink++; }
+    return {
+      print: s.print, address: s.address, text: t.text, index: t.index, problem: t.info.problem, jets: j ? j.jets.length : 0, hues, card: t.card, over: t.over, ink,
+      open: !!menu && !menu.hidden, menu: box(menu), scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1,
+      rows: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) })),
+      key: box(document.getElementById('print-tc')), word: (document.querySelector('.print-tc-lab') || {}).textContent || '', now: (document.getElementById('print-tc-now') || {}).textContent || '',
+      line: box(document.getElementById('print-visc')), pop: box(pop), role: pop ? pop.getAttribute('role') : '', label: pop ? pop.getAttribute('aria-label') : '',
+      tabs: [...document.querySelectorAll('#tc-pop [role="tab"]')].map((b) => ({ t: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true', ...box(b) })),
+      chips: [...document.querySelectorAll('#tc-pop .tc-gen .tc-chip')].map((b) => ({ ...box(b), off: b.disabled })),
+      wires: document.querySelectorAll('#tc-pop svg.tc-wires').length, note: (document.getElementById('tc-note') || {}).textContent || '',
+      focus: ae ? (ae.id || (ae.dataset && (ae.dataset.print || ae.dataset.act)) || ae.tagName) : null, vw: window.innerWidth, vh: window.innerHeight,
+      stage: box(document.getElementById('stage2')),
+    };
+  });
+  const hasTc = (L, text) => new RegExp('(^|&)tc=' + text.replace(/\./g, '\\.') + '(&|$)').test(L.address), noTc = (L) => !/(^|&)tc=/.test(L.address);
+  const press = async (pg, sel, wait = 4) => { await pg.click(sel); await waitFrames(pg, wait); };
+
+  // -- a desk: the key in the list, and the card it opens
+  const { ctx, page: D } = await open(desk, JETS, true, true);
+  await settled(D);
+  await press(D, '#print-pick', 3);
+  const a = await look(D);
+  ok(a.open && a.rows.length === 8 && a.key.seen && a.word === 'Time + Color' && a.now === '' && a.key.y >= a.rows[7].b - 0.5 && a.key.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
+    'on a desk (1280 by 800) the list of prints of the Jets has, under its eight prints and above the Viscosity line, a key named Time + Color, where the Multiscale box stood; the list does not scroll',
+    `("${a.word}"; the key from ${R(a.key.y)} to ${R(a.key.b)} px, the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
+  await press(D, '#print-tc', 6);
+  const b = await look(D);
+  const gensOf = (L) => (L.card.gens || []).map((g) => g.name + ':' + g.what).join(' ');
+  ok(!b.open && b.card.open && b.pop.seen && b.role === 'dialog' && b.label === 'Time + Color' && b.tabs.length === 2 && b.tabs[0].t === 'Time' && b.tabs[0].on && b.tabs[1].t === 'Color' && !b.tabs[1].on
+      && gensOf(b) === 'a:mirror b:mirror c:mirror' && b.card.sets.join(' | ') === '3 mirrors | mirror + 6-fold rotation' && b.card.set === 0
+      && b.pop.x >= 0 && b.pop.r <= b.vw + 0.5 && b.pop.y >= 0 && b.pop.b <= b.vh + 0.5 && b.text === '' && noTc(b),
+    'a press on the key closes the list and opens a card, a dialog named Time + Color, with two tabs, Time (in front) and Color; it lists the generators of ∗632, the mirrors a, b and c, and offers two sets of them, "3 mirrors" and "mirror + 6-fold rotation"; the card is whole in the window, and nothing is on yet',
+    `(list open ${b.open}; the card ${R(b.pop.w)} by ${R(b.pop.h)} px at ${R(b.pop.x)}, ${R(b.pop.y)}; tabs ${b.tabs.map((t) => t.t + (t.on ? '*' : '')).join(' ')}; generators ${gensOf(b)}; sets ${b.card.sets.join(' | ')}; "${b.note}")`);
+
+  // -- Time: an offset for a generator, and the others follow where the group asks it
+  await press(D, '[data-act="time"][data-gen="0"][data-val="1"]', 8);
+  await D.waitForFunction(() => window.fn.tc().index === 2 && /Index 2/.test(document.getElementById('tc-note').textContent), null, { timeout: 6000 }).catch(() => null);
+  const c = await look(D);
+  ok(c.text === 't2.1.0.1' && c.index === 2 && c.jets === 6 && !c.problem && hasTc(c, 't2.1.0.1') && c.card.gens.map((g) => g.time).join('') === '101' && /Index 2/.test(c.note),
+    'Time: a press on ½ in the row of the mirror a plays the picture half a period later across a, and across c with it, which the corner of order 3 between them asks; the fluid runs on two copies of the surface\'s piece, each jet laid in both, and the address says tc=t2.1.0.1',
+    `(${c.text}; index ${c.index}; ${c.jets} jets; offsets in time ${c.card.gens.map((g) => g.time + '/' + c.card.m).join(' ')}; "${c.note}"; ${c.address})`);
+
+  // -- Color: an offset of the colours
+  await press(D, '#tc-tab-color', 3);
+  await press(D, '[data-act="col"][data-gen="1"][data-val="1"]', 8);
+  await D.waitForFunction(() => window.fn.tc().index === 4, null, { timeout: 6000 }).catch(() => null);
+  const d = await look(D);
+  ok(d.card.tab === 'color' && d.text === 'c2.0.1.0_t2.1.0.1' && d.index === 4 && d.jets === 12 && d.hues.azure === 6 && d.hues.vermilion === 6 && hasTc(d, 'c2.0.1.0_t2.1.0.1') && !d.problem,
+    'Color: a press on +1 in the row of b swaps two colours across b; with the timing that makes four copies, twelve jets, six in each colour, and the address says both',
+    `(${d.text}; index ${d.index}; ${d.jets} jets ${JSON.stringify(d.hues)}; ${d.address})`);
+
+  // -- what a generator does, drawn over the picture while the pointer is on its row
+  await D.hover('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(D, 6);
+  const e = await look(D);
+  await D.mouse.move(40, 400); await waitFrames(D, 6);
+  const e2 = await look(D);
+  const inStage = (p, L) => !!p && p[0] > 0 && p[1] > 0 && p[0] < L.stage.w && p[1] < L.stage.h;
+  ok(e.over.on && e.over.type === 'mirror' && inStage(e.over.at, e) && inStage(e.over.to, e) && Math.hypot(e.over.at[0] - e.over.to[0], e.over.at[1] - e.over.to[1]) > 8 && e.ink > 20 && !e2.over.on && e2.ink === 0,
+    'with the pointer on the row of b the mirror is drawn over the picture: the surface\'s piece, its mirror image and the line between, the piece\'s own point and its copy both in the picture; with the pointer off the card nothing is drawn',
+    `(drawn ${e.over.on}, a ${e.over.type}; the piece's point at ${e.over.at ? e.over.at.map(R).join(',') : '-'}, its copy at ${e.over.to ? e.over.to.map(R).join(',') : '-'}; ${e.ink} inked samples of the canvas; then drawn ${e2.over.on}, ${e2.ink} inked)`);
+
+  // -- the smaller set of generators: the same map of the group, said in a mirror and a sixth of a turn
+  await press(D, '[data-act="set"][data-val="1"]', 8);
+  const f = await look(D);
+  ok(f.card.set === 1 && gensOf(f) === 'c:mirror ab:6-fold rotation' && f.text === 'g1_c2.0.1_t2.1.1' && f.index === 4 && f.jets === 12 && f.hues.azure === 6 && hasTc(f, 'g1_c2.0.1_t2.1.1'),
+    'the other set, "mirror + 6-fold rotation": two rows, the mirror c and the turn ab; the picture is the same one (four copies, twelve jets), and its offsets are said for these two: the turn ab swaps the colours and costs half a period',
+    `(${gensOf(f)}; ${f.text}; index ${f.index}; ${f.jets} jets ${JSON.stringify(f.hues)})`);
+  await D.hover('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(D, 6);
+  const f2 = await look(D);
+  ok(f2.over.on && f2.over.type === 'turn' && f2.ink > 20, 'with the pointer on the row of ab the sixth of a turn is drawn: the piece, its copy turned about the centre, and the way of its point', `(a ${f2.over.type}; ${f2.ink} inked samples)`);
+  await D.mouse.move(40, 400); await waitFrames(D, 3);
+  await press(D, '[data-act="set"][data-val="0"]', 8);
+  const f3 = await look(D);
+  ok(f3.card.set === 0 && f3.text === 'c2.0.1.0_t2.1.0.1' && f3.index === 4, 'back at the three mirrors the offsets are as they were given', `(${f3.text})`);
+
+  // -- any permutation: three colours, a mirror that swaps two of them; a set that does not fit the group waits in the card
+  await press(D, '[data-act="n"][data-val="3"]', 6);
+  await press(D, '#tc-generic', 6);
   const g = await look(D);
-  await D.evaluate(() => window.fn.setPrint('chain')); await waitFrames(D, 3);
-  await D.click('#print-pick'); await waitFrames(D, 3);
-  const h = await look(D);
-  await D.keyboard.press('Escape'); await waitFrames(D, 2);
-  await D.evaluate(() => window.fn.setPrint('jets')); await waitFrames(D, 3);
-  await D.click('#print-pick'); await waitFrames(D, 3);
-  const i2 = await look(D);
-  ok(g.multi === true && says(g) && h.print === 'chain' && h.open && !h.row.seen && !h.line.seen && silent(h) && i2.print === 'jets' && i2.row.seen && i2.checked && i2.multi === true && says(i2),
-    'with the box ticked, another surface (3333) is multiscale too; in the Voronoi print the list has no box and the address says nothing of it; the Jets again have the box, ticked as it was left',
-    `(3333: ${g.multi}, ${g.address}; Voronoi: the box in sight ${h.row.seen}, ${h.address}; the Jets again: ticked ${i2.checked}, ${i2.address})`);
+  await D.fill('[data-act="cyc"][data-gen="0"]', '(1 2)'); await D.keyboard.press('Enter'); await waitFrames(D, 6);
+  const g2 = await look(D);
+  await D.fill('[data-act="cyc"][data-gen="2"]', '(1 2)'); await D.keyboard.press('Enter'); await waitFrames(D, 8);
+  await D.waitForFunction(() => /^p3\./.test(window.fn.tc().text), null, { timeout: 6000 }).catch(() => null);
+  const g3 = await look(D);
+  ok(g.card.generic && g.wires === 3 && g.card.n === 3 && g2.card.draft && /Not on the picture yet/.test(g2.note) && g2.text === g.text
+      && g3.text === 'p3.102.012.102_t2.1.0.1' && !g3.card.draft && g3.index === 2 && !g3.problem && g3.card.gens.map((x) => x.perm).join(' ') === '(1 2) e (1 2)',
+    'with "Any permutation" ticked each generator has a wiring of the colours and a field for cycles; (1 2) typed for a alone does not fit the group, so it waits in the card, which says which relation fails, and the picture stays; (1 2) typed for c too fits, and is put on the picture (two copies: a and c swap the colours and cost half a period, both at once)',
+    `(wirings ${g.wires}; after a: "${g2.note}", the picture still ${g2.text || 'as it was'}; after c: ${g3.text}, index ${g3.index}, permutations ${g3.card.gens.map((x) => x.perm).join(' ')})`);
 
-  // -- the keyboard: the Space bar unticks it, and the list stays
-  await D.focus('#multi-check'); await D.keyboard.press('Space'); await waitFrames(D, 3);
-  const k = await look(D);
-  ok(k.open && !k.checked && k.multi === false && silent(k) && k.focus === 'multi-check', 'with the keyboard on the box the Space bar unticks it, and the list stays open', `(ticked ${k.checked}; open ${k.open}; the keyboard on ${k.focus}; ${k.address})`);
+  // -- Clear puts one half down; Escape closes the card
+  await press(D, '[data-act="none"]', 8);
+  const h = await look(D);
+  await press(D, '#tc-tab-time', 3);
+  await press(D, '[data-act="none"]', 8);
+  const h2 = await look(D);
+  await D.keyboard.press('Escape'); await waitFrames(D, 3);
+  const h3 = await look(D);
+  ok(h.text === 't2.1.0.1' && h2.text === '' && noTc(h2) && h2.index === 1 && h2.jets === 3 && h2.card.open && !h3.card.open && h3.focus === 'print-pick',
+    'Clear on the Color tab puts the colouring down and keeps the timing; Clear on the Time tab puts that down too, and the Jets are as the surface has them, the address without tc; Escape closes the card and the keyboard is back on the key of the prints',
+    `(after the first Clear ${h.text}; after the second "${h2.text}", ${h2.jets} jets, ${h2.address}; after Escape open ${h3.card.open}, the keyboard on ${h3.focus})`);
+
+  // -- an address: what the page writes, a page opened on it reads; another print has no key; a cusp is said plainly
+  await D.goto(D.url().split('#')[0] + '#k=*632&print=jets&tc=g1_c2.0.1_t2.1.1'); await D.reload(); await settled(D);
+  await D.waitForFunction(() => window.fn.tc().index === 4, null, { timeout: 8000 }).catch(() => null);
+  const i1 = await look(D);
+  await D.evaluate(() => window.fn.tcCard('color')); await waitFrames(D, 4);
+  await D.evaluate(() => window.fn.setPrint('chain')); await waitFrames(D, 4);
+  await press(D, '#print-pick', 3);
+  const i2 = await look(D);
+  await D.keyboard.press('Escape'); await waitFrames(D, 2);
+  await D.evaluate(() => window.fn.setPrint('jets')); await waitFrames(D, 6);
+  await D.waitForFunction(() => window.fn.tc().index === 4, null, { timeout: 8000 }).catch(() => null);
+  await press(D, '#print-pick', 3);
+  const i3 = await look(D);
+  await D.keyboard.press('Escape'); await waitFrames(D, 2);
+  ok(i1.text === 'g1_c2.0.1_t2.1.1' && i1.index === 4 && i1.jets === 12 && i1.hues.azure === 6 && i2.print === 'chain' && !i2.key.seen && !i2.card.open && noTc(i2) && i2.index === 1
+      && i3.print === 'jets' && i3.key.seen && i3.now === '2 colors · period ÷ 2' && i3.index === 4 && hasTc(i3, 'g1_c2.0.1_t2.1.1'),
+    'a page opened on an address that says tc=g1_c2.0.1_t2.1.1 has that assignment on; in the Voronoi print the list has no key, an open card closes, and the address says nothing of it; the Jets again have the key, which says "2 colors · period ÷ 2", and the assignment as it was',
+    `(opened: ${i1.text}, index ${i1.index}, ${i1.jets} jets; Voronoi: the key in sight ${i2.key.seen}, card open ${i2.card.open}, ${i2.address}; the Jets again: "${i3.now}", index ${i3.index})`);
+  await D.fill('#custom-in', '23i'); await D.keyboard.press('Enter'); await settled(D);
+  await D.evaluate(() => window.fn.tcCard('time')); await waitFrames(D, 6);
+  const j1 = await look(D);
+  ok(j1.card.open && /cusp/.test(j1.note) && j1.chips.length > 0 && j1.chips.every((x) => x.off) && j1.text === '',
+    'on a surface with a cusp (23∞) the card says that it cannot be done there yet, and its offsets cannot be pressed', `("${j1.note}"; ${j1.chips.filter((x) => x.off).length} of ${j1.chips.length} offsets off)`);
   await ctx.close();
 
-  // -- a phone: the row is as high as a finger needs, the list still does not scroll, and a finger unticks it
+  // -- the sphere and the hyperbolic plane; and a slider, under which the assignment stays the same map of the group
   {
-    const { ctx: c3, page: P } = await open(phone, JETS, true, true);
+    const { ctx: c2, page: S } = await open(desk, 'k=*532&print=jets&tc=c2.1.1.1', true, true);
+    await settled(S);
+    await S.waitForFunction(() => window.fn.tc().index === 2, null, { timeout: 8000 }).catch(() => null);
+    const s1 = await look(S);
+    await S.evaluate(() => window.fn.tcCard('color')); await waitFrames(S, 4);
+    await S.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(S, 6);
+    const s2 = await look(S);
+    ok(s1.index === 2 && s1.jets === 6 && s1.hues.azure === 3 && s1.hues.vermilion === 3 && s2.over.on && s2.over.type === 'mirror' && s2.ink > 20,
+      'on the sphere, ∗532 with every mirror swapping two colours: two copies, six jets, three in each colour; and a mirror is drawn over the globe', `(index ${s1.index}; ${s1.jets} jets ${JSON.stringify(s1.hues)}; drawn a ${s2.over.type}, ${s2.ink} inked samples)`);
+    await c2.close();
+    const { ctx: c3, page: H } = await open(desk, 'k=2223&print=jets', true, true);
+    await settled(H);
+    await H.evaluate(() => window.fn.tcCard('color')); await waitFrames(H, 6);
+    await press(H, '[data-act="col"][data-gen="1"][data-val="1"]', 6);
+    await press(H, '#tc-tab-time', 3);
+    await press(H, '[data-act="time"][data-gen="2"][data-val="1"]', 8);
+    await H.waitForFunction(() => window.fn.tc().index === 4, null, { timeout: 8000 }).catch(() => null);
+    const h1 = await look(H);
+    await H.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(H, 6);
+    const h1o = await look(H);
+    await H.mouse.move(40, 400);
+    await H.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); });
+    await waitFrames(H, 8);
+    const cutAt = await look(H);
+    const swept = await H.evaluate(async () => {
+      const len = document.querySelector('input[id^="len"]'), tw = document.querySelector('input[id^="tw"]');
+      if (!len) return null;
+      const texts = new Set(), index = new Set(), problems = new Set();
+      for (let i = 0; i <= 90; i++) {
+        len.value = String(1.0 + 1.6 * i / 90); len.dispatchEvent(new Event('input', { bubbles: true }));
+        if (tw) { tw.value = String(-0.4 + 0.8 * i / 90); tw.dispatchEvent(new Event('input', { bubbles: true })); }
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const t = window.fn.tc();
+        texts.add(t.text); index.add(t.index); if (t.info.problem) problems.add(t.info.problem);
+      }
+      return { texts: [...texts], index: [...index], problems: [...problems] };
+    });
+    await waitFrames(H, 10);
+    const h2b = await look(H);
+    ok(h1.index === 4 && h1.jets === 16 && h1.hues.azure === 8 && h1.hues.vermilion === 8 && h1o.over.on && h1o.over.type === 'turn' && h1o.ink > 20
+        && cutAt.index === 4 && cutAt.jets === 16 && !!swept && swept.index.join() === '4' && swept.problems.length === 0 && swept.texts.length >= 2 && h2b.index === 4 && h2b.jets === 16 && h2b.hues.azure === 8,
+      'on the hyperbolic plane, 2223 with two colours and a period cut in two: four copies, sixteen jets; a turn is drawn in the disc; a Cut keeps the assignment; and while the cut\'s Length and Twist are drawn along, the fluid\'s piece is four copies at every step, with nothing refused, the offsets said anew for the generators of the reshaped surface',
+      `(index ${h1.index}, ${h1.jets} jets ${JSON.stringify(h1.hues)}; drawn a ${h1o.over.type}; after the Cut index ${cutAt.index}; along the sliders: index ${swept ? swept.index.join(',') : '-'}, refused ${swept ? swept.problems.length : '-'}, said in ${swept ? swept.texts.length : 0} ways (${swept ? swept.texts.join(' ') : ''}); at the end ${h2b.jets} jets ${JSON.stringify(h2b.hues)})`);
+    await c3.close();
+  }
+
+  // -- a phone: the key as high as a finger needs; the card is a sheet at the foot; a tap on a generator's name keeps its drawing
+  {
+    const { ctx: c4, page: P } = await open(phone, JETS, true, true);
     await settled(P);
     await P.tap('#print-pick'); await waitFrames(P, 3);
     const p0 = await look(P);
-    await P.tap('#multi-check'); await waitFrames(P, 3);
+    await P.tap('#print-tc'); await waitFrames(P, 6);
     const p1 = await look(P);
-    ok(p0.open && p0.row.seen && p0.row.h >= 43.5 && p0.chk.w >= 19.5 && !p0.scrolls && p0.row.y >= p0.rows[6].b - 0.5 && p0.row.b <= p0.line.y + 0.5 && p0.line.b <= p0.menu.b + 0.5 && p0.line.h >= 43.5
-        && !p0.checked && p0.multi === false && p1.open && p1.checked && p1.multi === true && says(p1),
-      'on a phone (390 by 844) the box\'s row is as high as a finger needs (44 px) and stands between the prints and the Viscosity line, not ticked, the list whole in its room; a finger on the box ticks it',
-      `(the row ${R(p0.row.w)} by ${R(p0.row.h)} px, the box ${R(p0.chk.w)} px; the list ${R(p0.menu.h)} px high, scrolling: ${p0.scrolls}; after the finger: ticked ${p1.checked}, ${p1.address})`);
-    await c3.close();
+    await P.tap('#tc-tab-color'); await waitFrames(P, 3);
+    await P.tap('[data-act="col"][data-gen="0"][data-val="1"]'); await waitFrames(P, 8);
+    await P.waitForFunction(() => window.fn.tc().index === 2, null, { timeout: 6000 }).catch(() => null);
+    await P.tap('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(P, 6);
+    const p2 = await look(P);
+    await P.tap('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(P, 6);
+    const p3 = await look(P);
+    ok(p0.open && p0.key.seen && p0.key.h >= 43.5 && !p0.scrolls && p0.key.y >= p0.rows[p0.rows.length - 1].b - 0.5 && p0.key.b <= p0.line.y + 0.5
+        && p1.card.open && p1.pop.x >= 0 && p1.pop.r <= p1.vw + 0.5 && p1.pop.b <= p1.vh + 0.5 && p1.pop.y >= p1.stage.y + 0.5 * p1.stage.h && p1.tabs.every((t) => t.h >= 39.5) && p1.chips.every((x) => x.h >= 39.5)
+        && p2.text === 'c2.1.0.1' && p2.index === 2 && p2.card.pinned === 1 && p2.over.on && p2.ink > 10 && p3.card.pinned === -1 && !p3.over.on,
+      'on a phone (390 by 844) the key is as high as a finger needs (44 px) and the list whole in its room; the card is a sheet at the foot of the screen, under the upper half of the picture, its tabs and offsets 40 px high or more; a finger on +1 colours the picture; a finger on a generator\'s name draws it and keeps it drawn, and a second one puts it away',
+      `(the key ${R(p0.key.w)} by ${R(p0.key.h)} px; the sheet from ${R(p1.pop.y)} to ${R(p1.pop.b)} of ${p1.vh}, the picture from ${R(p1.stage.y)} to ${R(p1.stage.b)}; tabs ${R(Math.min(...p1.tabs.map((t) => t.h)))} px, offsets ${R(Math.min(...p1.chips.map((x) => x.h)))} px; ${p2.text}, index ${p2.index}; drawn ${p2.over.on} with ${p2.ink} inked samples, then ${p3.over.on})`);
+    await c4.close();
   }
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
-}, 10);
+}, 14);
 
 section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something weird is happening with jets in this orbifold"): up a cusp the zoom window stands aside for the cusp\'s own ink', async () => {
   const err0 = errors.length;
@@ -18660,8 +18823,10 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
 
   // -- multiscale: the same picture of the cusp (there the window left the cusp dark and bare, 81 in a hundred of the middle flat)
   {
-    const { ctx: c2, page: B } = await open(desk, UP + '&multi=1', true, true);
+    // (the page has no box for it since Thu 10 Dec 2026 and no address sets it: the fluid is told through the API)
+    const { ctx: c2, page: B } = await open(desk, UP, true, true);
     await settled(B);
+    await B.evaluate(() => window.fn.fluid.multiscale(true)); await waitFrames(B, 3);
     const b = await run(B);
     ok(b.multi === true && b.window && noDiscs(b) && (bare(b) || b.lum > 12) && Math.abs(b.flat - a.flat) < 0.12,
       'multiscale, the same view: a window in use, and the middle of the picture is the cusp\'s own ink too, as little of it flat as at one scale',
@@ -19650,7 +19815,7 @@ section('his note of Tue 8 Dec 2026, 22:40 ("come up with an idea for another in
       programme: j ? j.programme : '', on: !!(j && j.on), rays: j ? j.rays.length : 0, jets: j ? j.jets.length : 0, wells: j ? j.wells.length : 0, kinds, unit: j ? j.unit : 0, phase: j ? j.phase : 0, clock: j ? j.clock : 0,
       travellers: j ? j.travellers.map((t) => ({ ray: t.ray, s: t.s, u: t.u, k: t.k })) : [], reach: j ? j.rays.map((r) => r.reach) : [],
       multi: f.multiscale, listed: [...menu.querySelectorAll('.print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print), ticked: (menu.querySelector('.print-opt[aria-checked="true"]') || { dataset: {} }).dataset.print || '',
-      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-multi').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
+      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-tc').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
     };
   });
   // (the picture: how much of it is lit, and in how many of the features' inks. A pixel is lit where it is well off
@@ -19678,8 +19843,8 @@ section('his note of Tue 8 Dec 2026, 22:40 ("come up with an idea for another in
     'an address that names the Geodesics opens them: the fluid runs its second programme, with rays and no jets or wells, at one scale; 3333 has two rays in each corner of each of its four points, six round every copy of a point',
     `(${a.sig}, print ${a.print}; the fluid's programme: ${a.programme}, on ${a.on}; ${a.rays} rays (${JSON.stringify(a.kinds)}), ${a.jets} jets, ${a.wells} wells; multiscale ${a.multi})`);
   ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves' && a.ticked === 'geodesics' && a.visc && a.box && /(^|&)print=geodesics(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets)=/.test(a.hash.slice(1)) && /geodesics/.test(a.aria),
-    'the list of prints names them at its foot, ticked; the Viscosity line and the Multiscale box, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
-    `(${a.listed.join(' ')}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Multiscale hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 48)}…")`);
+    'the list of prints names them at its foot, ticked; the Viscosity line and the key Time + Color, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
+    `(${a.listed.join(' ')}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Time + Color hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 48)}…")`);
   await run(A, 600);
   const p1 = await lit(A), b = await say(A);
   // (the travellers: every ray has its youngest, the starts are a gap apart and the same on every ray, none past its way)
@@ -19709,7 +19874,7 @@ section('his note of Tue 8 Dec 2026, 22:40 ("come up with an idea for another in
   await A.click('.print-opt[data-print="geodesics"]'); await settled(A); await A.waitForTimeout(300);
   const g = await say(A), p2 = await lit(A);
   ok(j.print === 'jets' && j.programme === 'jets' && j.jets >= 4 && j.rays === 0 && !jm.visc && !jm.box && g.print === 'geodesics' && g.programme === 'rays' && g.rays === 8 && g.jets === 0 && p2.share < p1.share + 0.02,
-    'the Jets picked from the list are the Jets, with their Viscosity line and their Multiscale box in the list; the Geodesics picked again are the Geodesics, on a ground that the Jets\' ink has left',
+    'the Jets picked from the list are the Jets, with their Viscosity line and their key Time + Color in the list; the Geodesics picked again are the Geodesics, on a ground that the Jets\' ink has left',
     `(picked: ${j.print}, programme ${j.programme}, ${j.jets} jets, Viscosity hidden ${jm.visc}; then ${g.print}, programme ${g.programme}, ${g.rays} rays; lit ${pc(p2.share)} in a hundred just after, ${pc(p1.share)} at rest)`);
   // (another surface comes up in the print he chose)
   await A.evaluate(() => { location.hash = '#k=237'; }); await settled(A); await A.waitForTimeout(600);
@@ -19770,7 +19935,7 @@ section('his note of Wed 9 Dec 2026 ("Add a new pattern called "Ripples" which l
       drops: (w.drops || []).map((x) => ({ f: x.f, age: x.age, r: x.r, amp: x.amp })),
       drawn: w.gl ? w.gl.count : 0, frames: w.gl ? w.gl.frames : 0, failed: w.gl ? w.gl.failed : '', glKind: w.gl ? w.gl.kind : '', glChart: w.gl ? w.gl.chart : '', room: w.gl ? w.gl.room : 0,
       listed: shown.map((b) => b.dataset.print), names: shown.map((b) => b.querySelector('.print-name').textContent).join('|'), ticked: (menu.querySelector('.print-opt[aria-checked="true"]') || { dataset: {} }).dataset.print || '',
-      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-multi').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
+      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-tc').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
     };
   });
   // The picture against the print's own sum. On a grid over the middle of the picture: the page's own point of the
@@ -19808,8 +19973,8 @@ section('his note of Wed 9 Dec 2026 ("Add a new pattern called "Ripples" which l
     'an address that names the print `waves` opens the Ripples: the fluid\'s loop runs them as a programme of their own, their canvas is the one in sight and the fluid\'s is not (its engine has not been started), the pencil is put away (water takes no ink), and the marks of the features are on, as under every print but the Jets',
     `(${a.sig}, print ${a.print}; programme ${a.programme}, on ${a.on}; the stage says ${a.stage}/${a.prog}; the Ripples' canvas ${a.water}, the fluid's ${a.fluid}, its engine started ${a.fluidUp}; pencil hidden ${a.pencil}; marks ${a.marks}${a.failed ? '; ' + a.failed : ''})`);
   ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,geodesics,waves' && a.names.endsWith('|Geodesics|Ripples') && a.ticked === 'waves' && a.visc && a.box && /(^|&)print=waves(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets|inks)=/.test(a.hash.slice(1)) && /ripples/.test(a.aria) && /pebble/.test(a.aria),
-    'the list of prints names them Ripples, at its foot, ticked; the Viscosity line and the Multiscale box, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
-    `(${a.names}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Multiscale hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 56)}…")`);
+    'the list of prints names them Ripples, at its foot, ticked; the Viscosity line and the key Time + Color, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
+    `(${a.names}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Time + Color hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 56)}…")`);
   const slots = a.sites.map((x) => x.slot).join(), t0s = a.sites.map((x) => x.t0);
   ok(a.sites.length === 4 && a.sites.every((x) => x.kind === 'cone' && x.from === 'point' && x.copies >= 1) && slots === '0,1,2,3' && Math.abs(a.loop - 6) < 1e-9 && t0s.every((t, i) => Math.abs(t - 1.5 * i) < 1e-9) && a.count <= a.room,
     'a pebble for each of the four cone points, on the point; they fall in the page\'s order, P then Q then R then S, a second and a half apart, and round again: a loop of six seconds',

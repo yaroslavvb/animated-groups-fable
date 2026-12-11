@@ -12,11 +12,17 @@ import { chiOf } from './signature.js';
 import { ROSETTE_CELL } from './euclidean.js';
 import { picToDomMatrix, foldPoint, foldSpherePoint, nearbySplatCopies, nearbySplatCopiesS, nearbySplatCopies2, nearbySplatCopiesS2, tangentBasis, MAX_SPLAT_COPIES } from './fluid-domain.js';
 import { slotsFor, permCode } from './color-sym.js';
+import { tcMoves, tcLocate, tcDepth, tcMirrorBeside, tcColorOf } from './tc-kernel.js';
 
 /** At most this many jets on one surface (each costs the engine two passes a frame). */
 export const MAX_JETS = 12;
 /** And at most this many wells (each costs one pass, once in TUNE.every frames). */
 export const MAX_WELLS = 24;
+/**
+ * Under a colouring or a timing ("Time + Color": tc-kernel.js) the fluid's piece is several copies of the surface's
+ * own, and every jet and every well is laid once in each: at most this many then, whole sets of copies only.
+ */
+export const TC_MAX_JETS = 36, TC_MAX_WELLS = 48;
 
 /** The look, in one place. */
 export const TUNE = {
@@ -100,6 +106,17 @@ export const JET_INKS = [
   { name: 'rose',      a: [0.96, 0.22, 0.50], b: [1.00, 0.56, 0.68] },
   { name: 'lime',      a: [0.52, 0.76, 0.06], b: [0.82, 0.92, 0.30] },
 ];
+
+/**
+ * The inks of a colouring of n colours ("Time + Color"), by their numbers in JET_INKS: as far apart round the wheel
+ * as n allows, and the first one azure.
+ */
+const TC_INK_ORDER = {
+  1: [0], 2: [0, 1], 3: [0, 1, 2], 4: [0, 6, 4, 2], 5: [0, 3, 6, 4, 2], 6: [0, 3, 6, 1, 4, 2],
+  7: [0, 3, 6, 1, 4, 7, 2], 8: [0, 3, 6, 1, 4, 7, 2, 5],
+};
+/** The ink of the colour number c of a colouring of n colours. */
+export const tcInk = (n, c) => { const o = TC_INK_ORDER[Math.max(1, Math.min(8, n))]; return JET_INKS[o[((c % o.length) + o.length) % o.length]]; };
 
 const TAU = 2 * Math.PI, I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const transpose = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
@@ -919,7 +936,11 @@ export function buildJets(model, domain, sc = null) {
   };
   const distinctH = (copies, r, at) => distinctCopies(copies, 'q', true, Math.cosh(0.5 * r), at);
   const distinctS = (copies, r, at) => distinctCopies(copies, 'p', false, Math.cos(0.5 * r), at);
-  const nozzles = jetNozzles(model, domain, sc);
+  // (a colouring or a timing is on: the nozzles are those of the surface's own piece, each laid once in every copy
+  // of it that the fluid's piece holds)
+  const tc = domain.tc || null;
+  const nozzles = tc ? tcNozzles(tc, jetNozzles(model, tc.base, sc)) : jetNozzles(model, domain, sc);
+  const maxJets = tc ? TC_MAX_JETS : MAX_JETS, maxWells = tc ? TC_MAX_WELLS : MAX_WELLS;
   const lost = [];
   const sym = K === 'H' && domain.colorSym ? domain.colorSym : null;
   const coded = (copies) => {
@@ -934,7 +955,8 @@ export function buildJets(model, domain, sc = null) {
       const q = foldPoint(domain, [J[2], J[5], J[8]]).q, z = toDisc(q);
       if (!(z[0] * z[0] + z[1] * z[1] < 0.9955)) return null;
       // Drop shallow wells where grid cells exceed wellCoarse * R (avoids slider hopping); keep deep cusp wells.
-      if (!wl.deep && cellAt(domain, z) > TUNE.wellCoarse * R) return null;
+      // (not under a colouring: there every copy of a well stays, or the copies would not be one another's images)
+      if (!wl.deep && !tc && cellAt(domain, z) > TUNE.wellCoarse * R) return null;
       const cs = nearbySplatCopies(domain, q, [0, 0], R, MAX_SPLAT_COPIES);
       // Deep cusp wells need tiny dedup threshold so parabolic copies across the Dirichlet wall stay paired.
       const dedupR = wl.deep ? 2e-3 : R;
@@ -950,13 +972,15 @@ export function buildJets(model, domain, sc = null) {
   // (a well belongs to its feature, not to the feature's jet: a feature out by the rim, whose jet a stand-in has
   // taken over, keeps its wells where it is)
   const keyOf = (o) => `${o.kind}:${o.fi}:${o.part || 0}`, wells = [];
-  for (let ni = 0; ni < nozzles.length && jets.length < MAX_JETS; ni++) {
+  for (let ni = 0; ni < nozzles.length && jets.length < maxJets; ni++) {
     const nz = nozzles[ni], J = nz.J, r = nz.radius, i = jets.length;
     if (!J.every(Number.isFinite)) continue;
     const base = { index: i, kind: nz.kind, fi: nz.fi, order: nz.order, part: nz.part || 0, sway: nz.sway, gain: nz.gain, turn: nz.turn || 0, radius: r, base: nz.base || r, sub: nz.sub || 0, up: nz.up || 0 };
+    if (tc) { base.tcv = nz.tcv; base.src = nz.src; base.tcc = nz.tcc; base.tct = nz.tct || 0; }
     if (K === 'H') {
       const f = foldPoint(domain, [J[2], J[5], J[8]]), q = f.q, z = toDisc(q);
-      if (!(z[0] * z[0] + z[1] * z[1] < 0.985) || cellAt(domain, z) > TUNE.coarse * (nz.base || r)) { lost.push(nz); continue; }
+      // (under a colouring a copy out where the grid is coarse stays too: its jet is blurred there, and it is there)
+      if (!(z[0] * z[0] + z[1] * z[1] < 0.985) || (!tc && cellAt(domain, z) > TUNE.coarse * (nz.base || r))) { lost.push(nz); continue; }
       const tb = tangentBasis(z), t = apply(f.M, [J[0], J[3], J[6]]), l = apply(f.M, [J[1], J[4], J[7]]);
       const ahead = [mdot(t, tb.e1), mdot(t, tb.e2)], left = [mdot(l, tb.e1), mdot(l, tb.e2)];
       jets.push({ ...base, q, ahead, left, copies: coded(distinctH(nearbySplatCopies2(domain, q, ahead, left, r, MAX_SPLAT_COPIES), r, q)) });
@@ -973,7 +997,7 @@ export function buildJets(model, domain, sc = null) {
   // A surface of many handles: its tile runs out to the rim of the disc, where the fluid's grid cannot carry a
   // stream. A feature that stands out there lends its colour to a jet nearer the middle: on a ring round the
   // middle of the fluid's domain, well inside it, each as far from the others as the ring allows, blowing round.
-  if (K === 'H' && lost.length && domain.walls && domain.walls.length) {
+  if (K === 'H' && !tc && lost.length && domain.walls && domain.walls.length) {
     const inr = 0.5 * Math.acosh(Math.max(1, domain.walls[0].w[2])), rho = clamp(0.62 * inr, 0.25, 1.2), step = STEP.H;
     const placed = jets.map((j) => j.q), N = 24;
     const far = (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]));
@@ -1011,27 +1035,37 @@ export function buildJets(model, domain, sc = null) {
   // (the colours: a feature's own, in the order the page colours its features. The second jet of a cusp keeps its
   // first one's, and so does a jet that stands in for a feature out by the rim; jets that share a feature
   // otherwise, as the corners of one crown, take the next colours free.)
-  const used = new Set(), own = new Map();
+  // (under a colouring the copies of one nozzle are one jet many times over: they share its ink)
+  const used = new Set(), own = new Map(), ofSrc = new Map();
   for (const j of jets) {
-    if ((j.sub || j.moved) && own.has(j.fi)) { j.ink = own.get(j.fi); continue; }
+    if (tc && ofSrc.has(j.src)) { j.ink = ofSrc.get(j.src); continue; }
+    if ((j.sub || j.moved) && own.has(j.fi)) { j.ink = own.get(j.fi); if (tc) ofSrc.set(j.src, j.ink); continue; }
     let c = ((j.fi % JET_INKS.length) + JET_INKS.length) % JET_INKS.length;
     for (let s = 0; s < JET_INKS.length && used.has(c); s++) c = (c + 1) % JET_INKS.length;
     used.add(c);
     own.set(j.fi, c);
     j.ink = c;
+    if (tc) ofSrc.set(j.src, c);
   }
   // (the name a jet keeps from one laying to the next, carryJets: its feature, which corner of a crown, which of
-  // the feature's jets it is, and for a stand-in its place on the ring)
+  // the feature's jets it is, for a stand-in its place on the ring, and under a colouring which copy it is)
   const told = new Map();
   for (const j of jets) {
-    const stem = `${j.kind}:${j.fi}:${j.part ? 'c' + j.part : ''}${j.sub ? 's' : ''}${j.moved ? 'm' + j.slot : ''}`, n = told.get(stem) || 0;
+    const stem = `${j.kind}:${j.fi}:${j.part ? 'c' + j.part : ''}${j.sub ? 's' : ''}${j.moved ? 'm' + j.slot : ''}${tc ? '@' + j.tcv : ''}`, n = told.get(stem) || 0;
     told.set(stem, n + 1);
     j.name = `${stem}:${n}`;
   }
-  for (const nz of nozzles) for (const wl of nz.wells || []) {
-    if (wells.length >= MAX_WELLS) break;
-    const w = wellAt(wl);
-    if (w && (w.uv || (w.copies && w.copies.length))) wells.push({ ...w, key: keyOf(nz), fi: nz.fi });
+  // (under a colouring a nozzle's wells are taken in every copy or in none)
+  let wellsOk = true;
+  for (const nz of nozzles) {
+    const list = nz.wells || [];
+    if (tc && nz.tcv === 0) wellsOk = wells.length + tc.N * list.length <= maxWells;
+    if (tc && !wellsOk) continue;
+    for (const wl of list) {
+      if (wells.length >= maxWells) break;
+      const w = wellAt(wl);
+      if (w && (w.uv || (w.copies && w.copies.length))) wells.push({ ...w, key: keyOf(nz), fi: nz.fi, ...(tc ? { tcv: nz.tcv, src: nz.src, tcc: nz.tcc, tct: nz.tct || 0 } : null) });
+    }
   }
   // (a well's ink is its feature's: that of the feature's first jet, or of the jet that stands in for it)
   const inkOf = new Map(), toldW = new Map();
@@ -1054,7 +1088,112 @@ export function buildJets(model, domain, sc = null) {
     jets.forEach((j, i) => { j.cslot = slots.jets[i]; j.beside = slots.walls[i]; j.hue = sym.inks[j.cslot]; });
     wells.forEach((w, i) => { w.cslot = slots.wells[i]; w.hue = sym.inks[w.cslot]; });
   }
+  // A colouring and a timing ("Time + Color", tc-kernel.js): the copy of the value v gives its ink at the time, and
+  // where there are colours in the colour, that the value says. `tph`: how far behind the home copy it runs, as a
+  // part of the period; `hue`: the ink of its colour, in place of its feature's own.
+  if (tc) {
+    // (colours that no generator moves are no colouring: the jets keep their features' own inks, as under a timing alone)
+    const colored = tc.n > 1 && tc.vals.some((v) => v.p.some((x, c) => x !== c));
+    for (const o of [...jets, ...wells]) {
+      o.tph = ((tc.vals[o.tcv].t + (o.tct || 0)) % tc.m) / tc.m;
+      if (colored) { o.tccNow = tcColorOf(tc, o.tcv, o.tcc); o.hue = tcInk(tc.n, o.tccNow); }
+    }
+    return { kind: K, key: domain.key || '', radius: jetRadius(tc.base), jets, wells, tc: { period: tc.period, n: tc.n, m: tc.m, N: tc.N, text: tc.text } };
+  }
   return { kind: K, key: domain.key || '', radius: jetRadius(domain), jets, wells };
+}
+
+/** How far apart two frames stand (a nozzle's place and heading): { pos, dir }, their own points and a point `s` ahead of each. */
+function frameGap(kind, F, G, s) {
+  const gap = (a, b) => (kind === 'H' ? Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]))
+    : kind === 'S' ? Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])))
+      : Math.hypot(a[0] - b[0], a[1] - b[1]));
+  const ahead = (M) => {
+    if (kind === 'E') { const l = Math.hypot(M[0], M[3]) || 1; return [M[2] + (s * M[0]) / l, M[5] + (s * M[3]) / l, 1]; }
+    const c = kind === 'H' ? Math.cosh(s) : Math.cos(s), sn = kind === 'H' ? Math.sinh(s) : Math.sin(s);
+    return [sn * M[0] + c * M[2], sn * M[3] + c * M[5], sn * M[6] + c * M[8]];
+  };
+  return { pos: gap([F[2], F[5], F[8]], [G[2], G[5], G[8]]), dir: gap(ahead(F), ahead(G)) };
+}
+
+/**
+ * The colour and the time a nozzle had on the last piece of surface, for the piece that is that one reshaped
+ * (tc.prev, tc-kernel.js): { c, t } or null where the last piece had no such nozzle there. The nozzle's home frame
+ * J0 is laid over the last piece; the copy of that piece it comes into is found, and there the last piece's own
+ * nozzle of the same feature that stands in the same place with the same heading. A nozzle on a point where copies
+ * meet (a cone point, a corner) stands in several copies at once: the walk goes on round the point, from copy to
+ * copy, to the one where the headings agree.
+ */
+function carriedLabel(tc, key, J0, radius) {
+  const pv = tc.prev, old = pv && pv.tc;
+  if (!old || !old.laid || !old.laid.length) return null;
+  const cands = old.laid.filter((c) => c.key === key);
+  if (!cands.length) return null;
+  const kind = tc.kind, s = kind === 'E' ? Math.max(1e-9, 0.5 * radius) : 0.3, tol = 0.7 * tcDepth(old), N = old.N;
+  const Y = mul(pv.A, J0), loc = tcLocate(old, [Y[2], Y[5], Y[8]]);
+  let best = null, frontier = [{ F: mul(loc.f, Y), vi: loc.vi }];
+  const seen = new Set(), sig = (F) => [F[2], F[5], F[0], F[3]].map((x) => Math.round(x * 2000)).join(',');
+  seen.add(sig(frontier[0].F));
+  for (let depth = 0; depth <= 8 && frontier.length; depth++) {
+    const next = [];
+    for (const st of frontier) {
+      for (const c of cands) {
+        const g = frameGap(kind, st.F, c.J, s);
+        if (g.pos <= tol && (!best || g.pos + g.dir < best.score)) best = { score: g.pos + g.dir, c, vi: st.vi };
+      }
+      if (depth === 8) continue;
+      for (const wl of old.walls) {
+        const F2 = mul(wl.gInv, st.F);
+        if (!cands.some((c) => frameGap(kind, F2, c.J, s).pos <= tol)) continue;
+        const k = sig(F2);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        next.push({ F: F2, vi: old.mul[st.vi * N + wl.vi] });
+      }
+    }
+    frontier = next;
+  }
+  if (!best) return null;
+  const v = old.vals[best.vi];
+  return { c: v.p[best.c.tcc % v.p.length], t: (v.t + (best.c.tct || 0)) % old.m };
+}
+
+/**
+ * The nozzles of the surface's own piece, each laid once in every copy of it ("Time + Color"): whole sets of copies
+ * only, as many nozzles as TC_MAX_JETS has room for. Each copy knows its value (`tcv`), the nozzle it is a copy of
+ * (`src`), and the colour number and the part of the period its nozzle has at home (`tcc`, `tct`). The home ones
+ * are written on the piece's own account (`tc.laid`), for the next piece to take over (carriedLabel).
+ */
+function tcNozzles(tc, nozzles) {
+  const N = tc.N, most = Math.max(1, Math.floor(TC_MAX_JETS / N)), out = [], laid = [];
+  let src = 0;
+  for (const nz of nozzles) {
+    if (src >= most) break;
+    const J = nz.J;
+    if (!J.every(Number.isFinite)) continue;
+    const moves = tcMoves(tc, [J[2], J[5], J[8]]), J0 = mul(moves[0].M, J);
+    // (the colour at home: the first one; but a jet that runs beside a mirror takes one that the mirror keeps, where
+    // there is one, so that the jet and its image across the mirror are one plume of one colour)
+    let tcc = 0, tct = 0;
+    if (tc.n > 1) {
+      const mr = tcMirrorBeside(tc, [J0[2], J0[5], J0[8]]);
+      if (mr && (nz.kind === 'corner' || nz.kind === 'mirror' || mr.dist < 2 * nz.radius)) {
+        const p = tc.vals[mr.vi].p;
+        if (p[0] !== 0) { const kept = p.findIndex((x, c) => x === c); if (kept >= 0) tcc = kept; }
+      }
+    }
+    // (the piece is the last one reshaped by a slider: the nozzle keeps the colour and the time it had there)
+    const key = `${nz.kind}:${nz.fi}:${nz.part || 0}:${nz.sub || 0}`;
+    const was = tc.prev ? carriedLabel(tc, key, J0, nz.radius) : null;
+    if (was) { tcc = was.c; tct = was.t; }
+    laid.push({ key, J: J0, tcc, tct });
+    for (const mv of moves) {
+      out.push({ ...nz, J: mul(mv.M, J), wells: (nz.wells || []).map((wl) => ({ ...wl, J: mul(mv.M, wl.J) })), tcv: mv.vi, src, tcc, tct });
+    }
+    src++;
+  }
+  tc.laid = laid;
+  return out;
 }
 
 /** The ink a jet or a well is drawn in: its own of JET_INKS, or under a colour symmetry the ink of its slot (buildJets). */
@@ -1109,10 +1248,10 @@ const smooth = (x) => x * x * (3 - 2 * x);
 /** How long a well's ink takes to go from one tone of its colour to the other and back (seconds). */
 export const WELL_SEC = 11;
 
-/** The colour of a well at the time t: its feature's ink, drifting slowly between its two tones (a well that changed tone with the bands would blink). */
-export function wellColor(jet, t) {
+/** The colour of a well at the time t: its feature's ink, drifting slowly between its two tones (a well that changed tone with the bands would blink). `period`: under a timing, the one period everything keeps (seconds). */
+export function wellColor(jet, t, period = 0) {
   const ink = inkOfJet(jet);
-  return mix3(ink.a, ink.b, 0.5 + (jet.tone ? -0.5 : 0.5) * Math.sin((TAU * t) / (WELL_SEC + 0.7 * (jet.fi || 0)) + 1.3 * (jet.fi || 0)));
+  return mix3(ink.a, ink.b, 0.5 + (jet.tone ? -0.5 : 0.5) * Math.sin((TAU * t) / (period > 0 ? period : WELL_SEC + 0.7 * (jet.fi || 0)) + 1.3 * (jet.fi || 0)));
 }
 
 /** The colour a jet's ink has at the time t (seconds). */
@@ -1130,10 +1269,11 @@ export function jetColor(jet, t) {
  */
 export const FLASH_SEC = 4.6, FLASH_UP = 0.07, FLASH_DOWN = 0.2, WELL_FLASH_SEC = 6.2, WELL_ON = 0.16;
 const GOLD = 0.6180339887498949, frac = (x) => x - Math.floor(x);
+/** A flash, by how far through its round the jet is (0 to 1): 0 between two flashes, 1 at the peak. */
+const flashAt = (ph) => (ph < FLASH_UP ? smooth(ph / FLASH_UP) : Math.exp(-(ph - FLASH_UP) / FLASH_DOWN));
 /** How far into its flash the jet of number k is at the time t (seconds): 0 between two flashes, 1 at the peak. */
 export function jetFlash(k, t) {
-  const ph = frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k);
-  return ph < FLASH_UP ? smooth(ph / FLASH_UP) : Math.exp(-(ph - FLASH_UP) / FLASH_DOWN);
+  return flashAt(frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k));
 }
 /**
  * Out-of-sync dark-ink contrast phase in [0, 1] for jet `k` at time `t` (Hi-Q 2026-12-05 15:49).
@@ -1142,11 +1282,26 @@ export function jetFlash(k, t) {
  * while leaving both the bright flash peak (ph = 0.07) and the pre-flash tail (ph -> 1.0) untouched.
  */
 export function jetDarkMix(k, t) {
-  const ph = frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k);
+  return darkAt(frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k));
+}
+/** The same, by how far through its round the jet is (0 to 1). */
+function darkAt(ph) {
   if (ph <= 0.54 || ph >= 0.80) return 0;
   if (ph < 0.60) return smooth((ph - 0.54) / 0.06);
   if (ph > 0.74) return smooth((0.80 - ph) / 0.06);
   return 1;
+}
+
+/**
+ * The jets' time under a colouring or a timing ("Time + Color"). Everything a jet does in time (its flash, its sway,
+ * its push, the bands of its two tones) keeps ONE period there, so that the whole of the jets comes round, and the
+ * copy of the value v does at the time t what the home copy did a part τ(v) of the period before. A jet's own place
+ * in the round is its nozzle's, the same in every copy.
+ *   { ph (how far through the round, 0 to 1), a (the same as an angle), tl (its own time, seconds) }
+ */
+export function tcClock(period, tph, t) {
+  const tl = t - (tph || 0) * period, ph = frac(tl / period);
+  return { ph, a: TAU * ph, tl };
 }
 /** A well throws sparks for this part of the time it gives ink (the first, while the ink is at its hottest). */
 export const SPARK_WELL_ON = 0.35;
@@ -1176,20 +1331,35 @@ export function jetPackets(set, t, dt = 1 / 60) {
   const flashing = TUNE.flash > 0, hot = flashing ? clamp(TUNE.hot, 0, 1) : 0;
   const sparking = flashing && !(TUNE.sparkOff > 0);
   const sparkRate = sparking ? Math.max(0, TUNE.sparks) : 0, sparkWell = sparking ? Math.max(0, TUNE.sparkWell) : 0;
+  // (a colouring or a timing is on: one period for everything, and each copy its own part of it behind: tcClock)
+  const tcT = set.tc && set.tc.period > 0 ? set.tc.period : 0, tcBands = tcT > 0 ? 2 * Math.max(1, Math.round(tcT / (2 * TUNE.band))) : 0;
+  const wellSlot0 = Math.max(MAX_JETS, nj), sparkSlots = SPARK_EMITTERS - 4;
   for (let ji = 0; ji < nj; ji++) {
     const j = jets[ji];
     const k = j.index, r = j.wide === undefined ? j.radius : j.wide, live = j.live === undefined ? 1 : smooth(clamp(j.live, 0, 1));
     const u0 = speed * (j.base || r);
     const u = (j.up && upMin > u0 ? upMin : u0) * j.gain;
-    const fl = flashing ? jetFlash(k, t) : 0;
-    const wave = flashing ? 0.58 + 1.05 * fl : 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
+    let fl, wave, ang, ph, dark;
+    if (tcT > 0) {
+      const s = j.src || 0, ck = tcClock(tcT, j.tph, t), fph = frac(ck.ph + GOLD * s);
+      fl = flashing ? flashAt(fph) : 0;
+      wave = flashing ? 0.58 + 1.05 * fl : 0.78 + 0.22 * Math.sin(ck.a + 1.7 * s);
+      ang = swayTune * j.sway * Math.sin(ck.a + 2.4 * s) + (j.turn ? 0.25 * j.turn * Math.sin(2 * ck.a + s) : 0);
+      ph = frac(0.5 * (tcBands * ck.ph + 0.37 * s)) * 2;
+      dark = flashing ? darkAt(fph) : 0;
+    } else {
+      fl = flashing ? jetFlash(k, t) : 0;
+      wave = flashing ? 0.58 + 1.05 * fl : 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
+      ang = swayTune * j.sway * Math.sin(tauT / (SWAY_SEC + 0.83 * k) + 2.4 * k) + (j.turn ? 0.25 * j.turn * Math.sin(tauT * invSway26 + k) : 0);
+      ph = (t * invBand + 0.37 * k) % 2;
+      dark = flashing ? jetDarkMix(k, t) : 0;
+    }
     const push = ((u * u) / (2 * r)) * step * wave * live;
-    const ang = swayTune * j.sway * Math.sin(tauT / (SWAY_SEC + 0.83 * k) + 2.4 * k) + (j.turn ? 0.25 * j.turn * Math.sin(tauT * invSway26 + k) : 0);
     const ca = push * Math.cos(ang), sa = push * Math.sin(ang);
     const ink = inkOfJet(j);
-    const ph = (t * invBand + 0.37 * k) % 2, tri = ph < 1 ? ph : 2 - ph;
+    const tri = ph < 1 ? ph : 2 - ph;
     const color = mix3(ink.a, ink.b, smooth(clamp((tri - 0.3) / 0.4, 0, 1)));
-    const darkMix = (flashing && hot > 0 && TUNE.darkPlume > 0) ? clamp(TUNE.darkPlume, 0, 1) * jetDarkMix(k, t) : 0;
+    const darkMix = (flashing && hot > 0 && TUNE.darkPlume > 0) ? clamp(TUNE.darkPlume, 0, 1) * dark : 0;
     if (darkMix > 0) mixTo(color, DARK_PLUME_INK, darkMix);
     else if (hot > 0 && fl > 0) mixWhite(color, hot * fl * fl);
     const dyeRadius = inkTune * r * (0.34 + 0.66 * live) * (flashing ? (darkMix > 0 ? 0.72 + 0.14 * darkMix : 0.8 + 0.45 * fl) : 1);
@@ -1205,7 +1375,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
       }
       out[ji] = isH ? { kind: 'H', copies, color, radius: r, dyeRadius } : { kind: 'S', splats: copies, copies, color, radius: r, dyeRadius };
     }
-    if (sparkRate > 0 && kind !== 'S' && fl > 0.15 && live > 0.5) {
+    if (sparkRate > 0 && kind !== 'S' && fl > 0.15 && live > 0.5 && ji < sparkSlots) {
       const n = Math.floor((j.sparkAcc = (j.sparkAcc || 0) + sparkRate * fl * fl * step));
       if (n > 0) {
         j.sparkAcc -= n;
@@ -1216,20 +1386,21 @@ export function jetPackets(set, t, dt = 1 / 60) {
   for (const wl of set.wells || []) {
     if ((tick + 3 * wl.index) % every) continue;
     const live = wl.live === undefined ? 1 : smooth(clamp(wl.live, 0, 1));
-    const wph = flashing ? wellPhase(wl.index, t) : 0;
+    const wck = tcT > 0 ? tcClock(tcT, wl.tph, t) : null;
+    const wph = !flashing ? 0 : wck ? frac(wck.ph + GOLD * (wl.src || 0) + 0.31) : wellPhase(wl.index, t);
     if (!(live > 0) || (flashing && wph >= WELL_ON)) continue;
-    const R = wl.radius * (0.2 + 0.8 * live), color = wellColor(wl, t);
+    const R = wl.radius * (0.2 + 0.8 * live), color = wck ? wellColor(wl, wck.tl, tcT) : wellColor(wl, t);
     if (hot > 0) mixWhite(color, hot * (wl.deep > 0 ? 0.25 : 1) * 0.9 * (1 - wph / WELL_ON));
     const pkt = set.kind === 'E'
       ? { kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true }
       : set.kind === 'H'
         ? { kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 }
         : { kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true };
-    if (sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wl.index < SPARK_EMITTERS - MAX_JETS - 4) {
+    if (sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wellSlot0 + wl.index < sparkSlots) {
       const n = Math.floor((wl.sparkAcc = (wl.sparkAcc || 0) + sparkWell * step * every));
       if (n > 0) {
         wl.sparkAcc -= n;
-        Object.assign(pkt, { sparks: n, sparkFrom: MAX_JETS + wl.index, sparkRadial: 1, sparkKick: TUNE.sparkWellKick * wl.radius, sparkRho: 0.5 * wl.radius, sparkSize: (TUNE.sparkSize * wl.radius) / Math.max(0.5, TUNE.well), sparkTint: sparkTint(inkOfJet(wl)) });
+        Object.assign(pkt, { sparks: n, sparkFrom: wellSlot0 + wl.index, sparkRadial: 1, sparkKick: TUNE.sparkWellKick * wl.radius, sparkRho: 0.5 * wl.radius, sparkSize: (TUNE.sparkSize * wl.radius) / Math.max(0.5, TUNE.well), sparkTint: sparkTint(inkOfJet(wl)) });
       }
     }
     out.push(pkt);

@@ -1,0 +1,198 @@
+// A colouring and a timing on a surface ("Time + Color"): the fluid's piece is the kernel's, and the jets laid on it
+// are carried into themselves by every generator, with the colour and the time that the generator was given.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeModel } from '../src/model.js';
+import { buildFluidDomain, tcSigOf, domainShapeKey, picToDomMatrix, foldPoint, foldSpherePoint } from '../src/fluid-domain.js';
+import { tcSet, tcClear, tcInfo, tcParse, tcText, tcImages } from '../src/tc-store.js';
+import { tcGens, tcGenSets, tcRows, tcLocate } from '../src/tc-kernel.js';
+import { buildJets, jetPackets, TC_MAX_JETS } from '../src/jets.js';
+import { apply3, mul3, offsetsFit } from '../src/tc-group.js';
+
+/** The surface `sig` with the assignment `text` on: { m, base, baseJets, d, js, gens, images }. */
+function lay(sig, text) {
+  const m = makeModel(sig);
+  tcClear();
+  const base = buildFluidDomain(m), baseJets = buildJets(m, base);
+  const a = tcParse(text);
+  assert.ok(a, 'the text of the assignment reads');
+  tcSet({ ...a, sig: tcSigOf(m) });
+  const d = buildFluidDomain(m);
+  const gens = tcGens(base, a.set);
+  return { m, base, baseJets, d, js: d && d.tc ? buildJets(m, d) : null, gens, images: tcImages(a, gens.length), a };
+}
+
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const wrap = (x) => x - Math.floor(x);
+const wrapD = (x) => x - Math.round(x);
+
+/** Where a jet stands, in the coordinates of its domain's own plane, sphere or hyperboloid. */
+function placeOf(d, j) {
+  if (d.kind === 'H') return j.q;
+  if (d.kind === 'S') return j.p;
+  return [j.uv[0] * d.e1[0] + j.uv[1] * d.e2[0], j.uv[0] * d.e1[1] + j.uv[1] * d.e2[1], 1];
+}
+
+/** Whether the points a and b of the domain's space are one point of the fluid's piece (images by a symmetry that costs nothing). */
+function samePlace(d, a, b) {
+  if (d.kind === 'H') {
+    const fa = foldPoint(d, a).q, fb = foldPoint(d, b).q;
+    return Math.hypot(fa[0] - fb[0], fa[1] - fb[1]) < 1e-6 * (1 + fa[2]);
+  }
+  if (d.kind === 'S') {
+    const fa = foldSpherePoint(d, a).q, fb = foldSpherePoint(d, b).q;
+    return Math.hypot(fa[0] - fb[0], fa[1] - fb[1], fa[2] - fb[2]) < 1e-7;
+  }
+  const uv = (p) => [d.inv[0] * p[0] + d.inv[1] * p[1], d.inv[2] * p[0] + d.inv[3] * p[1]];
+  const ua = uv(a), ub = uv(b);
+  return d.syms.some((s) => {
+    const du = wrapD(s.M[0] * ua[0] + s.M[1] * ua[1] + s.t[0] - ub[0]), dv = wrapD(s.M[2] * ua[0] + s.M[3] * ua[1] + s.t[1] - ub[1]);
+    return Math.hypot(du * d.e1[0] + dv * d.e2[0], du * d.e1[1] + dv * d.e2[1]) < 1e-7;
+  });
+}
+
+/**
+ * Every generator carries the jets into the jets: the image of each one stands where a copy of the same nozzle
+ * stands, and that copy has the colour the generator's permutation gives and runs the generator's part of the
+ * period behind.
+ */
+function assertCarried(lay0, label) {
+  const { d, js, gens, images, a } = lay0;
+  assert.ok(d && d.tc && js, `${label}: the assignment is met (${tcInfo().problem})`);
+  const N = d.tc.N;
+  assert.equal(js.jets.length % N, 0, `${label}: whole sets of copies`);
+  for (let g = 0; g < gens.length; g++) {
+    const M = gens[g].M, im = images[g];
+    for (const j of js.jets) {
+      const at = apply3(M, placeOf(d, j));
+      const hit = js.jets.filter((o) => o.src === j.src && samePlace(d, at, placeOf(d, o)));
+      assert.equal(hit.length, 1, `${label}: generator ${gens[g].name} carries the jet ${j.name} onto one copy of its nozzle (found ${hit.length})`);
+      const o = hit[0];
+      if (a.n > 1) assert.equal(o.tccNow, im.p[j.tccNow], `${label}: ${gens[g].name} gives the jet ${j.name} its colour`);
+      assert.ok(near(wrapD(o.tph - j.tph - im.t / a.m), 0, 1e-9), `${label}: ${gens[g].name} sets the jet ${j.name} back by its part of the period`);
+    }
+  }
+}
+
+test('the sphere: ∗532 in two colours, every mirror changing the colour', () => {
+  const L = lay('*532', 'c2.1.1.1');
+  assert.equal(L.d.tc.N, 2);
+  assert.equal(L.d.group.length, 60);
+  assert.equal(L.js.jets.length, 2 * L.baseJets.jets.length);
+  assertCarried(L, '∗532');
+  tcClear();
+});
+
+test('the plane: ∗632, 333, 632, ∗442 and a torus under colours and times', () => {
+  for (const [sig, text, index] of [
+    ['*632', 'c2.1.0.1', 2], ['*632', 'c2.1.1.1_t2.1.1.1', 2], ['*632', 'c2.0.1.0_t2.1.0.1', 4],
+    ['333', 'c3.1.1', 3], ['333', 't3.1.2', 3], ['632', 'c6.1.2', 6], ['632', 'c3.2.1', 3],
+    ['*442', 'c2.1.0.1', 2], ['*442', 'c2.1.1.0_t2.0.0.1', 4], ['o', 't3.1.0', 3], ['o', 'c2.1.1_t3.0.1', 6],
+    ['**', 'c2.1.0.0', 2], ['*x', 't2.0.1', 2], ['2222', 'c2.1.1.0', 2],
+  ]) {
+    const L = lay(sig, text);
+    assert.ok(L.d.tc, `${sig} ${text}: ${tcInfo().problem}`);
+    assert.equal(L.d.tc.N, index, `${sig} ${text}: as many copies as values`);
+    // (the torus of the slides that cost nothing, with its symmetries, is as many of the surface's pieces as before, times the copies)
+    const cell = Math.abs(L.d.e1[0] * L.d.e2[1] - L.d.e1[1] * L.d.e2[0]), cell0 = Math.abs(L.base.e1[0] * L.base.e2[1] - L.base.e1[1] * L.base.e2[0]);
+    assert.ok(near(cell / L.d.syms.length, index * cell0 / L.base.syms.length, 1e-9 * cell), `${sig} ${text}: the piece is ${index} of the surface's`);
+    assert.ok(L.d.Ginv && L.d.Ginv.length === 3 && !('gaussU' in L.d), `${sig} ${text}: the torus has its own metric`);
+    assertCarried(L, `${sig} ${text}`);
+    const pk = jetPackets(L.js, 1.234, 1 / 60);
+    assert.ok(pk.length >= L.js.jets.length && pk.every((p) => p.color.every(Number.isFinite)), `${sig} ${text}: the packets are whole`);
+  }
+  tcClear();
+});
+
+test('hyperbolic surfaces: ∗237, ∗238, 2223 and 237 under colours and times', () => {
+  for (const [sig, text, index] of [
+    ['*237', 'c2.1.1.1', 2], ['*237', 't2.1.1.1', 2], ['*238', 'c2.1.0.0', 2], ['*238', 'c2.0.1.1_t2.1.0.0', 4],
+    ['2223', 'c2.0.1.1', 2], ['2223', 'c2.0.1.0_t2.0.0.1', 4], ['*245', 'c2.1.1.1', 2], ['2*32', 'c2.1.1.0', 2], ['*2223', 'c2.1.0.1.0', 2],
+  ]) {
+    const L = lay(sig, text);
+    if (!L.d.tc) { assert.fail(`${sig} ${text}: ${tcInfo().problem} (rows ${JSON.stringify(tcRows(L.base, 0))})`); }
+    assert.equal(L.d.tc.N, index, `${sig} ${text}: as many copies as values`);
+    assert.ok(near(L.d.area, index * L.base.area, 1e-9), `${sig} ${text}: the piece is ${index} of the surface's`);
+    assert.ok(L.d.walls.length >= 3 && L.d.walls.length <= 48 && L.d.rMaxP < 0.93, `${sig} ${text}: a piece the fluid can keep`);
+    assertCarried(L, `${sig} ${text}`);
+    const P = picToDomMatrix(L.m, L.d);
+    assert.ok(P.M.every(Number.isFinite), `${sig} ${text}: the view reaches the piece`);
+  }
+  tcClear();
+});
+
+test('an assignment that fits no map is refused, and says which relation fails', () => {
+  const L = lay('*632', 'c2.1.0.0');
+  assert.ok(!L.d.tc, 'the surface keeps its own piece');
+  assert.match(tcInfo().problem, /do not fit the group/);
+  assert.equal(L.d.syms.length, 12);
+  // (and the key of the fluid's piece tells the assignments apart)
+  const k1 = domainShapeKey(L.m);
+  tcClear();
+  assert.notEqual(k1, domainShapeKey(L.m));
+});
+
+test('a smaller set of generators: ∗632 by a mirror and a sixth of a turn', () => {
+  const m = makeModel('*632');
+  tcClear();
+  const base = buildFluidDomain(m), sets = tcGenSets(base);
+  assert.equal(sets.length, 2);
+  assert.deepEqual(sets[1].map((g) => g.what.type).sort(), ['mirror', 'turn']);
+  const rows = tcRows(base, 1);
+  // (two colours: the mirror may change them or not, and the turn too, but not every pair fits)
+  const fits = [];
+  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) if (offsetsFit(rows, [x, y], 2)) fits.push('' + x + y);
+  for (const f of fits) {
+    if (f === '00') continue;
+    const L = lay('*632', `g1_c2.${f[0]}.${f[1]}`);
+    assert.ok(L.d.tc, `g1 c2 ${f}: ${tcInfo().problem}`);
+    assertCarried(L, `∗632 by two generators, ${f}`);
+  }
+  // (and what the rows refuse, the check refuses)
+  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) {
+    if (fits.includes('' + x + y) || (!x && !y)) continue;
+    const L = lay('*632', `g1_c2.${x}.${y}`);
+    assert.ok(!L.d.tc, `g1 c2 ${x}${y} is refused`);
+  }
+  assert.ok(fits.length >= 3, 'the mirror, the turn, or both may change the two colours');
+  tcClear();
+});
+
+test('permutations: ∗238 in three colours', () => {
+  const m = makeModel('*238');
+  tcClear();
+  const base = buildFluidDomain(m), gens = tcGens(base, 0);
+  // the three mirrors; two of them meet at the corner of order 8
+  assert.deepEqual(gens.map((g) => g.what.type), ['mirror', 'mirror', 'mirror']);
+  // (try every way to give each mirror nothing or one of the three swaps; some fit, and those that reach all three
+  // colours make six copies)
+  const swaps = ['012', '102', '021', '210'];
+  let fit = 0, six = 0;
+  for (const x of swaps) for (const y of swaps) for (const z of swaps) {
+    if (x === '012' && y === '012' && z === '012') continue;
+    const L = lay('*238', `p3.${x}.${y}.${z}`);
+    if (!L.d.tc) continue;
+    fit++;
+    if (L.d.tc.N === 6) { six++; if (six <= 2) assertCarried(L, `∗238 ${x} ${y} ${z}`); }
+  }
+  assert.ok(fit > 0 && six > 0, `some permutations fit (${fit}), some with all of S3 (${six})`);
+  tcClear();
+});
+
+test('the jets under a timing keep one period', () => {
+  const L = lay('*632', 'c2.1.1.1_t2.1.1.1');
+  const T = L.js.tc.period;
+  const a = jetPackets(L.js, 2.5, 1 / 60), b = jetPackets(L.js, 2.5 + T, 1 / 60);
+  for (let i = 0; i < L.js.jets.length; i++) {
+    assert.ok(Math.hypot(a[i].v[0] - b[i].v[0], a[i].v[1] - b[i].v[1]) < 1e-9, 'the push comes round');
+    assert.ok(a[i].color.every((c, k) => Math.abs(c - b[i].color[k]) < 1e-9), 'the colour comes round');
+  }
+  // a copy half a period behind does now what the home copy did half a period ago
+  const home = L.js.jets.find((j) => j.src === 0 && j.tph === 0), late = L.js.jets.find((j) => j.src === 0 && Math.abs(j.tph - 0.5) < 1e-9);
+  assert.ok(home && late);
+  const now = jetPackets(L.js, 4.0, 1 / 60), then = jetPackets(L.js, 4.0 - T / 2, 1 / 60);
+  const sp = (p) => Math.hypot(p.v[0], p.v[1]);
+  assert.ok(Math.abs(sp(now[late.index]) - sp(then[home.index])) < 1e-9, 'the late copy pushes as the home one did');
+  assert.ok(L.js.jets.length <= TC_MAX_JETS);
+  tcClear();
+});

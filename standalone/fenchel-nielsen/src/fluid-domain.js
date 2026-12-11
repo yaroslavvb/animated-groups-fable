@@ -6,6 +6,8 @@ import { ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, toOrigin, 
 import { geometry, TileSet, areaOf, inCollar, keyOf, cusped, tx, star238cWallSwapsFromMats, applyColorSwap } from './tree.js';
 import { Seen, acquireSeen, releaseSeen, norm3, foldPoint } from './fluid-domain-splats.js';
 import { SYM_INKS, inkBasis } from './color-sym.js';
+import { tcPlan, tcApplies } from './tc-kernel.js';
+import { tcGet, tcText, tcIsPlain, tcSetInfo, tcInfo, tcLive, tcUid } from './tc-store.js';
 
 export { star238cWallSwapsFromMats, applyColorSwap };
 export {
@@ -315,17 +317,45 @@ function clipKleinDomain(els, preOrder = null) {
 }
 
 /**
+ * The surface a colouring and a timing belong to (tc-store.js: "Time + Color"): its kind and its signature. An
+ * assignment made on one surface is not looked at on another.
+ */
+export function tcSigOf(model) {
+  if (!model || model.kind === 'B' || !model.st) return '';
+  const st = model.st;
+  if (model.kind === 'S') return 'S|' + (st.key || '');
+  if (model.kind === 'E') return model.euclid ? 'E|' + (st.key || '') : 'E|2222:' + (Array.isArray(st.pair) ? st.pair.join(',') : '');
+  return 'H|' + sigText(model);
+}
+
+/**
+ * What the assignment that is on adds to a domain's key ('' if none is on for this surface): a change of it is a
+ * change of the fluid's piece. Its number, not its text: when a slider reshapes the surface the same assignment is
+ * said in other generators (tc-kernel.js), and the fluid's piece is still the same one, reshaped.
+ */
+export function tcKeySuffix(model) {
+  const a = tcGet();
+  return tcLive() && a.sig && !tcIsPlain(a) && a.sig === tcSigOf(model) ? '#tc' + tcUid() : '';
+}
+/** The assignment that is on for this surface as the address says it (tc-store.js, tcText), or ''. */
+export function tcAddressText(model) {
+  const a = tcGet();
+  return tcLive() && a.sig && !tcIsPlain(a) && a.sig === tcSigOf(model) ? tcText(a) : '';
+}
+
+/**
  * Intrinsic shape key independent of `st.view` and `st.root`.
  */
 export function domainShapeKey(model) {
   const st = model.st;
   if (model.kind === 'B') return 'B|' + (st.key || '');
-  if (model.kind === 'S') return 'S|' + (st.key || '');
+  const tcs = tcKeySuffix(model);
+  if (model.kind === 'S') return 'S|' + (st.key || '') + tcs;
   if (model.kind === 'E') {
-    if (model.euclid) return 'E|' + st.key + '|' + Number(st.len || 0).toFixed(6) + '|' + Number(st.tw || 0).toFixed(6);
-    return 'E|' + st.len.toFixed(6) + '|' + st.tw.toFixed(6) + '|' + st.pair.join(',');
+    if (model.euclid) return 'E|' + st.key + tcs + '|' + Number(st.len || 0).toFixed(6) + '|' + Number(st.tw || 0).toFixed(6);
+    return 'E|' + st.len.toFixed(6) + '|' + st.tw.toFixed(6) + '|' + st.pair.join(',') + tcs;
   }
-  if (st.elementary) return `H|${sigText(model)}|elem|${Number(st.cuts[1].len).toFixed(6)}`;
+  if (st.elementary) return `H|${sigText(model)}${tcs}|elem|${Number(st.cuts[1].len).toFixed(6)}`;
   const pantsKey = st.pants.map((pp) => pp.map(keyOf).join(',')).join(';');
   const cutsKey = Object.keys(st.cuts)
     .sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b)))
@@ -334,7 +364,7 @@ export function domainShapeKey(model) {
       return `${id}:${Number(c.len).toFixed(6)}:${Number(c.tw).toFixed(6)}:${c.vis ? 1 : 0}`;
     })
     .join('|');
-  return `H|${sigText(model)}|${pantsKey}|${cutsKey}`;
+  return `H|${sigText(model)}${tcs}|${pantsKey}|${cutsKey}`;
 }
 
 function fallbackSphereGroup(st) {
@@ -544,7 +574,113 @@ function computeNbCentres(geo) {
   return { nbCentres, nbFlips };
 }
 
+/**
+ * The fluid's piece of surface. Where a colouring or a timing is on for this surface ("Time + Color": tc-store.js),
+ * the piece is that of the symmetries that cost nothing, as many copies of the surface's own piece as the assignment
+ * has values, and it carries `tc`: what the jets and the view need to lay each copy in its colour and at its time
+ * (tc-kernel.js). Where the assignment cannot be met, the surface's own piece is given and tcInfo() says why.
+ */
+// (an assignment that the fluid could not take on a piece of surface: on the same surface reshaped it is tried again
+// only now and then, so that a slider does not wait for a piece that will not be made)
+let tcRefused = null, tcRetryMs = 350;
+const tcNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+/** How long a refused assignment waits before it is tried on the surface reshaped (ms; 0: every time, as the tests want it). */
+export const tcSetRetryMs = (ms) => { tcRetryMs = Math.max(0, Number(ms) || 0); };
+
 export function buildFluidDomain(model) {
+  const base = buildBaseDomain(model);
+  if (!base) return base;
+  const sig = tcSigOf(model);
+  base.tcSig = sig;
+  if (!tcApplies(sig)) return base;
+  const uid = tcUid();
+  const refuse = (problem) => { tcSetInfo({ sig, problem, index: 1 }); tcRefused = { sig, uid, key: base.key, at: tcNow() }; return base; };
+  if (tcRefused && tcRefused.sig === sig && tcRefused.uid === uid && tcRefused.key !== base.key && tcNow() - tcRefused.at < tcRetryMs) return base;
+  if (model.st && model.st.colorSym) return refuse('This surface has a colouring of its own.');
+  // (how the surface's pairs of pants stand in the picture, and which they are: with these the assignment is followed
+  // from the last piece of surface to this one while a slider reshapes it)
+  let link = null;
+  if (model.kind === 'H' && model.st && !model.st.elementary && Array.isArray(model.st.pants)) {
+    const geo = model.geo || geometry(model.st);
+    link = { frames: geo.M, pantsKey: model.st.pants.map((pp) => pp.map(keyOf).join(',')).join(';') };
+  }
+  let plan = null;
+  try { plan = tcPlan(base, sig, link); } catch (err) { return refuse('The offsets could not be worked out on this surface.'); }
+  if (!plan) { if (tcInfo().sig === sig && tcInfo().problem) tcRefused = { sig, uid, key: base.key, at: tcNow() }; return base; }
+  tcRefused = null;
+  if (plan.kind === 'S') return plan.domain;
+  if (plan.kind === 'E') {
+    const d = plan.domain;
+    d.Ginv = euclidGinv(d.inv);
+    delete d.gaussU; delete d.gaussPair;
+    return d;
+  }
+  const out = kernelDomainH(base, plan);
+  if (typeof out === 'string') return refuse(out);
+  return out;
+}
+
+/** The Poincaré disc's radius beyond which a piece of surface is too large for the fluid's one grid. */
+const KERNEL_RMAX = 0.93;
+
+/**
+ * The piece of surface of the symmetries that cost nothing (hyperbolic surfaces): the Dirichlet piece of that
+ * subgroup round the same point as the surface's own. Its elements are found by walking over the walls of the
+ * surface's own piece, each wall carrying the value of the symmetry across it (tc.walls); every element within a
+ * distance is reached by such a walk through elements no farther. Gives the domain, or a sentence that says why not.
+ */
+function kernelDomainH(base, plan) {
+  const tc = plan.tc, N = tc.N, gw = tc.walls, nW = gw.length;
+  if (base.hasFunnel || base.hasIdeal || (base.cusps && base.cusps.length)) return 'Not yet on a surface with a cusp or a funnel.';
+  if (!(base.area > 0) || !nW) return 'This surface has no piece to copy.';
+  const area = base.area * N;
+  const els = [], all = [{ g: [1, 0, 0, 0, 1, 0, 0, 0, 1], vi: 0, flip: false }];
+  const seen = acquireSeen(2e-3, 4096);
+  let poly = null, exact = false;
+  // (a round piece of this area reaches this far; the walls stand at up to twice that, and no piece is round)
+  const round = Math.acosh(1 + area / (2 * Math.PI));
+  try {
+    seen.addXYZ(0, 0, 1, false);
+    for (let R = Math.max(2.2, 2 * round + 0.6); R <= 11.5 && !exact; R += 1.3) {
+      const zLim = Math.cosh(R);
+      for (let h = 0; h < all.length && all.length < 60000; h++) {
+        const a = all[h], g = a.g;
+        for (let i = 0; i < nW; i++) {
+          const wg = gw[i].g, z = g[6] * wg[2] + g[7] * wg[5] + g[8] * wg[8];
+          if (!(z <= zLim)) continue;
+          const flip = a.flip !== (det(wg) < 0);
+          if (!seen.addXYZ(g[0] * wg[2] + g[1] * wg[5] + g[2] * wg[8], g[3] * wg[2] + g[4] * wg[5] + g[5] * wg[8], z, flip)) continue;
+          const gn = tidy(mul(g, wg)), vi = tc.mul[a.vi * N + gw[i].vi];
+          all.push({ g: gn, vi, flip });
+          if (vi === 0 && gn[8] > 1 + 1e-6) els.push({ id: els.length, g: gn, w: [gn[2], gn[5], gn[8]], flip, hops: 0, err: o21Err(gn) });
+        }
+      }
+      if (els.length < 3) continue;
+      poly = clipKleinDomain(els);
+      exact = !!poly && isCompactExactArea(poly, area);
+      if (all.length >= 60000) break;
+    }
+  } finally {
+    releaseSeen(seen);
+  }
+  if (!poly || !exact) return 'The piece of surface that ' + N + ' copies make did not close.';
+  const walls = collectPolyWalls(els, poly, false);
+  if (!walls) return 'The piece of surface that ' + N + ' copies make has more than ' + MAX_FLUID_WALLS + ' walls.';
+  const [, rMaxP] = polyMaxRadii(poly);
+  if (!(rMaxP < KERNEL_RMAX)) return 'The piece of surface that ' + N + ' copies make is too large for the fluid.';
+  const rBox = Math.min(0.96, Math.max(rMaxP * 1.14, rMaxP + 0.06));
+  const { domCenter, domHalf } = polyBoundingBox(poly, rBox, 0.98);
+  return {
+    kind: 'H', key: base.key, domPants: base.domPants, p0: base.p0, C0: base.C0, C0inv: base.C0inv,
+    walls, rMaxP, rBox, domCenter, domHalf, hasIdeal: false, hasFunnel: false, cusps: [],
+    splatRadius: base.splatRadius, area, tc,
+  };
+}
+
+/** The surface's own piece for the fluid, whatever colouring or timing is on (the dialog reads the generators off it). */
+export const baseFluidDomain = (model) => { const base = buildBaseDomain(model); if (base) base.tcSig = tcSigOf(model); return base; };
+
+function buildBaseDomain(model) {
   if (!model || model.kind === 'B') return null;
   const key = domainShapeKey(model);
 

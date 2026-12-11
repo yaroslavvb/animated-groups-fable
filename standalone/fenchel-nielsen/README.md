@@ -12488,6 +12488,10 @@ and the Spacesheep copy the same. Against the Pages address the two sections run
 
 ## One scale: the Multiscale box (Tue 8 Dec 2026)
 
+*(Thu 10 Dec 2026: the box is gone from the page. "Time + Color" stands where it stood, on his word "replace
+multiscale checkbox (shoudl be fixed to off by default)"; the page is at one scale, no address says or sets it,
+and `fn.fluid.multiscale(true)` still tells the fluid otherwise. What follows is as it was written.)*
+
 His note of Tue 8 Dec 2026, about 12:55, typed in the session (and a minute later: "this is for
 …/fenchel-nielsen-cut.html app"):
 
@@ -14883,7 +14887,327 @@ I looked at the journey of fourteen surfaces as fourteen stills each, by day, at
 same as the build to the character, and GitHub Pages served the committed build byte for byte at 15:48. The new
 section and the section of the seventeen wallpapers, run from the mini against the Pages address: 29 of 29.
 
+## Time + Color (Thu 10 Dec 2026)
+
+**His words**, typed in the session on Thu 10 Dec 2026:
+
+> I want a new selector for Jets called Time added to …/fenchel-nielsen-cut.html . add a new controlled to select
+> colors for the colorings for their color groups. I want you to replace multiscale checkbox (shoudl be fixed to off
+> by default) by new control which allows me to specify coloring of the group. I want to implement a subset of
+> colorings in https://github.com/vbulatov2011/colorsym-catalog with a simplified notation which only allows cyclic
+> colorings. Two aspects of the control: 1. I want to see the list of generators, and then for each generator, I
+> specify an offset. 2. The colorings are cyclic, so I can do an offset. For each generator, it can give me a choice
+> of what offset to do under action of that generator. And then maybe I need a way to select. When I click Time +
+> Color, I have a dialog with two tabs: Type, Time, and another one called Color. I'll just have a list of generators
+> there, and for each, I can specify an offset. Meanwhile, for colorings I can select an offset, but there is a
+> checkbox which unlocks generic color permutations and the dialog there lets me select a permutation for each
+> generator. Give a nice interface for selecting a permutation. Additionally, "Out of the 146 entries … in your
+> Fenchel–Nielsen catalog (famous-data.js), 20 distinct groups … can be generated with strictly fewer generators than
+> their standard orbifold / Coxeter presentation (d(G) < s(G)), just like ∗632 dropping from 3 mirrors to 2
+> generators.". So in that case, I should have a selector which lets me select the minimal generator set. For
+> instance *632 has a regular set of three mirrors, but there is also another generator set. Hovering over the
+> generator should help me visualize what the generator is doing geometrically.
+
+And a little later: "Note that it's both time and color. The time should specify an offset, like I've had in
+animations in …/correspondence-p4g.html and find a periodic solution . So this may need a solver, we talked about
+the time-symmetric solver in https://spacesheep.dev/@yaroslavvb/clockwork-orbits". ("Type, Time" I read as "Time":
+two tabs, Time and Color.)
+
+**Now.** In the list of prints of the Jets, where the Multiscale box stood, there is a key, **Time + Color**. It
+opens a card with two tabs.
+
+- **Time.** The period is cut into 2, 3, 4, 5, 6, 8 or 12 parts, and each generator of the surface's group is
+  given an offset in those parts: across that generator the picture plays that much later.
+- **Color.** There are 2 to 8 colours, and each generator is given an offset: across it every colour goes that
+  many on, round the cycle. With **Any permutation** ticked each generator has a permutation instead.
+- **Generators.** Where the group can be given by fewer generators than its standard set, a row offers both
+  sets: for `∗632` "3 mirrors" and "mirror + 6-fold rotation". Switching says the same assignment in the other
+  set's generators; the picture does not change.
+- **A generator under the pointer** (or with the keyboard in its row, or tapped on a touch screen) is drawn over
+  the picture: the surface's piece, its copy, the generator's line or centre, and the way of one point.
+
+The picture wanted is one law: with $\varphi = (\sigma, \tau)$ the map from the group $G$ to a permutation of
+the $n$ colours and an offset in $\mathbb{Z}/m$,
+
+$$\text{ink}(g\,x,\; t + \tfrac{\tau(g)}{m}\,T) \;=\; \sigma(g)\cdot \text{ink}(x,\,t) \qquad \text{for every } g \in G .$$
+
+A cyclic colouring is $\sigma(g) = $ a shift of the cycle, which is what an offset says. The period $T$ is 6
+seconds for every jet while an assignment is on (`TC_PERIOD`, `src/tc-store.js`).
+
+### What an assignment means for the fluid
+
+The symmetries that cost nothing, $K = \ker\varphi$, are a group of their own, of index $N = |\varphi(G)|$, and
+the fluid runs on **its** piece of surface: $N$ copies of the surface's own piece. Each jet is laid once in each
+copy, in the colour and at the time that copy's value says. The engine is as it was: it is handed a larger piece,
+with more jets on it. (`src/tc-kernel.js`; at most 24 copies, `TC_MAX_INDEX`.)
+
+- *The plane*: the slides in $K$ are a lattice of their own, and the fluid's torus is its cell, with the
+  symmetries of $K$ on it.
+- *The sphere*: the fluid's group is $K$'s elements.
+- *The hyperbolic plane*: the Dirichlet piece of $K$ round the same point as the surface's own, found by walking
+  over the walls of the surface's piece, each wall carrying the value of the symmetry across it
+  (`kernelDomainH`, `src/fluid-domain.js`). It must close with $N$ times the surface's area, have no more walls
+  than the fluid takes, and reach no farther than 0.93 of the disc; otherwise the card says why not.
+
+The colours are numbers 0 to $n-1$; the copy of value $v$ shows $\sigma(v)(0)$. So the picture is coloured by
+coset, as a colouring of Vladimir's catalog is: a tile's colour says which coset it is in. A jet that runs
+beside a mirror takes a colour that the mirror keeps, where there is one, so that the jet and its image are one
+plume of one colour. Colours that no generator moves are no colouring: the jets keep their features' own inks,
+as under a timing alone.
+
+An assignment is **the Jets' own**. Under another print the fluid's piece is the surface's as it was
+(`tcLive`), and the key is out of the list.
+
+### The generators
+
+The standard set is read off the walls of the surface's piece (the part of it nearer to the fluid's own point
+than to any copy of that point): each wall is a symmetry; mirrors first, then turns by their order, then slides
+and glides by their length; one that the ones before it already give is left out (`standardGens`,
+`src/tc-group.js`). They are named a, b, c. For a kaleidoscope they are its mirrors.
+
+Which offsets fit is counted, not tried: the relations between the generators make a lattice (from a ball of
+the group, and from what each generator and each product of two is), and offsets fit modulo $n$ when every
+relation's count of them is 0 modulo $n$ (`tcRows`, `offsetsFit`). A row of the card offers a generator only the
+offsets that some fitting assignment gives it (`offsetsOpen`); a press takes the nearest fitting assignment with
+that generator at that value, the others moved as little as the group asks (`offsetsWith`). On `∗632` a press
+on ½ for a moves c with it: the corner of order 3 between them asks it. Permutations are checked on the
+relations themselves (`tcCheck`); a set that does not fit yet stays in the card, which says which relation
+fails ("(a c)³ would not come back to where it began"), and the picture stays until it fits.
+
+**A smaller set** is looked for among the generators and their products of two and three letters, one fewer
+than the standard set; each standard generator must come out as a word in it (`smallerSets`). It is looked for
+only where the maps into $\mathbb{Z}/p$ leave room (`rankBound`). Found for all 19 of the sibling page's 20
+groups that have no cusp (`standalone/reducible-generators`): `∗632 ∗532 ∗432 ∗332 ∗225 ∗223 ∗237 ∗238 ∗245
+∗552 ∗433 ∗335 2∗32 23∗ 2223 2225 ∗2223 ∗2225 ∗2233`, within 24 tries each. Its members are named by their
+words in the standard ones: "ab" is the sixth of a turn of `∗632`. The search is bounded by its work, not by
+the clock, so that it finds the same on every machine: 80 sets tried, 60 000 elements walked over at most.
+
+### What a generator does, drawn
+
+`src/tc-over.js`, on a canvas of its own over the pattern (`#tc-over`, which takes no touch). In white the
+surface's piece and a small mark in it that is not its own mirror image; in yellow their copies under the
+generator; the generator's line (a mirror's whole, a glide's dashed) or centre; and the way of the piece's own
+point: an arc round a turn's centre, a run along a slide's line, and for a motion that turns the surface over
+the slide or turn first and then a hop across the mirror. The piece drawn is the copy, among those the picture
+shows alike, nearest the middle of the view. On the sphere it is drawn on the globe, in the disc along its
+geodesics.
+
+### The address
+
+`tc=` and a text of letters, digits, dots and underlines (what an address inside Spacesheep's frame may carry):
+`c2.1.0.1` (two colours, offsets 1 0 1), `t3.1.2` (thirds), `c2.0.1.0_t2.1.0.1` (both), `g1_c2.0.1_t2.1.1` (the
+smaller set), `p3.102.012.102` (permutations, each written as where 0, 1, 2 go). A half that changes nothing is
+left out. Said only under the Jets and only while something is on. `fn.tc(text)` sets and reads it; `fn.tcCard`
+opens the card.
+
+### Under a slider the assignment stays the same map
+
+A Length or a Twist reshapes the surface, and its piece for the fluid is built anew each time: round another
+point perhaps, with other walls, and so with other generators. Along one slider the list of standard generators
+changes ten to twenty times (measured on `2223`, `22222`, `2222`, `∗2222`, the torus). Offsets kept by their
+place in the list would then be another map of the group each time, and the picture would change under the
+hand. So:
+
+1. *An assignment has a number* (`tcUid`): every change someone makes is a new one. The fluid's piece is keyed by
+   that number, not by the text.
+2. *The new piece is laid over the last one* (`linkOf`, `src/tc-kernel.js`). On the plane a point keeps its
+   place in the lattice. On the hyperbolic plane the two pieces are joined through the pair of pants each stands
+   on; after a Cut or a Join, when the pairs of pants are other ones, through the picture as it was last drawn.
+3. *Each new generator has the value of the copy of the last piece that it carries the last piece's own point
+   into* (`carryOver`). If the generators are other ones than the offsets were given for, the offsets are said
+   anew for them (`tcRewrite`: the same number, the same map; the address and the card follow, the picture is
+   not touched). A surface reshaped a great deal at once is not followed: the offsets then stay with the places
+   in the list.
+4. *Each jet keeps the colour and the time it had* (`carriedLabel`, `src/jets.js`). A jet's home copy is the one
+   inside the surface's piece, and which copy that is changes when the piece's walls move across it; a jet on a
+   cone point stands in several copies at once. So each nozzle of the new piece is looked up on the last piece,
+   by feature, place and heading, walking round a cone point from copy to copy until the headings agree, and
+   takes that one's colour and time.
+5. *The view stays on its copy.* The count of which copy the middle of the view stands on is handed from the
+   last piece to the new one.
+6. *The torus keeps its cell.* The fluid's torus is the cell of $K$'s lattice; it keeps the two sides it had
+   instead of taking whichever two slides are the shortest just then.
+
+Measured (`test/tc-carry.test.js`): on `2223`, `2222`, `∗2222`, the torus, `o2` and `22x`, with two colours and
+a period cut in two, one slider drawn from end to end in 240 steps: every piece planned and laid over the one
+before, the offsets said anew 1 to 15 times, and of every jet at every step (8 to 16 jets) none changed its
+colour or its time. With the jets' follow-through switched off the same test finds 12 to 40 that did.
+
+### Does the film come round?
+
+He asked for "a periodic solution". The jets are laid so that the law above holds for what is **put in**; the
+fluid then does what a fluid does. Whether the film on the screen is periodic, and has the generators' symmetry
+in space and time, was measured on the mini (`tools/tc-period.mjs`: the picture read back inside the page twelve
+times a period, small and blurred; three numbers, each a mean difference of colours on a scale of 0 to 255, and
+the third the scale to compare with):
+
+| surface, assignment, viscosity | after a whole period | mirrored (or slid), a part of a period earlier | after half a period |
+|---|---|---|---|
+| `∗632`, a and c at ½, 0.5 | 1.0 | 7.5 | 30 |
+| `∗632`, the same, 1.0 | 0.9 | 3.8 | 19 |
+| `∗632`, the same, 0 | 7 to 8 | 15 to 18 | 30 |
+| `∗442`, b at ½, 0.5 | 1.1 | 1.5 | 41 |
+| `∗442`, a at ½, 0.5 | 1.8 | 2.4 | 37 |
+| `∗442`, c at ½, 0.5 | 1.2 | 8.3 | 38 |
+| `∗∗`, a mirror at ½, 0.5 | 2.4 | 2.4 | 55 |
+| `∗2222`, a mirror at ½, 0.5 | 3.4 | 3.4 | 50 |
+| `∗333`, every mirror at ½, 0.5 | 1.6 | 8.7 | 35 |
+| torus, a slide at ½, 0.5 | 15 to 23 | 16 to 24 | 50 |
+| torus, the same, 1.0 | 1.8 | 2.0 | 44 |
+| `2222`, a half turn at ½, 0.5 | 29 to 34 | 26 to 30 | 53 |
+| `333`, a third of a turn at ⅓, 0.5 | 18 to 19 | 25 | 50 |
+
+(A mirror that costs nothing reads 1.2 on this measure: that is its floor.)
+
+- **With mirrors the film is periodic by itself**, at the Viscosity the page opens with: it comes round to
+  within a thirtieth of what it changes in half a period.
+- **Without mirrors it is not** (a torus, `2222`, `333`), until the Viscosity is raised: at 1.0 the torus comes
+  round as well as the mirror groups do.
+- **The symmetry in time holds as well as the period** on `∗∗`, `∗2222`, two of the three mirrors of `∗442` and
+  the torus at Viscosity 1. On `∗632`, `∗333` and the third mirror of `∗442` it is off by a quarter of the
+  half-period change, steadily: the film is a loop there, but not the loop that has the symmetry. Why is not
+  settled (a pair of loops that are each other's images is one reading; the fluid's own numerics is another).
+
+No solver is in the page: nothing there **imposes** the law on the fluid. See "Not built", and the next part for
+what a solver finds off the page.
+
+### A solver, tried off the page
+
+His word of that evening: "feel free to use modal GPUs (check gyroscope for isntructions) to test out finding some
+intermediate solutions". `tools/tc-solver`: a model fluid, pushed by the page's own jets, and the film that has the
+law looked for by Newton's method, as *clockwork orbits* did for the Brusselator.
+
+- `export-case.mjs` writes a flat surface under an assignment out as the page has it: the fluid's torus, the
+  symmetries that cost nothing, the generators with their values, every jet (place, heading, size, colour, part
+  of the period).
+- `solver.py` (PyTorch) is the two-dimensional Navier–Stokes equations on that torus, by Fourier series on a grid
+  that every symmetry of the torus carries to itself, with the page's own drag on the flow (0.48 a second: the
+  Jets multiply the flow by 0.992 every sixtieth of a second) and fade of the ink (0.27 a second). The forcing has
+  the period, so the period is known and the unknown is one frame $w_0$. With $g$ one symmetry that costs one part
+  of the period and $S_g$ its action, the film has the law exactly when
+  $R(w_0) := S_g^{-1}\,\text{Flow}_{0 \to T/m}(w_0) = w_0$: run one part of the period, then carry the picture back.
+  Simulating is iterating $R$; Newton's method on $R(w) - w$ (GMRES inside, no matrix) does not ask whether the film
+  is stable. The largest multipliers of $R$ at the film say whether it is.
+- `modal_app.py` runs it on Modal's GPUs (a T4 each), one container a case, results to the Volume
+  `agf-tc-solver`.
+
+**What it found** (Thu 10 Dec 2026; grids of 192 and 256 points a side; viscosity in the plane's units² a second):
+
+1. *The page's jets have the law exactly in what is put in.* On seven surfaces (`o`, `∗∗`, `∗442` twice, `∗632`,
+   `2222`, `333`) the model's flow of one part of the period, carried by the symmetry, is the flow of the next
+   part to $10^{-15}$. A check of the page's laying of the jets by another program.
+2. *With the page's drag and a thick fluid, simulating is enough.* At viscosity 0.02 the simulation from rest is
+   on the film of the law to rounding after ten periods, on every surface tried; a disturbance is multiplied by
+   0.05 to 0.23 a period.
+3. *Thinner, the film is still there, and the fluid leaves it.*
+
+   | surface | viscosity | a period multiplies a disturbance by | the simulation, ten periods from rest | Newton |
+   |---|---|---|---|---|
+   | `∗442`, b at ½ | 0.01 | 0.38 | on the film ($10^{-10}$) | 15 flows |
+   | | 0.005 | 5.8 | 0.56 from it, not periodic | 43 flows |
+   | `∗442`, c at ½ | 0.01 | 0.49 | on the film | 14 flows |
+   | | 0.005 | 21 | leaving it ($2 \cdot 10^{-3}$, growing) | 20 flows |
+   | `∗632`, a and c at ½ | 0.01 | 0.33 | on the film ($10^{-9}$) | 29 flows |
+   | `∗∗`, a mirror at ½ | 0.01 | 0.09 | on the film | 14 flows |
+   | torus, a slide at ½ | 0.01 | 1.9 | 0.17 from it, periodic, without the law | 29 flows |
+   | torus, no drag | 0.03 | 12 | 0.54 from it, periodic, without the law | 27 flows |
+   | torus, no drag | 0.015 | 5 200 | not periodic | 76 flows |
+
+   ("Flows": how many times one part of the period was run.) Every film asked for was found, to a residual under
+   $10^{-9}$. So the films of the law exist well below the viscosity at which the fluid keeps to them, and a
+   torus loses its film first, as the page's own measurements say.
+4. *A hand on the fluid finds the film too.* Simulated with the flow drawn, at a rate, towards what it was one
+   part of a period earlier carried by the symmetry, $w_t = \dots + k\,(S_g\,w(t - T/m) - w)$, the torus without drag
+   at viscosity 0.03 (where the fluid alone goes elsewhere, and its film is left twelvefold a period) came to the
+   film of the law: off it by $3.5 \cdot 10^{-7}$ after fourteen periods at $k = 0.25$ a second, the hand's pull
+   down to $2 \cdot 10^{-7}$ of the flow, and Newton's method from there moved it by $10^{-7}$. On a film that has
+   the law the hand does nothing, so what it finds is the fluid's own film. (Delayed feedback, as Pyragas used it
+   to hold unstable periodic orbits, here with the symmetry in it.) A stronger hand, 1 or 4 a second, had not
+   settled in fourteen periods: the strength wants choosing.
+
+**What it says of the page.** With a fluid that has the symmetries exactly, the mirrors b and c of `∗442` are
+alike, and `∗632` keeps its law wherever it is stable. The page's steady quarter off on `∗632` and on c of
+`∗442` is therefore the engine's own (its grid, its folding), or the engine is past the point where its film
+of the law is stable and sits on another loop. Either way a hand of the fourth kind above, in the engine, on
+the flow alone, is the solver that would fit the page. Not built.
+
+Cost: $1.25 billed for the first eleven containers. To run it again: README in `tools/tc-solver`.
+
+### Multiscale
+
+The box is gone from the list of prints, with its styles and the address's `multi=`. The page is at one scale
+whatever an address says. The fluid can still be told otherwise through the page's API, for a comparison:
+`fn.fluid.multiscale(true)`.
+
+### Found on the way
+
+- The search for a smaller set took five seconds on `∗3333`, where there is none, the first time its card was
+  opened: 400 sets tried, each a walk over 9 000 elements. Bounded by its work now (80 tries, 60 000 elements:
+  0.03 s there), and a search that ran to its bound is not made again on the same surface reshaped.
+- A count of colours picked while only a timing was on left the Jets as the surface has them, and the card said
+  "A wall of the surface's piece has a value the generators do not give": what had been found of the
+  two-colour values was taken for the three-colour ones, since the assignment's text is the same.
+- A press on the "Any permutation" box did nothing once the card wrote itself anew on every press. The card is
+  no longer written anew under a pointer that is down in it, nor under a permutation that is being typed.
+- The mark of the surface's piece stuck out of a thin piece (`∗632`, `∗237`, `∗532`).
+
+### Choices of mine he has not judged
+
+- **Two tabs**, Time and Color: "Type, Time" read as a slip of dictation.
+- **The card is not a modal dialog.** It stands at the right of the window (a sheet at the foot of a phone),
+  stays open while the picture is handled, and is moved by its grip. Escape or ✕ closes it. At 1280 px with a
+  cut made it stands over the 3D figure until it is moved.
+- **A count before any offset.** The card opens showing the least count that gives some generator an offset to
+  take (2 for `∗632`, 3 for `333`), so one press colours the picture. There is no "1": **Clear** puts one tab's
+  half down.
+- **A press moves the other generators** as little as the relations ask, rather than refusing.
+- **The colours** are the Jets' own inks, as far apart round the wheel as their number allows, the first one
+  azure; a coloured picture is coloured by coset alone (every feature's jets in the copy's colour).
+- **One period of 6 seconds** for every jet while an assignment is on, with no control for it.
+- **The generators' names**: a, b, c, and a smaller set's by their words. The standard set is read off the
+  fluid's piece, so a mirror group's a, b, c are its mirrors in the order the piece gives them, not in the
+  order of the signature's digits.
+- **Under a slider** the rows of the card may change places (the generators are other ones); the picture does
+  not.
+- **Spelling**: "Color", as he wrote the key.
+
+### Not built
+
+- **A solver in the page.** Nothing there imposes the law on the fluid; the film is as periodic and as symmetric
+  as the table above says. Off the page Newton's method finds the film of the law, and so does a hand on the
+  fluid ("A solver, tried off the page"); the hand is what would fit the engine, on the flow alone, and it is
+  not in it.
+- **A readout in the card** of how well the film comes round.
+- **Surfaces with a cusp or a funnel** ("Not yet on a surface with a cusp or a funnel"), the rosettes (no
+  generators), `∗238c` (it has a colouring of its own), and any assignment whose piece is too large for the
+  fluid, has more than its walls, or does not close: nine copies of `3333`'s, four of `22222`'s at some shapes,
+  a surface of several handles.
+- **More than 24 copies**; a period other than 6 s; the colours chosen by hand.
+- **The other prints**: the Geodesics, the Ripples, the commas and the 3D figure show no assignment.
+- **`ooo`** lists seven generators where six would do (a slide that the others give stays in).
+- **A subgroup selector** (his note of Wed 9 Dec, 17:18): a colouring is given here by its generators' values,
+  not picked from a list of subgroups.
+
+### Checks
+
+- Unit: `test/tc-group.test.js` (9), `test/tc-kernel.test.js` (7), `test/tc-carry.test.js` (12),
+  `test/tc-ui.test.js` (9); `test/one-scale.test.js`, `test/geodesics.test.js` and `test/waves.test.js` rewritten
+  for the page without the box.
+- Browser (`tools/check.mjs`): the section "Time + Color" (the key, the card on a desk and a phone, both tabs,
+  the smaller set, permutations and the one that waits, Clear, Escape, an address, another print, a cusp, the
+  sphere, `2223` with a Cut and its sliders drawn along, the drawing of a mirror and a turn) and the section of
+  the Jets at one scale; the sections that walked the list of prints with the keyboard, or looked for the box
+  under the Geodesics and the Ripples, now look for the key.
+- `tools/tc-period.mjs` is the measurement of the table; it needs a GPU and is run by hand.
+
 ## Choices of mine he has not judged
+
+- Time + Color (Thu 10 Dec 2026): two tabs, where he wrote "Type, Time, and another one called Color"; a card
+  that is not a modal dialog, at the right of the window, moved by a grip; the card opens on the least count that
+  gives a generator an offset, and has no "1" (Clear puts a tab's half down); a press moves the other generators
+  as little as the group asks; a coloured picture is coloured by coset alone; one period of 6 s; the generators
+  named a, b, c in the order the fluid's piece gives them; under a slider the card's rows may change places. The
+  list is in that section.
 
 - Unfold on a surface of the sphere (Thu 10 Dec 2026): I took "some other shapes in the catalog" to be the
   sphere's; the globe has no outline and no back, and a pattern of few copies forms partly on its far side; a
@@ -15395,6 +15719,12 @@ section and the section of the seventeen wallpapers, run from the mini against t
 - Eight colours, one per cone point (blue, vermillion, green, purple, as on PQRS, then four more).
 
 ## Not built
+
+- Of Time + Color (Thu 10 Dec 2026): no solver in the page (nothing imposes the law on the fluid: the film is as
+  periodic and as symmetric as that section's table says); no readout of it in the card; no surface with a cusp
+  or a funnel, no rosette, no `∗238c`, no piece of more than 24 copies or too large for the fluid; one period,
+  6 s; the other prints show no assignment; `ooo` lists a generator too many; no selector of subgroups. The list
+  is in that section.
 
 - Of Unfold on a surface of the sphere (Thu 10 Dec 2026): `×`, `N×` and `1`; a motion for `NN` and `N∗`. And
   of the catalog besides: the four bad ones, the seven friezes, the rosettes, and the 32 hyperbolic entries

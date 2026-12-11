@@ -335,11 +335,11 @@ test('the page lists Geodesics, the fluid\'s loop runs it as a second programme 
   const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), loop = read('src/fluid-loop.js'), html = read('src/page.template.html');
   assert.ok(js.includes("'fluid', 'jets', 'geodesics', 'waves'];"), 'a print of the page');
   assert.match(html, /<button class="print-opt"[^>]*data-print="geodesics"[^>]*>.*<span class="print-name">Geodesics<\/span><\/button>/, 'in the list of prints');
-  assert.ok(html.indexOf('data-print="geodesics"') > html.indexOf('data-print="pebbles"') && html.indexOf('data-print="geodesics"') < html.indexOf('id="print-multi"'), 'after the prints he knows, before what tunes the Jets');
+  assert.ok(html.indexOf('data-print="geodesics"') > html.indexOf('data-print="pebbles"') && html.indexOf('data-print="geodesics"') < html.indexOf('id="print-tc"'), 'after the prints he knows, before what tunes the Jets');
   assert.ok(js.includes("getPrintKind: () => enginePrint(print.kind),") && js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),"), 'to the fluid it is the Jets, with another programme');
   assert.ok(js.includes('fluid.applyOnPrintChange(enginePrint(kind), wasFluid)'));
   assert.ok(js.includes("const fluidy = () => print.kind === 'fluid' || jetsLike(print.kind);"));
-  assert.ok(js.includes("printViscEl.hidden = isBad || print.kind !== 'jets';") && js.includes("printMultiEl.hidden = isBad || print.kind !== 'jets';"), 'the Viscosity and the Multiscale box stay the Jets\'');
+  assert.ok(js.includes("printViscEl.hidden = isBad || print.kind !== 'jets';") && js.includes("printTcEl.hidden = isBad || print.kind !== 'jets';"), 'the Viscosity and the key Time + Color stay the Jets\'');
   assert.ok(loop.includes("const isRays = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'rays';"));
   assert.ok(loop.includes(': isRays() ? buildRays(m, domain, null, jetSet && jetSet.rays ? jetSet : null) : buildJets(m, domain));'), 'a new set is handed the one it takes the place of');
   assert.ok(loop.includes('? { ...RAY_ENGINE, multiscale: false }'), 'its own numbers, and one scale');
