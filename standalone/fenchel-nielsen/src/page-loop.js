@@ -605,7 +605,8 @@ export function createPageLoop(deps) {
     const decomposing = isDecomposing();
     const times = getTimes();
 
-    const fluidOn = fluidy() && fluid.hasDomain();
+    // (the Clocks print, clocks-view.js, has a canvas of its own as a fluid print has: the pane lays its marks alone)
+    const fluidOn = (fluidy() && fluid.hasDomain()) || print.kind === 'clocks';
     const effectiveStrands = strandy() || (fluidy() && !fluidOn);
     const outlineStrands = !effectiveStrands && figured(print.kind) && !fluidOn && m.kind !== 'B';
     const wantCollar = effectiveStrands || outlineStrands;

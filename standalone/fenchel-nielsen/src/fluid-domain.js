@@ -587,6 +587,38 @@ const tcNow = () => (typeof performance !== 'undefined' && performance.now ? per
 /** How long a refused assignment waits before it is tried on the surface reshaped (ms; 0: every time, as the tests want it). */
 export const tcSetRetryMs = (ms) => { tcRetryMs = Math.max(0, Number(ms) || 0); };
 
+/**
+ * How the surface's pairs of pants stand in the picture, and which they are: with these an assignment is followed
+ * from the last piece of surface to this one while a slider reshapes it (tc-kernel.js). Null off the hyperbolic plane.
+ */
+export function tcLinkOf(model) {
+  if (!(model && model.kind === 'H' && model.st && !model.st.elementary && Array.isArray(model.st.pants))) return null;
+  const geo = model.geo || geometry(model.st);
+  return { frames: geo.M, pantsKey: model.st.pants.map((pp) => pp.map(keyOf).join(',')).join(';') };
+}
+
+/**
+ * The assignment's plan on the surface's own piece `base`, for a print that needs no fluid (clocks.js): { tc, … } of
+ * tc-kernel.js's tcPlan, or null where none is on or it cannot be met (tcInfo() then says why).
+ */
+export function tcPlanOn(model, base) {
+  if (!model || !base || base.tc) return null;
+  const sig = tcSigOf(model);
+  if (!tcApplies(sig)) return null;
+  if (model.st && model.st.colorSym) { tcSetInfo({ sig, problem: 'This surface has a colouring of its own.', index: 1 }); return null; }
+  try { return tcPlan(base, sig, tcLinkOf(model)); } catch (err) { tcSetInfo({ sig, problem: 'The offsets could not be worked out on this surface.', index: 1 }); return null; }
+}
+
+/**
+ * The picture carried into the frame of the surface's own piece, not folded into the piece (hyperbolic surfaces):
+ * for a print that keeps count of the copies itself (clocks-view.js, through tcViewInto).
+ */
+export function picToPieceRaw(model, base) {
+  if (!model || !base || base.kind !== 'H' || !base.C0) return null;
+  const geo = model.geo || geometry(model.st);
+  return mul(base.C0, inv(geo.M[base.domPants]));
+}
+
 export function buildFluidDomain(model) {
   const base = buildBaseDomain(model);
   if (!base) return base;
@@ -597,13 +629,7 @@ export function buildFluidDomain(model) {
   const refuse = (problem) => { tcSetInfo({ sig, problem, index: 1 }); tcRefused = { sig, uid, key: base.key, at: tcNow() }; return base; };
   if (tcRefused && tcRefused.sig === sig && tcRefused.uid === uid && tcRefused.key !== base.key && tcNow() - tcRefused.at < tcRetryMs) return base;
   if (model.st && model.st.colorSym) return refuse('This surface has a colouring of its own.');
-  // (how the surface's pairs of pants stand in the picture, and which they are: with these the assignment is followed
-  // from the last piece of surface to this one while a slider reshapes it)
-  let link = null;
-  if (model.kind === 'H' && model.st && !model.st.elementary && Array.isArray(model.st.pants)) {
-    const geo = model.geo || geometry(model.st);
-    link = { frames: geo.M, pantsKey: model.st.pants.map((pp) => pp.map(keyOf).join(',')).join(';') };
-  }
+  const link = tcLinkOf(model);
   let plan = null;
   try { plan = tcPlan(base, sig, link); } catch (err) { return refuse('The offsets could not be worked out on this surface.'); }
   if (!plan) { if (tcInfo().sig === sig && tcInfo().problem) tcRefused = { sig, uid, key: base.key, at: tcNow() }; return base; }

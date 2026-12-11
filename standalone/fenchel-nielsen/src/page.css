@@ -122,9 +122,9 @@ html.no-topline .fps-row { display: none; }
 .win-bar #info-btn[aria-expanded="true"], .win-bar #info-btn[aria-expanded="true"]:hover { color: var(--muted); background: transparent; box-shadow: none; }
 
 /* Print popover menu */
-.print-menu { position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; min-width: 216px; max-width: calc(100% - 12px); max-height: min(480px, calc(100dvh - 84px)); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+.print-menu { position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; min-width: 216px; max-width: calc(100% - 12px); max-height: min(524px, calc(100dvh - 84px)); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .print-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font-size: 14.5px; line-height: 1.25; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-@media (pointer: coarse) { .print-opt { min-height: 40px; font-size: 15.5px; } }
+@media (pointer: coarse) { .print-opt { min-height: 40px; font-size: 15.5px; } .print-menu { gap: 0; } }
 @media (hover: hover) { .print-opt:hover { background: var(--card); } }
 .print-opt:active { background: var(--card); }
 .print-opt[aria-checked="true"] { background: var(--accent-soft); font-weight: 620; }
@@ -985,6 +985,8 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .path-row input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 
 /* "Time + Color" (tc-ui.js): the card, and the generator drawn over the picture (tc-over.js) */
+.clocks { z-index: 1; pointer-events: none; }
+.clocks[hidden] { display: none; }
 .tc-over { z-index: 3; pointer-events: none; cursor: default; }
 .tc-over[hidden] { display: none; }
 .tc-pop { position: fixed; z-index: 45; right: max(12px, env(safe-area-inset-right, 0px)); top: 84px; box-sizing: border-box; width: min(352px, calc(100vw - 16px)); max-height: calc(100vh - 100px - var(--host-foot, 0px)); overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 10px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,0.26); font-size: 14px; line-height: 1.3; }

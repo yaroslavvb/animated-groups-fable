@@ -4498,3 +4498,30 @@ finer fluid of a zoom's window, which is not held.
 
 (His note of Wed 9 Dec, 17:18, a subgroup selector for colourings: a colouring is given here by its generators'
 values, not picked from a list of subgroups. That note stays open.)
+
+## Fri 11 Dec 2026, by voice in the session: check colour and time, offsets in more animations, a simpler animated print
+
+(Session `e838d1af`, on the Intel, Fri 11 Dec.)
+
+> Double-check that the color and time were correctly, and see if that— if the offsets can be added to more so I
+> won't extend the coverage of animations which have offsets. Additionally, can you add another pattern in addition
+> to jets which has an animation component? And it should be much simpler animation, maybe like spinning spirals
+> something that I can see something that's much more obvious. So maybe I think earlier I had an animation of
+> something filling up, like the bucket slowly filling up, and then emptying from the other side, so I can— well,
+> like a continuous thing. So add another layer that's there specifically to illustrate animation symmetry. I'll
+> look at the animations I've used for the animated groups fable.
+
+→ **A new print, "Clocks"** (README, "Clocks: a print that has an assignment's law exactly"): one comma in every
+copy of the surface's piece, filling and emptying once a period, after the Animated Groups site's own "comma,
+one-way wipe" (`docs/js/motif.js`), which is the bucket he remembered. It takes the assignment of Time + Color and
+has it exactly. Not a spinning spiral: that site's own note on why a turning marker cannot be read inside a
+pattern that has turns.
+
+→ **The double-check**: the law for every generator as typed into the card, in the model (18 cases, three
+geometries) and on the screen (0 or 1 place in 185 to 301 differs); and the Jets' own test now asks for the
+colour as well as the time. Nothing was found wrong.
+
+→ **Offsets in more**: the Clocks take them, also on a surface with a cusp or a funnel, where the Jets cannot
+yet. The Geodesics could take them as the Jets do; the Ripples not without another schedule (their pebbles fall
+on points that the group's turns keep in place). Neither is built.
+

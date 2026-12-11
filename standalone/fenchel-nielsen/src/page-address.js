@@ -84,8 +84,9 @@ export function fullAddress(state) {
   if (marksOn !== marksDefault) parts.push('marks=' + (marksOn ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && jetsLook === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
   if (print.kind === 'jets' && Number.isFinite(jetsViscosity) && Math.abs(jetsViscosity - 0.5) > 5e-4) parts.push('visc=' + r3(jetsViscosity));
-  // (the Jets' colouring and timing, "Time + Color": said only while one is on for this surface. tc-store.js, tcText)
-  if (print.kind === 'jets' && tc) parts.push('tc=' + tc);
+  // (the Jets' and the Clocks' colouring and timing, "Time + Color": said only while one is on for this surface.
+  // tc-store.js, tcText)
+  if ((print.kind === 'jets' || print.kind === 'clocks') && tc) parts.push('tc=' + tc);
   // (the Ripples' colours: said only where every feature has its own. They open with one colour for each kind.)
   if (print.kind === 'waves' && waveInks === 'own') parts.push('inks=own');
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));

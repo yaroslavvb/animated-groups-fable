@@ -165,17 +165,17 @@ test('the page: the key in the list of prints, the card, the canvas over the pic
   assert.match(css, /\.tc-over \{[^}]*pointer-events: none;/, 'the drawing takes no touch from the picture under it');
   assert.match(css, /\.tc-pop\[hidden\] \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 700px\) \{ \.tc-pop \{[^}]*bottom:/, 'a sheet at the foot of a phone');
-  // the list of prints: the key is the Jets' own, opens the card, and is a stop of the keyboard's round
-  assert.ok(ui.includes("printTcEl.hidden = isBad || print.kind !== 'jets';"));
+  // the list of prints: the key is the Jets' and the Clocks' own, opens the card, and is a stop of the keyboard's round
+  assert.ok(ui.includes("printTcEl.hidden = isBad || !(print.kind === 'jets' || print.kind === 'clocks');"));
   assert.ok(ui.includes("closest('#print-tc')) { closePrintMenu(false); if (deps.openTimeColor) deps.openTimeColor(); return; }"));
   assert.ok(ui.includes('...(tcStop ? [printTcEl] : []), ...(viscStop() ? [viscRangeEl] : [])'), 'the keyboard: the prints, the key, the slider');
   assert.ok(ui.includes("deps.isTimeColorOpen() ) { deps.closeTimeColor();") || ui.includes('deps.isTimeColorOpen()) { deps.closeTimeColor();'), 'Escape closes the card from outside it');
   // the page: the store's listener, the card, the overlay
-  assert.ok(page.includes("tcSetLiveTest(() => print.kind === 'jets');"), 'an assignment is looked at under the Jets alone');
+  assert.ok(page.includes('tcSetLiveTest(() => takesTc(print.kind));') && page.includes("const takesTc = (kind) => kind === 'jets' || isClocksPrint(kind);"), 'an assignment is looked at under the Jets and under the Clocks');
   assert.ok(page.includes('const tcOverlay = createTcOverlay({'));
   assert.ok(page.includes('const tcDialog = createTcDialog({'));
   assert.ok(page.includes('openTimeColor: () => tcDialog.open(),'));
-  assert.ok(page.includes("if (print.kind !== 'jets') tcDialog.close(false);"), 'another print: the card closes');
+  assert.ok(page.includes('if (!takesTc(print.kind)) tcDialog.close(false);'), 'another print: the card closes');
   assert.ok(page.includes('if (!(how && how.rewrite) && fluid && fluidy()) { fluid.markDirty(); dirty2 = true; }'), 'the same assignment said anew is no change of the picture');
 });
 

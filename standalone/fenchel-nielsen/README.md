@@ -15306,7 +15306,8 @@ whatever an address says. The fluid can still be told otherwise through the page
   fluid, has more than its walls, or does not close: nine copies of `3333`'s, four of `22222`'s at some shapes,
   a surface of several handles.
 - **More than 24 copies**; a period other than 6 s; the colours chosen by hand.
-- **The other prints**: the Geodesics, the Ripples, the commas and the 3D figure show no assignment.
+- **The other prints**: the Geodesics, the Ripples, the commas and the 3D figure show no assignment. (The Clocks,
+  which came the day after, do: "Clocks", further down.)
 - **`ooo`** lists seven generators where six would do (a slide that the others give stays in).
 - **A subgroup selector** (his note of Wed 9 Dec, 17:18): a colouring is given here by its generators' values,
   not picked from a list of subgroups.
@@ -15329,6 +15330,137 @@ whatever an address says. The fluid can still be told otherwise through the page
   page's own map of the canvas, `fn.tcCarry`), and by the page's map alone on the sphere and the hyperbolic plane
   (an item's `reach`: how far from the middle of the picture a pixel and its copy may lie; 0.9 on a globe leaves
   its rim out).
+
+## Clocks: a print that has an assignment's law exactly (Fri 11 Dec 2026)
+
+**His words**, by voice on Fri 11 Dec 2026:
+
+> Double-check that the color and time were correctly, and see if that— if the offsets can be added to more so I
+> won't extend the coverage of animations which have offsets. Additionally, can you add another pattern in addition
+> to jets which has an animation component? And it should be much simpler animation, maybe like spinning spirals
+> something that I can see something that's much more obvious. So maybe I think earlier I had an animation of
+> something filling up, like the bucket slowly filling up, and then emptying from the other side, so I can— well,
+> like a continuous thing. So add another layer that's there specifically to illustrate animation symmetry. I'll
+> look at the animations I've used for the animated groups fable.
+
+(Read as three asks: check that colour and time are right; see whether the offsets can be had in more of the
+animations; and a new print with a simple animation, after the Animated Groups site's own.)
+
+**Now.** The list of prints has **Clocks**, at its foot, above the key Time + Color. In every copy of the surface's
+piece stands one comma,
+and each comma fills and empties once a period (6 s): empty at the turn of the period, full at the half. It takes
+the assignment of Time + Color, whose key stands in the list for it as for the Jets: the comma of the copy
+$g\cdot(\text{piece})$ has the colour $\sigma(g)$ carries the first colour to, and does at the time $t$ what the home
+copy's did at $t - \tau(g)T/m$. Nothing in it is a fluid, so the picture has the law exactly, at every moment.
+Address: `print=clocks`, with `tc=` as under the Jets.
+
+### The animation is the Animated Groups site's
+
+`docs/js/motif.js` has the two that site settled on, and its reasons. The one taken is its **"comma, one-way
+wipe"**, which is the bucket he remembered: a line crosses the comma from base to brim once in each half of the
+period, always the same way; in the first half the colour is behind the line (the bucket fills), in the second
+ahead of it (it empties from the other side). Every moment of the period looks different from every other, and
+the round has no seam. The comma has no symmetry of its own, so a turned copy looks turned and a mirrored copy
+mirrored. `src/clocks.js`: `COMMA`, `wipeLine`, `wipePoly`.
+
+**Not a spinning mark**, which he named first. That site's notes say why its first motif, a turning marker, was
+scrapped: "a turning marker inside a pattern with turning symmetry aliases against the pattern and stops being
+readable". Round a cone point of order 3 whose turn costs a third of the period, a spiral that spins once a period
+stands the same way in all three copies at every moment (or, spun the other way, as if the turn were another
+one): the offset cannot be read off it.
+
+### How it is drawn
+
+- **Where the comma stands**: at the place of the piece that has the most room (`roomiest`: walked uphill from the
+  piece's own point). There it is turned and grown for as long as it stays clear of the piece's walls (by 0.07 of
+  its reach): at least 0.84 of the room across, and in a long thin piece, where it lies along the piece, up to
+  half as large again. No comma crosses a wall of its piece. A frieze's comma stays inside the frieze's strip.
+- **Which copies**: walked over the walls of the piece from the copy under the middle of the picture
+  (`clockCopies`), as far as the picture shows them and they are not under a pixel across. Each copy's value is
+  its neighbour's times the wall's (the same count the Jets' copies are laid by, `tc.walls`).
+- **On the screen** (`src/clocks-view.js`): a canvas of its own under the pane's marks; every comma is a polygon
+  of points of the model carried to the screen one by one, so a comma far out in the disc is the disc's picture
+  of a comma. Large ones have 40 points, smaller ones 20 or 10, and under 2.4 px a copy is a dot. All the empty
+  commas are one path, the full parts one path for each kind of copy: 2 ms a frame on `∗632` (108 commas), 7 ms
+  on `∗237` (600 commas and 1 300 dots), on the mini.
+- **The copy under the middle keeps its kind** while the picture is panned over many tiles, and from the Jets to
+  the Clocks and back: the picture is carried into the piece's frame through `tcViewInto`, and where the Jets'
+  fluid holds this assignment the Clocks count by the fluid's own plan.
+- The pane lays nothing under the commas but its marks, as under a fluid (`page-loop.js`).
+
+### More surfaces than the Jets
+
+The Clocks need the assignment's plan on the surface's own piece (`tcPlanOn`, `src/fluid-domain.js`) and no piece
+of several copies for a fluid. So they take an assignment where the Jets cannot yet: **on a surface with a cusp
+or a funnel** (`23∞`: the card offers its offsets under the Clocks, and under the Jets says "Not yet on a surface
+with a cusp or a funnel"), and where the fluid's piece would be too large, have too many walls, or not close.
+
+### The double-check of colour and time
+
+Three things were checked, each against the offsets **as they are typed into the card**, not against the page's
+own bookkeeping.
+
+1. **The Clocks, in the model** (`test/clocks.test.js`, "THE LAW"): for 18 surfaces and assignments on the plane,
+   the hyperbolic plane and the sphere (time, colour, both), every generator, 60 to 120 places and four moments:
+   what the print shows at $g\,x$ at $t + \tau(g)T/m$ is what it shows at $x$ at $t$, in the colour $\sigma(g)$
+   carries that one to. And a generator that costs time does not have the law with no time.
+2. **The Clocks, on the screen** (`tools/check.mjs`, the Clocks' section): the commas' canvas, carried by the
+   generator's own map of the canvas (`fn.tcCarry`), against the canvas a part of the period earlier with its
+   inks moved on.
+
+   | surface, generator | places on commas | differ | differ with no time and no colours |
+   |---|---|---|---|
+   | `∗632`, the mirror a at ½ | 190 | 0 | 190 |
+   | `∗632`, the mirror b, which costs nothing | 186 | 0 | 0 |
+   | `∗632`, b moving the colours one on | 185 | 0 | 99 |
+   | `3333` in the disc, a third of a turn at ⅓ | 301 | 0 | 154 |
+   | `∗532` on the globe, a mirror moving the colours on | 231 | 1 | 67 |
+
+3. **The Jets** (`test/tc-hold.test.js`): the three tests of the law now ask for the colour too. Under each
+   generator that costs something, the jet at $g^{-1}x$ is of the same nozzle, a part of the period earlier,
+   headed as $g^{-1}$ heads it, **and in the colour that $g$ carries to this jet's**: 8 flat cases, 6 hyperbolic,
+   4 on the sphere.
+
+Nothing was found wrong. What the Jets' *fluid* then does with a lawful laying is the other question, and the
+tables of "Time + Color" above are its answer.
+
+### The offsets in the other animations: looked at, not built
+
+- **Geodesics**: can be done, as the Jets were, and it is more than a small change. Each ray would be laid once
+  in every kind of copy, with its copy's ink and its copy's part of the gap between two travellers (the gap is the
+  print's period). But the print hands the engine its travellers in packets, one for each start and each kind of
+  ray, on the footing that all the rays of a surface keep one time (`rayPlan`, `rayPackets`): with as many times
+  as there are kinds of copy the packets multiply, and the engine's room for them sets how often travellers come.
+  That wants its own sweep (`tools/geodesics-sweep.mjs`) before it ships.
+- **Ripples**: not without another schedule. Its pebbles fall **on** the special points, which a turn or a mirror
+  of the group keeps in place; where that turn costs time, one pebble there cannot have the law (it would have to
+  fall a part of the loop after itself). A spiral ring that turns once a loop could.
+
+### Choices of mine he has not judged
+
+- **The name**, "Clocks", and its place in the list: the ninth, at the foot, above the key Time + Color. With
+  nine prints, the key and the Viscosity line, the Jets' list was 482 px high and a phone of 390 by 844 has 469 for
+  it: on a touch screen the list's rows now touch (they stood 2 px apart), which makes it 462; and the list's own
+  cap went from 480 to 524 px.
+- **The comma's wipe** and not a spiral, for the reason above; and not that site's other motif (an R that grows
+  and shrinks).
+- **One comma for each copy of the piece**, at the piece's roomiest place, and nothing at the special points.
+- **The marks are on** under the Clocks (the mirrors' lines, the points' marks), as under every print but the Jets.
+- With **no assignment** every comma is of one kind: they fill and empty together.
+
+### Not built
+
+- The offsets in the Geodesics and the Ripples (above); the Clocks over another print, as a layer.
+- A rosette (its group has no generators here yet), a bad orbifold.
+- More than one motif; a choice of the period.
+
+### Checks
+
+- Unit: `test/clocks.test.js` (8): the comma and its wipe; the three geometries; the comma inside its piece on
+  fourteen surfaces; the copies and their values; the law; no assignment; the wiring.
+- Browser: the section "the Clocks print" (12): the list, the animation's course, the card, the law on the
+  screen, the Jets and back, the disc and the globe, a cusp, a frieze, a phone under a slider.
+- `fn.clocks()` says what is drawn; `fn.clocks(t)` stands the commas at the time t, `fn.clocks(null)` lets them run.
 
 ## Choices of mine he has not judged
 

@@ -107,6 +107,8 @@ export function createTcDialog(deps) {
   let view = null;      // what the card shows now: { sig, base, grp, sets, gens, rows, a, k, off (why nothing can be set, or '') }
 
   const mine = () => { const a = tcGet(), m = deps.getModel(); return m && a.sig && a.sig === tcSigOf(m) ? a : fresh(); };
+  /** The print that is up draws an assignment with no fluid (the Clocks): nothing of the fluid's limits applies. */
+  const noFluid = () => typeof deps.noFluid === 'function' && !!deps.noFluid();
 
   /** The surface as the card needs it: its generators, their relations, the assignment that is on. */
   function look() {
@@ -119,7 +121,8 @@ export function createTcDialog(deps) {
     const sets = tcGenSets(base), set = a.set < sets.length ? a.set : 0, gens = sets[set] || [];
     let off = '';
     if (m.st && m.st.colorSym) off = 'This surface has a coloring of its own.';
-    else if (base.kind === 'H' && (base.hasFunnel || base.hasIdeal || (base.cusps && base.cusps.length))) off = 'Not yet on a surface with a cusp or a funnel.';
+    // (the Jets' fluid cannot yet run on several copies of a piece that has a cusp or a funnel; the Clocks need no fluid)
+    else if (!noFluid() && base.kind === 'H' && (base.hasFunnel || base.hasIdeal || (base.cusps && base.cusps.length))) off = 'Not yet on a surface with a cusp or a funnel.';
     const rows = tcRows(base, set), k = gens.length;
     // (the count the card shows where none is chosen yet: the least that gives some generator an offset to take)
     const least = (list) => list.find((n) => gens.some((_, i) => offsetsOpen(rows, k, n, i).length > 1)) || list[0];
@@ -229,7 +232,11 @@ export function createTcDialog(deps) {
     else if (draft && tab === 'color') { note = 'Not on the picture yet: ' + draft.bad + '.'; tone = 'warn'; }
     else if (info.sig === v.sig && info.problem && !tcIsPlain(a)) { note = info.problem; tone = 'warn'; }
     else if (plainHere) note = !v.k ? '' : tab === 'time' ? 'Each generator can play the picture later by a part of the period.' : a.generic ? 'Each generator can permute the colors.' : 'Each generator can move every color on by an offset.';
-    else if (info.sig === v.sig && info.index > 1) note = `Index ${info.index}: the fluid runs on ${info.index} copies of the surface’s piece. One period is ${TC_PERIOD} s.`;
+    else if (info.sig === v.sig && info.index > 1) {
+      note = noFluid()
+        ? `Index ${info.index}: ${info.index} kinds of copy of the surface’s piece. One period is ${TC_PERIOD} s.`
+        : `Index ${info.index}: the fluid runs on ${info.index} copies of the surface’s piece. One period is ${TC_PERIOD} s.`;
+    }
     h += `<div class="tc-foot"><p class="tc-note${tone ? ' ' + tone : ''}" id="tc-note" role="status">${esc(note)}</p>`
       + `<button type="button" class="tc-key" data-act="none"${plainHere && !(draft && tab === 'color') ? ' disabled' : ''} title="${tab === 'time' ? 'No offsets in time' : 'No coloring'}">Clear</button></div>`;
     pop.innerHTML = h;
@@ -495,7 +502,7 @@ export function createTcDialog(deps) {
   }
 
   return {
-    open: openPop, close, toggle: (which) => (open ? close(true) : openPop(which)), isOpen: () => open, sync: () => render(),
+    open: openPop, close, toggle: (which) => (open ? close(true) : openPop(which)), isOpen: () => open, sync: (force = false) => render(!!force),
     dispose: () => { stopListen(); close(false); if (typeof window !== 'undefined') { window.removeEventListener('pointerup', letGo, true); window.removeEventListener('pointercancel', letGo, true); } },
     /** For the checks: what the card shows. */
     state: () => {

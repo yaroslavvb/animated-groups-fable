@@ -123,6 +123,13 @@ export function installPageApi(deps) {
     // (where the generator that is drawn over the picture carries points of the picture's canvas, in css pixels:
     // tools/tc-period.mjs measures the film's symmetry with it. tc-over.js)
     tcCarry: (pts, reach) => (deps.tcOverlay && typeof deps.tcOverlay.carry === 'function' ? deps.tcOverlay.carry(pts, reach === undefined ? Infinity : reach) : null),
+    // (the Clocks print, clocks-view.js: what is drawn. `clocks(t)` stands the commas at the time t, in seconds;
+    // `clocks(null)` lets them run again.)
+    clocks: (t) => {
+      if (!deps.clocksView) return { on: false };
+      if (t !== undefined) deps.clocksView.seek(t);
+      return deps.clocksView.state();
+    },
     // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)
     tcCard: (tab) => {
       if (deps.tcDialog && tab !== undefined) { if (tab === false) deps.tcDialog.close(false); else deps.tcDialog.open(tab === 'color' ? 'color' : 'time'); }

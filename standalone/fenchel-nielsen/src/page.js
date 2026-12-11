@@ -37,11 +37,12 @@ import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
 import { hypUnfoldKey } from './unfold-hyp.js';
 import { sphUnfoldKey } from './unfold-sph.js';
-import { tcSigOf, tcAddressText, baseFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
+import { tcSigOf, tcAddressText, baseFluidDomain, domainShapeKey, picToDomMatrix, tcPlanOn, picToPieceRaw } from './fluid-domain.js';
 import { tcGet, tcSet, tcClear, tcParse, tcListen, tcSetLiveTest, tcUid } from './tc-store.js';
 import { tcGroup } from './tc-kernel.js';
 import { createTcDialog } from './tc-ui.js';
 import { createTcOverlay } from './tc-over.js';
+import { createClocksView } from './clocks-view.js';
 import { marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { PLAY, createPlayController } from './play-controller.js';
@@ -136,7 +137,7 @@ const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName ==
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves', 'clocks'];
 /** The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default. */
 const isRaysPrint = (kind) => kind === 'geodesics';
 /**
@@ -146,6 +147,14 @@ const isRaysPrint = (kind) => kind === 'geodesics';
  * motion) and a renderer of its own (`waves-gl.js`), with marks on by default.
  */
 const isWavesPrint = (kind) => kind === 'waves';
+/**
+ * The Clocks print (`clocks.js`; his note of Fri 11 Dec 2026): a comma in every copy of the surface's piece, filling
+ * and emptying once a period, drawn on a canvas of its own (`clocks-view.js`). The pane lays nothing under it but
+ * its marks. It takes an assignment of "Time + Color", as the Jets do, and has it exactly.
+ */
+const isClocksPrint = (kind) => kind === 'clocks';
+/** The prints an assignment of "Time + Color" is live for. */
+const takesTc = (kind) => kind === 'jets' || isClocksPrint(kind);
 const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind) || isWavesPrint(kind);
 const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);
 const figured = (kind) => kind === 'commas' || isMotif(kind);
@@ -168,8 +177,8 @@ const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'je
 const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || jetsLike(kind)) || !rosetteFlows(model)));
 const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
 let printWant = HOME_PRINT;
-const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind);
-const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind);
+const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind) && !isClocksPrint(kind);
+const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind) && !isClocksPrint(print.kind);
 const fluidy = () => print.kind === 'fluid' || jetsLike(print.kind);
 let marksHis = null;
 const marksDefault = () => !(print.kind === 'jets' && !!(fluid && fluid.hasDomain()));
@@ -303,7 +312,7 @@ fluid = createFluidLoop({
 });
 knobsSnap = getKnobs();
 // ("Time + Color", tc-store.js: an assignment is looked at under the Jets alone)
-tcSetLiveTest(() => print.kind === 'jets');
+tcSetLiveTest(() => takesTc(print.kind));
 
 let disc = null;
 disc = createDisc($('c2'), {
@@ -1635,7 +1644,8 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   syncPrintUI();
   // (the card "Time + Color" is the Jets' own; it stays open from one surface to the next)
   printMenuUI.syncTimeColorKey();
-  if (m.kind === 'B' || print.kind !== 'jets') tcDialog.close(false); else tcDialog.sync();
+  if (m.kind === 'B' || !takesTc(print.kind)) tcDialog.close(false); else tcDialog.sync();
+  clocksSync();
   if (look) marksHis = typeof look.marks === 'boolean' ? look.marks : marksDefault();
   else if (marksHis === null) marksHis = marksDefault();
   else if (marksHis && !jetsWere && !marksDefault()) marksHis = false;
@@ -1699,12 +1709,36 @@ function tcBase() {
   return tcBaseMemo.base;
 }
 const tcOverlay = createTcOverlay({
-  canvas: $('tc-over'), getModel: () => m, getDomain: tcFluidDomain, getDisc: () => disc, picToDom: picToDomMatrix,
+  // (under the Clocks, which have no fluid, a generator is drawn on the surface's own piece)
+  canvas: $('tc-over'), getModel: () => m, getDomain: () => tcFluidDomain() || (isClocksPrint(print.kind) ? tcBase() : null), getDisc: () => disc, picToDom: picToDomMatrix,
   getGroup: () => { const b = tcBase(); return b ? tcGroup(b) : null; },
 });
 const tcDialog = createTcDialog({
   pop: $('tc-pop'), key: $('print-tc'), back: $('print-pick'), getModel: () => m, getBase: tcBase, overlay: tcOverlay,
+  noFluid: () => isClocksPrint(print.kind),
 });
+// (the Clocks print, clocks-view.js: the assignment's plan on the surface's own piece. Where the Jets' fluid holds a
+// piece of this very assignment the plan is the fluid's own, so that both prints count the copies alike.)
+let clocksPlanMemo = { base: null, uid: -1, plan: null };
+function clocksPlan(model, base) {
+  const uid = tcUid(), d = tcFluidDomain();
+  if (d && d.tc && d.tc.base === base && d.tc.uid === uid) return { tc: d.tc };
+  if (clocksPlanMemo.base !== base || clocksPlanMemo.uid !== uid) {
+    let plan = null;
+    try { plan = tcPlanOn(model, base); } catch { plan = null; }
+    clocksPlanMemo = { base, uid, plan };
+  }
+  return clocksPlanMemo.plan;
+}
+const clocksView = createClocksView({
+  canvas: $('clocks'), getModel: () => m, getBase: tcBase, getPlan: clocksPlan, getDisc: () => disc,
+  rawToPiece: picToPieceRaw, foldedToPiece: (model, base) => { const P = picToDomMatrix(model, base); return P && P.M ? P.M : null; },
+  dark: isDark,
+});
+/** The Clocks' canvas is up while its print is, on a surface that has a pattern. */
+function clocksSync() { clocksView.setOn(isClocksPrint(print.kind) && !!m && m.kind !== 'B'); }
+// (whenever the pane has drawn its marks the commas are drawn again in that very frame: marks and commas are one picture)
+{ const paneDraw = disc.draw; disc.draw = (o) => { const r = paneDraw.call(disc, o); clocksSync(); clocksView.sync(); return r; }; }
 // (a change of the assignment is a new piece of surface for the fluid, which the loop takes up at its next frame, and
 // a new address; the key in the list of prints says what is on)
 tcListen((a, how) => {
@@ -1716,7 +1750,9 @@ tcListen((a, how) => {
 });
 function setPrint(kind, exact = false) {
   if (!printMenuUI.applyPrint(kind, exact)) return;
-  if (print.kind !== 'jets') tcDialog.close(false);                        // (the card is the Jets' own)
+  if (!takesTc(print.kind)) tcDialog.close(false);                          // (the card is the Jets' and the Clocks' own)
+  else tcDialog.sync(true);                                                 // (and says what it says in the print's own words)
+  clocksSync();
   const skipLog = pageFidelity.getSkipLog();
   if (skipLog) skipLog.onViewChange('print');
   if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
@@ -1871,7 +1907,7 @@ installPageApi({
   getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, aim, aims, aimLook, playable, goOn, goLine,
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
-  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay,
+  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay, clocksView,
   // (the Ripples' colours, and the address says so where every feature has its own)
   setWaveInks: (mode) => { const got = fluid.setWaveInks(mode); if (m) address(); return got; },
 });

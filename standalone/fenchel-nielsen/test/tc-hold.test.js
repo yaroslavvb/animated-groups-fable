@@ -45,7 +45,8 @@ test('what the fluid\'s piece hands the hand is the law the jets are laid by', (
         const u = [g.M[0] * j.uv[0] + g.M[1] * j.uv[1] + g.t[0], g.M[2] * j.uv[0] + g.M[3] * j.uv[1] + g.t[1]];
         const head = [g.A[0] * j.ahead[0] + g.A[1] * j.ahead[1], g.A[2] * j.ahead[0] + g.A[3] * j.ahead[1]];
         const want = (((j.tph || 0) - g.parts / m) % 1 + 1) % 1;
-        const found = jets.some((o) => o.src === j.src && Math.abs(wrapD((o.tph || 0) - want)) < 1e-9 && d.syms.some((s) => {
+        // (and in the colour that g carries to this jet's: "ink(g x) = σ(g) ink(x)")
+        const found = jets.some((o) => o.src === j.src && Math.abs(wrapD((o.tph || 0) - want)) < 1e-9 && g.p[(o.tccNow || 0) % g.p.length] === (j.tccNow || 0) && d.syms.some((s) => {
           const du = wrapD(s.M[0] * u[0] + s.M[1] * u[1] + s.t[0] - o.uv[0]), dv = wrapD(s.M[2] * u[0] + s.M[3] * u[1] + s.t[1] - o.uv[1]);
           if (len(du, dv) > 1e-6 * sc) return false;
           const hx = s.A[0] * head[0] + s.A[1] * head[1], hy = s.A[2] * head[0] + s.A[3] * head[1];
@@ -99,7 +100,7 @@ test('the hyperbolic plane: what the fluid\'s piece hands the hand is the law th
         assert.ok(f, 'the place folds into the piece');
         const dir = carryDir(a.q, a.dir, mul3(f.M, g.G));
         const want = (((a.j.tph || 0) - g.parts / m) % 1 + 1) % 1;
-        const found = home.some((o) => o.j.src === a.j.src && Math.abs(wrapD((o.j.tph || 0) - want)) < 1e-9
+        const found = home.some((o) => o.j.src === a.j.src && Math.abs(wrapD((o.j.tph || 0) - want)) < 1e-9 && g.p[(o.j.tccNow || 0) % g.p.length] === (a.j.tccNow || 0)
           && Math.acosh(Math.max(1, -mdot(o.q, f.q))) < 1e-5 && Math.hypot(o.dir[0] - dir[0], o.dir[1] - dir[1]) < 1e-5);
         assert.ok(found, `${sig} ${text}: the jet ${a.j.name} (copy ${a.j.tcv}) has its copy ${g.parts}/${m} of a period earlier under a generator`);
       }
@@ -122,7 +123,7 @@ test('the sphere: what the fluid\'s piece hands the hand is the law the jets are
         const c = j.copies[0], q = apply3(g.G, c.p), head = apply3(g.G, c.a);
         const want = (((j.tph || 0) - g.parts / m) % 1 + 1) % 1;
         // (the jet's copies under the symmetries that cost nothing: one of them stands there, headed so)
-        const found = jets.some((o) => o.src === j.src && Math.abs(wrapD((o.tph || 0) - want)) < 1e-9
+        const found = jets.some((o) => o.src === j.src && Math.abs(wrapD((o.tph || 0) - want)) < 1e-9 && g.p[(o.tccNow || 0) % g.p.length] === (j.tccNow || 0)
           && d.group.some((k) => dist(apply3(k, o.copies[0].p), q) < 1e-6 && dist(apply3(k, o.copies[0].a), head) < 1e-6));
         assert.ok(found, `${sig} ${text}: the jet ${j.name} (copy ${j.tcv}) has its copy ${g.parts}/${m} of a period earlier under a generator`);
       }

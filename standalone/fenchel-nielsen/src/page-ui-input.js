@@ -853,7 +853,7 @@ export function createPrintMenuUI(deps) {
       syncViscosityUI();
     }
     if (printTcEl) {
-      printTcEl.hidden = isBad || print.kind !== 'jets';
+      printTcEl.hidden = isBad || !(print.kind === 'jets' || print.kind === 'clocks');
       syncTimeColorKey();
     }
     if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }

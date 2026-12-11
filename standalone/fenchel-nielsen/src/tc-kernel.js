@@ -540,8 +540,9 @@ function planOf(base, sig, link) {
  * The law of an assignment as the fluid's torus can be held to it (flat surfaces; fluid-hold-gl.js): for each
  * generator g that costs time or moves a colour, the flow now at x is the flow of τ(g) parts of the period ago at
  * g⁻¹ x, carried by g. Each entry is g⁻¹ in the torus's own coordinates, u ↦ M u + t (M whole numbers, by rows),
- * with its linear part in the plane A (by rows) and the parts of the period that g costs:
- *   { part (seconds), key, list: [{ M, t, A, parts }…] }   (at most three generators; null if there is none)
+ * with its linear part in the plane A (by rows), the parts of the period that g costs, and how g moves the colours
+ * (`p`, which the engine does not use: the flow has no colour; the checks of the law read it):
+ *   { part (seconds), key, list: [{ M, t, A, parts, p }…] }   (at most three generators; null if there is none)
  * `gens`: the generators as motions of the plane; `images`: their values; `inv`, `E1`, `E2`: the torus's cell.
  */
 export function tcHoldOf(gens, images, part, inv, E1, E2, uid = 0) {
@@ -555,7 +556,7 @@ export function tcHoldOf(gens, images, part, inv, E1, E2, uid = 0) {
     const Mr = M.map((x) => Math.round(x));
     if (M.some((x, j) => Math.abs(x - Mr[j]) > 1e-6)) return;            // (it does not keep the torus: not held)
     const t = [inv[0] * Gi[2] + inv[1] * Gi[5], inv[2] * Gi[2] + inv[3] * Gi[5]].map((x) => x - Math.floor(x + 1e-12));
-    list.push({ M: Mr, t, A, parts: v.t });
+    list.push({ M: Mr, t, A, parts: v.t, p: v.p.slice() });
   });
   if (!list.length) return null;
   const kept = list.slice(0, 3);
@@ -576,7 +577,7 @@ export function tcHoldCurved(kind, gens, images, part, uid = 0) {
   gens.forEach((g, i) => {
     const v = images[i];
     if (!v || (!v.t && v.p.every((x, c) => x === c))) return;          // (costs nothing: the fluid's piece has it already)
-    list.push({ G: invIso(kind, g.M), parts: v.t });
+    list.push({ G: invIso(kind, g.M), parts: v.t, p: v.p.slice() });
   });
   if (!list.length) return null;
   const kept = list.slice(0, 3);
