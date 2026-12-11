@@ -18,7 +18,7 @@ import {
 } from './chain-gl-shaders.js';
 import {
   resolveBlurPlan, rgbaOverGroundToLin, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx,
-  decimateClosedPoly, ID3, buildCommaMeshData, isCollapsedPoly, buildStripData,
+  decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
   clampPatZoom, DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
   blurCapOf, tier0BlurCapOf, blurOnsetRamp, euclidBakeZoomOf, tierScaleOf,
 } from './chain-gl-geom.js';
@@ -1114,7 +1114,7 @@ export function createChainGL(overlayCanvas) {
       for (let i = 0; i < poly.length; i++) if (poly[i][2] > maxZ) maxZ = poly[i][2];
       bounds = hypBoundsOf(maxZ);
     }
-    const mesh = buildCommaMeshData([poly], ID3, !isEuclid, false);
+    const mesh = !isEuclid ? buildHypFillMeshData(poly) : buildCommaMeshData([poly], ID3, false, false);
     const slot = mesh.vertCount > 0 ? createCommaMeshVao(mesh.data, mesh.vertCount) : null;
     entry = { slot, ...bounds };
     fillPolyCache.set(poly, entry);

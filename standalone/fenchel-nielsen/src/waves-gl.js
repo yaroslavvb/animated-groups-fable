@@ -29,6 +29,10 @@ const HEAD = `${GLSL_HEAD}layout(std140) uniform SrcBlock {
   vec4 uSrcA[${WAVE_ROOM}];
   vec4 uSrcB[${WAVE_ROOM}];
 };
+layout(std140) uniform SrcFrameBlock {
+  vec4 uSrcC[${WAVE_ROOM}];
+  vec4 uSrcD[${WAVE_ROOM}];
+};
 uniform int uCount;
 uniform vec4 uRing;        // (from one crest to the next, half a crest's width, how many crests, each one's part of the one before)
 uniform vec3 uInk[${INKS}];
@@ -38,17 +42,16 @@ uniform vec2 uSize;
 uniform vec2 uInvPxScale;
 uniform vec2 uCenter;
 uniform float uRpx;
-uniform vec4 uLook;        // (a crest's half width at most, in pixels of the screen; the wake's part; how strong the whole is drawn)
+uniform vec4 uLook;        // (max crest half-width in px; wake part; gain; spiral on/off)
 out vec4 o;
 `;
 
-// The rings at the point x of the ground. `upp`: the surface's measure of one pixel of the screen there. A crest
-// is drawn no wider than so many pixels (a zoom finds the lines as fine as before). One narrower than a pixel is
-// drawn a pixel wide and as much fainter, and no wider than half the way to the next: far off (by the rim of a disc)
-// the rings run together into an even haze, and nothing flickers. Behind a pebble's first ring the water it has
-// passed over is lit faintly (the wake): the disc of all that is nearer the pebble than that ring.
-const ringsOf = (measure, dist) => `
+// The ripples at the point x of the ground. `upp`: the surface's measure of one pixel of the screen there.
+// Each drop carries a transported orthonormal tangent frame (uSrcC.xyz, uSrcD.xyz), spiral arm count uSrcC.w,
+// and on-mirror flag uSrcD.w so spinning-stick spiral ripples strictly preserve every orbifold symmetry.
+const ringsOf = (measure, dist, c1Expr, c2Expr, circExpr) => `
 vec4 rings(vec3 x, float upp) {
+  const float TAU = 6.28318530718;
   float gap = uRing.x;
   float want = min(uRing.y, uLook.x * upp);
   float w = min(max(want, 0.8 * upp), 0.5 * gap);
@@ -62,11 +65,51 @@ vec4 rings(vec3 x, float upp) {
     if (h < B.x || h > B.y) continue;
     float d = ${dist};
     float back = A.w - d;
-    float k = clamp(floor(back / gap + 0.5), 0.0, uRing.z - 1.0);
-    float e = (back - k * gap) / w;
-    float bump = max(0.0, 1.0 - e * e);
-    float born = smoothstep(0.0, 1.0, (A.w - k * gap) / (0.6 * gap));
-    float a = B.z * (bump * bump * pow(uRing.w, k) * born * thin + uLook.y * smoothstep(-w, w, back));
+    vec4 C = uSrcC[i];
+    vec4 D = uSrcD[i];
+    float arms = C.w;
+    float crest = 0.0;
+    if (arms > 0.5 && uLook.w > 0.5) {
+      float c1 = ${c1Expr};
+      float c2 = ${c2Expr};
+      float theta = (c1 * c1 + c2 * c2 > 1e-18) ? atan(c2, c1) : 0.0;
+      float circ = max(${circExpr}, 0.25 * gap);
+      float kSlope = (arms * gap) / (TAU * circ);
+      float slope = sqrt(1.0 + kSlope * kSlope);
+      float ws = min(max(want * slope, 0.55 * upp), 0.48 * gap);
+      float thins = min(1.0, (want * slope) / ws);
+      float front = smoothstep(-0.45 * gap, 0.0, back);
+      float tail = 1.0 - smoothstep((uRing.z - 1.0) * gap, (uRing.z - 0.35) * gap, back);
+      float decay = pow(uRing.w, clamp(back / gap, 0.0, uRing.z));
+      float coreR = clamp(0.10 * arms, 0.32, 0.72) * gap;
+      float core = smoothstep(0.0, coreR, d);
+      float env = front * tail * decay * core * thins;
+      if (env > 1e-5) {
+        float ang = (arms * theta) / TAU;
+        float p1 = fract(back / gap - ang + 0.5) - 0.5;
+        float e1 = (p1 * gap) / ws;
+        float b1 = max(0.0, 1.0 - e1 * e1);
+        float cr1 = b1 * b1;
+        if (D.w > 0.5) {
+          float p2 = fract(back / gap + ang + 0.5) - 0.5;
+          float e2 = (p2 * gap) / ws;
+          float b2 = max(0.0, 1.0 - e2 * e2);
+          float cr2 = b2 * b2;
+          float s1 = 0.85 * cr1;
+          float s2 = 0.85 * cr2;
+          crest = env * (s1 + s2 - s1 * s2);
+        } else {
+          crest = env * cr1;
+        }
+      }
+    } else {
+      float k = clamp(floor(back / gap + 0.5), 0.0, uRing.z - 1.0);
+      float e = (back - k * gap) / w;
+      float bump = max(0.0, 1.0 - e * e);
+      float born = smoothstep(0.0, 1.0, (A.w - k * gap) / (0.6 * gap));
+      crest = bump * bump * pow(uRing.w, k) * born * thin;
+    }
+    float a = B.z * (crest + uLook.y * smoothstep(-w, w, back));
     acc += vec4(uInk[int(B.w + 0.5)] * a, a);
   }
   return acc;
@@ -165,6 +208,9 @@ vec3 overWall(vec3 q, int i) {
 ` + ringsOf(
     '0.5 * (dot(x.xy - A.xy, x.xy - A.xy) - (dot(x.xy - A.xy, x.xy + A.xy) / (x.z + A.z)) * (dot(x.xy - A.xy, x.xy + A.xy) / (x.z + A.z)))',
     '2.0 * asinh(sqrt(max(0.0, 0.5 * h)))',
+    'x.x * C.x + x.y * C.y - x.z * C.z',
+    'x.x * D.x + x.y * D.y - x.z * D.z',
+    'sinh(d)',
   ) + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
@@ -183,7 +229,7 @@ void main() {
   }
   vec3 q = uPicToDom * screenToQPic(pos);
   q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
-  for (int step = 0; step < ${MAX_WALLS}; step++) {
+  for (int step = 0; step < 96; step++) {
     if (step >= uMaxFoldSteps || q.z <= uInradiusCosh) break;
     int best = worstWall(q);
     if (best < 0) break;
@@ -205,7 +251,13 @@ uniform float uRosette;
 uniform int uEuclidChart;
 uniform vec4 uEuclidParam;
 uniform mat3 uRiemannT;
-` + ringsOf('dot(x.xy - A.xy, x.xy - A.xy)', 'sqrt(h)') + `
+` + ringsOf(
+    'dot(x.xy - A.xy, x.xy - A.xy)',
+    'sqrt(h)',
+    'dot(x.xy - A.xy, C.xy)',
+    'dot(x.xy - A.xy, D.xy)',
+    'd',
+  ) + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   float cov = 1.0;
@@ -290,7 +342,13 @@ uniform int uSphereChart;
 uniform float uSphereScale;
 uniform vec2 uPeircePan;
 uniform mat3 uPicToDom;
-` + PEIRCE_GLSL + ringsOf('0.5 * dot(x - A.xyz, x - A.xyz)', '2.0 * asin(min(1.0, sqrt(max(0.0, 0.5 * h))))') + `
+` + PEIRCE_GLSL + ringsOf(
+    '0.5 * dot(x - A.xyz, x - A.xyz)',
+    '2.0 * asin(min(1.0, sqrt(max(0.0, 0.5 * h))))',
+    'dot(x, C.xyz)',
+    'dot(x, D.xyz)',
+    'sin(min(3.14159265, d))',
+  ) + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   float cov = 1.0;
@@ -587,10 +645,11 @@ export function createWavesGL(overlayCanvas) {
   if (overlayCanvas.parentElement) overlayCanvas.parentElement.insertBefore(canvas, overlayCanvas);
 
   let gl = null, tried = false, ready = false, lost = false, active = false;
-  let vao = null, wallUbo = null, srcUbo = null, last = null, wallsOf = null, wallCount = 0, inradiusCosh = 1;
+  let vao = null, wallUbo = null, srcUbo = null, frameUbo = null, last = null, wallsOf = null, wallCount = 0, inradiusCosh = 1;
   let shutFbo = null, shutTmpFbo = null, shutTurn = 0;
   const progs = {}, blurProgs = {};
   const A = new Float32Array(4 * WAVE_ROOM), B = new Float32Array(4 * WAVE_ROOM), src = new Float32Array(8 * WAVE_ROOM);
+  const C = new Float32Array(4 * WAVE_ROOM), D = new Float32Array(4 * WAVE_ROOM), srcFrame = new Float32Array(8 * WAVE_ROOM);
   const wallBuf = new Float32Array(MAX_WALLS * 16), mat = new Float32Array(9), mat2 = new Float32Array(9), scratchA = new Float32Array(9), scratchB = new Float32Array(9), inkBuf = new Float32Array(3 * INKS), onePx = new Uint8Array(4);
 
   function compileCached(kind, cache, srcText, isMain) {
@@ -601,6 +660,8 @@ export function createWavesGL(overlayCanvas) {
       if (isMain) {
         const srcAt = gl.getUniformBlockIndex(p.prog, 'SrcBlock');
         if (srcAt !== gl.INVALID_INDEX) gl.uniformBlockBinding(p.prog, srcAt, 1);
+        const frameAt = gl.getUniformBlockIndex(p.prog, 'SrcFrameBlock');
+        if (frameAt !== gl.INVALID_INDEX) gl.uniformBlockBinding(p.prog, frameAt, 2);
       }
       cache[kind] = p;
     } catch (err) {
@@ -642,6 +703,7 @@ export function createWavesGL(overlayCanvas) {
     vao = gl.createVertexArray();
     wallUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, wallBuf.byteLength, gl.DYNAMIC_DRAW);
     srcUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, src.byteLength, gl.DYNAMIC_DRAW);
+    frameUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, srcFrame.byteLength, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
     wallsOf = null;
     ready = true;
@@ -649,7 +711,7 @@ export function createWavesGL(overlayCanvas) {
   }
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; ready = false; });
   canvas.addEventListener('webglcontextrestored', () => {
-    lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; wallsOf = null; shutFbo = null; shutTmpFbo = null;
+    lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; frameUbo = null; wallsOf = null; shutFbo = null; shutTmpFbo = null;
     for (const k of Object.keys(progs)) delete progs[k];
     for (const k of Object.keys(blurProgs)) delete blurProgs[k];
     if (active && init() && last) api.render(last);
@@ -730,24 +792,29 @@ export function createWavesGL(overlayCanvas) {
       gl.useProgram(p.prog);
 
       // ---- this moment's rings
-      const count = packWaves(set, args.t === undefined ? null : args.t, A, B);
+      const count = packWaves(set, args.t === undefined ? null : args.t, A, B, C, D);
       for (let i = 0; i < count; i++) {
         const o = 4 * i;
         src[o] = A[o]; src[o + 1] = A[o + 1]; src[o + 2] = A[o + 2]; src[o + 3] = A[o + 3];
         const b = 4 * WAVE_ROOM + o;
         src[b] = B[o]; src[b + 1] = B[o + 1]; src[b + 2] = B[o + 2]; src[b + 3] = B[o + 3];
+        srcFrame[o] = C[o]; srcFrame[o + 1] = C[o + 1]; srcFrame[o + 2] = C[o + 2]; srcFrame[o + 3] = C[o + 3];
+        srcFrame[b] = D[o]; srcFrame[b + 1] = D[o + 1]; srcFrame[b + 2] = D[o + 2]; srcFrame[b + 3] = D[o + 3];
       }
       gl.bindBuffer(gl.UNIFORM_BUFFER, srcUbo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, src);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, frameUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, srcFrame);
       gl.bindBuffer(gl.UNIFORM_BUFFER, null);
       gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, srcUbo);
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, frameUbo);
       gl.uniform1i(u.uCount, count);
       gl.uniform4f(u.uRing, set.gap, set.width, Math.max(1, Math.round(WAVE_TUNE.crests)), WAVE_TUNE.fall);
       // (on a dark ground the brighter of an ink's two tones, on a light one the deeper)
       for (let i = 0; i < INKS; i++) { const c = dark ? JET_INKS[i].b : JET_INKS[i].a; inkBuf[3 * i] = c[0]; inkBuf[3 * i + 1] = c[1]; inkBuf[3 * i + 2] = c[2]; }
       gl.uniform3fv(u.uInk, inkBuf);
       gl.uniform1f(u.uDark, dark ? 1 : 0);
-      gl.uniform4f(u.uLook, Math.max(0.5, Number(WAVE_TUNE.px) || 3.2) * (wPx / W), Math.max(0, Number(WAVE_TUNE.wake) || 0), Number.isFinite(WAVE_TUNE.gain) ? WAVE_TUNE.gain : 1, 0);
+      gl.uniform4f(u.uLook, Math.max(0.5, Number(WAVE_TUNE.px) || 3.2) * (wPx / W), Math.max(0, Number(WAVE_TUNE.wake) || 0), Number.isFinite(WAVE_TUNE.gain) ? WAVE_TUNE.gain : 1, WAVE_TUNE.spiral > 0.5 ? 1 : 0);
       gl.uniform1f(u.uDpr, wPx / W);
       gl.uniform2f(u.uSize, W, H);
       gl.uniform2f(u.uInvPxScale, W / wPx, H / hPx);
@@ -765,7 +832,7 @@ export function createWavesGL(overlayCanvas) {
         gl.uniform4f(u.uUhp, G.y0, G.S, G.cosA, G.sinA);
         gl.uniformMatrix3fv(u.uPicToDom, false, colMajor(picToDom.M));
         gl.uniform1i(u.uWallCount, wallCount);
-        gl.uniform1i(u.uMaxFoldSteps, MAX_WALLS);
+        gl.uniform1i(u.uMaxFoldSteps, 96);
         gl.uniform1f(u.uInradiusCosh, inradiusCosh);
       } else if (K === 'E') {
         const Ge = view.euclidGeom, Vi = picToDom && picToDom.Vi;

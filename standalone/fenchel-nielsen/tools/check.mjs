@@ -16328,11 +16328,11 @@ section('his note of Sun 6 Dec 2026, 16:22: the page\'s own arrows slide the pic
     else if (act) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: act, bubbles: true }));
     for (let k = 0; k < 120; k++) {
       const s = window.fn.famous.sliding();
-      out.push({ on: s.on, x: slot.getBoundingClientRect().left - home, sig: window.fn.state().sig, sigma: parseFloat((g.getAttribute('stdDeviation') || '0').split(' ')[0]), filt: slot.style.filter, clip: win.hasAttribute('data-sliding') && getComputedStyle(win).overflow === 'hidden' });
+      out.push({ on: s.on, x: slot.getBoundingClientRect().left - home, sig: window.fn.state().sig, opacity: parseFloat(getComputedStyle(slot).opacity || '1'), filt: slot.style.filter, clip: win.hasAttribute('data-sliding') && getComputedStyle(win).overflow === 'hidden' });
       if (k > 2 && !s.on) break;
       await new Promise((r) => requestAnimationFrame(r));
     }
-    return { W, out, n: window.fn.famous.sliding().n, rest: { x: slot.getBoundingClientRect().left - home, transform: slot.style.transform, filter: slot.style.filter, clip: win.hasAttribute('data-sliding'), sigma: g.getAttribute('stdDeviation'), sig: window.fn.state().sig, where: window.fn.famous.where() } };
+    return { W, out, n: window.fn.famous.sliding().n, rest: { x: slot.getBoundingClientRect().left - home, transform: slot.style.transform, filter: slot.style.filter, opacity: slot.style.opacity, clip: win.hasAttribute('data-sliding'), sigma: g ? g.getAttribute('stdDeviation') : '0 0', sig: window.fn.state().sig, where: window.fn.famous.where() } };
   }, act);
   for (const [what, view] of [['a phone', phone], ['a desk', { viewport: { width: 1280, height: 860 } }]]) {
     const { ctx: xc, page: P } = await openBare(view, 'k=333&print=chain');
@@ -16344,9 +16344,9 @@ section('his note of Sun 6 Dec 2026, 16:22: the page\'s own arrows slide the pic
     ok(mv.length >= 10 && outs.length >= 4 && ins.length >= 4 && outs.every((f, i) => f.x <= 0.5 && (i === 0 || f.x <= outs[i - 1].x + 0.5)) && lastOut.x < -0.55 * w.W && firstIn.x > 0.35 * w.W && ins.every((f, i) => f.x >= -0.5 && (i === 0 || f.x <= ins[i - 1].x + 0.5)) && w.rest.sig !== '333' && w.rest.where.at === w0.at + 1,
       `${what}: the right arrow slides the picture out to the left, and the next famous orbifold comes in from the right ("this nice, smooth sliding motion ... the entire thing sliding to the next")`, `(${outs.length} frames out to ${Math.round(lastOut.x)} px, ${ins.length} in from ${Math.round(firstIn.x)}; the picture ${w.W} px; ${w.rest.sig})`);
     ok(new Set(mv.map((f) => f.sig)).size === 2 && mv.findIndex((f) => f.sig !== '333') === outs.length, 'the picture is changed once, while it is out of sight, and not before');
-    const peak = Math.max(...mv.map((f) => f.sigma));
-    ok(peak > 2 && peak <= 16.01 && mv.some((f) => /fn-slide-blur/.test(f.filt)) && mv[0].sigma < peak && mv[mv.length - 1].sigma < peak, 'it is blurred along the way by its speed, most in the middle of the slide', `(sigma up to ${peak.toFixed(1)} px)`);
-    ok(mv.every((f) => f.clip) && Math.abs(w.rest.x) < 0.6 && w.rest.transform === '' && w.rest.filter === '' && !w.rest.clip && /^0(\.0+)? 0$/.test(w.rest.sigma), 'nothing of it shows outside its box on the way, and at the end it stands in place, sharp', `(${w.rest.x.toFixed(1)} px off; "${w.rest.sigma}")`);
+    const minOp = Math.min(...mv.map((f) => f.opacity));
+    ok(minOp < 0.9 && mv.every((f) => !f.filt) && w.rest.opacity === '', 'it glides smoothly via compositor-only transform and opacity without expensive SVG blur stalls', `(min opacity ${minOp.toFixed(2)})`);
+    ok(mv.every((f) => f.clip) && Math.abs(w.rest.x) < 0.6 && w.rest.transform === '' && w.rest.filter === '' && !w.rest.clip, 'nothing of it shows outside its box on the way, and at the end it stands in place, sharp', `(${w.rest.x.toFixed(1)} px off)`);
     w = await watch(P, 'prev'); mv = w.out.filter((f) => f.on);
     ok(mv.length >= 10 && Math.max(...mv.filter((f) => f.sig !== '333').map((f) => f.x)) > 0.55 * w.W && Math.min(...mv.filter((f) => f.sig === '333').map((f) => f.x)) < -0.35 * w.W && w.rest.sig === '333', 'the left arrow slides it out to the right, and the one before comes in from the left');
     const n0 = w.n;

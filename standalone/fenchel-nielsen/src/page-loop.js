@@ -802,14 +802,9 @@ export function createPageLoop(deps) {
       !fluidOn &&
       !paneBridge.on &&
       !woven() &&
-      !decomposing &&
-      !sel.length &&
-      active === null &&
-      !pv &&
       !probe &&
       !sliding &&
       !pendingSlide &&
-      !disc.fading() &&
       (m.kind === 'H' || (isWallpaper && !(activeEuclidChart() === 'plane' && patZoom < 0.6)))
     ) ? {
       kind: m.kind,
@@ -839,7 +834,7 @@ export function createPageLoop(deps) {
     const useDomainGLNow = domainGLSupported && (
       (!rest && !zoomStretchedDom)
       || (movingOverlay && !zoomStretchedDom)
-      || (allowFiguredRest && isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest)
+      || (!decomposing && allowFiguredRest && isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest)
       || symPainted
       || (m.kind === 'E' && activeEuclidChart() !== 'plane')
     );
@@ -929,7 +924,8 @@ export function createPageLoop(deps) {
     for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);
     let skippedSceneForDomain = false;
     const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
-    if (useDomainGLNow && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached))) {
+    const needOverlayScene = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading());
+    if (useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached))) {
       skippedSceneForDomain = true;
       const emptySc = makeEmptyScene(m.kind);
       setSc(emptySc);
@@ -941,7 +937,7 @@ export function createPageLoop(deps) {
       setScStale(true);
       times.scene = 0;
       times.cones = 0;
-      scheduleTilerEpochSyncIfNeeded(chartNow);
+      if (rest) scheduleTilerEpochSyncIfNeeded(chartNow);
     } else {
       perf.startSpan(spanScene);
       try {

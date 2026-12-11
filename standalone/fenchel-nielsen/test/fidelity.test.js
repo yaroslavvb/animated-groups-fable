@@ -3265,3 +3265,163 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     else delete globalThis.navigator;
   }
 });
+
+test('Unfold/Zip guest canvas detection prevents false content-vanished anomalies when #c3 is veiled (#9562/#9568)', async () => {
+  const { isSurfaceGuestActive, resolveActiveSurfaceCanvas, createPageFidelity } = await import('../src/page-fidelity.js');
+  const { createCameraAccumulator } = await import('../src/page-loop.js');
+
+  const unfc = { id: 'unfc', width: 640, height: 640 };
+  const zipc = { id: 'zipc', width: 640, height: 640 };
+  const unfview = { hidden: true };
+  const zipview = { hidden: true };
+  const stage3 = {
+    dataset: {},
+    querySelector: (sel) => {
+      if (sel === '#unfview') return unfview;
+      if (sel === '#zipview') return zipview;
+      if (sel.includes('#unfc')) return unfc;
+      if (sel.includes('#zipc')) return zipc;
+      return null;
+    },
+  };
+  const c3El = { width: 640, height: 640, parentElement: stage3 };
+  const rootClasses = new Set();
+  const rootEl = { classList: { contains: (c) => rootClasses.has(c), toggle: (c, on) => { if (on) rootClasses.add(c); else rootClasses.delete(c); } } };
+
+  // Normal Surface tab (#c3 owns #stage3)
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El }), false);
+  assert.deepEqual(resolveActiveSurfaceCanvas({ rootEl, c3El }), { canvas: c3El, guest: null });
+
+  // Unfold via stage3.dataset.guest='unf' (live DOM path)
+  stage3.dataset.guest = 'unf';
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El }), true);
+  assert.deepEqual(resolveActiveSurfaceCanvas({ rootEl, c3El }), { canvas: unfc, guest: 'unf' });
+  delete stage3.dataset.guest;
+
+  // Unfold via html.unf-open
+  rootClasses.add('unf-open');
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El }), true);
+  assert.deepEqual(resolveActiveSurfaceCanvas({ rootEl, c3El }), { canvas: unfc, guest: 'unf' });
+  rootClasses.delete('unf-open');
+
+  // Zip via html.zip-open or dataset.guest='zip'
+  rootClasses.add('zip-open');
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El }), true);
+  assert.deepEqual(resolveActiveSurfaceCanvas({ rootEl, c3El }), { canvas: zipc, guest: 'zip' });
+  rootClasses.delete('zip-open');
+
+  // Veiled stage or isGuestOpaque3()
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El, isGuestOpaque3: () => true }), true);
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El, stage: { veiled: () => ({ on: true, frames: 3 }) } }), true);
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El, uiFlags: { unfoldOpen: true } }), true);
+  assert.equal(isSurfaceGuestActive({ rootEl, c3El, uiFlags: { zipOpen: true } }), true);
+
+  // End-to-end check through createPageFidelity: textured surface -> open Unfold (veiled blank #c3) -> 0 content-vanished!
+  let guestOpaque = false;
+  let unfOpen = false;
+  let drawImageCalls = 0;
+  const blankPixels = new Uint8ClampedArray(32 * 32 * 4).fill(245);
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 32,
+      height: 32,
+      getContext: () => ({
+        fillStyle: '',
+        fillRect: () => {},
+        drawImage: () => { drawImageCalls++; },
+        getImageData: () => ({ data: blankPixels }),
+      }),
+    }),
+  };
+  try {
+    const camAcc = createCameraAccumulator();
+    const fstate = { didMove: false, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, drewNonFluid2: false, drewSurface3: false };
+    const pf = createPageFidelity({
+      rootEl,
+      fpsBtn: null,
+      fpsCanvas: null,
+      c2El: { width: 0, height: 0 },
+      c3El,
+      isDark: () => false,
+      getModel: () => ({ kind: 'S', st: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }),
+      getPrint: () => ({ kind: 'jets' }),
+      getDisc: () => ({ moving: () => false, holding: () => false, rect: () => ({ width: 640, height: 640 }) }),
+      getFluid: () => ({ hasDomain: () => false, isActive: () => false }),
+      getChainGl: () => null,
+      getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1 }),
+      getStage: () => ({ loopState: () => ({ animating: false }), veiled: () => ({ on: guestOpaque, frames: 0 }) }),
+      getPaneBridge: () => ({ on: false, getGl: () => null }),
+      getPane: () => null,
+      getPlayCtrl: () => ({ getPlay: () => null }),
+      getFluidInitStats: () => null,
+      getFstate: () => fstate,
+      getLodGov: () => ({ drsTier: 0, justRestored: false }),
+      getGlide: () => null,
+      getPendingSlide: () => null,
+      getSlideUntil: () => 0,
+      getSlideSettleFrames: () => 0,
+      decSlideSettleFrames: () => {},
+      getFrameDrawCount: () => 10,
+      getLastFrameBlurred: () => false,
+      getLastWheelAt: () => -1e9,
+      isInTick: () => false,
+      isShown2: () => false,
+      isShown3: () => true,
+      isGuestOpaque3: () => guestOpaque,
+      getUnfView: () => ({ isOpen: () => unfOpen }),
+      getZipView: () => ({ isOpen: () => false }),
+      fluidy: () => false,
+      activeChart: () => 'globe',
+      isRosette: () => false,
+      getPatZoom: () => 1,
+      getUhpAngle: () => 0,
+      getRiemannView: () => null,
+      getLpPanY: () => 0,
+      getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
+      fitMain: () => {},
+      request: () => {},
+    });
+
+    // Seed a prior valid textured surface sample so blank #c3 reads would otherwise trigger content-vanished
+    const textured = new Uint8ClampedArray(32 * 32 * 4);
+    for (let i = 0; i < 32 * 32; i++) {
+      const v = ((i % 2) ^ ((i >> 5) % 2)) ? 220 : 30;
+      textured[i * 4] = v; textured[i * 4 + 1] = v; textured[i * 4 + 2] = v; textured[i * 4 + 3] = 255;
+    }
+    const t0 = performance.now() + 2000;
+    pf.fidelity.sampleCanvasPixels(textured, 32, 32, { source: 'surface', t: t0 });
+
+    // Open Unfold (guest owns #stage3 and veils #c3): repeated surface ticks must NEVER probe blank #c3
+    unfOpen = true;
+    guestOpaque = true;
+    stage3.dataset.guest = 'unf';
+    for (let k = 1; k <= 5; k++) {
+      fstate.drewSurface3 = true;
+      pf.afterFrameFidelity(
+        { t: t0 + k * 600, dtSec: 1 / 60, pace: { hz: 60, div: 1 } },
+        { blurNow: false, activeDraw: false, camAcc, cameraSnap: {} },
+      );
+      pf.meter.runNonFluidProbe();
+    }
+    assert.equal(drawImageCalls, 0, 'veiled #c3 must never be probed while Unfold owns #stage3');
+    assert.equal(pf.fidelity.get().anomalies.some((a) => a.kind === 'content-vanished'), false, 'zero false content-vanished during Unfold');
+    assert.equal(pf.activeGpuMetrics()?.source, 'gl3-unf', 'activeGpuMetrics reports active guest canvas source');
+
+    // Close Unfold -> normal #c3 surface probing resumes
+    unfOpen = false;
+    guestOpaque = false;
+    delete stage3.dataset.guest;
+    pf.markViewSwitch();
+    fstate.drewSurface3 = true;
+    pf.afterFrameFidelity(
+      { t: t0 + 4000, dtSec: 1 / 60, pace: { hz: 60, div: 1 } },
+      { blurNow: false, activeDraw: false, camAcc, cameraSnap: {} },
+    );
+    assert.equal(drawImageCalls, 1, 'normal #c3 surface probing resumes once Unfold closes');
+    pf.meter.clearSurfaceProbe();
+    pf.meter.clearFidelityReadbackTimer();
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

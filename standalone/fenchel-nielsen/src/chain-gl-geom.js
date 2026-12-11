@@ -242,6 +242,257 @@ export function earClip2D(xs, ys) {
 
 export const ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
+function hypDist3(a, b) {
+  const ch = a[2] * b[2] - a[0] * b[0] - a[1] * b[1];
+  return ch > 1 ? Math.acosh(ch) : 0;
+}
+
+function hypNorm3(x, y, z) {
+  const s = 1 / Math.sqrt(Math.max(1e-12, z * z - x * x - y * y));
+  return [x * s, y * s, z * s];
+}
+
+function hypLerp3(a, b, t) {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const ch = a[2] * b[2] - a[0] * b[0] - a[1] * b[1];
+  if (!(ch > 1 + 1e-10)) {
+    const it = 1 - t;
+    return hypNorm3(it * a[0] + t * b[0], it * a[1] + t * b[1], it * a[2] + t * b[2]);
+  }
+  const d = Math.acosh(ch);
+  const invSh = 1 / Math.sinh(d);
+  const wa = Math.sinh((1 - t) * d) * invSh;
+  const wb = Math.sinh(t * d) * invSh;
+  return hypNorm3(wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2]);
+}
+
+function hypOutwardPt(p, prev, next, sign, eps = 0.005) {
+  // Exact Minkowski tangent-plane outward normal at p along boundary prev -> p -> next.
+  // sign = +1 when perimeter is CCW in y-up (right-hand normal points outward).
+  const dir = (a, b) => {
+    const ch = a[2] * b[2] - a[0] * b[0] - a[1] * b[1];
+    const tx = b[0] - ch * a[0], ty = b[1] - ch * a[1], tz = b[2] - ch * a[2];
+    const l2 = tx * tx + ty * ty - tz * tz;
+    if (!(l2 > 1e-14)) return null;
+    const inv = 1 / Math.sqrt(l2);
+    return [tx * inv, ty * inv, tz * inv];
+  };
+  // Lorentz cross product a x_L t gives a unit tangent vector 90 deg CCW from t in the tangent plane of a.
+  // For CCW perimeter, outward right-hand normal is -(a x_L t); multiply by sign for orientation.
+  const normalFromTan = (t) => {
+    const cx = p[1] * t[2] - p[2] * t[1];
+    const cy = p[2] * t[0] - p[0] * t[2];
+    const cz = -(p[0] * t[1] - p[1] * t[0]);
+    return [-sign * cx, -sign * cy, -sign * cz];
+  };
+  const tOut = dir(p, next);
+  const tIn = dir(prev, p);
+  let nx = 0, ny = 0, nz = 0;
+  if (tOut) {
+    const n1 = normalFromTan(tOut);
+    nx += n1[0]; ny += n1[1]; nz += n1[2];
+  }
+  if (tIn) {
+    // Transport tIn from prev to p via tangent direction -dir(p, prev)
+    const tBack = dir(p, prev);
+    if (tBack) {
+      const n2 = normalFromTan([-tBack[0], -tBack[1], -tBack[2]]);
+      nx += n2[0]; ny += n2[1]; nz += n2[2];
+    }
+  }
+  const n2 = nx * nx + ny * ny - nz * nz;
+  if (!(n2 > 1e-12)) return p;
+  const inv = 1 / Math.sqrt(n2);
+  const ce = Math.cosh(eps), se = Math.sinh(eps) * inv;
+  return hypNorm3(ce * p[0] + se * nx, ce * p[1] + se * ny, ce * p[2] + se * nz);
+}
+
+/**
+ * Build a curvature-conforming hyperbolic mesh for a filled pebble polygon (`look === 'fill'`).
+ * Open band/cusp strips (`poly.half > 0`) are triangulated as a structured hyperbolic quad grid
+ * between the paired rim and floor curves (eliminating giant ear-clipping chords under Möbius
+ * transforms and canonical domain bakes). Closed fills subdivide any long hyperbolic triangle edge.
+ */
+export function buildHypFillMeshData(poly) {
+  const verts = [];
+  const pushV = (p, o, ext, alp) => {
+    verts.push(p[0], p[1], p[2], o[0], o[1], o[2], ext, alp);
+  };
+  if (!poly || poly.length < 3) return { data: new Float32Array(0), vertCount: 0 };
+
+  const half = poly.half | 0;
+  if (half >= 2 && poly.length === 2 * half) {
+    const rimSrc = new Array(half);
+    const flrSrc = new Array(half);
+    for (let k = 0; k < half; k++) {
+      rimSrc[k] = poly[k];
+      flrSrc[k] = poly[2 * half - 1 - k];
+    }
+    // 1. Subdivide along the strip so every rim/floor step has short hyperbolic length
+    const MAX_U_H = 0.16;
+    const rimPts = [rimSrc[0]];
+    const flrPts = [flrSrc[0]];
+    for (let k = 0; k < half - 1; k++) {
+      const r0 = rimSrc[k], r1 = rimSrc[k + 1];
+      const f0 = flrSrc[k], f1 = flrSrc[k + 1];
+      const du = Math.max(hypDist3(r0, r1), hypDist3(f0, f1));
+      const sub = Math.max(1, Math.min(8, Math.ceil(du / MAX_U_H)));
+      for (let s = 1; s <= sub; s++) {
+        const t = s / sub;
+        rimPts.push(s === sub ? r1 : hypLerp3(r0, r1, t));
+        flrPts.push(s === sub ? f1 : hypLerp3(f0, f1, t));
+      }
+    }
+    const K = rimPts.length;
+    // 2. Subdivide radially from floor to rim along each paired ray
+    let maxRad = 0;
+    for (let k = 0; k < K; k++) {
+      const dr = hypDist3(flrPts[k], rimPts[k]);
+      if (dr > maxRad) maxRad = dr;
+    }
+    const MAX_R_H = 0.22;
+    const nRows = Math.max(2, Math.min(12, Math.ceil(maxRad / MAX_R_H)));
+    const grid = new Array(nRows + 1);
+    grid[0] = flrPts;
+    grid[nRows] = rimPts;
+    for (let r = 1; r < nRows; r++) {
+      const t = r / nRows;
+      const row = new Array(K);
+      for (let k = 0; k < K; k++) row[k] = hypLerp3(flrPts[k], rimPts[k], t);
+      grid[r] = row;
+    }
+    // 3. Emit interior quad-grid triangles
+    for (let r = 0; r < nRows; r++) {
+      const row0 = grid[r], row1 = grid[r + 1];
+      for (let k = 0; k < K - 1; k++) {
+        const a = row0[k], b = row0[k + 1], c = row1[k + 1], d = row1[k];
+        pushV(a, a, 0, 1); pushV(b, b, 0, 1); pushV(c, c, 0, 1);
+        pushV(a, a, 0, 1); pushV(c, c, 0, 1); pushV(d, d, 0, 1);
+      }
+    }
+    // 4. Perimeter loop (rim -> right end -> floor reversed -> left end) for 1-px AA fringe
+    const perim = [];
+    for (let k = 0; k < K; k++) perim.push(rimPts[k]);
+    for (let r = nRows - 1; r >= 1; r--) perim.push(grid[r][K - 1]);
+    for (let k = K - 1; k >= 0; k--) perim.push(flrPts[k]);
+    for (let r = 1; r < nRows; r++) perim.push(grid[r][0]);
+    const P = perim.length;
+    let area = 0;
+    for (let i = 0; i < P; i++) {
+      const a = perim[i], b = perim[i + 1 === P ? 0 : i + 1];
+      const wa = 1 / (1 + a[2]), wb = 1 / (1 + b[2]);
+      area += (a[0] * wa) * (b[1] * wb) - (b[0] * wb) * (a[1] * wa);
+    }
+    const sign = area >= 0 ? 1 : -1;
+    const outPts = new Array(P);
+    for (let i = 0; i < P; i++) {
+      outPts[i] = hypOutwardPt(perim[i], perim[i === 0 ? P - 1 : i - 1], perim[i + 1 === P ? 0 : i + 1], sign, 0.005);
+    }
+    for (let i = 0; i < P; i++) {
+      const j = i + 1 === P ? 0 : i + 1;
+      pushV(perim[i], perim[i], 0, 1);
+      pushV(perim[j], perim[j], 0, 1);
+      pushV(perim[j], outPts[j], 1, 0);
+      pushV(perim[i], perim[i], 0, 1);
+      pushV(perim[j], outPts[j], 1, 0);
+      pushV(perim[i], outPts[i], 1, 0);
+    }
+    return { data: new Float32Array(verts), vertCount: verts.length / 8 };
+  }
+
+  // Closed hyperbolic pebble: keep exact vertices on the hyperboloid, subdivide boundary segments
+  // if needed, and build a watertight conforming mesh with zero T-junctions (structured concentric
+  // hyperbolic polar rings around the centroid when star-shaped, else direct ear-clipping).
+  const ring = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const d = hypDist3(a, b);
+    const sub = Math.max(1, Math.min(6, Math.ceil(d / 0.22)));
+    for (let s = 0; s < sub; s++) {
+      const pt = s === 0 ? a : hypLerp3(a, b, s / sub);
+      if (ring.length === 0 || hypDist3(ring[ring.length - 1], pt) > 1e-6) ring.push(pt);
+    }
+  }
+  while (ring.length > 2 && hypDist3(ring[0], ring[ring.length - 1]) < 1e-6) ring.pop();
+  const N = ring.length;
+  if (N < 3) return { data: new Float32Array(0), vertCount: 0 };
+  const xs = new Array(N), ys = new Array(N);
+  let sx = 0, sy = 0, sz = 0;
+  for (let i = 0; i < N; i++) {
+    const p = ring[i];
+    const w = 1 / (1 + p[2]);
+    xs[i] = p[0] * w;
+    ys[i] = p[1] * w;
+    sx += p[0]; sy += p[1]; sz += p[2];
+  }
+  let area = 0;
+  for (let i = 0; i < N; i++) {
+    const j = i + 1 === N ? 0 : i + 1;
+    area += xs[i] * ys[j] - xs[j] * ys[i];
+  }
+  if (area < 0) { ring.reverse(); xs.reverse(); ys.reverse(); }
+  const center = hypNorm3(sx, sy, sz);
+  let starShaped = true;
+  let maxRad = 0;
+  for (let i = 0; i < N; i++) {
+    const a = ring[i], b = ring[i + 1 === N ? 0 : i + 1];
+    const vol = center[0] * (a[1] * b[2] - a[2] * b[1])
+      + center[1] * (a[2] * b[0] - a[0] * b[2])
+      + center[2] * (a[0] * b[1] - a[1] * b[0]);
+    if (!(vol > 1e-9)) { starShaped = false; break; }
+    const dr = hypDist3(center, a);
+    if (dr > maxRad) maxRad = dr;
+  }
+  if (starShaped) {
+    const nRings = Math.max(2, Math.min(8, Math.ceil(maxRad / 0.28)));
+    const grid = new Array(nRings);
+    for (let r = 1; r < nRings; r++) {
+      const t = r / nRings;
+      const row = new Array(N);
+      for (let i = 0; i < N; i++) row[i] = hypLerp3(center, ring[i], t);
+      grid[r - 1] = row;
+    }
+    grid[nRings - 1] = ring;
+    const inner = grid[0];
+    for (let i = 0; i < N; i++) {
+      const j = i + 1 === N ? 0 : i + 1;
+      pushV(center, center, 0, 1);
+      pushV(inner[i], inner[i], 0, 1);
+      pushV(inner[j], inner[j], 0, 1);
+    }
+    for (let r = 0; r < nRings - 1; r++) {
+      const row0 = grid[r], row1 = grid[r + 1];
+      for (let i = 0; i < N; i++) {
+        const j = i + 1 === N ? 0 : i + 1;
+        const a = row0[i], b = row0[j], c = row1[j], d = row1[i];
+        pushV(a, a, 0, 1); pushV(d, d, 0, 1); pushV(c, c, 0, 1);
+        pushV(a, a, 0, 1); pushV(c, c, 0, 1); pushV(b, b, 0, 1);
+      }
+    }
+  } else {
+    const tris = earClip2D(xs, ys);
+    for (let t = 0; t < tris.length; t += 3) {
+      const a = ring[tris[t]], b = ring[tris[t + 1]], c = ring[tris[t + 2]];
+      pushV(a, a, 0, 1); pushV(b, b, 0, 1); pushV(c, c, 0, 1);
+    }
+  }
+  const outPts = new Array(N);
+  for (let i = 0; i < N; i++) {
+    outPts[i] = hypOutwardPt(ring[i], ring[i === 0 ? N - 1 : i - 1], ring[i + 1 === N ? 0 : i + 1], 1, 0.005);
+  }
+  for (let i = 0; i < N; i++) {
+    const j = i + 1 === N ? 0 : i + 1;
+    pushV(ring[i], ring[i], 0, 1);
+    pushV(ring[j], ring[j], 0, 1);
+    pushV(ring[j], outPts[j], 1, 0);
+    pushV(ring[i], ring[i], 0, 1);
+    pushV(ring[j], outPts[j], 1, 0);
+    pushV(ring[i], outPts[i], 1, 0);
+  }
+  return { data: new Float32Array(verts), vertCount: verts.length / 8 };
+}
+
 export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
   const verts = []; // 8 floats per vert: pos(3), out(3), meta(2: extrude, alpha)
   const C0 = C[0], C1 = C[1], C2 = C[2], C3 = C[3], C4 = C[4], C5 = C[5], C6 = C[6], C7 = C[7], C8 = C[8];

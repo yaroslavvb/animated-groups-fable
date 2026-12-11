@@ -81,6 +81,105 @@ export function runSlide({ width, place, done = () => {}, still = false, ms = SL
   return { cancel() { if (on) { caf(id); end(); } }, running: () => on };
 }
 
+/** Compositor-only decoupled slide parameters for `<` / `>` surface navigation (24+ smooth 60 fps frames on iPad). */
+export const BOOK_SLIDE = Object.freeze({ outMs: 180, inMs: 240, stall: 18 });
+
+/**
+ * Decoupled compositor-only slide transition for single-canvas `<` / `>` navigation:
+ * slide-out (`outMs`) -> off-screen `swap()` -> 1 rAF off-screen paint settle -> slide-in (`inMs`, `stall`).
+ * Uses `transform` + `opacity` only (no CSS filter blur redraws) so retina WebGL canvases run smoothly at 60 fps.
+ */
+export function runBookSlide({
+  dir,
+  width,
+  place,
+  swap,
+  done = () => {},
+  still = false,
+  outMs = BOOK_SLIDE.outMs,
+  inMs = BOOK_SLIDE.inMs,
+  stall = BOOK_SLIDE.stall,
+  raf = (f) => requestAnimationFrame(f),
+  caf = (i) => cancelAnimationFrame(i),
+  clock = () => performance.now(),
+}) {
+  let on = true, swapped = false, phase = null, holdId = 0;
+  const doSwap = () => { if (!swapped) { swapped = true; swap(); } };
+  const finish = () => {
+    if (!on) return;
+    on = false;
+    phase = null;
+    if (holdId) { caf(holdId); holdId = 0; }
+    doSwap();
+    place(0, 1);
+    done();
+  };
+  if (still || !(width > 0) || !(outMs > 0 || inMs > 0)) {
+    finish();
+    return { cancel() {}, running: () => false };
+  }
+  const s = dir < 0 ? -1 : 1;
+  const startIn = () => {
+    if (!on) return;
+    place(s * width, 0);
+    phase = runSlide({
+      width,
+      ms: inMs,
+      stall,
+      ease: (u) => { const t = clamp01(u); return 1 - (1 - t) * (1 - t); },
+      place: (p) => {
+        if (!on) return;
+        const left = 1 - p;
+        place(s * width * left + 0, Math.min(1, Math.sqrt(Math.max(0, p))));
+      },
+      done: () => { phase = null; finish(); },
+      raf,
+      caf,
+      clock,
+    });
+  };
+  const onOutDone = () => {
+    if (!on) return;
+    phase = null;
+    place(-s * width, 0);
+    doSwap();
+    // Hold off-screen on the incoming side for 1 rAF so the newly loaded WebGL canvas paints its first frame before entering.
+    place(s * width, 0);
+    holdId = raf(() => {
+      holdId = 0;
+      startIn();
+    });
+  };
+  phase = runSlide({
+    width,
+    ms: outMs,
+    stall,
+    ease: (u) => { const t = clamp01(u); return t * t; },
+    place: (p) => {
+      if (!on) return;
+      place(-s * width * p + 0, Math.max(0, 1 - p));
+    },
+    done: onOutDone,
+    raf,
+    caf,
+    clock,
+  });
+  return {
+    cancel() {
+      if (!on) return;
+      if (holdId) { caf(holdId); holdId = 0; }
+      const p = phase;
+      phase = null;
+      on = false;
+      if (p) p.cancel();
+      doSwap();
+      place(0, 1);
+      done();
+    },
+    running: () => on,
+  };
+}
+
 // Critically-damped spring glides for catalog cards (sampled at 120 Hz for Web Animations keyframes with quantized blur).
 export const GLIDE = Object.freeze({
   omega: 28,          // a second: how stiff the spring is. From rest, a hundredth of the way is left after 240 ms

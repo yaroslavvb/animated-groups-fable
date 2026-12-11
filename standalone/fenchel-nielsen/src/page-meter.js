@@ -9,8 +9,63 @@ import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
 import { createFidelityTracker, fidelityMark, fidelityTitle } from './fidelity.js';
+import { OWNER_DEVICE_IDS, SKIP_LOG_DEVICE_ID_KEY, readParam } from './skip-log-format.js';
 
-const TOPLINE_KEY = 'fn-topline';
+export { OWNER_DEVICE_IDS };
+export const TOPLINE_KEY = 'fn-topline';
+const OWNER_DEVICE_ID_SET = new Set(OWNER_DEVICE_IDS);
+const TOPLINE_PARAMS = ['debug', 'topline', 'meter'];
+
+export function parseToplineParam(search = '', hash = '') {
+  const parseVal = (raw) => {
+    if (raw === null || raw === undefined) return null;
+    const v = String(raw).trim().toLowerCase();
+    if (v === '1' || v === 'true' || v === 'on' || v === 'yes') return true;
+    if (v === '0' || v === 'false' || v === 'off' || v === 'no') return false;
+    return null;
+  };
+  for (const name of TOPLINE_PARAMS) {
+    const q = parseVal(readParam(name, search, ''));
+    if (q !== null) return q;
+  }
+  for (const name of TOPLINE_PARAMS) {
+    const h = parseVal(readParam(name, '', hash));
+    if (h !== null) return h;
+  }
+  return null;
+}
+
+export function isLocalDevHost(host = '', protocol = '') {
+  const p = String(protocol || '').trim().toLowerCase();
+  if (p === 'file:') return true;
+  const raw = String(host || '').trim().toLowerCase();
+  if (!raw) return false;
+  if (raw === 'file:' || raw.startsWith('file://')) return true;
+  const h = raw.startsWith('[') ? raw.replace(/\]:\d+$/, ']') : raw.replace(/:\d+$/, '');
+  return h === 'localhost'
+    || h === '127.0.0.1'
+    || h === '[::1]'
+    || h === '::1'
+    || h.endsWith('.ts.net');
+}
+
+export function resolveToplineDefault({
+  search = '',
+  hash = '',
+  deviceId = '',
+  host = '',
+  protocol = '',
+  stored = null,
+} = {}) {
+  const urlPref = parseToplineParam(search, hash);
+  if (urlPref !== null) return urlPref;
+  if (stored === '0') return false;
+  if (stored === '1') return true;
+  const id = typeof deviceId === 'string' ? deviceId.trim() : '';
+  if (id && OWNER_DEVICE_ID_SET.has(id)) return true;
+  return isLocalDevHost(host, protocol);
+}
+
 const APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
 const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away, and brings it back.`;
 const FPS_W = 412, FPS_H = 16;
@@ -27,11 +82,24 @@ export const QUALITY_TRANSITION_KINDS = new Set([
 ]);
 
 export function createPageMeter(deps) {
-  const { rootEl, fpsBtn, fpsCanvas } = deps;
+  const { rootEl, fpsBtn, fpsHideBtn, fpsCanvas } = deps;
   const latencyMeter = createLatencyMeter({ capacity: 300 });
   const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
 
-  let toplineOff = false;
+  const locSearch = deps.search !== undefined ? deps.search : (typeof location !== 'undefined' ? (location.search || '') : '');
+  const locHash = deps.hash !== undefined ? deps.hash : (typeof location !== 'undefined' ? (location.hash || '') : '');
+  const locHost = deps.host !== undefined ? deps.host : (typeof location !== 'undefined' ? (location.hostname || location.host || '') : '');
+  const locProto = deps.protocol !== undefined ? deps.protocol : (typeof location !== 'undefined' ? (location.protocol || '') : '');
+  let storedTopline = null, storedDeviceId = '';
+  try {
+    storedTopline = localStorage.getItem(TOPLINE_KEY);
+    storedDeviceId = localStorage.getItem(SKIP_LOG_DEVICE_ID_KEY) || '';
+  } catch { /* nothing kept */ }
+  const deviceIdNow = deps.deviceId !== undefined ? deps.deviceId : storedDeviceId;
+  const defaultToplineOn = resolveToplineDefault({ deviceId: deviceIdNow, host: locHost, protocol: locProto, stored: null });
+  const initialToplineOn = resolveToplineDefault({ search: locSearch, hash: locHash, deviceId: deviceIdNow, host: locHost, protocol: locProto, stored: storedTopline });
+
+  let toplineOff = !initialToplineOn;
   // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
   // screen itself can be watched; until then it is the template's short one)
   let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
@@ -173,13 +241,19 @@ export function createPageMeter(deps) {
 
   let probe3dCanvas = null, probe3dCtx = null;
 
+  function clearSurfaceProbe() {
+    pendingSurfaceProbeCtx = null;
+    clearProbeTimer('p3d');
+  }
+  const isSurfaceGuestNow = () => (typeof deps.isSurfaceGuestActive === 'function' ? !!deps.isSurfaceGuestActive() : false);
+
   function runNonFluidProbe() {
     if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
     const now = performance.now();
     if (pendingSurfaceProbeCtx && probe3dCtx) {
       const ctx3d = pendingSurfaceProbeCtx;
-      pendingSurfaceProbeCtx = null;
-      clearProbeTimer('p3d');
+      clearSurfaceProbe();
+      if (isSurfaceGuestNow()) return false;
       try {
         const img3 = probe3dCtx.getImageData(0, 0, 32, 32);
         lastSurfaceProbeAt = now;
@@ -315,6 +389,10 @@ export function createPageMeter(deps) {
 
   function maybeScheduleSurfaceProbe(ctx = {}) {
     if (deps.isShown2() || (typeof deps.isShown3 === 'function' && !deps.isShown3())) return false;
+    if (isSurfaceGuestNow()) {
+      clearSurfaceProbe();
+      return false;
+    }
     if (!ctx.drawn) return false;
     const nowMs = performance.now();
     const minGap = ctx.moving ? 180 : 480;
@@ -352,7 +430,7 @@ export function createPageMeter(deps) {
         });
       }
     } else if (typeof deps.isShown3 === 'function' && deps.isShown3()) {
-      if (typeof deps.requestSurfaceRedraw === 'function') deps.requestSurfaceRedraw();
+      if (!isSurfaceGuestNow() && typeof deps.requestSurfaceRedraw === 'function') deps.requestSurfaceRedraw();
     }
   }
 
@@ -731,6 +809,7 @@ export function createPageMeter(deps) {
     if (fpsBtn && (fpsTabW === 0 || tab > fpsTabW + 4 || (force && fpsTabW - tab > 16))) {
       fpsTabW = tab;
       fpsBtn.style.setProperty('--fps-tab', `${tab}px`);
+      if (fpsBtn.parentElement && fpsBtn.parentElement.style) fpsBtn.parentElement.style.setProperty('--fps-tab', `${tab}px`);
     }
   }
 
@@ -809,7 +888,13 @@ export function createPageMeter(deps) {
   function setTopline(on, keep = true) {
     toplineOff = !on;
     rootEl.classList.toggle('no-topline', toplineOff);
-    if (keep) { try { if (toplineOff) localStorage.setItem(TOPLINE_KEY, '0'); else localStorage.removeItem(TOPLINE_KEY); } catch { /* nothing kept */ } }
+    if (keep) {
+      try {
+        if (toplineOff) localStorage.setItem(TOPLINE_KEY, '0');
+        else if (defaultToplineOn) localStorage.removeItem(TOPLINE_KEY);
+        else localStorage.setItem(TOPLINE_KEY, '1');
+      } catch { /* nothing kept */ }
+    }
     if (!toplineOff) { sizeLatencyCanvas(); metaDirty = true; }
     // (the pictures stand a line higher or lower: the main one is fitted to the window anew)
     deps.fitMain();
@@ -840,7 +925,7 @@ export function createPageMeter(deps) {
   }
 
   if (fpsBtn) {
-    try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
+    rootEl.classList.toggle('no-topline', toplineOff);
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', (ev) => {
         if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
@@ -852,6 +937,13 @@ export function createPageMeter(deps) {
     fpsBtn.addEventListener('click', () => resetSyncMeters({ notifySkipLog: true, resetLatency: true }));
     fpsBtn.addEventListener('pointerenter', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
     fpsBtn.addEventListener('focus', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
+    const hideBtn = fpsHideBtn || (fpsBtn.parentElement && typeof fpsBtn.parentElement.querySelector === 'function' ? fpsBtn.parentElement.querySelector('#fps-hide') : null);
+    if (hideBtn) {
+      hideBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setTopline(false, true);
+      });
+    }
   }
 
   // (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
@@ -962,6 +1054,7 @@ export function createPageMeter(deps) {
     runNonFluidProbe,
     maybeScheduleNonFluidProbe,
     maybeScheduleSurfaceProbe,
+    clearSurfaceProbe,
     triggerImmediateProbe,
     scheduleGlErrorCheck,
     noteGpuMetrics,

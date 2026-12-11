@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { qmul, qconj, qrot, qangle, qpow, axesOf, fromAxes, rollQ, viewOf, azElRollOf, swing, createTurner, STRAIGHT, LEASH, REST } from '../src/turn.js';
+import { qmul, qconj, qrot, qangle, qpow, axesOf, fromAxes, rollQ, viewOf, azElRollOf, swing, createTurner, flingVelocity, createSpinStepper, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, STRAIGHT, LEASH, REST } from '../src/turn.js';
 import { rng } from './support.js';
 
 // His note, Thu 3 Dec 2026: "Right now I can't rotate the shape freely, when I scroll vertically it rotates until
@@ -207,4 +207,49 @@ test('a view taken a fraction of the way, or back beyond where it came from', ()
   for (let i = 0; i < 3; i++) close(cross(a.r, a.u)[i], a.e[i], 1e-12, 'r x u = e');
   assert.ok(qangle(fromAxes(a.r, a.u, a.e), q) < 1e-9);
   close(dot(a.r, a.u), 0, 1e-12, 'square');
+});
+
+test('shared spin inertia (flingVelocity + createSpinStepper): decays with SPIN_TAU = 500 ms and stops cleanly', () => {
+  assert.equal(SPIN_TAU, 500);
+  // Fast horizontal flick: 5 samples spaced 16 ms apart moving 20 px each -> 1.25 px/ms
+  const fastTrail = Array.from({ length: 6 }, (_, i) => ({ x: 100 + i * 20, y: 200, s: i * 16 }));
+  const fv = flingVelocity(fastTrail, 80);
+  assert.ok(fv && Math.abs(fv.vx - 1.25) < 1e-6 && Math.abs(fv.vy) < 1e-9, `expected ~1.25 px/ms, got ${JSON.stringify(fv)}`);
+  // Resting > 60 ms before pointerup suppresses flick
+  assert.equal(flingVelocity(fastTrail, 160), null, 'rested pointer does not fling');
+  // Very slow drift below SPIN_MIN suppresses flick
+  const slowTrail = Array.from({ length: 5 }, (_, i) => ({ x: 100 + i * 0.5, y: 200, s: i * 16 }));
+  assert.equal(flingVelocity(slowTrail, 64), null, 'slow drift below SPIN_MIN does not fling');
+  // Excess velocity clamps to SPIN_MAX
+  const hyperTrail = Array.from({ length: 4 }, (_, i) => ({ x: 100 + i * 200, y: 0, s: i * 16 }));
+  const hv = flingVelocity(hyperTrail, 48);
+  assert.ok(hv && Math.abs(hv.speed - SPIN_MAX) < 1e-9, `clamped to SPIN_MAX (${hv && hv.speed})`);
+
+  // Damped quaternion coast stepper: exact exponential decay with tau = 500 ms
+  const sp = createSpinStepper({ tau: SPIN_TAU, end: SPIN_END, turn: SPIN_TURN });
+  let q = viewOf(-0.32, 0.2), totalAngle = 0;
+  assert.equal(sp.start(fv.vx, fv.vy, SPIN_TURN), true);
+  assert.equal(sp.active(), true);
+  let t = 100, frames = 0;
+  while (sp.active() && frames < 400) {
+    t += 16.6667;
+    const prevQ = q;
+    const res = sp.applyTo(q, t, 16.6667);
+    assert.ok(res && res.q && res.q.every(Number.isFinite));
+    totalAngle += qangle(prevQ, res.q);
+    q = res.q;
+    frames++;
+  }
+  assert.equal(sp.active(), false, 'coasts smoothly to rest');
+  assert.ok(frames > 60 && frames < 200, `coast lasted ${frames} frames (~2 s at tau=500ms)`);
+  // Analytic total angle for v0 * tau * (1 - v_end / v0) * SPIN_TURN
+  const wantAngle = (fv.vx - SPIN_END) * SPIN_TAU * SPIN_TURN;
+  assert.ok(Math.abs(totalAngle - wantAngle) < 0.08, `total rotated ${totalAngle.toFixed(3)} rad vs analytic ${wantAngle.toFixed(3)} rad`);
+
+  // Immediate stop on catch
+  assert.equal(sp.start(1.5, -0.5, SPIN_TURN), true);
+  sp.stop();
+  assert.equal(sp.active(), false);
+  assert.equal(sp.speed(), 0);
+  assert.equal(sp.step(200, 16.6667), null);
 });

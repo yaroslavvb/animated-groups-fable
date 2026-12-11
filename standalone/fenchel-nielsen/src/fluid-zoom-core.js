@@ -197,15 +197,17 @@ export function evaluateSyncGate(state, {
   dt,
   tau,
   minDwellS = 0.45,
+  exitCooldownS = 0,
   targetThreshold = 0.5,
   fadeCutoff = 0.002,
   fadeCompareInclusive = true,
   clearValidOnFadeOut = true,
 }) {
   const wasActive = sameOrFamily && state.active;
+  const reenterDwell = Math.max(minDwellS, exitCooldownS);
   const wantActive = wasActive
-    ? (state.targetBlend > targetThreshold ? wantStay : (wantEnter && (state.stateAge >= minDwellS || strongOverride)))
-    : (wantEnter && (!sameDomainKey || state.stateAge >= minDwellS || strongOverride));
+    ? (state.targetBlend > targetThreshold ? wantStay : (wantEnter && (state.stateAge >= reenterDwell || strongOverride)))
+    : (wantEnter && (!sameDomainKey || state.stateAge >= reenterDwell || strongOverride));
 
   if (wantActive) return 'active';
 
@@ -231,6 +233,7 @@ export function evaluateSyncGate(state, {
     return 'fading';
   }
 
+  if (wasActive) state.stateAge = 0;
   state.blendAlpha = 0;
   state.detailTimer = 0;
   state.active = false;
@@ -284,21 +287,38 @@ export function createZoomRuntime(gl, {
   let curlFbo = null;
   let divFbo = null;
   let dyeTmpFbo = null;
+  let curDyeRes = dyeRes;
   let extraResources = { fbos: [], textures: [] };
   let lastFbo = null;
 
   function allocateNextFboStep() {
     if (fboWarmStep === 0) { vel = createSquareDoubleFbo(gl, simRes, velFmt); fboWarmStep = 1; return false; }
-    if (fboWarmStep === 1) { dye = createSquareDoubleFbo(gl, dyeRes, dyeFmt); fboWarmStep = 2; return false; }
+    if (fboWarmStep === 1) { dye = createSquareDoubleFbo(gl, curDyeRes, dyeFmt); fboWarmStep = 2; return false; }
     if (fboWarmStep === 2) { pressure = createSquareDoubleFbo(gl, simRes, scalarFmt); fboWarmStep = 3; return false; }
     if (fboWarmStep === 3) {
       curlFbo = createSquareFbo(gl, simRes, scalarFmt, gl.NEAREST);
       divFbo = createSquareFbo(gl, simRes, scalarFmt, gl.NEAREST);
-      dyeTmpFbo = createSquareFbo(gl, dyeRes, dyeFmt);
+      dyeTmpFbo = createSquareFbo(gl, curDyeRes, dyeFmt);
       if (onAllocateExtraFbos) extraResources = onAllocateExtraFbos() || { fbos: [], textures: [] };
       fboWarmStep = 4;
       return true;
     }
+    return true;
+  }
+
+  function resizeDye(newRes) {
+    const target = Math.max(256, Math.round(newRes));
+    if (!Number.isFinite(target) || target === curDyeRes) return false;
+    curDyeRes = target;
+    if (dye) {
+      deleteDoubleFbo(gl, dye);
+      dye = createSquareDoubleFbo(gl, curDyeRes, dyeFmt);
+    }
+    if (dyeTmpFbo) {
+      deleteFbo(gl, dyeTmpFbo);
+      dyeTmpFbo = createSquareFbo(gl, curDyeRes, dyeFmt);
+    }
+    lastFbo = null;
     return true;
   }
 
@@ -443,6 +463,8 @@ export function createZoomRuntime(gl, {
     setPerf(p) { perfHooks = p || null; },
     getLastFbo: () => lastFbo,
     setLastFbo(f) { lastFbo = f; },
+    getDyeRes: () => curDyeRes,
+    resizeDye,
     getFbos: () => ({ vel, dye, pressure, curlFbo, divFbo, dyeTmpFbo }),
     startBatch,
     linkCompiledItem,
@@ -521,7 +543,7 @@ export function createZoomState({ simRes, dyeRes, minDwellS, detailTau = 0.45, a
   function methods(rt, onInvalidateExtra = null) {
     return {
       simRes,
-      dyeRes,
+      get dyeRes() { return typeof rt.getDyeRes === 'function' ? rt.getDyeRes() : dyeRes; },
       isReady: () => rt.isReady(),
       pollReady: rt.pollReady,
       warmStep: rt.warmStep,

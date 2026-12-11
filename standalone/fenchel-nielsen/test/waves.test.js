@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildWaves, carryWaves, stepWaves, dropsAt, packWaves, waveAt, crestAt, distOf, waveStrength, groundPoint, WAVE_TUNE, WAVE_ROOM, WAVE_COPIES } from '../src/waves.js';
+import { buildWaves, carryWaves, stepWaves, dropsAt, packWaves, waveAt, crestAt, spiralCrestAt, azimuthOf, distOf, waveStrength, groundPoint, WAVE_TUNE, WAVE_ROOM, WAVE_COPIES } from '../src/waves.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
 import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
 import { JET_INKS } from '../src/jets.js';
@@ -38,8 +38,9 @@ function anyPoint(d, rnd) {
 function lavish(set, d, more) {
   return { ...set, sites: set.sites.map((s) => {
     const need = s.reach + set.pad + more;
-    const all = d.kind === 'H' ? WAVE_COPIES.copiesH(d, s.P, need) : d.kind === 'E' ? WAVE_COPIES.copiesE(d, s.P, need) : WAVE_COPIES.copiesS(d, s.P);
-    return { ...s, copies: all.map((c) => ({ p: c.p, far: 0 })) };
+    const frame = { e1: s.e1, e2: s.e2, order: s.order, mirror: s.mirror };
+    const all = d.kind === 'H' ? WAVE_COPIES.copiesH(d, s.P, need, frame) : d.kind === 'E' ? WAVE_COPIES.copiesE(d, s.P, need, frame) : WAVE_COPIES.copiesS(d, s.P, frame);
+    return { ...s, copies: all.map((c) => ({ ...c, far: 0 })) };
   }) };
 }
 /** A flat surface's point of the model's plane as the copies are told: in the cell's plane, not brought into the cell. */
@@ -227,21 +228,25 @@ test('the colour is the kind\'s: features of one kind share the first one\'s ink
 });
 
 test('the shader is handed the copies whose rings are on the ground now, and what it adds up is the print\'s own sum', () => {
-  const rnd = dice(23), crests = Math.round(WAVE_TUNE.crests);
-  // (what waves-gl.js does with them, written out: the measure of the distance, the nearest crest, the wake)
+  const rnd = dice(23);
+  // (what waves-gl.js does with them, written out: the measure of the distance, the spiral crest, the wake)
   const measure = { H: (x, s) => Math.cosh(distOf('H', x, s)) - 1, E: (x, s) => distOf('E', x, s) ** 2, S: (x, s) => 1 - Math.cos(distOf('S', x, s)) };
   const dist = { H: (h) => 2 * Math.asinh(Math.sqrt(0.5 * h)), E: (h) => Math.sqrt(h), S: (h) => 2 * Math.asin(Math.min(1, Math.sqrt(0.5 * h))) };
   const sm = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
   for (const sig of ['237', '3333', '23i', 'oo', 'ooo', '442', '*632', '22i', '5.', '532', '*532', '222', '1']) {
-    const { d, set } = setOf(sig), K = d.kind, A = new Float64Array(4 * WAVE_ROOM), B = new Float64Array(4 * WAVE_ROOM);
+    const { d, set } = setOf(sig), K = d.kind;
+    const A = new Float64Array(4 * WAVE_ROOM), B = new Float64Array(4 * WAVE_ROOM);
+    const C = new Float64Array(4 * WAVE_ROOM), D = new Float64Array(4 * WAVE_ROOM);
     let most = 0;
     for (let k = 0; k < 40; k++) {
-      const t = (k / 40) * set.loop, n = packWaves(set, t, A, B);
+      const t = (k / 40) * set.loop, n = packWaves(set, t, A, B, C, D);
       most = Math.max(most, n);
       assert.ok(n <= WAVE_TUNE.most, `${sig}: ${n} copies at ${t.toFixed(2)} s`);
       for (let i = 0; i < n; i++) {
         assert.ok(B[4 * i] <= B[4 * i + 1] && B[4 * i + 2] > 0 && B[4 * i + 2] <= 1 && Number.isInteger(B[4 * i + 3]) && B[4 * i + 3] >= 0 && B[4 * i + 3] < JET_INKS.length, `${sig}: a copy's numbers`);
         assert.ok(A[4 * i + 3] >= 0 && [A[4 * i], A[4 * i + 1], A[4 * i + 2]].every(Number.isFinite));
+        assert.ok([C[4 * i], C[4 * i + 1], C[4 * i + 2], C[4 * i + 3]].every(Number.isFinite));
+        assert.ok([D[4 * i], D[4 * i + 1], D[4 * i + 2], D[4 * i + 3]].every(Number.isFinite));
       }
       for (let j = 0; j < 40; j++) {
         const x = groundPoint(d, anyPoint(d, rnd));
@@ -249,9 +254,12 @@ test('the shader is handed the copies whose rings are on the ground now, and wha
         for (let i = 0; i < n; i++) {
           const s = [A[4 * i], A[4 * i + 1], A[4 * i + 2]], r = A[4 * i + 3], h = measure[K](x, s);
           if (h < B[4 * i] || h > B[4 * i + 1]) continue;
-          const back = r - dist[K](h), kk = Math.min(crests - 1, Math.max(0, Math.floor(back / set.gap + 0.5))), e = (back - kk * set.gap) / set.width;
-          const bump = Math.max(0, 1 - e * e);
-          sum += B[4 * i + 2] * (bump * bump * WAVE_TUNE.fall ** kk * sm((r - kk * set.gap) / (0.6 * set.gap)) + WAVE_TUNE.wake * sm((back + set.width) / (2 * set.width)));
+          const dd = dist[K](h), back = r - dd;
+          const e1 = [C[4 * i], C[4 * i + 1], C[4 * i + 2]], e2 = [D[4 * i], D[4 * i + 1], D[4 * i + 2]];
+          const arms = C[4 * i + 3], mir = D[4 * i + 3] > 0.5;
+          const th = arms > 0.5 ? azimuthOf(K, x, s, e1, e2) : 0;
+          const cr = spiralCrestAt(K, dd, r, th, arms, mir, set.gap, set.width);
+          sum += B[4 * i + 2] * (cr + WAVE_TUNE.wake * sm((back + set.width) / (2 * set.width)));
         }
         near(sum, waveAt(set, t, x).a, 1e-7, `${sig}: what the shader adds up at ${t.toFixed(2)} s`);
       }
@@ -267,6 +275,107 @@ test('the shader is handed the copies whose rings are on the ground now, and wha
     for (let k = 0; k < 40; k++) { const n = packWaves(set, (k / 40) * set.loop, A, B); for (let i = 0; i < n; i++) if (B[4 * i] > 0) inner++; }
     assert.ok(inner > 0, 'a ring that has gone far has an inner edge');
   } finally { WAVE_TUNE.wake = was; }
+});
+
+test('spiral ripples twist with azimuth, vanish smoothly at r=0, invert chirality across mirrors, and preserve orbifold symmetry', () => {
+  const gap = 0.2, w = 0.03;
+  // 1. Zero pinch/singularity at d = 0 for every arm count and both chiral & on-mirror modes
+  for (const arms of [2, 3, 4, 6, 7]) {
+    for (const mir of [false, true]) {
+      for (const th of [0, 0.7, Math.PI, -1.9]) {
+        assert.equal(spiralCrestAt('H', 0, 0.4, th, arms, mir, gap, w), 0, `d=0 smooth zero (arms=${arms}, mir=${mir})`);
+        assert.ok(spiralCrestAt('H', 1e-4, 0.4, th, arms, mir, gap, w) < 1e-4, `near d=0 smooth (arms=${arms})`);
+      }
+    }
+  }
+  // 2. Chiral spiral varies genuinely with azimuth theta (is not circular!) and is strictly 2*pi/m periodic with zero seam at +/-pi
+  for (const arms of [2, 3, 4, 7]) {
+    const r = 0.45, d = 0.28;
+    const vals = [];
+    for (let i = 0; i < 16; i++) vals.push(spiralCrestAt('E', d, r, (i / 16) * (2 * Math.PI / arms), arms, false, gap, w));
+    assert.ok(Math.max(...vals) - Math.min(...vals) > 0.4, `arms=${arms}: strong spiral modulation with azimuth`);
+    // Exact C_arms rotational invariance
+    for (const th of [0.13, -1.27, Math.PI - 1e-5]) {
+      const a = spiralCrestAt('H', d, r, th, arms, false, gap, w);
+      const b = spiralCrestAt('H', d, r, th + (2 * Math.PI) / arms, arms, false, gap, w);
+      near(a, b, 1e-12, `arms=${arms}: C_m rotation invariance`);
+    }
+    // Zero branch-cut seam across theta = +/- pi
+    const lo = spiralCrestAt('H', d, r, Math.PI - 1e-7, arms, false, gap, w);
+    const hi = spiralCrestAt('H', d, r, -Math.PI + 1e-7, arms, false, gap, w);
+    near(lo, hi, 1e-5, `arms=${arms}: continuous across theta = +/- pi`);
+    // Chiral sense flips under theta -> -theta (not equal in general)
+    const cw = spiralCrestAt('E', d, r, 0.37, arms, false, gap, w);
+    const ccw = spiralCrestAt('E', d, r, -0.37, arms, false, gap, w);
+    assert.ok(Math.abs(cw - ccw) > 0.05 || Math.abs(spiralCrestAt('E', d, r, 0.71, arms, false, gap, w) - spiralCrestAt('E', d, r, -0.71, arms, false, gap, w)) > 0.05, `arms=${arms}: chiral twist`);
+    // On-mirror counter-rotating spiral is strictly reflection-symmetric (theta -> -theta) AND C_arms invariant
+    for (const th of [0.17, 0.63, 1.41, 2.33]) {
+      near(spiralCrestAt('H', d, r, th, arms, true, gap, w), spiralCrestAt('H', d, r, -th, arms, true, gap, w), 1e-12, `arms=${arms}: on-mirror reflection symmetry`);
+      near(spiralCrestAt('H', d, r, th, arms, true, gap, w), spiralCrestAt('H', d, r, th + (2 * Math.PI) / arms, arms, true, gap, w), 1e-12, `arms=${arms}: on-mirror D_m rotation`);
+    }
+  }
+  // 3. Real orbifolds: cone arm counts, mirror-wall chiral flip, and exact reflection invariance across all 3 geometries (H, E, S)
+  {
+    const { set } = setOf('237');
+    assert.deepEqual(set.sites.map((s) => s.arms), [2, 3, 7], '237 cones get 2, 3, 7 spiral arms');
+    assert.ok(set.sites.every((s) => !s.mirror), '237 is orientation-preserving');
+  }
+  {
+    const { set } = setOf('*237');
+    assert.deepEqual(set.sites.map((s) => s.arms), [2, 3, 7], '*237 corners get 2, 3, 7 spiral arms');
+    assert.ok(set.sites.every((s) => s.mirror), '*237 corners lie on mirrors');
+  }
+  {
+    const { set } = setOf('3*4');
+    const cone = set.sites.find((s) => s.kind === 'cone'), corner = set.sites.find((s) => s.kind === 'corner');
+    assert.equal(cone.arms, 3); assert.equal(cone.mirror, false, '3*4 cone is chiral off-mirror');
+    assert.ok(cone.copies.some((c) => c.det === 1) && cone.copies.some((c) => c.det === -1), '3*4 chiral cone has both +1 and -1 reflected copies');
+    assert.equal(corner.arms, 4); assert.equal(corner.mirror, true, '3*4 corner lies on mirror');
+  }
+  // Exact mirror reflection symmetry on H (*237, 3*4), E (*632, 4*2, **), and S (*532, 3*)
+  const rnd = dice(42);
+  for (const sig of ['*237', '3*4', '*632', '4*2', '**', '*532', '3*']) {
+    const { d, set } = setOf(sig);
+    const big = lavish(set, d, d.kind === 'H' ? 1.2 : 5 * set.unit);
+    if (d.kind === 'H') {
+      const mWalls = (d.walls || []).filter((w) => w.flip);
+      assert.ok(mWalls.length > 0, `${sig}: has mirror walls`);
+      for (const wl of mWalls.slice(0, 3)) {
+        for (let i = 0; i < 20; i++) {
+          const x = groundPoint(d, anyPoint(d, rnd));
+          const g = wl.g;
+          const rx = [g[0] * x[0] + g[1] * x[1] + g[2] * x[2], g[3] * x[0] + g[4] * x[1] + g[5] * x[2], g[6] * x[0] + g[7] * x[1] + g[8] * x[2]];
+          const t = rnd() * set.loop;
+          near(waveAt(set, t, x).a, waveAt(big, t, rx).a, 2e-3, `${sig}: exact mirror reflection symmetry`);
+        }
+      }
+    } else if (d.kind === 'S') {
+      const refls = (d.group || []).filter((g) => g[0] * (g[4] * g[8] - g[5] * g[7]) - g[1] * (g[3] * g[8] - g[5] * g[6]) + g[2] * (g[3] * g[7] - g[4] * g[6]) < 0);
+      assert.ok(refls.length > 0, `${sig}: has spherical reflections`);
+      for (const g of refls.slice(0, 3)) {
+        for (let i = 0; i < 20; i++) {
+          const x = anyPoint(d, rnd);
+          const rx = [g[0] * x[0] + g[1] * x[1] + g[2] * x[2], g[3] * x[0] + g[4] * x[1] + g[5] * x[2], g[6] * x[0] + g[7] * x[1] + g[8] * x[2]];
+          const t = rnd() * set.loop;
+          near(waveAt(set, t, x).a, waveAt(set, t, rx).a, 1e-7, `${sig}: exact spherical mirror reflection symmetry`);
+        }
+      }
+    } else {
+      const refls = (d.syms || []).filter((sy) => sy.M[0] * sy.M[3] - sy.M[1] * sy.M[2] < 0);
+      assert.ok(refls.length > 0, `${sig}: has Euclidean reflections`);
+      const [a, b, c, e] = d.inv;
+      for (const sy of refls.slice(0, 3)) {
+        for (let i = 0; i < 20; i++) {
+          const x = groundPoint(d, anyPoint(d, rnd));
+          const U = a * x[0] + b * x[1], V = c * x[0] + e * x[1];
+          const U2 = sy.M[0] * U + sy.M[1] * V + sy.t[0], V2 = sy.M[2] * U + sy.M[3] * V + sy.t[1];
+          const rx = [U2 * d.e1[0] + V2 * d.e2[0], U2 * d.e1[1] + V2 * d.e2[1], 1];
+          const t = rnd() * set.loop;
+          near(waveAt(set, t, x).a, waveAt(big, t, rx).a, 1e-7, `${sig}: exact Euclidean mirror reflection symmetry`);
+        }
+      }
+    }
+  }
 });
 
 test('where a surface would need more copies than there is room for, all its rings go less far, by one part', () => {

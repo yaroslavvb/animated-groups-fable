@@ -9,6 +9,7 @@ import { buildFluidDomain, picToDomMatrix, foldPoint } from '../src/fluid-domain
 import {
   DOMAIN_MAX_WALLS,
   DOMAIN_CACHE_SLOTS,
+  foldStepsForDomain,
   DOMAIN_H_VS,
   DOMAIN_H_FS,
   DOMAIN_E_VS,
@@ -375,8 +376,10 @@ test('canRenderDomainGL gates supported modes and fallbacks cleanly', () => {
   assert.equal(canRenderDomainGL({ kind: 'B', model: mBad }, { chainGL: mockChain }), false);
   assert.equal(canRenderDomainGL({ kind: 'H', model: mH, fluid: true }, { chainGL: mockChain }), false);
   assert.equal(canRenderDomainGL({ kind: 'H', model: mH, over: true }, { chainGL: mockChain }), false);
-  assert.equal(canRenderDomainGL({ kind: 'H', model: mH, sel: { cones: new Set([0]), cuts: new Set() } }, { chainGL: mockChain }), false);
-  assert.equal(canRenderDomainGL({ kind: 'H', model: mH, names: ['P2'] }, { chainGL: mockChain }), false);
+  // Selection, names, and cut preview stay GPU-accelerated via domain-gl + lightweight 2D #c2 overlay
+  assert.equal(canRenderDomainGL({ kind: 'H', model: mH, sel: { cones: new Set([0]), cuts: new Set() } }, { chainGL: mockChain }), true);
+  assert.equal(canRenderDomainGL({ kind: 'H', model: mH, names: ['P2'] }, { chainGL: mockChain }), true);
+  assert.equal(canRenderDomainGL({ kind: 'H', model: mH, preview: { a: [0, 0, 1], b: [0.2, 0, 1.02] } }, { chainGL: mockChain }), true);
 
   // > 48 walls triggers clean fallback
   const bigDom = { kind: 'H', key: 'big', walls: new Array(DOMAIN_MAX_WALLS + 1).fill(null) };
@@ -531,4 +534,59 @@ test('colorSym (*238c) keeps canonical bake targetRpx >= 380 and zoom-invariant 
   const domPlain = buildFluidDomain(mPlain);
   const kp1 = buildDomainBakeKey({ kind: 'H', model: mPlain, Rpx: 268, zoom: 1, dark: true }, domPlain, 2048, 2.0);
   assert.match(kp1, /\|r=268$/, 'non-colorSym matches baseRpx=268 for seamless chain-gl handoff');
+});
+
+test('642 scrolls selection/names/preview keep domain-gl active with 0 re-bakes and oo Voronoi caches wall UBO with tight fold cap', () => {
+  resetFlags();
+  const m642 = makeModel(parseSignature('642'));
+  const dom642 = buildFluidDomain(m642);
+  const kBase = buildDomainBakeKey({ kind: 'H', model: m642, Rpx: 268, dark: false }, dom642, 2048, 3.25);
+  const kSel = buildDomainBakeKey({
+    kind: 'H', model: m642, Rpx: 268, dark: false,
+    sel: { cones: new Set([2]), cuts: new Set() },
+    names: ['P6', 'Q4', 'R2'],
+    preview: { a: [0, 0, 1], b: [0.3, 0, Math.hypot(1, 0.3)] },
+  }, dom642, 2048, 3.25);
+  assert.equal(kBase, kSel, 'selection/names/preview do not invalidate domain-gl bake key');
+
+  // oo (18 walls) Voronoi: wall UBO uploaded once per domain across repeated panned draws, tight fold budget still folds 100%
+  const mOO = makeModel(parseSignature('oo'));
+  const domOO = buildFluidDomain(mOO);
+  assert.equal(domOO.walls.length, 18, 'oo has 18 Dirichlet walls');
+  const packed = packDomainWalls(domOO);
+  const capDisc = foldStepsForDomain(domOO, packed.inradiusCosh, 0);
+  const capKlein = foldStepsForDomain(domOO, packed.inradiusCosh, 2);
+  assert.ok(capDisc <= 24, `oo disc fold cap is tight (${capDisc} <= 24 vs old 56)`);
+  assert.ok(capKlein <= 16, `oo Klein fold cap is tight (${capKlein} <= 16)`);
+
+  // Verify every sampled disc/Klein point on oo folds completely within capDisc/capKlein (0 stuck points)
+  let seed = 1337;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const id3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let i = 0; i < 400; i++) {
+    const r = Math.sqrt(i < 200 ? rnd() * 0.998 : 0.95 + rnd() * 0.048);
+    const a = rnd() * 2 * Math.PI;
+    const pos = [400 + 360 * r * Math.cos(a), 400 - 360 * r * Math.sin(a)];
+    const sDisc = computeHypSampleAndJacobian(pos, { chart: 'disc', cx: 400, cy: 400, Rpx: 360 }, id3, domOO, 2048, 1.1, [1, 1], capDisc);
+    assert.ok(sDisc.steps < capDisc, `oo disc sample folded in ${sDisc.steps} < ${capDisc} steps`);
+    const sKlein = computeHypSampleAndJacobian(pos, { chart: 'klein', cx: 400, cy: 400, Rpx: 360 }, id3, domOO, 2048, 1.1, [1, 1], capKlein);
+    assert.ok(sKlein.steps < capKlein, `oo Klein sample folded in ${sKlein.steps} < ${capKlein} steps`);
+  }
+
+  // Verify wall UBO upload is cached across repeated pan frames on oo
+  const gl = createMockGL();
+  const mockChain = {
+    isReady: () => true,
+    setVisible: () => {},
+    renderToFbo: () => true,
+    getBlurTarget: (wPx, hPx) => ({ w: wPx, h: hPx, sharpFbo: { id: 1 }, sharpTex: { id: 2 }, sharpSrgb: true, tmpFbo: { id: 3 }, tmpTex: { id: 4 }, tmpSrgb: true }),
+    applyBlurToFbo: () => ({ blurred: true, passes: 2, taps: 12, effectiveTaps: 144, jitter: false }),
+  };
+  const pass = createDomainGLPass(gl, { id: 88 }, mockChain);
+  for (let i = 0; i < 8; i++) {
+    const res = pass.render({ kind: 'H', model: mOO, W: 900, H: 700, dpr: 2, chart: 'disc', dark: false, colors: ['#0072B2', '#D55E00', '#009E73', '#882E72'] });
+    assert.equal(res.rendered, true);
+  }
+  assert.equal(pass.getMetrics().wallUploads, 1, 'oo wall UBO uploaded once across 8 pan frames');
+  pass.destroy();
 });

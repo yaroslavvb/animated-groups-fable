@@ -298,3 +298,67 @@ test('createDisc exposes disc.lodState() tracking full vs coarse-collar/drs/doma
     if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
   }
 });
+
+test('buildHypFillMeshData triangulates off pebbles bands with short curvature-conforming hyperbolic edges across all lengths and twists', async () => {
+  const { makeModel, setLen, setTw } = await import('../src/model.js');
+  const { scene } = await import('../src/pattern.js');
+  const { printOf } = await import('../src/prints.js');
+  const { buildHypFillMeshData } = await import('../src/chain-gl-geom.js');
+
+  const hypDist = (a, b) => {
+    const ch = a[2] * b[2] - a[0] * b[0] - a[1] * b[1];
+    return ch > 1 ? Math.acosh(ch) : 0;
+  };
+  for (const L1 of [1.2, 2.0, 4.0, 5.5]) {
+    const m = makeModel('off');
+    setLen(m, 1, L1);
+    for (const tw of [-0.45, -0.2, 0.0, 0.25, 0.48]) {
+      setTw(m, 1, tw);
+      const sc = scene(m, 3.6);
+      const pr = printOf(m, sc.starts, 'pebbles');
+      for (const key of ['c1-', 'c1+', 'c2', 'c3']) {
+        const body = pr[key][0];
+        assert.ok(body.half > 0 && body.length === 2 * body.half, `off L1=${L1} tw=${tw} ${key}: open strip body`);
+        const mesh = buildHypFillMeshData(body);
+        assert.ok(mesh.vertCount > 0 && mesh.vertCount % 3 === 0, `${key}: valid triangle mesh`);
+        let maxHypEdge = 0;
+        const d = mesh.data;
+        for (let i = 0; i < mesh.vertCount; i += 3) {
+          const v0 = [d[i * 8], d[i * 8 + 1], d[i * 8 + 2]];
+          const v1 = [d[(i + 1) * 8], d[(i + 1) * 8 + 1], d[(i + 1) * 8 + 2]];
+          const v2 = [d[(i + 2) * 8], d[(i + 2) * 8 + 1], d[(i + 2) * 8 + 2]];
+          for (const v of [v0, v1, v2]) {
+            assert.ok(v.every(Number.isFinite), `${key}: finite vertex`);
+            const norm = v[2] * v[2] - v[0] * v[0] - v[1] * v[1];
+            assert.ok(Math.abs(norm - 1) < 1e-4 * v[2] * v[2], `${key}: vertex stays on hyperboloid (${norm})`);
+          }
+          // Interior triangles (alpha=1 on all 3 verts) must have short hyperbolic edges (no giant chords!)
+          if (d[i * 8 + 7] > 0.5 && d[(i + 1) * 8 + 7] > 0.5 && d[(i + 2) * 8 + 7] > 0.5) {
+            maxHypEdge = Math.max(maxHypEdge, hypDist(v0, v1), hypDist(v1, v2), hypDist(v2, v0));
+          }
+        }
+        assert.ok(maxHypEdge < 0.42, `off L1=${L1} tw=${tw} ${key}: maxHypEdge=${maxHypEdge.toFixed(3)} < 0.42`);
+      }
+    }
+  }
+
+  // Closed hyperbolic pebbles (e.g. 237) also keep bounded hyperbolic triangle edge lengths
+  const m237 = makeModel('237');
+  const pr237 = printOf(m237, scene(m237, 3.6).starts, 'pebbles');
+  for (let f = 0; f < pr237.length; f++) {
+    const body = pr237[f][0];
+    const mesh = buildHypFillMeshData(body);
+    assert.ok(mesh.vertCount > 0);
+    let maxHypEdge = 0;
+    const d = mesh.data;
+    for (let i = 0; i < mesh.vertCount; i += 3) {
+      if (d[i * 8 + 7] > 0.5 && d[(i + 1) * 8 + 7] > 0.5 && d[(i + 2) * 8 + 7] > 0.5) {
+        const v0 = [d[i * 8], d[i * 8 + 1], d[i * 8 + 2]];
+        const v1 = [d[(i + 1) * 8], d[(i + 1) * 8 + 1], d[(i + 1) * 8 + 2]];
+        const v2 = [d[(i + 2) * 8], d[(i + 2) * 8 + 1], d[(i + 2) * 8 + 2]];
+        maxHypEdge = Math.max(maxHypEdge, hypDist(v0, v1), hypDist(v1, v2), hypDist(v2, v0));
+      }
+    }
+    assert.ok(maxHypEdge < 0.40, `237 cone ${f}: maxHypEdge=${maxHypEdge.toFixed(3)} < 0.40`);
+  }
+});

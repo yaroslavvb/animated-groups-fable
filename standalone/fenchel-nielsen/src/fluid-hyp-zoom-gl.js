@@ -441,7 +441,8 @@ export function createFluidHypZoomGL(
   { velFmt, dyeFmt, scalarFmt, isPhone = false, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
   const SIM_RES = isPhone ? 128 : 192;
-  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
+  const BASE_DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
+  let DYE_RES = BASE_DYE_RES;
   const PRESSURE_ITERS = isPhone ? 8 : 10;
   const MAX_FOLD_STEPS = isPhone ? 28 : 40;
   const DETAIL_TAU = 0.45;
@@ -451,7 +452,7 @@ export function createFluidHypZoomGL(
   const EXIT_PPT = 1.22;
   const MIN_DWELL_S = 0.45;
 
-  const anchorRes = isPhone ? SIM_RES : Math.min(512, DYE_RES);
+  const anchorRes = isPhone ? SIM_RES : Math.min(512, BASE_DYE_RES);
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
   const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -469,8 +470,8 @@ export function createFluidHypZoomGL(
       HYP_ZOOM_SHIFT_INIT_FS, HYP_ZOOM_CURL_FS, HYP_ZOOM_VORTICITY_CASCADE_FS, HYP_ZOOM_DIV_FS,
       HYP_ZOOM_PRESSURE_FS, HYP_ZOOM_GRAD_SUB_FS, HYP_ZOOM_ADVECT_VEL_FS, HYP_ZOOM_ADVECT_DYE_FS, HYP_ZOOM_MACCORMACK_DYE_FS,
     ],
-    getSplatFsList: () => (DYE_RES > 1024 ? [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS, SPLAT_BLIT_FS] : [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]),
-    simRes: SIM_RES, dyeRes: DYE_RES, velFmt, dyeFmt, scalarFmt, emptyVao, perf, staggered,
+    getSplatFsList: () => (BASE_DYE_RES > 1024 ? [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS, SPLAT_BLIT_FS] : [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]),
+    simRes: SIM_RES, dyeRes: BASE_DYE_RES, velFmt, dyeFmt, scalarFmt, emptyVao, perf, staggered,
     splatBudget: 3, queueSplatEarly: true,
     onAssignCore: (c) => assignZoomCoreProgs(progs, c),
     onAssignSplat: (idx, compiled) => {
@@ -478,16 +479,16 @@ export function createFluidHypZoomGL(
       else if (idx === 1) splatDyeP = compiled;
       else splatBlitP = compiled;
     },
-    onSplatReady: () => !!(splatVelP && splatDyeP && (DYE_RES <= 1024 || splatBlitP)),
+    onSplatReady: () => !!(splatVelP && splatDyeP && (BASE_DYE_RES <= 1024 || splatBlitP)),
     onAllocateExtraFbos: () => {
       parentDyeAnchorFbo = createSquareFbo(gl, anchorRes, dyeFmt);
-      if (DYE_RES > 1024 && !splatTmpFbo) splatTmpFbo = createSquareFbo(gl, 512, dyeFmt, gl.LINEAR);
+      if (BASE_DYE_RES > 1024 && !splatTmpFbo) splatTmpFbo = createSquareFbo(gl, 512, dyeFmt, gl.LINEAR);
       wallTex = createNearestDataTex(gl, WALL_TEX_W, WALL_TEX_H, wallData);
       return { fbos: [parentDyeAnchorFbo, splatTmpFbo].filter(Boolean), textures: [wallTex] };
     },
   });
 
-  const { st, methods } = createZoomState({ simRes: SIM_RES, dyeRes: DYE_RES, minDwellS: MIN_DWELL_S, detailTau: DETAIL_TAU, activeCutoff: 0.002 });
+  const { st, methods } = createZoomState({ simRes: SIM_RES, dyeRes: BASE_DYE_RES, minDwellS: MIN_DWELL_S, detailTau: DETAIL_TAU, activeCutoff: 0.002 });
   let curHalfR = 0, curM = I3.slice(), curMDet = 1, curCinv = I3.slice();
   const mat3Scratch = new Float32Array(9);
   const splatQBuf = new Float32Array(48 * 3), splatVRBuf = new Float32Array(48 * 3);
@@ -583,6 +584,7 @@ export function createFluidHypZoomGL(
   const baseMethods = methods(rt, () => { curHalfR = 0; curM = I3.slice(); curMDet = 1; curCinv = I3.slice(); });
   return {
     ...baseMethods,
+    get dyeRes() { return DYE_RES; },
     pressureIters: PRESSURE_ITERS,
     isSplatReady: () => !!(splatVelP && splatDyeP),
     setTuning(t = null) {
@@ -693,7 +695,8 @@ export function createFluidHypZoomGL(
     syncWindow(domain, {
       M = I3, C = I3, Cinv = null, wantHalfR = 0.5, zoom = 1, parentPpt = 0,
       parentVelTex, parentDyeTex, parentDyeRes = 512, simTime = 0, dt = 1 / 60, forceFadeOut = false,
-      dyeOnly = false,
+      dyeOnly = false, maxDyeRes = 0, enterPpt = ENTER_PPT, exitPpt = EXIT_PPT, minDwellS = MIN_DWELL_S, exitCooldownS = 0,
+      isUhp = false,
     } = {}) {
       if (!flag('fluid.hypZoom') || !domain || domain.kind !== 'H' || !rt.pollReady()) {
         st.active = false; st.blendAlpha = 0; st.targetBlend = 0; st.detailTimer = 0;
@@ -703,18 +706,38 @@ export function createFluidHypZoomGL(
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       st.stateAge = Math.min(10, st.stateAge + safeDt);
 
+      const wallCountDom = Array.isArray(domain.walls) ? domain.walls.length : 0;
+      const highWall = wallCountDom >= 12;
+      const effEnterPpt = Number.isFinite(enterPpt) ? enterPpt : ENTER_PPT;
+      const effExitPpt = Number.isFinite(exitPpt) ? exitPpt : EXIT_PPT;
+      const effMinDwell = highWall ? Math.max(minDwellS, 2.0) : minDwellS;
+      const effExitCooldown = highWall ? Math.max(exitCooldownS, 2.5) : Math.max(exitCooldownS, 1.0);
+
       const sameDomain = st.valid && st.domainKey === domain.key;
       const sameFamily = !sameDomain && st.valid && st.active && typeof st.domainKey === 'string' && typeof domain.key === 'string'
         && st.domainKey.split('|').slice(0, 3).join('|') === domain.key.split('|').slice(0, 3).join('|');
       const gate = evaluateSyncGate(st, {
         sameOrFamily: sameDomain || sameFamily,
-        wantEnter: !forceFadeOut && (zoom > ENTER_ZOOM || parentPpt > ENTER_PPT),
-        wantStay: !forceFadeOut && (zoom > EXIT_ZOOM || parentPpt > EXIT_PPT || (st.stateAge < MIN_DWELL_S && (zoom > 1.04 || parentPpt > 1.22))),
-        strongOverride: !forceFadeOut && (zoom >= 1.55 || parentPpt >= 1.85),
+        wantEnter: !forceFadeOut && (zoom > ENTER_ZOOM || parentPpt > effEnterPpt),
+        wantStay: !forceFadeOut && (zoom > EXIT_ZOOM || parentPpt > effExitPpt || (st.stateAge < effMinDwell && (zoom > 1.04 || parentPpt > Math.min(1.22, effExitPpt)))),
+        strongOverride: !forceFadeOut && (zoom >= 1.55 || parentPpt >= (highWall ? 3.2 : Math.max(1.85, effEnterPpt + 0.4))),
         sameDomainKey: st.domainKey === domain.key,
-        dt: safeDt, tau: HYP_ZOOM_TAU_S, minDwellS: MIN_DWELL_S, targetThreshold: 0.5, fadeCutoff: 0.002, fadeCompareInclusive: true, clearValidOnFadeOut: true,
+        dt: safeDt, tau: HYP_ZOOM_TAU_S, minDwellS: effMinDwell, exitCooldownS: effExitCooldown, targetThreshold: 0.5, fadeCutoff: 0.002, fadeCompareInclusive: true, clearValidOnFadeOut: true,
       });
       if (gate !== 'active') return gate === 'fading';
+
+      // Cap hyperbolic child dyeRes on high-wall domains (e.g. 333333 with 18 walls) or non-UHP low zoom (< 1.45)
+      // so 2560^2 RGBA16F passes never blow the 16.67 ms frame budget while preserving 2560 for UHP and zoomed low-wall domains.
+      let targetDyeRes = BASE_DYE_RES;
+      if (Number.isFinite(maxDyeRes) && maxDyeRes >= 256) targetDyeRes = Math.min(targetDyeRes, Math.round(maxDyeRes));
+      if (highWall) {
+        targetDyeRes = Math.min(targetDyeRes, 1280);
+      } else if (!isPhone && !isUhp && !dyeOnly && BASE_DYE_RES > 1536) {
+        if (zoom < 1.45) targetDyeRes = Math.min(targetDyeRes, 1536);
+        else if (zoom < 1.60) targetDyeRes = Math.min(targetDyeRes, DYE_RES);
+      }
+      const dyeResChanged = targetDyeRes !== DYE_RES && rt.resizeDye(targetDyeRes);
+      if (dyeResChanged) DYE_RES = rt.getDyeRes();
 
       const baseM = Array.isArray(M) && M.length === 9 ? M : I3;
       const childC = Array.isArray(C) && C.length === 9 ? C : I3;
@@ -725,7 +748,7 @@ export function createFluidHypZoomGL(
       const nextHalfR = snapHypSpan(wantHalfR, (sameDomain || sameFamily) ? curHalfR : 0);
       if (st.domainKey !== domain.key) uploadDomainWalls(domain);
 
-      const preserveFamily = sameDomain || sameFamily;
+      const preserveFamily = (sameDomain || sameFamily) && !dyeResChanged;
       const coldInit = !preserveFamily || !(curHalfR > 0);
       const shiftM = coldInit ? I3.slice() : findBestHypShift(curM, nextM, cachedWalls, cachedWallCount);
       const shiftDet = hypDet(shiftM) < 0 ? -1 : 1;

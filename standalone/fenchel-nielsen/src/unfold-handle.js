@@ -7,6 +7,7 @@ import { commaDiscs, printBox, RANGE_TEXELS } from '../../the-folding/hyperbolic
 import { OVER } from '../../the-folding/hyperbolic/src/tiling.js';
 import { hingeSchedule } from '../../the-folding/src/folds/hinge.js';
 import { classColor, hexToRgb } from '../../the-folding/src/palette.js';
+import { ballReach } from './unfold-lead.js';
 
 const PI = Math.PI;
 export const clamp01 = (v) => { const x = Number(v); return x > 0 ? (x < 1 ? x : 1) : 0; };
@@ -800,4 +801,143 @@ export function mapUnfoldHandle(scene, t) {
   scene.nonFinite = bad;
   scene.t = t;
   return scene;
+}
+
+/**
+ * First-leg 3D morph start sets for handle surfaces (o2..ooooooo, including ooo): maps every vertex, seam sample,
+ * crease sample, and cone point from the page's exact 3D figure (sphere + spikes + g round handle tubes) to
+ * unfold-handle's closed ball-with-handles so entering Unfold morphs smoothly instead of cross-fading two mismatched shapes.
+ */
+export function handleLeadSets(scene, place, pose) {
+  if (!scene || !scene.hyp || !scene.hyp.handle || !place || !pose || !pose.pieces || pose.pieces.length !== 1) return null;
+  const ball = pose.pieces[0], tubes = pose.tubes || [], { W, recs } = scene.hyp.handle;
+  if (!ball || ball.shape || tubes.length !== W.units.length || !(ball.R > 0)) return null;
+  const reach = ballReach(ball);
+  if (!reach) return null;
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit3 = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+  // Fold-space closed ball aspect ratio (rescale z puff up to a round unit sphere centered on ball.c).
+  let maxXY = 0, maxZ = 0;
+  for (let i = 0; i < recs.length; i++) {
+    const r = recs[i];
+    if (r.c < 0) {
+      const xy = Math.hypot(r.X, r.Y);
+      if (xy > maxXY) maxXY = xy;
+      if (Math.abs(r.Z) > maxZ) maxZ = Math.abs(r.Z);
+    }
+  }
+  if (!(maxXY > 1e-6) || !(maxZ > 1e-6)) return null;
+  const zScale = maxXY / maxZ;
+  const o0 = place.toWorld([0, 0, 0]);
+  const ax = unit3(sub3(place.toWorld([1, 0, 0]), o0));
+  const ay = unit3(sub3(place.toWorld([0, 1, 0]), o0));
+  const az = unit3(sub3(place.toWorld([0, 0, 1]), o0));
+  const toWorldDir = (x, y, z) => unit3([
+    x * ax[0] + y * ay[0] + z * az[0],
+    x * ax[1] + y * ay[1] + z * az[1],
+    x * ax[2] + y * ay[2] + z * az[2],
+  ]);
+
+  // Bijectively pair each Unfold handle unit to its nearest figure tube midpoint.
+  const usedT = new Array(tubes.length).fill(false);
+  const unitTube = new Array(W.units.length);
+  for (let u = 0; u < W.units.length; u++) {
+    const aw = place.toWorld([W.units[u].apex[0], W.units[u].apex[1], 0]);
+    let best = -1, bd = Infinity;
+    for (let ti = 0; ti < tubes.length; ti++) {
+      if (usedT[ti]) continue;
+      const tb = tubes[ti];
+      if (!tb || !tb.path || tb.path.length < 3 || !(tb.rho > 0)) return null;
+      const d = dist3(aw, tb.path[tb.path.length >> 1]);
+      if (d < bd) { bd = d; best = ti; }
+    }
+    if (best < 0) return null;
+    usedT[best] = true;
+    unitTube[u] = best;
+  }
+
+  // Pair each handle's two mouths (a, b) with the tube's two ports and build exact half-tube surface evaluators.
+  const mouthEval = new Array(W.mouths.length);
+  for (let u = 0; u < W.units.length; u++) {
+    const tb = tubes[unitTube[u]];
+    const Ma = W.mouths.find((m) => m.unit === u && m.role === 'a');
+    const Mb = W.mouths.find((m) => m.unit === u && m.role === 'b');
+    if (!Ma || !Mb || !tb.a || !tb.b) return null;
+    const wa = place.toWorld([Ma.c0x[0], Ma.c0y[0], 0]), wb = place.toWorld([Mb.c0x[0], Mb.c0y[0], 0]);
+    const swap = (dist3(wa, tb.b.rimC) + dist3(wb, tb.a.rimC)) < (dist3(wa, tb.a.rimC) + dist3(wb, tb.b.rimC));
+    const path = tb.path, nP = path.length;
+    const acc = new Float64Array(nP);
+    for (let i = 1; i < nP; i++) acc[i] = acc[i - 1] + dist3(path[i], path[i - 1]);
+    const total = acc[nP - 1], midS = total / 2;
+    if (!(total > 1e-6)) return null;
+    const dirAt = path.map((_, i) => (
+      i === 0 ? unit3(tb.a.dir)
+        : i === nP - 1 ? unit3([-tb.b.dir[0], -tb.b.dir[1], -tb.b.dir[2]])
+          : unit3(sub3(path[i + 1], path[i - 1]))
+    ));
+    const waistPt = path[nP >> 1], outRef = unit3(sub3(waistPt, ball.c));
+    const makeHalf = (fromA) => {
+      const sg = fromA ? 1 : -1;
+      const wT = unit3([sg * dirAt[nP >> 1][0], sg * dirAt[nP >> 1][1], sg * dirAt[nP >> 1][2]]);
+      let wBy = [-wT[0] * wT[1], 1 - wT[1] * wT[1], -wT[2] * wT[1]];
+      if (Math.hypot(wBy[0], wBy[1], wBy[2]) < 0.1) wBy = cross3(wT, outRef);
+      const flipIn = dot3(cross3(unit3(wBy), wT), outRef) > 0 ? -1 : 1;
+      return (uFrac, sig, piece) => {
+        const sArc = fromA ? uFrac * midS : total - uFrac * midS;
+        let i = 1;
+        while (i < nP - 1 && acc[i] < sArc) i++;
+        const span = acc[i] - acc[i - 1], frac = span > 1e-12 ? clamp01((sArc - acc[i - 1]) / span) : 0;
+        const p0 = path[i - 1], p1 = path[i], t0 = dirAt[i - 1], t1 = dirAt[i];
+        const cx = p0[0] + (p1[0] - p0[0]) * frac, cy = p0[1] + (p1[1] - p0[1]) * frac, cz = p0[2] + (p1[2] - p0[2]) * frac;
+        const T = unit3([sg * (t0[0] + (t1[0] - t0[0]) * frac), sg * (t0[1] + (t1[1] - t0[1]) * frac), sg * (t0[2] + (t1[2] - t0[2]) * frac)]);
+        let by = [-T[0] * T[1], 1 - T[1] * T[1], -T[2] * T[1]];
+        if (Math.hypot(by[0], by[1], by[2]) < 0.1) by = cross3(T, outRef);
+        const B = unit3(by);
+        const rawIn = cross3(B, T), Nin = unit3([flipIn * rawIn[0], flipIn * rawIn[1], flipIn * rawIn[2]]);
+        const ang = PI * sig, ca = Math.cos(ang), sa = (piece ? 1 : -1) * Math.sin(ang);
+        return [
+          cx + tb.rho * (ca * Nin[0] + sa * B[0]),
+          cy + tb.rho * (ca * Nin[1] + sa * B[1]),
+          cz + tb.rho * (ca * Nin[2] + sa * B[2]),
+        ];
+      };
+    };
+    mouthEval[Ma.index] = makeHalf(!swap);
+    mouthEval[Mb.index] = makeHalf(swap);
+  }
+
+  const fNeck = HANDLE.round0;
+  const startOf = (rec) => {
+    const dBall = toWorldDir(rec.X, rec.Y, rec.Z * zScale);
+    const rBall = reach(dBall);
+    const px = ball.c[0] + rBall * dBall[0], py = ball.c[1] + rBall * dBall[1], pz = ball.c[2] + rBall * dBall[2];
+    if (rec.c < 0 || !(rec.f > 0)) return [px, py, pz];
+    const evalTube = mouthEval[rec.c];
+    if (rec.f < fNeck) {
+      const u = smooth(rec.f / fNeck), rim = evalTube(0, rec.sig, rec.piece);
+      return [px + (rim[0] - px) * u, py + (rim[1] - py) * u, pz + (rim[2] - pz) * u];
+    }
+    return evalTube((rec.f - fNeck) / (1 - fNeck), rec.sig, rec.piece);
+  };
+
+  const tmp = [0, 0, 0];
+  let ok = true;
+  const pair = (arr, list) => {
+    const to = Float32Array.from(arr), from = new Float32Array(arr.length);
+    for (let i = 0; i < list.length; i++) {
+      place.toFold(startOf(list[i]), tmp);
+      if (!Number.isFinite(tmp[0] + tmp[1] + tmp[2])) ok = false;
+      from[3 * i] = tmp[0]; from[3 * i + 1] = tmp[1]; from[3 * i + 2] = tmp[2];
+    }
+    return { arr, from, to };
+  };
+  const sets = [pair(scene.pos, recs)];
+  for (const e of scene.edges) sets.push(pair(e.out, e.recs));
+  for (const c of scene.creases) sets.push(pair(c.out, c.recs));
+  for (const c of scene.cones) sets.push(pair(c.p, [c.rec]));
+  return ok ? sets : null;
 }

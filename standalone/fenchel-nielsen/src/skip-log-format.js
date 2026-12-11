@@ -8,6 +8,17 @@ export const SKIP_LOG_DISABLED_KEY = 'fn.skipLog.disabled';
 export const SKIP_LOG_DEVICE_ID_KEY = 'fn.skipLog.deviceId';
 export const SKIP_LOG_DEVICE_NAME_KEY = 'fn.skipLog.deviceName';
 export const SKIP_LOG_MAX_ENTRIES = 40;
+export const OWNER_DEVICE_IDS = Object.freeze([
+  'dev_ff916c28cd724398',
+  'dev_7c9b44cc6ffa46e5',
+  'dev_a3c42aea241b4650',
+  'dev_9a4067f647c343ed',
+  'dev_917677e46a194b1f',
+  'dev_4979a2998dd14bc6',
+  'dev_237a763591744822',
+  'dev_15a5141c7c6a4848',
+  'dev_1918daf1024f403c',
+]);
 
 export const MAX_ACTIONS_PER_EPISODE = 16;
 export const MAX_TRACE_STEPS = 48;

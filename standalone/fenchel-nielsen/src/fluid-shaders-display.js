@@ -435,6 +435,7 @@ vec3 msCascade(vec2 uv, float res, float ppt, float simTime, float activity) {
   float amp = min(0.75, cLen * 0.24) * fade * (0.95 / max(1.0, res));
   return vec3(dir * amp, psi * fade);
 }
+uniform int uDyeOnly;
 vec4 shadeFluidLod(vec4 dye, float dark, float rimCov, float rimSoft, float globeShade, float specMask, float mag, float lod) {
   vec3 ground = dark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
   vec3 groundShaded = ground * globeShade;
@@ -448,16 +449,19 @@ vec4 shadeFluidLod(vec4 dye, float dark, float rimCov, float rimSoft, float glob
     float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
     float lodFade = smoothstep(0.5, 2.5, lod);
     float crowdFade = 1.0 - smoothstep(4.2, 6.2, lod);
+    // In dyeOnly (Geodesics) mode, suppress 2x2-quad coarse dFdx/dFdy bevel/specular so smooth ray edges
+    // never show alternating jagged staircase highlights on their light-facing side.
+    float reliefOn = uDyeOnly != 0 ? 0.0 : 1.0;
     // Adaptive filament relief sharpening when magnified, attenuated on minified pixels and zeroed at horizon crowding
-    float rGain = 18.0 * (1.0 + 0.55 * mag) * (1.0 - 0.72 * lodFade) * crowdFade;
+    float rGain = 18.0 * (1.0 + 0.55 * mag) * (1.0 - 0.72 * lodFade) * crowdFade * reliefOn;
     vec3 nrm = normalize(vec3(-dx * rGain, dy * rGain, 1.0));
     float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
     float s2 = ndl * ndl;
     float s4 = s2 * s2;
     float s8 = s4 * s4;
-    float spec = s8 * s8 * s2 * specMask * (1.0 - 0.85 * lodFade) * crowdFade;
+    float spec = s8 * s8 * s2 * specMask * (1.0 - 0.85 * lodFade) * crowdFade * reliefOn;
     // Subtle gradient-coupled micro-contrast along fine turbulent filaments under magnification
-    float gradMag = clamp(length(vec2(dx, dy)) * 14.0, 0.0, 1.0) * mag * (1.0 - lodFade);
+    float gradMag = clamp(length(vec2(dx, dy)) * 14.0, 0.0, 1.0) * mag * (1.0 - lodFade) * reliefOn;
     if (dark > 0.5) {
       vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum) + 0.12 * gradMag);
       col = mix(groundShaded, litInk, inkAmt) + vec3(0.16, 0.20, 0.22) * spec * (1.0 + 0.35 * mag) * smoothstep(0.08, 0.45, lum) * inkAmt;
@@ -1298,7 +1302,9 @@ void main() {
       vec2 uvP = vec2(uScreenToUvXp.x * gl_FragCoord.x + uScreenToUvXp.y * gl_FragCoord.y + uScreenToUvXp.z, uScreenToUvYp.x * gl_FragCoord.x + uScreenToUvYp.y * gl_FragCoord.y + uScreenToUvYp.z);
       float wTap = 0.0;
       vec2 d0 = uv0 - vec2(0.5), dP = uvP - vec2(0.5);
-      float dAng = uRosette.x > 0.0 ? atan(d0.x * dP.y - d0.y * dP.x, max(1e-8, dot(d0, dP))) : 0.0;
+      float r0 = length(d0), rP = length(dP);
+      float dAng = (uRosette.x > 0.0 && r0 > 1e-5 && rP > 1e-5) ? atan(d0.x * dP.y - d0.y * dP.x, dot(d0, dP)) : 0.0;
+      float rRatio = r0 > 1e-5 ? (rP / r0) : 1.0;
       for (int j = 0; j < 8; j++) {
         if (j >= taps) break;
         float tFrac = uOpen * (float(j) + ph) / float(taps);
@@ -1306,7 +1312,7 @@ void main() {
         if (uRosette.x > 0.0) {
           float angJ = clamp(dAng * tFrac, -1.35, 1.35);
           float cJ = cos(angJ), sJ = sin(angJ);
-          uvRaw = vec2(0.5) + vec2(cJ * d0.x - sJ * d0.y, sJ * d0.x + cJ * d0.y);
+          uvRaw = vec2(0.5) + mix(1.0, rRatio, tFrac) * vec2(cJ * d0.x - sJ * d0.y, sJ * d0.x + cJ * d0.y);
         } else {
           uvRaw = mix(uv0, uvP, tFrac);
         }
@@ -1325,11 +1331,14 @@ void main() {
   float magF = 0.0;
   if (taps > 1) {
     vec2 xp = xmOf(uVi0p, uVi1p, wpW, 1.0);
+    float pxFade = 1.5 / max(1.0, uScaleE);
     for (int j = 0; j < 8; j++) {
       if (j >= taps) break;
       vec2 xj = mix(xm, xp, uOpen * (float(j) + ph) / float(taps));
+      float edgeMask = smoothstep(pxFade, -0.5 * pxFade, abs(xj.y) - uStripHalf);
+      if (edgeMask <= 1e-4) continue;
       vec2 uvl = vec2(fract(uInv.x * xj.x + uInv.y * xj.y), clamp(uInv.z * xj.x + uInv.w * xj.y + 0.5, 0.001, 0.999));
-      dye += sampleTapE(uvl, 1, uFilter, xj);
+      dye += sampleTapE(uvl, 1, uFilter, xj) * edgeMask;
     }
     dye /= float(taps);
   } else {

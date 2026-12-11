@@ -5,6 +5,8 @@ import { createTimeline } from '../../the-folding/src/timeline.js';
 import { requestFrame, cancelFrame } from './ahead.js';
 import { markPath } from './marks.js';
 import { createHelp, fade } from './guesthelp.js';
+import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
+import { stampOf } from './release.js';
 import {
   buildUnfold, mapUnfold, mapLead, unfoldLines, unfoldPoints, paperOf, pageLook, mapTiling, tilingLines, layoutOf, stateWithLead,
   placeOnFigure, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
@@ -42,6 +44,48 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   let loaded = null, paperKey = '', printKey = '', draws = 0, plays = 0, holdTimer = 0, eyeKey = '', shownFrame = null, alpha = { guest: 1, page: 0 };
   let frameT = 0, inFrame = false, wasPlaying = false, points = [], padFull = 0, feats = [], closing = false, endFade = null;
   const markEls = [];
+  // Fallback damped quaternion flick-spin inertia (RUN_TAU = 500 ms) when Unfold drives its own renderer (!place).
+  const turner = createTurner();
+  const spin = createSpinStepper({ tau: SPIN_TAU, turn: SPIN_TURN });
+  let spinRaf = 0, spinLastT = -Infinity;
+  const dragPts = new Map();
+  let dragMoved = 0, dragCrossed = false, dragLastDead = null, dragTrail = [], dragCaught = false;
+  function stopSpin(idle = false) {
+    const was = spin.active() || !!spinRaf;
+    spin.stop();
+    if (spinRaf) { cancelFrame(spinRaf); spinRaf = 0; }
+    spinLastT = -Infinity;
+    if (idle && was && onIdle && !(timeline && timeline.isPlaying())) onIdle();
+  }
+  function startSpin(vx, vy, scale = SPIN_TURN) {
+    if (!open || place || !R || still()) return false;
+    stopSpin(false);
+    const v0 = R.getView();
+    if (!v0 || !v0.q) return false;
+    turner.set(v0.q);
+    if (!spin.start(vx, vy, scale)) return false;
+    const tick = (t) => {
+      spinRaf = 0;
+      if (!open || place || !R || !spin.active()) { stopSpin(true); return; }
+      if (spinLastT > 0 && t - spinLastT < 13.0) { spinRaf = requestFrame(tick); return; }
+      const dtMs = spinLastT > 0 ? Math.min(50, Math.max(2, t - spinLastT)) : 16.6667;
+      spinLastT = t;
+      const st = spin.step(t, dtMs);
+      if (!st) { stopSpin(true); return; }
+      const cur = R.getView();
+      if (!cur || !cur.q) { stopSpin(true); return; }
+      const nextQ = qunit(qmul(st.dq, cur.q));
+      turner.set(nextQ);
+      R.setView({ q: nextQ });
+      R.render();
+      placeMarks();
+      if (onFrame && Number.isFinite(t)) onFrame(t);
+      if (st.more) spinRaf = requestFrame(tick);
+      else stopSpin(true);
+    };
+    spinRaf = requestFrame(tick);
+    return true;
+  }
   const still = () => !!(R && R.reducedMotion);
   const lookNow = () => pageLook((host.theme && host.theme()) || { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] }, !!isDark());
   const boxOf = () => ({ w: els.canvas.clientWidth || 1, h: els.canvas.clientHeight || 1 });
@@ -139,7 +183,13 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         setPaper(state.w < 1 ? 1 : state.t, look, ll.tone);
         // (uv: every vertex's point of the paper, where the print is read)
         if (loaded !== scene) { R.setSurface({ positions: scene.pos, indices: scene.M.tri, uv: scene.M.xy }); loaded = scene; } else R.updatePositions(scene.pos);
-        R.setLines(unfoldLines(scene, k, look));
+        const lines = unfoldLines(scene, k, look);
+        if (state.w < 1 && place && place.sets && scene.hyp && scene.hyp.handle) {
+          // Fade the cut seams in smoothly as the page's handle surface morphs into Unfold's closed ball.
+          const la = smooth((state.w - 0.35) / 0.65);
+          for (const l of lines) l.alpha = (l.alpha === undefined ? 1 : l.alpha) * la;
+        }
+        R.setLines(lines);
         pos = scene.pos; n = scene.n; own = scene.frame;
       }
       points = unfoldPoints(scene);
@@ -207,6 +257,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     onChange();
   }
   function startLeg(target, gather = 1) {
+    stopSpin(false);
     const j = timeline.get();
     if (Math.abs(target - j) < 1e-9) return false;
     if (still()) { timeline.set(target); onJourney(target); return false; }
@@ -249,6 +300,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   const toggle = () => { if (!timeline) return; cancelHold(); if (timeline.isPlaying()) pausePlay(); else playToward(restLead()); };
   function cancelHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } }
   function setJourney(j) {
+    stopSpin(false);
     cancelHold();
     route = []; going = null; leg = null;
     timeline.set(Math.max(0, Math.min(1, Number(j) || 0)));
@@ -318,6 +370,75 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     help = createHelp(els.help, els.pop);
     // (the box changed its size: the renderer's canvas with it, and the room the strip asks for)
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!open) return; padFull = 0; R.resize(); draw(); }).observe(els.canvas);
+    // Fallback damped quaternion flick inertia (RUN_TAU = 500 ms) when Unfold owns pointer input directly (!place).
+    if (els.canvas && typeof els.canvas.addEventListener === 'function') {
+      els.canvas.addEventListener('pointerdown', (ev) => {
+        if (!open || place || !R || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+        const wasFast = spin.speed() > SPIN_CATCH;
+        stopSpin(true);
+        dragPts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, soft: ev.pointerType === 'touch', pen: ev.pointerType === 'pen' });
+        const v = R.getView();
+        if (v && v.q) turner.set(v.q);
+        if (dragPts.size === 1) {
+          dragMoved = 0; dragCrossed = false; dragCaught = wasFast;
+          const t = performance.now(), s = stampOf(ev);
+          dragLastDead = { x: ev.clientX, y: ev.clientY, t, s };
+          dragTrail = [dragLastDead];
+        } else {
+          dragTrail = []; dragMoved = 99; dragCaught = false;
+        }
+      });
+      els.canvas.addEventListener('pointermove', (ev) => {
+        if (!open || place || !R) return;
+        const p = dragPts.get(ev.pointerId);
+        if (!p) return;
+        const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+        p.x = ev.clientX; p.y = ev.clientY;
+        if (dragPts.size === 1) {
+          if (p.pen) dragMoved = Math.max(dragMoved, Math.abs(p.x - p.x0) + Math.abs(p.y - p.y0));
+          else dragMoved += Math.abs(dx) + Math.abs(dy);
+          if (dragMoved <= 5) {
+            dragLastDead = { x: p.x, y: p.y, t: performance.now(), s: stampOf(ev) };
+            R.setView({ q: turner.q });
+            return;
+          }
+          if (!dragCrossed) { dragCrossed = true; dragTrail = dragLastDead ? [dragLastDead] : []; }
+          const t = performance.now();
+          dragTrail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
+          while (dragTrail.length > 2 && t - dragTrail[0].t > 120) dragTrail.shift();
+          turner.turn(dx * SPIN_TURN, dy * SPIN_TURN, t);
+          R.setView({ q: turner.q });
+        } else if (dragPts.size >= 2) {
+          dragMoved = 99;
+          R.setView({ q: turner.q });
+        }
+      });
+      const onDragEnd = (ev) => {
+        const p = dragPts.get(ev.pointerId);
+        if (!p) return;
+        dragPts.delete(ev.pointerId);
+        if (!open || place || !R) { dragPts.clear(); dragTrail = []; return; }
+        if (dragPts.size === 1) {
+          dragTrail = [];
+          const v = R.getView();
+          if (v && v.q) turner.set(v.q);
+          return;
+        }
+        if (dragPts.size !== 0) return;
+        if (dragMoved <= 5) {
+          if (dragCaught && ev.type === 'pointerup') R.setView({ q: turner.q });
+          return;
+        }
+        if (ev.type === 'pointerup') {
+          R.setView({ q: turner.q });
+          const fv = flingVelocity(dragTrail, stampOf(ev), { isPen: !!p.pen });
+          if (fv) startSpin(fv.vx, fv.vy, SPIN_TURN);
+        }
+      };
+      els.canvas.addEventListener('pointerup', onDragEnd);
+      els.canvas.addEventListener('pointercancel', onDragEnd);
+      els.canvas.addEventListener('wheel', () => { if (open && !place) stopSpin(true); }, { passive: true });
+    }
     // (the keyboard, while it is on the strip: on the picture it is the Surface's own, and so is every pointer)
     els.root.addEventListener('keydown', (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -356,6 +477,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       const next = scene && id === key ? scene : buildUnfold(key);
       if (!next) return false;
       ensure();
+      stopSpin(false);
+      dragPts.clear(); dragTrail = [];
       cancelHold();
       if (timeline.isPlaying()) pausePlay();
       if (endFade) { endFade(); endFade = null; }
@@ -393,6 +516,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     },
     close({ focus = true, now = false } = {}) {
       if (!open) return;
+      stopSpin(false);
+      dragPts.clear(); dragTrail = [];
       cancelHold();
       if (timeline.isPlaying()) pausePlay();
       route = []; going = null; leg = null;

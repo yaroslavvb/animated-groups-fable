@@ -16,7 +16,7 @@
 
 import { createMotionPacer, parseMotionConfig } from '../../two-features-two-handles/src/motion-60hz.js';
 import { marked, markPath } from './marks.js';
-import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, qangle } from './turn.js';
+import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, qangle, flingVelocity, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, SPIN_CATCH } from './turn.js';
 import { createBlur3, createGuard } from './blur3.js';
 import { requestFrame, cancelFrame } from './ahead.js';
 import { perf as defaultPerf } from './perf.js';
@@ -25,7 +25,7 @@ import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, sub, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitPlate, emitTube, buildExtendedMesh } from './gl3-mesh.js';
-import { releaseKeep, penThrowFrom, stampOf } from './release.js';
+import { stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
@@ -209,6 +209,128 @@ export function computeMeshSanity(verts, vertCount, idx, idxCount, pose = null) 
     zeroAreaTris,
     maxCuffGap: Math.round(maxCuffGap * 10000) / 10000,
   };
+}
+
+/**
+ * Pure feature picker for 3D Surface stage: tests handle tubes, interior/ball spikes, crosscaps, necks/mirrors/crowns,
+ * and visible feature label boxes with silhouette-aware back-limb tolerance and transitive front/proximity ranking.
+ */
+export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLines = [], project, labelBoxes = [], touch = false } = {}) {
+  if (!pose || !cam || typeof project !== 'function') return null;
+  const spikeR = touch ? 24 : 18;
+  const crossMin = touch ? 24 : 18, crossPad = touch ? 10 : 7;
+  const neckMin = touch ? 22 : 16, neckPad = touch ? 10 : 7;
+  const tubeMin = touch ? 16 : 12, tubePad = touch ? 6 : 4;
+  const labelPad = touch ? 10 : 6;
+  const corePx = touch ? 8 : 6, labelCorePx = touch ? 4 : 2;
+  const nx = (x / Math.max(1, rectW)) * 2 - 1, ny = 1 - (y / Math.max(1, rectH)) * 2, tanH = Math.tan(fov / 2), aspect = rectW / Math.max(1, rectH);
+  const dir = norm(add(add(cam.f, scale(cam.r, nx * tanH * aspect)), scale(cam.u, ny * tanH)));
+  const hidden = (p, self) => {
+    const tp = dot([p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]], dir);
+    for (const q of pose.pieces) {
+      if (q.id === self || (q.shape && q.shape !== 'ball')) continue;
+      const oc = [cam.eye[0] - q.c[0], cam.eye[1] - q.c[1], cam.eye[2] - q.c[2]], b = dot(oc, dir), c2 = dot(oc, oc) - q.R * q.R, disc = b * b - c2;
+      if (disc > 0 && -b - Math.sqrt(disc) < tp - 0.05 && -b - Math.sqrt(disc) > 0) return true;
+    }
+    return false;
+  };
+  const selfOccluded = (at, p, shrink = 0.90) => {
+    if (!p || (p.shape && p.shape !== 'ball')) return false;
+    const vx = at[0] - cam.eye[0], vy = at[1] - cam.eye[1], vz = at[2] - cam.eye[2];
+    const far = Math.hypot(vx, vy, vz);
+    if (!(far > 1e-9)) return false;
+    const ux = vx / far, uy = vy / far, uz = vz / far;
+    const ocx = cam.eye[0] - p.c[0], ocy = cam.eye[1] - p.c[1], ocz = cam.eye[2] - p.c[2];
+    const b = ocx * ux + ocy * uy + ocz * uz;
+    const r = p.R * shrink;
+    const disc = b * b - (ocx * ocx + ocy * ocy + ocz * ocz - r * r);
+    if (disc <= 0) return false;
+    const hit = -b - Math.sqrt(disc);
+    return hit > 0 && hit < far - 0.02;
+  };
+  const seg = (a, b) => { const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / l2)); return Math.hypot(x - a.x - t * vx, y - a.y - t * vy); };
+  let best = null;
+  const offer = (key, end, depth, dist, tier) => {
+    if (!end) return;
+    if (!best) { best = { key, end, depth, dist, tier }; return; }
+    if (tier !== best.tier) { if (tier < best.tier) best = { key, end, depth, dist, tier }; return; }
+    if (tier <= 1) {
+      if (depth < best.depth - 1e-6 || (Math.abs(depth - best.depth) <= 1e-6 && dist < best.dist)) best = { key, end, depth, dist, tier };
+    } else if (dist < best.dist - 1e-6 || (Math.abs(dist - best.dist) <= 1e-6 && depth < best.depth)) {
+      best = { key, end, depth, dist, tier };
+    }
+  };
+  // an end of a handle: by its half of the tube
+  for (const tl of tubeLines || []) {
+    const end = pose.byId && pose.byId[tl.piece] && pose.byId[tl.piece].ends.find((q) => q.key === tl.key);
+    if (!end) continue;
+    for (const q of tl.line) {
+      const a = project(q), b = project(add(q, scale(cam.r, tl.rho)));
+      if (!a || !b) continue;
+      const coreR = Math.hypot(b.x - a.x, b.y - a.y), rawD = Math.hypot(x - a.x, y - a.y);
+      if (rawD > Math.max(tubeMin, coreR + tubePad) || hidden(q, -1)) continue;
+      const dist = Math.max(0, rawD - coreR);
+      offer(tl.key, end, a.w, dist, dist <= corePx ? 0 : 2);
+    }
+  }
+  for (const p of pose.pieces) {
+    const pieceCones = p.shape === 'plate' && p.plate ? p.plate.interiorCones : p.shape === 'tube' && p.tube ? p.tube.cones : null;
+    if (pieceCones) {
+      for (const ic of pieceCones || []) {
+        const a = project(add(p.c, ic.base)), b = project(add(p.c, ic.tip));
+        if (!a || !b) continue;
+        const rawD = seg(a, b);
+        if (rawD <= spikeR) offer(ic.key, { key: ic.key, f: ic.f, kind: 'spike' }, b.w, rawD, rawD <= corePx ? 0 : 2);
+      }
+      continue;
+    }
+    const toEye = norm([cam.eye[0] - p.c[0], cam.eye[1] - p.c[1], cam.eye[2] - p.c[2]]);
+    for (const e of p.ends) {
+      let dist, depth, at;
+      if (e.kind === 'port') continue;
+      if (e.kind === 'spike') {
+        const a = project(add(p.c, scale(e.dir, p.R * 0.96))), b = project(e.tip);
+        if (!a || !b) continue;
+        const rawD = seg(a, b);
+        if (rawD > spikeR) continue;
+        dist = rawD; depth = b.w; at = e.tip;
+      } else if (e.kind === 'cross') {
+        const mid = e.rimC || e.top, wide = e.rc || e.rimR;
+        const a = project(mid), b = project(add(mid, scale(cam.r, wide)));
+        if (!a || !b) continue;
+        const coreR = Math.hypot(b.x - a.x, b.y - a.y), rawD = Math.hypot(x - a.x, y - a.y);
+        if (rawD > Math.max(crossMin, coreR + crossPad)) continue;
+        dist = Math.max(0, rawD - coreR); depth = a.w; at = mid;
+      } else {
+        // (an open funnel is tapped on its bell: round the middle of it, as wide as its lip)
+        const bell = e.flare && e.bell ? e.bell : null, mid = bell ? add(e.rimC, scale(e.dir, 0.6 * bell.len * e.rimR)) : e.rimC, wide = bell ? bell.wide * e.rimR : e.rimR;
+        const a = project(mid), b = project(add(mid, scale(cam.r, wide)));
+        if (!a || !b) continue;
+        const coreR = Math.hypot(b.x - a.x, b.y - a.y), rawD = Math.hypot(x - a.x, y - a.y);
+        if (rawD > Math.max(neckMin, coreR + neckPad)) continue;
+        dist = Math.max(0, rawD - coreR); depth = a.w; at = mid;
+      }
+      if (hidden(at, p.id)) continue;
+      // An end pointing slightly around the back limb stays selectable as long as its tip/feature still peeks past the
+      // ball's silhouette (selfOccluded = false) or sits within the extended back-facing angular band.
+      const facing = dot(e.dir, toEye);
+      const selfOcc = selfOccluded(at, p, 0.90);
+      const backLim = e.kind === 'spike' ? -0.60 : -0.55;
+      if (facing < backLim && selfOcc) continue;
+      offer(e.key, e, depth, dist, (dist <= corePx ? 0 : 2) + (selfOcc ? 1 : 0));
+    }
+  }
+  // Visible feature name labels: tapping/clicking directly on a label (e.g. P6, Q4, R2) selects that feature while
+  // keeping .labels pointer-events:none so dragging starting on a label still rotates the 3D surface.
+  for (const lb of labelBoxes || []) {
+    if (!lb || !lb.end) continue;
+    const rx = x < lb.left ? lb.left - x : x > lb.right ? x - lb.right : 0;
+    const ry = y < lb.top ? lb.top - y : y > lb.bottom ? y - lb.bottom : 0;
+    const dist = Math.hypot(rx, ry);
+    if (dist > labelPad) continue;
+    offer(lb.key, lb.end, Number.isFinite(lb.depth) ? lb.depth : 1e6, dist, (dist <= labelCorePx ? 0 : 2) + (lb.away ? 1 : 0));
+  }
+  return best ? best.end : null;
 }
 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
@@ -736,7 +858,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     // sym: the order of a cone point, whose mark stands at its tip (marks.js: a lens, a triangle, a square ...),
     // before its name when the page names it (his note, Thu 3 Dec 2026: names only while cutting, and "use
     // crystallographic symbols ... to mark the location of those features")
-    const show = (key, text, px, py, pz, cls, rgb, away, sym = 0) => {
+    const show = (key, text, px, py, pz, cls, rgb, away, sym = 0, pickEnd = null) => {
       const n = marked(sym) ? sym : 0;
       if (!text && !n) return;                                             // (the page names nothing just now)
       const q = projectInto(px, py, pz, _projScratch);
@@ -746,11 +868,16 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (!el) {
         el = document.createElement('span');
         el.className = 'fig-label';
-        el._c = { text: undefined, sym: -1, cls: 'fig-label', rgb24: -2, qx: NaN, qy: NaN, rawX: NaN, rawY: NaN, opNum: NaN, vis: true, mode: -1 };
+        el._c = { text: undefined, sym: -1, cls: 'fig-label', rgb24: -2, qx: NaN, qy: NaN, rawX: NaN, rawY: NaN, opNum: NaN, vis: true, mode: -1, depth: Infinity, away: false, end: null, estW: 24, estH: 18 };
         labelLayer.appendChild(el);
         labels.set(key, el);
       }
       const c = el._c;
+      c.depth = q.w;
+      c.away = !!away;
+      c.end = pickEnd;
+      c.estW = (n ? 16 : 0) + (text ? 8.5 * text.length + 8 : 0);
+      c.estH = 18;
       if (c.vis === false) {
         c.vis = true;
         el.style.visibility = '';
@@ -817,7 +944,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           const ic = pieceCones[ci];
           const c = ic.f !== undefined && deco.color ? deco.color(ic.f) : LABEL_BLACK;
           const txt = ic.f !== undefined && deco.name ? deco.name(ic.f) : '';
-          show(ic.key, txt, p.c[0] + ic.tip[0] + ic.dir[0] * 0.16, p.c[1] + ic.tip[1] + ic.dir[1] * 0.16, p.c[2] + ic.tip[2] + ic.dir[2] * 0.16, deco.selected && deco.selected.has(ic.key) ? 'is-on' : '', c, false, ic.order || (ic.f !== undefined && deco.order ? deco.order(ic.f) : 0));
+          show(ic.key, txt, p.c[0] + ic.tip[0] + ic.dir[0] * 0.16, p.c[1] + ic.tip[1] + ic.dir[1] * 0.16, p.c[2] + ic.tip[2] + ic.dir[2] * 0.16, deco.selected && deco.selected.has(ic.key) ? 'is-on' : '', c, false, ic.order || (ic.f !== undefined && deco.order ? deco.order(ic.f) : 0), { key: ic.key, f: ic.f, kind: 'spike' });
         }
         continue;
       }
@@ -832,13 +959,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           if (covered(e.tip[0], e.tip[1], e.tip[2], p.id)) continue;
           const c = deco.color ? deco.color(e.f) : LABEL_BLACK;
           const off = 0.2 * radius * 0.16 + 0.13;
-          show(e.key, deco.name ? deco.name(e.f) : '', e.tip[0] + e.dir[0] * off, e.tip[1] + e.dir[1] * off, e.tip[2] + e.dir[2] * off, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', c, facing < -0.25, deco.order ? deco.order(e.f) : 0);
+          show(e.key, deco.name ? deco.name(e.f) : '', e.tip[0] + e.dir[0] * off, e.tip[1] + e.dir[1] * off, e.tip[2] + e.dir[2] * off, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', c, facing < -0.25, deco.order ? deco.order(e.f) : 0, e);
         } else if (e.kind === 'cross') {
           const who = deco.port ? deco.port(e.key) : null;
           if (!who) continue;
           const src = e.top || e.rimC;
           const ax = src[0] + e.dir[0] * 0.16, ay = src[1] + e.dir[1] * 0.16, az = src[2] + e.dir[2] * 0.16;
-          if (!covered(ax, ay, az, p.id)) show(e.key, who.name, ax, ay, az, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, facing < -0.25);
+          if (!covered(ax, ay, az, p.id)) show(e.key, who.name, ax, ay, az, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, facing < -0.25, 0, e);
         } else if (e.kind === 'mirror' || e.kind === 'crown') {
           // (an open funnel's name stands clear of its bell)
           const who = deco.port ? deco.port(e.key) : null;
@@ -846,7 +973,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           let ax, ay, az;
           if (e.kind === 'crown' && e.top) { ax = e.top[0]; ay = e.top[1]; az = e.top[2]; }
           else { const d0 = e.flare && e.bell ? e.bell.len * e.rimR + 0.2 : 0.2; ax = e.rimC[0] + e.dir[0] * d0; ay = e.rimC[1] + e.dir[1] * d0; az = e.rimC[2] + e.dir[2] * d0; }
-          if (!covered(ax, ay, az, p.id)) show(e.key, who.name, ax, ay, az, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, facing < -0.25);
+          if (!covered(ax, ay, az, p.id)) show(e.key, who.name, ax, ay, az, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, facing < -0.25, 0, e);
         } else if (e.kind !== 'port' && deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
           // on the side of the rim that faces the eye (seen from the side, that is the middle of the gap)
           const rx = ex - e.rimC[0], ry = ey - e.rimC[1], rz = ez - e.rimC[2];
@@ -860,7 +987,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           const ay = e.rimC[1] + e.dir[1] * 0.085 + oy * sc;
           const az = e.rimC[2] + e.dir[2] * 0.085 + oz * sc;
           if (covered(ax, ay, az, p.id)) continue;
-          show(e.key, deco.cutNo(e.c), ax, ay, az, 'is-cut' + (deco.selected && deco.selected.has(e.key) ? ' is-on' : ''), null, false);
+          show(e.key, deco.cutNo(e.c), ax, ay, az, 'is-cut' + (deco.selected && deco.selected.has(e.key) ? ' is-on' : ''), null, false, 0, e);
         }
       }
     }
@@ -873,7 +1000,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         const who = deco.port ? deco.port(e.key) : null;
         if (!who || !f) continue;
         const off = t.rho + 0.17;
-        show(e.key, who.name, f.c[0] + f.nv[0] * off, f.c[1] + f.nv[1] * off, f.c[2] + f.nv[2] * off, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, false);
+        const pieceObj = S.pose.byId && S.pose.byId[e.piece];
+        const portEnd = (pieceObj && pieceObj.ends && pieceObj.ends.find((q) => q.key === e.key)) || e;
+        show(e.key, who.name, f.c[0] + f.nv[0] * off, f.c[1] + f.nv[1] * off, f.c[2] + f.nv[2] * off, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, false, 0, portEnd);
       }
       if (deco.cutNo) show('w' + t.c, deco.cutNo(t.c), t.mid[0], t.mid[1], t.mid[2], 'is-cut', null, false);
     }
@@ -1567,74 +1696,28 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     idleSurface();
   };
 
-  // ---- picking: the end under a tap
-  S.pick = (x, y) => {
+  // ---- picking: the end or visible feature label under a tap
+  S.pick = (x, y, opts = null) => {
     if (!S.pose || !cam) return null;
     ensureSize();
-    let best = null;
-    // the ray through the pixel, to test what a ball hides
-    const nx = (x / rectW) * 2 - 1, ny = 1 - (y / rectH) * 2, tanH = Math.tan(FOV / 2), aspect = rectW / Math.max(1, rectH);
-    const dir = norm(add(add(cam.f, scale(cam.r, nx * tanH * aspect)), scale(cam.u, ny * tanH)));
-    const hidden = (p, self) => {
-      const tp = dot([p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]], dir);
-      for (const q of S.pose.pieces) {
-        if (q.id === self || (q.shape && q.shape !== 'ball')) continue;
-        const oc = [cam.eye[0] - q.c[0], cam.eye[1] - q.c[1], cam.eye[2] - q.c[2]], b = dot(oc, dir), c2 = dot(oc, oc) - q.R * q.R, disc = b * b - c2;
-        if (disc > 0 && -b - Math.sqrt(disc) < tp - 0.05 && -b - Math.sqrt(disc) > 0) return true;
-      }
-      return false;
-    };
-    const seg = (a, b) => { const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / l2)); return Math.hypot(x - a.x - t * vx, y - a.y - t * vy); };
-    // an end of a handle: by its half of the tube
-    for (const tl of S.tubeLines || []) {
-      const end = S.pose.byId[tl.piece] && S.pose.byId[tl.piece].ends.find((q) => q.key === tl.key);
-      if (!end) continue;
-      for (const q of tl.line) {
-        const a = project(q), b = project(add(q, scale(cam.r, tl.rho)));
-        if (!a || !b) continue;
-        const dd = Math.hypot(x - a.x, y - a.y) - Math.max(9, Math.hypot(b.x - a.x, b.y - a.y) + 3);
-        if (dd > 0 || hidden(q, -1)) continue;
-        if (!best || a.w < best.depth) best = { key: tl.key, depth: a.w, end };
-      }
-    }
-    for (const p of S.pose.pieces) {
-      const pieceCones = p.shape === 'plate' && p.plate ? p.plate.interiorCones : p.shape === 'tube' && p.tube ? p.tube.cones : null;
-      if (pieceCones) {
-        for (const ic of pieceCones || []) {
-          const a = project(add(p.c, ic.base)), b = project(add(p.c, ic.tip));
-          if (!a || !b) continue;
-          const d = seg(a, b) - 14;
-          if (d <= 0 && (!best || b.w < best.depth)) best = { key: ic.key, depth: b.w, end: { key: ic.key, f: ic.f, kind: 'spike' } };
-        }
-        continue;
-      }
-      for (const e of p.ends) {
-        let d, depth, at;
-        if (e.kind === 'port') continue;
-        if (e.kind === 'spike') {
-          const a = project(add(p.c, scale(e.dir, p.R * 0.96))), b = project(e.tip);
-          if (!a || !b) continue;
-          d = seg(a, b) - 14; depth = b.w; at = e.tip;
-        } else if (e.kind === 'cross') {
-          const mid = e.rimC || e.top, wide = e.rc || e.rimR;
-          const a = project(mid), b = project(add(mid, scale(cam.r, wide)));
-          if (!a || !b) continue;
-          d = Math.hypot(x - a.x, y - a.y) - Math.max(14, Math.hypot(b.x - a.x, b.y - a.y) + 6); depth = a.w; at = mid;
+    const labelBoxes = [];
+    if (labels.size > 0) {
+      const r = getRect();
+      for (const [k, el] of labels) {
+        const c = el._c;
+        if (!wantLabels.has(k) || !c || c.vis === false || !c.end || !Number.isFinite(c.rawX + c.rawY)) continue;
+        let left, top, right, bottom;
+        const lb = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        if (lb && lb.width > 0 && lb.height > 0) {
+          left = lb.left - r.left; top = lb.top - r.top; right = lb.right - r.left; bottom = lb.bottom - r.top;
         } else {
-          // (an open funnel is tapped on its bell: round the middle of it, as wide as its lip)
-          const bell = e.flare && e.bell ? e.bell : null, mid = bell ? add(e.rimC, scale(e.dir, 0.6 * bell.len * e.rimR)) : e.rimC, wide = bell ? bell.wide * e.rimR : e.rimR;
-          const a = project(mid), b = project(add(mid, scale(cam.r, wide)));
-          if (!a || !b) continue;
-          d = Math.hypot(x - a.x, y - a.y) - Math.max(12, Math.hypot(b.x - a.x, b.y - a.y) + 6); depth = a.w; at = mid;
+          const hw = (c.estW || 24) * 0.5, hh = (c.estH || 18) * 0.5;
+          left = c.rawX - hw; top = c.rawY - hh; right = c.rawX + hw; bottom = c.rawY + hh;
         }
-        if (d > 0) continue;
-        if (hidden(at, p.id)) continue;
-        // an end pointing away, on the far side of its own ball, is not what was tapped
-        if (dot(e.dir, norm([cam.eye[0] - p.c[0], cam.eye[1] - p.c[1], cam.eye[2] - p.c[2]])) < -0.35) continue;
-        if (!best || depth < best.depth) best = { key: e.key, depth, end: e };
+        labelBoxes.push({ key: k, end: c.end, left, top, right, bottom, depth: Number.isFinite(c.depth) ? c.depth : 1e6, away: !!c.away });
       }
     }
-    return best ? best.end : null;
+    return pickFeature(x, y, { pose: S.pose, cam, rectW, rectH, fov: FOV, tubeLines: S.tubeLines, project, labelBoxes, touch: !!(opts && opts.touch) });
   };
 
   // ---- turning: drag, two fingers on a trackpad (sliding, and in Safari turning), pinch, a finger on the glass
@@ -1656,7 +1739,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // all but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played out):
   // a tap/click on a figure that looks still chooses normally. None where motion is to be reduced.
   const pts = new Map();
-  const TURN = 0.008, RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12, TWIST_SLACK = 0.12, TWIST_APART = 48, PINCH_SLACK = 0.045, PINCH_SLACK_TWIST = 0.08;
+  const TURN = SPIN_TURN, RUN_TAU = SPIN_TAU, RUN_MIN = SPIN_MIN, RUN_MAX = SPIN_MAX, RUN_END = SPIN_END, CATCH_SPEED = SPIN_CATCH, CATCH_LEFT = 12, TWIST_SLACK = 0.12, TWIST_APART = 48, PINCH_SLACK = 0.045, PINCH_SLACK_TWIST = 0.08;
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let moved = 0, crossed = false, lastDeadPt = null, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false, pinchGone = 0, pinchOn = false;
   const kick = () => { if (!wheeling) { wheeling = true; wPrev = 0; } request(); };
@@ -1685,18 +1768,14 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       }
       if (!crossed) {
         crossed = true;
-        const tCross = performance.now();
-        trail = lastDeadPt ? [lastDeadPt, { x: p.x, y: p.y, t: tCross, s: stampOf(ev) }] : [{ x: p.x, y: p.y, t: tCross, s: stampOf(ev) }];
+        trail = lastDeadPt ? [lastDeadPt] : [];
       }
+      const t = performance.now();
+      trail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
+      while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
       if (p.soft) {
-        const t = performance.now();
-        trail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
-        while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
         wRemH += dx * TURN; wRemV += dy * TURN; kick();
       } else {
-        const t = performance.now();
-        trail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
-        while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
         turner.turn(dx * TURN, dy * TURN, t); request();
       }
     } else if (pts.size === 2) {
@@ -1736,26 +1815,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * All the times here are the events' own (`s`), not the times the page came to hear of them.
    */
   const fling = (direct = false, up = NaN, isPen = false) => {
-    if (calm || trail.length < 2) return false;
-    const end = trail[trail.length - 1];
-    let from = trail.length - 1;
-    for (let i = trail.length - 2; i >= 0 && end.s - trail[i].s <= 90; i--) from = i;
-    if (from === trail.length - 1) from = trail.length - 2;                 // (moves that come far apart, as where a frame takes long: the one before the last)
-    let first = trail[from], dt = end.s - first.s;
-    if (dt < 4) return false;
-    // (the share of its mean speed the run sets out with: none where the hand had slowed to a stop, or had stood)
-    let keep = releaseKeep(trail, from, up, isPen ? { stepFloor: 12 } : null).keep;
-    if (isPen && keep < 0.25) {
-      // (a pencil's lift is heard of late, so one that was still going at its last places is a throw: but not one
-      //  that had stood a tenth of a second since. release.js, penThrowFrom)
-      const w = penThrowFrom(trail, from, up, RUN_MIN);
-      if (w >= 0) { first = trail[w]; dt = end.s - first.s; keep = 1; }
-    }
-    let vx = (keep * (end.x - first.x)) / dt, vy = (keep * (end.y - first.y)) / dt;
-    const s = Math.hypot(vx, vy);
-    if (s < RUN_MIN) return false;
-    if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
-    run = { vx, vy, prev: 0, direct };
+    if (calm) return false;
+    const fv = flingVelocity(trail, up, { isPen, min: RUN_MIN, max: RUN_MAX });
+    if (!fv) return false;
+    run = { vx: fv.vx, vy: fv.vy, prev: 0, direct };
     if (direct) request();
     else kick();
     return true;
@@ -1788,7 +1851,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (!p) return;
     if (pts.size === 1) { trail = []; return; }     // (of two fingers one is left: it turns on from where it is, and its speed is measured from here)
     if (pts.size !== 0) return;
-    if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); } }
+    if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top, { touch: !!(p.soft || p.pen) })); } }
     else if (ev.type === 'pointerup') fling(!p.soft, stampOf(ev), !!p.pen);
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);

@@ -12,7 +12,7 @@ import { journeyLayout, journeyStops } from '../../the-folding/src/journey.js';
 import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BACK, PRINT_OPACITY, SURFACE_FRONT, SURFACE_BACK, SURFACE_OPACITY } from '../../the-folding/src/palette.js';
 import {
   clamp01, smooth, frameOf, UNFOLD_WIDTHS, EDGE_XRAY, CREASE_GONE,
-  EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
+  EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame, handleLeadSets,
 } from './unfold-handle.js';
 import { leadPlan } from './unfold-lead.js';
 import { homeAxes } from './round-plate.js';
@@ -553,7 +553,7 @@ const PLANE_U = [-1, 0, 0], PLANE_V = [0, 0, 1], PLANE_N = [0, 1, 0];
 /** How long the first leg takes, seconds: a motion; and a fade from one figure to the other, which has less to show. */
 export const LEAD_SECONDS = 2.4, FADE_SECONDS = 1.5;
 /** The first leg's length for a place (0 with none: the journey is The Folding's, as it was). */
-export const leadSecondsOf = (place) => (!place ? 0 : place.kind === 'fade' ? FADE_SECONDS : LEAD_SECONDS);
+export const leadSecondsOf = (place) => (!place ? 0 : place.kind === 'fade' && !place.sets ? FADE_SECONDS : LEAD_SECONDS);
 /** Of the page's frame, the share that a surface standing in for the figure fills (a figure the fold cannot be matched to). */
 export const STAND_IN = 0.8;
 /**
@@ -974,7 +974,13 @@ export function placeOnFigure(scene, fig) {
     // tube opens where the handle has its waist.
     const plan = scene.hyp ? null : leadPlan(scene, pose, feats);
     const base = standIn();
-    if (!plan) return base;
+    if (!plan) {
+      if (scene.hyp && scene.hyp.handle) {
+        const sets = handleLeadSets(scene, base, pose);
+        if (sets) base.sets = sets;
+      }
+      return base;
+    }
     let turn = base.turn;
     if (Number.isFinite(plan.turn)) turn = plan.turn;
     else if (plan.marks) {
@@ -1057,7 +1063,7 @@ export function placeOnFigure(scene, fig) {
 export function leadLook(place, w) {
   const x = clamp01(w);
   if (!place) return { shape: 1, guest: 1, page: 0, tone: 1 };
-  if (place.kind === 'fade') return { shape: 1, guest: smooth(x / 0.7), page: 1 - smooth((x - 0.3) / 0.7), tone: 1 };
+  if (place.kind === 'fade' && !place.sets) return { shape: 1, guest: smooth(x / 0.7), page: 1 - smooth((x - 0.3) / 0.7), tone: 1 };
   return { shape: smooth((x - 0.22) / 0.78), guest: smooth(x / 0.28), page: 1 - smooth((x - 0.1) / 0.3), tone: smooth((x - 0.55) / 0.45) };
 }
 

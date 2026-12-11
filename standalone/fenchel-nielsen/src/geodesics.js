@@ -175,7 +175,12 @@ export function buildRays(model, domain, sc = null, prev = null) {
       // (evenly about the frame's own place, so that a frame that heads the other way has the same comb. A
       // crosscap's line has one side, which a point beside it comes back to after going the line's length twice,
       // the second time on its far side: an even comb is the same from either side.)
-      const n = k === 'cross' ? 2 * Math.ceil(comb / 2) : comb, W = f.whole, at = (i) => (W * (i + 0.5)) / n;
+      const n = k === 'cross'
+        ? 2 * Math.ceil(comb / 2)
+        : (k === 'halfFunnel' ? Math.max(2, Math.ceil(comb / 2)) : comb);
+      const W = f.whole;
+      const span = k === 'halfFunnel' ? 0.5 * W : W;
+      const at = (i) => (span * (i + 0.5)) / n;
       // (and along the line itself, once round it: the line is seen, and what is square to it is seen to be. A
       // handle's waist is one line with two sides: its first side's feature has it. The edge of a frieze is where
       // the picture of its band ends, and no line of the surface.)

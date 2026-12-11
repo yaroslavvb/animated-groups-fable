@@ -2593,3 +2593,180 @@ test('skip-log: primaryAction fallbacks (play, coast, ambient, load, view), fn:u
     globalThis.window = prevWin;
   }
 });
+
+test('debug top-line mode: owner device-ID allowlist, URL params, localStorage, local dev hosts, and #fps-hide control (14:38:04)', async () => {
+  const {
+    OWNER_DEVICE_IDS,
+    TOPLINE_KEY,
+    parseToplineParam,
+    isLocalDevHost,
+    resolveToplineDefault,
+    createPageMeter,
+  } = await import('../src/page-meter.js');
+
+  const expectedOwners = [
+    'dev_ff916c28cd724398',
+    'dev_7c9b44cc6ffa46e5',
+    'dev_a3c42aea241b4650',
+    'dev_9a4067f647c343ed',
+    'dev_917677e46a194b1f',
+    'dev_4979a2998dd14bc6',
+    'dev_237a763591744822',
+    'dev_15a5141c7c6a4848',
+    'dev_1918daf1024f403c',
+  ];
+  assert.deepEqual([...OWNER_DEVICE_IDS], expectedOwners);
+
+  // 1. Public visitors on github.io / spacesheep.dev get clean page (OFF by default)
+  for (const host of ['yaroslavvb.github.io', 'spacesheep.dev', 'abc123.spacesheep.app', 'example.com']) {
+    assert.equal(resolveToplineDefault({ host, deviceId: 'dev_public_visitor_999' }), false, `${host} public visitor must be OFF`);
+    assert.equal(resolveToplineDefault({ host, deviceId: '' }), false, `${host} blank deviceId must be OFF`);
+  }
+
+  // 2. Owner devices on production hosts get ON by default
+  for (const id of expectedOwners) {
+    assert.equal(resolveToplineDefault({ host: 'yaroslavvb.github.io', deviceId: id }), true, `owner ${id} on github.io must be ON`);
+    assert.equal(resolveToplineDefault({ host: 'spacesheep.dev', deviceId: id }), true, `owner ${id} on spacesheep.dev must be ON`);
+  }
+
+  // 3. Local/dev hosts (localhost, 127.0.0.1, [::1], *.ts.net, file:) are ON by default even for unknown deviceId
+  for (const host of ['localhost', 'localhost:8080', '127.0.0.1', '127.0.0.1:4173', '[::1]', '[::1]:3000', 'mini.tail123.ts.net', 'm5.ts.net:8000', 'file:']) {
+    assert.equal(isLocalDevHost(host), true, `${host} is local/dev`);
+    assert.equal(resolveToplineDefault({ host, deviceId: 'dev_public_visitor_999' }), true, `${host} default ON`);
+  }
+  assert.equal(resolveToplineDefault({ host: '', protocol: 'file:', deviceId: 'dev_public_visitor_999' }), true, 'file: protocol default ON');
+  assert.equal(isLocalDevHost('yaroslavvb.github.io'), false);
+  assert.equal(isLocalDevHost('spacesheep.dev'), false);
+
+  // 4. localStorage explicit user choice ('0' / '1') overrides default allowlist/host
+  assert.equal(resolveToplineDefault({ host: 'yaroslavvb.github.io', deviceId: expectedOwners[0], stored: '0' }), false);
+  assert.equal(resolveToplineDefault({ host: '127.0.0.1', deviceId: 'dev_random', stored: '0' }), false);
+  assert.equal(resolveToplineDefault({ host: 'yaroslavvb.github.io', deviceId: 'dev_public_visitor_999', stored: '1' }), true);
+
+  // 5. Explicit URL params in ?query or #hash override localStorage, deviceId, and host
+  for (const key of ['debug', 'topline', 'meter']) {
+    assert.equal(parseToplineParam(`?${key}=1`, ''), true);
+    assert.equal(parseToplineParam(`?${key}=0`, ''), false);
+    assert.equal(parseToplineParam('', `#k=3333&${key}=1`), true);
+    assert.equal(parseToplineParam('', `#k=3333&${key}=0`), false);
+    assert.equal(resolveToplineDefault({ host: 'yaroslavvb.github.io', deviceId: 'dev_public', stored: '0', search: `?${key}=1` }), true);
+    assert.equal(resolveToplineDefault({ host: 'yaroslavvb.github.io', deviceId: expectedOwners[0], stored: '1', hash: `#k=3333&${key}=0` }), false);
+  }
+  assert.equal(parseToplineParam('?k=3333', '#print=jets'), null);
+
+  // 6. Clicking #fps-hide calls setTopline(false, true), persists TOPLINE_KEY='0', and hides via html.no-topline
+  const classes = new Set();
+  const rootEl = {
+    classList: {
+      toggle: (cls, on) => { if (on) classes.add(cls); else classes.delete(cls); },
+      contains: (cls) => classes.has(cls),
+    },
+  };
+  const fpsBtn = makeFakeElement();
+  const fpsHideBtn = makeFakeElement();
+  let fitCount = 0;
+  const storage = makeMemoryStorage();
+  const prevLS = globalThis.localStorage;
+  globalThis.localStorage = storage;
+  try {
+    const meter = createPageMeter({
+      rootEl,
+      fpsBtn,
+      fpsHideBtn,
+      fpsCanvas: null,
+      host: 'yaroslavvb.github.io',
+      deviceId: expectedOwners[0],
+      search: '',
+      hash: '',
+      isDark: () => false,
+      getModel: () => null,
+      getPrint: () => ({ kind: 'chain' }),
+      getDisc: () => ({}),
+      getFluid: () => ({}),
+      getChainGl: () => null,
+      getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }) }),
+      getGovernor: () => null,
+      getSkipLog: () => null,
+      getTimes: () => ({}),
+      getC2El: () => null,
+      getC3El: () => null,
+      getFrameDrawCount: () => 0,
+      isInTick: () => false,
+      isShown2: () => true,
+      isShown3: () => false,
+      fluidy: () => false,
+      activeChart: () => 'disc',
+      fitMain: () => { fitCount++; },
+      onEndPatternStreak: () => {},
+    });
+    assert.equal(meter.isToplineOff(), false, 'owner device starts with topline ON');
+    assert.equal(classes.has('no-topline'), false);
+    let stopped = false;
+    fpsHideBtn.dispatch('click', { stopPropagation: () => { stopped = true; } });
+    assert.equal(stopped, true);
+    assert.equal(meter.isToplineOff(), true, 'clicking #fps-hide hides topline');
+    assert.equal(classes.has('no-topline'), true);
+    assert.equal(storage.getItem(TOPLINE_KEY), '0');
+    assert.ok(fitCount >= 1);
+    // Bringing it back on a default-ON device clears TOPLINE_KEY so reload stays ON (check.mjs contract)
+    meter.setTopline(true, true);
+    assert.equal(meter.isToplineOff(), false);
+    assert.equal(storage.getItem(TOPLINE_KEY), null);
+  } finally {
+    globalThis.localStorage = prevLS;
+  }
+
+  // 7. Public visitor enabling via setTopline(true, true) persists '1'
+  const pubClasses = new Set();
+  const pubRoot = { classList: { toggle: (cls, on) => { if (on) pubClasses.add(cls); else pubClasses.delete(cls); }, contains: (cls) => pubClasses.has(cls) } };
+  const pubStorage = makeMemoryStorage();
+  globalThis.localStorage = pubStorage;
+  try {
+    const pubMeter = createPageMeter({
+      rootEl: pubRoot,
+      fpsBtn: makeFakeElement(),
+      fpsHideBtn: makeFakeElement(),
+      fpsCanvas: null,
+      host: 'yaroslavvb.github.io',
+      deviceId: 'dev_public_visitor_999',
+      search: '',
+      hash: '',
+      isDark: () => false,
+      getModel: () => null,
+      getPrint: () => ({ kind: 'chain' }),
+      getDisc: () => ({}),
+      getFluid: () => ({}),
+      getChainGl: () => null,
+      getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }) }),
+      getGovernor: () => null,
+      getSkipLog: () => null,
+      getTimes: () => ({}),
+      getC2El: () => null,
+      getC3El: () => null,
+      getFrameDrawCount: () => 0,
+      isInTick: () => false,
+      isShown2: () => true,
+      isShown3: () => false,
+      fluidy: () => false,
+      activeChart: () => 'disc',
+      fitMain: () => {},
+      onEndPatternStreak: () => {},
+    });
+    assert.equal(pubMeter.isToplineOff(), true, 'public visitor on github.io starts hidden');
+    assert.equal(pubClasses.has('no-topline'), true);
+    pubMeter.setTopline(true, true);
+    assert.equal(pubMeter.isToplineOff(), false);
+    assert.equal(pubStorage.getItem(TOPLINE_KEY), '1', 'public visitor explicit ON is stored as 1');
+  } finally {
+    globalThis.localStorage = prevLS;
+  }
+
+  // 8. Template & CSS contract for #fps-hide inside 16px .fps-row
+  const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
+  assert.match(tpl, /id="fps-hide"[^>]*aria-label="Hide debug bar"/);
+  assert.match(tpl, /title="Hide debug bar \(add \?debug=1 or press Cmd\/Ctrl\+D to bring back\)"/);
+  assert.match(css, /\.fps-row\s*\{[^}]*height:\s*16px/);
+  assert.match(css, /\.fps-hide\s*\{[^}]*pointer-events:\s*auto/);
+  assert.match(css, /html\.full\s+\.fps-hide\s*\{\s*display:\s*none;\s*\}/);
+});

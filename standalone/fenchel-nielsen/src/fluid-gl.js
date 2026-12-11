@@ -152,6 +152,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     surrogate2DAccumDt: 0,
     fastTouchDragActive: false,
     skippedSphereChildDt: 0,
+    skippedHypChildDt: 0,
     lastWrittenFbo: null,
     lastWrittenIsFloat: false,
     lastSceneTex: null,
@@ -965,11 +966,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
   if (perfHooks) bindPerf(perfHooks);
 
-  function initChildSolver(factory, childDyeRes, staggered) {
+  function initChildSolver(factory, childDyeRes, staggered, extraOpts = null) {
     try {
       const z = factory(gl, {
         isPhone, dyeRes: childDyeRes, velFmt: velFmtNow, dyeFmt: dyeFmtNow, scalarFmt: scalarFmtNow,
         emptyVao, staggered, perf: perfHooks,
+        ...(extraOpts || null),
       });
       if (z && typeof z.setTuning === 'function') z.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, multiscale });
       curVpW = 0; curVpH = 0;
@@ -979,10 +981,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
   }
 
-  function ensureChildZoom(existing, assign, factory, desktopRes, staggered) {
+  function ensureChildZoom(existing, assign, factory, desktopRes, staggered, extraOpts = null) {
     if (existing || !gl || !ready || lost) return existing;
     const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined;
-    const z = initChildSolver(factory, childDyeRes, staggered);
+    const z = initChildSolver(factory, childDyeRes, staggered, extraOpts);
     assign(z);
     return z;
   }
@@ -993,7 +995,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function ensureSphereZoomGL({ staggered = false } = {}) {
-    return ensureChildZoom(sphereZoomGL, (z) => { sphereZoomGL = z; }, createFluidSphereZoomGL, 1280, staggered);
+    if (sphereZoomGL || !gl || !ready || lost) return sphereZoomGL;
+    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch)
+      ? 1280
+      : (tabletHigh ? 768 : undefined);
+    const z = initChildSolver(createFluidSphereZoomGL, childDyeRes, staggered, tabletHigh ? { simRes: 144 } : null);
+    sphereZoomGL = z;
+    return z;
   }
 
   function ensureBloomPass() {

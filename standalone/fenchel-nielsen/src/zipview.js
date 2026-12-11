@@ -15,6 +15,8 @@ import { piecesOf, layoutOf, centreOf, sayPieces, sayJoin, whatJoin } from './zi
 import { requestFrame, cancelFrame } from './ahead.js';
 import { enhanceRange } from '../../the-folding/src/timeline.js';
 import { createHelp, fade } from './guesthelp.js';
+import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
+import { stampOf } from './release.js';
 
 const rgbOf = (hex) => { const h = String(hex || '').replace('#', ''), v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h; const n = parseInt(v, 16); return Number.isFinite(n) && v.length === 6 ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.4, 0.4, 0.45]; };
 
@@ -75,6 +77,49 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   const SWAP_MS = 180;
   const capturedPhases = new WeakMap();
   let preCapTimer = 0;
+  // Shared drift-free quaternion trackball & damped flick-spin inertia (uniform with gl3.js: RUN_TAU = 500 ms).
+  const turner = createTurner();
+  const spin = createSpinStepper({ tau: SPIN_TAU, turn: SPIN_TURN });
+  let spinRaf = 0, spinLastT = -Infinity;
+  const dragPts = new Map();
+  let dragMoved = 0, dragCrossed = false, dragLastDead = null, dragTrail = [], dragCaught = false;
+  function stopSpin(idle = false) {
+    const was = spin.active() || !!spinRaf;
+    spin.stop();
+    if (spinRaf) { cancelFrame(spinRaf); spinRaf = 0; }
+    spinLastT = -Infinity;
+    if (idle && was && onIdle && !busy) onIdle();
+  }
+  function startSpin(vx, vy, scale = SPIN_TURN) {
+    if (!open || !stage || !stage.R || stage.R.reducedMotion) return false;
+    stopSpin(false);
+    const v0 = stage.R.getView();
+    if (!v0 || !v0.q) return false;
+    turner.set(v0.q);
+    if (!spin.start(vx, vy, scale)) return false;
+    if (watchId) { cancelAnimationFrame(watchId); watchId = 0; watchLive = false; }
+    const tick = (t) => {
+      spinRaf = 0;
+      if (!open || !stage || !spin.active()) { stopSpin(true); return; }
+      if (spinLastT > 0 && t - spinLastT < 13.0) { spinRaf = requestFrame(tick); return; }
+      const dtMs = spinLastT > 0 ? Math.min(50, Math.max(2, t - spinLastT)) : 16.6667;
+      spinLastT = t;
+      const st = spin.step(t, dtMs);
+      if (!st) { stopSpin(true); return; }
+      const cur = stage.R.getView();
+      if (!cur || !cur.q) { stopSpin(true); return; }
+      const nextQ = qunit(qmul(st.dq, cur.q));
+      turner.set(nextQ);
+      stage.R.setView({ q: nextQ });
+      stage.R.render();
+      watchKey = viewKey();
+      if (onFrame && !busy && Number.isFinite(t)) onFrame(t);
+      if (st.more) spinRaf = requestFrame(tick);
+      else stopSpin(true);
+    };
+    spinRaf = requestFrame(tick);
+    return true;
+  }
   // The pieces the patch opens in (null: a patch with one feature), where they lie, and how many presses bring them
   // together. pos counts those presses first and then the patch's own zips: pos - T of them are done.
   let pcs = null, lay = null, T = 0;
@@ -97,25 +142,120 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     if (mq && mq.addEventListener) mq.addEventListener('change', () => { syncTheme(); if (open && !busy) show(false); });
     syncTheme();
     for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) els.canvas.addEventListener(type, watchView, { passive: true });
+    // Listen in bubble phase on canvas.parentElement (registered after createStage's turning.js) so Zip It Up uses the
+    // same free quaternion trackball + 500 ms flick inertia as the main 3D Surface viewer (uniform across all 3D views).
+    const turnTarget = els.canvas.parentElement || els.stageEl || els.canvas;
+    turnTarget.addEventListener('pointerdown', (ev) => {
+      if (!open || !stage || ev.target !== els.canvas || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+      const wasFast = spin.speed() > SPIN_CATCH;
+      stopSpin(true);
+      dragPts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, soft: ev.pointerType === 'touch', pen: ev.pointerType === 'pen' });
+      const v = stage.R.getView();
+      if (v && v.q) turner.set(v.q);
+      if (dragPts.size === 1) {
+        dragMoved = 0; dragCrossed = false; dragCaught = wasFast;
+        const t = performance.now(), s = stampOf(ev);
+        dragLastDead = { x: ev.clientX, y: ev.clientY, t, s };
+        dragTrail = [dragLastDead];
+      } else {
+        dragTrail = []; dragMoved = 99; dragCaught = false;
+      }
+    });
+    turnTarget.addEventListener('pointermove', (ev) => {
+      if (!open || !stage) return;
+      const p = dragPts.get(ev.pointerId);
+      if (!p) return;
+      const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+      p.x = ev.clientX; p.y = ev.clientY;
+      if (dragPts.size === 1) {
+        if (p.pen) dragMoved = Math.max(dragMoved, Math.abs(p.x - p.x0) + Math.abs(p.y - p.y0));
+        else dragMoved += Math.abs(dx) + Math.abs(dy);
+        if (dragMoved <= 5) {
+          dragLastDead = { x: p.x, y: p.y, t: performance.now(), s: stampOf(ev) };
+          stage.R.setView({ q: turner.q });
+          return;
+        }
+        if (!dragCrossed) {
+          dragCrossed = true;
+          dragTrail = dragLastDead ? [dragLastDead] : [];
+        }
+        const t = performance.now();
+        dragTrail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
+        while (dragTrail.length > 2 && t - dragTrail[0].t > 120) dragTrail.shift();
+        turner.turn(dx * SPIN_TURN, dy * SPIN_TURN, t);
+        stage.R.setView({ q: turner.q });
+        watchView();
+      } else if (dragPts.size >= 2) {
+        dragMoved = 99;
+        // Preserve orientation across pinch (turning.js's level() would otherwise strip roll) while render3d zooms.
+        stage.R.setView({ q: turner.q });
+        watchView();
+      }
+    });
+    const onDragEnd = (ev) => {
+      const p = dragPts.get(ev.pointerId);
+      if (!p) return;
+      dragPts.delete(ev.pointerId);
+      if (!open || !stage) { dragPts.clear(); dragTrail = []; return; }
+      if (dragPts.size === 1) {
+        dragTrail = [];
+        const v = stage.R.getView();
+        if (v && v.q) turner.set(v.q);
+        return;
+      }
+      if (dragPts.size !== 0) return;
+      if (dragMoved <= 5) {
+        if (dragCaught && ev.type === 'pointerup') stage.R.setView({ q: turner.q });
+        return;
+      }
+      if (ev.type === 'pointerup') {
+        stage.R.setView({ q: turner.q });
+        const fv = flingVelocity(dragTrail, stampOf(ev), { isPen: !!p.pen });
+        if (fv) startSpin(fv.vx, fv.vy, SPIN_TURN);
+      }
+    };
+    turnTarget.addEventListener('pointerup', onDragEnd);
+    turnTarget.addEventListener('pointercancel', onDragEnd);
+    turnTarget.addEventListener('gesturechange', (ev) => {
+      if (!open || !stage || ev.target !== els.canvas) return;
+      stopSpin(false);
+      stage.R.setView({ q: turner.q });
+    });
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', (ev) => { if (open && (ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) zipZHeld = true; });
       window.addEventListener('keyup', (ev) => { if (ev.key === 'z' || ev.key === 'Z') zipZHeld = false; });
-      window.addEventListener('blur', () => { zipZHeld = false; });
+      window.addEventListener('blur', () => { zipZHeld = false; dragPts.clear(); dragTrail = []; });
     }
     els.root.addEventListener('wheel', (ev) => {
       if (!open || !stage || ev.target !== els.canvas) return;
-      if (!(ev.altKey || ev.metaKey || zipZHeld)) return;
+      stopSpin(true);
+      if (ev.altKey || ev.metaKey || zipZHeld) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
+        const dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
+        if (!dy) return;
+        const dZm = Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
+        const v = stage.R.getView();
+        if (!v || !v.q) return;
+        const nz = Math.max(0.5, Math.min(3.2, (v.zoom || 1) * Math.exp(dZm)));
+        stage.R.setView({ q: v.q, zoom: nz });
+        stage.R.render();
+        watchView();
+        return;
+      }
+      if (ev.ctrlKey) return;
       ev.preventDefault();
       ev.stopPropagation();
-      const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
-      const dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
-      if (!dy) return;
-      const dZm = Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
+      if (dragPts.size > 0) return;
+      const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1;
+      const dx = Math.max(-240, Math.min(240, ev.deltaX * unit)), dy = Math.max(-240, Math.min(240, ev.deltaY * unit));
+      if (!dx && !dy) return;
       const v = stage.R.getView();
       if (!v || !v.q) return;
-      const nz = Math.max(0.5, Math.min(3.2, (v.zoom || 1) * Math.exp(dZm)));
-      stage.R.setView({ q: v.q, zoom: nz });
-      stage.R.render();
+      turner.set(v.q);
+      turner.turn(-dx * 0.0045, -dy * 0.0045, performance.now());
+      stage.R.setView({ q: turner.q });
       watchView();
     }, { capture: true, passive: false });
     return stage;
@@ -322,6 +462,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
 
   /** Play a step's motion: dir +1 the zip, -1 the zip run backwards. land() when it is over, or cut short. */
   function play(s, dir, land) {
+    stopSpin(false);
     const phases = stage.R.ok && !stage.R.reducedMotion ? capture(s) : [];
     if (!phases.length) { land(); return; }
     plays++;
@@ -335,6 +476,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   }
   /** Piece-assembly animation before zipping (dir +1 joins a group to the middle; -1 reverses). */
   function playPre(k, dir, land) {
+    stopSpin(false);
     if (!stage.R.ok || stage.R.reducedMotion) { land(); return; }
     plays++;
     const last = k === T - 1, apart = FLAT * lay.extent;
@@ -355,6 +497,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   /** One step forward (+1) or back (-1). A press while a step is still in motion lands it first. */
   function go(dir) {
     if (!open || !all) return;
+    stopSpin(false);
     cancelPreCapture();
     settle();
     if (dir > 0 && pos < N()) {
@@ -371,6 +514,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   /** Straight to k zips done, with no motion. */
   function to(k) {
     if (!all) return;
+    stopSpin(false);
     cancelPreCapture();
     settle();
     pos = Math.max(0, Math.min(N(), Math.round(Number(k)) || 0));
@@ -394,7 +538,20 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     else if (ev.key === 'ArrowLeft') { go(-1); ev.preventDefault(); ev.stopPropagation(); }
     else if (ev.key === 'Home') { to(0); ev.preventDefault(); ev.stopPropagation(); }
     else if (ev.key === 'End') { to(N()); ev.preventDefault(); ev.stopPropagation(); }
+    else if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && stage) {
+      stopSpin(false);
+      const v = stage.R.getView();
+      if (v && v.q) {
+        turner.set(v.q);
+        turner.turn(0, ev.key === 'ArrowUp' ? 0.09 : -0.09, performance.now());
+        stage.R.setView({ q: turner.q });
+        stage.R.render();
+        watchView();
+        ev.preventDefault(); ev.stopPropagation();
+      }
+    }
     else if ((ev.key === '+' || ev.key === '=' || ev.key === '-' || ev.key === '_' || ev.key === '0') && stage) {
+      stopSpin(false);
       const v = stage.R.getView();
       if (v && v.q) {
         const nz = ev.key === '0' ? 1 : Math.max(0.5, Math.min(3.2, (v.zoom || 1) * (ev.key === '+' || ev.key === '=' ? 1.2 : 1 / 1.2)));
@@ -427,9 +584,12 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (els.host) els.host.dataset.guest = 'zip';
       if (els.key) els.key.setAttribute('aria-pressed', 'true');
       ensureStage();
+      stopSpin(false);
+      dragPts.clear(); dragTrail = [];
       syncTheme();
       stage.R.resize();
       stage.R.setView({ az: 0, el: 55, zoom: 1 });
+      { const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); }
       ticks();
       show(true);
       schedulePreCapture();
@@ -442,6 +602,8 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     /** Shut. focus: give the keyboard back to the key that opened it; now: with no fade (another view takes the box). */
     close({ focus = true, now = false } = {}) {
       if (!open) return;
+      stopSpin(false);
+      dragPts.clear(); dragTrail = [];
       cancelPreCapture();
       settle();
       if (watchId) { cancelAnimationFrame(watchId); watchId = 0; watchLive = false; }
@@ -464,7 +626,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     pos: () => pos,
     go, to, settle,
     /** The eye as the view opens with it (the Surface's round arrow, while this view is up). */
-    resetView() { if (!open || !stage) return; stage.R.setView({ az: 0, el: 55, zoom: 1 }); stage.R.render(); watchView(); },
+    resetView() { if (!open || !stage) return; stopSpin(true); stage.R.setView({ az: 0, el: 55, zoom: 1 }); const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); stage.R.render(); watchView(); },
     /** The page turned to night or to day. */
     theme() { syncTheme(); if (open && !busy) show(false); },
     /**
@@ -477,7 +639,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
       count: els.count ? els.count.textContent : '', rail: els.range ? { max: Number(els.range.max), value: Number(els.range.value), text: els.range.getAttribute('aria-valuetext') || '' } : null,
       ticks: els.ticks ? [...els.ticks.children].map((i) => i.style.background) : [], backDot: els.backDot && !els.backDot.hidden ? els.backDot.style.background : '', nextDot: els.nextDot && !els.nextDot.hidden ? els.nextDot.style.background : '',
-      help: !!(help && help.isOpen()), closing: els.root.dataset.closing === '1' }),
+      help: !!(help && help.isOpen()), closing: els.root.dataset.closing === '1', spinning: spin.active(), q: stage && stage.R.getView ? stage.R.getView().q : null }),
   };
   return api;
 }

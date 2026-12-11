@@ -23,8 +23,19 @@ import { cornerSlots, hexOfRgb } from './color-sym.js';
 export const DOMAIN_MAX_WALLS = MAX_FLUID_WALLS;
 export const DOMAIN_CACHE_SLOTS = 8;
 export const DOMAIN_MAX_FOLD_STEPS = 56;
-function foldStepsForWalls(wallCount) {
-  return wallCount <= 4 ? 32 : wallCount <= 8 ? 44 : DOMAIN_MAX_FOLD_STEPS;
+/**
+ * Tight per-domain/per-chart hyperbolic Dirichlet fold step budget.
+ * Larger compact domains (like `oo`, 18 walls, inradius ~1.14) converge in <= 5-9 steps across the entire disc,
+ * whereas small-inradius triangles (`*237`, `*238c`) need up to 56 steps.
+ */
+export function foldStepsForDomain(domain, inradiusCosh, chartId = 0) {
+  if (!domain || domain.hasIdeal || domain.hasFunnel) return DOMAIN_MAX_FOLD_STEPS;
+  const inrad = inradiusCosh > 1 ? Math.acosh(inradiusCosh) : 0;
+  if (!(inrad > 0.08)) return DOMAIN_MAX_FOLD_STEPS;
+  const rDom = domain.rMaxP > 0 && domain.rMaxP < 0.99 ? 2 * Math.atanh(domain.rMaxP) : 2.5;
+  const maxD = (chartId === 2 ? 4.6 : chartId === 1 ? 15.0 : 8.6) + rDom;
+  const est = Math.ceil((maxD / inrad) * 1.25) + 6;
+  return Math.max(12, Math.min(DOMAIN_MAX_FOLD_STEPS, est));
 }
 const DOMAIN_ANISO_MAX = 8;
 
@@ -137,10 +148,10 @@ void screenToQPicWithDeriv(
 int worstWall(vec3 q, int wallCount) {
   float bestZn = q.z * (1.0 - 1e-5);
   int best = -1;
+  vec3 qm = vec3(-q.x, -q.y, q.z);
   for (int i = 0; i < 48; i++) {
     if (i >= wallCount) break;
-    vec3 w = uWallW[i].xyz;
-    float zn = q.z * w.z - q.x * w.x - q.y * w.y;
+    float zn = dot(qm, uWallW[i].xyz);
     if (zn < bestZn) {
       bestZn = zn;
       best = i;
@@ -180,13 +191,16 @@ void main() {
     if (step >= uMaxFoldSteps || q.z <= uInradiusCosh) break;
     int best = worstWall(q, uWallCount);
     if (best < 0) break;
-    mat3 Ginv = mat3(uWallInv0[best].xyz, uWallInv1[best].xyz, uWallInv2[best].xyz);
-    q = Ginv * q;
-    q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
+    vec4 g0 = uWallInv0[best];
+    vec3 g1 = uWallInv1[best].xyz;
+    vec3 g2 = uWallInv2[best].xyz;
+    vec2 qxy = g0.xy * q.x + g1.xy * q.y + g2.xy * q.z;
+    q = vec3(qxy, sqrt(1.0 + dot(qxy, qxy)));
+    mat3 Ginv = mat3(g0.xyz, g1, g2);
     vx = Ginv * vx;
     vy = Ginv * vy;
     if (uColorSym != 0) {
-      int sw = int(uWallInv0[best].w + 0.5);
+      int sw = int(g0.w + 0.5);
       if (sw == 1) perm = perm.yxz;
       else if (sw == 2) perm = perm.xzy;
     }
@@ -821,9 +835,6 @@ export function canRenderDomainGL(opts, { gl = null, chainGL = null, domain = nu
   if (checkFlags && !flag('domain.gl')) return false;
   if (!opts || opts.fluid || opts.over) return false;
   if (opts.kind === 'B') return false;
-  if (opts.preview && opts.preview.a) return false;
-  if (opts.sel && ((opts.sel.cones && opts.sel.cones.size > 0) || (opts.sel.cuts && opts.sel.cuts.size > 0))) return false;
-  if (opts.names && opts.names.some(Boolean)) return false;
   if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
   if (chainGL && typeof chainGL.isReady === 'function' && !chainGL.isReady()) return false;
 
@@ -1093,10 +1104,16 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   let progH = null;
   let progE = null;
   let wallUbo = null;
+  let wallDomain = null;
+  let wallCountCached = 0;
+  let inradiusCoshCached = 1.0;
+  let wallUploads = 0;
   let anisoExt = null;
   let maxAniso = 1;
   let maxTexSize = 2048;
   let srgbFboCap = null;
+  const defaultIsTouch = (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+    || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints | 0) > 0 && typeof window !== 'undefined' && !window.matchMedia?.('(pointer: fine)').matches);
 
   function canRenderSrgbFbo() {
     if (srgbFboCap === null) srgbFboCap = probeFormat(gl, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE);
@@ -1144,6 +1161,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       progH = compile(DOMAIN_H_VS, DOMAIN_H_FS);
       progE = compile(DOMAIN_E_VS, DOMAIN_E_FS);
       wallUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, wallBuf.byteLength, gl.DYNAMIC_DRAW);
+      wallDomain = null;
+      wallCountCached = 0;
+      inradiusCoshCached = 1.0;
       srgbFboCap = null;
       ready = true;
     } catch {
@@ -1278,7 +1298,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     // (a colour symmetry: the collars are baked in its three inks, which the painter then permutes)
     const symColors = symCollarColors(domain, bakeInputOpts);
     if (symColors) bakeInputOpts = { ...bakeInputOpts, colors: symColors };
-    const isTouch = !!(bakeInputOpts && bakeInputOpts.isTouch);
+    const isTouch = bakeInputOpts && bakeInputOpts.isTouch !== undefined ? !!bakeInputOpts.isTouch : defaultIsTouch;
     const bakeZoom = domain.kind === 'H' ? computeHypBakeZoom(domain) : 1.0;
     const key = buildDomainBakeKey(bakeInputOpts, domain, bakeSize, bakeZoom);
     const hit = cache.get(key);
@@ -1331,7 +1351,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     cache.put(key, entry);
-    if (opts.isTouch && bakeSize >= 2048) {
+    if (isTouch && bakeSize >= 2048) {
       while (cache.size > 4) {
         const oldestKey = cache.keys()[0];
         if (oldestKey === undefined || oldestKey === key) break;
@@ -1391,11 +1411,19 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   }
 
   function submitDomainHPass(domain, entry, p) {
-    const { wallCount, inradiusCosh } = packDomainWalls(domain, wallBuf);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, wallBuf);
+    if (domain !== wallDomain) {
+      const packed = packDomainWalls(domain, wallBuf);
+      wallDomain = domain;
+      wallCountCached = packed.wallCount;
+      inradiusCoshCached = packed.inradiusCosh;
+      wallUploads += 1;
+      gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, wallBuf);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+    }
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, wallUbo);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+    const wallCount = wallCountCached;
+    const inradiusCosh = inradiusCoshCached;
 
     const u = progH.u;
     gl.useProgram(progH.prog);
@@ -1409,7 +1437,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     gl.uniform2f(u.uInvPxScale, p.invPxScaleX, p.invPxScaleY);
     gl.uniformMatrix3fv(u.uPicToDom, false, mat3Buf);
     gl.uniform1i(u.uWallCount, wallCount);
-    gl.uniform1i(u.uMaxFoldSteps, foldStepsForWalls(wallCount));
+    gl.uniform1i(u.uMaxFoldSteps, foldStepsForDomain(domain, inradiusCosh, p.chartId));
     gl.uniform1f(u.uInradiusCosh, inradiusCosh);
     gl.uniform1f(u.uBakeSize, entry.size);
     gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
@@ -1782,9 +1810,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     isCrisp,
     warm,
     render,
-    invalidateCache: () => { cache.clear(); domainMemo.clear(); },
+    invalidateCache: () => { cache.clear(); domainMemo.clear(); wallDomain = null; },
     cacheStats: () => cache.stats(),
-    getMetrics: () => ({ totalCompiles, totalFboAllocs }),
+    getMetrics: () => ({ totalCompiles, totalFboAllocs, wallUploads }),
     destroy() {
       ready = false;
       cache.clear();

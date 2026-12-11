@@ -318,3 +318,85 @@ test('the Peirce map: the whole sphere in one square, angles true except at four
     assert.ok(near(back(u, v), back(u + 2 * PEIRCE_K, v)) > 1e-3, 'and another point one square across: the next square is a copy turned over');
   }
 });
+
+test('iPad view selector hides all descriptions across every family and preserves .jbar/.jscrub CSS dimensions (14:20:09)', () => {
+  const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
+  const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
+
+  // Every view across H (disc/uhp/klein), S (globe/stereo/peirce), wallpaper/frieze/rosette has empty description
+  for (const [fam, { ids, nameOf }] of Object.entries(FAMILIES)) {
+    const rows = viewRows(fam, ids, nameOf, ids[0]);
+    assert.ok(rows.length >= 2, `${fam} has views`);
+    for (const r of rows) {
+      assert.equal(r.says, '', `${fam}/${r.id}: no description text`);
+      assert.ok(r.name.length > 0, `${fam}/${r.id}: clean label present`);
+    }
+  }
+  // CSS keeps .views-says and .views-now-says display: none across desktop, iPad (pointer: coarse / landscape), and mobile
+  assert.match(css, /\.views-says\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(css, /\.views-now-name,\s*\.views-now-says\s*\{\s*display:\s*none;/);
+  assert.match(css, /\.views-note:not\(\[data-form="list"\]\)\s+\.views-now-says\s*\{\s*display:\s*none;\s*\}/);
+  const nowSaysRules = css.match(/\.views-now-says\s*\{[^}]*\}/g) || [];
+  assert.ok(nowSaysRules.length >= 2, 'found .views-now-says CSS rules');
+  for (const rule of nowSaysRules) assert.match(rule, /display:\s*none\b/, `every .views-now-says rule stays hidden: ${rule}`);
+  const saysRules = css.match(/\.views-says\s*\{[^}]*\}/g) || [];
+  assert.ok(saysRules.length >= 1, 'found .views-says CSS rules');
+  for (const rule of saysRules) assert.match(rule, /display:\s*none\b/, `every .views-says rule stays hidden: ${rule}`);
+  assert.match(tpl, /id="views-now-says"[^>]*aria-hidden="true"><\/p>/);
+
+  // Preserve exact .jbar / .jscrub CSS dimensions checked by tools/check.mjs
+  assert.match(css, /\.jbar\s*\{\s*--thumb:\s*16px;[^}]*height:\s*36px;/);
+  assert.match(css, /\.jscrub\s*\{\s*--rail-y:\s*25px;/);
+  assert.match(css, /@media\s*\(any-pointer:\s*coarse\)\s*\{\s*\.jbar\s*\{\s*--thumb:\s*20px;\s*\}\s*\.jscrub::before\s*\{[^}]*top:\s*-20px;\s*bottom:\s*-8px;/);
+});
+
+test('222222222222 Geodesics print-menu parity and non-clipping responsive layout across iPad/Spacesheep heights (14:14:01)', async () => {
+  const { computePrintMenuLayout } = await import('../src/page-ui-input.js');
+  const { makeModel, parseSignature } = await import('../src/model.js');
+  const { buildFluidDomain } = await import('../src/fluid-domain.js');
+  const { buildRays } = await import('../src/geodesics.js');
+
+  // 222222222222 supports fluid domain + Geodesics rays
+  const m = makeModel(parseSignature('222222222222'));
+  assert.equal(m.kind, 'H');
+  const dom = buildFluidDomain(m);
+  assert.ok(dom && dom.walls.length === 20, '222222222222 fluid domain builds with 20 walls');
+  const rays = buildRays(m, dom);
+  assert.ok(rays && Array.isArray(rays.rays) && rays.rays.length === 36, '222222222222 builds 36 geodesic rays');
+
+  // Full iPad 1376x900 landscape fits single-column without clipping
+  assert.deepEqual(
+    computePrintMenuLayout({ top: 163, bottom: 612, height: 449, scrollHeight: 447, clientHeight: 447, viewHeight: 900, hostFoot: 0, opensDown: true, canCompact: true }),
+    { compact: false, maxHeight: null },
+  );
+
+  // iPad in Spacesheep iframe (1024x620) or short height clips Geodesics (#7/8) -> switches to 2-column compact layout
+  assert.deepEqual(
+    computePrintMenuLayout({ top: 195, bottom: 615, height: 420, scrollHeight: 440, clientHeight: 418, viewHeight: 620, hostFoot: 0, opensDown: true, canCompact: true }),
+    { compact: true, maxHeight: null },
+  );
+  // iPad 1180x680 with 60px Spacesheep colophon (--host-foot) also compacts so bottom prints stay above footer
+  assert.deepEqual(
+    computePrintMenuLayout({ top: 195, bottom: 635, height: 440, scrollHeight: 440, clientHeight: 440, viewHeight: 680, hostFoot: 60, opensDown: true, canCompact: true }),
+    { compact: true, maxHeight: null },
+  );
+  // Second pass after compacting still clamps maxHeight if viewport is extremely short
+  assert.deepEqual(
+    computePrintMenuLayout({ top: 195, bottom: 470, height: 275, scrollHeight: 275, clientHeight: 275, viewHeight: 420, hostFoot: 0, opensDown: true, canCompact: false }),
+    { compact: false, maxHeight: 219 },
+  );
+  // Upward-opening desktop short window (1280x330) clamps top without switching to 2 columns (preserves check.mjs scroll test)
+  assert.deepEqual(
+    computePrintMenuLayout({ top: -80, bottom: 320, height: 400, scrollHeight: 400, clientHeight: 400, viewHeight: 330, hostFoot: 0, opensDown: false, canCompact: false }),
+    { compact: false, maxHeight: 316 },
+  );
+
+  // Templates & CSS expose Geodesics cleanly and stack .win-foot above .bench / #slot-small
+  const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
+  const simpleTpl = fs.readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
+  assert.match(tpl, /data-print="geodesics"[^>]*><span class="print-chk"[^>]*><\/span><span class="print-name">Geodesics<\/span>/);
+  assert.match(simpleTpl, /<option value="geodesics">Geodesics<\/option>/);
+  assert.match(css, /\.win-foot\s*\{\s*position:\s*relative;\s*z-index:\s*12;\s*\}/);
+  assert.match(css, /\.print-menu\[data-compact="1"\]\s*\{[^}]*grid-template-columns:\s*1fr\s+1fr/);
+});

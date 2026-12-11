@@ -3777,3 +3777,232 @@ test('UHP 3*4 horizon anti-moire LOD fade and *3. rapid spin angular clamp + cir
     env.restore();
   }
 });
+
+test('R2 fixes: continuous drag advection, 333333 child cap, *432 iPad sphere zoom budget, 6• spin, 2*∞ frieze latMode=1, 4*3 pen scale, and *|*|* Klein geodesics', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const shaderSrc = new Map();
+  const srcByProg = new Map();
+  let curTag = '';
+  const drawsByTag = new Map();
+  const lastPlaneRect = [];
+  const lastPlaneLatE = [];
+  const lastPlaneTaps = [];
+  const tapWrites = [];
+  const dyeOnlyUniforms = [];
+  const origShaderSource = env.gl.shaderSource.bind(env.gl);
+  const origAttachShader = env.gl.attachShader.bind(env.gl);
+  const origUseProgram = env.gl.useProgram.bind(env.gl);
+  const origDrawArrays = env.gl.drawArrays.bind(env.gl);
+  const origUniform1i = env.gl.uniform1i.bind(env.gl);
+  const origUniform4f = env.gl.uniform4f.bind(env.gl);
+  const origUniform4fv = env.gl.uniform4fv.bind(env.gl);
+  const HYP_SRCS = new Set(Object.values(HYP_ZOOM_SHADERS));
+
+  let curPlaneTaps = 0;
+  env.gl.shaderSource = (s, src) => {
+    const str = String(src);
+    shaderSrc.set(s, str);
+    if (HYP_SRCS.has(str)) s.__r2Tag = 'HYP';
+    else if (str.includes('uPureTrans')) s.__r2Tag = 'FLOW_PLANE_FAST_FS';
+    else if (str.includes('uDyeOnly') && (str.includes('uPicToDom') || str.includes('uDisplayUv'))) s.__r2Tag = 'DISPLAY_H';
+    else if (str.includes('uPressure') && str.includes('uDivergence')) s.__r2Tag = 'PRESSURE_FS';
+    return origShaderSource(s, src);
+  };
+  env.gl.attachShader = (p, s) => {
+    if (s && s.__r2Tag) srcByProg.set(p, s.__r2Tag);
+    return origAttachShader(p, s);
+  };
+  env.gl.useProgram = (p) => { curTag = srcByProg.get(p) || ''; return origUseProgram(p); };
+  env.gl.drawArrays = (mode, first, count) => {
+    if (curTag) drawsByTag.set(curTag, (drawsByTag.get(curTag) || 0) + 1);
+    return origDrawArrays(mode, first, count);
+  };
+  env.gl.uniform1i = (loc, v) => {
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uTaps') {
+      curPlaneTaps = v;
+      lastPlaneTaps.push(v);
+    }
+    if (curTag === 'DISPLAY_H' && loc && loc.name === 'uDyeOnly') dyeOnlyUniforms.push(v);
+    return origUniform1i(loc, v);
+  };
+  env.gl.uniform4f = (loc, a, b, c, d) => {
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uRect') lastPlaneRect.push([a, b, c, d]);
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uLatE') lastPlaneLatE.push([a, b, c, d]);
+    return origUniform4f(loc, a, b, c, d);
+  };
+  env.gl.uniform4fv = (loc, arr) => {
+    if (curTag === 'FLOW_PLANE_FAST_FS' && loc && loc.name === 'uTapsMat') {
+      tapWrites.push({ taps: curPlaneTaps, slice: Array.from(arr) });
+    }
+    return origUniform4fv(loc, arr);
+  };
+
+  try {
+    // 1. Issue 1: tablet_high & desktop_high Tier 0 keep continuous drag advection (no swipeSurrogate freeze)
+    const origGetExt = env.gl.getExtension.bind(env.gl);
+    const origGetParam = env.gl.getParameter ? env.gl.getParameter.bind(env.gl) : () => 0;
+    const mockRenderer = 'Apple GPU';
+    env.gl.MAX_TEXTURE_SIZE = 0x0d33;
+    env.gl.getExtension = (name) => (name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : origGetExt(name));
+    env.gl.getParameter = (pname) => (pname === 0x9246 ? mockRenderer : (pname === 0x0d33 ? 16384 : origGetParam(pname)));
+    globalThis.screen = { width: 1180, height: 740 };
+    globalThis.window = { innerWidth: 1180, innerHeight: 740, matchMedia: () => ({ matches: true }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.hypZoom': true, 'fluid.euclidZoom': true, 'fluid.sphereZoom': true, 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true, 'fluid.fastShutter': true });
+
+    const fTab = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high' });
+    fTab.setVisible(true);
+    const m642 = makeModel(parseSignature('*642'));
+    const d642 = buildFluidDomain(m642);
+    fTab.setDomain(d642, { preserve: false, burst: false });
+    const M642 = picToDomMatrix(m642, d642);
+    // Warm up zoomed hypZoomGL, then drag rapidly with movingTouch=true
+    for (let i = 0; i < 30; i++) {
+      fTab.render({ W: 1180, H: 740, dpr: 2, chart: 'disc', zoom: 3.0, picToDom: M642, playing: true, tier: 0, gpuClass: 'tablet_high' });
+      fTab.step(1 / 60, { playing: true, tier: 0, gpuClass: 'tablet_high' });
+    }
+    assert.equal(fTab.stats().hypZoomActive, true, '*642 tablet_high activates hypZoomGL at zoom=3');
+    drawsByTag.clear();
+    const beforeSurr = fTab.stats().swipeSurrogateFrames;
+    for (let i = 0; i < 6; i++) {
+      fTab.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [2, 0] }], color: [0.2, 0.8, 1], radius: 0.05 });
+      fTab.step(1 / 60, { movingTouch: true, swipeFast: true, motionAlpha: 0.85, px60: 22, tier: 0, gpuClass: 'tablet_high' });
+      assert.equal(fTab.stats().swipeSurrogateActive, false, `tablet_high Tier 0 drag frame ${i} never stalls in swipeSurrogate`);
+    }
+    assert.equal(fTab.stats().swipeSurrogateFrames, beforeSurr, 'tablet_high Tier 0 emits 0 swipeSurrogate frames on drag');
+    assert.ok((drawsByTag.get('PRESSURE_FS') || 0) >= 24, `parent 2D pressure runs continuously across all 6 drag frames (got ${drawsByTag.get('PRESSURE_FS') || 0})`);
+    assert.ok((drawsByTag.get('HYP') || 0) >= 24, 'active hypZoomGL child keeps stepping continuously during tablet drag');
+
+    // 2. Issue 3: *432 zoomed on tablet_high iPad caps sphereZoomGL to 768 dye / 144 sim and drops parent cubemap to 1024
+    const m432 = makeModel(parseSignature('*432'));
+    const d432 = buildFluidDomain(m432);
+    fTab.setDomain(d432, { preserve: false, burst: false });
+    const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    fTab.render({ W: 1180, H: 740, dpr: 2, chart: 'globe', zoom: 1.0, picToDom: { kind: 'S', view: I3 }, tier: 0, gpuClass: 'tablet_high' });
+    assert.equal(fTab.getFidelityMetrics().dyeRes, 1536, 'unzoomed 1x *432 tablet_high keeps full 1536 (768/face) cubemap');
+    for (let i = 0; i < 36; i++) {
+      fTab.render({ W: 1180, H: 740, dpr: 2, chart: 'globe', zoom: 2.82, picToDom: { kind: 'S', view: I3 }, playing: true, tier: 0, gpuClass: 'tablet_high' });
+      fTab.step(1 / 60, { playing: true, tier: 0, gpuClass: 'tablet_high' });
+    }
+    assert.equal(fTab.stats().sphereZoomActive, true, 'zoomed *432 tablet_high activates sphereZoomGL');
+    const gm432 = fTab.getGpuMetrics();
+    assert.ok(gm432.childRes > 0 && gm432.childRes <= 768, `tablet_high sphereZoomGL childRes capped <= 768 (got ${gm432.childRes})`);
+    assert.ok(fTab.getFidelityMetrics().dyeRes <= 1024, `tablet_high parent cubemap drops to <= 1024 while covered by sphereZoomGL (got ${fTab.getFidelityMetrics().dyeRes})`);
+
+    // 3. Issue 4: 6• rosette spin on iPad touch stays on zoomChildOn (no rotation dropout), clamps sweep <= 0.50 rad, avoids 4x5 ghosting
+    const m6dot = makeModel(parseSignature('6•'));
+    const d6dot = buildFluidDomain(m6dot);
+    fTab.setDomain(d6dot, { preserve: false, burst: false });
+    const idE = { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+    for (let i = 0; i < 30; i++) {
+      fTab.render({ W: 1180, H: 740, dpr: 2, chart: 'plane', subtype: 'rosette', zoom: 2.0, scaleE: 320, picToDom: idE, playing: true, tier: 0, gpuClass: 'tablet_high' });
+      fTab.step(1 / 60, { playing: true, tier: 0, gpuClass: 'tablet_high' });
+    }
+    assert.equal(fTab.stats().zoomActive, true, '6• initializes zoomGL at rest');
+    const thSpin = 1.2;
+    const cS = Math.cos(thSpin), sS = Math.sin(thSpin);
+    tapWrites.length = 0;
+    lastPlaneTaps.length = 0;
+    fTab.render({
+      W: 1180, H: 740, dpr: 2, chart: 'plane', subtype: 'rosette', zoom: 2.0, scaleE: 320,
+      picToDom: { kind: 'E', Vi: [cS, -sS, 0, sS, cS, 0, 0, 0, 1] },
+      before: idE, open: 1.0, taps: 8, movingTouch: true, motionAlpha: 0.75, tier: 0, gpuClass: 'tablet_high',
+    });
+    assert.equal(fTab.getFidelityMetrics().childActive, true, '6• spin keeps zoomGL childActive=true without rotation-angle dropout');
+    assert.ok(tapWrites.length >= 2, '6• spin ran 2-pass FLOW_PLANE_FAST_FS shutter');
+    for (const w of tapWrites) {
+      for (let j = 0; j < w.taps; j++) {
+        const ang = Math.abs(Math.atan2(w.slice[j * 4 + 1], w.slice[j * 4]));
+        assert.ok(ang <= 0.50, `6• tap ${j} rotation angle ${ang.toFixed(3)} bounded < half symmetry sector (<= 0.50 rad)`);
+      }
+    }
+    const lastTwoTaps = lastPlaneTaps.slice(-2);
+    assert.ok(lastTwoTaps[0] * lastTwoTaps[1] >= 25, `6• touch spin avoids 4x5 ghosting (effective taps=${lastTwoTaps[0] * lastTwoTaps[1]})`);
+
+    // 4. Issue 2 + Issue 5 + Issue 7 on desktop_high
+    globalThis.screen = { width: 1728, height: 1117 };
+    globalThis.window = { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) };
+    const fDesk = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    fDesk.setVisible(true);
+
+    // Issue 2: 333333 (18 walls) at zoom=1 stays off hypZoomGL (no thrash), and at zoom=2.5 caps childRes <= 1280
+    const m36 = makeModel(parseSignature('333333'));
+    const d36 = buildFluidDomain(m36);
+    fDesk.setDomain(d36, { preserve: false, burst: false });
+    const M36 = picToDomMatrix(m36, d36);
+    for (let i = 0; i < 20; i++) {
+      fDesk.render({ W: 1280, H: 800, dpr: 2, chart: 'disc', zoom: 1.0, picToDom: M36, playing: true, tier: 0, gpuClass: 'desktop_high' });
+      fDesk.step(1 / 60, { playing: true, tier: 0, gpuClass: 'desktop_high' });
+    }
+    assert.equal(fDesk.stats().hypZoomActive, false, '333333 at zoom=1 stays on 1024 parent without thrashing hypZoomGL');
+    for (let i = 0; i < 25; i++) {
+      fDesk.render({ W: 1280, H: 800, dpr: 2, chart: 'disc', zoom: 2.5, picToDom: M36, playing: true, tier: 0, gpuClass: 'desktop_high' });
+      fDesk.step(1 / 60, { playing: true, tier: 0, gpuClass: 'desktop_high' });
+    }
+    assert.equal(fDesk.stats().hypZoomActive, true, '333333 at zoom=2.5 activates hypZoomGL');
+    assert.ok(fDesk.getGpuMetrics().childRes <= 1280, `333333 high-wall hypZoomGL caps childRes <= 1280 (got ${fDesk.getGpuMetrics().childRes})`);
+
+    // Issue 5: 2*∞ frieze horizontal scroll uses latMode=1 (1D horizontal wrap only; no vertical wrap vector e2)
+    const mFrieze = makeModel(parseSignature('2*∞'));
+    const dFrieze = buildFluidDomain(mFrieze);
+    fDesk.setDomain(dFrieze, { preserve: false, burst: false });
+    lastPlaneRect.length = 0;
+    lastPlaneLatE.length = 0;
+    fDesk.render({
+      W: 1280, H: 800, dpr: 2, chart: 'plane', subtype: 'frieze', scaleE: 140,
+      picToDom: { kind: 'E', Vi: [1, 0, 0.35, 0, 1, 0, 0, 0, 1] },
+      before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+      open: 1.0, taps: 8, tier: 0, gpuClass: 'desktop_high',
+    });
+    assert.ok(lastPlaneRect.length >= 2, '2*∞ frieze horizontal scroll ran 2-pass FLOW_PLANE_FAST_FS');
+    for (const r of lastPlaneRect) assert.equal(r[3], 1, '2*∞ frieze passes latMode=1 (1D horizontal wrap only, never 2D vertical wrap)');
+    for (const le of lastPlaneLatE) {
+      assert.equal(le[2], 0, '2*∞ frieze omits vertical lattice vector e2.x');
+      assert.equal(le[3], 0, '2*∞ frieze omits vertical lattice vector e2.y');
+    }
+    assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('edgeMask = smoothstep(pxFade, -0.5 * pxFade, abs(xj.y) - uStripHalf)'),
+      'DISPLAY_E_FS fallback frieze shutter fades out-of-strip taps cleanly');
+
+    // Issue 7: SHADE_FLUID_GLSL gates dFdx/dFdy bevel/specular off when uDyeOnly!=0; *|*|* Klein Geodesics
+    // stays on smooth 1x parent (deferDyeOnlyDiscH) and activates lightweight dyeOnly hypZoomGL when zoomed
+    assert.ok(FLUID_SHADERS.DISPLAY_H_FAST_FS.includes('uniform int uDyeOnly;') && FLUID_SHADERS.DISPLAY_H_FAST_FS.includes('reliefOn = uDyeOnly != 0 ? 0.0 : 1.0'),
+      'SHADE_FLUID_GLSL disables coarse 2x2-quad dFdx/dFdy relief/specular when uDyeOnly!=0');
+    const mFunnel = makeModel(parseSignature('*|*|*'));
+    const dFunnel = buildFluidDomain(mFunnel);
+    fDesk.setDomain(dFunnel, { preserve: false, burst: false, chart: 'klein' });
+    const MFunnel = picToDomMatrix(mFunnel, dFunnel);
+    dyeOnlyUniforms.length = 0;
+    for (let i = 0; i < 20; i++) {
+      fDesk.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1.0, picToDom: MFunnel, dyeOnly: true, playing: true, tier: 0, gpuClass: 'desktop_high' });
+      fDesk.step(1 / 60, { dyeOnly: true, playing: true, tier: 0, gpuClass: 'desktop_high' });
+    }
+    assert.ok(dyeOnlyUniforms.length > 0 && dyeOnlyUniforms.every((v) => v === 1), 'Geodesics (dyeOnly=true) binds uDyeOnly=1 on DISPLAY_H');
+    assert.equal(fDesk.stats().hypZoomActive, false, '*|*|* Klein Geodesics stays on smooth 60 fps parent at zoom=1 (deferDyeOnlyDiscH)');
+    for (let i = 0; i < 20; i++) {
+      fDesk.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 2.0, picToDom: MFunnel, dyeOnly: true, playing: true, tier: 0, gpuClass: 'desktop_high' });
+      fDesk.step(1 / 60, { dyeOnly: true, playing: true, tier: 0, gpuClass: 'desktop_high' });
+    }
+    assert.equal(fDesk.stats().hypZoomActive, true, '*|*|* Klein Geodesics activates lightweight dyeOnly hypZoomGL when zoomed (zoom=2)');
+    assert.ok(fDesk.getFidelityMetrics().worstPpt < 2.0, `*|*|* Klein Geodesics zoomed worstPpt=${fDesk.getFidelityMetrics().worstPpt} is sharp (< 2.0)`);
+
+    // Issue 6: 4*3 Jets pen stroke scales proportionally to screen pixel size instead of 1.8 px hairline
+    const d4s3 = buildFluidDomain(makeModel(parseSignature('4*3')));
+    const r4s3Z1 = viewSplatRadius(d4s3, [0, 0, 1], { targetPx: 14, scaleAt: () => 211.5, radiusScale: 0.7 });
+    const r4s3Z2 = viewSplatRadius(d4s3, [0, 0, 1], { targetPx: 14, scaleAt: () => 423.0, radiusScale: 0.7 });
+    const r4s3Z4 = viewSplatRadius(d4s3, [0, 0, 1], { targetPx: 14, scaleAt: () => 846.0, radiusScale: 0.7 });
+    assert.ok(r4s3Z1 * 211.5 >= 9.0, `4*3 Jets pen at z=1 stays clearly visible (${(r4s3Z1 * 211.5).toFixed(2)} CSS px >= 9.0 px, not 1.8 px hairline)`);
+    assert.ok(Math.abs(r4s3Z1 * 211.5 - r4s3Z2 * 423.0) < 0.05 && Math.abs(r4s3Z2 * 423.0 - r4s3Z4 * 846.0) < 0.05,
+      '4*3 Jets pen radius scales proportionally to screen pixel size across zoom 1x..4x');
+    const r4s3FarOut = viewSplatRadius(d4s3, [0, 0, 1], { targetPx: 20, scaleAt: () => 20, radiusScale: 0.7 });
+    assert.ok(r4s3FarOut <= 0.07, `4*3 pen retains safety upper cap when zoomed far out (${r4s3FarOut})`);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});

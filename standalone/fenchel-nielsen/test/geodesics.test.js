@@ -363,3 +363,23 @@ test('the page lists Geodesics, the fluid\'s loop runs it as a second programme 
   const look = lookOf('#' + a, m, opts);
   assert.equal(look.named, true); assert.equal(look.print, 'geodesics');
 });
+
+test('*|*|* halfFunnel launches non-duplicate comb rays across each fundamental half-cuff while preserving *238c RAY_TUNE invariants', () => {
+  // Preserve *238c Geodesics check.mjs:20520 invariants 100%
+  assert.equal(RAY_TUNE.head, 0.55, 'RAY_TUNE.head stays 0.55');
+  assert.equal(RAY_TUNE.grid, 1.3, 'RAY_TUNE.grid stays 1.3');
+
+  const { d, set } = setOf('*|*|*');
+  const lineRays = set.rays.filter((r) => r.kind === 'halfFunnel' && r.from === 'line');
+  const expectedPerCuff = 2 * Math.max(2, Math.ceil(RAY_TUNE.comb / 2));
+  assert.equal(lineRays.length, 3 * expectedPerCuff, '*|*|* has 3 half-funnels with deduplicated fundamental-half comb rays');
+
+  // Verify no two line rays fold to the same hyperbolic trajectory (eliminates mirror-duplicate double-splats & mirror-crease rays)
+  const seen = new Set();
+  for (const r of lineRays) {
+    const p1 = foldPoint(d, rayPlace(set, r, 0.35), 64).q;
+    const key = `${r.fi}:${Math.round(p1[0] * 200)},${Math.round(p1[1] * 200)}`;
+    assert.equal(seen.has(key), false, `ray on halfFunnel fi=${r.fi} does not duplicate another folded ray (${key})`);
+    seen.add(key);
+  }
+});

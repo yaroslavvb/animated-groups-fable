@@ -1139,6 +1139,14 @@ function buildBaseDomain(model) {
   const splatRadius = Math.max(0.075, Math.min((rMaxP > 0.70 || walls.length >= 16) ? 0.15 : 0.22, 0.115 * Math.sqrt(surfArea / Math.PI)));
   const { domCenter, domHalf } = polyBoundingBox(finalPoly, rBox, 0.98);
 
+  const areaFinal = ownArea === null ? surfArea : ownArea;
+  // Area-equivalent fundamental tile radius (invariant to eccentric Dirichlet seed placement near a single mirror,
+  // e.g. 4*3 where min wall distance is 0.0525 even though area=0.524 is 7x larger than *237).
+  const rEqInrad = areaFinal > 1e-4 ? 2 * Math.asinh(Math.sqrt(areaFinal / (4 * Math.PI))) : rMaxP;
+  const effInradius = !hasIdeal && rMaxP > 0.05 && rMaxP < 0.45
+    ? Math.min(rMaxP, rEqInrad * Math.min(1, rEqInrad / 0.26))
+    : undefined;
+
   const domainOut = {
     kind: 'H',
     key,
@@ -1155,7 +1163,8 @@ function buildBaseDomain(model) {
     hasFunnel: (st.F || 0) > 0 || (st.halfFunnels || 0) > 0,
     cusps: [],
     splatRadius,
-    area: ownArea === null ? surfArea : ownArea,
+    area: areaFinal,
+    ...(effInradius > 0 ? { _inradius: effInradius } : null),
   };
 
   if (cusped(st)) {

@@ -409,7 +409,7 @@ export function createDiscPaint2D() {
       }
       if (skip) continue;
       let g = funnelArt.get(l.f);
-      if (!g) funnelArt.set(l.f, (g = usedGL ? { best: null } : { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
+      if (!g) funnelArt.set(l.f, (g = usedGL ? { best: null, cuff: null } : { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
       const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]);
       if (!usedGL && !isFluid) {
         if (isUhp) {
@@ -422,6 +422,10 @@ export function createDiscPaint2D() {
           fn(g.cuff, n, 0, false);
           if (showLevels) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { fn(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
         }
+      } else if (usedGL && p.isDomainGL && selC.has(l.f)) {
+        if (!g.cuff) g.cuff = new Path2D();
+        if (isUhp) traceUhpGeodesic(g.cuff, G, W, n, true);
+        else (isKlein ? curveKlein : curveDisc)(g.cuff, n, 0, false);
       }
       // (the funnel's name stands in its largest copy: the one the middle is in, or whose cuff passes nearest)
       // (of two equally near, as on a symmetric shape: the upper one, then the one further left, whatever order the list comes in)
@@ -1409,7 +1413,7 @@ export function createDiscPaint2D() {
   // ---- the cone points themselves
   // (a cut is shown by the cone points it parts, not by a line: those on its carved side are drawn large, in their colour)
   function paintCones(ctx, p) {
-    const { o, G, W, cx, cy, Rpx, scaleE, chart, uhpAngle, isUhp, isDisc, dark, ground, ink, isFluid, over, selC, conesShown, glDrewCones, hasRingOrder, markStats } = p;
+    const { o, G, W, cx, cy, Rpx, scaleE, chart, uhpAngle, isUhp, isDisc, dark, ground, ink, isFluid, over, usedGL, isDomainGL, selC, conesShown, glDrewCones, hasRingOrder, markStats } = p;
     const big = o.mark || null;
     // Each is marked as crystallographers mark a point of its order: a lens for 2, a triangle for 3, a square ...
     // (marks.js; his note of Thu 3 Dec 2026: "use crystallographic symbols like in [Classification of Surfaces] to
@@ -1433,7 +1437,7 @@ export function createDiscPaint2D() {
       const bigCones = [], selCones = [], ringBadges = [];
       let hasPlainDots = false;
       const rMin = 0.9, hiCol = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)';
-      if (isFluid && selC.size) {
+      if ((isFluid || usedGL) && selC.size) {
         const selPorts = new Path2D();
         let hasSelPort = false;
         ctx.beginPath();
@@ -1479,25 +1483,71 @@ export function createDiscPaint2D() {
         const px = _proj[0], py = _proj[1], R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * _proj[2])), ord = ords ? ords[c.f] : 0;
         if (isRingOrder(ord) && R2 >= MARK_BADGE_R) { markBadge(ctx, ord, px, py, R2, o.colors[c.f], ground); continue; }
         ctx.beginPath(); putMark(c, R2, px, py);
-        if (isFluid && selC.has(c.f)) { ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke(); }
+        if ((isFluid || usedGL) && selC.has(c.f)) { ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke(); }
         ctx.fillStyle = o.colors[c.f]; ctx.fill();
         ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
       }
-    } else if (hasRingOrder) {
-      for (const c of conesShown) {
-        if (c.port && !c.corner) continue;
-        const ord = ords ? ords[c.f] : 0;
-        if (!isRingOrder(ord) || !projC(c.p)) continue;
-        const r = markRadius(_proj[2], unitOf(c));
-        if (r >= MARK_BADGE_R) markBadge(ctx, ord, _proj[0], _proj[1], r, ink, ground);
+    } else {
+      const rMin = 0.9, hiCol = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)';
+      if (selC.size) {
+        const selPorts = new Path2D();
+        const selCones = [];
+        let hasSelPort = false;
+        for (const c of conesShown) {
+          if ((c.corner && !(ords && marked(ords[c.f]))) || !selC.has(c.f) || !projC(c.p)) continue;
+          const px = _proj[0], py = _proj[1], k = _proj[2];
+          if (c.port && !c.corner) {
+            const rp = Math.max(2.2, Math.min(6.5, 0.075 * k));
+            if (rp >= 1.2) { selPorts.moveTo(px + rp, py); selPorts.arc(px, py, rp, 0, TAU); hasSelPort = true; }
+            continue;
+          }
+          const r = markRadius(k, unitOf(c));
+          if (r >= rMin) selCones.push({ c, px, py, r: Math.max(2.2, r) });
+        }
+        if (hasSelPort) { ctx.strokeStyle = hiCol; ctx.lineWidth = 3.5; ctx.stroke(selPorts); }
+        if (selCones.length) {
+          ctx.beginPath();
+          for (const s of selCones) putMark(s.c, s.r, s.px, s.py);
+          ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke();
+          ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1;
+        }
+      }
+      if (isDomainGL && big && big.size) {
+        for (const c of conesShown) {
+          if ((c.port && !c.corner) || (c.corner && !(ords && marked(ords[c.f]))) || !big.has(c.f) || !projC(c.p)) continue;
+          const px = _proj[0], py = _proj[1], R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * _proj[2])), ord = ords ? ords[c.f] : 0;
+          if (isRingOrder(ord) && R2 >= MARK_BADGE_R) { markBadge(ctx, ord, px, py, R2, o.colors[c.f], ground); continue; }
+          ctx.beginPath(); putMark(c, R2, px, py);
+          if (selC.has(c.f)) { ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke(); }
+          ctx.fillStyle = o.colors[c.f]; ctx.fill();
+          ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
+        }
+      }
+      if (hasRingOrder) {
+        for (const c of conesShown) {
+          if (c.port && !c.corner) continue;
+          const ord = ords ? ords[c.f] : 0;
+          if (!isRingOrder(ord) || !projC(c.p)) continue;
+          const r = markRadius(_proj[2], unitOf(c));
+          if (r >= MARK_BADGE_R) markBadge(ctx, ord, _proj[0], _proj[1], r, ink, ground);
+        }
       }
     }
   }
 
   // ---- the cuffs of the open funnels: where the pattern ends, a line in the funnel's colour (lit when it is chosen)
   function paintFunnelCuffs(ctx, p, funnelArt) {
-    const { o, dark, isFluid, usedGL, selC } = p;
-    if (usedGL) return;
+    const { o, dark, isFluid, usedGL, isDomainGL, selC } = p;
+    if (usedGL) {
+      if (isDomainGL && selC.size) {
+        for (const [f, g] of funnelArt) {
+          if (!selC.has(f) || !g.cuff) continue;
+          ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(g.cuff);
+          ctx.lineWidth = 1.6; ctx.strokeStyle = o.colors[f]; ctx.stroke(g.cuff);
+        }
+      }
+      return;
+    }
     for (const [f, g] of funnelArt) {
       if (selC.has(f)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(g.cuff); }
       if (isFluid) ctx.globalAlpha = 0.55;
@@ -1518,6 +1568,19 @@ export function createDiscPaint2D() {
   // ---- mirrors, crosscap cores, orthogeodesic arcs, elementary waist rungs, Euclidean mirrors/glides, and crown segs
   function paintLinesAndRungs(ctx, p) {
     const { o, G, W, H, cx, cy, Rpx, scaleE, isUhp, isKlein, isDisc, chartScale, dark, isFluid, over, fastLod, sc, selK, linesShown, segsShown, glidesShown, showRungs, glDrewLines, glDrewSegs } = p;
+    if (glDrewLines && p.isDomainGL && o.kind === 'H' && !over && selK.size && linesShown && linesShown.length) {
+      const mInk = o.mirrorInk || mirrorInk(dark, isFluid);
+      const hiStroke = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+      const sp = new Path2D();
+      let hasSelL = false;
+      for (const l of linesShown) {
+        if ((l.mirror || l.cross) && selK.has(l.c)) { traceHypLine(sp, l.n, p); hasSelL = true; }
+      }
+      if (hasSelL) {
+        ctx.lineWidth = 6; ctx.strokeStyle = hiStroke; ctx.stroke(sp);
+        ctx.lineWidth = 1.3; ctx.strokeStyle = mInk; ctx.stroke(sp);
+      }
+    }
     if (!glDrewLines && o.kind === 'H' && !over) {
       const mirrorPath = new Path2D(), crossPath = new Path2D(), arcPath = new Path2D();
       const selMirrors = [];
@@ -1857,14 +1920,17 @@ export function createDiscPaint2D() {
       ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke();
     }
     // (and the cusps themselves: a dot on the rim for each whose horocycle is a few pixels across, in its colour when chosen)
-    if (!glDrewIdeal && ideal.length) {
+    if ((!glDrewIdeal || (p.isDomainGL && selC.size > 0)) && ideal.length) {
+      const selOnly = glDrewIdeal && p.isDomainGL;
       let hasCuspHi = false, hasCuspInk = false;
       const cuspHi = new Path2D(), cuspInk = new Path2D();
       for (const c of ideal) {
+        const on = selC.has(c.f);
+        if (selOnly && !on) continue;
         const pt = projectIdeal(G, c.X);
         if (pt.atInf || pt.rad < 2.5) continue;
         if (isUhp && (pt.x < -10 || pt.x > W + 10)) continue;
-        const x = pt.x, y = pt.y, r = Math.max(1.3, Math.min(3.6, 0.2 * pt.rad)), on = selC.has(c.f);
+        const x = pt.x, y = pt.y, r = Math.max(1.3, Math.min(3.6, 0.2 * pt.rad));
         if (marksOff && !on) continue;
         if (on) { cuspHi.moveTo(x + r + 2.6, y); cuspHi.arc(x, y, r + 2.6, 0, TAU); hasCuspHi = true; }
         cuspInk.moveTo(x + r, y); cuspInk.arc(x, y, r, 0, TAU); hasCuspInk = true;

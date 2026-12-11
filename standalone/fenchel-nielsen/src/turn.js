@@ -1,7 +1,11 @@
-// turn.js — Drift-free quaternion 3D surface trackball with straight-stroke anchor advance and bounded loop leash.
+// turn.js — Drift-free quaternion 3D surface trackball with straight-stroke anchor advance, bounded loop leash, and damped spin inertia.
 // Quaternions are [x, y, z, w]: v_eye = q v q*; composing a view-space rotation Q gives q -> Q q.
 
+import { releaseKeep, penThrowFrom } from './release.js';
+
 export const STRAIGHT = 0.6, NEAR = 0.03, LEASH = 1.6, REST = 220, STORE = 0.012;
+/** Shared 3D rotational flick inertia constants (uniform across Surface, Zip It Up, and Unfold). */
+export const SPIN_TAU = 500, SPIN_MIN = 0.08, SPIN_MAX = 3, SPIN_END = 0.02, SPIN_TURN = 0.008, SPIN_CATCH = 0.15;
 
 export const qmul = (a, b) => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
@@ -123,4 +127,70 @@ export function createTurner(q0 = [0, 0, 0, 1]) {
     lag: () => Math.hypot(px - ax, py - ay),
   };
   return T;
+}
+
+/**
+ * Compute initial fling velocity { vx, vy, speed } (css px / ms) from a recent pointer trail, or null if below threshold.
+ * Uses release.js quadratic endpoint slope + rest decay (and penThrowFrom fallback for styluses).
+ */
+export function flingVelocity(trail, up = NaN, { isPen = false, min = SPIN_MIN, max = SPIN_MAX, windowMs = 90 } = {}) {
+  if (!trail || trail.length < 2) return null;
+  const when = (pt) => (Number.isFinite(pt.s) ? pt.s : pt.t);
+  const end = trail[trail.length - 1], tEnd = when(end);
+  let from = trail.length - 1;
+  for (let i = trail.length - 2; i >= 0 && tEnd - when(trail[i]) <= windowMs; i--) from = i;
+  if (from === trail.length - 1) from = trail.length - 2;
+  let first = trail[from], dt = tEnd - when(first);
+  if (dt < 4) return null;
+  let keep = releaseKeep(trail, from, up, isPen ? { stepFloor: 12 } : null).keep;
+  if (isPen && keep < 0.25) {
+    const w = penThrowFrom(trail, from, up, min);
+    if (w >= 0) { first = trail[w]; dt = tEnd - when(first); keep = 1; }
+  }
+  if (dt < 4) return null;
+  let vx = (keep * (end.x - first.x)) / dt, vy = (keep * (end.y - first.y)) / dt;
+  const s = Math.hypot(vx, vy);
+  if (!Number.isFinite(s) || s < min) return null;
+  if (s > max) { vx *= max / s; vy *= max / s; }
+  return { vx, vy, speed: Math.min(s, max) };
+}
+
+/**
+ * Damped quaternion rotational coast stepper (decay time constant tau = SPIN_TAU = 500 ms).
+ *   start(vx, vy, scale)  launch a coast from pointer velocity (css px / ms) and rad/px scale
+ *   step(now, dtMs)       advance one frame -> { dh, dv, dq, more } or null when at rest
+ *   applyTo(q, now, dtMs) advance and return { q, dh, dv, dq, more } or null
+ */
+export function createSpinStepper({ tau = SPIN_TAU, end = SPIN_END, turn = SPIN_TURN } = {}) {
+  let vx = 0, vy = 0, prev = 0, scale = turn, live = false;
+  const stop = () => { vx = 0; vy = 0; prev = 0; live = false; };
+  const start = (nvx, nvy, nScale = turn) => {
+    const s = Math.hypot(nvx, nvy);
+    if (!Number.isFinite(s) || s < end || !(nScale > 0)) { stop(); return false; }
+    vx = nvx; vy = nvy; prev = 0; scale = nScale; live = true;
+    return true;
+  };
+  const step = (now, dtOverrideMs = NaN) => {
+    if (!live) return null;
+    const t = Number.isFinite(now) ? now : 0;
+    const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
+      ? Math.min(50, Math.max(2, dtOverrideMs))
+      : (prev > 0 && t > prev ? Math.min(50, Math.max(2, t - prev)) : 16.6667);
+    prev = t;
+    const k = Math.exp(-dt / tau), far = tau * (1 - k);
+    const dh = vx * far * scale, dv = vy * far * scale;
+    vx *= k; vy *= k;
+    if (Math.hypot(vx, vy) < end) { live = false; vx = 0; vy = 0; }
+    return { dh, dv, dq: swing(dh, dv), more: live };
+  };
+  const applyTo = (q, now, dtOverrideMs = NaN) => {
+    const st = step(now, dtOverrideMs);
+    if (!st) return null;
+    return { ...st, q: qunit(qmul(st.dq, q)) };
+  };
+  return {
+    start, stop, step, applyTo,
+    active: () => live,
+    speed: () => (live ? Math.hypot(vx, vy) : 0),
+  };
 }

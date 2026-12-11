@@ -842,7 +842,8 @@ function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalA
   bindChartProgram(ctx, frame, commaP);
   gl.uniform4f(commaP.u.uColor, colLin[0], colLin[1], colLin[2], 1.0);
   for (let fi = 0; fi < fillStrands.length; fi++) {
-    const { entry, cullReach } = fillStrands[fi];
+    const { poly, entry, cullReach } = fillStrands[fi];
+    setFadeZUniform(gl, commaP.u.uFadeZ, isEuclid, G, frame.sceneR, !!(poly && (poly.open || poly.half > 0)));
     const euPad = isEuclid ? scaleE * entry.maxExtent + 20 : 0;
     const uhpPad = isUhp ? 24 : 0;
     let count = 0;
@@ -967,7 +968,8 @@ export function drawRibbonsLayer(ctx, frame) {
         const entry = ctx.getFillPolyEntry(poly, isEuclid);
         if (!entry.slot) continue;
         const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
-        fillStrands.push({ poly, entry, cullReach: !isEuclid ? (Number.isFinite(reach) ? 2.0 * Math.exp(reach) : entry.maxExtent) : 0 });
+        const isOpenFill = !!(poly.open || poly.half > 0);
+        fillStrands.push({ poly, entry, cullReach: !isEuclid ? (isOpenFill ? entry.maxExtent : (Number.isFinite(reach) ? 2.0 * Math.exp(reach) : entry.maxExtent)) : 0 });
         continue;
       }
       const entry = ctx.getPolyEntry(poly, isEuclid);

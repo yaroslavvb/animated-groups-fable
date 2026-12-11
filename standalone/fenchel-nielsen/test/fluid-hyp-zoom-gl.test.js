@@ -730,3 +730,37 @@ test('hypZoomGL at default DYE_RES=1024 uses 512x512 coarse splat + hardware ble
   assert.equal(env.events.deletedFbos, 11, 'cleans up lazily-created splatTmpFbo + 10 base FBOs');
   resetFlags();
 });
+
+test('hypZoomGL caps high-wall (333333) dyeRes <= 1280 and low-zoom desktop dyeRes <= 1536, with clean exit cooldown', () => {
+  resetFlags();
+  setFlags({ 'fluid.hypZoom': true });
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, dyeRes: 2560 });
+  const vel = { attach: (u) => u, w: 224, h: 224 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+
+  // High-wall 333333 (18 walls) caps child dyeRes from 2560 down to 1280
+  const d36 = buildFluidDomain(makeModel(parseSignature('333333')));
+  assert.ok(d36.walls.length >= 12);
+  assert.equal(hz.syncWindow(d36, { zoom: 2.0, parentPpt: 3.5, wantHalfR: 0.4, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), true);
+  assert.equal(hz.dyeRes, 1280, '333333 caps hypZoomGL dyeRes to 1280');
+
+  // Fade out completely, stop right on fade completion (stateAge = 0), then ensure marginal parentPpt
+  // does not immediately re-enter during the 2.5s high-wall exit cooldown
+  for (let i = 0; i < 40 && hz.isActive(); i++) {
+    hz.syncWindow(d36, { zoom: 1.0, parentPpt: 0.8, wantHalfR: 0.6, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1, forceFadeOut: true });
+  }
+  assert.equal(hz.isActive(), false, '333333 faded out cleanly');
+  assert.equal(hz.syncWindow(d36, { zoom: 1.0, parentPpt: 2.4, enterPpt: 2.1, exitPpt: 1.8, wantHalfR: 0.6, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), false,
+    'marginal parentPpt stays blocked during 2.5s high-wall exit cooldown (prevents thrash)');
+
+  // Low-wall 3333 at zoom=1.2 caps at 1536, and upgrades cleanly back to 2560 at zoom=4
+  const d3333 = buildFluidDomain(makeModel(parseSignature('3333')));
+  assert.equal(hz.syncWindow(d3333, { zoom: 1.2, parentPpt: 2.5, wantHalfR: 0.5, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), true);
+  assert.equal(hz.dyeRes, 1536, 'low-zoom (< 1.45) desktop hypZoomGL caps dyeRes to 1536');
+  assert.equal(hz.syncWindow(d3333, { zoom: 4.0, parentPpt: 6.0, wantHalfR: 0.15, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), true);
+  assert.equal(hz.dyeRes, 2560, 'deep zoom (>= 1.60) on low-wall 3333 restores full 2560 dyeRes');
+
+  hz.dispose();
+  resetFlags();
+});

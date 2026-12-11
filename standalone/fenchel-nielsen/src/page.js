@@ -256,7 +256,8 @@ const stage = createStage3($('c3'), $('labels3'), {
   sideKeysShift: () => bookWalks(),
   onTap: (end) => { hush(); if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
   onChange: () => {
-    if (pageLoop) pageLoop.fstate.drewSurface3 = true;
+    const veiledNow = !!(guestOpaque3 || (stage.veiled && stage.veiled().on));
+    if (pageLoop && !veiledNow) pageLoop.fstate.drewSurface3 = true;
     if (guestEye) guestEye();
     if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } }
     const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom + '|' + v.roll : '';
@@ -391,6 +392,7 @@ let pageLoop = null;
 const pageFidelity = createPageFidelity({
   rootEl,
   fpsBtn: $('fps-meter'),
+  fpsHideBtn: $('fps-hide'),
   fpsCanvas: $('fps-c'),
   c2El: $('c2'),
   c3El: $('c3'),
@@ -419,6 +421,9 @@ const pageFidelity = createPageFidelity({
   isInTick: () => inTick,
   isShown2: () => shown2(),
   isShown3: () => shown3(),
+  isGuestOpaque3: () => guestOpaque3,
+  getUnfView: () => unfView,
+  getZipView: () => zipView,
   fluidy,
   activeChart: () => activeChart(),
   activeEuclidChart: () => activeEuclidChart(),
@@ -1666,7 +1671,7 @@ const printMenuUI = createPrintMenuUI({
   setMarksHis: (v) => { marksHis = v; }, getModel: () => m, getPrint: () => print,
   setPrintWant: (v) => { printWant = v; }, getFluid: () => fluid, getGovernor: () => governor,
   getFidelity: () => fidelity, getPageFidelity: () => pageFidelity, getSkipLog: () => pageFidelity.getSkipLog(),
-  getPlayCtrl: () => playCtrl, closeViewsNote, sizeFigures, evalKagomeStatus, wovenKind, paneBuild, say, address, touch,
+  getPlayCtrl: () => playCtrl, closeViewsNote, hostFoot: () => chromeUI.hostFoot(), sizeFigures, evalKagomeStatus, wovenKind, paneBuild, say, address, touch,
   setCollarFor: (v) => { collarFor = v; }, setScStale: (v) => { scStale = v; }, setDirty2: (v) => { dirty2 = v; }, request,
   onSetPrint: (kind, exact) => setPrint(kind, exact),
   openTimeColor: () => tcDialog.open(),
@@ -1787,7 +1792,7 @@ const inputUI = installPageInputListeners({
   movePattern, settleAll, panePush, refreshPreview, address, handOnPlay, unslide, clearGlide: () => { glide = null; },
   setGoCaught: (v) => { goCaught = v; }, setMain, setDecompose, setInfo, setPageHelp, zipUp, unfoldUp,
   bookWalks: () => bookWalks(), bookGo: catalogUI.bookGo, infoUp, fullAddress, flatChartOf, activeChart, setChart,
-  decode, openLook, holdTier: pageFidelity.holdTier, setScreenWatch: pageFidelity.setScreenWatch,
+  decode, openLook, holdTier: pageFidelity.holdTier, setScreenWatch: pageFidelity.setScreenWatch, setTopline: pageFidelity.setTopline,
   getToyAsked: () => toyAsked, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, fitMain, sizeLatencyCanvas,
   isPrintMenuOpen: printMenuUI.isPrintMenuOpen, closePrintMenu, isFull: chromeUI.isFull, setFull,
   isTimeColorOpen: () => tcDialog.isOpen(), closeTimeColor: () => tcDialog.close(true),

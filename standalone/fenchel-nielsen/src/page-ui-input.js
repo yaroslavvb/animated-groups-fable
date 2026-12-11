@@ -13,7 +13,8 @@ import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { tcSummary } from './tc-ui.js';
 import { toyOf } from './toy.js';
 import { createFamous, sigTextOf, SWIPE } from './famous.js';
-import { SLIDE, slideThrough, runSlide } from './slide.js';
+import { runBookSlide } from './slide.js';
+import { parseToplineParam } from './page-meter.js';
 import { parseSyncConfig } from './vsync.js';
 import { parseTierConfig } from './governor.js';
 
@@ -504,21 +505,18 @@ export function createCatalogAndBook(deps) {
     if (bookSlide) { const s = bookSlide; bookSlide = null; s.cancel(); return bookStep(dir); }
     const w = famous.isWarm() ? famous.where() : null, width = slot ? slot.clientWidth : 0;
     if (still || !slot || !win || !width || document.hidden || !w || !(dir < 0 ? w.before : w.after)) return bookStep(dir);
-    let swapped = false;
-    const g = document.getElementById('fn-slide-blur-g');
-    const put = (x, sigma) => {
+    const put = (x, opacity) => {
       slot.style.transform = x ? `translate3d(${x.toFixed(2)}px, 0, 0)` : '';
-      slot.style.filter = sigma > 0 ? 'url(#fn-slide-blur)' : '';
-      if (g) g.setAttribute('stdDeviation', `${sigma.toFixed(2)} 0`);
+      slot.style.opacity = opacity < 0.999 ? opacity.toFixed(3) : '';
     };
-    const swap = () => { if (!swapped) { swapped = true; bookStep(dir); } };
     win.dataset.sliding = '1';
     bookSlides++;
-    const run = runSlide({
-      width, ms: SLIDE.through, stall: SLIDE.stall, ease: (u) => Math.max(0, Math.min(1, u)),
-      way: (p) => { const a = slideThrough(dir, width, p); return a.next ? 2 * width - Math.abs(a.x) : Math.abs(a.x); },
-      place: (p, sigma) => { const a = slideThrough(dir, width, p); if (a.next) swap(); put(a.x, p >= 1 ? 0 : sigma); },
-      done: () => { swap(); put(0, 0); delete win.dataset.sliding; if (bookSlide === run) bookSlide = null; },
+    const run = runBookSlide({
+      dir,
+      width,
+      place: put,
+      swap: () => { bookStep(dir); },
+      done: () => { put(0, 1); delete win.dataset.sliding; if (bookSlide === run) bookSlide = null; },
     });
     bookSlide = run.running() ? run : null;
     return true;
@@ -672,6 +670,39 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, 
   return { pathPop, shareLink };
 }
 
+/**
+ * Compute responsive print-menu height clamp and 2-column compact fallback so bottom entries (Geodesics, Ripples)
+ * are never silently clipped off-screen or behind invisible iPadOS scrollbars.
+ */
+export function computePrintMenuLayout({
+  top = 0,
+  bottom = 0,
+  height = 0,
+  scrollHeight = 0,
+  clientHeight = 0,
+  viewHeight = 0,
+  hostFoot = 0,
+  opensDown = false,
+  canCompact = false,
+} = {}) {
+  const viewBottom = Math.max(120, viewHeight - Math.max(0, hostFoot) - 6);
+  if (height > 0 && top < 4) {
+    return { compact: false, maxHeight: Math.max(120, Math.floor(height + top - 4)) };
+  }
+  if (opensDown && height > 0) {
+    const availDown = Math.max(120, Math.floor(viewBottom - top));
+    const overflowsVp = bottom > viewBottom;
+    const clippedByScroll = scrollHeight > clientHeight + 2;
+    if (canCompact && (overflowsVp || clippedByScroll || scrollHeight > availDown)) {
+      return { compact: true, maxHeight: null };
+    }
+    if (overflowsVp) {
+      return { compact: false, maxHeight: availDown };
+    }
+  }
+  return { compact: false, maxHeight: null };
+}
+
 export function createPrintMenuUI(deps) {
   const {
     $,
@@ -696,6 +727,7 @@ export function createPrintMenuUI(deps) {
     getSkipLog,
     getPlayCtrl,
     closeViewsNote,
+    hostFoot,
     sizeFigures,
     evalKagomeStatus,
     wovenKind,
@@ -826,6 +858,50 @@ export function createPrintMenuUI(deps) {
     }
     if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }
   }
+  function placePrintMenu() {
+    if (!printMenuOpen || !printMenuEl) return;
+    if (typeof hostFoot === 'function') hostFoot();
+    printMenuEl.style.maxHeight = '';
+    delete printMenuEl.dataset.compact;
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(printMenuEl) : null;
+    const hostFootPx = typeof getComputedStyle === 'function' && typeof document !== 'undefined'
+      ? (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0)
+      : 0;
+    const box = printMenuEl.getBoundingClientRect();
+    const pickBox = printPickBtn ? printPickBtn.getBoundingClientRect() : null;
+    const opensDown = (pickBox && pickBox.height > 0)
+      ? (box.top >= pickBox.top - 4)
+      : (!!cs && cs.bottom === 'auto' && cs.top !== 'auto');
+    const layout = computePrintMenuLayout({
+      top: box.top,
+      bottom: box.bottom,
+      height: box.height,
+      scrollHeight: printMenuEl.scrollHeight,
+      clientHeight: printMenuEl.clientHeight,
+      viewHeight: typeof window !== 'undefined' ? window.innerHeight : 0,
+      hostFoot: hostFootPx,
+      opensDown,
+      canCompact: opensDown && ((printMenuEl.parentElement && printMenuEl.parentElement.clientWidth) || 0) >= 260,
+    });
+    if (layout.compact) {
+      printMenuEl.dataset.compact = '1';
+      const box2 = printMenuEl.getBoundingClientRect();
+      const layout2 = computePrintMenuLayout({
+        top: box2.top,
+        bottom: box2.bottom,
+        height: box2.height,
+        scrollHeight: printMenuEl.scrollHeight,
+        clientHeight: printMenuEl.clientHeight,
+        viewHeight: typeof window !== 'undefined' ? window.innerHeight : 0,
+        hostFoot: hostFootPx,
+        opensDown,
+        canCompact: false,
+      });
+      if (layout2.maxHeight !== null) printMenuEl.style.maxHeight = `${layout2.maxHeight}px`;
+    } else if (layout.maxHeight !== null) {
+      printMenuEl.style.maxHeight = `${layout.maxHeight}px`;
+    }
+  }
   function openPrintMenu(focusItem = false) {
     if (!printMenuEl || !printPickBtn) return;
     closeViewsNote(false);
@@ -833,11 +909,9 @@ export function createPrintMenuUI(deps) {
     syncPrintUI();
     printMenuOpen = true;
     printMenuEl.hidden = false;
-    // (on a small phone the list, which opens upwards from the bar, would stand out over the top of the screen with
-    // its eight prints and the Jets' two lines: there it is no taller than the room over the bar, and scrolls)
-    printMenuEl.style.maxHeight = '';
-    const box = printMenuEl.getBoundingClientRect();
-    if (box.height > 0 && box.top < 4) printMenuEl.style.maxHeight = `${Math.max(120, Math.floor(box.height + box.top - 4))}px`;
+    // Clamp upward-opening phone menus at the top edge and downward-opening landscape iPad menus at the bottom edge
+    // (switching downward landscape touch menus to 2 columns when tight so Geodesics & Ripples are never clipped).
+    placePrintMenu();
     printPickBtn.setAttribute('aria-expanded', 'true');
     const skipLog = getSkipLog();
     if (skipLog) skipLog.recordEvent('print-menu', { to: 'open' });
@@ -851,7 +925,7 @@ export function createPrintMenuUI(deps) {
     if (!printMenuOpen) return;
     setPrintTuning(false);
     printMenuOpen = false;
-    if (printMenuEl) { printMenuEl.hidden = true; printMenuEl.style.maxHeight = ''; }
+    if (printMenuEl) { printMenuEl.hidden = true; printMenuEl.style.maxHeight = ''; delete printMenuEl.dataset.compact; }
     if (printPickBtn) printPickBtn.setAttribute('aria-expanded', 'false');
     const skipLog = getSkipLog();
     if (skipLog) skipLog.recordEvent('print-menu', { to: 'close' });
@@ -942,6 +1016,7 @@ export function createPrintMenuUI(deps) {
     if (!(ev.target instanceof Element)) return;
     if (printMenuOpen && !ev.target.closest('#print-menu') && !ev.target.closest('#print-pick')) closePrintMenu(false);
   }, true);
+  if (typeof window !== 'undefined') window.addEventListener('resize', placePrintMenu, { passive: true });
 
   return {
     getViscosity,
@@ -1085,6 +1160,7 @@ export function installPageInputListeners(deps) {
     openLook,
     holdTier,
     setScreenWatch,
+    setTopline,
     getToyAsked,
     setToyAsked,
     toyDue,
@@ -1276,6 +1352,7 @@ export function installPageInputListeners(deps) {
 
   window.addEventListener('hashchange', () => {
     { const scr = parseSyncConfig(location.search, location.hash).screen; if (scr !== null) setScreenWatch(scr); }
+    { const tl = parseToplineParam('', location.hash); if (tl !== null && typeof setTopline === 'function') setTopline(tl, false); }
     { const tCfg = parseTierConfig('', location.hash); if (tCfg.explicit) holdTier(tCfg.mode === 'manual' ? tCfg.tier : 'auto'); }
     let h = location.hash.slice(1);
     try { h = decodeURIComponent(h); } catch { /* as it is */ }

@@ -10,9 +10,68 @@ import { parseSyncConfig } from './vsync.js';
 import { sigText } from './model.js';
 import { euclidSubtype } from './euclid-chart.js';
 
+/**
+ * True when an overlay 3D guest view (Unfold `#unfc` or Zip `#zipc`) owns `#stage3` and `#c3` is veiled/hidden.
+ * Prevents probing the cleared/veiled `#c3` WebGL backbuffer and emitting false `content-vanished` anomalies.
+ */
+export function isSurfaceGuestActive({
+  rootEl = null,
+  c3El = null,
+  uiFlags = null,
+  stage = null,
+  isGuestOpaque3 = null,
+  unfView = null,
+  zipView = null,
+} = {}) {
+  if (uiFlags && (uiFlags.unfoldOpen || uiFlags.zipOpen)) return true;
+  if (unfView && typeof unfView.isOpen === 'function' && unfView.isOpen()) return true;
+  if (zipView && typeof zipView.isOpen === 'function' && zipView.isOpen()) return true;
+  if (typeof isGuestOpaque3 === 'function' && isGuestOpaque3()) return true;
+  if (stage && typeof stage.veiled === 'function' && stage.veiled()?.on) return true;
+  if (rootEl?.classList && (rootEl.classList.contains('unf-open') || rootEl.classList.contains('zip-open'))) return true;
+  const host = c3El?.parentElement || null;
+  const guest = host?.dataset?.guest || '';
+  if (guest === 'unf' || guest === 'zip') return true;
+  if (host && typeof host.querySelector === 'function') {
+    const unf = host.querySelector('#unfview');
+    const zip = host.querySelector('#zipview');
+    if ((unf && !unf.hidden) || (zip && !zip.hidden)) return true;
+  }
+  return false;
+}
+
+export function resolveActiveSurfaceCanvas(opts = {}) {
+  const { rootEl = null, c3El = null, uiFlags = null, unfView = null, zipView = null } = opts;
+  const host = c3El?.parentElement || null;
+  const guestAttr = host?.dataset?.guest || '';
+  const unfOpen = Boolean(
+    uiFlags?.unfoldOpen
+    || (unfView && typeof unfView.isOpen === 'function' && unfView.isOpen())
+    || rootEl?.classList?.contains('unf-open')
+    || guestAttr === 'unf'
+    || (host?.querySelector && (() => { const u = host.querySelector('#unfview'); return !!(u && !u.hidden); })()),
+  );
+  if (unfOpen) {
+    const canvas = (host?.querySelector && host.querySelector('#unfc, #unf')) || null;
+    return { canvas, guest: 'unf' };
+  }
+  const zipOpen = Boolean(
+    uiFlags?.zipOpen
+    || (zipView && typeof zipView.isOpen === 'function' && zipView.isOpen())
+    || rootEl?.classList?.contains('zip-open')
+    || guestAttr === 'zip'
+    || (host?.querySelector && (() => { const z = host.querySelector('#zipview'); return !!(z && !z.hidden); })()),
+  );
+  if (zipOpen) {
+    const canvas = (host?.querySelector && host.querySelector('#zipc')) || null;
+    return { canvas, guest: 'zip' };
+  }
+  return { canvas: c3El || null, guest: null };
+}
+
 export function createPageFidelity(deps) {
   const {
-    rootEl, fpsBtn, fpsCanvas, c2El, c3El, isDark,
+    rootEl, fpsBtn, fpsHideBtn, fpsCanvas, c2El, c3El, isDark,
     getModel, getPrint, getDisc, getFluid, getChainGl, getMotionPacer, getStage, getPaneBridge, getPane,
     getPlayCtrl, getFluidInitStats, getFstate, getLodGov, getGlide, getPendingSlide, getSlideUntil,
     getSlideSettleFrames, decSlideSettleFrames, getFrameDrawCount, getLastFrameBlurred, getLastWheelAt,
@@ -73,12 +132,30 @@ export function createPageFidelity(deps) {
     if (skipLog) skipLog.refreshDevice();
   }
 
+  const surfaceGuestActiveNow = () => isSurfaceGuestActive({
+    rootEl,
+    c3El,
+    uiFlags: getUiFlagsFn ? getUiFlagsFn() : null,
+    stage: getStage(),
+    isGuestOpaque3: deps.isGuestOpaque3,
+    unfView: typeof deps.getUnfView === 'function' ? deps.getUnfView() : null,
+    zipView: typeof deps.getZipView === 'function' ? deps.getZipView() : null,
+  });
+
+  const activeSurfaceCanvasNow = () => resolveActiveSurfaceCanvas({
+    rootEl,
+    c3El,
+    uiFlags: getUiFlagsFn ? getUiFlagsFn() : null,
+    unfView: typeof deps.getUnfView === 'function' ? deps.getUnfView() : null,
+    zipView: typeof deps.getZipView === 'function' ? deps.getZipView() : null,
+  });
+
   const meter = createPageMeter({
-    rootEl, fpsBtn, fpsCanvas, isDark,
+    rootEl, fpsBtn, fpsHideBtn, fpsCanvas, isDark,
     getModel, getPrint, getDisc, getFluid, getChainGl, getMotionPacer,
     getGovernor: () => governor, getSkipLog: () => skipLog, getTimes,
     getC2El: () => c2El, getC3El: () => c3El, getFrameDrawCount,
-    isInTick, isShown2, isShown3, fluidy, activeChart, fitMain,
+    isInTick, isShown2, isShown3, isSurfaceGuestActive: surfaceGuestActiveNow, fluidy, activeChart, fitMain,
     onEndPatternStreak: () => { lastActiveAt = 0; idleTicks = 0; },
     onGlReady: (gl) => syncLateGlDevice(gl),
     getIsMobile: () => isMobileFidelityDevice(),
@@ -88,7 +165,7 @@ export function createPageFidelity(deps) {
       return !!(disc.moving() || disc.holding() || getGlide() || playCtrl.getPlay() || getPendingSlide());
     },
     requestSurfaceRedraw: () => {
-      if (isShown3()) { deps.markDirty3?.(); getStage()?.request?.(); request('probe'); }
+      if (isShown3() && !surfaceGuestActiveNow()) { deps.markDirty3?.(); getStage()?.request?.(); request('probe'); }
     },
   });
 
@@ -154,11 +231,13 @@ export function createPageFidelity(deps) {
     const dGm = disc?.getGpuMetrics?.() || null;
     if (dGm) return dGm;
     if (isShown3() && !isShown2()) {
+      const surf = activeSurfaceCanvasNow();
+      const surfEl = surf.canvas || c3El;
       return {
-        source: 'gl3', gpuMs: 0, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
+        source: surf.guest ? `gl3-${surf.guest}` : 'gl3', gpuMs: 0, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
         totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
         timerSupported: false,
-        renderW: c3El?.width || 0, renderH: c3El?.height || 0,
+        renderW: surfEl?.width || 0, renderH: surfEl?.height || 0,
       };
     }
     if (isShown2() && (c2El?.width > 0 || getFrameDrawCount() > 0)) {
@@ -526,8 +605,12 @@ export function createPageFidelity(deps) {
       }
       disc.clearGlFrameDrawn?.();
     } else if (shown3Now && !shown2Now && drewSurface3ThisFrame) {
-      const st3Now = stage?.loopState?.(t);
-      maybeScheduleSurfaceProbe({ moving: !!st3Now?.animating, drawn: true, t });
+      if (surfaceGuestActiveNow()) {
+        meter.clearSurfaceProbe?.();
+      } else {
+        const st3Now = stage?.loopState?.(t);
+        maybeScheduleSurfaceProbe({ moving: !!st3Now?.animating, drawn: true, t });
+      }
     }
 
     if (isFluidNow || activeDraw) {
@@ -601,7 +684,7 @@ export function createPageFidelity(deps) {
           tabReturnMs: Number.isFinite(info.hiddenMs) ? Math.round(info.hiddenMs) : 0,
           severity: info.reload ? 'high' : 'low', source: print ? print.kind : '',
         });
-        if (isShown3()) { deps.markDirty3?.(); getStage()?.request?.(); request('tab-return'); }
+        if (isShown3() && !surfaceGuestActiveNow()) { deps.markDirty3?.(); getStage()?.request?.(); request('tab-return'); }
         triggerImmediateProbe();
       },
       onNoopClick: (detail) => {

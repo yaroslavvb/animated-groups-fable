@@ -617,7 +617,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const domProbe = buildDomOpts(o, {
             W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', ground, edge, dark, ribbon: RIB,
             byF, rims: sc.rims, colors: o.colors, selC, selK, n,
-            motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+            motion: o.motion || null, cones: conesShown, mark: null, ink, mirrorInk: o.mirrorInk || null,
             funnels: null, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: null,
             orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
             gap: o.gap || 0.5, levelGap: o.levelGap || 0,
@@ -641,8 +641,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               const hasNames = !!(o.names && o.names.some(Boolean));
               const hasPreview = !!(o.preview && o.preview.a);
               const hasRing = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
+              const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
               const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';
-              if (glCones && glLines && glSegs && !hasNames && !hasPreview && !hasRing && !(marksOff && chosen)) {
+              if (glCones && glLines && glSegs && !hasNames && !hasPreview && !hasRing && !hasSelOverlay && !(marksOff && chosen)) {
                 const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
                 if (c2RimKey !== rimKey) {
                   resetBaseCtx();
@@ -659,7 +660,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               c2RimKey = ''; lastPatScale = 1.0;
               resetBaseCtx();
               ctx = baseCtx;
-              drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones, glDrewLines: glLines, glDrewSegs: glSegs });
+              drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones && !hasSelOverlay, glDrewLines: glLines, glDrewSegs: glSegs });
               return;
             }
           }
@@ -715,7 +716,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ensureDomainGLPass();
       if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
         syncChainGLSize();
-        const domOpts = buildDomOpts(o, commonGLOpts);
+        const domOpts = buildDomOpts(o, { ...commonGLOpts, mark: null });
         const domRes = domainGLPass.render(domOpts);
         if (domRes && domRes.rendered) {
           usedGL = true;
@@ -745,7 +746,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             ? eMaxTravelPx(effMotion.X, effMotion.open, W, H, cx, cy, D.scaleE) >= 1.5
             : psuMaxTravel(effMotion.X, effMotion.open) * (isUhp ? G.S : Rpx) >= 1.5)
         );
-        glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !selC.size && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);
+        glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);
         if (glChain || glWeave || glCommas) {
           usedGL = chainGL.render({
             ...commonGLOpts,
@@ -877,7 +878,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const hasIdeal = !glDrewIdeal && !!(o.kind === 'H' && idealShown && idealShown.length);
       const rest = o.rest === undefined ? true : !!o.rest;
       const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || (rest && o.names.some(Boolean))));
-      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder) {
+      const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
+      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {
         const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);
         if (c2RimKey !== rimKey) {
           resetBaseCtx();
@@ -927,7 +929,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       sc, n, byF, selC, selK, RIB,
       conesShown, linesShown, segsShown, glidesShown, idealShown,
       funnels, showRungs,
-      usedGL, glWeave, glCommas, glDrewCones, glDrewLines, glDrewSegs, glDrewIdeal, hasRingOrder,
+      usedGL, isDomainGL: lastRenderPath === 'domain-gl', glWeave, glCommas, glDrewCones, glDrewLines, glDrewSegs, glDrewIdeal, hasRingOrder,
       commaStats, markStats, tags,
     };
     const funnelArt = painter2D.paintPattern(ctx, p2d);

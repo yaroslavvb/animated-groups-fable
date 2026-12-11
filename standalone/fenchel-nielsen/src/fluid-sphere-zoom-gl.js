@@ -399,9 +399,9 @@ function transpose3(M) {
  */
 export function createFluidSphereZoomGL(
   gl,
-  { velFmt, dyeFmt, scalarFmt, lutFmt = null, isPhone = false, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
+  { velFmt, dyeFmt, scalarFmt, lutFmt = null, isPhone = false, simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
-  const SIM_RES = isPhone ? 128 : 192;
+  const SIM_RES = Number.isFinite(simRes) && simRes >= 96 ? Math.round(simRes) : (isPhone ? 128 : 192);
   const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
   const PRESSURE_ITERS = isPhone ? 8 : 10;
   const DETAIL_TAU = 0.45;
@@ -799,7 +799,7 @@ export function createFluidSphereZoomGL(
     composite({
       targetFbo = null, wPx, hPx, W, H, cx, cy, Rpx, curDpr = 1, chart = 'globe', zoom = 1,
       dark = false, picToDom = null, simTime = 0, filter = 0, open = 0,
-      motionAlpha = -1, nTaps = -1, activePlay = false,
+      motionAlpha = -1, nTaps = -1, activePlay = false, dyeOnly = false,
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0) || !(st.blendAlpha > 0.002)) { lastEffBlend = 0; return false; }
       let motionFade = 1;
@@ -850,6 +850,7 @@ export function createFluidSphereZoomGL(
       gl.uniform1f(compositeP.u.uChildDyeRes, DYE_RES);
       gl.uniform1i(compositeP.u.uFilter, filter ? 1 : 0);
       gl.uniform1f(compositeP.u.uSimTime, simTime);
+      if (compositeP.u.uDyeOnly != null) gl.uniform1i(compositeP.u.uDyeOnly, dyeOnly ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disable(gl.BLEND);
       gl.bindTexture(gl.TEXTURE_2D, null);

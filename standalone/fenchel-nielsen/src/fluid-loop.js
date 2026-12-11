@@ -999,7 +999,8 @@ export function createFluidLoop(deps) {
     const zoomRate = prevZoom !== null ? Math.abs(Math.log(curZoom / Math.max(1e-6, prevZoom))) / Math.max(1e-3, stepSec) : 0;
     const velAlpha = Math.max(0, Math.min(1, (px60 - 1.5) / 8.5));
     const zoomAlpha = Math.max(0, Math.min(1, (zoomRate - 0.35) / 1.8));
-    const targetAlpha = Math.max(velAlpha, zoomAlpha, movingTouch ? 0.45 : 0);
+    const touchFloor = movingTouch && px60 >= 2.5 ? Math.min(0.45, 0.20 + (px60 - 2.5) * 0.04) : 0;
+    const targetAlpha = Math.max(velAlpha, zoomAlpha, touchFloor);
     const dtMs = Math.max(0, Math.min(100, stepSec * 1000));
     if (targetAlpha >= motionEnv) {
       motionEnv = targetAlpha;

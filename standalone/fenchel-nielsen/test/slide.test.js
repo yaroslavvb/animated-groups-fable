@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SLIDE, GLIDE, slideEase, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slideThrough, slidePace, runSlide, glideLeft, glidePace, glidePlan, glideBlur, glideTop, glideThrift } from '../src/slide.js';
+import fs from 'node:fs';
+import { SLIDE, GLIDE, BOOK_SLIDE, slideEase, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slideThrough, slidePace, runSlide, runBookSlide, glideLeft, glidePace, glidePlan, glideBlur, glideTop, glideThrift } from '../src/slide.js';
 
 test('the push eases from 0 to 1, quick at first, and never back', () => {
   assert.equal(slideEase(0), 0); assert.equal(slideEase(1), 1); assert.equal(slideEase(-1), 0); assert.equal(slideEase(2), 1);
@@ -290,4 +291,137 @@ test('a finger\'s pace across is taken from its last tenth of a second, and is n
   assert.equal(slidePace(pts, 80 + GLIDE.rest + 1), 0, 'let go after it lay still: none');
   assert.equal(slidePace(pts, 1000), 0);
   assert.equal(slidePace(pts), -1.5, 'asked without the time it let go: the pace of its moves');
+});
+
+test('runBookSlide: decoupled compositor-only slide-out -> off-screen swap + 1 rAF paint settle -> slide-in spans 24+ smooth frames with zero big post-swap jump (14:43:14)', () => {
+  assert.equal(BOOK_SLIDE.outMs, 180);
+  assert.equal(BOOK_SLIDE.inMs, 240);
+  assert.equal(BOOK_SLIDE.stall, 18);
+
+  for (const dir of [1, -1]) {
+    const F = fake();
+    const frames = [];
+    let swaps = 0, dones = 0, swappedAtIdx = -1;
+    const r = runBookSlide({
+      dir,
+      width: 900,
+      place: (x, op) => frames.push({ x, op, swapped: swaps > 0 }),
+      swap: () => { swaps++; swappedAtIdx = frames.length; },
+      done: () => { dones++; },
+      raf: F.raf,
+      caf: F.caf,
+      clock: F.clock,
+    });
+    assert.equal(r.running(), true);
+    assert.equal(swaps, 0, 'swap must not run before slide-out finishes');
+    for (let k = 0; k < 60 && r.running(); k++) F.step(1000 / 60);
+    assert.equal(r.running(), false);
+    assert.equal(swaps, 1, 'swap called exactly once');
+    assert.equal(dones, 1, 'done called exactly once');
+    assert.deepEqual(frames[frames.length - 1], { x: 0, op: 1, swapped: true });
+
+    const outFrames = frames.slice(0, swappedAtIdx);
+    const inFrames = frames.slice(swappedAtIdx);
+    assert.ok(outFrames.length >= 10, `dir=${dir}: slide-out spans >= 10 frames (${outFrames.length})`);
+    assert.ok(inFrames.length >= 14, `dir=${dir}: slide-in spans >= 14 frames (${inFrames.length})`);
+    assert.ok(outFrames.length + inFrames.length >= 24, `dir=${dir}: total spans 24+ smooth frames (${outFrames.length + inFrames.length})`);
+    // Slide-out goes monotonically from 0 toward -dir*width
+    for (let i = 1; i < outFrames.length; i++) {
+      assert.ok(outFrames[i].x * -dir >= outFrames[i - 1].x * -dir - 1e-9, 'out monotonic');
+    }
+    assert.equal(outFrames[outFrames.length - 1].x, -dir * 900, 'off-screen at swap');
+    assert.equal(outFrames[outFrames.length - 1].op, 0, 'invisible at swap');
+    // Slide-in starts off-screen at +dir*width, opacity 0, then moves monotonically to 0
+    assert.equal(inFrames[0].x, dir * 900);
+    assert.equal(inFrames[0].op, 0);
+    for (let i = 1; i < inFrames.length; i++) {
+      assert.ok(inFrames[i].x * dir <= inFrames[i - 1].x * dir + 1e-9, 'in monotonic');
+    }
+  }
+
+  // Heavy 150ms WebGL swap/first-paint stall must NOT jump 25% of slide-in
+  {
+    const F = fake();
+    const inX = [];
+    let swapped = false;
+    const r = runBookSlide({
+      dir: 1,
+      width: 1000,
+      place: (x, op) => { if (swapped && op > 0) inX.push(x); },
+      swap: () => { swapped = true; },
+      done: () => {},
+      raf: F.raf,
+      caf: F.caf,
+      clock: F.clock,
+    });
+    for (let k = 0; k < 20 && !swapped; k++) F.step(1000 / 60);
+    assert.equal(swapped, true);
+    // Simulate 150ms heavy WebGL canvas creation/paint stall across the off-screen hold rAF and first slide-in tick
+    F.step(150);
+    F.step(120);
+    F.step(120);
+    // Because slide-in uses stall=18ms over 240ms, first visible frame moves at most ~15% from 1000px (x > 840)
+    assert.ok(inX.length >= 1 && inX[0] > 840, `first visible slide-in frame stays near edge after heavy stall: x=${inX[0]}`);
+    for (let k = 0; k < 60 && r.running(); k++) F.step(1000 / 60);
+    assert.equal(r.running(), false);
+  }
+
+  // Cancel during slide-out, during off-screen hold rAF, and during slide-in swaps once and cleans up
+  for (const cancelAt of ['out', 'hold', 'in']) {
+    const F = fake();
+    let swaps = 0, dones = 0, last = null;
+    const r = runBookSlide({
+      dir: 1,
+      width: 800,
+      place: (x, op) => { last = { x, op }; },
+      swap: () => { swaps++; },
+      done: () => { dones++; },
+      raf: F.raf,
+      caf: F.caf,
+      clock: F.clock,
+    });
+    if (cancelAt === 'out') {
+      F.step(16); F.step(16);
+    } else if (cancelAt === 'hold') {
+      for (let k = 0; k < 20 && swaps === 0; k++) F.step(1000 / 60);
+      assert.equal(swaps, 1);
+    } else {
+      for (let k = 0; k < 20 && swaps === 0; k++) F.step(1000 / 60);
+      F.step(16); F.step(16); F.step(16);
+    }
+    r.cancel();
+    r.cancel();
+    F.step(16);
+    assert.equal(r.running(), false, `cancel(${cancelAt}) stops slide`);
+    assert.equal(swaps, 1, `cancel(${cancelAt}) swaps exactly once`);
+    assert.equal(dones, 1, `cancel(${cancelAt}) calls done exactly once`);
+    assert.deepEqual(last, { x: 0, op: 1 });
+  }
+
+  // Reduced motion completes synchronously
+  {
+    let swaps = 0, dones = 0, last = null;
+    const r = runBookSlide({
+      dir: 1,
+      width: 800,
+      still: true,
+      place: (x, op) => { last = { x, op }; },
+      swap: () => { swaps++; },
+      done: () => { dones++; },
+      raf: () => { throw new Error('no raf when still'); },
+    });
+    assert.equal(r.running(), false);
+    assert.equal(swaps, 1);
+    assert.equal(dones, 1);
+    assert.deepEqual(last, { x: 0, op: 1 });
+  }
+
+  // Source contract: bookGo drops per-frame SVG/CSS filter blur on #slot-main and uses compositor-only transform + opacity
+  const uiSrc = fs.readFileSync(new URL('../src/page-ui-input.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
+  const bookGoSlice = uiSrc.slice(uiSrc.indexOf('function bookGo'), uiSrc.indexOf('if (famous)'));
+  assert.ok(bookGoSlice.includes('runBookSlide'), 'bookGo uses decoupled runBookSlide');
+  assert.ok(!bookGoSlice.includes('fn-slide-blur'), 'bookGo must not mutate SVG blur filter per rAF');
+  assert.ok(!bookGoSlice.includes('style.filter'), 'bookGo must not set CSS filter on live WebGL slot');
+  assert.match(css, /\.win\[data-sliding\]\s+\.slot-main\s*\{\s*will-change:\s*transform,\s*opacity;\s*\}/);
 });

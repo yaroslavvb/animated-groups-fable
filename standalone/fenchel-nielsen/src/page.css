@@ -33,6 +33,11 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .fps-row { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40; flex: none; display: flex; align-items: center; margin: 0; height: 16px; pointer-events: none; }
 .fps-meter { display: inline-flex; flex: 0 1 412px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 412px) - 8px), transparent var(--fps-tab, 412px)); cursor: pointer; line-height: 0; pointer-events: auto; }
 .fps-meter canvas { display: block; width: 100%; height: 16px; }
+.fps-hide { position: absolute; top: 0; left: min(calc(100% - 16px), var(--fps-tab, 320px)); display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: var(--ground); color: var(--faint); font-size: 13px; line-height: 1; opacity: 0.65; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.fps-hide::after { content: ""; position: absolute; inset: -6px 0 -6px -2px; }
+.fps-hide:focus-visible, .fps-hide:active { opacity: 1; color: var(--ink); }
+@media (hover: hover) { .fps-hide:hover { opacity: 1; color: var(--ink); background: var(--card); } }
+html.full .fps-hide { display: none; }
 html.no-topline .fps-row { display: none; }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
@@ -215,7 +220,7 @@ html.no-topline .fps-row { display: none; }
 }
 @media (max-width: 380px) { .win-bar .tab { font-size: 13px; padding: 0 3px; } .win-bar { gap: 6px 4px; padding: 6px 4px; } }
 @media (max-width: 345px) { .win-bar { row-gap: 3px; justify-content: flex-end; } .win-bar .head-gap { display: block; flex: 0 0 100%; height: 0; } }
-.win-foot { position: relative; }
+.win-foot { position: relative; z-index: 12; }
 
 /* Decomposition bench & stage slots */
 .bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
@@ -267,7 +272,11 @@ html.no-topline .fps-row { display: none; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar .tab { flex: 1 1 44px; min-width: 34px; padding: 0 4px; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar .btn-icon { flex: 0 1 38px; min-width: 30px; }
   html:not([data-simple="1"]):not(.toy) .app .custom-pop { position: static; max-width: none; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-  html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { top: 50px; bottom: auto; right: 6px; max-height: min(480px, calc(100vh - 180px)); }
+  html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { top: 50px; bottom: auto; right: 6px; max-height: min(480px, calc(100vh - 180px - var(--host-foot, 0px))); }
+  @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { max-height: min(480px, calc(100dvh - 180px - var(--host-foot, 0px))); } }
+  html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu[data-compact="1"] { left: 6px; right: 6px; min-width: 0; max-width: calc(100% - 12px); display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; }
+  html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-opt { padding: 6px 8px; gap: 6px; }
+  html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-tc, html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-visc { grid-column: 1 / -1; }
   html:not([data-simple="1"]):not(.toy) .app .win-foot .views-note { --views-flip: none; top: calc(100% + 6px); bottom: auto; left: auto; right: 6px; width: min(224px, calc(100% - 12px)); max-height: calc(100vh - 190px - var(--host-foot, 0px)); }
   @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy) .app .win-foot .views-note { max-height: calc(100dvh - 190px - var(--host-foot, 0px)); } }
   @media (max-height: 560px) {
@@ -546,7 +555,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .famous-body { position: relative; }
 /* (the page's own picture on its way out and in, at a step of the head's arrows: nothing of it is seen outside its box) */
 .win[data-sliding] { overflow: hidden; }
-.win[data-sliding] .slot-main { will-change: transform; }
+.win[data-sliding] .slot-main { will-change: transform, opacity; }
 .famous-ghost { position: absolute; margin: 0; pointer-events: none; }
 .famous-board, .famous-ghost { will-change: transform; }
 .famous-gliding { will-change: transform, filter; }
