@@ -2002,7 +2002,10 @@ section('the print is chosen from a list: prints and cuts', async () => {
   // (the prints that stand still: the Fluid, the Jets, the Geodesics, the Ripples and the Clocks are never the same picture twice)
   for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets' && x !== 'geodesics' && x !== 'waves' && x !== 'clocks')) {
     await L.click('#startover'); await L.waitForFunction(() => window.fn.state().cuts.length === 0 && !window.fn.state().moving);
-    await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
+    await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k);
+    // (the pointer is taken off the picture: the list is a row longer since the Clocks came, and where the pointer is
+    // left after a choice it may now rest on a figure, which the page then marks)
+    await L.mouse.move(4, 4); await waitFrames(L, 3);
     await snap(L, 'k0');
     await L.evaluate(() => window.fn.choose({ f: 0 })); await waitFrames(L, 2);
     await snap(L, 'k0s');

@@ -15380,9 +15380,13 @@ one): the offset cannot be read off it.
   its neighbour's times the wall's (the same count the Jets' copies are laid by, `tc.walls`).
 - **On the screen** (`src/clocks-view.js`): a canvas of its own under the pane's marks; every comma is a polygon
   of points of the model carried to the screen one by one, so a comma far out in the disc is the disc's picture
-  of a comma. Large ones have 40 points, smaller ones 20 or 10, and under 2.4 px a copy is a dot. All the empty
-  commas are one path, the full parts one path for each kind of copy: 2 ms a frame on `∗632` (108 commas), 7 ms
-  on `∗237` (600 commas and 1 300 dots), on the mini.
+  of a comma. One that reaches more than 22 px has 40 points, smaller ones 20 or 10, and under 2.4 px a copy is a
+  dot. The commas' places on the screen are worked out once for a view; a frame then draws all the empty commas as
+  one kept path and the full parts from those places, one path for each kind of copy: 0.5 ms a frame on `∗632`
+  (120 commas), 5 ms on `∗237` (2 000 copies), on the mini.
+- **While the picture is moved** the places are worked out at every frame, so then the copies under 3.2 px are
+  left out and the small ones have fewer points (7 ms a frame on `∗237`, 2 ms on `3333`); they come back 120 ms
+  after it rests. The commas are drawn in the very frame the pane draws its marks in, once.
 - **The copy under the middle keeps its kind** while the picture is panned over many tiles, and from the Jets to
   the Clocks and back: the picture is carried into the piece's frame through `tcViewInto`, and where the Jets'
   fluid holds this assignment the Clocks count by the fluid's own plan.
