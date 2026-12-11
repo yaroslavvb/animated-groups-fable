@@ -2,6 +2,14 @@
 
 Older changelog entries moved verbatim from [`AGENTS.md`](AGENTS.md) so the newest 15 remain inline.
 
+- **2026-12-03 (Thu, week 49)** — WebKit point under `# 120 Hz smoothness & headless verification`: added the fix to the 29 Nov record:
+  - Fenchel–Nielsen's `src/frame-clock.js` (`f4eb7337`);
+  - spacesheep issue #2271 and PR #2272, the same script for every space;
+  - the evidence space;
+  - that a Playwright `evaluate` or screenshot in the frame lifts the throttle.
+
+  *Why:* preference — Yaroslav's ask on Thu 3 Dec 2026 (*"find a workaround for my deployment, and maybe also file a feature for Spaceship and fix it on Spaceship"*), and his 29 Oct rule that a complaint links to each fix. Constraint — WebKit's `NonInteractedCrossOriginFrame`. Re-check: read `Document::requestAnimationFrame` in WebKit's `Source/WebCore/dom/Document.cpp`, then open the meter in Safari and read it before any tap.
+
 - **2026-12-03 (Thu, week 49)** — Website delivery: added standing requirement to also update matching `spacesheep.dev` spaces (e.g. `@yaroslavvb/two-features-two-handles`, `@yaroslavvb/fenchel-nielsen`) whenever their pages change, verify them live, and include their links alongside GitHub Pages URLs. *Why:* preference — Yaroslav's ask on Thu 3 Dec 2026 ("also make sure it's updated on spacesheep.dev (all future ones should update spacesheep.dev as well)").
 
 - **2026-12-03 (Thu, week 49)** — Shown-frame point under `# 120 Hz smoothness & headless verification`: added the result with the built-in panel at a fixed 60 Hertz (0.1 to 0.5 frames a second lost against 4 to 29 at 120 Hz, 59.94 Hertz no better, the price in break length and latency), and changed the measuring advice from `--seconds 180` to a run that sees a whole cycle of the two displays' clocks (`--seconds 300` at 60 Hz), which the tool's new `clocks:` line reports. *Why:* preference — Yaroslav's ask on 3 Dec 2026 ("can you try it again, I set refresh to 60 hz (should it be 59.9..?)"); constraint — measured on the M5 that morning, five minutes per condition (re-check: `tools/frame-truth/gtcap clocks` for the two rates as they run and `python3 tools/frame-truth/display-timings.py` for the rates their modes are specified at, and `node tools/frame-truth/measure.mjs --url https://yaroslavvb.github.io/animated-groups-fable/120hz-sync-test-fable.html --other anim --seconds 300` with the built-in display set to 60 Hertz).

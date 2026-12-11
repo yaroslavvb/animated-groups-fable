@@ -4683,3 +4683,27 @@ has `unfold` among its actions, and its address ends in `unf=` with the place on
   give offsets to", and it has one, the quarter turn), 10:30 and 10:32 (adding a time offset stretches what is
   shown, on `∞∞`, also under Play: "find a way to make it so that visually there is no change"), 11:01 (the Clocks:
   "the commas look kind of ugly ... use the sprite from the scrolls pattern").
+
+## Fri 11 Dec 2026, typed in a session: design principles from the requests that kept coming back
+
+*"Look at my voice notes when developing fenchel-nielsen-cut/orbiflow, specifically, look at the request which
+kept coming back. Several times, I requested something which could have been done more automatically. Distill the
+repeated requests into a smaller set of design principles, each one linking or each one giving an example of what
+the design principle would have prevented. Basically, I want to give a set of design principles along with the
+reasons why they exist. Which are specific to this project. For instance, often I found that when there was new
+functionality being added, it wasn't tested in a particular thing. I need a better set of design principles so
+that when I add features, I don't have to go back and fix it. Each design principle must come with the reason why
+it exists there."*
+
+**Written:** `DESIGN_PRINCIPLES.md`, beside this file. His 459 spoken notes of 2 to 11 Dec were read and tagged
+one at a time: 413 of them point at something that was already on the page. One rule stands above the rest (a note
+names a case; the work is the class) and eleven under it, each with its count, the dated requests that came back,
+what it would have prevented, and what holds it in this code today. A table says what a new print, chart, surface,
+pane, control, gesture, piece of state or meter must have before it ships. Root `AGENTS.md` now sends every
+session that changes this page to that file.
+
+**His to judge:** the eleven rules and their names; the four questions under "His to decide" there (the wheel,
+Play across surfaces, quality in motion, a print over its frame budget); the point in `AGENTS.md`, which he had
+not read when it went in.
+
+**Not built:** anything the file lists as "Not built". No code of the page was changed.
