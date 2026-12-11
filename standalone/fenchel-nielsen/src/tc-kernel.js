@@ -427,6 +427,8 @@ function planOf(base, sig, link) {
 
   if (kind === 'H') {
     tc.deep = deepPoint(tc.walls);
+    // (what the fluid may be held to, fluid-hold-gl.js: the generators that cost time or move a colour)
+    tc.hold = tcHoldCurved(kind, gens, images, tc.period / m, uid);
     return { kind, index: N, tc };
   }
   // (the value of a symmetry: the copy of the surface's piece that it carries p0 into)
@@ -435,6 +437,8 @@ function planOf(base, sig, link) {
   if (kind === 'S') {
     const group = grp.els.filter((M) => valOf(M) === 0);
     if (group.length * N !== grp.els.length) return fail('The symmetries that cost nothing are not one in ' + N + ' of all.');
+    // (what the fluid may be held to, fluid-hold-gl.js: the generators that cost time or move a colour)
+    tc.hold = tcHoldCurved(kind, gens, images, tc.period / m, uid);
     return { kind, index: N, tc, domain: { ...base, group, tc } };
   }
 
@@ -556,6 +560,27 @@ export function tcHoldOf(gens, images, part, inv, E1, E2, uid = 0) {
   if (!list.length) return null;
   const kept = list.slice(0, 3);
   return { part, list: kept, key: uid + '|' + kept.map((g) => g.M.join(',') + '/' + g.t.map((x) => x.toFixed(6)).join(',') + '/' + g.parts).join(';') };
+}
+
+/**
+ * The same law for a surface that is not flat (the hyperbolic plane, the sphere; fluid-hold-gl.js): each generator
+ * g that costs time or moves a colour, as the motion g⁻¹ of the model in the frame of the fluid's piece (`G`, by
+ * rows) and the parts of the period that g costs:
+ *   { kind, part (seconds), key, list: [{ G, parts }…] }   (at most three generators; null if there is none)
+ * On the hyperbolic plane the engine finds, for each place of its grid, where g⁻¹ takes it and which symmetry that
+ * costs nothing brings that back into the fluid's piece; on the sphere, whose fluid holds the whole sphere, g⁻¹ is
+ * used as it is.
+ */
+export function tcHoldCurved(kind, gens, images, part, uid = 0) {
+  const list = [];
+  gens.forEach((g, i) => {
+    const v = images[i];
+    if (!v || (!v.t && v.p.every((x, c) => x === c))) return;          // (costs nothing: the fluid's piece has it already)
+    list.push({ G: invIso(kind, g.M), parts: v.t });
+  });
+  if (!list.length) return null;
+  const kept = list.slice(0, 3);
+  return { kind, part, list: kept, key: uid + '|' + kind + '|' + kept.map((g) => g.G.map((x) => x.toFixed(7)).join(',') + '/' + g.parts).join(';') };
 }
 
 /**

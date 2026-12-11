@@ -6,6 +6,7 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
+import { createSphereHoldGL } from './fluid-hold-gl.js';
 import { setPassStateGl } from './fluid-shaders-common.js';
 import {
   QUAD_VS, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms,
@@ -463,6 +464,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   let pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
   let divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
   let curlCube = createCubeFbo(SIM_RES, scalarFmt);
+
+  // ("Time + Color": the hand that draws the flow towards the film that has the assignment's law, fluid-hold-gl.js.
+  // Made when a sphere's assignment first asks for it.)
+  let sphereHold = null;
+  const holdOfSphere = (d) => (d && d.tc && d.tc.hold && d.tc.hold.kind === 'S' && d.tc.hold.list && d.tc.hold.list.length ? d.tc.hold : null);
 
   function deleteCube(c) {
     if (!c) return;
@@ -1051,6 +1057,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       clearAll();
     },
 
+    /** "Time + Color": what the hand on the sphere's flow is doing (fn.fluid.hold). */
+    holdStats() { return sphereHold ? sphereHold.stats() : null; },
+
     step({
       dt = 1 / 60,
       splats = null,
@@ -1072,6 +1081,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       playing = false,
       painting = false,
       forceStep = false,
+      holdClock = undefined,
+      holdRate = undefined,
     } = {}) {
       if (!currentDomain) return false;
       const playOrPaint = !!(playing || painting);
@@ -1130,6 +1141,24 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         applySplatPackets(effSplats, ps, psDye, mrtW, dyeMrtW);
       }
 
+      // ("Time + Color": the flow is drawn towards what it was a part of the period ago, carried by each generator
+      // that costs something, and then given the piece's own symmetries again. fluid-hold-gl.js)
+      const hold = holdOfSphere(currentDomain);
+      let calm = false;
+      if (hold || sphereHold) {
+        if (!sphereHold) {
+          sphereHold = createSphereHoldGL({
+            gl, compile: (fs) => compileProgramWithUniforms(gl, QUAD_VS, fs), createCube: (res, fmt) => createCubeFbo(res, fmt),
+            deleteCube, blitCube,
+          });
+        }
+        if (Number.isFinite(holdClock)) sphereHold.setClock(holdClock);
+        sphereHold.setRate(holdRate === undefined ? null : holdRate);
+        if (sphereHold.step({ hold, dt: effDt, velCube, simRes: SIM_RES, fmt: vecFmt, mrtW }) && useFold) runSyncVel(ps, mrtW);
+        // (the eddies of noise go with the hand: told a strength of 0, the fluid is alone again, eddies and all)
+        calm = !!hold && sphereHold.getRate() > 0;
+      }
+
       // 1. Curl on S^2
       gl.useProgram(ps.curlP.prog);
       gl.uniform1i(ps.curlP.u.uVelocity, velCube.read.attach(0));
@@ -1146,6 +1175,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       gl.uniform1f(ps.vorticityP.u.uCurlStrength, vt.curl);
       gl.uniform1f(ps.vorticityP.u.uDt, effDt);
       if (ps.vorticityP.u.uTime !== undefined && ps.vorticityP.u.uTime !== null) gl.uniform1f(ps.vorticityP.u.uTime, simTime);
+      // (under an assignment that costs something the eddies of noise are left out: they have neither its period nor its symmetry)
+      if (ps.vorticityP.u.uCalm !== undefined && ps.vorticityP.u.uCalm !== null) gl.uniform1f(ps.vorticityP.u.uCalm, calm ? 1 : 0);
       blitCube(velCube.write, ps.vorticityP, mrtW);
       velCube.swap();
 
@@ -1438,6 +1469,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         if (ebd) { gl.deleteProgram(ebd.prog); extraBakeFoldDyeProgs[w] = null; }
       }
       gl.deleteProgram(displayP.prog);
+      if (sphereHold) { sphereHold.dispose(); sphereHold = null; }
       if (tentPending) { cleanupStagedBatch(tentPending); tentPending = null; }
       if (tentPass1P) { gl.deleteProgram(tentPass1P.prog); tentPass1P = null; }
       if (tentPass2P) { gl.deleteProgram(tentPass2P.prog); tentPass2P = null; }

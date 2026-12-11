@@ -15068,8 +15068,9 @@ the third the scale to compare with):
   half-period change, steadily: the film is a loop there, but not the loop that has the symmetry. Why is not
   settled (a pair of loops that are each other's images is one reading; the fluid's own numerics is another).
 
-That table is the fluid alone. The next part is what a solver finds off the page, and the one after it the
-hand that the page now has on the flow of a flat surface, with the same table measured again.
+That table is the fluid alone. The next part is what a solver finds off the page, and the ones after it the
+hand that the page now has on the flow, with the same table measured again: first on a flat surface, then on the
+hyperbolic plane and the sphere.
 
 ### A solver, tried off the page
 
@@ -15189,27 +15190,64 @@ what it changes in half a period, but `2222`, which is within 15 (after a whole 
 thirds), have one. By strength (the torus, `2222`, `∗632`): 0.2 and 0.4 a second
 did about half of this, 1.6 a little more than 1.2.
 
-Flat surfaces only: on the sphere and the hyperbolic plane a generator is not a shuffle of the fluid's grid, and
-the hand is not there. **What that costs was measured** the same evening, once the tool could carry the picture
-by a generator's own map of the canvas (`fn.tcCarry`, `src/tc-over.js`: the page says where the generator that is
-drawn takes each pixel; on a flat surface this agrees with the line, shift or centre read off the drawing to
-0.03). On the sphere and the hyperbolic plane the fluid alone gives a film that neither comes round nor has its
-law:
+### The hand on the hyperbolic plane and on the sphere
+
+(The same evening.) Off the flat surfaces a generator is not a shuffle of the fluid's grid, and the first hand
+was not there. **What that cost was measured**, once the tool could carry the picture by a generator's own map
+of the canvas (`fn.tcCarry`, `src/tc-over.js`: the page says where the generator that is drawn takes each pixel;
+on a flat surface this agrees with the line, shift or centre read off the drawing to 0.03): on the sphere and the
+hyperbolic plane the fluid alone gave a film that neither came round nor had its law (the "alone" numbers of the
+table below). So both were given the hand.
+
+- **The hyperbolic plane** (the engine of the flat surfaces). Once for a piece of surface, a table is baked for
+  each generator that costs something (`HOLD_LUT_H_FS`): for every place of the fluid's grid, where $g^{-1}$
+  takes it, folded back into the fluid's piece over its walls, and the turn that carries the flow found there
+  back (the form of the engine's own fold table). The pull reads the flow's past through the table, on the
+  piece's own places only; the copies of the piece get their flow from it, as after every step. `tc.hold` is
+  `{ kind: 'H', part, list: [{ G, parts }] }` (`tcHoldCurved`), $G = g^{-1}$ as a motion of the hyperboloid in the
+  frame of the fluid's piece. Under a slider the flow's past starts again with every shape, and the tables are
+  baked (three passes over a grid of 160) once the hand has something to pull with.
+- **The sphere** has an engine of its own (a cube of six faces that holds the whole sphere), and the hand a small
+  program of its own there (`createSphereHoldGL`, `HOLD_VEL_S_SPEC`): $g^{-1}$ is a turn or a mirror of the cube
+  itself. The sphere's fluid also had **eddies of noise** added at every step (`sphereCurlNoise`: six waves that
+  drift, each at its own rate). They have neither the period nor the symmetry, and by themselves kept a sphere's
+  film from coming round at all, mirrors or not. While the hand holds a sphere to an assignment they are left
+  out (`uCalm`).
+- **Strength**: 3 a second on both (`HOLD_RATE_H`, `HOLD_RATE_S`), where the flat surfaces have 1.2. The law's
+  error on the hyperbolic plane (`3333`, `o2`, `2223`): 13, 10, 7.5 at 1.2; 8.6, 7.7, 7.4 at 2.4; 7.5, 6.4, 6.9 at
+  4. On the sphere (`∗532`, `332`): 10, 8.2 at 1.2; 7.5, 5.5 at 3; 6.9, 5.6 at 4. On the flat surfaces 2.4 and 4
+  found nothing more than 1.2 did, and `∗632` came round less well.
+- `fn.fluid.hold(0)` is the fluid alone on every surface (on the sphere with its eddies), for a comparison;
+  `fn.fluid.hold()` says which hand is on (`kind`: `E`, `H` or `S`), how often it has pulled, and on the
+  hyperbolic plane how many times its tables were baked.
+
+**Measured**, the fluid alone → with the hand (the mini; twenty to thirty-five seconds in):
 
 | surface, assignment | after a whole period | carried by the generator, a part earlier | after half a period |
 |---|---|---|---|
-| `∗532`, every mirror at ½ (the sphere) | 18 | 20 to 23 | 34 |
-| `332`, a third of a turn at ⅓ | 18 to 19 | 22 to 23 | 46 to 49 |
-| `422`, a quarter turn at ½ | 16 to 19 | 19 to 22 | 41 to 44 |
-| `∗2223`, a mirror at ½ (the hyperbolic plane) | 7.0 | 11 | 32 |
-| `2223`, a half turn at ½ | 13 to 14 | 15 to 18 | 40 |
-| `∗237`, every mirror at ½ | 8.3 to 8.8 | 8 to 9 | 14 |
-| `3333`, a third of a turn at ⅓ | 7 to 8 | 29 | 55 |
-| `o2`, a slide at ½ | 8 to 9 | 22 | 36 |
+| `∗2223`, a mirror at ½ | 5.9 to 7.1 → 5.0 to 6.3 | 7.4 to 10 → 3.9 to 4.4 | 30 |
+| `2223`, a half turn at ½ | 12 to 15 → 6.2 to 6.4 | 15 to 16 → 7.1 | 40 |
+| `∗237`, every mirror at ½ | 6.8 to 7.5 → 3.0 to 3.1 | 9.2 to 12 → 2.3 to 2.5 | 11 |
+| `3333`, a third of a turn at ⅓ | 7.5 to 8.0 → 5.4 to 5.9 | 28 → 8.0 to 8.3 | 47 |
+| `o2`, a slide at ½ | 8.1 to 8.8 → 4.6 to 4.7 | 24 to 26 → 7.0 | 31 |
+| `∗532`, every mirror at ½ (the sphere) | 19 to 22 → 8.3 | 18 to 20 → 7.5 | 32 |
+| `332`, a third of a turn at ⅓ | 12 to 15 → 6.0 | 15 to 17 → 5.5 | 45 |
+| `422`, a quarter turn at ½ | 11 to 15 → 5.7 | 15 to 17 → 5.0 | 28 |
+| `∗422`, a mirror at ½ | 22 → 6.7 | 21 to 24 → 5.4 | 45 |
 
-(Taken over the pixels that the generator carries to a place the picture shows: the near side of the globe; the
-disc within 1.6 of its middle, since farther out the picture is finer than the pixels. On `3333` and `o2` that
-is a twentieth of the picture.)
+How to read it. These pictures are not flat, and there the measure has a floor that the plane has not: a
+symmetry that costs nothing, at the same moment, reads 4 to 5 on the hyperbolic plane (the disc draws the copy
+smaller than the piece) and about 1.3 at the middle of the globe. The numbers are taken over the pixels that the
+generator carries to a place the picture shows well: the disc within 1.6 of its middle; the globe within 0.9
+(52°) of the point that faces the eye, since its rim is drawn many times smaller (over the whole near side the
+sphere's numbers with the hand were 11 to 13, and alone 18 to 23).
+
+- **The hyperbolic plane**: with mirrors the film has its law to the measure's floor; without mirrors it is
+  within twice the floor, where it was at four to six times it.
+- **The sphere**: the films have their law to within 12 to 24 hundredths of what they change in half a period,
+  where they were at a third to a half.
+- **The period itself** is kept less well off the plane than on it: 3 to 8 after a whole period, where the flat
+  surfaces have 1 to 5 (and `2222` 7 to 9).
 
 ### Multiscale
 
@@ -15247,17 +15285,21 @@ whatever an address says. The fluid can still be told otherwise through the page
   order of the signature's digits.
 - **Under a slider** the rows of the card may change places (the generators are other ones); the picture does
   not.
-- **The hand on the flow is on by itself** wherever it can be (flat surfaces, an assignment on), at 1.2 a second,
-  with no key for it: he asked for "a periodic solution", and without it the page has none on a torus. It makes
-  the Jets calmer there than the fluid alone.
+- **The hand on the flow is on by itself** wherever an assignment is on (1.2 a second on a flat surface, 3 on
+  the hyperbolic plane and the sphere), with no key for it: he asked for "a periodic solution", and without it
+  the page has none on a torus, a sphere or a hyperbolic surface. It makes the Jets calmer than the fluid alone.
+- **A sphere under an assignment has no eddies of noise.** Its Jets wind less there than a sphere's Jets do
+  without one. With them no film of a sphere came round.
 - **Spelling**: "Color", as he wrote the key.
 
 ### Not built
 
-- **The hand on the sphere and the hyperbolic plane**, and on the ink. On a flat surface the flow is held to
-  the law ("The hand on the flow, in the page"); elsewhere nothing imposes the law on the fluid, and the film is
-  as periodic and as symmetric as the first table says. Newton's method itself, which finds the film exactly
-  and whether it is stable or not, runs off the page only (`tools/tc-solver`).
+- **The hand on the ink**: the flow alone is held, and the ink follows a flow that has the law. **The hand on
+  the finer fluid of a zoom's window** (the sphere and the hyperbolic plane, zoomed in): that window's flow is
+  not held, and what it does to an assignment's film was not looked at. Newton's method itself, which finds the
+  film exactly and whether it is stable or not, runs off the page only (`tools/tc-solver`).
+- **The film to the floor everywhere**: without mirrors a hyperbolic film is within twice the measure's floor of
+  its law, a sphere's within 12 to 24 hundredths of its half-period change, `2222` within 15 (the tables above).
 - **A readout in the card** of how well the film comes round.
 - **Surfaces with a cusp or a funnel** ("Not yet on a surface with a cusp or a funnel"), the rosettes (no
   generators), `∗238c` (it has a colouring of its own), and any assignment whose piece is too large for the
@@ -15272,8 +15314,9 @@ whatever an address says. The fluid can still be told otherwise through the page
 ### Checks
 
 - Unit: `test/tc-group.test.js` (9), `test/tc-kernel.test.js` (7), `test/tc-carry.test.js` (12),
-  `test/tc-ui.test.js` (9), `test/tc-hold.test.js` (4: what the fluid's piece hands the hand is the law the jets
-  are laid by; the ring of kept pictures; the wiring), `test/tc-over.test.js` (4: where the generator that is
+  `test/tc-ui.test.js` (9), `test/tc-hold.test.js` (6: what the fluid's piece hands the hand is the law the jets
+  are laid by, on the plane, the hyperbolic plane and the sphere; the ring of kept pictures; the wiring),
+  `test/tc-over.test.js` (4: where the generator that is
   drawn carries points of the canvas, on the plane, the disc and the globe); `test/one-scale.test.js`,
   `test/geodesics.test.js` and `test/waves.test.js` rewritten for the page without the box.
 - Browser (`tools/check.mjs`): the section "Time + Color" (the key, the card on a desk and a phone, both tabs,
@@ -15283,7 +15326,9 @@ whatever an address says. The fluid can still be told otherwise through the page
   under the Geodesics and the Ripples, now look for the key.
 - `tools/tc-period.mjs` is the measurement of the tables; it needs a GPU and is run by hand. It takes the
   generator's symmetry twice on a flat surface (by the line, shift or centre read off the drawing, and by the
-  page's own map of the canvas, `fn.tcCarry`), and by the page's map alone on the sphere and the hyperbolic plane.
+  page's own map of the canvas, `fn.tcCarry`), and by the page's map alone on the sphere and the hyperbolic plane
+  (an item's `reach`: how far from the middle of the picture a pixel and its copy may lie; 0.9 on a globe leaves
+  its rim out).
 
 ## Choices of mine he has not judged
 

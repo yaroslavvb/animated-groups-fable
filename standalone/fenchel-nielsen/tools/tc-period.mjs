@@ -21,8 +21,9 @@
 // The second is taken twice on a flat surface: by the line, shift or centre read off the drawing, and by the
 // generator's own map of the canvas, which the page gives (fn.tcCarry: "carried", and "the other way" for the
 // generator's inverse). On the sphere and the hyperbolic plane only the page's map is used, and all three numbers
-// are taken over the pixels that it carries to a place the picture shows (the hyperbolic plane: within `reach`,
-// 1.6 unless the item says, of the middle).
+// are taken over the pixels that it carries to a place the picture shows (within `reach` of the middle, 1.6 unless
+// the item says: on the hyperbolic plane a distance, on a globe an angle from the point that faces the eye, where
+// 1.6 is the whole near side and 0.9 leaves the rim out, which the globe draws many times smaller).
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
@@ -89,7 +90,11 @@ for (const s of spec) {
     if (s.hold !== undefined) await page.evaluate((k) => window.fn.fluid.hold(k), s.hold);
     await page.mouse.move(5, 5);
     const gen = info.card[s.gen || 0];
-    console.log(`${s.name}: ${info.text} index ${info.index}; generator ${gen.name} (${gen.what}) time ${gen.time}/${info.m}, on the screen ${JSON.stringify(info.over.at.map(Math.round))} -> ${JSON.stringify(info.over.to.map(Math.round))} ${info.problem}`);
+    const px = (q) => (q ? JSON.stringify(q.map(Math.round)) : 'out of sight');
+    console.log(`${s.name}: ${info.text} index ${info.index}; generator ${gen.name} (${gen.what}) time ${gen.time}/${info.m}, on the screen ${px(info.over.at)} -> ${px(info.over.to)} ${info.problem}`);
+    // (the line, shift or centre read off the drawing is used on a flat surface only: elsewhere a point out of sight is no loss)
+    if (!info.over.at) info.over.at = [0, 0];
+    if (!info.over.to) info.over.to = [1, 0];
     if (s.debug) {
       console.log(await page.evaluate(() => JSON.stringify([...document.querySelectorAll('canvas')].map((c) => {
         const t = document.createElement('canvas'); t.width = 32; t.height = 32; const g = t.getContext('2d'); let lit = -1;

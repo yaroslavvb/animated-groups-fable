@@ -466,7 +466,8 @@ uniform samplerCube uCurl;
 uniform int uRes;
 uniform float uCurlStrength;
 uniform float uDt;
-uniform float uTime;`,
+uniform float uTime;
+uniform float uCalm;`,
   helpers: `vec3 sphereCurlNoise(vec3 p, float t) {
   // 3-octave scalar streamfunction psi(p, t) on R^3: p x grad(psi) is identically tangent
   // to S^2 and identically divergence-free with zero pole or cubemap-face singularities.
@@ -497,7 +498,9 @@ uniform float uTime;`,
   float effCurl = uCurlStrength > 0.0 ? max(uCurlStrength * 1.8, uCurlStrength + 5.0) : 0.0;
   vec3 vortForce = (n.y * e1 - n.x * e2) * (effCurl * cC * uDt);
   vec3 eddyForce = vec3(0.0);
-  if (uCurlStrength > 0.0 && sp0 > 0.05) {
+  // (uCalm = 1: no eddies of noise. Under a timing or a colouring, "Time + Color", they have neither the period nor
+  // the symmetry that the film is to have; fluid-hold-gl.js. Left unset it is 0, and the eddies are as they were.)
+  if (uCurlStrength > 0.0 && sp0 > 0.05 && uCalm < 0.5) {
     float flowAct = smoothstep(0.05, 0.90, sp0);
     float shear = smoothstep(0.004, 0.08, abs(cC) + gLen);
     float eddyScale = flowAct * (0.45 + 0.85 * shear) * clamp(uCurlStrength / 6.0, 0.25, 1.8);

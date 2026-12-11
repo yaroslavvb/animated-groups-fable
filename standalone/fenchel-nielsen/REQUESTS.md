@@ -4484,9 +4484,17 @@ of a flat surface (`src/fluid-hold-gl.js`): with it every flat surface tried has
 its law to within 3 to 10 hundredths of what it changes in half a period, `2222` to within 15 ("The hand on the
 flow, in the page").
 
-→ **Open, his to say**: the hand on the sphere and the hyperbolic plane; whether it should have a key (it is on
-by itself, at 1.2 a second); a readout of how well the film comes round; a film found by Newton's method played
-in the page; a control for the period; cusps and funnels.
+→ **The same hand on the hyperbolic plane and on the sphere**, that evening, after measuring that the fluid
+alone has no periodic film there either (README, "The hand on the hyperbolic plane and on the sphere"): a table
+baked for each generator on the hyperbolic plane; the sphere's own engine given its own pull, and its eddies of
+noise left out under an assignment. With mirrors a hyperbolic film has its law to the measure's floor, without
+them to within twice it; a sphere's film to within 12 to 24 hundredths of its half-period change (it was a third
+to a half).
+
+→ **Open, his to say**: whether the hand should have a key (it is on by itself: 1.2 a second on a flat surface,
+3 elsewhere); a sphere's Jets without their eddies under an assignment; a readout of how well the film comes
+round; a film found by Newton's method played in the page; a control for the period; cusps and funnels; the
+finer fluid of a zoom's window, which is not held.
 
 (His note of Wed 9 Dec, 17:18, a subgroup selector for colourings: a colouring is given here by its generators'
 values, not picked from a list of subgroups. That note stays open.)

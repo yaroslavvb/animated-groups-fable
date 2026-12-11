@@ -180,8 +180,8 @@ export function createTcOverlay(deps) {
   /**
    * The maps the drawing uses between the frame of the fluid's domain and the canvas, in css pixels: `at` (a point of
    * the model to the canvas; null where the chart does not show it), `back` (the other way; null off the chart), and
-   * `far` (how far a point of the canvas is from the middle of the picture, in the model's measure: the hyperbolic
-   * plane only, 0 elsewhere).
+   * `far` (how far a point of the canvas is from the middle of the picture, in the model's measure: on the hyperbolic
+   * plane, and on a globe, where it is the angle from the point that faces the eye; 0 on the plane).
    */
   function mapsOf(m, d, grp, disc) {
     const kind = grp.kind, P = deps.picToDom(m, d);
@@ -195,14 +195,19 @@ export function createTcOverlay(deps) {
     return {
       at: (x) => { const q = h ? apply3(h, x) : x; return disc.toScreen(toPic(kind === 'H' ? onH(q) : q)); },
       back: (s) => { const q = pic(s); if (!q) return null; const x = fromPic(q); return hi ? apply3(hi, x) : x; },
-      far: (s) => { if (kind !== 'H') return 0; const q = pic(s); return q ? Math.acosh(Math.max(1, q[2])) : Infinity; },
+      far: (s) => {
+        if (kind === 'E') return 0;
+        const q = pic(s);
+        if (!q) return Infinity;
+        return kind === 'H' ? Math.acosh(Math.max(1, q[2])) : (disc.sphereChart === 'globe' ? Math.acos(Math.max(-1, Math.min(1, q[2]))) : 0);
+      },
     };
   }
 
   /**
    * Where the generator that is drawn carries points of the canvas (css pixels; tools/tc-period.mjs measures the
    * film's symmetry with it). Null for a point the chart does not show, whose copy it does not show, or (the
-   * hyperbolic plane) that lies, or whose copy lies, farther than `reach` from the middle of the picture.
+   * hyperbolic plane, a globe) that lies, or whose copy lies, farther than `reach` from the middle of the picture.
    */
   function carry(pts, reach = Infinity) {
     const m = deps.getModel(), d = deps.getDomain(), grp = deps.getGroup(), disc = deps.getDisc();

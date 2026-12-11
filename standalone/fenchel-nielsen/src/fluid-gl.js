@@ -57,7 +57,7 @@ import {
 } from './fluid-quality.js';
 import { detectDevice, resolveMaxRenderArea, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst } from './fluid-gl-programs.js';
 import { createCuspState, readCuspCadence as readCuspCadenceRaw } from './fluid-gl-cusps.js';
-import { createHoldGL, HOLD_RATE as HOLD_RATE_DEFAULT } from './fluid-hold-gl.js';
+import { createHoldGL, HOLD_RATE as HOLD_RATE_DEFAULT, HOLD_RATE_S } from './fluid-hold-gl.js';
 import {
   renderSphericalBranch, renderEuclideanBranch, renderHyperbolicBranch, finishTwoDRender,
 } from './fluid-gl-render.js';
@@ -382,15 +382,22 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const compileProgramBatch = (specs) => compileProgramBatchGl(gl, specs);
   const compileProgram = (vsSrc, fsSrc, uboOpts = false) => compileProgramGl(gl, vsSrc, fsSrc, uboOpts);
   // ("Time + Color": the hand that draws the flow towards the film that has the assignment's law, fluid-hold-gl.js.
-  // Made when a piece of surface first asks for it: a flat one whose assignment costs time or moves colours.)
+  // Made when a piece of surface first asks for it: a flat or a hyperbolic one whose assignment costs time or moves
+  // colours.)
   let holdGL = null, holdRate = null, holdClock = 0;
-  const holdOf = (d) => (d && d.kind === 'E' && !d.frieze && !d.rosette && d.tc && d.tc.hold && d.tc.hold.list && d.tc.hold.list.length ? d.tc.hold : null);
+  const holdOf = (d) => {
+    const h = d && d.tc && d.tc.hold && d.tc.hold.list && d.tc.hold.list.length ? d.tc.hold : null;
+    if (!h) return null;
+    if (d.kind === 'E') return !d.frieze && !d.rosette && !h.kind ? h : null;
+    if (d.kind === 'H') return h.kind === 'H' && Array.isArray(d.walls) && d.walls.length && !(d.cusps && d.cusps.length) ? h : null;
+    return null;
+  };
   function holdStep(dt) {
     const h = holdOf(currentDomain);
     if (!h) { if (holdGL) holdGL.step(ctx, dt, null); return false; }
     if (!holdGL) { holdGL = createHoldGL({ gl, compileProgram, createFbo }); holdGL.setRate(holdRate); }
     holdGL.setClock(holdClock);
-    return holdGL.step(ctx, dt, h);
+    return holdGL.step(ctx, dt, h, currentDomain);
   }
 
   const LAZY_WARM_LIST = [
@@ -1308,7 +1315,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get domHx() { return domHx; }, get domHy() { return domHy; },
     get simIsFloat() { return simIsFloat; },
     get velFbo() { return velFbo; }, get dyeFbo() { return dyeFbo; }, get dyeTmpFbo() { return dyeTmpFbo; },
-    get velFmt() { return velFmtNow; }, holdStep,
+    get velFmt() { return velFmtNow; }, get lutFmt() { return lutFmtNow; }, holdStep,
+    get holdClock() { return holdClock; }, get holdRate() { return holdRate === null ? undefined : holdRate; },
     get pressureFbo() { return pressureFbo; }, get divFbo() { return divFbo; }, get curlFbo() { return curlFbo; },
     get foldSimFbo() { return foldSimFbo; }, get foldDyeFbo() { return foldDyeFbo; },
     get shutSharpFbo() { return shutSharpFbo; }, get shutTmpFbo() { return shutTmpFbo; }, get shutTmpSrgb() { return shutTmpSrgb; },
@@ -1559,7 +1567,16 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     /** How strongly the hand pulls (a second⁻¹; 0: not at all; null: as it opens). Gives the strength. */
     setHold(k) { holdRate = k === null || k === undefined ? null : Math.max(0, Math.min(4, Number(k) || 0)); return holdGL ? holdGL.setRate(holdRate) : (holdRate === null ? HOLD_RATE_DEFAULT : holdRate); },
     /** What the hand is doing: { on, rate, kept, slots, pulls, weights } (on: the piece of surface asks for it). */
-    holdStats() { const on = !!holdOf(currentDomain); return holdGL ? { on, ...holdGL.stats() } : { on, rate: holdRate === null ? HOLD_RATE_DEFAULT : holdRate, kept: 0, slots: 0, pulls: 0, weights: [0, 0, 0], ready: false }; },
+    holdStats() {
+      if (currentDomain && currentDomain.kind === 'S') {
+        // (the sphere's fluid is its own engine, and so is its hand)
+        const h = currentDomain.tc && currentDomain.tc.hold, on = !!(h && h.kind === 'S' && h.list && h.list.length);
+        const st = sphereGL && typeof sphereGL.holdStats === 'function' ? sphereGL.holdStats() : null;
+        return st ? { on, ...st } : { on, rate: holdRate === null ? HOLD_RATE_S : holdRate, kept: 0, slots: 0, pulls: 0, weights: [0, 0, 0], ready: false };
+      }
+      const on = !!holdOf(currentDomain);
+      return holdGL ? { on, ...holdGL.stats() } : { on, rate: holdRate === null ? HOLD_RATE_DEFAULT : holdRate, kept: 0, slots: 0, pulls: 0, weights: [0, 0, 0], ready: false };
+    },
 
     render(args) {
       if (!ready || lost || !active || !currentDomain || !args) return false;

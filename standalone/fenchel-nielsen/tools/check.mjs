@@ -18712,9 +18712,11 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     await S.evaluate(() => window.fn.tcCard('color')); await waitFrames(S, 4);
     await S.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(S, 6);
     const s2 = await look(S);
+    await S.waitForFunction(() => { const h = window.fn.fluid.hold(); return h.on && h.kind === 'S' && h.pulls > 10; }, null, { timeout: 8000 }).catch(() => null);
     const sHold = await S.evaluate(() => window.fn.fluid.hold());
-    ok(s1.index === 2 && s1.jets === 6 && s1.hues.azure === 3 && s1.hues.vermilion === 3 && s2.over.on && s2.over.type === 'mirror' && s2.ink > 20 && !sHold.on,
-      'on the sphere, ∗532 with every mirror swapping two colours: two copies, six jets, three in each colour; and a mirror is drawn over the globe (no hand on the flow there: flat surfaces only)', `(index ${s1.index}; ${s1.jets} jets ${JSON.stringify(s1.hues)}; drawn a ${s2.over.type}, ${s2.ink} inked samples; the hand on: ${sHold.on})`);
+    ok(s1.index === 2 && s1.jets === 6 && s1.hues.azure === 3 && s1.hues.vermilion === 3 && s2.over.on && s2.over.type === 'mirror' && s2.ink > 20
+        && sHold.on && sHold.kind === 'S' && sHold.pulls > 10 && sHold.weights.join('') === '111' && sHold.rate > 1 && sHold.rate <= 4,
+      'on the sphere, ∗532 with every mirror swapping two colours: two copies, six jets, three in each colour; a mirror is drawn over the globe; and the sphere\'s own hand holds the flow to the three mirrors', `(index ${s1.index}; ${s1.jets} jets ${JSON.stringify(s1.hues)}; drawn a ${s2.over.type}, ${s2.ink} inked samples; the hand: on ${sHold.on}, ${sHold.kind}, ${sHold.rate} a second, ${sHold.pulls} pulls, the generators held ${sHold.weights.join(' ')})`);
     await c2.close();
     const { ctx: c3, page: H } = await open(desk, 'k=2223&print=jets', true, true);
     await settled(H);
@@ -18724,6 +18726,9 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     await press(H, '[data-act="time"][data-gen="2"][data-val="1"]', 8);
     await H.waitForFunction(() => window.fn.tc().index === 4, null, { timeout: 8000 }).catch(() => null);
     const h1 = await look(H);
+    // (the hand on the hyperbolic plane: a table baked for each generator that costs something, and the pull)
+    await H.waitForFunction(() => { const h = window.fn.fluid.hold(); return h.on && h.kind === 'H' && h.tables >= 1 && h.pulls > 10; }, null, { timeout: 8000 }).catch(() => null);
+    const hHold = await H.evaluate(() => window.fn.fluid.hold());
     await H.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(H, 6);
     const h1o = await look(H);
     await H.mouse.move(40, 400);
@@ -18745,10 +18750,16 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     });
     await waitFrames(H, 10);
     const h2b = await look(H);
+    await H.waitForFunction((n) => { const h = window.fn.fluid.hold(); return h.on && h.kind === 'H' && h.tables > n; }, hHold.tables || 0, { timeout: 8000 }).catch(() => null);
+    const hHold2 = await H.evaluate(() => window.fn.fluid.hold());
     ok(h1.index === 4 && h1.jets === 16 && h1.hues.azure === 8 && h1.hues.vermilion === 8 && h1o.over.on && h1o.over.type === 'turn' && h1o.ink > 20
         && cutAt.index === 4 && cutAt.jets === 16 && !!swept && swept.index.join() === '4' && swept.problems.length === 0 && swept.texts.length >= 2 && h2b.index === 4 && h2b.jets === 16 && h2b.hues.azure === 8,
       'on the hyperbolic plane, 2223 with two colours and a period cut in two: four copies, sixteen jets; a turn is drawn in the disc; a Cut keeps the assignment; and while the cut\'s Length and Twist are drawn along, the fluid\'s piece is four copies at every step, with nothing refused, the offsets said anew for the generators of the reshaped surface',
       `(index ${h1.index}, ${h1.jets} jets ${JSON.stringify(h1.hues)}; drawn a ${h1o.over.type}; after the Cut index ${cutAt.index}; along the sliders: index ${swept ? swept.index.join(',') : '-'}, refused ${swept ? swept.problems.length : '-'}, said in ${swept ? swept.texts.length : 0} ways (${swept ? swept.texts.join(' ') : ''}); at the end ${h2b.jets} jets ${JSON.stringify(h2b.hues)})`);
+    ok(hHold.on && hHold.kind === 'H' && hHold.tables >= 1 && hHold.pulls > 10 && hHold.rate > 1.2 && hHold.rate <= 4 && hHold.weights[0] === 1
+        && hHold2.on && hHold2.kind === 'H' && hHold2.tables > hHold.tables && hHold2.pulls > hHold.pulls,
+      'and there the flow is held to the law too: a table is baked for each generator that costs something, the hand pulls at every step, and for the surface reshaped by the sliders the tables are baked anew',
+      `(${hHold.kind}, ${hHold.rate} a second; ${hHold.tables} baking, ${hHold.pulls} pulls, the generators held ${hHold.weights.join(' ')}; after the sliders ${hHold2.tables} bakings, ${hHold2.pulls} pulls)`);
     await c3.close();
   }
 
