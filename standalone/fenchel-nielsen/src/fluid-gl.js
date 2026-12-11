@@ -57,6 +57,7 @@ import {
 } from './fluid-quality.js';
 import { detectDevice, resolveMaxRenderArea, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst } from './fluid-gl-programs.js';
 import { createCuspState, readCuspCadence as readCuspCadenceRaw } from './fluid-gl-cusps.js';
+import { createHoldGL, HOLD_RATE as HOLD_RATE_DEFAULT } from './fluid-hold-gl.js';
 import {
   renderSphericalBranch, renderEuclideanBranch, renderHyperbolicBranch, finishTwoDRender,
 } from './fluid-gl-render.js';
@@ -293,6 +294,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       burst: () => {},
       clear: () => {},
       step: () => false,
+      setHoldClock: () => {},
+      setHold: () => 0,
+      holdStats: () => ({ on: false, rate: 0, kept: 0, slots: 0, pulls: 0, weights: [0, 0, 0], ready: false }),
       render: () => false,
       redraw: () => false,
       isAwake: () => false,
@@ -377,6 +381,17 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const cleanupStagedPrograms = (staged) => cleanupStagedProgramsGl(gl, staged);
   const compileProgramBatch = (specs) => compileProgramBatchGl(gl, specs);
   const compileProgram = (vsSrc, fsSrc, uboOpts = false) => compileProgramGl(gl, vsSrc, fsSrc, uboOpts);
+  // ("Time + Color": the hand that draws the flow towards the film that has the assignment's law, fluid-hold-gl.js.
+  // Made when a piece of surface first asks for it: a flat one whose assignment costs time or moves colours.)
+  let holdGL = null, holdRate = null, holdClock = 0;
+  const holdOf = (d) => (d && d.kind === 'E' && !d.frieze && !d.rosette && d.tc && d.tc.hold && d.tc.hold.list && d.tc.hold.list.length ? d.tc.hold : null);
+  function holdStep(dt) {
+    const h = holdOf(currentDomain);
+    if (!h) { if (holdGL) holdGL.step(ctx, dt, null); return false; }
+    if (!holdGL) { holdGL = createHoldGL({ gl, compileProgram, createFbo }); holdGL.setRate(holdRate); }
+    holdGL.setClock(holdClock);
+    return holdGL.step(ctx, dt, h);
+  }
 
   const LAZY_WARM_LIST = [
     { key: 'splatVelP', spec: [QUAD_VS, SPLAT_VEL_FS, false], get: () => splatVelP, assign: (p) => { splatVelP = p; } },
@@ -742,6 +757,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       curlP = vorticityP = divP = clearP = pressureP = gradSubP = advectVelP = advectDyeP = macCormackDyeP = seepDyeP = null;
       displayHP = displayHFastP = bakeDisplayUvP = displayCachedHP = displayEP = flowFluidHP = flowPlaneFastP = null;
       velFbo = dyeFbo = dyeTmpFbo = pressureFbo = divFbo = curlFbo = foldSimFbo = foldDyeFbo = null;
+      if (holdGL) holdGL.lost();
       curShutScale = 1.0;
       activeMovingTouch = false;
       gpuHotCoolFrames = 0;
@@ -1292,6 +1308,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get domHx() { return domHx; }, get domHy() { return domHy; },
     get simIsFloat() { return simIsFloat; },
     get velFbo() { return velFbo; }, get dyeFbo() { return dyeFbo; }, get dyeTmpFbo() { return dyeTmpFbo; },
+    get velFmt() { return velFmtNow; }, holdStep,
     get pressureFbo() { return pressureFbo; }, get divFbo() { return divFbo; }, get curlFbo() { return curlFbo; },
     get foldSimFbo() { return foldSimFbo; }, get foldDyeFbo() { return foldDyeFbo; },
     get shutSharpFbo() { return shutSharpFbo; }, get shutTmpFbo() { return shutTmpFbo; }, get shutTmpSrgb() { return shutTmpSrgb; },
@@ -1536,6 +1553,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     },
 
     step: (dtSec = 1 / 60, stepOpts = null) => stepFluidFrame(ctx, dtSec, stepOpts),
+
+    /** "Time + Color", the hand on the flow (fluid-hold-gl.js): the jets' clock, which the period is counted on. */
+    setHoldClock(t) { if (Number.isFinite(t)) holdClock = t; },
+    /** How strongly the hand pulls (a second⁻¹; 0: not at all; null: as it opens). Gives the strength. */
+    setHold(k) { holdRate = k === null || k === undefined ? null : Math.max(0, Math.min(4, Number(k) || 0)); return holdGL ? holdGL.setRate(holdRate) : (holdRate === null ? HOLD_RATE_DEFAULT : holdRate); },
+    /** What the hand is doing: { on, rate, kept, slots, pulls, weights } (on: the piece of surface asks for it). */
+    holdStats() { const on = !!holdOf(currentDomain); return holdGL ? { on, ...holdGL.stats() } : { on, rate: holdRate === null ? HOLD_RATE_DEFAULT : holdRate, kept: 0, slots: 0, pulls: 0, weights: [0, 0, 0], ready: false }; },
 
     render(args) {
       if (!ready || lost || !active || !currentDomain || !args) return false;

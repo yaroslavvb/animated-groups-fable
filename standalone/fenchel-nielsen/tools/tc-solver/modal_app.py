@@ -200,3 +200,11 @@ def main(cases: str, nus: str = "0.03,0.02,0.012,0.008", n: int = 192, selftest_
             calls.append(solve.spawn(spec, name, [float(x) for x in nus.split(",")], n, drag, sim_periods, bool(films)))
     for c in calls:
         print("spawned", c.object_id)
+
+
+@app.local_entrypoint()
+def watch(case: str, nus: str = "0.02,0.01", n: int = 192, tag: str = "watch", sim_periods: int = 10):
+    """One case, waited for, with its log in the terminal."""
+    name = os.path.splitext(os.path.basename(case))[0] + "-" + tag
+    res = solve.remote(open(case).read(), name, [float(x) for x in nus.split(",")], n, -1.0, sim_periods, False)
+    print(json.dumps({"name": res["name"], "runs": [{k: v for k, v in r.items() if k != "simulation"} for r in res["runs"]]}, indent=1)[:3000])

@@ -933,6 +933,7 @@ export function createFluidLoop(deps) {
 
   function runFluidStep(dt, stepOpts) {
     feedJets(dt);
+    fluidGL.setHoldClock(jetClock);                    // ("Time + Color": the period is counted on the jets' clock)
     fluidGL.step(dt, stepOpts);
   }
 
@@ -1503,6 +1504,7 @@ export function createFluidLoop(deps) {
     const stepOpts = isRays() ? { dyeOnly: true } : undefined;
     for (; k < n && isJetsOn() && engineLive(); k++) {
       feedJets(dt);
+      fluidGL.setHoldClock(jetClock);
       if (!isWaves()) fluidGL.step(dt, stepOpts);
     }
     fluidNeedsRender = true;
@@ -1568,6 +1570,7 @@ export function createFluidLoop(deps) {
     gl: fluidGL, isFluidPrint, isActive: () => engineLive(), isWaves,
     isRunning: () => isFluidPrint() && deps.isShown2() && engineLive() && (isJetsOn() || fluidGL.isAwake() || pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
     isJetsOn, isPainting, hasDomain: () => !!fluidDomain, getDomain: () => fluidDomain, getDomainKey: () => fluidDomainKey,
+    setHold: (k) => fluidGL.setHold(k), holdStats: () => fluidGL.holdStats(),
     getMode: () => inkMode(), setMode: setFluidMode,
     getJetsLook: () => jetsLook, setJetsLook, getViscosity, setViscosity, getMultiscale, setMultiscale,
     getWaveInks, setWaveInks, wasShut: () => lastRenderedShut,

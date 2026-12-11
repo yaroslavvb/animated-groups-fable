@@ -883,6 +883,9 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!dyeOnly) {
     if (perfHooks) perfHooks.startSpan(ctx.spanPressure);
     try {
+      // ("Time + Color" on a flat surface: the flow is drawn towards the film that has the assignment's law, and then
+      // given the piece's own symmetries again. fluid-hold-gl.js)
+      if (mode === 1 && typeof ctx.holdStep === 'function' && ctx.holdStep(effDt2D)) { ctx.setPassState(); runSyncVel(ctx); }
       let u = prep2D(ctx, ctx.curlP, SIM_RES);
       gl.uniform1i(u.uVelocity, velFbo.read.attach(0));
       ctx.blit(ctx.curlFbo.fbo, SIM_RES, SIM_RES);

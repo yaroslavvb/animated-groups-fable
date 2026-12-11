@@ -18605,6 +18605,20 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     'Time: a press on ½ in the row of the mirror a plays the picture half a period later across a, and across c with it, which the corner of order 3 between them asks; the fluid runs on two copies of the surface\'s piece, each jet laid in both, and the address says tc=t2.1.0.1',
     `(${c.text}; index ${c.index}; ${c.jets} jets; offsets in time ${c.card.gens.map((g) => g.time + '/' + c.card.m).join(' ')}; "${c.note}"; ${c.address})`);
 
+  // -- the hand on the flow (fluid-hold-gl.js): on a flat surface whose assignment costs time, the flow is drawn towards
+  // what it was one part of the period ago, carried by the generator; its strength can be set, and 0 is no hand
+  await D.waitForFunction(() => { const h = window.fn.fluid.hold(); return h.on && h.kept >= 30 && h.weights[0] === 1 && h.pulls > 20; }, null, { timeout: 12000 }).catch(() => null);
+  const hd1 = await D.evaluate(() => window.fn.fluid.hold());
+  await D.evaluate(() => window.fn.fluid.hold(0)); await waitFrames(D, 6);
+  const hd2 = await D.evaluate(() => window.fn.fluid.hold()); await waitFrames(D, 20);
+  const hd3 = await D.evaluate(() => window.fn.fluid.hold());
+  await D.evaluate(() => window.fn.fluid.hold(null)); await waitFrames(D, 20);
+  const hd4 = await D.evaluate(() => window.fn.fluid.hold());
+  ok(hd1.on && hd1.rate > 0.05 && hd1.rate <= 2 && hd1.kept >= 30 && hd1.pulls > 20 && hd1.weights[0] === 1 && hd1.weights[1] === 1 && hd1.weights[2] === 0
+      && hd2.rate === 0 && hd3.pulls === hd2.pulls && hd4.rate === hd1.rate && hd4.pulls > hd3.pulls,
+    'with a timing on ∗632 the flow is held to the law: after one part of the period (3 s) the hand has kept the flow\'s past and pulls at every step, for the two mirrors that cost time; told a strength of 0 it stops pulling, and told nothing it pulls again as it opened',
+    `(strength ${hd1.rate} a second; ${hd1.kept} pictures of the flow kept at ${hd1.res} px; ${hd1.pulls} pulls; the generators held ${hd1.weights.join(' ')}; at strength 0: ${hd3.pulls - hd2.pulls} pulls in 20 frames; again: ${hd4.pulls - hd3.pulls})`);
+
   // -- Color: an offset of the colours
   await press(D, '#tc-tab-color', 3);
   await press(D, '[data-act="col"][data-gen="1"][data-val="1"]', 8);
@@ -18698,8 +18712,9 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     await S.evaluate(() => window.fn.tcCard('color')); await waitFrames(S, 4);
     await S.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(S, 6);
     const s2 = await look(S);
-    ok(s1.index === 2 && s1.jets === 6 && s1.hues.azure === 3 && s1.hues.vermilion === 3 && s2.over.on && s2.over.type === 'mirror' && s2.ink > 20,
-      'on the sphere, ∗532 with every mirror swapping two colours: two copies, six jets, three in each colour; and a mirror is drawn over the globe', `(index ${s1.index}; ${s1.jets} jets ${JSON.stringify(s1.hues)}; drawn a ${s2.over.type}, ${s2.ink} inked samples)`);
+    const sHold = await S.evaluate(() => window.fn.fluid.hold());
+    ok(s1.index === 2 && s1.jets === 6 && s1.hues.azure === 3 && s1.hues.vermilion === 3 && s2.over.on && s2.over.type === 'mirror' && s2.ink > 20 && !sHold.on,
+      'on the sphere, ∗532 with every mirror swapping two colours: two copies, six jets, three in each colour; and a mirror is drawn over the globe (no hand on the flow there: flat surfaces only)', `(index ${s1.index}; ${s1.jets} jets ${JSON.stringify(s1.hues)}; drawn a ${s2.over.type}, ${s2.ink} inked samples; the hand on: ${sHold.on})`);
     await c2.close();
     const { ctx: c3, page: H } = await open(desk, 'k=2223&print=jets', true, true);
     await settled(H);

@@ -15068,8 +15068,8 @@ the third the scale to compare with):
   half-period change, steadily: the film is a loop there, but not the loop that has the symmetry. Why is not
   settled (a pair of loops that are each other's images is one reading; the fluid's own numerics is another).
 
-No solver is in the page: nothing there **imposes** the law on the fluid. See "Not built", and the next part for
-what a solver finds off the page.
+That table is the fluid alone. The next part is what a solver finds off the page, and the one after it the
+hand that the page now has on the flow of a flat surface, with the same table measured again.
 
 ### A solver, tried off the page
 
@@ -15099,39 +15099,117 @@ law looked for by Newton's method, as *clockwork orbits* did for the Brusselator
 2. *With the page's drag and a thick fluid, simulating is enough.* At viscosity 0.02 the simulation from rest is
    on the film of the law to rounding after ten periods, on every surface tried; a disturbance is multiplied by
    0.05 to 0.23 a period.
-3. *Thinner, the film is still there, and the fluid leaves it.*
+3. *Thinner, the film is still there, and the fluid leaves it.* With the page's drag:
 
    | surface | viscosity | a period multiplies a disturbance by | the simulation, ten periods from rest | Newton |
    |---|---|---|---|---|
    | `∗442`, b at ½ | 0.01 | 0.38 | on the film ($10^{-10}$) | 15 flows |
-   | | 0.005 | 5.8 | 0.56 from it, not periodic | 43 flows |
-   | `∗442`, c at ½ | 0.01 | 0.49 | on the film | 14 flows |
-   | | 0.005 | 21 | leaving it ($2 \cdot 10^{-3}$, growing) | 20 flows |
-   | `∗632`, a and c at ½ | 0.01 | 0.33 | on the film ($10^{-9}$) | 29 flows |
-   | `∗∗`, a mirror at ½ | 0.01 | 0.09 | on the film | 14 flows |
-   | torus, a slide at ½ | 0.01 | 1.9 | 0.17 from it, periodic, without the law | 29 flows |
-   | torus, no drag | 0.03 | 12 | 0.54 from it, periodic, without the law | 27 flows |
-   | torus, no drag | 0.015 | 5 200 | not periodic | 76 flows |
+   | | 0.005 | 5.8 | 0.56 from it, not periodic | 43 |
+   | | 0.0025 | 18 | 0.67 from it | 26 |
+   | `∗442`, c at ½ | 0.01 | 0.49 | on the film | 14 |
+   | | 0.005 | 21 | leaving it ($2 \cdot 10^{-3}$, growing) | 20 |
+   | | 0.0025 | 160 | 0.91 from it | 28 |
+   | `∗632`, a and c at ½ | 0.01 | 0.33 | on the film ($10^{-9}$) | 29 |
+   | | 0.005 | 28 | 0.54 from it | 91 |
+   | | 0.0025 | 1 300 | 1.1 from it | 119 |
+   | `∗∗`, a mirror at ½ | 0.01 | 0.09 | on the film | 14 |
+   | | 0.005 | 4.1 | on it still ($10^{-10}$: not yet left) | 24 |
+   | | 0.0025 | 1 000 | 0.87 from it | 50 |
+   | `2222`, a half turn at ½ | 0.01 | 1.02 | 0.09 from it | 80 |
+   | `333`, a third of a turn at ⅓ | 0.01 | 1.16 | 0.22 off the law | 41 |
+   | torus, a slide at ½ | 0.01 | 1.9 | 0.17 from it, periodic, without the law | 29 |
+   | | 0.005 | 5.4 | 0.70 from it | 44 |
+   | | 0.0025 | | | not found in 49 |
 
-   ("Flows": how many times one part of the period was run.) Every film asked for was found, to a residual under
-   $10^{-9}$. So the films of the law exist well below the viscosity at which the fluid keeps to them, and a
-   torus loses its film first, as the page's own measurements say.
+   And a torus with no drag at all: at 0.03 its film is left twelvefold a period (found in 27 flows; the
+   simulation settles 0.54 from it on a loop without the law), at 0.015 five thousandfold (found in 76).
+   ("Flows": how many times one part of the period was run.) Every film asked for but one was found, to a
+   residual under $10^{-9}$. So the films of the law exist well below the viscosity at which the fluid keeps to
+   them; surfaces without mirrors lose theirs first, as the page's own measurements say.
 4. *A hand on the fluid finds the film too.* Simulated with the flow drawn, at a rate, towards what it was one
-   part of a period earlier carried by the symmetry, $w_t = \dots + k\,(S_g\,w(t - T/m) - w)$, the torus without drag
-   at viscosity 0.03 (where the fluid alone goes elsewhere, and its film is left twelvefold a period) came to the
-   film of the law: off it by $3.5 \cdot 10^{-7}$ after fourteen periods at $k = 0.25$ a second, the hand's pull
-   down to $2 \cdot 10^{-7}$ of the flow, and Newton's method from there moved it by $10^{-7}$. On a film that has
-   the law the hand does nothing, so what it finds is the fluid's own film. (Delayed feedback, as Pyragas used it
-   to hold unstable periodic orbits, here with the symmetry in it.) A stronger hand, 1 or 4 a second, had not
-   settled in fourteen periods: the strength wants choosing.
+   part of a period earlier carried by the symmetry, $w_t = \dots + k\,(S_g\,w(t - T/m) - w)$:
+
+   | surface | viscosity, drag | its film is left | the hand's strength $k$ (a second) | off the law after fourteen periods |
+   |---|---|---|---|---|
+   | torus | 0.03, none | 12 a period | 0.25 | $3.5 \cdot 10^{-7}$ (1 and 4: not settled, 0.07 and 0.25) |
+   | torus | 0.01, the page's | 1.9 | 0.1, 0.25, 0.5 | $1$ to $3 \cdot 10^{-7}$ (1: $4 \cdot 10^{-3}$) |
+   | `∗442`, c at ½ | 0.005, the page's | 21 | 0.5 | $3 \cdot 10^{-6}$ (0.25: $8 \cdot 10^{-4}$; 1: $10^{-5}$; 0.1: not held) |
+   | `∗442`, b at ½ | 0.005, the page's | 5.8 | 0.1 to 1 | 0.02 to 0.08: nearer than the fluid alone (0.56), not on it |
+
+   On a film that has the law the hand does nothing (its pull went down to $10^{-7}$ of the flow), so what it
+   finds is the fluid's own film: Newton's method from there moved it by $10^{-7}$. (Delayed feedback, as Pyragas
+   used it to hold unstable periodic orbits, here with the symmetry in it.) The strength wants choosing: too weak
+   does not hold, much too strong does not settle.
 
 **What it says of the page.** With a fluid that has the symmetries exactly, the mirrors b and c of `∗442` are
 alike, and `∗632` keeps its law wherever it is stable. The page's steady quarter off on `∗632` and on c of
-`∗442` is therefore the engine's own (its grid, its folding), or the engine is past the point where its film
-of the law is stable and sits on another loop. Either way a hand of the fourth kind above, in the engine, on
-the flow alone, is the solver that would fit the page. Not built.
+`∗442` was therefore the engine's own (its grid, its folding), or the engine was past the point where its film
+of the law is stable and sat on another loop. Either way a hand of the fourth kind, in the engine, on the flow
+alone, is the solver that fits the page: the next part.
 
-Cost: $1.25 billed for the first eleven containers. To run it again: README in `tools/tc-solver`.
+Cost: $2.39 billed for fourteen containers (T4s), and cents for one more. To run it again: README in
+`tools/tc-solver`.
+
+### The hand on the flow, in the page
+
+`src/fluid-hold-gl.js`. On a flat surface, while an assignment is on, the engine draws the flow at every step
+towards what the law says it should be:
+
+$$v(x,t) \;\leftarrow\; v + r\,\Big(\operatorname{mean}_g\; A_g\,v\big(g^{-1}x,\; t - \tfrac{\tau(g)}{m}T\big) - v\Big), \qquad r = 1 - e^{-k\,dt},$$
+
+over the generators $g$ that cost time or move a colour (at most three), each carrying the flow of its own part
+of the period ago (the flow as it is now, for a generator that only moves colours). $k$ is 1.2 a second
+(`HOLD_RATE`). The flow's past is a ring of small pictures of it, half the fluid's grid each way, one about every
+tenth of a second, as far back as the longest part any generator costs (35 pictures for half a period of 6 s);
+the time is the jets' clock. After the pull the flow is given the piece's own symmetries again. The ink is not
+held: it follows a flow that has the law. `tc.hold` (`tcHoldOf`, `src/tc-kernel.js`) is what the fluid's piece
+hands the engine: each generator's inverse as a shuffle of the torus's own coordinates, its linear part, and the
+parts it costs. `fn.fluid.hold(k)` sets the strength (0: no hand; `null`: as it opens) and says what the hand is
+doing.
+
+**Measured in the page**, as in the table further up (the mini, `tools/tc-period.mjs`, thirty seconds in, the
+third period; a mirror that costs nothing reads 1.2):
+
+| surface, assignment | after a whole period: alone → with the hand | carried by the generator, a part earlier: alone → with the hand | after half a period |
+|---|---|---|---|
+| `∗632`, a and c at ½ | 1.0 → 1.0 | 7.5 → 2.2 | 32 |
+| `∗632`, the same, Viscosity 0 | 7 to 8 → 1.3 | 15 to 18 → 2.5 | 31 |
+| `∗442`, b at ½ | 1.1 → 1.3 | 1.5 → 1.7 | 40 |
+| `∗442`, c at ½ | 1.2 → 1.5 | 8.3 → 2.4 | 31 |
+| `∗333`, every mirror at ½ | 1.6 → 2.1 | 8.7 → 2.8 | 35 |
+| `∗∗`, a mirror at ½ | 2.4 → 1.7 | 2.4 → 1.9 | 61 |
+| `∗2222`, a mirror at ½ | 3.4 → 2.8 | 3.4 → 2.5 | 57 |
+| torus, a slide at ½ | 15 to 23 → 4.4 | 16 to 24 → 3.2 | 43 |
+| `2222`, a half turn at ½ | 29 to 34 → 7.4 | 26 to 30 → 4.8 | 50 |
+| `333`, a third of a turn at ⅓ | 18 to 19 → 2.6 | 25 → 3.4 | 49 |
+
+With the hand every surface tried has a film that comes round and has its law to within 3 to 10 hundredths of
+what it changes in half a period, but `2222`, which is within 15 (after a whole period); the torus, `2222` and
+`333`, which had no periodic film at all at the Viscosity the page opens with (they were off by a third to two
+thirds), have one. By strength (the torus, `2222`, `∗632`): 0.2 and 0.4 a second
+did about half of this, 1.6 a little more than 1.2.
+
+Flat surfaces only: on the sphere and the hyperbolic plane a generator is not a shuffle of the fluid's grid, and
+the hand is not there. **What that costs was measured** the same evening, once the tool could carry the picture
+by a generator's own map of the canvas (`fn.tcCarry`, `src/tc-over.js`: the page says where the generator that is
+drawn takes each pixel; on a flat surface this agrees with the line, shift or centre read off the drawing to
+0.03). On the sphere and the hyperbolic plane the fluid alone gives a film that neither comes round nor has its
+law:
+
+| surface, assignment | after a whole period | carried by the generator, a part earlier | after half a period |
+|---|---|---|---|
+| `∗532`, every mirror at ½ (the sphere) | 18 | 20 to 23 | 34 |
+| `332`, a third of a turn at ⅓ | 18 to 19 | 22 to 23 | 46 to 49 |
+| `422`, a quarter turn at ½ | 16 to 19 | 19 to 22 | 41 to 44 |
+| `∗2223`, a mirror at ½ (the hyperbolic plane) | 7.0 | 11 | 32 |
+| `2223`, a half turn at ½ | 13 to 14 | 15 to 18 | 40 |
+| `∗237`, every mirror at ½ | 8.3 to 8.8 | 8 to 9 | 14 |
+| `3333`, a third of a turn at ⅓ | 7 to 8 | 29 | 55 |
+| `o2`, a slide at ½ | 8 to 9 | 22 | 36 |
+
+(Taken over the pixels that the generator carries to a place the picture shows: the near side of the globe; the
+disc within 1.6 of its middle, since farther out the picture is finer than the pixels. On `3333` and `o2` that
+is a twentieth of the picture.)
 
 ### Multiscale
 
@@ -15169,14 +15247,17 @@ whatever an address says. The fluid can still be told otherwise through the page
   order of the signature's digits.
 - **Under a slider** the rows of the card may change places (the generators are other ones); the picture does
   not.
+- **The hand on the flow is on by itself** wherever it can be (flat surfaces, an assignment on), at 1.2 a second,
+  with no key for it: he asked for "a periodic solution", and without it the page has none on a torus. It makes
+  the Jets calmer there than the fluid alone.
 - **Spelling**: "Color", as he wrote the key.
 
 ### Not built
 
-- **A solver in the page.** Nothing there imposes the law on the fluid; the film is as periodic and as symmetric
-  as the table above says. Off the page Newton's method finds the film of the law, and so does a hand on the
-  fluid ("A solver, tried off the page"); the hand is what would fit the engine, on the flow alone, and it is
-  not in it.
+- **The hand on the sphere and the hyperbolic plane**, and on the ink. On a flat surface the flow is held to
+  the law ("The hand on the flow, in the page"); elsewhere nothing imposes the law on the fluid, and the film is
+  as periodic and as symmetric as the first table says. Newton's method itself, which finds the film exactly
+  and whether it is stable or not, runs off the page only (`tools/tc-solver`).
 - **A readout in the card** of how well the film comes round.
 - **Surfaces with a cusp or a funnel** ("Not yet on a surface with a cusp or a funnel"), the rosettes (no
   generators), `∗238c` (it has a colouring of its own), and any assignment whose piece is too large for the
@@ -15191,14 +15272,18 @@ whatever an address says. The fluid can still be told otherwise through the page
 ### Checks
 
 - Unit: `test/tc-group.test.js` (9), `test/tc-kernel.test.js` (7), `test/tc-carry.test.js` (12),
-  `test/tc-ui.test.js` (9); `test/one-scale.test.js`, `test/geodesics.test.js` and `test/waves.test.js` rewritten
-  for the page without the box.
+  `test/tc-ui.test.js` (9), `test/tc-hold.test.js` (4: what the fluid's piece hands the hand is the law the jets
+  are laid by; the ring of kept pictures; the wiring), `test/tc-over.test.js` (4: where the generator that is
+  drawn carries points of the canvas, on the plane, the disc and the globe); `test/one-scale.test.js`,
+  `test/geodesics.test.js` and `test/waves.test.js` rewritten for the page without the box.
 - Browser (`tools/check.mjs`): the section "Time + Color" (the key, the card on a desk and a phone, both tabs,
   the smaller set, permutations and the one that waits, Clear, Escape, an address, another print, a cusp, the
   sphere, `2223` with a Cut and its sliders drawn along, the drawing of a mirror and a turn) and the section of
   the Jets at one scale; the sections that walked the list of prints with the keyboard, or looked for the box
   under the Geodesics and the Ripples, now look for the key.
-- `tools/tc-period.mjs` is the measurement of the table; it needs a GPU and is run by hand.
+- `tools/tc-period.mjs` is the measurement of the tables; it needs a GPU and is run by hand. It takes the
+  generator's symmetry twice on a flat surface (by the line, shift or centre read off the drawing, and by the
+  page's own map of the canvas, `fn.tcCarry`), and by the page's map alone on the sphere and the hyperbolic plane.
 
 ## Choices of mine he has not judged
 
@@ -15206,8 +15291,8 @@ whatever an address says. The fluid can still be told otherwise through the page
   that is not a modal dialog, at the right of the window, moved by a grip; the card opens on the least count that
   gives a generator an offset, and has no "1" (Clear puts a tab's half down); a press moves the other generators
   as little as the group asks; a coloured picture is coloured by coset alone; one period of 6 s; the generators
-  named a, b, c in the order the fluid's piece gives them; under a slider the card's rows may change places. The
-  list is in that section.
+  named a, b, c in the order the fluid's piece gives them; under a slider the card's rows may change places; the
+  hand on the flow is on without being asked for, at 1.2 a second. The list is in that section.
 
 - Unfold on a surface of the sphere (Thu 10 Dec 2026): I took "some other shapes in the catalog" to be the
   sphere's; the globe has no outline and no back, and a pattern of few copies forms partly on its far side; a
@@ -15720,8 +15805,8 @@ whatever an address says. The fluid can still be told otherwise through the page
 
 ## Not built
 
-- Of Time + Color (Thu 10 Dec 2026): no solver in the page (nothing imposes the law on the fluid: the film is as
-  periodic and as symmetric as that section's table says); no readout of it in the card; no surface with a cusp
+- Of Time + Color (Thu 10 Dec 2026): the hand that holds the flow to the law is on flat surfaces only, and on
+  the flow, not the ink; no readout in the card of how well the film comes round; no surface with a cusp
   or a funnel, no rosette, no `∗238c`, no piece of more than 24 copies or too large for the fluid; one period,
   6 s; the other prints show no assignment; `ooo` lists a generator too many; no selector of subgroups. The list
   is in that section.

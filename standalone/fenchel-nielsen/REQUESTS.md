@@ -4475,14 +4475,18 @@ generators where there is one (`∗632`: "3 mirrors" or "mirror + 6-fold rotatio
 pointer drawn over the picture; the address's `tc=`; and under a slider the assignment stays the same map of
 the group. On the plane, the sphere and the hyperbolic plane. README, "Time + Color".
 
-→ **"Find a periodic solution"**: measured, not solved in the page. With mirrors the Jets' film is periodic by
-itself (it comes round to a thirtieth of what it changes in half a period); without mirrors it needs more
-Viscosity; the symmetry in time holds as well as the period on some surfaces and to a quarter on others (`∗632`).
-README, "Does the film come round?", and what the solver tried on Modal found, "A solver, tried off the page".
+→ **"Find a periodic solution"**: measured first (README, "Does the film come round?": with mirrors the Jets'
+film is periodic by itself, without mirrors not; the symmetry in time is off by a quarter on `∗632`). Then, on
+Modal, a model fluid pushed by the page's own jets: Newton's method finds the film of the law at every viscosity
+tried but one, stable or not, and a hand on the fluid (delayed feedback with the symmetry in it) finds it by
+simulating ("A solver, tried off the page"; `tools/tc-solver`; $2.4). Then that hand **in the page**, on the flow
+of a flat surface (`src/fluid-hold-gl.js`): with it every flat surface tried has a film that comes round and has
+its law to within 3 to 10 hundredths of what it changes in half a period, `2222` to within 15 ("The hand on the
+flow, in the page").
 
-→ **Open, his to say**: whether the page should have a solver's film (and which: one piece's film shown late in
-the other copies, or a frame found by Newton's method off the page and played); a readout of how well the film
-comes round; a control for the period; cusps and funnels.
+→ **Open, his to say**: the hand on the sphere and the hyperbolic plane; whether it should have a key (it is on
+by itself, at 1.2 a second); a readout of how well the film comes round; a film found by Newton's method played
+in the page; a control for the period; cusps and funnels.
 
 (His note of Wed 9 Dec, 17:18, a subgroup selector for colourings: a colouring is given here by its generators'
 values, not picked from a list of subgroups. That note stays open.)

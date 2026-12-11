@@ -102,6 +102,9 @@ export function installPageApi(deps) {
   extendApi('fluid', {
     viscosity: (v) => (v === undefined ? getViscosity() : setViscosity(v)),
     multiscale: (on) => (on === undefined ? getMultiscale() : setMultiscale(on)),
+    // ("Time + Color": the hand that draws the flow towards the film that has the law, fluid-hold-gl.js. With a number,
+    // its strength a second (0: no hand); with null, as it opens. Gives what the hand is doing.)
+    hold: (k) => { if (k !== undefined && typeof fluid.setHold === 'function') fluid.setHold(k); return typeof fluid.holdStats === 'function' ? fluid.holdStats() : null; },
   });
   // ("Time + Color", tc-store.js: the assignment that is on, as an address says it. With a text, that one is put on
   // for the surface that is up; with '', none. `info` is what the fluid's builder had to say of it, `index` how many
@@ -117,6 +120,9 @@ export function installPageApi(deps) {
         card: deps.tcDialog ? deps.tcDialog.state() : { open: false }, over: deps.tcOverlay ? deps.tcOverlay.state() : { on: false },
       };
     },
+    // (where the generator that is drawn over the picture carries points of the picture's canvas, in css pixels:
+    // tools/tc-period.mjs measures the film's symmetry with it. tc-over.js)
+    tcCarry: (pts, reach) => (deps.tcOverlay && typeof deps.tcOverlay.carry === 'function' ? deps.tcOverlay.carry(pts, reach === undefined ? Infinity : reach) : null),
     // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)
     tcCard: (tab) => {
       if (deps.tcDialog && tab !== undefined) { if (tab === false) deps.tcDialog.close(false); else deps.tcDialog.open(tab === 'color' ? 'color' : 'time'); }

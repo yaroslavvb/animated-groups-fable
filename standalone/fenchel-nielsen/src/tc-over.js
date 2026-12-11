@@ -153,7 +153,7 @@ export function tcGenShapes(kind, p0, faces, M) {
  */
 export function createTcOverlay(deps) {
   const canvas = deps.canvas;
-  if (!canvas || typeof canvas.getContext !== 'function') return { show() {}, hide() {}, isOn: () => false, state: () => ({ on: false }) };
+  if (!canvas || typeof canvas.getContext !== 'function') return { show() {}, hide() {}, isOn: () => false, carry: () => null, state: () => ({ on: false }) };
   const ctx = canvas.getContext('2d');
   let shown = null, raf = 0, last = null, t0 = 0;
 
@@ -177,6 +177,48 @@ export function createTcOverlay(deps) {
     return null;
   }
 
+  /**
+   * The maps the drawing uses between the frame of the fluid's domain and the canvas, in css pixels: `at` (a point of
+   * the model to the canvas; null where the chart does not show it), `back` (the other way; null off the chart), and
+   * `far` (how far a point of the canvas is from the middle of the picture, in the model's measure: the hyperbolic
+   * plane only, 0 elsewhere).
+   */
+  function mapsOf(m, d, grp, disc) {
+    const kind = grp.kind, P = deps.picToDom(m, d);
+    if (!P) return null;
+    const h = homeMotion(kind, d, grp, P, m), hi = h ? invIso(kind, h) : null;
+    let toPic, fromPic;
+    if (kind === 'H') { const Pi = invIso('H', P.M); toPic = (x) => onH(apply3(Pi, x)); fromPic = (q) => onH(apply3(P.M, q)); }
+    else if (kind === 'E') { const V = m.st.view, Vi = invIso('E', V); toPic = (x) => apply3(V, x); fromPic = (q) => apply3(Vi, q); }
+    else { const V = P.view, Vi = invIso('S', V); toPic = (x) => apply3(V, x); fromPic = (q) => apply3(Vi, q); }
+    const pic = (s) => { const pt = disc.toPoint(s[0], s[1]); return pt && pt.p && Number.isFinite(pt.p[0]) && Number.isFinite(pt.p[1]) && Number.isFinite(pt.p[2]) ? pt.p : null; };
+    return {
+      at: (x) => { const q = h ? apply3(h, x) : x; return disc.toScreen(toPic(kind === 'H' ? onH(q) : q)); },
+      back: (s) => { const q = pic(s); if (!q) return null; const x = fromPic(q); return hi ? apply3(hi, x) : x; },
+      far: (s) => { if (kind !== 'H') return 0; const q = pic(s); return q ? Math.acosh(Math.max(1, q[2])) : Infinity; },
+    };
+  }
+
+  /**
+   * Where the generator that is drawn carries points of the canvas (css pixels; tools/tc-period.mjs measures the
+   * film's symmetry with it). Null for a point the chart does not show, whose copy it does not show, or (the
+   * hyperbolic plane) that lies, or whose copy lies, farther than `reach` from the middle of the picture.
+   */
+  function carry(pts, reach = Infinity) {
+    const m = deps.getModel(), d = deps.getDomain(), grp = deps.getGroup(), disc = deps.getDisc();
+    if (!shown || !Array.isArray(pts) || !m || !d || !grp || !disc || d.kind !== grp.kind || m.kind !== grp.kind) return null;
+    const mp = mapsOf(m, d, grp, disc);
+    if (!mp) return null;
+    const kind = grp.kind, fix = kind === 'H' ? onH : kind === 'S' ? unit3 : (x) => [x[0], x[1], 1];
+    return pts.map((s) => {
+      if (!s || !(mp.far(s) <= reach)) return null;
+      const x = mp.back(s);
+      if (!x) return null;
+      const y = mp.at(fix(apply3(shown.M, fix(x))));
+      return y && mp.far(y) <= reach ? [y[0], y[1]] : null;
+    });
+  }
+
   function draw(now) {
     const m = deps.getModel(), d = deps.getDomain(), grp = deps.getGroup(), disc = deps.getDisc();
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight;
@@ -189,14 +231,9 @@ export function createTcOverlay(deps) {
     let shapes = shown.shapes;
     if (!shapes || shown.grp !== grp) { shapes = shown.shapes = tcGenShapes(kind, grp.p0, grp.faces, shown.M); shown.grp = grp; }
     if (!shapes) return;
-    const P = deps.picToDom(m, d);
-    if (!P) return;
-    const h = homeMotion(kind, d, grp, P, m);
-    let toPic;
-    if (kind === 'H') { const Pi = invIso('H', P.M); toPic = (x) => onH(apply3(Pi, x)); }
-    else if (kind === 'E') { const V = m.st.view; toPic = (x) => apply3(V, x); }
-    else { const V = P.view; toPic = (x) => apply3(V, x); }
-    const at = (x) => { const q = h ? apply3(h, x) : x; return disc.toScreen(toPic(kind === 'H' ? onH(q) : q)); };
+    const mp = mapsOf(m, d, grp, disc);
+    if (!mp) return;
+    const at = mp.at;
     const jump = 0.6 * Math.max(W, H);
     /** A row of points as a path on the canvas, broken where the chart does not show it or tears it apart. */
     const trace = (pts, closed) => {
@@ -273,7 +310,7 @@ export function createTcOverlay(deps) {
     last = null;
   }
   return {
-    show, hide, isOn: () => !!shown,
+    show, hide, isOn: () => !!shown, carry,
     /** For the checks: whether a generator is drawn, of what kind, and where its piece's point and that point's copy stand on the canvas. */
     state: () => ({ on: !!shown, type: last ? last.type : null, at: last && last.at ? last.at.slice() : null, to: last && last.to ? last.to.slice() : null }),
   };

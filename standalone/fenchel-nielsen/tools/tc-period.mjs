@@ -7,7 +7,7 @@
 //   node tools/tc-period.mjs site/index.html out my.json  other cases
 //
 // Each item of the spec { name, hash, gen (which generator's symmetry to measure, by its row in the card), warm (s),
-// periods, w, h } is opened; the card is opened for a moment to read where the generator carries the piece's own
+// periods, w, h, reach, hold (the strength of the hand on the flow; 0: the fluid alone; left out: as the page has it) } is opened; the card is opened for a moment to read where the generator carries the piece's own
 // point on the screen (a mirror: the line between; a slide: the shift; a turn: its centre, from the order), and
 // closed. Then the picture is read back inside the page, twelve times a period (the Jets' own clock says when), for
 // `periods` periods, small (160 px across) and blurred, and three numbers are taken for every period:
@@ -17,6 +17,12 @@
 // each the mean absolute difference of the pixels' colours (0..255). The first two small against the third: the
 // film is periodic, and has the generator's symmetry in space and time. A mirror that costs nothing reads about 1.2
 // on the second ("mirrored at the same moment"): that is the measure's floor.
+//
+// The second is taken twice on a flat surface: by the line, shift or centre read off the drawing, and by the
+// generator's own map of the canvas, which the page gives (fn.tcCarry: "carried", and "the other way" for the
+// generator's inverse). On the sphere and the hyperbolic plane only the page's map is used, and all three numbers
+// are taken over the pixels that it carries to a place the picture shows (the hyperbolic plane: within `reach`,
+// 1.6 unless the item says, of the middle).
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
@@ -66,8 +72,21 @@ for (const s of spec) {
     await page.waitForTimeout(600);
     await page.hover(`.tc-gen[data-gen="${s.gen || 0}"] .tc-name`);
     await page.waitForTimeout(500);
-    const info = await page.evaluate(() => { const t = window.fn.tc(); return { over: t.over, text: t.text, index: t.index, period: t.period, card: t.card.gens, m: t.m, problem: t.info.problem }; });
+    const info = await page.evaluate(() => { const t = window.fn.tc(); return { over: t.over, text: t.text, index: t.index, period: t.period, card: t.card.gens, m: t.m, problem: t.info.problem, kind: t.kind }; });
+    // (the generator's own map of the canvas, by the page: where it carries the middle of each pixel that is measured.
+    // On the hyperbolic plane only what lies within `reach` of the middle of the picture counts: farther out the
+    // picture is finer than the pixels.)
+    const grid = await page.evaluate(({ reach }) => {
+      if (!window.fn.tcCarry) return null;
+      const c2 = document.querySelector('#stage2 canvas.fluid-gl'), W = 160, H = Math.round(160 * c2.clientHeight / c2.clientWidth);
+      const sx = W / c2.clientWidth, sy = H / c2.clientHeight, pts = [];
+      for (let y = 8; y < H - 8; y += 2) for (let x = 8; x < W - 8; x += 2) pts.push([(x + 0.5) / sx, (y + 0.5) / sy]);
+      const to = window.fn.tcCarry(pts, reach);
+      return to ? to.map((q) => (q ? [q[0] * sx - 0.5, q[1] * sy - 0.5] : null)) : null;
+    }, { reach: s.reach === undefined ? 1.6 : s.reach });
     await page.evaluate(() => window.fn.tcCard(false));
+    // (`hold`: the strength of the hand on the flow, fluid-hold-gl.js; 0 is the fluid alone)
+    if (s.hold !== undefined) await page.evaluate((k) => window.fn.fluid.hold(k), s.hold);
     await page.mouse.move(5, 5);
     const gen = info.card[s.gen || 0];
     console.log(`${s.name}: ${info.text} index ${info.index}; generator ${gen.name} (${gen.what}) time ${gen.time}/${info.m}, on the screen ${JSON.stringify(info.over.at.map(Math.round))} -> ${JSON.stringify(info.over.to.map(Math.round))} ${info.problem}`);
@@ -79,7 +98,7 @@ for (const s of spec) {
       }))));
     }
     await page.waitForTimeout(1000 * (s.warm === undefined ? 20 : s.warm));
-    const res = await page.evaluate(async ({ at, to, tau, periods, T, kindOf, order }) => {
+    const res = await page.evaluate(async ({ at, to, tau, periods, T, kindOf, order, grid, kind }) => {
       const c2 = document.querySelector('#stage2 canvas.fluid-gl'), W = 160, H = Math.round(160 * c2.clientHeight / c2.clientWidth);
       const small = document.createElement('canvas'); small.width = W; small.height = H;
       const g = small.getContext('2d', { willReadFrequently: true });
@@ -131,6 +150,35 @@ for (const s of spec) {
         }
         return n ? sum / n : 0;
       };
+      // (the generator's own map, pixel by pixel: this frame at g x against the other frame at x; and the plain
+      // difference over the same pixels, for a surface that is not flat, where only part of the picture counts)
+      const curved = kind !== 'E' && !!grid;
+      const diffGrid = (A, B) => {
+        let sum = 0, n = 0, k = 0;
+        for (let y = 8; y < H - 8; y += 2) for (let x = 8; x < W - 8; x += 2, k++) {
+          const q = grid[k];
+          if (!q) continue;
+          const u = q[0], v = q[1], u0 = Math.floor(u), v0 = Math.floor(v), fu = u - u0, fv = v - v0;
+          if (u0 < 8 || v0 < 8 || u0 + 1 >= W - 8 || v0 + 1 >= H - 8) continue;
+          const i = 4 * (y * W + x);
+          for (let ch = 0; ch < 3; ch++) {
+            const at2 = (X, Y) => A[4 * (Y * W + X) + ch];
+            const a = (1 - fu) * (1 - fv) * at2(u0, v0) + fu * (1 - fv) * at2(u0 + 1, v0) + (1 - fu) * fv * at2(u0, v0 + 1) + fu * fv * at2(u0 + 1, v0 + 1);
+            sum += Math.abs(a - B[i + ch]); n++;
+          }
+        }
+        return n ? sum / n : 0;
+      };
+      const diffSame = (A, B) => {
+        let sum = 0, n = 0, k = 0;
+        for (let y = 8; y < H - 8; y += 2) for (let x = 8; x < W - 8; x += 2, k++) {
+          if (!grid[k]) continue;
+          const i = 4 * (y * W + x);
+          sum += Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]); n += 3;
+        }
+        return n ? sum / n : 0;
+      };
+      const counted = grid ? grid.filter(Boolean).length / Math.max(1, grid.length) : 0;
       // (how well the line is known: the least difference over lines a little off it, at the first moment)
       const lineAt = (off, ang) => {
         const c = Math.cos(ang), sn = Math.sin(ang), n2x = c * nx - sn * ny, n2y = sn * nx + c * ny, m2x = mx + off * nx, m2y = my + off * ny;
@@ -149,30 +197,36 @@ for (const s of spec) {
       for (let off = -2; off <= 2.001; off += 0.125) for (let ang = -0.03; ang <= 0.0301; ang += 0.01) { const v = lineAt(off, ang); if (v < bestLine.v) bestLine = { v, off, ang }; }
       const out = [], shift = Math.round(tau * PER);
       let sense = 0;
-      if (turn) {
+      if (turn && !curved) {
         const i = frames.length - 1, j = i - shift;
         setTurn(1); const d1 = diff(frames[i].px, frames[j].px, true);
         setTurn(-1); const d2 = diff(frames[i].px, frames[j].px, true);
         sense = d1 <= d2 ? 1 : -1; setTurn(sense);
       }
       for (let p = 1; p <= periods; p++) {
-        let round = 0, mirror = 0, half = 0, plain = 0, k = 0, now = 0;
+        let round = 0, mirror = 0, half = 0, plain = 0, k = 0, now = 0, law = 0, lawBack = 0, lawNow = 0;
         for (let j = 0; j < PER; j++) {
           const i = p * PER + j;
           if (i >= frames.length) break;
-          round += diff(frames[i].px, frames[i - PER].px, false);
-          half += diff(frames[i].px, frames[i - PER / 2].px, false);
-          now += diff(frames[i].px, frames[i].px, true);
-          if (shift) { mirror += diff(frames[i].px, frames[i - shift].px, true); plain += diff(frames[i].px, frames[i - shift].px, false); }
+          round += curved ? diffSame(frames[i].px, frames[i - PER].px) : diff(frames[i].px, frames[i - PER].px, false);
+          half += curved ? diffSame(frames[i].px, frames[i - PER / 2].px) : diff(frames[i].px, frames[i - PER / 2].px, false);
+          if (!curved) now += diff(frames[i].px, frames[i].px, true);
+          if (shift && !curved) { mirror += diff(frames[i].px, frames[i - shift].px, true); plain += diff(frames[i].px, frames[i - shift].px, false); }
+          if (shift && curved) plain += diffSame(frames[i].px, frames[i - shift].px);
+          if (grid) {
+            lawNow += diffGrid(frames[i].px, frames[i].px);
+            if (shift) { law += diffGrid(frames[i].px, frames[i - shift].px); lawBack += diffGrid(frames[i].px, frames[i - (PER - shift)].px); }
+          }
           k++;
         }
-        out.push({ p, round: round / k, mirror: shift ? mirror / k : null, unmirrored: shift ? plain / k : null, half: half / k, now: now / k });
+        out.push({ p, round: round / k, mirror: shift && !curved ? mirror / k : null, unmirrored: shift ? plain / k : null, half: half / k, now: curved ? null : now / k,
+          law: grid && shift ? law / k : null, lawBack: grid && shift ? lawBack / k : null, lawNow: grid ? lawNow / k : null });
       }
       let lit = 0; for (let i = 0; i < frames[0].px.length; i += 4) lit += frames[0].px[i] + frames[0].px[i + 1] + frames[0].px[i + 2];
       if (!lit) return { blank: true };
       // a picture of where the mirrored film differs: the latest frame, the frame `tau` earlier mirrored, and their difference
       let shots = null;
-      if (shift) {
+      if (shift && !curved) {
         const A = frames[frames.length - 1].px, B = frames[frames.length - 1 - shift].px;
         const mk = (fn) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const q = c.getContext('2d'), im = q.createImageData(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = fn(x, y), i = 4 * (y * W + x); im.data[i] = v[0]; im.data[i + 1] = v[1]; im.data[i + 2] = v[2]; im.data[i + 3] = 255; } q.putImageData(im, 0, 0); return c.toDataURL('image/png'); };
         const refl = (x, y) => {
@@ -187,14 +241,17 @@ for (const s of spec) {
         };
       }
       const jitter = frames.slice(1).map((f, i) => f.t - frames[i].t - T / PER);
-      return { out, frames: frames.length, jitter: Math.max(...jitter.map(Math.abs)), span: frames[frames.length - 1].t - frames[0].t, shots, line: { at0: lineAt(0, 0), best: bestLine, size: [W, H], canvas: [c2.width, c2.height, c2.clientWidth, c2.clientHeight], box: (() => { const b = c2.getBoundingClientRect(), sb = document.getElementById('stage2').getBoundingClientRect(); return [b.left - sb.left, b.top - sb.top, b.width, b.height, sb.width, sb.height]; })() } };
-    }, { at: info.over.at, to: info.over.to, tau: gen.time / info.m, periods: s.periods || 6, T: info.period || 6, kindOf: info.over.type, order: Number((gen.what.match(/^(\d+)-fold/) || [0, 2])[1]) });
+      return { counted, curved, out, frames: frames.length, jitter: Math.max(...jitter.map(Math.abs)), span: frames[frames.length - 1].t - frames[0].t, shots, line: { at0: lineAt(0, 0), best: bestLine, size: [W, H], canvas: [c2.width, c2.height, c2.clientWidth, c2.clientHeight], box: (() => { const b = c2.getBoundingClientRect(), sb = document.getElementById('stage2').getBoundingClientRect(); return [b.left - sb.left, b.top - sb.top, b.width, b.height, sb.width, sb.height]; })() } };
+    }, { at: info.over.at, to: info.over.to, tau: gen.time / info.m, periods: s.periods || 6, T: info.period || 6, kindOf: info.over.type, order: Number((gen.what.match(/^(\d+)-fold/) || [0, 2])[1]), grid, kind: info.kind });
     if (res.blank) { console.log(`${s.name}: the pictures read back blank`); await ctx.close(); continue; }
     console.log(`${s.name}: ${res.frames} pictures over ${res.span.toFixed(1)} s of the Jets' clock (worst timing ${res.jitter.toFixed(3)} s)`);
     if (res.shots) for (const [k, url] of Object.entries(res.shots)) fs.writeFileSync(path.join(outDir, `${s.name}-${k}.png`), Buffer.from(url.split(',')[1], 'base64'));
-    for (const r of res.out) console.log(`   period ${r.p}: round ${r.round.toFixed(2)}  mirror ${r.mirror === null ? '-' : r.mirror.toFixed(2)}  (not mirrored ${r.unmirrored === null ? '-' : r.unmirrored.toFixed(2)})  half ${r.half.toFixed(2)}  mirrored at the same moment ${r.now.toFixed(2)}`);
+    const f2 = (v) => (v === null || v === undefined ? '-' : v.toFixed(2));
+    if (res.curved) console.log(`   (not flat: ${(100 * res.counted).toFixed(0)} % of the pixels counted, the generator's own map of the canvas)`);
+    for (const r of res.out) console.log(`   period ${r.p}: round ${f2(r.round)}  mirror ${f2(r.mirror)}  (not mirrored ${f2(r.unmirrored)})  half ${f2(r.half)}  mirrored at the same moment ${f2(r.now)}  |  by the generator's own map: carried ${f2(r.law)}  (the other way ${f2(r.lawBack)}; at the same moment ${f2(r.lawNow)})`);
     await (await page.$('#stage2')).screenshot({ path: path.join(outDir, s.name + '.png') });
-    console.log(`${s.name}: errors: ${errs.length ? errs.join(' | ') : 'none'}`);
+    const hs = await page.evaluate(() => (window.fn.fluid.hold ? window.fn.fluid.hold() : null));
+    console.log(`${s.name}: the hand: ${JSON.stringify(hs)}; errors: ${errs.length ? errs.join(' | ') : 'none'}`);
   } catch (e) { console.log(`${s.name}: FAILED ${String(e.message || e).slice(0, 300)}; errors: ${errs.join(' | ')}`); }
   await ctx.close();
 }

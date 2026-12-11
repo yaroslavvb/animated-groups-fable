@@ -526,8 +526,36 @@ function planOf(base, sig, link) {
     : [wrap(inv[0] * p0[0] + inv[1] * p0[1]), wrap(inv[2] * p0[0] + inv[3] * p0[1])];
   // (`area`: the area of the surface that the symmetries that cost nothing make, N of the surface's own; `tcCells`:
   // how many of the old torus the new one holds)
+  // (what the fluid may be held to, fluid-hold-gl.js: the generators that cost time or move a colour)
+  tc.hold = tcHoldOf(gens, images, tc.period / m, inv, E1, E2, uid);
   const domain = { ...base, e1: E1, e2: E2, inv, area: (base.area || Math.abs(baseDet)) * N, syms, uv0, tc, tcCells: cells };
   return { kind, index: N, tc, domain };
+}
+
+/**
+ * The law of an assignment as the fluid's torus can be held to it (flat surfaces; fluid-hold-gl.js): for each
+ * generator g that costs time or moves a colour, the flow now at x is the flow of τ(g) parts of the period ago at
+ * g⁻¹ x, carried by g. Each entry is g⁻¹ in the torus's own coordinates, u ↦ M u + t (M whole numbers, by rows),
+ * with its linear part in the plane A (by rows) and the parts of the period that g costs:
+ *   { part (seconds), key, list: [{ M, t, A, parts }…] }   (at most three generators; null if there is none)
+ * `gens`: the generators as motions of the plane; `images`: their values; `inv`, `E1`, `E2`: the torus's cell.
+ */
+export function tcHoldOf(gens, images, part, inv, E1, E2, uid = 0) {
+  const list = [];
+  gens.forEach((g, i) => {
+    const v = images[i];
+    if (!v || (!v.t && v.p.every((x, c) => x === c))) return;          // (costs nothing: the fluid's piece has it already)
+    const Gi = invIso('E', g.M), A = [Gi[0], Gi[1], Gi[3], Gi[4]];
+    const AE = [A[0] * E1[0] + A[1] * E1[1], A[0] * E2[0] + A[1] * E2[1], A[2] * E1[0] + A[3] * E1[1], A[2] * E2[0] + A[3] * E2[1]];
+    const M = [inv[0] * AE[0] + inv[1] * AE[2], inv[0] * AE[1] + inv[1] * AE[3], inv[2] * AE[0] + inv[3] * AE[2], inv[2] * AE[1] + inv[3] * AE[3]];
+    const Mr = M.map((x) => Math.round(x));
+    if (M.some((x, j) => Math.abs(x - Mr[j]) > 1e-6)) return;            // (it does not keep the torus: not held)
+    const t = [inv[0] * Gi[2] + inv[1] * Gi[5], inv[2] * Gi[2] + inv[3] * Gi[5]].map((x) => x - Math.floor(x + 1e-12));
+    list.push({ M: Mr, t, A, parts: v.t });
+  });
+  if (!list.length) return null;
+  const kept = list.slice(0, 3);
+  return { part, list: kept, key: uid + '|' + kept.map((g) => g.M.join(',') + '/' + g.t.map((x) => x.toFixed(6)).join(',') + '/' + g.parts).join(';') };
 }
 
 /**
