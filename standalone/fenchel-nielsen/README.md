@@ -15717,8 +15717,9 @@ stands on it:
 - a kaleidoscope whose mirror has corners at infinity: `∗23∞`, `∗∞∞∞`;
 - cone points, or a cusp, inside one mirror: `22∗∞`, `333∗∞`, and typed `3∗∞`, `∞∗2`.
 
-Thirteen of the catalog's entries. The catalog stands at **71 of 103**. The key is the signature with the letter
-the page types for ∞: `h:2.3.i`, `h:*2.3.i`, `h:2.2*i`.
+Fifteen entries of the page's catalogue (those above and `33∞`, `22∞∞`; the check takes them from the page's own
+list). By the count of `docs/data/famous-orbifolds.json` the catalog stands at **71 of 103**. The key is the
+signature with the letter the page types for ∞: `h:2.3.i`, `h:*2.3.i`, `h:2.2*i`.
 
 1. *The page's figure* becomes the surface that is cut. A ball with spikes and a horn becomes the pillow by a
    motion, and the horn becomes the pillow's needle: the sheet starts wrapped round the horn. A plate of mirrors
@@ -15808,8 +15809,9 @@ disc's rim and never gets there." A point at infinity has no mark under Unfold, 
 - `test/unfold-cusp.test.js`, five tests: the key; the scene; the first leg (every point of the sheet on the
   ball, a spike or the horn, the needle all the way round its horn and up to its top); the pattern and its
   words; the eye without a jump or a step back.
-- `tools/check.mjs`, a section of eleven checks on eight surfaces in the browser, the key pressed on `23∞` among
-  them.
+- `tools/check.mjs`, a section of twelve checks: eight surfaces looked at closely, the key pressed on `23∞`, and
+  every entry of the catalogue with a point at infinity, taken from the page's own list (fifteen unfold to their
+  whole pattern; the friezes, a handle beside a cusp and the funnels have no key).
 - Both unit suites and both pages' browser checks, the numbers under "Live" below.
 
 ### His to judge

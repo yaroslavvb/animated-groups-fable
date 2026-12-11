@@ -14793,14 +14793,15 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   ok(beyond.length === 0 && beyondSaid.length === 4, 'and each of those marked points wears the colour of the page\'s own mark of that feature, which the page sets a little beyond the tip', beyond.length ? beyond.join('; ') : `(px from the page's mark, at most: ${beyondSaid.join(', ')})`);
   const none = [];
   // (237 and 2223 stood in this list until Tue 8 Dec 2026: a hyperbolic pillow unfolds now, the section after this one;
-  // and ∗532 until Thu 10 Dec 2026: a kaleidoscope of the sphere unfolds on a globe now, the section of that day)
-  for (const sig of ['1', '2*i', '22i', '5.', '*5.', 'oi', 'o*', 'of', '23i', '23f']) {
+  // and ∗532 until Thu 10 Dec 2026: a kaleidoscope of the sphere unfolds on a globe now, the section of that day;
+  // and 23∞ until Fri 11 Dec 2026: a surface with a cusp unfolds now, the section of that day)
+  for (const sig of ['1', '2*i', '22i', '5.', '*5.', 'oi', 'o*', 'of', '23f']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
     if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
   }
-  ok(none.length === 0, 'the bare sphere, a frieze, a rosette, and a hyperbolic surface with a cusp or a funnel (or a handle beside a cusp, a mirror or a funnel) have no such key, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 2∗∞ 22∞ 5• ∗5• o∞ o∗ o with a funnel 23∞ 23f'})`);
+  ok(none.length === 0, 'the bare sphere, a frieze, a rosette, and a hyperbolic surface with a funnel (or a handle beside a cusp, a mirror or a funnel) have no such key, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 2∗∞ 22∞ 5• ∗5• o∞ o∗ o with a funnel 23f'})`);
   // an address read while a view is open: nothing of the page's own goes into the bar until all of it is read (the
   // browser takes each write as it comes: a reload between two of them opens whatever the first one said)
   await P.goto(baseFor() + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();
@@ -19539,6 +19540,26 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
   ok(sides.length === 0, 'a pillow\'s pattern shows the paper\'s printed side alone (no speck of its other side where a copy is a sliver bent along the rim), and a kaleidoscope\'s both by turns', sides.join('; '));
   ok(words.length === 0, 'where the first copies are made, the words name the motion round a cusp ("slides round the cusp ∞") on a surface that has one, and on no other', words.join('; '));
   ok(notes.length === 0, 'the question mark\'s note has a fourth paragraph on such a surface: a point at infinity is not a point of the sheet, which runs toward it as a needle', notes.join('; '));
+
+  // -- the class, from the page's own list (DESIGN_PRINCIPLES.md, 1): every entry of the catalogue with a point at
+  // infinity. A hyperbolic one with no handle, funnel or cross-cap and one mirror at most has the key and unfolds to
+  // its whole pattern with no bad point; the others (a handle beside the cusp, a funnel, a frieze) have no key.
+  const cat = await P.evaluate(() => window.fn.famous.tree().entries.map((e) => e.ascii).filter((a) => typeof a === 'string' && a.includes('i')));
+  const swept = [], off = [], wrong = [];
+  for (const sig of [...new Set(cat)]) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }).catch(() => null);
+    const st = await P.evaluate(() => ({ kind: window.fn.state().kind, key: window.fn.state().unfold }));
+    const due = st.kind === 'H' && !/[ofx|]/.test(sig) && (sig.match(/\*/g) || []).length <= 1;
+    if (!due) { if (st.key) wrong.push(`${sig}: a key (${st.key}) where none was built`); else off.push(sig); continue; }
+    if (!st.key) { wrong.push(`${sig}: no key`); continue; }
+    const up = await P.waitForFunction(() => window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 40000 }).then(() => true, () => false);
+    const u = up ? await us() : null;
+    if (!u || !(u.id === st.key && u.stop === 'pattern' && u.copies >= 40 && u.shown === u.copies && u.nonFinite === 0)) wrong.push(`${sig}: ${u ? `${u.shown} of ${u.copies} copies at ${u.stop}, ${u.nonFinite} bad` : 'the view did not open'}`);
+    else swept.push(`${sig} ${u.copies}`);
+  }
+  ok(wrong.length === 0 && swept.length >= 13, 'every entry of the catalogue with a point at infinity, taken from the page\'s own list: each hyperbolic one with no handle, funnel or cross-cap unfolds to its whole pattern with no bad point, and the others have no key',
+    `(${wrong.length ? 'not: ' + wrong.join('; ') : `${swept.length} unfold: ${swept.join(', ')}; no key: ${off.join(' ')}`})`);
 
   // -- the key itself on 23∞: pressed, the pillow unfolds by itself to its tile; once more, to its pattern; Escape shuts the view
   await P.goto(baseFor() + '#k=23i&tab=surface'); await P.reload();
