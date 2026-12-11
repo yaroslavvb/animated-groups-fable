@@ -15465,6 +15465,8 @@ tables of "Time + Color" above are its answer.
 - Browser: the section "the Clocks print" (12): the list, the animation's course, the card, the law on the
   screen, the Jets and back, the disc and the globe, a cusp, a frieze, a phone under a slider.
 - `fn.clocks()` says what is drawn; `fn.clocks(t)` stands the commas at the time t, `fn.clocks(null)` lets them run.
+- `tools/clocks-drag.mjs` times the print while the picture is dragged (the numbers of "How it is drawn"); it
+  needs a GPU and is run by hand.
 
 ## Choices of mine he has not judged
 
