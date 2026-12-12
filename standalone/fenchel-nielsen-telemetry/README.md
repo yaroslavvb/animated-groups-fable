@@ -2,6 +2,19 @@
 
 Cloudflare Worker + D1 backend for Fenchel–Nielsen operations and frame-skip telemetry (`fn-telemetry`).
 
+**Two pages report here.** The Fenchel–Nielsen page of this repository sends `app: 'cut'` (its simplified page
+`'simple'`). Orbiflow, the same page in a repository of its own since Fri 11 Dec 2026
+([yaroslavvb/orbiflow](https://github.com/yaroslavvb/orbiflow)), sends `app: 'orbiflow'`, from GitHub Pages and from
+its Spacesheep space. Every address and every replay command the collector writes goes by the page that sent the
+episode (`pageOf`, `buildReproUrls`, `reproCliFor` in `src/stats-episodes.js`): an Orbiflow episode links to
+`https://yaroslavvb.github.io/orbiflow/` and `https://spacesheep.dev/@yaroslavvb/orbiflow` and replays with
+`node tools/repro-episode.mjs <id>` in that repository. His words that day: *"the telemetry links to the old
+[Fenchel] Nielsen page that should be linking to the OrbiFlow page"*, then *"Yes, the report Orbiflow has a page of
+its own, so the collector can link to it."* Orbiflow's builds of its first day still said `'cut'`; from its own
+space they are told by the space's origin, from GitHub Pages they cannot be. `?app=orbiflow` (or `cut`) filters
+every list, and the dashboard has a Page filter. The API keeps answering with the visitor's address and place: his
+decision of the same day (*"The API should keep addresses and locations"*).
+
 ## Layout
 
 - `wrangler.jsonc` — Cloudflare Worker + D1 (`DB`) + Static Assets (`public/`) configuration
@@ -35,4 +48,7 @@ npm test
 
 1. Provision D1 (`wrangler d1 create fn-telemetry-db`) and set `database_id` in `wrangler.jsonc`.
 2. Initialize schema (`npm run db:init`).
-3. Deploy Worker + Assets (`npm run deploy`).
+3. Deploy Worker + Assets (`npm run deploy`). Deploy only a tree that holds `origin/main`: the live Worker is
+   whatever tree was deployed last, so a deploy from an older tree takes away what `main` had gained since (the
+   links to Orbiflow, for one). `curl -s https://fn-telemetry.mathornament.workers.dev/agent.json | grep -c
+   orbiflowGithubPages` says 1 while they are there.

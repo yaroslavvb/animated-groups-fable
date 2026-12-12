@@ -4,7 +4,12 @@ import { round1, round2, round3 } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
+  GH_BASE_ORBIFLOW,
   SPACESHEEP_BASE,
+  SPACESHEEP_BASE_ORBIFLOW,
+  pageOf,
+  reproCliFor,
+  reproRepoFor,
   buildReproSteps,
   buildReproUrls,
   rowToEpisode,
@@ -1186,7 +1191,7 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     lines.push('', '## Worst Episodes', '');
     for (const ep of worstEps) {
       lines.push(
-        `- **#${ep.id}** (${new Date(ep.ts).toISOString()}): \`${ep.sig}\` · ${ep.print} · ${ep.chart} · ${ep.deviceLabel} — **${ep.skips} skips** / ${ep.frames} frames, maxDelay=${ep.maxDelayMs} ms → \`node standalone/fenchel-nielsen/tools/repro-episode.mjs ${ep.id}\``
+        `- **#${ep.id}** (${new Date(ep.ts).toISOString()}): \`${ep.sig}\` · ${ep.print} · ${ep.chart} · ${ep.deviceLabel} — **${ep.skips} skips** / ${ep.frames} frames, maxDelay=${ep.maxDelayMs} ms → \`${reproCliFor(ep.page || pageOf(ep), ep.id)}\``
       );
     }
   }
@@ -1310,7 +1315,8 @@ function formatAgentEpisode(ep, baseUrl) {
       spacesheepUrl: ep.reproUrls?.spacesheep || '',
       episodeApiUrl: `${baseUrl}/api/episodes/${id}`,
       episodeMarkdownUrl: `${baseUrl}/api/episodes/${id}?format=md`,
-      cli: `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${id}`,
+      cli: reproCliFor(ep.page || pageOf(ep), id),
+      repo: reproRepoFor(ep.page || pageOf(ep)),
     },
   };
 }
@@ -1371,6 +1377,8 @@ export function buildAgentReport({
       targetUrls: {
         githubPages: GH_BASE_CUT,
         spacesheep: SPACESHEEP_BASE,
+        orbiflowGithubPages: GH_BASE_ORBIFLOW,
+        orbiflowSpacesheep: SPACESHEEP_BASE_ORBIFLOW,
       },
       endpoints: {
         agentJson: `${cleanBase}/agent.json`,
@@ -1389,7 +1397,7 @@ export function buildAgentReport({
         device: 'exact deviceId',
         deviceMatch: 'case-insensitive substring match against device label/model/os/browser/gpu (e.g. Pixel, iPad, Safari)',
         host: 'all | github-pages | spacesheep | local',
-        app: 'all | cut | simple',
+        app: 'all | orbiflow | cut | simple (orbiflow: the page in its own repository; cut and simple: the Fenchel–Nielsen pages of animated-groups-fable)',
         sig: 'exact orbifold signature (e.g. 3333, *432, 22infty)',
         print: 'print name (e.g. jets, chain, pebbles, weave, kagome, commas)',
         chart: 'chart name (e.g. disc, uhp, klein, globe, peirce)',
@@ -1407,7 +1415,7 @@ export function buildAgentReport({
         top: '1..50 max hotspots & worstEpisodes (default 15)',
         recent: '1..50 max recentSkippedEpisodes (default 15)',
       },
-      reproCli: 'node standalone/fenchel-nielsen/tools/repro-episode.mjs <episodeId> [--url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html]',
+      reproCli: 'an Orbiflow episode (app orbiflow), in yaroslavvb/orbiflow: node tools/repro-episode.mjs <episodeId> [--live]; a Fenchel–Nielsen episode (app cut), in yaroslavvb/animated-groups-fable: node standalone/fenchel-nielsen/tools/repro-episode.mjs <episodeId> [--url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html]',
       metricDefinitions: {
         skips: 'Frames missed/held/lost during the episode as measured by sync monitor.',
         pops: 'Perceptual visual discontinuities caught by the GPU 2-pass PBO pop detector or abrupt transition flags.',
@@ -1611,7 +1619,8 @@ export function buildAgentReport({
           githubPagesUrl: repro.githubPages,
           spacesheepUrl: repro.spacesheep,
           episodeApiUrl: `${cleanBase}/api/episodes/${c.sampleEpisodeId}`,
-          cli: `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${c.sampleEpisodeId}`,
+          cli: reproCliFor(pageOf({ app: c.sampleApp }), c.sampleEpisodeId),
+          repo: reproRepoFor(pageOf({ app: c.sampleApp })),
         } : null,
       };
     }),
@@ -1719,6 +1728,8 @@ export function buildAgentMarkdown(report) {
     `- Full machine JSON: \`${report.service.endpoints.agentJson}\``,
     `- Filter by device substring: \`${report.service.endpoints.agentJson}?deviceMatch=Pixel&window=24h\``,
     `- Inspect single episode JSON: \`${report.service.endpoints.agentJson.replace('/agent.json', '/api/episodes/<id>')}\``,
+    `- One page only: \`${report.service.endpoints.agentJson}?app=orbiflow\` (Orbiflow) or \`?app=cut\` (the Fenchel–Nielsen page of animated-groups-fable)`,
+    '- A replay command that starts `node tools/` is run in the Orbiflow repository (github.com/yaroslavvb/orbiflow); one that starts `node standalone/fenchel-nielsen/tools/` in animated-groups-fable.',
   );
 
   return lines.join('\n') + '\n';

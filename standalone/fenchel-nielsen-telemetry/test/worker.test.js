@@ -3166,3 +3166,86 @@ test('gpuQueueMsMax, gpuInFlightMax, gpuMetrics.source, and ui focus/hidden/idle
   assert.match(agentMd, /\(q=72\.9ms\/3f\)/);
   assert.match(agentMd, /\[unfocused,idle-sleep\]/);
 });
+
+test('Orbiflow is a page of its own: app orbiflow, and links and replay commands to its own addresses', async () => {
+  // His words, Fri 11 Dec 2026, of the collector: "the telemetry links to the old [Fenchel] Nielsen page that should
+  // be linking to the OrbiFlow page"; and then: "Yes, the report Orbiflow has a page of its own, so the collector
+  // can link to it." Orbiflow sends app 'orbiflow' from GitHub Pages and from its Spacesheep space. Its builds of
+  // the first day still said 'cut': from its own space those are told by the space's origin.
+  const now = 1796600000000;
+  const { worker, env } = makeTestEnv(now);
+  const ORBI_SPACE = 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app';
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        { ts: now - 50_000, deviceId: 'dev_ipad', deviceName: 'iPad', host: 'github-pages', origin: 'https://yaroslavvb.github.io', app: 'orbiflow', buildId: 'aaaaaaa', sig: '*432', kind: 'S', print: 'jets', chart: 'globe', startUrlHash: 'k=*432&print=jets&chart=globe', frames: 600, skips: 7, actions: ['drag'] },
+        { ts: now - 40_000, deviceId: 'dev_ipad', deviceName: 'iPad', host: 'spacesheep', origin: ORBI_SPACE, app: 'orbiflow', buildId: 'aaaaaaa', sig: '3333', kind: 'H', print: 'jets', chart: 'disc', startUrlHash: 'k=3333&print=jets', frames: 600, skips: 3, actions: ['play'] },
+        { ts: now - 30_000, deviceId: 'dev_ipad', deviceName: 'iPad', host: 'spacesheep', origin: ORBI_SPACE, app: 'cut', buildId: '0fd3d57', sig: '532', kind: 'S', print: 'clocks', chart: 'globe', startUrlHash: 'k=532&print=clocks', frames: 81, skips: 1, actions: ['surface-turn'] },
+        { ts: now - 20_000, deviceId: 'dev_m5', deviceName: 'M5', host: 'github-pages', origin: 'https://yaroslavvb.github.io', app: 'cut', buildId: '691cf00', sig: '3333', kind: 'H', print: 'jets', chart: 'disc', startUrlHash: 'k=3333&print=jets', frames: 600, skips: 5, actions: ['drag'] },
+        { ts: now - 10_000, deviceId: 'dev_m5', deviceName: 'M5', host: 'spacesheep', origin: 'https://ed8be094-a3d5-4f9f-80bc-f90277f18d64.spacesheep.app', app: 'cut', buildId: '691cf00', sig: '2222', kind: 'E', print: 'chain', chart: 'plane', startUrlHash: 'k=2222&print=chain', frames: 100, skips: 2, actions: ['drag'] },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+  const ep = async (id) => (await callApi(worker, env, `/api/episodes/${id}`)).json();
+  const [e1, e2, e3, e4, e5] = [await ep(1), await ep(2), await ep(3), await ep(4), await ep(5)];
+
+  // 1 and 2: Orbiflow, by its own word, from either host
+  assert.deepEqual([e1.app, e1.page, e1.host], ['orbiflow', 'orbiflow', 'github-pages']);
+  assert.equal(e1.reproUrls.githubPages, 'https://yaroslavvb.github.io/orbiflow/#k=*432&print=jets&chart=globe&repro=1');
+  assert.equal(e1.reproUrls.spacesheep, 'https://spacesheep.dev/@yaroslavvb/orbiflow#k=%2A432&print=jets&chart=globe&repro=1');
+  assert.deepEqual([e2.app, e2.page, e2.host], ['orbiflow', 'orbiflow', 'spacesheep']);
+  assert.equal(e2.reproUrls.spacesheep, 'https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&print=jets&repro=2');
+  // 3: Orbiflow by its space, though it said 'cut'
+  assert.deepEqual([e3.app, e3.page], ['cut', 'orbiflow']);
+  assert.equal(e3.reproUrls.githubPages, 'https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&repro=3');
+  // 4 and 5: the Fenchel–Nielsen page keeps its own addresses, from GitHub Pages and from its own space
+  assert.deepEqual([e4.app, e4.page], ['cut', 'cut']);
+  assert.equal(e4.reproUrls.githubPages, 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&print=jets&repro=4');
+  assert.equal(e4.reproUrls.spacesheep, 'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen#k=3333&print=jets&repro=4');
+  assert.deepEqual([e5.app, e5.page], ['cut', 'cut']);
+
+  // an episode's brief names the command and the repository of its page
+  const md1 = await (await callApi(worker, env, '/api/episodes/1?format=md')).text();
+  assert.match(md1, /`node tools\/repro-episode\.mjs 1` \(in yaroslavvb\/orbiflow\)/);
+  assert.match(md1, /Open Orbiflow \(https:\/\/yaroslavvb\.github\.io\/orbiflow\/\)/);
+  assert.match(md1, /https:\/\/spacesheep\.dev\/@yaroslavvb\/orbiflow#/);
+  const md4 = await (await callApi(worker, env, '/api/episodes/4?format=md')).text();
+  assert.match(md4, /`node standalone\/fenchel-nielsen\/tools\/repro-episode\.mjs 4` \(in yaroslavvb\/animated-groups-fable\)/);
+  assert.match(md4, /Open fenchel-nielsen-cut\.html/);
+
+  // the list can be asked for one page, and compact rows say their page
+  const only = await (await callApi(worker, env, '/api/episodes?app=orbiflow')).json();
+  assert.deepEqual(only.episodes.map((x) => x.id).sort((a, b) => a - b), [1, 2]);
+  const compact = await (await callApi(worker, env, '/api/episodes?compact=1')).json();
+  assert.deepEqual(compact.episodes.map((x) => [x.id, x.page]).sort((a, b) => a[0] - b[0]),
+    [[1, 'orbiflow'], [2, 'orbiflow'], [3, 'orbiflow'], [4, 'cut'], [5, 'cut']]);
+
+  // the agent's report: both pages' addresses, each episode's command in its own repository
+  const agent = await (await callApi(worker, env, '/agent.json')).json();
+  assert.equal(agent.service.targetUrls.orbiflowGithubPages, 'https://yaroslavvb.github.io/orbiflow/');
+  assert.equal(agent.service.targetUrls.orbiflowSpacesheep, 'https://spacesheep.dev/@yaroslavvb/orbiflow');
+  assert.equal(agent.service.targetUrls.githubPages, 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html');
+  const byId = new Map();
+  for (const x of [...(agent.worstEpisodes || []), ...(agent.recentSkippedEpisodes || [])]) byId.set(x.id, x);
+  assert.equal(byId.get(1).repro.cli, 'node tools/repro-episode.mjs 1');
+  assert.equal(byId.get(1).repro.repo, 'yaroslavvb/orbiflow');
+  assert.equal(byId.get(3).repro.cli, 'node tools/repro-episode.mjs 3');
+  assert.equal(byId.get(4).repro.cli, 'node standalone/fenchel-nielsen/tools/repro-episode.mjs 4');
+  assert.equal(byId.get(4).repro.repo, 'yaroslavvb/animated-groups-fable');
+  const hot = (agent.hotspots || []).find((h) => h.sig === '*432');
+  assert.ok(hot && hot.repro, 'the Orbiflow hotspot has a repro');
+  assert.equal(hot.repro.cli, `node tools/repro-episode.mjs ${hot.sampleEpisodeId}`);
+  assert.match(hot.repro.githubPagesUrl, /^https:\/\/yaroslavvb\.github\.io\/orbiflow\/#/);
+  const one = await (await callApi(worker, env, '/agent.json?app=orbiflow')).json();
+  assert.ok((one.hotspots || []).every((h) => /^node tools\/repro-episode\.mjs \d+$/.test(h.repro.cli)), 'app=orbiflow leaves Orbiflow alone');
+  assert.ok((one.hotspots || []).length >= 1);
+
+  const md = await (await callApi(worker, env, '/agent.md')).text();
+  assert.match(md, /`node tools\/repro-episode\.mjs 1`/);
+  assert.match(md, /`node standalone\/fenchel-nielsen\/tools\/repro-episode\.mjs 4`/);
+  assert.match(md, /is run in the Orbiflow repository/);
+  assert.match(md, /\?app=orbiflow/);
+});

@@ -1439,8 +1439,10 @@
         <button id="copy-brief-btn" class="btn" type="button">Copy Perf Brief</button>
         <button id="copy-agent-url-btn" class="btn" type="button" title="Copy machine-readable JSON URL for AI agents">Copy Agent URL</button>
         <button id="clear-data-btn" class="btn btn-danger" type="button">Clear Data</button>
-        <a class="btn" href="https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html" target="_blank" rel="noopener">Open GH Pages ↗</a>
-        <a class="btn" href="https://spacesheep.dev/@yaroslavvb/fenchel-nielsen" target="_blank" rel="noopener">Open Spacesheep ↗</a>
+        <a class="btn" href="https://yaroslavvb.github.io/orbiflow/" target="_blank" rel="noopener" title="Orbiflow on GitHub Pages">Orbiflow ↗</a>
+        <a class="btn" href="https://spacesheep.dev/@yaroslavvb/orbiflow" target="_blank" rel="noopener" title="Orbiflow on Spacesheep">Orbiflow · Spacesheep ↗</a>
+        <a class="btn" href="https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html" target="_blank" rel="noopener" title="The Fenchel–Nielsen page of animated-groups-fable, on GitHub Pages">Open GH Pages ↗</a>
+        <a class="btn" href="https://spacesheep.dev/@yaroslavvb/fenchel-nielsen" target="_blank" rel="noopener" title="The Fenchel–Nielsen page of animated-groups-fable, on Spacesheep">Open Spacesheep ↗</a>
       </div>
     </header>
 
@@ -1492,6 +1494,15 @@
             <button class="pill" type="button" data-host="github-pages">GitHub Pages</button>
             <button class="pill" type="button" data-host="spacesheep">Spacesheep</button>
             <button class="pill" type="button" data-host="local">Local</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-label">Page</span>
+          <div id="app-pills" class="pill-group" role="group" aria-label="Page filter">
+            <button class="pill" type="button" data-app="all" data-active="true">All</button>
+            <button class="pill" type="button" data-app="orbiflow" title="Orbiflow, in its own repository since 11 Dec 2026">Orbiflow</button>
+            <button class="pill" type="button" data-app="cut" title="The Fenchel–Nielsen page of animated-groups-fable">Fenchel–Nielsen</button>
           </div>
         </div>
 
@@ -1726,6 +1737,25 @@
     const PROD_API = 'https://fn-telemetry.mathornament.workers.dev';
     const GH_REPRO_BASE = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
     const SS_REPRO_BASE = 'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen';
+    // Orbiflow is a page of its own since Fri 11 Dec 2026 (it sends app 'orbiflow'; its first builds said 'cut',
+    // and from its Spacesheep space those are told by the space's origin): src/stats-episodes.js, pageOf.
+    const GH_REPRO_BASE_ORBIFLOW = 'https://yaroslavvb.github.io/orbiflow/';
+    const SS_REPRO_BASE_ORBIFLOW = 'https://spacesheep.dev/@yaroslavvb/orbiflow';
+    const ORBIFLOW_SPACE_ORIGIN = 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app';
+
+    function pageOfEpisode(obj) {
+      if (obj && obj.page) return obj.page;
+      const app = String((obj && (obj.app ?? obj.sampleApp)) || '').toLowerCase();
+      if (app === 'orbiflow') return 'orbiflow';
+      if (String((obj && obj.origin) || '').toLowerCase() === ORBIFLOW_SPACE_ORIGIN) return 'orbiflow';
+      return app === 'simple' ? 'simple' : 'cut';
+    }
+
+    function reproCliFor(obj, id) {
+      return pageOfEpisode(obj) === 'orbiflow'
+        ? `node tools/repro-episode.mjs ${id}`
+        : `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${id}`;
+    }
     const THEME_KEY = 'fn.telemetry.theme';
 
     function detectApiBase() {
@@ -1753,6 +1783,7 @@
       window: '7d',
       device: '',
       host: 'all',
+      app: 'all',
       sig: '',
       print: '',
       action: '',
@@ -1988,16 +2019,18 @@
       return h;
     }
 
-    function buildGithubReproUrl(startHash, episodeId) {
+    function buildGithubReproUrl(startHash, episodeId, page) {
+      const base = page === 'orbiflow' ? GH_REPRO_BASE_ORBIFLOW : GH_REPRO_BASE;
       const h = cleanStartHash(startHash);
       const id = encodeURIComponent(String(episodeId ?? ''));
-      return h ? `${GH_REPRO_BASE}#${h}&repro=${id}` : `${GH_REPRO_BASE}#repro=${id}`;
+      return h ? `${base}#${h}&repro=${id}` : `${base}#repro=${id}`;
     }
 
-    function buildSpacesheepReproUrl(startHash, episodeId) {
+    function buildSpacesheepReproUrl(startHash, episodeId, page) {
+      const base = page === 'orbiflow' ? SS_REPRO_BASE_ORBIFLOW : SS_REPRO_BASE;
       const h = cleanStartHash(startHash).replace(/\*/g, '%2A');
       const id = encodeURIComponent(String(episodeId ?? ''));
-      return h ? `${SS_REPRO_BASE}#${h}&repro=${id}` : `${SS_REPRO_BASE}#repro=${id}`;
+      return h ? `${base}#${h}&repro=${id}` : `${base}#repro=${id}`;
     }
 
     function getReproUrls(obj, fallbackId, fallbackHash) {
@@ -2005,8 +2038,9 @@
       const hash = obj?.startUrlHash ?? obj?.url ?? obj?.sampleStartHash ?? obj?.urlHash ?? fallbackHash ?? '';
       let gh = obj?.reproUrls?.githubPages || '';
       let ss = obj?.reproUrls?.spacesheep || '';
-      if (!gh) gh = buildGithubReproUrl(hash, id);
-      if (!ss) ss = buildSpacesheepReproUrl(hash, id);
+      const page = pageOfEpisode(obj);
+      if (!gh) gh = buildGithubReproUrl(hash, id, page);
+      if (!ss) ss = buildSpacesheepReproUrl(hash, id, page);
       else ss = ss.replace(/\*/g, '%2A');
       return { githubPages: gh, spacesheep: ss };
     }
@@ -2085,6 +2119,7 @@
       }
       if (state.device) p.set('device', state.device);
       if (state.host && state.host !== 'all') p.set('host', state.host);
+      if (state.app && state.app !== 'all') p.set('app', state.app);
       if (state.sig) p.set('sig', state.sig);
       if (state.print) p.set('print', state.print);
       if (state.action) p.set('action', state.action);
@@ -2283,6 +2318,9 @@
       });
       document.querySelectorAll('#host-pills .pill').forEach((b) => {
         b.dataset.active = String(b.dataset.host === state.host);
+      });
+      document.querySelectorAll('#app-pills .pill').forEach((b) => {
+        b.dataset.active = String(b.dataset.app === state.app);
       });
       document.querySelectorAll('#skips-toggle .pill').forEach((b) => {
         const sc = b.dataset.scope || (Number(b.dataset.onlySkips) === 1 ? 'skips' : 'all');
@@ -3390,7 +3428,7 @@
       const devLabel = ep.deviceLabel || ep.device?.alias || ep.device?.autoName || ep.deviceName || ep.deviceId || 'Unknown';
       const hMeta = hostMeta(ep.host);
       const { githubPages, spacesheep } = getReproUrls(ep, id, ep.startUrlHash || ep.urlHash || ep.url);
-      const cliCmd = `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${id}`;
+      const cliCmd = reproCliFor(ep, id);
       const startBaseTs = num(ep.startTs) || Math.max(0, num(ep.ts) - num(ep.durationMs));
 
       const badgeParts = [];
@@ -4050,6 +4088,14 @@
         refreshAll();
       });
 
+      $('app-pills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-app]');
+        if (!btn) return;
+        state.app = btn.dataset.app;
+        state.offset = 0;
+        refreshAll();
+      });
+
       $('skips-toggle').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-scope],[data-only-skips]');
         if (!btn) return;
@@ -4162,6 +4208,7 @@
         state.window = '7d';
         state.device = '';
         state.host = 'all';
+        state.app = 'all';
         state.sig = '';
         state.print = '';
         state.action = '';

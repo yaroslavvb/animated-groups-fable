@@ -19,8 +19,39 @@ export const GH_BASE_CUT = 'https://yaroslavvb.github.io/animated-groups-fable/f
 export const GH_BASE_SIMPLE = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-simple.html';
 export const SPACESHEEP_BASE = 'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen';
 
-export function buildReproUrls({ id, startUrlHash, app }) {
-  const ghBase = app === 'simple' ? GH_BASE_SIMPLE : GH_BASE_CUT;
+// Orbiflow: the Fenchel–Nielsen page in a repository of its own since Fri 11 Dec 2026. His word that day: "the
+// telemetry links to the old Fenchel–Nielsen page that should be linking to the Orbiflow page", and then "Yes,
+// [Orbiflow reports as] a page of its own, so the collector can link to it." It sends `app: 'orbiflow'`.
+export const GH_BASE_ORBIFLOW = 'https://yaroslavvb.github.io/orbiflow/';
+export const SPACESHEEP_BASE_ORBIFLOW = 'https://spacesheep.dev/@yaroslavvb/orbiflow';
+// (Orbiflow's first builds, of that day, still sent `app: 'cut'`. From its Spacesheep space they can be told all
+//  the same, by the space's own origin; from GitHub Pages they cannot, and stay with the old page.)
+export const ORBIFLOW_SPACE_ORIGIN = 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app';
+
+/** Which page sent an episode: 'orbiflow', 'simple', or 'cut' (the Fenchel–Nielsen page of animated-groups-fable). */
+export function pageOf({ app = '', origin = '' } = {}) {
+  const a = String(app || '').trim().toLowerCase();
+  if (a === 'orbiflow') return 'orbiflow';
+  if (String(origin || '').trim().toLowerCase() === ORBIFLOW_SPACE_ORIGIN) return 'orbiflow';
+  return a === 'simple' ? 'simple' : 'cut';
+}
+
+/** The command that replays an episode, in the repository of the page that sent it. */
+export function reproCliFor(page, id) {
+  return page === 'orbiflow'
+    ? `node tools/repro-episode.mjs ${id}`
+    : `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${id}`;
+}
+
+/** The repository a replay command is run in. */
+export function reproRepoFor(page) {
+  return page === 'orbiflow' ? 'yaroslavvb/orbiflow' : 'yaroslavvb/animated-groups-fable';
+}
+
+export function buildReproUrls({ id, startUrlHash, app, origin = '' }) {
+  const page = pageOf({ app, origin });
+  const ghBase = page === 'orbiflow' ? GH_BASE_ORBIFLOW : page === 'simple' ? GH_BASE_SIMPLE : GH_BASE_CUT;
+  const ssBase = page === 'orbiflow' ? SPACESHEEP_BASE_ORBIFLOW : SPACESHEEP_BASE;
   const cleanHash = sanitizeHash(startUrlHash || '', 1024);
   const ssHash = cleanHash.replace(/[^A-Za-z0-9_.=&/%-]/g, (ch) =>
     '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')
@@ -30,7 +61,7 @@ export function buildReproUrls({ id, startUrlHash, app }) {
   const ssFrag = [ssHash, suffix].filter(Boolean).join('&');
   return {
     githubPages: ghFrag ? `${ghBase}#${ghFrag}` : ghBase,
-    spacesheep: ssFrag ? `${SPACESHEEP_BASE}#${ssFrag}` : SPACESHEEP_BASE,
+    spacesheep: ssFrag ? `${ssBase}#${ssFrag}` : ssBase,
   };
 }
 
@@ -135,6 +166,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     host: row.host || 'unknown',
     origin: row.origin || '',
     app: row.app || 'cut',
+    page: pageOf({ app: row.app, origin: row.origin }),
     buildId: row.build_id || '',
     markFace: row.mark_face || '',
     pacerDiv: Number(row.pacer_div || parsedDiag.pacerDiv || 1),
@@ -249,7 +281,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
       ip: clientIp,
       location: clientLocation,
     },
-    reproUrls: buildReproUrls({ id: row.id, startUrlHash, app: row.app || 'cut' }),
+    reproUrls: buildReproUrls({ id: row.id, startUrlHash, app: row.app || 'cut', origin: row.origin || '' }),
   };
 }
 
@@ -265,8 +297,9 @@ export function buildReproSteps(ep) {
     ep.toy ? 'toy=1' : null,
     ep.decomposing ? 'decomposing' : null,
   ].filter(Boolean);
+  const page = ep.page || pageOf(ep);
   steps.push(
-    `Open fenchel-nielsen-${ep.app === 'simple' ? 'simple' : 'cut'}.html` +
+    (page === 'orbiflow' ? `Open Orbiflow (${GH_BASE_ORBIFLOW})` : `Open fenchel-nielsen-${page === 'simple' ? 'simple' : 'cut'}.html`) +
     (ep.startUrlHash ? ` at #${ep.startUrlHash}` : '') +
     (viewParts.length ? ` (${viewParts.join(', ')})` : '')
   );
@@ -425,7 +458,7 @@ export function formatEpisodeMarkdown(ep) {
     '',
     '## Repro',
     '',
-    `- **CLI Repro:** \`node standalone/fenchel-nielsen/tools/repro-episode.mjs ${ep.id}\``,
+    `- **CLI Repro:** \`${reproCliFor(ep.page || pageOf(ep), ep.id)}\` (in ${reproRepoFor(ep.page || pageOf(ep))})`,
     `- **GitHub Pages:** ${ep.reproUrls.githubPages}`,
     `- **Spacesheep:** ${ep.reproUrls.spacesheep}`,
     '',

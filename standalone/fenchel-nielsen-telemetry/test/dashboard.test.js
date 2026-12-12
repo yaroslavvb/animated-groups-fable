@@ -470,6 +470,25 @@ function makeMockStore() {
     },
   ];
 
+  // Orbiflow is a page of its own since Fri 11 Dec 2026 (app 'orbiflow'). Its one episode here is answered only to
+  // a request for that page, so that the counts the checks above read for "all" stay as they were; and it comes
+  // without reproUrls, so that the dashboard has to make the links itself, from the page of the episode.
+  const orbiflowEpisodes = [{
+    ...episodes[3],
+    id: 105,
+    ts: now - 50 * 60_000,
+    receivedAt: now - 49.9 * 60_000,
+    host: 'spacesheep',
+    origin: 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app',
+    app: 'orbiflow',
+    sig: '3333',
+    print: 'jets',
+    chart: 'disc',
+    startUrlHash: 'k=3333&print=jets',
+    urlHash: 'k=3333&print=jets',
+    reproSteps: ['Open Orbiflow at #k=3333&print=jets'],
+  }];
+
   function deviceLabel(devId) {
     const d = devices.get(devId);
     if (!d) return devId;
@@ -479,6 +498,7 @@ function makeMockStore() {
   function enrichEpisode(ep) {
     const label = deviceLabel(ep.deviceId);
     const cleanHash = String(ep.startUrlHash || '').replace(/^#/, '');
+    if (ep.app === 'orbiflow') return { ...ep, deviceLabel: label };
     return {
       ...ep,
       deviceLabel: label,
@@ -495,6 +515,7 @@ function makeMockStore() {
     const minTs = winMs ? now - winMs : 0;
     const dev = qs.get('device') || '';
     const host = qs.get('host') || 'all';
+    const app = qs.get('app') || 'all';
     const sig = (qs.get('sig') || '').toLowerCase();
     const print = qs.get('print') || '';
     const action = qs.get('action') || '';
@@ -515,7 +536,8 @@ function makeMockStore() {
     const session = qs.get('session') || '';
     const sortParam = (qs.get('sort') || 'ts').toLowerCase();
 
-    const filtered = episodes.filter((ep) => {
+    const filtered = (app === 'orbiflow' ? orbiflowEpisodes : episodes).filter((ep) => {
+      if (app !== 'all' && (ep.app || 'cut') !== app) return false;
       if (aroundTs !== null && Number.isFinite(aroundTs)) {
         const epStart = ep.episodeStartTs || Math.max(0, ep.ts - (ep.durationMs || 0));
         if (ep.ts < aroundTs - aroundPadMs || epStart > aroundTs + aroundPadMs) return false;
@@ -858,6 +880,7 @@ function makeMockStore() {
   return {
     devices,
     getEpisodes: () => episodes,
+    getOrbiflowEpisodes: () => orbiflowEpisodes,
     filterEpisodes,
     buildSummary,
     enrichEpisode,
@@ -1007,7 +1030,7 @@ async function run() {
     const epMatch = u.pathname.match(/^\/api\/episodes\/(\d+)$/);
     if (req.method === 'GET' && epMatch) {
       const id = Number(epMatch[1]);
-      const ep = store.getEpisodes().find((e) => e.id === id);
+      const ep = [...store.getEpisodes(), ...store.getOrbiflowEpisodes()].find((e) => e.id === id);
       if (!ep) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: 'not found' }));
@@ -1325,6 +1348,31 @@ async function run() {
     assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
     await page.click('#theme-btn');
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+
+    // 9b. The filter by page: Orbiflow alone, with its own links and its own replay command; then all again
+    await page.click('[data-tab="operations"]');
+    await page.click('#app-pills [data-app="orbiflow"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    assert.ok(requests.some((r) => r.path === '/api/episodes' && /[?&]app=orbiflow(&|$)/.test(r.query)), 'expected GET /api/episodes?...app=orbiflow');
+    assert.equal(await page.getAttribute('#app-pills [data-app="orbiflow"]', 'data-active'), 'true');
+    assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 1);
+    await page.click('[data-inspect-id="105"]');
+    await page.waitForSelector('#inspector-backdrop.open #repro-gh-link');
+    assert.equal(await page.getAttribute('#repro-gh-link', 'href'), 'https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets&repro=105');
+    assert.equal(await page.getAttribute('#repro-ss-link', 'href'), 'https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&print=jets&repro=105');
+    assert.equal(await page.getAttribute('#copy-cli-repro-btn', 'data-cli'), 'node tools/repro-episode.mjs 105');
+    await page.click('#inspector-close-btn');
+    await page.click('#app-pills [data-app="cut"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+    await page.click('[data-inspect-id="101"]');
+    await page.waitForSelector('#inspector-backdrop.open #repro-gh-link');
+    assert.equal(await page.getAttribute('#copy-cli-repro-btn', 'data-cli'), 'node standalone/fenchel-nielsen/tools/repro-episode.mjs 101');
+    await page.click('#inspector-close-btn');
+    await page.click('#app-pills [data-app="all"]');
+    // (the count is 4 under "Fenchel–Nielsen" too, so wait on the pill itself, which is painted with the answer)
+    await page.waitForFunction(() => document.querySelector('#app-pills [data-app="all"]')?.dataset.active === 'true');
+    assert.equal(await page.getAttribute('#app-pills [data-app="orbiflow"]', 'data-active'), 'false');
+    assert.equal((await page.textContent('#kpi-ops')).trim(), '4');
 
     // 10. Mobile 390x844 check: zero horizontal overflow across tabs + screenshot
     await page.setViewportSize({ width: 390, height: 844 });
