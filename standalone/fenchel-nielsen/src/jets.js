@@ -729,7 +729,7 @@ function anchorsIn(model, domain, sc = null) {
 
 /**
  * Every feature's own frame on the fluid's ground, for a print that sets out from the features themselves
- * (geodesics.js): [{ kind, fi, order, sub, D, len, side, whole }].
+ * (waves.js): [{ kind, fi, order, sub, D, len, side, whole }].
  *   D      the frame (its columns: heading, left, place). A point's stands on the point. A line's (a mirror, a
  *          crosscap, a cuff, the waist of a handle, the edge of a frieze) stands on the line and heads along it,
  *          with the surface to its left. A cusp's stands on its horocycle of length 1 and heads along it, the cusp

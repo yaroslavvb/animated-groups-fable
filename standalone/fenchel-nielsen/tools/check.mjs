@@ -1991,8 +1991,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
   for (const k of kinds) {
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
     // (Jets opens on a clean ground and its jets come up from nothing: two seconds of them before the picture is taken)
-    // (and so do the Geodesics, which the Jets' fluid draws: their travellers set out from nothing)
-    if (k === 'jets' || k === 'geodesics') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
+    if (k === 'jets') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
     // (and the Ripples, which have a renderer of their own: two seconds on, the first pebble's rings are well out)
     if (k === 'waves') { await L.waitForFunction(() => !!window.fn.waves().on); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
     await snap(L, 'pr_' + k);
@@ -2005,8 +2004,8 @@ section('the print is chosen from a list: prints and cuts', async () => {
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
   ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
-  // (the prints that stand still: the Fluid, the Jets, the Geodesics, the Ripples and the Clocks are never the same picture twice)
-  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets' && x !== 'geodesics' && x !== 'waves' && x !== 'clocks')) {
+  // (the prints that stand still: the Fluid, the Jets, the Ripples and the Clocks are never the same picture twice)
+  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets' && x !== 'waves' && x !== 'clocks')) {
     await L.click('#startover'); await L.waitForFunction(() => window.fn.state().cuts.length === 0 && !window.fn.state().moving);
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k);
     // (the pointer is taken off the picture: the list is a row longer since the Clocks came, and where the pointer is
@@ -10854,8 +10853,7 @@ section('the rosettes', async () => {
     ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens in Scrolls, the first of the two prints of figures its list holds, bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
   }
 
-  // -- its prints, and no others (the Jets, two prints of figures and the Ripples; the Geodesics, which the Jets' fluid
-  //    draws, left every list on Fri 11 Dec 2026)
+  // -- its prints, and no others (the Jets, two prints of figures and the Ripples)
   {
     await type('5.', '5•');
     await jetsUp(R);
@@ -10869,7 +10867,7 @@ section('the rosettes', async () => {
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
     ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no waves clocks:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
-      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Ripples, and no others (the Fluid left every list on Sat 5 Dec 2026 and the Geodesics on Fri 11 Dec, and each is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Ripples, and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for; the Geodesics left the page on Fri 11 Dec), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
   // -- the hand: the point is tied to the middle of the picture by a leash (2.304, the same at every zoom), and a
@@ -20196,497 +20194,6 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
   }
 });
 
-section('his note of Tue 8 Dec 2026, 22:40 ("come up with an idea for another interesting parameterized pattern. Like Voronoi. Maybe it\'s animated, like things traveling in a surface appropriate grid ... add it to the list of patterns"): the Geodesics, travellers that go straight from every feature', async () => {
-  const err0 = errors.length;
-  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
-  // (what the page and the fluid say of the print, and what the list shows)
-  const say = (pg) => pg.evaluate(() => {
-    const s = window.fn.state(), j = window.fn.jets(), f = window.fn.fluid(), menu = document.getElementById('print-menu');
-    const kinds = {};
-    for (const r of (j && j.rays) || []) kinds[r.from] = (kinds[r.from] || 0) + 1;
-    return {
-      sig: s.sig, print: s.print, marks: s.marks, hash: location.hash, stage: document.getElementById('stage2').dataset.print, shownGl: getComputedStyle(document.querySelector('.fluid-gl')).visibility,
-      programme: j ? j.programme : '', on: !!(j && j.on), rays: j ? j.rays.length : 0, jets: j ? j.jets.length : 0, wells: j ? j.wells.length : 0, kinds, unit: j ? j.unit : 0, phase: j ? j.phase : 0, clock: j ? j.clock : 0,
-      travellers: j ? j.travellers.map((t) => ({ ray: t.ray, s: t.s, u: t.u, k: t.k })) : [], reach: j ? j.rays.map((r) => r.reach) : [],
-      multi: f.multiscale, listed: [...menu.querySelectorAll('.print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print), ticked: (menu.querySelector('.print-opt[aria-checked="true"]') || { dataset: {} }).dataset.print || '',
-      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-tc').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
-    };
-  });
-  // (the picture: how much of it is lit, and in how many of the features' inks. A pixel is lit where it is well off
-  // the dark ground, and its ink is its hue, in six parts of the round)
-  const lit = (pg) => pg.evaluate(() => {
-    const s = window.fn.shot(), d = s.data, n = d.length / 4, hues = new Array(6).fill(0);
-    let on = 0;
-    for (let i = 0; i < n; i++) {
-      const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (mx < 70 || mx - mn < 40) continue;
-      on++;
-      let h = mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
-      hues[Math.floor(h) % 6]++;
-    }
-    return { share: on / n, inks: hues.filter((x) => x > 0.04 * on).length, w: s.w };
-  });
-  const run = async (pg, steps) => { for (let done = 0; done < steps; done += 120) { await pg.evaluate((k) => window.fn.jetsStep(k), Math.min(120, steps - done)); await pg.waitForTimeout(40); } await waitFrames(pg, 3); };
-  const pc = (v) => (100 * v).toFixed(1);
-
-  // -- 3333: four cone points of order 3
-  const { ctx, page: A } = await open(desk, 'k=3333&print=geodesics', true, true);
-  await settled(A);
-  const a = await say(A);
-  ok(a.sig === '3333' && a.print === 'geodesics' && a.programme === 'rays' && a.on && a.jets === 0 && a.wells === 0 && a.rays === 8 && a.kinds.point === 8 && a.stage === 'jets' && a.shownGl === 'visible' && a.multi === false,
-    'an address that names the Geodesics opens them: the fluid runs its second programme, with rays and no jets or wells, at one scale; 3333 has two rays in each corner of each of its four points, six round every copy of a point',
-    `(${a.sig}, print ${a.print}; the fluid's programme: ${a.programme}, on ${a.on}; ${a.rays} rays (${JSON.stringify(a.kinds)}), ${a.jets} jets, ${a.wells} wells; multiscale ${a.multi})`);
-  ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,waves,clocks,geodesics' && a.ticked === 'geodesics' && a.visc && a.box && /(^|&)print=geodesics(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets)=/.test(a.hash.slice(1)) && /geodesics/.test(a.aria),
-    'the list of prints, which they left on Fri 11 Dec 2026 ("I can get rid of the geodesics"), names them at its foot while an address has them up, ticked; the Viscosity line and the key Time + Color, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
-    `(${a.listed.join(' ')}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Time + Color hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 48)}…")`);
-  await run(A, 600);
-  const p1 = await lit(A), b = await say(A);
-  // (the travellers: every ray has its youngest, the starts are a gap apart and the same on every ray, none past its way)
-  const byRay = new Map();
-  for (const t of b.travellers) { if (!byRay.has(t.ray)) byRay.set(t.ray, []); byRay.get(t.ray).push(t); }
-  const gaps = [...byRay.values()].filter((l) => l.length > 1).map((l) => l[1].s - l[0].s), gap = gaps[0] || 0;
-  const even = gaps.every((g) => Math.abs(g - gap) < 1e-9) && [...byRay.values()].every((l) => l.every((t, i) => Math.abs(t.s - (l[0].s + i * gap)) < 1e-9 && t.u <= 1 + 1e-9 && Math.abs(t.s - b.travellers[0].s - t.k * gap) < 1e-9));
-  ok(byRay.size === 8 && gap > 0 && even && b.travellers.length >= 16 && b.travellers.length <= 110 && p1.share > 0.02 && p1.share < 0.5 && p1.inks >= 3,
-    'after ten seconds of its own time every ray has travellers on it, a gap apart, those of one start as far along on every ray, none beyond its way; and the picture shows their threads: thin lines of ink in the features\' colours on the dark ground',
-    `(${b.travellers.length} travellers on ${byRay.size} rays, ${(gap / b.unit).toFixed(2)} of the surface's unit apart; ${pc(p1.share)} in a hundred of the picture lit, in ${p1.inks} inks)`);
-  // (they move, at the speed the print says: 0.4 of the surface's unit in a second of the fluid's own clock, which
-  // the page runs on between the two readings too)
-  const tune = await A.evaluate(() => window.fn.jetsTune({}));
-  await A.evaluate(() => window.fn.jetsStep(30)); await waitFrames(A, 3);
-  const c = await say(A), time = c.clock - b.clock, went = (((c.travellers[0].s - b.travellers[0].s) % gap) + gap) % gap, due = ((time * tune.rays.speed * b.unit) % gap + gap) % gap;
-  const near = Math.min(Math.abs(went - due), gap - Math.abs(went - due));
-  ok(tune.rays && tune.rayEngine && time >= 0.5 - 1e-9 && time < 2 && near < 1e-6 * b.unit + 1e-9 && tune.rayEngine.curl === 0 && tune.rayEngine.seep === 0 && tune.rayEngine.dyeFade < 1,
-    'half a second and more of the fluid\'s clock on, the youngest traveller of a ray has gone the print\'s speed times that further (or as much past a gap, a new one having set out); and the fluid under them is told to stand still: no eddies of its own, no seep, and ink that fades',
-    `(${time.toFixed(3)} s on it went ${(went / b.unit).toFixed(4)} of the unit, due ${(due / b.unit).toFixed(4)}; the fluid: curl ${tune.rayEngine.curl}, seep ${tune.rayEngine.seep}, the ink kept ${tune.rayEngine.dyeFade} of itself a step)`);
-
-  // -- the Jets from the list, and back
-  await A.click('#print-pick'); await waitFrames(A, 3);
-  await A.click('.print-opt[data-print="jets"]'); await settled(A); await A.waitForTimeout(400);
-  const j = await say(A);
-  await A.click('#print-pick'); await waitFrames(A, 3);
-  const jm = await say(A);
-  await A.click('.print-opt[data-print="geodesics"]'); await settled(A); await A.waitForTimeout(300);
-  const g = await say(A), p2 = await lit(A);
-  ok(j.print === 'jets' && j.programme === 'jets' && j.jets >= 4 && j.rays === 0 && !jm.visc && !jm.box && g.print === 'geodesics' && g.programme === 'rays' && g.rays === 8 && g.jets === 0 && p2.share < p1.share + 0.02,
-    'the Jets picked from the list are the Jets, with their Viscosity line and their key Time + Color in the list; the Geodesics picked again are the Geodesics, on a ground that the Jets\' ink has left',
-    `(picked: ${j.print}, programme ${j.programme}, ${j.jets} jets, Viscosity hidden ${jm.visc}; then ${g.print}, programme ${g.programme}, ${g.rays} rays; lit ${pc(p2.share)} in a hundred just after, ${pc(p1.share)} at rest)`);
-  // (another surface comes up in the print he chose)
-  await A.evaluate(() => { location.hash = '#k=237'; }); await settled(A); await A.waitForTimeout(600);
-  const o = await say(A);
-  ok(o.sig === '237' && o.print === 'geodesics' && o.programme === 'rays' && o.rays === 6 && o.reach.length === 6 && Math.max(...o.reach) / Math.min(...o.reach) > 1.5,
-    'another surface comes up in them too: 237 has three rays at its point of order 2, two at 3 and one at 7, six round each and seven round the last; and the star of 7 is the largest, as its cell in the pattern is',
-    `(${o.sig}: ${o.rays} rays, the ways ${o.reach.map((r) => r.toFixed(2)).join(' ')} long)`);
-  await ctx.close();
-
-  // -- a handle and its waist, under a Twist: the travellers go on from where they were
-  {
-    const { ctx: c2, page: H } = await open(desk, 'k=o33&print=geodesics', true, true);
-    await settled(H);
-    await run(H, 240);
-    const h0 = await say(H);
-    const seen = [];
-    for (const tw of [0.05, 0.12, 0.2, 0.31, 0.2, 0.1, 0]) { await setRange(H, 1, tw); await waitFrames(H, 2); await H.evaluate(() => window.fn.jetsStep(6)); const x = await say(H); seen.push({ rays: x.rays, phase: x.phase, on: x.on, n: x.travellers.length }); }
-    await run(H, 120);
-    const h1 = await say(H), ph = await lit(H);
-    ok(h0.kinds.along === 2 && h0.kinds.line === 10 && h0.kinds.point === 4 && seen.every((x) => x.on && x.rays === h0.rays && x.n > 0) && new Set(seen.map((x) => x.phase.toFixed(6))).size > 1 && h1.on && ph.share > 0.02 && ph.inks >= 3,
-      'a handle with two points of order 3: its waist is travelled both ways and sends five rays square to itself from either side, each side in its own colour, beside the points\' stars; while a Twist is moved the rays stay, the travellers\' clock goes on from where it was, and the picture is lit after',
-      `(o33: ${JSON.stringify(h0.kinds)}; under the Twist: rays ${seen.map((x) => x.rays).join(' ')}, phase ${seen.map((x) => x.phase.toFixed(3)).join(' ')}; lit ${pc(ph.share)} in a hundred, ${ph.inks} inks)`);
-    await c2.close();
-  }
-
-  // -- the other geometries, a cusp, a mirror, a rosette
-  {
-    const bad = [], told = [];
-    for (const [sig, want] of [['23i', { cusp: 4, point: 5 }], ['442', { point: 7 }], ['532', { point: 7 }], ['22*', { along: 2, line: 5, point: 6 }], ['*632', { point: 4 }], ['5.', { point: 2 }]]) {
-      const { ctx: c3, page: Q } = await open(desk, `k=${sig}&print=geodesics`, true, true);
-      await settled(Q);
-      await run(Q, 480);
-      const q = await say(Q), pq = await lit(Q);
-      const right = q.print === 'geodesics' && q.programme === 'rays' && q.on && Object.entries(want).every(([k, v]) => q.kinds[k] === v) && pq.share > 0.01 && pq.share < 0.6 && pq.inks >= 2;
-      if (!right) bad.push(`${sig}: ${q.print}/${q.programme}, ${JSON.stringify(q.kinds)}, lit ${pc(pq.share)}, ${pq.inks} inks`);
-      told.push(`${sig} ${JSON.stringify(q.kinds).replace(/"/g, '')} lit ${pc(pq.share)}`);
-      await c3.close();
-    }
-    ok(bad.length === 0,
-      'on a surface with a cusp (four rays down from its point at infinity), on a flat one, on a sphere, beside a mirror (the line travelled both ways, and its comb), in a kaleidoscope and on a rosette the print is up, has the rays its features have, and is lit in their inks',
-      bad.length ? `(${bad.join('; ')})` : `(${told.join('; ')})`);
-  }
-  ok(errors.length === err0, 'and no error', `(${errors.slice(err0).join(' | ')})`);
-});
-
-section('his note of Wed 9 Dec 2026 ("Add a new pattern called "Ripples" which lets me visualize the surfaces better ... have a simulation of water ... pebbles are periodically dropped, and the lines spread ... they should drop predictably in a schedule, in a properly offset way ... it should go in a loop ... Maybe the color should indicate what kind of generator it is"): the Ripples, a pebble on each feature in turn', async () => {
-  const err0 = errors.length;
-  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
-  // (what the page, the loop and the renderer say of the print, and what the list shows)
-  const say = (pg) => pg.evaluate(() => {
-    const s = window.fn.state(), j = window.fn.jets(), w = window.fn.waves(), menu = document.getElementById('print-menu'), st = document.getElementById('stage2'), pen = document.getElementById('draw-btn');
-    const vis = (q) => { const el = document.querySelector(q); return el ? getComputedStyle(el).visibility : 'none'; };
-    const shown = [...menu.querySelectorAll('.print-opt')].filter((b) => !b.hidden);
-    return {
-      sig: s.sig, print: s.print, marks: s.marksOn, inksSaid: s.waveInks, hash: location.hash, stage: st.dataset.print, prog: st.dataset.programme || '', water: vis('.waves-gl'), fluid: vis('.fluid-gl'), pencil: pen ? pen.hidden : null,
-      programme: j ? j.programme : '', on: !!w.on, loop: w.loop || 0, beat: w.beat || 0, t: w.t || 0, held: !!w.held, clock: j ? j.clock : 0, unit: w.unit || 0, gap: w.gap || 0, speed: w.speed || 0, count: w.count || 0, fluidUp: !!window.fn.fluid().ready,
-      sites: (w.sites || []).map((x) => ({ f: x.f, kind: x.kind, from: x.from, cls: x.cls, ink: x.ink, slot: x.slot, t0: x.t0, reach: x.reach, life: x.life, copies: x.copies })),
-      drops: (w.drops || []).map((x) => ({ f: x.f, age: x.age, r: x.r, amp: x.amp })),
-      drawn: w.gl ? w.gl.count : 0, frames: w.gl ? w.gl.frames : 0, failed: w.gl ? w.gl.failed : '', glKind: w.gl ? w.gl.kind : '', glChart: w.gl ? w.gl.chart : '', room: w.gl ? w.gl.room : 0,
-      listed: shown.map((b) => b.dataset.print), names: shown.map((b) => b.querySelector('.print-name').textContent).join('|'), ticked: (menu.querySelector('.print-opt[aria-checked="true"]') || { dataset: {} }).dataset.print || '',
-      visc: document.getElementById('print-visc').hidden, box: document.getElementById('print-tc').hidden, aria: document.getElementById('c2').getAttribute('aria-label') || '',
-    };
-  });
-  // The picture against the print's own sum. On a grid over the middle of the picture: the page's own point of the
-  // surface for the pixel (disc.js, toPoint), what waves.js adds up there at this moment of the loop, and what the
-  // canvas shows. Where the sum says a crest (over a half) the pixel is lit; where it says no ring has come (nothing)
-  // the pixel is the dark ground. Between the two (a crest's edge, the wake) nothing is asked. `hues`: the inks of
-  // the lit pixels, in six parts of the round.
-  const compare = (pg) => pg.evaluate(() => {
-    const w = window.fn.waves(), s = window.fn.shot(), d = s.data, W = s.w, H = d.length / 4 / W, box = document.getElementById('stage2').getBoundingClientRect(), k = W / box.width;
-    let lit = 0, dark = 0, litOk = 0, darkOk = 0, none = 0;
-    const hues = new Array(6).fill(0);
-    for (let gy = 0.2; gy <= 0.8001; gy += 0.0125) for (let gx = 0.2; gx <= 0.8001; gx += 0.0125) {
-      const px = Math.floor(gx * W), py = Math.floor(gy * H), ref = w.at((px + 0.5) / k, (py + 0.5) / k);
-      if (!ref) { none++; continue; }
-      const i = 4 * (py * W + px), r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (ref.a > 0.5) {
-        lit++;
-        if (mx >= 70) litOk++;
-        if (mx - mn >= 40) { const h = mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4; hues[Math.floor(h) % 6]++; }
-      } else if (ref.a < 0.004) { dark++; if (mx <= 34) darkOk++; }
-    }
-    const most = Math.max(1, ...hues);
-    return { lit, dark, litOk, darkOk, none, inks: hues.map((x, i) => (x > 0.08 * most ? i : -1)).filter((i) => i >= 0), t: w.t, drawn: w.gl.count, failed: w.gl.failed };
-  });
-  const seek = async (pg, t) => { await pg.evaluate((x) => window.fn.waves().seek(x), t); await waitFrames(pg, 4); };
-  const agrees = (c, least = 12) => c.lit >= least && c.dark >= 60 && c.litOk >= 0.95 * c.lit && c.darkOk >= 0.99 * c.dark && !c.failed;
-  const told = (c) => `${c.litOk} of ${c.lit} crests lit, ${c.darkOk} of ${c.dark} still places dark, ${c.drawn} copies drawn`;
-
-  // -- 3333: four cone points of one kind
-  const { ctx, page: A } = await open(desk, 'k=3333&print=waves', true, true);
-  await settled(A);
-  await A.waitForFunction(() => !!window.fn.waves().on);
-  const a = await say(A);
-  ok(a.sig === '3333' && a.print === 'waves' && a.programme === 'waves' && a.on && a.stage === 'jets' && a.prog === 'waves' && a.water === 'visible' && a.fluid === 'hidden' && a.pencil === true && !a.failed && a.marks === true && a.fluidUp === false,
-    'an address that names the print `waves` opens the Ripples: the fluid\'s loop runs them as a programme of their own, their canvas is the one in sight and the fluid\'s is not (its engine has not been started), the pencil is put away (water takes no ink), and the marks of the features are on, as under every print but the Jets',
-    `(${a.sig}, print ${a.print}; programme ${a.programme}, on ${a.on}; the stage says ${a.stage}/${a.prog}; the Ripples' canvas ${a.water}, the fluid's ${a.fluid}, its engine started ${a.fluidUp}; pencil hidden ${a.pencil}; marks ${a.marks}${a.failed ? '; ' + a.failed : ''})`);
-  ok(a.listed.join() === 'jets,chain,scrolls,drops,weave,pebbles,waves,clocks' && a.names.endsWith('|Pebbles|Ripples|Clocks') && a.ticked === 'waves' && a.visc && a.box && /(^|&)print=waves(&|$)/.test(a.hash.slice(1)) && !/(^|&)(visc|multi|jets|inks)=/.test(a.hash.slice(1)) && /ripples/.test(a.aria) && /pebble/.test(a.aria),
-    'the list of prints names them Ripples, at its foot, ticked; the Viscosity line and the key Time + Color, which are the Jets\', are out of it; the address names the print and nothing of the Jets\' settings; and the picture is described as what it is',
-    `(${a.names}; ticked ${a.ticked}; Viscosity hidden ${a.visc}, Time + Color hidden ${a.box}; ${a.hash}; "${a.aria.slice(0, 56)}…")`);
-  const slots = a.sites.map((x) => x.slot).join(), t0s = a.sites.map((x) => x.t0);
-  ok(a.sites.length === 4 && a.sites.every((x) => x.kind === 'cone' && x.from === 'point' && x.copies >= 1) && slots === '0,1,2,3' && Math.abs(a.loop - 6) < 1e-9 && t0s.every((t, i) => Math.abs(t - 1.5 * i) < 1e-9) && a.count <= a.room,
-    'a pebble for each of the four cone points, on the point; they fall in the page\'s order, P then Q then R then S, a second and a half apart, and round again: a loop of six seconds',
-    `(${a.sites.length} pebbles ${a.sites.map((x) => x.kind + x.f).join(' ')}, falling at ${t0s.map((t) => t.toFixed(1)).join(' ')} s of a loop of ${a.loop} s; drawn from ${a.count} copies, room for ${a.room})`);
-
-  // (the clock runs: so many seconds of the loop for so many of the fluid's own clock)
-  await A.waitForTimeout(300);
-  const c0 = await say(A); await A.waitForTimeout(800); const c1 = await say(A);
-  const went = (((c1.t - c0.t) % a.loop) + a.loop) % a.loop, due = (c1.clock - c0.clock) % a.loop;
-  ok(due > 0.3 && due < 2.5 && Math.abs(went - due) < 1e-6 && c1.frames > c0.frames && c1.drops.length >= 1,
-    'the loop\'s clock goes on with the page\'s frames, and a frame is drawn for each',
-    `(in 0.8 s the loop went ${went.toFixed(3)} s on, the page's clock ${due.toFixed(3)} s; ${c1.frames - c0.frames} frames drawn; ${c1.drops.length} pebbles' rings in the water)`);
-
-  // -- the picture is the print's own sum: the rings stand where the page's own geometry puts them
-  await A.evaluate(() => { window.fn.setMarks(false); window.fn.jetsTune({ waves: { px: 1000 } }); });
-  await seek(A, 2.3);
-  const p1 = await compare(A), h1 = await say(A);
-  ok(h1.held && Math.abs(h1.t - 2.3) < 1e-9 && agrees(p1) && p1.inks.length === 1,
-    'held at 2.3 s of the loop: Q\'s rings are young and P\'s are well out. At every place of a grid over the middle of the picture where the print\'s own sum says a crest, the canvas is lit, and where it says still water, the canvas is the dark ground; and all of it is in one ink, the four points being of one kind',
-    `(${told(p1)}; inks in parts ${p1.inks.join(',')} of the round)`);
-  // (and they move outwards: half a second on, P's first ring has gone the print's speed times that further)
-  const r0 = h1.drops.find((x) => x.f === 0);
-  await seek(A, 2.8);
-  const h2 = await say(A), r1 = h2.drops.find((x) => x.f === 0), p1b = await compare(A);
-  ok(r0 && r1 && Math.abs((r1.r - r0.r) - 0.5 * a.speed) < 1e-9 && r1.amp < r0.amp && agrees(p1b),
-    'half a second on every ring has gone the surface\'s one speed times that further and is fainter, and the canvas agrees again',
-    r0 && r1 ? `(P's first ring from ${(r0.r / a.unit).toFixed(3)} to ${(r1.r / a.unit).toFixed(3)} of the surface's unit, its strength from ${r0.amp.toFixed(2)} to ${r1.amp.toFixed(2)}; ${told(p1b)})` : '(P has no ring in the water)');
-
-  // -- the colours: one for each kind; or, where asked, every feature its own
-  const hueAt = async (pg, times) => { const seen = new Set(); for (const t of times) { await seek(pg, t); for (const i of (await compare(pg)).inks) seen.add(i); } return [...seen].sort(); };
-  const kindInks = await hueAt(A, [0.9, 2.4, 3.9, 5.4]);
-  const own = await A.evaluate(() => window.fn.waveInks('own')); await waitFrames(A, 4);
-  const ownInks = await hueAt(A, [0.9, 2.4, 3.9, 5.4]), ho = await say(A);
-  const back = await A.evaluate(() => window.fn.waveInks('kind')); await waitFrames(A, 4);
-  const hk = await say(A);
-  ok(kindInks.length === 1 && own === 'own' && ownInks.length === 4 && ho.inksSaid === 'own' && /(^|&)inks=own(&|$)/.test(ho.hash.slice(1)) && ho.sites.map((x) => x.ink).join() === '0,1,2,3' && back === 'kind' && !/inks=/.test(hk.hash) && hk.sites.map((x) => x.ink).join() === '0,0,0,0',
-    'through the loop 3333 shows one ink: its four points are of one kind, and a kind has the colour of its first feature. Asked for every feature\'s own (fn.waveInks, or inks=own in an address), it shows four, and the address says so; asked back, one again and the address is silent',
-    `(by kind: parts ${kindInks.join(',')} of the round; own: parts ${ownInks.join(',')}, inks ${ho.sites.map((x) => x.ink).join(' ')}, ${ho.hash}; back: inks ${hk.sites.map((x) => x.ink).join(' ')})`);
-
-  // -- the Jets from the list, and back; another surface
-  await A.evaluate(() => { window.fn.waves().hold(false); window.fn.setMarks(true); });
-  await A.click('#print-pick'); await waitFrames(A, 3);
-  await A.click('.print-opt[data-print="jets"]'); await settled(A); await A.waitForTimeout(400);
-  const j = await say(A);
-  await A.click('#print-pick'); await waitFrames(A, 3);
-  await A.click('.print-opt[data-print="waves"]'); await settled(A); await A.waitForFunction(() => !!window.fn.waves().on); await A.waitForTimeout(300);
-  const g = await say(A);
-  ok(j.print === 'jets' && j.programme === 'jets' && !j.on && j.water === 'hidden' && j.fluid === 'visible' && j.pencil === false && j.prog === 'jets' && g.print === 'waves' && g.programme === 'waves' && g.on && g.water === 'visible' && g.fluid === 'hidden' && g.pencil === true && !g.held,
-    'the Jets picked from the list are the Jets: the fluid\'s canvas in sight, the Ripples\' out of it, the pencil back; the Ripples picked again are the Ripples',
-    `(picked: ${j.print}, programme ${j.programme}, canvases ${j.water}/${j.fluid}, pencil hidden ${j.pencil}; then ${g.print}, programme ${g.programme}, canvases ${g.water}/${g.fluid})`);
-  await A.evaluate(() => { location.hash = '#k=237'; }); await settled(A); await A.waitForFunction(() => window.fn.state().sig === '237' && !!window.fn.waves().on); await A.waitForTimeout(300);
-  await A.evaluate(() => { window.fn.setMarks(false); });
-  const o = await say(A), oInks = await hueAt(A, [0.8, 2.3, 3.8]), po = await compare(A);
-  ok(o.sig === '237' && o.print === 'waves' && o.sites.length === 3 && o.sites.map((x) => x.ink).join() === '0,1,2' && Math.abs(o.loop - 4.5) < 1e-9 && oInks.length === 3 && agrees(po, 6) && o.sites[2].reach > 1.5 * o.sites[0].reach,
-    'another surface comes up in them too: 237 has three pebbles of three kinds, in three inks, each its own point\'s; a loop of four and a half seconds; and the rings of the point of order 7 go the farthest, as its cell in the pattern is the largest',
-    `(${o.sig}: ${o.sites.length} pebbles, inks ${o.sites.map((x) => x.ink).join(' ')}, parts ${oInks.join(',')} of the round in the picture; a loop of ${o.loop} s; reaches ${o.sites.map((x) => x.reach.toFixed(2)).join(' ')}; ${told(po)})`);
-  await ctx.close();
-
-  // -- every chart of every geometry: the canvas shows the print's own sum where the page's own geometry says
-  {
-    const bad = [], seen = [];
-    for (const [hash, kind, chart] of [
-      ['k=3333&chart=uhp', 'H', 'uhp'], ['k=3333&chart=klein', 'H', 'klein'], ['k=23i', 'H', 'disc'], ['k=*237', 'H', 'disc'], ['k=o2', 'H', 'disc'],
-      ['k=442', 'E', 'plane'], ['k=442&chart=proj', 'E', 'proj'], ['k=442&chart=riemann', 'E', 'riemann'], ['k=*632', 'E', 'plane'], ['k=2222', 'E', 'plane'],
-      ['k=22i&chart=ring', 'E', 'ring'], ['k=22i&chart=plane', 'E', 'plane'], ['k=5.', 'E', 'plane'], ['k=5.&chart=logpolar', 'E', 'logpolar'], ['k=5.&chart=riemann', 'E', 'riemann'],
-      ['k=532', 'S', 'globe'], ['k=532&chart=stereo', 'S', 'stereo'], ['k=532&chart=peirce', 'S', 'peirce'], ['k=*532', 'S', 'globe'],
-    ]) {
-      const { ctx: c3, page: Q } = await open(desk, `${hash}&print=waves&marks=0`, true, true);
-      await settled(Q);
-      await Q.waitForFunction(() => !!window.fn.waves().on);
-      // (with no wake, so that still water is still wherever no crest is: a sphere's wakes cover it whole)
-      await Q.evaluate(() => { window.fn.jetsTune({ waves: { px: 1000, wake: 0 } }); });
-      const q = await say(Q);
-      // (two moments of the loop: the first pebble's rings young, and half a loop on)
-      const got = [];
-      for (const part of [0.22, 0.6]) { await seek(Q, part * q.loop); got.push(await compare(Q)); }
-      const sum = got.reduce((x, c) => ({ lit: x.lit + c.lit, dark: x.dark + c.dark, litOk: x.litOk + c.litOk, darkOk: x.darkOk + c.darkOk, drawn: Math.max(x.drawn, c.drawn), failed: x.failed || c.failed }), { lit: 0, dark: 0, litOk: 0, darkOk: 0, drawn: 0, failed: '' });
-      const right = q.print === 'waves' && q.on && q.glKind === kind && q.glChart === chart && agrees(sum, 10) && q.count <= q.room;
-      if (!right) bad.push(`${hash}: ${q.print}, ${q.glKind}/${q.glChart}, ${told(sum)}${sum.failed ? ', ' + sum.failed : ''}`);
-      seen.push(`${hash.slice(2)} ${sum.litOk}/${sum.lit} ${sum.darkOk}/${sum.dark}`);
-      await c3.close();
-    }
-    ok(bad.length === 0,
-      'in every chart (a hyperbolic surface in the half-plane and in Klein\'s disc, with a cusp, in a kaleidoscope, on a handle; a flat one in the plane, the gnomonic disc and on the sphere of Riemann; a frieze in its ring and in its band; a rosette in the plane, unrolled and on that sphere; a sphere as a globe, stereographic and in Peirce\'s square) the canvas is lit where the print\'s own sum says a crest and dark where it says still water',
-      bad.length ? `(${bad.join('; ')})` : `(crests lit / still places dark: ${seen.join('; ')})`);
-  }
-
-  // -- a handle under a Twist and a Length: the pebbles stay, the clock stands where it was held, and the rings move a little at a time
-  {
-    const { ctx: c2, page: H } = await open(desk, 'k=o33&print=waves&marks=0', true, true);
-    await settled(H);
-    await H.waitForFunction(() => !!window.fn.waves().on);
-    await seek(H, 2.6);
-    const h0 = await say(H);
-    // (where the sum says a crest, on a grid: from one small step of a slider to the next few places change sides)
-    const crests = (pg) => pg.evaluate(() => { const w = window.fn.waves(), box = document.getElementById('stage2').getBoundingClientRect(), out = []; for (let gy = 0.15; gy <= 0.851; gy += 0.02) for (let gx = 0.15; gx <= 0.851; gx += 0.02) { const r = w.at(gx * box.width, gy * box.height); out.push(r ? (r.a > 0.3 ? 1 : 0) : 2); } return out; });
-    let was = await crests(H), worst = 0, least = Infinity;
-    const seenT = [], seenN = [];
-    for (const [sel, vals] of [[1, [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]], [0, null]]) {
-      // (the first card's Length, from where it stands, a hundredth of its run at a time; the second card's Twist)
-      const from = await H.evaluate((k) => { const el = document.querySelectorAll('.card input[type=range]')[k]; return { v: Number(el.value), lo: Number(el.min), hi: Number(el.max) }; }, sel);
-      const list = vals || Array.from({ length: 8 }, (_, i) => from.v + (i + 1) * 0.004 * (from.hi - from.lo));
-      for (const v of list) {
-        await setRange(H, sel, v); await waitFrames(H, 8);
-        const now = await crests(H), x = await say(H);
-        let flips = 0, on = 0;
-        for (let i = 0; i < now.length; i++) { if (now[i] === 1 || was[i] === 1) on++; if (now[i] !== was[i] && now[i] !== 2 && was[i] !== 2) flips++; }
-        worst = Math.max(worst, flips / now.length); least = Math.min(least, on);
-        seenT.push(x.t); seenN.push(x.sites.length);
-        was = now;
-      }
-    }
-    const h1 = await say(H), ph = await compare(H);
-    ok(h0.sites.length === 6 && h0.sites.filter((x) => x.from === 'line').length === 4 && h0.sites.filter((x) => x.from === 'point').length === 2 && seenN.every((n) => n === 6) && seenT.every((t) => Math.abs(t - 2.6) < 1e-9) && worst < 0.08 && least > 8 && h1.on && agrees(ph, 3),
-      'a handle with two points of order 3: two pebbles in a row on its waist for either side of it, and one on each point. While a Twist and then a Length are moved a little at a time the six pebbles stay, the loop stands at the moment it was held at, the rings move a little with each step (few places of a grid change between a crest and none), and the canvas still shows the print\'s own sum',
-      `(o33: ${h0.sites.map((x) => x.kind + x.f).join(' ')}; under the sliders: at most ${(100 * worst).toFixed(1)} in a hundred places changed at a step, crests at ${least} places or more; ${told(ph)})`);
-    await c2.close();
-  }
-
-  // -- a light ground, and a phone
-  {
-    const { ctx: c4, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' }, 'k=237&print=waves&marks=0&theme=light', true, true);
-    await settled(P);
-    await P.waitForFunction(() => !!window.fn.waves().on);
-    await seek(P, 1.1);
-    const q = await say(P);
-    const pic = await P.evaluate(() => { const s = window.fn.shot(), d = s.data; let inkPx = 0, n = 0; for (let i = 0; i < d.length; i += 4) { n++; const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx - mn > 60 && mx > 120) inkPx++; } return { share: inkPx / n, dark: document.documentElement.dataset.theme !== 'light' && !window.matchMedia('(prefers-color-scheme: light)').matches }; });
-    await P.click('#print-pick'); await waitFrames(P, 3);
-    const m = await P.evaluate(() => { const el = document.getElementById('print-menu'), r = el.getBoundingClientRect(), rows = [...el.querySelectorAll('.print-opt')].filter((b) => !b.hidden).map((b) => b.getBoundingClientRect().height); return { rows: rows.length, least: Math.min(...rows), scrolls: el.scrollHeight > el.clientHeight + 1, inside: r.top >= 0 && r.bottom <= window.innerHeight + 0.5 && r.left >= 0 && r.right <= window.innerWidth + 0.5 }; });
-    ok(q.print === 'waves' && q.on && !q.failed && q.frames > 0 && pic.share > 0.004 && pic.share < 0.5 && m.rows === 8 && m.least >= 40 && !m.scrolls && m.inside,
-      'on a phone (390 by 844), on a light ground: the Ripples are up and drawn, their rings in ink on the paper; and the list of prints holds its eight, each as high as a finger needs, inside the screen and with nothing to scroll',
-      `(${q.print}, on ${q.on}, ${q.frames} frames; ${(100 * pic.share).toFixed(1)} in a hundred of the picture in ink; the list: ${m.rows} rows, ${m.least} px high at least, scrolls ${m.scrolls}, inside ${m.inside})`);
-    await c4.close();
-  }
-  ok(errors.length === err0, 'and no error', `(${errors.slice(err0).join(' | ')})`);
-});
-
-// His notes of Wed 9 Dec 2026, on the laptop and then on the phone:
-//   10:31 "I can spin it, and, uh, when I release ... the trackpad on my laptop and I press down Control, it, uh,
-//          zooms in rapidly, even though ... I'm not touching the trackpad anymore ... If I'm not touching, the
-//          Control should not zoom it in."
-//   11:54 "When I'm doing the tiling and folding, the cutting thing should be turned off"
-//   12:00 "in the unfolding view, when I try to ... go from surface to pattern, the slider is too narrow. Sometimes
-//          I start rotating the shape instead. It should be made wider"
-//   12:02 "I just tried the large orbifold and in the surface view ... the sphere disappeared. I just see the cones"
-section('his notes of Wed 9 Dec 2026, 10:31 to 12:02: a key that comes down on a slide\'s coast makes no zoom of it; under Unfold the scissors stand aside and a finger takes the rail from further off; a surface of eighteen cone points is drawn whole', async () => {
-  const DESK = { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 };
-  const PHONE = { viewport: { width: 443, height: 755 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
-  // Two fingers on a trackpad as Chrome tells a page of them (three to the pixel in the old count, the other way),
-  // and its pinch (ctrl that nobody pressed, one whole notch in the old count whatever the size). Each event says
-  // when it was, 16 ms after the one before; 'rest' is a pause, which ends the stream.
-  const fire = (pg, sel, list) => pg.evaluate(async ([sel, list]) => {
-    const box = document.querySelector(sel).getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
-    const el = document.elementFromPoint(x, y), frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-    let t = Math.max(performance.now(), window.__wheelAt || 0), kept = 0, n = 0;
-    for (const it of list) {
-      if (it === 'rest') { await new Promise((r) => setTimeout(r, 420)); t = Math.max(t + 420, performance.now()); continue; }
-      const [dx, dy, keys, pinch] = it;
-      t += 16;
-      const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: dx, deltaY: dy, deltaMode: 0, ...(keys || {}) });
-      Object.defineProperty(e, 'wheelDeltaY', { value: pinch ? (dy < 0 ? 120 : -120) : -3 * dy });
-      Object.defineProperty(e, 'wheelDeltaX', { value: -3 * dx });
-      Object.defineProperty(e, 'timeStamp', { value: t });
-      el.dispatchEvent(e); n++;
-      if (e.defaultPrevented) kept++;
-      await frame();
-    }
-    window.__wheelAt = t;
-    return { kept, n };
-  }, [sel, list]);
-  const coast = (i, from) => Math.max(1, Math.round(from * Math.exp(-i / 10)));
-  const CTRL = { ctrlKey: true };
-
-  // ---- 10:31, the Surface's figure, where he was (2222 on the laptop)
-  {
-    const { ctx, page: F } = await openBare(DESK, 'k=2222&print=chain&tab=surface');
-    await settled(F);
-    const slide = Array.from({ length: 8 }, () => [-30, 0]), tail = (keys) => Array.from({ length: 30 }, (_, i) => [-coast(i, 30), 0, keys]);
-    const total = 8 * 30 + tail().reduce((a, q) => a - q[0], 0);
-    let g0 = await viewQ(F);
-    await fire(F, '#stage3', [...slide, ...tail()]); await settled(F);
-    let g1 = await viewQ(F);
-    const plain = turnBy(g0, g1);
-    ok(Math.abs(Math.hypot(...plain) - 0.0045 * total) < 4e-3 && g1[4] === g0[4], 'the figure, for the measure: two fingers slide sideways and leave, and their coast turns it on', `(${total} px in all: turned ${Math.hypot(...plain).toFixed(3)}, ${(0.0045 * total).toFixed(3)} expected)`);
-    for (const [name, keys] of [['Control', CTRL], ['Alt', { altKey: true }], ['Cmd', { metaKey: true }]]) {
-      await fire(F, '#stage3', ['rest']);
-      g0 = await viewQ(F);
-      const r = await fire(F, '#stage3', [...slide, ...tail(keys)]); await settled(F);
-      g1 = await viewQ(F);
-      ok(r.kept === r.n && g1[4] === g0[4] && near3(turnBy(g0, g1), plain, 3e-3), `the figure: two fingers slide and leave, and ${name} comes down on their coast: the figure turns on as it would with no key, and is not zoomed${name === 'Control' ? ' ("If I\'m not touching, the Control should not zoom it in")' : ''}`,
-        `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}; turned ${Math.hypot(...turnBy(g0, g1)).toFixed(3)}, ${Math.hypot(...plain).toFixed(3)} with no key; ${r.kept} of ${r.n} events kept from the page)`);
-    }
-    // (the key held as the fingers come down: the zoom it was, 0.1 a 40 px event)
-    await fire(F, '#stage3', ['rest']);
-    g0 = await viewQ(F);
-    await fire(F, '#stage3', Array.from({ length: 4 }, () => [0, -40, CTRL])); await settled(F);
-    g1 = await viewQ(F);
-    ok(Math.abs(g1[4] - Math.exp(0.4) * g0[4]) < 4e-3 && Math.hypot(...turnBy(g0, g1)) < 1e-6, 'the figure: Control held as the two fingers come down zooms it, as it did, and does not turn it', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, ${(Math.exp(0.4) * g0[4]).toFixed(3)} wanted)`);
-    // (the key let go while its zoom runs: what is left of the stream is no turn at a zoom's speed)
-    await fire(F, '#stage3', ['rest']);
-    g0 = await viewQ(F);
-    const r2 = await fire(F, '#stage3', [[0, -40, CTRL], [0, -40, CTRL], ...Array.from({ length: 20 }, (_, i) => [0, -coast(i, 40)])]); await settled(F);
-    g1 = await viewQ(F);
-    ok(r2.kept === r2.n && Math.abs(g1[4] - Math.exp(0.2) * g0[4]) < 4e-3 && Math.hypot(...turnBy(g0, g1)) < 1e-6, 'the figure: Control let go while its zoom runs ends the zoom, and what is left of the stream turns nothing', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, ${(Math.exp(0.2) * g0[4]).toFixed(3)} wanted; turned ${Math.hypot(...turnBy(g0, g1)).toExponential(1)})`);
-    // (a pinch made while the fingers slide: Chrome's, in among the slide's events)
-    await fire(F, '#stage3', ['rest']);
-    g0 = await viewQ(F);
-    const both = []; for (let i = 0; i < 6; i++) both.push([-20, 0], [0, -4, CTRL, true]);
-    await fire(F, '#stage3', both); await settled(F);
-    g1 = await viewQ(F);
-    ok(Math.abs(g1[4] - Math.exp(6 * 0.048) * g0[4]) < 4e-3 && Math.abs(Math.hypot(...turnBy(g0, g1)) - 0.54) < 4e-3, 'the figure: a pinch made while the two fingers slide zooms it, and the slide turns it', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, ${(Math.exp(0.288) * g0[4]).toFixed(3)} wanted; turned ${Math.hypot(...turnBy(g0, g1)).toFixed(3)}, 0.540 wanted)`);
-    await ctx.close();
-  }
-
-  // ---- 10:31, the pattern: the same rule; there Shift makes a turn, and a coast is none either
-  {
-    const viewOf = async (pg) => { const st = await state(pg), v = /(?:^|&)v=([^&]*)/.exec(st.address || ''); return { zoom: st.zoom, v: v ? v[1].split('_').map(Number) : [] }; };
-    const far = (a, b) => (a.length === b.length && a.length ? Math.max(...a.map((q, i) => Math.abs(q - b[i]))) : Infinity);
-    const slide = Array.from({ length: 8 }, () => [0, 24]), tail = (keys) => Array.from({ length: 30 }, (_, i) => [0, coast(i, 24), keys]);
-    const run = async (keys) => {
-      const { ctx, page: P } = await openBare(DESK, 'k=442&print=chain');
-      await settled(P);
-      const before = await viewOf(P);
-      const r = await fire(P, '#stage2', [...slide, ...tail(keys)]); await settled(P);
-      const after = await viewOf(P);
-      return { ctx, P, before, after, r };
-    };
-    const plain = await run();
-    ok(plain.after.v.length > 0 && plain.after.zoom === plain.before.zoom, 'the pattern, for the measure: two fingers slide down and leave, and their coast slides it on', `(view ${plain.after.v.map((q) => q.toFixed(3)).join(', ')})`);
-    await plain.ctx.close();
-    for (const [name, keys] of [['Control', CTRL], ['Shift', { shiftKey: true }]]) {
-      const k = await run(keys);
-      ok(k.r.kept === k.r.n && k.after.zoom === k.before.zoom && far(k.after.v, plain.after.v) < 1e-6, `the pattern: ${name} comes down on the coast of a slide: the pattern slides on as it would with no key, and is ${name === 'Shift' ? 'not turned' : 'not zoomed'}`,
-        `(zoom ${k.before.zoom} to ${k.after.zoom}; ${far(k.after.v, plain.after.v).toExponential(1)} from where it comes to rest with no key; ${k.r.kept} of ${k.r.n} events kept from the page)`);
-      if (name === 'Control') {
-        // (the key held as the fingers come down zooms, as it did; a pinch in the midst of a slide zooms)
-        await fire(k.P, '#stage2', ['rest']);
-        const z0 = (await state(k.P)).zoom;
-        await fire(k.P, '#stage2', Array.from({ length: 4 }, () => [0, -40, CTRL])); await settled(k.P);
-        const z1 = (await state(k.P)).zoom;
-        ok(Math.abs(z1 - Math.exp(0.4) * z0) < 5e-3, 'the pattern: Control held as the two fingers come down zooms it, as it did', `(zoom ${z0} to ${z1}, ${(Math.exp(0.4) * z0).toFixed(3)} wanted)`);
-        await fire(k.P, '#stage2', ['rest']);
-        const v0 = await viewOf(k.P);
-        const both = []; for (let i = 0; i < 6; i++) both.push([0, 20], [0, -4, CTRL, true]);
-        await fire(k.P, '#stage2', both); await settled(k.P);
-        const v1 = await viewOf(k.P);
-        ok(Math.abs(v1.zoom - Math.exp(0.24) * v0.zoom) < 5e-3 && far(v1.v, v0.v) > 1e-3, 'the pattern: a pinch made while the two fingers slide zooms it, and the slide slides it', `(zoom ${v0.zoom} to ${v1.zoom}, ${(Math.exp(0.24) * v0.zoom).toFixed(3)} wanted; moved ${far(v1.v, v0.v).toFixed(3)})`);
-      }
-      await k.ctx.close();
-    }
-  }
-
-  // ---- 11:54 and 12:00, on the phone: Unfold at 3333, where he was
-  {
-    const { ctx, page: U } = await openBare(PHONE, 'k=3333&print=jets&tab=surface');
-    await settled(U);
-    const cdp = await ctx.newCDPSession(U);
-    const keyOf = () => U.evaluate(() => { const d = document.getElementById('dec'), b = d.getBoundingClientRect(); return { shown: getComputedStyle(d).display !== 'none' && b.width > 0, bar: d.parentElement.dataset.guest || '', dec: document.querySelector('.work').dataset.dec }; });
-    const landed = () => U.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && !u.playing && !u.holding; }, null, { timeout: 40000 });
-    const k0 = await keyOf();
-    await U.tap('#unf-open'); await U.waitForFunction(() => window.fn.unfold.state().open); await landed(); await waitFrames(U, 4);
-    const k1 = await keyOf();
-    ok(k0.shown && !k1.shown && k1.bar === 'unf' && k1.dec === '0', 'a phone, Unfold open: the scissors\' key is away from the bar under the picture, and the scissors are off ("When I\'m doing the tiling and folding, the cutting thing should be turned off")', `(the key shown before: ${k0.shown}; with Unfold open: ${k1.shown}; the bar says ${k1.bar || 'nothing'})`);
-    // (the rail: where a finger may be the pointer its box reaches 20 px up over the figure and down to the picture's edge)
-    const rail = await U.evaluate(() => { const sc = document.getElementById('unf-scrub'), b = sc.getBoundingClientRect(), cs = getComputedStyle(sc, '::before'), st = document.getElementById('stage3').getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, up: -parseFloat(cs.top), down: -parseFloat(cs.bottom), side: -parseFloat(cs.left), thumb: getComputedStyle(sc).getPropertyValue('--thumb').trim(), coarse: matchMedia('(any-pointer: coarse)').matches, foot: st.bottom - b.bottom }; });
-    ok(rail.coarse && rail.up === 20 && rail.down === 8 && rail.side === 8 && rail.thumb === '20px' && rail.h === 36 && Math.abs(rail.foot - rail.down) < 1.5, 'a phone: the rail takes a finger from 20 px above its box, down to the picture\'s edge, and across its own padding; its thumb is 20 px ("the slider is too narrow ... It should be made wider")', `(the box ${rail.w.toFixed(0)} by ${rail.h}; reach up ${rail.up}, down ${rail.down} of the ${rail.foot.toFixed(1)} to the edge, sideways ${rail.side}; thumb ${rail.thumb}; a finger's screen: ${rail.coarse})`);
-    const drag = async (x0, y0, dx) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] }); for (let i = 1; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (dx * i) / 8, y: y0, id: 1 }] }); await waitFrames(U, 1); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await waitFrames(U, 3); };
-    const seen = () => U.evaluate(() => { const u = window.fn.unfold.state(); return { j: u.j, view: JSON.stringify(u.view), value: Number(document.getElementById('unf-range').value) }; });
-    await U.evaluate(() => window.fn.unfold.to(0.5)); await landed(); await waitFrames(U, 3);
-    const a0 = await seen();
-    // (a finger that comes down 12 px above the rail's box, at its middle, and goes right: before, it was on the figure)
-    await drag(rail.x + rail.w / 2, rail.y - 12, 0.3 * rail.w); await landed();
-    const a1 = await seen();
-    ok(a1.view === a0.view && a1.value > a0.value + 0.1, 'a phone: a finger that comes down 12 px above the rail and goes right moves the thumb on, and does not turn the figure ("Sometimes I start rotating the shape instead")', `(the rail from ${a0.value.toFixed(3)} to ${a1.value.toFixed(3)}; the figure's view ${a1.view === a0.view ? 'as it was' : 'turned'})`);
-    // (further up than the reach, the finger is on the figure, and turns it as before)
-    await drag(rail.x + rail.w / 2, rail.y - 60, 0.3 * rail.w); await waitFrames(U, 4);
-    const a2 = await seen();
-    ok(a2.view !== a1.view && Math.abs(a2.value - a1.value) < 1e-9, 'a phone: 60 px above the rail the finger is on the figure, and turns it as before; the rail stays', `(the rail ${a1.value.toFixed(3)} to ${a2.value.toFixed(3)}; the figure's view ${a2.view === a1.view ? 'as it was' : 'turned'})`);
-    // (Unfold shut by its own key: the scissors' key is back)
-    await U.tap('#unf-open'); await U.waitForFunction(() => !window.fn.unfold.state().open); await waitFrames(U, 4);
-    const k2 = await keyOf();
-    ok(k2.shown && k2.bar === '', 'a phone: Unfold shut by its own key, and the scissors\' key is back in the bar', `(shown: ${k2.shown}; the bar says ${k2.bar || 'nothing'})`);
-    await ctx.close();
-    // (a mouse's rail is as it was)
-    const { ctx: c2, page: M } = await openBare(DESK, 'k=3333&print=jets&tab=surface&unf=0.5');
-    await M.waitForFunction(() => window.fn.unfold.state().open);
-    const m = await M.evaluate(() => { const sc = document.getElementById('unf-scrub'), cs = getComputedStyle(sc, '::before'); return { content: cs.content, thumb: getComputedStyle(sc).getPropertyValue('--thumb').trim(), coarse: matchMedia('(any-pointer: coarse)').matches, dec: getComputedStyle(document.getElementById('dec')).display }; });
-    ok(!m.coarse && m.content === 'none' && m.thumb === '16px' && m.dec === 'none', 'a mouse\'s rail is as it was (no reach beyond its box, a thumb of 16 px); the scissors\' key is away under Unfold there too', `(reach: ${m.content === 'none' ? 'none' : 'some'}; thumb ${m.thumb}; the scissors' key: ${m.dec})`);
-    await c2.close();
-  }
-
-  // ---- 12:02: eighteen cone points, two more than the palette has colours
-  {
-    const { ctx, page: B } = await openBare(PHONE, 'k=666666666666666666&print=jets&tab=surface');
-    await settled(B); await waitFrames(B, 6);
-    const pose = await B.evaluate(() => { const ps = window.fn.stage.pose ? window.fn.stage.pose.pieces : []; return { pieces: ps.length, spikes: ps.reduce((a, q) => a + q.ends.filter((e) => e.kind === 'spike').length, 0), feats: window.fn.state().feats ? window.fn.state().feats.length : -1, bad: window.fn.stage.meshStats().nonFiniteVerts }; });
-    const shot = (await B.locator('#c3').screenshot()).toString('base64');
-    const ink = await B.evaluate(async (b64) => {
-      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-      const x2 = c.getContext('2d', { willReadFrequently: true }); x2.drawImage(img, 0, 0);
-      const d = x2.getImageData(0, 0, c.width, c.height).data, g = [d[0], d[1], d[2]];
-      let lit = 0, middle = 0, inMiddle = 0;
-      for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {
-        const i = 4 * (y * c.width + x), far = Math.abs(d[i] - g[0]) + Math.abs(d[i + 1] - g[1]) + Math.abs(d[i + 2] - g[2]) > 24;
-        if (far) lit++;
-        if (Math.hypot(x - c.width / 2, y - c.height / 2) < 0.12 * c.width) { inMiddle++; if (far) middle++; }
-      }
-      return { lit: lit / ((c.width / 2) * (c.height / 2)), middle: middle / Math.max(1, inMiddle) };
-    }, shot);
-    ok(pose.spikes === 18 && pose.bad === 0 && ink.lit > 0.2 && ink.middle > 0.9, 'eighteen cone points of order 6 on the Surface: the figure is drawn whole, its body with its eighteen cones ("the sphere disappeared. I just see the cones")', `(${pose.pieces} pieces, ${pose.spikes} cones; ${(100 * ink.lit).toFixed(0)} % of the box is drawn, ${(100 * ink.middle).toFixed(0)} % of its middle)`);
-    const hues = await B.evaluate(() => { const d = window.fn.stage.deco, c = (f) => String(JSON.stringify(d && d.color ? d.color(f) : null)); return { all: Array.from({ length: 18 }, (_, f) => c(f)) }; });
-    const distinct = new Set(hues.all.slice(0, 16)).size;
-    ok(hues.all.every((c) => /^\[[\d.,\s]+\]$/.test(c)) && distinct === 16 && hues.all[16] === hues.all[0] && hues.all[17] === hues.all[1], 'each of the eighteen has a colour: sixteen of them different, and the seventeenth and eighteenth have the first and the second again', `(${distinct} different among the first sixteen; the seventeenth ${hues.all[16]}, the first ${hues.all[0]})`);
-    await ctx.close();
-  }
-}, 16);
-
 // His note of Wed 9 Dec 2026, 11:32, on the laptop with a mouse, the disc of 3333 in the Jets in front: "The mouse is
 // simultaneously zoom and turn. It should only-- the mouse wheel, the mouse wheel should only do the turn". The page's
 // record of that minute has his wheel zooming, with the pointer a fifth of the pane under the middle. The zoom kept
@@ -20740,8 +20247,10 @@ section('his note of Wed 9 Dec 2026, 11:32: a mouse\'s wheel zooms the disc and 
 }, 12);
 
 // His note of Wed 9 Dec 2026, 12:34: "The new, uh, geodesics visualization still has the pen button. The pen button
-// should only work for, um, should only activate with jets. Uh, otherwise, uh, remove it".
-section('his note of Wed 9 Dec 2026, 12:34: the pencil is the Jets\' alone: the Geodesics have none, nothing there can press it, and a drag slides the picture', async () => {
+// should only work for, um, should only activate with jets. Uh, otherwise, uh, remove it". The Geodesics left the page
+// on Fri 11 Dec 2026 ("remove geodesics"); the Ripples, which also have the Jets' place on the page, are the print
+// without a pencil that is left, and the class is held there.
+section('his note of Wed 9 Dec 2026, 12:34: the pencil is the Jets\' alone: the Ripples have none, nothing there can press it, and a drag slides the picture', async () => {
   const DESK = { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 };
   const { ctx, page: G } = await openBare(DESK, 'k=3333&print=jets');
   await settled(G);
@@ -20764,18 +20273,15 @@ section('his note of Wed 9 Dec 2026, 12:34: the pencil is the Jets\' alone: the 
   await inkTo(G, 'draw');
   const j1 = await look(), painted = await drag();
   ok(j1.pressed === 'true' && j1.mode === 'draw' && j1.cursor === 'crosshair' && painted < 1e-9, 'pressed there, a drag paints and the picture stays', `(mode ${j1.mode}, pointer ${j1.cursor}; the pattern went ${painted.toExponential(1)} under the drag)`);
-  await pickPrint(G, 'geodesics'); await settled(G); await waitFrames(G, 4);
+  await pickPrint(G, 'waves'); await settled(G); await waitFrames(G, 4);
   const g1 = await look(), slid = await drag();
   // (the page's own way to set the mode, which the key calls: refused where there is no pencil)
   const forced = await G.evaluate(() => { window.fn.setFluidMode('draw'); return { mode: window.fn.state().fluidMode, stage: document.getElementById('stage2').dataset.fluidMode }; });
   const slid2 = await drag();
-  ok(g1.print === 'geodesics' && g1.prog === 'rays' && g1.hidden && !g1.shown && g1.mode === 'pan' && g1.stage === 'pan' && g1.cursor !== 'crosshair' && /Drag to slide it/.test(g1.label) && !/paint/.test(g1.label) && slid > 0.05,
-    'the Geodesics picked while the Jets\' pencil is pressed: the pencil is away ("The pen button ... should only activate with jets"), the pointer is no pencil\'s, and a drag slides the picture',
+  ok(g1.print === 'waves' && g1.prog === 'waves' && g1.hidden && !g1.shown && g1.mode === 'pan' && g1.stage === 'pan' && g1.cursor !== 'crosshair' && /Drag to slide it/.test(g1.label) && !/paint/.test(g1.label) && slid > 0.05,
+    'the Ripples picked while the Jets\' pencil is pressed: the pencil is away ("The pen button ... should only activate with jets"), the pointer is no pencil\'s, and a drag slides the picture',
     `(${g1.print}, programme ${g1.prog}; the key hidden: ${g1.hidden}; mode ${g1.mode}, pointer ${g1.cursor}; the pattern went ${slid.toFixed(3)} under the drag)`);
   ok(forced.mode === 'pan' && forced.stage === 'pan' && slid2 > 0.05, 'and nothing presses it there: the mode asked for outright stays as it was, and the next drag slides too', `(asked for draw: mode ${forced.mode}; the pattern went ${slid2.toFixed(3)} under the next drag)`);
-  await pickPrint(G, 'waves'); await settled(G); await waitFrames(G, 4);
-  const w1 = await look();
-  ok(w1.print === 'waves' && w1.hidden && w1.mode === 'pan' && w1.stage === 'pan' && w1.cursor !== 'crosshair', 'the Ripples have no pencil, as before', `(${w1.print}; the key hidden: ${w1.hidden}; mode ${w1.mode}, pointer ${w1.cursor})`);
   await pickPrint(G, 'jets'); await settled(G); await waitFrames(G, 4);
   const j2 = await look();
   ok(j2.print === 'jets' && j2.shown && j2.pressed === 'false' && j2.mode === 'pan', 'back in the Jets the pencil is on the picture again, not pressed: a pick of a print puts it down, as it always has', `(${j2.print}; shown ${j2.shown}, pressed ${j2.pressed}; mode ${j2.mode})`);
@@ -20784,10 +20290,10 @@ section('his note of Wed 9 Dec 2026, 12:34: the pencil is the Jets\' alone: the 
   const j3 = await look(), painted2 = await drag();
   ok(j3.pressed === 'true' && j3.mode === 'draw' && j3.cursor === 'crosshair' && painted2 < 1e-9, 'and pressed there it draws as before', `(pressed ${j3.pressed}, mode ${j3.mode}, pointer ${j3.cursor}; the pattern went ${painted2.toExponential(1)} under the drag)`);
   await ctx.close();
-  const { ctx: c2, page: A } = await openBare(DESK, 'k=3333&print=geodesics');
+  const { ctx: c2, page: A } = await openBare(DESK, 'k=3333&print=waves');
   await settled(A);
   const a = await A.evaluate(() => { const b = document.getElementById('draw-btn'); return { hidden: b.hidden, mode: window.fn.state().fluidMode, print: window.fn.state().print, stage: document.getElementById('stage2').dataset.fluidMode }; });
-  ok(a.print === 'geodesics' && a.hidden && a.mode === 'pan' && a.stage === 'pan', 'an address that opens the Geodesics opens them with no pencil', `(${a.print}; the key hidden: ${a.hidden}; mode ${a.mode})`);
+  ok(a.print === 'waves' && a.hidden && a.mode === 'pan' && a.stage === 'pan', 'an address that opens the Ripples opens them with no pencil', `(${a.print}; the key hidden: ${a.hidden}; mode ${a.mode})`);
   await c2.close();
 }, 8);
 
@@ -21234,66 +20740,6 @@ section('his notes of Wed 9 Dec 2026, 15:05 and 16:35 ("pick a subgroup of star 
       await P.evaluate(() => window.fn.setFluidMode('pan'));
     }
   }
-  await xc.close();
-
-  // ---- the Geodesics: a ray is in one ink along all its way
-  ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 760 }, colorScheme: 'dark' }, 'k=*238c&print=geodesics', true, true));
-  await P.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets() && window.fn.jets().rays.length > 0, null, { timeout: 20000 });
-  // (the rays a little longer than the page has them, 3.2 for 2: each then goes well beyond the first mirror on its way)
-  await P.evaluate(() => window.fn.jetsTune({ rays: { reach: 3.2 } }));
-  for (let i = 0; i < 9; i++) { await P.evaluate(() => window.fn.jetsStep(100)); await P.waitForTimeout(30); }
-  const rays = await P.evaluate(() => window.fn.jets().rays);
-  const slotOfF = new Map(rays.map((r) => [r.f, r.slot]));
-  ok(rays.every((r) => r.hue === inkName(r.slot)) && new Set(slotOfF.values()).size === 3, 'the Geodesics: the rays of each corner are in one ink, the three corners in three', `(${[...slotOfF].map(([f, s]) => `feature ${f}: ${inkName(s)}`).join(', ')})`);
-  const G = await agreement(P), toScreenG = screenOf(G.fit);
-  ok(G.places > 20 && G.agree > 0.9, 'their picture has the colour symmetry too', `(${(100 * G.agree).toFixed(1)}% over ${G.places} places; ${G.strong} pixels clearly in an ink)`);
-  // Along each ray from where it leaves its corner: its own ink on its own line. A ray is thin and its ink fades
-  // behind its travellers, so it is read at several moments, and an ink counts when it leads clearly, however dim
-  // (the emerald is the palest of the three on a dark ground). Where another ray crosses, the pixel may be the
-  // other's: a few places in a hundred.
-  const placeOn = (r, s) => [0, 1, 2].map((c) => r.at[c] * Math.cosh(s) + r.way[c] * Math.sinh(s));
-  const along = [], said = [], gates = [];
-  rays.forEach((r, ri) => {
-    const far = Math.min(r.reach, 1.6);
-    for (let s = 0.06; s < far; s += 0.045) {
-      const z = toDisc(apply(back, placeOn(r, s)));
-      if (Math.hypot(z[0], z[1]) > 0.78) break;
-      along.push(toScreenG(z)); said.push({ ri, ink: pic.colorPerm[r.slot || 0] });
-    }
-    // (the first mirror on its way: a place just short of it and a place just beyond, and whether that mirror's
-    // swap moves the ray's slot: if it does, an ink that was only permuted triangle by triangle would change there)
-    let cross = 0, wall = -1;
-    for (let s = 0.02; s < far - 0.04 && !cross; s += 0.004) {
-      if (foldPoint(dom, placeOn(r, s)).steps > 0) {
-        cross = s;
-        const q = placeOn(r, s - 0.004), q2 = Math.hypot(1, q[0], q[1]);
-        let best = Infinity;
-        dom.walls.forEach((w, i) => { const d = (q2 * w.w[2] - q[0] * w.w[0] - q[1] * w.w[1] - q2) / Math.sqrt(2 * (w.w[2] - 1)); if (d < best) { best = d; wall = i; } });
-      }
-    }
-    if (!(cross > 0.06) || wall < 0) return;
-    // (the ray's own image in that mirror crosses it at the same place, in the ink the mirror's swap gives: the
-    // two readings are taken where the ray and its image are well apart, more than a ray's width several times)
-    const apart = (t) => { const x = placeOn(r, cross + t), y = apply(dom.walls[wall].g, placeOn(r, cross - t)); return Math.acosh(Math.max(1, x[2] * y[2] - x[0] * y[0] - x[1] * y[1])); };
-    let t = 0.03;
-    while (t < 0.16 && apart(t) < 0.05) t += 0.005;
-    const zb = toDisc(apply(back, placeOn(r, cross - t))), za = toDisc(apply(back, placeOn(r, cross + t)));
-    if (apart(t) < 0.05 || cross - t < 0.04 || cross + t > far - 0.02 || Math.hypot(za[0], za[1]) > 0.78) return;
-    gates.push({ ri, t, moves: !keptBy(swaps[wall]).includes(r.slot), pts: [toScreenG(zb), toScreenG(za)] });
-  });
-  let lit = 0, own = 0, pairs2 = 0, same = 0, moved = 0;
-  for (let round = 0; round < 6; round++) {
-    if (round) { await P.evaluate(() => window.fn.jetsStep(37)); await P.waitForTimeout(30); }
-    const seenAlong = await read(P, [...along, ...gates.flatMap((g) => g.pts)]);
-    said.forEach((w, i) => { const l = leadRay(seenAlong[i]); if (!l.strong) return; lit++; if (l.k === w.ink) own++; });
-    gates.forEach((g, gi) => {
-      const before = leadRay(seenAlong[along.length + 2 * gi]), after = leadRay(seenAlong[along.length + 2 * gi + 1]);
-      if (!before.strong || !after.strong) return;
-      pairs2++; if (before.k === after.k) { same++; if (g.moves) moved++; }
-    });
-  }
-  ok(lit >= 60 && own >= 0.85 * lit, 'a ray is in its own ink along its own line', `(${own} of ${lit} lit places along ${rays.length} rays, over six moments; the rest are where another ray crosses)`);
-  ok(gates.length >= 2 && gates.some((g) => g.moves) && pairs2 >= 4 && same >= 0.85 * pairs2 && moved >= 2, 'and it is the same ink on both sides of the first mirror it crosses, also where that mirror swaps its slot', `(${same} of ${pairs2} readings at ${gates.length} crossings, ${gates.map((g) => `ray ${g.ri} ${g.t.toFixed(3)} either side${g.moves ? ', swapped' : ''}`).join('; ')}; ${moved} readings agree at a mirror that swaps the ray's slot)`);
   await xc.close();
 
   // ---- the chainmail: collars in the three inks, whole across the octagon's edges, at every zoom
@@ -21756,16 +21202,17 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
 
 // His voice note of Fri 11 Dec 2026, 12:09:09, spoken on his iPad with 23∞ up. The page's own record has him in the
 // list of prints from 12:09:02 to 12:09:24: the Ripples, the Clocks, the Geodesics, then Scrolls and Voronoi.
-// "I can get rid of the geodesics. Geodesics looks kind of weird." As with the Pinwheels on Sun 6 Dec ("Get rid of the
-// pinwheels category"), the entry leaves the list and the page keeps the print: an address that names it opens it.
-section('his note of Fri 11 Dec 2026, 12:09 ("I can get rid of the geodesics. Geodesics looks kind of weird."): the Geodesics are in no list of prints, on a desk, a tablet or a phone; the page still knows them, and an address that names them opens them', async () => {
+// "I can get rid of the geodesics. Geodesics looks kind of weird." The entry left the list that day; asked that
+// afternoon whether the print should go from the page altogether, he typed "remove geodesics". The page knows it no
+// more: an address that names it opens the surface's own print, as one that names any print the page does not know.
+section('his note of Fri 11 Dec 2026, 12:09 ("I can get rid of the geodesics. Geodesics looks kind of weird.") and his word that afternoon, "remove geodesics": the Geodesics are in no list of prints, on a desk, a tablet or a phone; the page does not know them, and an address that names them opens the surface\'s own print', async () => {
   const err0 = errors.length;
   const WANT = 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Ripples|Clocks';
   const listOf = (pg) => pg.evaluate(() => {
     const m = document.getElementById('print-menu'), o = [...m.querySelectorAll('.print-opt')], up = o.filter((b) => !b.hidden);
     return { all: o.map((b) => b.dataset.print).join(), names: up.map((b) => b.querySelector('.print-name').textContent.trim()).join('|'), ticked: (o.find((b) => b.getAttribute('aria-checked') === 'true') || { dataset: {} }).dataset.print || '',
       shown: !m.hidden && m.getBoundingClientRect().height > 0 && up.every((b) => { const q = b.getBoundingClientRect(); return q.height >= 20 && q.top >= -0.5 && q.bottom <= innerHeight + 0.5; }),
-      prints: window.fn.state().prints, print: window.fn.state().print, address: window.fn.state().address };
+      prints: window.fn.state().prints, print: window.fn.state().print, address: window.fn.state().address, simple: [...document.querySelectorAll('#print option')].map((x) => x.value).join() };
   });
   const sizes = [
     ['a desk (1280 by 800)', { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, false],
@@ -21784,24 +21231,17 @@ section('his note of Fri 11 Dec 2026, 12:09 ("I can get rid of the geodesics. Ge
   ok(seen.every((l) => l.names === WANT && !/geodesics/.test(l.all) && l.shown),
     'the list of prints holds the same eight on a desk, on a tablet on its side and on a phone, all in sight, and no Geodesics among them',
     `(${seen.map((l) => `${l.name}: ${l.names}${l.shown ? '' : ', not all in sight'}`).join('; ')})`);
-  ok(seen.every((l) => (l.prints || []).includes('geodesics')), 'the page still knows the print', `(${(seen[0].prints || []).join(' ')})`);
+  ok(seen.every((l) => !(l.prints || []).includes('geodesics') && !/geodesics/.test(l.simple)), 'and the page does not know the print', `(${(seen[0].prints || []).join(' ')})`);
 
-  // (an address that names them: the print is up, and the list names it at its foot, ticked, as it does the Rings and
-  //  the Pinwheels; picked away and back by that entry, it is the Geodesics again)
+  // (an address of before, that names them: the surface's own print comes up, and the list is the same eight)
   const { ctx, page: A } = await openBare({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=3333&print=geodesics');
   await rest(A);
   await A.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets(), null, { timeout: 20000 }).catch(() => null);
-  await A.evaluate(() => window.fn.jetsStep(120)); await waitFrames(A, 4);
   await A.click('#print-pick'); await waitFrames(A, 4);
-  const a = await listOf(A);
-  ok(a.print === 'geodesics' && /(^|&)print=geodesics(&|$)/.test(a.address) && a.names === WANT + '|Geodesics' && a.ticked === 'geodesics' && a.shown,
-    'an address that names the Geodesics opens them, and the list then names them at its foot, ticked', `(${a.print}; ${a.address}; ${a.names}; ticked ${a.ticked})`);
-  await A.click('.print-opt[data-print="chain"]'); await rest(A);
-  const b = await A.evaluate(() => window.fn.state().print);
-  await A.click('#print-pick'); await waitFrames(A, 4);
-  await A.click('.print-opt[data-print="geodesics"]'); await rest(A);
-  const c = await A.evaluate(() => { const s = window.fn.state(); return { print: s.print, address: s.address }; });
-  ok(b === 'chain' && c.print === 'geodesics' && /(^|&)print=geodesics(&|$)/.test(c.address), 'from there Voronoi is picked and the Geodesics picked again, by that entry', `(${b}; then ${c.print}, ${c.address})`);
+  const a = await listOf(A), lit = await inked(A, 'c2');
+  ok(a.print === 'jets' && /(^|&)print=jets(&|$)/.test(a.address) && !/geodesics/.test(a.address) && a.names === WANT && a.ticked === 'jets' && a.shown && lit > 6,
+    'an address of before that names the Geodesics opens the surface\'s own print, the Jets on 3333, lit; the address names the Jets, and the list is the same eight',
+    `(${a.print}; ${a.address}; ${a.names}; ticked ${a.ticked}; ink ${lit})`);
   await ctx.close();
   ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 4).join(' | '));
 }, 5);

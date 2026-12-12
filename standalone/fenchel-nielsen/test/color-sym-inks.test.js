@@ -260,51 +260,6 @@ test('colour symmetry: the fluid\'s passes and its painter carry the permutation
   assert.match(SHOW.DISPLAY_H_FS, /uInk\[perm\.x\] \* w\.x \+ uInk\[perm\.y\] \* w\.y \+ uInk\[perm\.z\] \* w\.z/);
 });
 
-test('colour symmetry: a ray of the Geodesics is in one ink along all its way, and a corner\'s spray is one star', async () => {
-  const { buildRays, rayPackets, travellersAt, travellerPlace, rayPlan } = await import('../src/geodesics.js');
-  const { pointSlots } = await import('../src/color-sym.js');
-  const { m, dom, swaps } = ready();
-  const set = buildRays(m, dom);
-  assert.ok(set.rays.length >= 3);
-  const byOrder = new Map();
-  for (const r of set.rays) {
-    assert.equal(r.hue, SYM_INKS[r.cslot]);
-    // the corner it leaves: the two walls it stands on
-    const d = wallDistances(dom, r.P), on = d.map((x, i) => (Math.abs(x) < 1e-5 ? i : -1)).filter((i) => i >= 0);
-    assert.equal(on.length, 2, 'a ray leaves a corner');
-    const keep = [0, 1, 2].filter((s) => on.every((i) => keptBy(swaps[i]).includes(s)));
-    if (keep.length) assert.ok(keep.includes(r.cslot), 'the spray round that corner is one star of one colour');
-    const key = on.map((i) => swaps[i]).sort().join('');
-    if (!byOrder.has(key)) byOrder.set(key, new Set());
-    byOrder.get(key).add(r.cslot);
-  }
-  assert.equal(byOrder.size, 3, 'three corners');
-  for (const s of byOrder.values()) assert.equal(s.size, 1, 'the rays of one corner are in one ink');
-  assert.deepEqual([...byOrder.values()].map((s) => [...s][0]).sort(), [0, 1, 2], 'and the three corners in three');
-  assert.deepEqual(pointSlots(dom, []), []);
-  // every traveller: shown where it stands, it is in its ray's ink
-  let far = 0, n = 0;
-  for (const phase of [0.4, 2.3, 5.1]) {
-    set.phase = phase;
-    const packets = rayPackets(set, dom), X = [0, 0, 0];
-    assert.ok(packets.length > 0);
-    for (const tr of travellersAt(set, phase, rayPlan(set, dom).gap)) {
-      travellerPlace(set, tr.ray, tr.s, X);
-      const home = foldPoint(dom, [X[0], X[1], Math.hypot(1, X[0], X[1])], 96);
-      let hit = null;
-      for (const pk of packets) for (const c of pk.copies) if (Math.hypot(c.q[0] - home.q[0], c.q[1] - home.q[1]) < 1e-9) hit = { pk, c };
-      if (!hit) continue;          // (too thin to be laid, or beyond what a pass has room for)
-      n++;
-      if (permCode(home.colorPerm)) far++;
-      const laid = twistRgb(hit.pk.color, permOf(hit.c.c)), shown = twistRgb(laid, home.colorPerm);
-      assert.ok(near(shown, hit.pk.color, 1e-9), 'as it is shown, the ink is the ray\'s own');
-      const a = tr.ray.hue.a, b = tr.ray.hue.b;
-      for (let c = 0; c < 3; c++) assert.ok(hit.pk.color[c] >= Math.min(a[c], b[c]) - 1e-12 && hit.pk.color[c] <= Math.max(a[c], b[c]) + 1e-12);
-    }
-  }
-  assert.ok(n > 10 && far > 3, `travellers were found, and some beyond a wall that permutes: ${n}, ${far}`);
-});
-
 test('colour symmetry: the chainmail\'s collars are in the slots of what stands on their corners', async () => {
   const { cornerSlots, pointSlots, hexOfRgb } = await import('../src/color-sym.js');
   const { symCollarColors, buildDomainBakeKey } = await import('../src/domain-gl.js');

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // eval-fleet.mjs — Standardized fleet evaluator for Fenchel–Nielsen.
 //
-// Runs all 28 State-of-Jerk baseline scenarios + telemetry/sharpness/pop/geodesics scenarios against
+// Runs all 28 State-of-Jerk baseline scenarios + telemetry/sharpness/pop scenarios against
 // a built bundle (--html) or live URL (--url), on Chrome (Playwright, --headed or headless Metal)
 // or Mac Safari (--safari via /usr/bin/safaridriver + caffeinate).
 //
@@ -105,13 +105,7 @@ export const FLEET_SCENARIOS = [
   { id: 'sharp-2s32-uhp', suite: 'sharpness', part: 'Sharpness & Zoom', label: '2*32 UHP · Upper-Viewport Sharpness + Pan', hash: 'k=2*32&chart=uhp&print=jets', act: { kind: 'slow-pan' } },
   { id: 'voronoi-442-4s2-switch', suite: 'sharpness', part: 'Pattern · Classic Prints', label: '442 -> 4*2 Voronoi Switch + Drag', hash: 'k=442&print=chain', act: { kind: 'switch-drag', next: '4*2' } },
 
-  // ---- C. Live Telemetry Hotspots (Geodesics, Wheel Bursts, iPad/Mobile/Desktop Top Skips) ----
-  { id: 'geo-oo-play', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: 'oo Disc · Geodesics Play (dyeRes/ppt)', hash: 'k=oo&print=geodesics', act: { kind: 'play', ms: 2500 } },
-  { id: 'geo-oo-drag', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: 'oo Disc · Geodesics Drag (dyeRes/ppt)', hash: 'k=oo&print=geodesics', act: { kind: 'drag', flings: 2, target: '#stage2' } },
-  { id: 'geo-3333-play', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '3333 Disc · Geodesics Play', hash: 'k=3333&print=geodesics', act: { kind: 'play', ms: 2500 } },
-  { id: 'geo-3333-drag', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '3333 Disc · Geodesics Drag', hash: 'k=3333&print=geodesics', act: { kind: 'drag', flings: 2, target: '#stage2' } },
-  { id: 'geo-442-plane-play', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '442 Plane · Geodesics Play', hash: 'k=442&chart=plane&print=geodesics', act: { kind: 'play', ms: 2500 } },
-  { id: 'geo-442-plane-drag', suite: 'telemetry', part: 'Pattern · Geodesics (Telemetry)', label: '442 Plane · Geodesics Drag', hash: 'k=442&chart=plane&print=geodesics', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  // ---- C. Live Telemetry Hotspots (Wheel Bursts, iPad/Mobile/Desktop Top Skips) ----
   { id: 'tel-24i-chain-wheel-step', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: '24∞ Disc · Chain Stepped Mouse-Wheel', hash: 'k=24i&print=chain', act: { kind: 'wheel-stepped', steps: 14 } },
   { id: 'tel-24i-chain-wheel-burst', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: '24∞ Disc · Chain Trackpad Wheel Bursts', hash: 'k=24i&print=chain', act: { kind: 'wheel-burst', totalMs: 3200 } },
   { id: 'tel-of-chain-wheel', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: 'of Disc · Chain Stepped Wheel + Bursts', hash: 'k=of&print=chain', act: { kind: 'wheel-stepped-burst', totalMs: 3200 } },
@@ -830,7 +824,7 @@ async function collectState(evalFn) {
       gpuReady: !!fid.gpuReady,
       chainGL: !!st.chainGL,
       fluidActive: !!st.fluidActive,
-      isFluidPattern: /^(fluid|jets|geodesics)$/.test(st.print || '') && st.main !== 'surface',
+      isFluidPattern: /^(fluid|jets)$/.test(st.print || '') && st.main !== 'surface',
       fidGrade: fid.grade || 'sharp',
       blurry: fid.grade === 'blurry',
       fidPpt: fid.ppt ? +fid.ppt.toFixed(3) : null,
@@ -1077,8 +1071,8 @@ async function main() {
   const gpuReadyCases = results.filter((r) => r.gpuReady).length;
 
   // Classic chainGL pattern views intentionally omit fidelityGL (using sampleNonFluidFidelity / disc.chainGL instead);
-  // only fluid pattern views (jets/fluid/geodesics, not surface tab) require fidelityGL gpuReady=true.
-  const fluidPatternCases = results.filter((r) => r.isFluidPattern || (/print=(jets|fluid|geodesics)/.test(r.hash) && !/tab=surface/.test(r.hash)));
+  // only fluid pattern views (jets/fluid, not surface tab) require fidelityGL gpuReady=true.
+  const fluidPatternCases = results.filter((r) => r.isFluidPattern || (/print=(jets|fluid)/.test(r.hash) && !/tab=surface/.test(r.hash)));
   const fluidPatternNoGpu = fluidPatternCases.filter((r) => !r.gpuReady);
   const classicPatternCases = results.filter((r) => /print=(chain|kagome|weave|pebbles|commas|ripples)/.test(r.hash) && !/tab=surface/.test(r.hash));
   const classicPatternNoChainGl = classicPatternCases.filter((r) => !r.chainGL);

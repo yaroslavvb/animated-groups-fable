@@ -405,19 +405,19 @@ test('a new set under a slider goes on from the old one\'s part of the loop', ()
 
 test('the page lists Ripples, the fluid\'s loop runs it as a programme with a renderer of its own, and an address names it', () => {
   const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), loop = read('src/fluid-loop.js'), html = read('src/page.template.html'), css = read('src/page.css'), gl = read('src/waves-gl.js');
-  assert.ok(js.includes("'fluid', 'jets', 'geodesics', 'waves', 'clocks'];"), 'a print of the page');
+  assert.ok(js.includes("'fluid', 'jets', 'waves', 'clocks'];"), 'a print of the page');
   assert.match(html, /<button class="print-opt"[^>]*data-print="waves"[^>]*>.*<span class="print-name">Ripples<\/span><\/button>/, 'in the list of prints, by the name he gave it');
   // (the Geodesics stood between the Pebbles and the Ripples until Fri 11 Dec 2026, when they left the list)
   assert.ok(html.indexOf('data-print="waves"') > html.indexOf('data-print="pebbles"') && html.indexOf('data-print="pebbles"') > 0 && html.indexOf('data-print="waves"') < html.indexOf('data-print="clocks"') && html.indexOf('data-print="waves"') < html.indexOf('id="print-tc"'), 'after the Pebbles, before the Clocks and what tunes the Jets');
-  assert.ok(js.includes("const isWavesPrint = (kind) => kind === 'waves';") && js.includes("const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);"), 'it has the Jets\' place on the page');
-  assert.ok(js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),"));
+  assert.ok(js.includes("const isWavesPrint = (kind) => kind === 'waves';") && js.includes("const enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind);"), 'it has the Jets\' place on the page');
+  assert.ok(js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : 'jets'),"));
   assert.ok(js.includes("k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples'"), 'the older print of rings drawn still is listed under another name where an address opens it');
   assert.ok(read('src/simple.template.html').includes('<option value="waves">Ripples</option>'));
   assert.ok(loop.includes("const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';"));
   assert.ok(loop.includes('const wavesGL = createWavesGL(deps.canvas);') && loop.includes('wavesGL.setVisible(waves);') && loop.includes('fluidGL.setVisible(!!on && !waves);'), 'one of the two engines is shown');
   assert.ok(loop.includes('if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }'), 'its clock goes on, and nothing is laid in the fluid');
   assert.equal((loop.match(/if \(!isWaves\(\)\) \{\n\s+fluidGL\.setTuning\(/g) || []).length, 2, 'the fluid is handed no ground under it');
-  assert.ok(loop.includes('if (next && next.waves) return carryWaves(prev, next);'), 'a new set goes on from the old one\'s time');
+  assert.ok(loop.includes('const carrySet = (prev, next) => (next && next.waves ? carryWaves(prev, next) : carryJets(prev, next));'), 'a new set goes on from the old one\'s time');
   assert.ok(loop.includes("stage2.dataset.programme = isJets && typeof deps.getProgramme === 'function' ? deps.getProgramme() : '';"));
   assert.ok(css.includes('.stage:not([data-programme="waves"]) > .waves-gl, .stage:not([data-print="jets"]) > .waves-gl { visibility: hidden; pointer-events: none; }') && css.includes('.stage[data-programme="waves"] > .fluid-gl { visibility: hidden; pointer-events: none; }'), 'and the other canvas is out of sight');
   assert.ok(gl.includes("canvas.className = 'waves-gl';") && gl.includes('overlayCanvas.parentElement.insertBefore(canvas, overlayCanvas)'), 'its canvas stands under the page\'s marks');
@@ -436,7 +436,7 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   const a = fullAddress(base);
   assert.match(a, /(^|&)print=waves(&|$)/, a);
   assert.doesNotMatch(a, /(^|&)(visc|multi|jets|inks)=/, 'and nothing of the Jets\' settings, nor of its own while it is as it opens');
-  const opts = { prints: ['jets', 'chain', 'geodesics', 'waves'], eye0: { az: 0, el: 0, zoom: 1, roll: 0 }, flatChartOf: () => 'plane', clampPatZoom: (z) => z, defaultTabOf: () => 'pattern' };
+  const opts = { prints: ['jets', 'chain', 'waves'], eye0: { az: 0, el: 0, zoom: 1, roll: 0 }, flatChartOf: () => 'plane', clampPatZoom: (z) => z, defaultTabOf: () => 'pattern' };
   const look = lookOf('#' + a, m, opts);
   assert.equal(look.named, true); assert.equal(look.print, 'waves'); assert.equal(look.inks, null);
   const own = fullAddress({ ...base, waveInks: 'own' });

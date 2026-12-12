@@ -224,3 +224,16 @@ test('a gray count of the card hears a press: aria-disabled and never disabled, 
   assert.match(src, /filter\(\(b\) => !b\.disabled && b\.getAttribute\('aria-disabled'\) !== 'true'\)/, 'the arrow keys step over it');
   assert.match(css, /\.tc-chip:disabled, \.tc-chip\[aria-disabled="true"\] \{ opacity: 0\.45; cursor: default; \}/, 'and it looks as a chip that cannot be pressed looks');
 });
+
+// His answers of Fri 11 Dec 2026, typed in the session, to what was his to judge: "1. I like the icons 2. yes" (the
+// second: what a gray count of the card says at a press, and for how long). Approved is pinned (DESIGN_PRINCIPLES.md,
+// rule 11): these are the drawings and the words as he saw them, and a change to either fails here first.
+test('approved on Fri 11 Dec 2026: the drawings for Time + Color and Viscosity, and what a gray count says, as he saw them', () => {
+  const html = read('src/page.template.html'), src = read('src/tc-ui.js');
+  assert.ok(html.includes('<span class="print-tc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/></svg><svg class="print-tc-plus" viewBox="0 0 10 10" width="8" height="8" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 1.5v7M1.5 5h7"/></svg><svg viewBox="0 0 24 24" width="19" height="19" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="4.9"/><circle cx="7.9" cy="15.2" r="4.9"/><circle cx="16.1" cy="15.2" r="4.9"/></svg></span>'), 'a clock, a small plus and three circles for Time + Color, exactly');
+  assert.ok(html.includes('<svg class="print-visc-ico" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2c3.4 4.3 6.2 7.5 6.2 11.3a6.2 6.2 0 0 1-12.4 0c0-3.8 2.8-7 6.2-11.3z"/><path d="M9.3 15.2a2.9 2.9 0 0 0 2.3 2.6"/></svg>'), 'a drop for Viscosity, exactly');
+  assert.match(src, /const PART_WORDS = \{ 2: 'halves', 3: 'thirds', 4: 'quarters', 5: 'fifths', 6: 'sixths', 8: 'eighths', 12: 'twelfths' \};/);
+  assert.match(src, /`No offsets in \$\{partWord\(x\)\} of the period on this surface`/, '"No offsets in thirds of the period on this surface."');
+  assert.match(src, /else if \(whyNot\) note = whyNot \+ '\.';/, 'in the card\'s own line, with a full stop');
+  assert.match(src, /const WHY_MS = 2600;/, 'for 2.6 s');
+});

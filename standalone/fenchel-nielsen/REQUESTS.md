@@ -4795,7 +4795,8 @@ browser no longer turns a two-finger slide into a zoom. Not tried on his Mac.
 kept the Pinwheels on 6 Dec: an address that says `print=geodesics` still opens it, and the list names it then.
 This takes back the entry his ask of Tue 8 Dec, 22:40 brought, at his word.
 
-→ **His to judge:** whether the print should go from the page altogether.
+→ **His to judge:** whether the print should go from the page altogether. He judged it that afternoon: "remove
+geodesics" (the next entry).
 
 ### Read and left, spoken after 11:00
 
@@ -4811,3 +4812,20 @@ This takes back the entry his ask of Tue 8 Dec, 22:40 brought, at his word.
   of ghosting around the edges").
 - Withdrawn by him: 14:32 (one click on the views' key to open the list and step to the next view): "Actually,
   never mind. Ignore that. ... Don't implement it."
+
+## Fri 11 Dec 2026, typed in the session: port to Orbiflow, and his answers
+
+(Session `11c0ea7a`. README, "His answers of Fri 11 Dec 2026, and the move to Orbiflow".)
+
+> port these changes into the orbiflow app, another session just moved it to orbiflow on github. For me to decide: 1. I like the icons 2. yes 3. remove geodesics. 4. The rename has been done by another session, so just merge the changes into there.
+
+→ **The port.** Already done by the other session's sync of 14:46 (`0fd3d57` in https://github.com/yaroslavvb/orbiflow):
+every line of the two shipments is there, renamed where Orbiflow renamed. `tools/pen-width.mjs` was missing; the
+session that brought the principles over added it at 15:13 (`24d9063`).
+
+→ **1, 2: approved,** and pinned as tests the same day (`test/tc-ui.test.js`, in both repositories).
+
+→ **3: the Geodesics are removed,** from Orbiflow and from this page, with their module, programme, tools, tests and
+checks. An old address that names them opens the surface's own print.
+
+→ **4: the rename** was done by the other session (Orbiflow).

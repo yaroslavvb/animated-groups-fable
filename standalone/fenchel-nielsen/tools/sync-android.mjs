@@ -11,7 +11,7 @@
 //   - of the pictures Android presented later than their frame allows, how many fall at a skip the mark counted;
 //   - of the skips the mark counted, how many have such a picture in Android's record.
 //
-//   node tools/sync-android.mjs [--serial S] [--do play|swipe|slide|turn|watch|drag|slowdrag|flick|two|slider|surface|geodesics|riemann]
+//   node tools/sync-android.mjs [--serial S] [--do play|swipe|slide|turn|watch|drag|slowdrag|flick|two|slider|surface|riemann]
 //        [--suite telemetry] [--fail-on-error] [--print chain|commas|weave|kagome|jets|...] [--hash 'k=...']
 //        [--url https://...] [--seconds 10] [--stall EVERY:MS[,MS...]] [--faces] [--out DIR] [--json] [--quiet]
 //
@@ -67,9 +67,9 @@ if (has('--help') || has('-h')) {
   console.log(
     'Usage: node tools/sync-android.mjs [options]\n\n'
     + '  --serial <id>             ADB device serial (default: single connected device)\n'
-    + '  --do <action>             play (default), swipe, slide, turn, watch, drag, slowdrag, flick, two, slider, surface, geodesics, riemann\n'
-    + '  --suite telemetry         Run play, swipe, drag, geodesics (#k=oo&print=geodesics), riemann (#k=442&print=jets&chart=riemann)\n'
-    + '  --print <kind>            Override print in hash (e.g. jets, chain, pebbles, geodesics)\n'
+    + '  --do <action>             play (default), swipe, slide, turn, watch, drag, slowdrag, flick, two, slider, surface, riemann\n'
+    + '  --suite telemetry         Run play, swipe, drag, riemann (#k=442&print=jets&chart=riemann)\n'
+    + '  --print <kind>            Override print in hash (e.g. jets, chain, pebbles)\n'
     + '  --hash <hash>             Override URL hash\n'
     + '  --url <url>               Use live URL instead of serving local site/\n'
     + '  --seconds <N>             Seconds per scenario (default: 10)\n'
@@ -247,7 +247,7 @@ const what = arg('--do', 'play'), suite = arg('--suite', ''), seconds = Number(a
 const print = arg('--print', '');
 const failOnError = has('--fail-on-error');
 const explicitHash = has('--hash');
-const defaultHashFor = (w) => (w === 'geodesics' ? 'k=oo&print=geodesics' : w === 'riemann' ? 'k=442&print=jets&chart=riemann' : HIS);
+const defaultHashFor = (w) => (w === 'riemann' ? 'k=442&print=jets&chart=riemann' : HIS);
 const applyPrintOverride = (h, p) => (p ? h.replace(/(^|&)print=[^&]*/, '').replace(/^&/, '') + `&print=${p}` : h);
 let hash = applyPrintOverride((explicitHash ? arg('--hash', HIS) : defaultHashFor(what)).replace(/^#/, ''), print);
 const pageUrl = arg('--url', '');
@@ -339,7 +339,7 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
     const cx = pic[0] + pic[2] / 2, cy = pic[1] + pic[3] / 2, R = Math.min(pic[2], pic[3]) * 0.28;
     const circle = (n, turns = 1) => Array.from({ length: n }, (_, i) => [cx + R * Math.cos(2 * Math.PI * turns * i / n), cy + R * Math.sin(2 * Math.PI * turns * i / n)]);
     let adbFinger = null;
-    if (scWhat === 'swipe' || scWhat === 'slide' || scWhat === 'turn' || scWhat === 'geodesics' || scWhat === 'drag-adb' || scWhat === 'riemann') {
+    if (scWhat === 'swipe' || scWhat === 'slide' || scWhat === 'turn' || scWhat === 'drag-adb' || scWhat === 'riemann') {
       const dpr = await ev('window.devicePixelRatio'), innerH = await ev('window.innerHeight');
       const size = (/Override size: (\d+)x(\d+)/.exec(sh('wm size')) || /Physical size: (\d+)x(\d+)/.exec(sh('wm size')) || [0, 1080, 2400]).slice(1).map(Number);
       let top = Math.max(0, size[1] - innerH * dpr - 24 * dpr);
@@ -366,15 +366,6 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
       await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
       await sleep(left());
       await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
-    } else if (scWhat === 'geodesics') {
-      const go = await box('#go2');
-      if (go) await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
-      while (left() > 1500) {
-        await adbFinger(cx - 100, cy - 80, cx + 100, cy + 80, 1100);
-        await sleep(450);
-        if (left() > 1500) { await adbFinger(cx + 100, cy + 80, cx - 100, cy - 80, 1100); await sleep(450); }
-      }
-      if (go) await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
     } else if (scWhat === 'drag' || scWhat === 'surface') {
       const n = Math.max(30, Math.round(seconds * 1000 / 21));
       await finger(circle(n, Math.max(1, Math.round(seconds / 2.5))), 16);
@@ -418,7 +409,7 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
     } else if (scWhat === 'watch') {
       say(`watching for ${seconds} s: move the page on the phone now`);
       await sleep(left());
-    } else throw new Error(`--do ${scWhat}: not one of play, swipe, slide, turn, drag, slowdrag, flick, two, slider, surface, geodesics, riemann, watch`);
+    } else throw new Error(`--do ${scWhat}: not one of play, swipe, slide, turn, drag, slowdrag, flick, two, slider, surface, riemann, watch`);
     await sleep(1300);
     polling = false; await poller;
 
@@ -532,7 +523,6 @@ async function main() {
       { id: 'play', what: 'play', hash: applyPrintOverride(userHash || HIS, print) },
       { id: 'swipe', what: 'swipe', hash: applyPrintOverride(userHash || HIS, print) },
       { id: 'drag', what: 'drag-adb', hash: applyPrintOverride(userHash || HIS, print) },
-      { id: 'geodesics', what: 'geodesics', hash: applyPrintOverride('k=oo&print=geodesics', '') },
       { id: 'riemann', what: 'riemann', hash: applyPrintOverride('k=442&print=jets&chart=riemann', '') },
     ];
     const runs = [];

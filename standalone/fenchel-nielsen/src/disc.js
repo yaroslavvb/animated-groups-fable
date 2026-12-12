@@ -30,7 +30,6 @@ import { flag } from './flags.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
 import { createDiscPaint2D, computeMarkStatsFromArgs, COMMA_ROUND_PX, roundKeep, roundOutline, BAND_MIN } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
-import { setRayZoom } from './geodesics.js';
 
 export { COMMA_ROUND_PX, roundKeep, roundOutline };
 
@@ -243,7 +242,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   }
   D.setZoom = (z) => {
     const nz = clampPatZoom(z);
-    setRayZoom(nz);
     if (Math.abs(nz - D.zoom) < 1e-9) return D.zoom;
     D.zoom = nz;
     if (W > 2 && H > 2) Rpx = RpxBase * D.zoom;
@@ -1141,7 +1139,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.Rpx = () => { ensureSize(); return Rpx; };
   D.paintView = () => {
     ensureSize();
-    setRayZoom(D.zoom);
     const G = D.kind === 'H' ? geom() : null;
     const Gs = D.kind === 'S' ? sphereGeom() : null;
     const Ge = D.kind === 'E' && D.euclidChart !== 'plane' ? D.euclidGeom() : null;

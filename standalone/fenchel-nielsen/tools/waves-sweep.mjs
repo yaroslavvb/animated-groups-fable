@@ -4,8 +4,8 @@
 //   node tools/waves-sweep.mjs [--only 3333,oo] [--out file.json]
 //
 // No browser: the pebbles are placed by src/waves.js as the page places them. Exits 1 if a pebble leapt or a placing
-// threw. Made for his rule that nothing may jump while a slider moves (30 Nov 2026); the sweep of the Geodesics
-// (tools/geodesics-sweep.mjs) is its model, and its steps are the same: a Length runs from where it stands down to
+// threw. Made for his rule that nothing may jump while a slider moves (30 Nov 2026); the sweep of the Jets
+// (tools/jets-sweep.mjs) is its model, and its steps are the same: a Length runs from where it stands down to
 // the slider's low end and up to its high end (steps of 0.02), a Twist from 0 to -0.5 and up to +0.5 (steps of 0.005).
 //
 // A ring is drawn where the distance to a pebble is its radius, so what can leap is a pebble's place, how far its

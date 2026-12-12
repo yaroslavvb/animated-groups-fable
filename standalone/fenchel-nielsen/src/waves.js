@@ -20,8 +20,8 @@ const MAX_SPIRAL_ARMS = 12;
  *   beat       seconds from one feature's pebble to the next feature's
  *   loopLeast  the loop is no shorter than this (a surface of one or two features: its pebbles fall evenly through
  *              it); loopMost: nor longer (where there are more features than fit, they come quicker)
- *   reach      how far a ring goes, in radii of the disc that has its feature's share of the pattern (geodesics.js
- *              has the same measure: of a point of order n, the n copies of the surface that meet there)
+ *   reach      how far a ring goes, in radii of the disc that has its feature's share of the pattern (of a point
+ *              of order n, the n copies of the surface that meet there)
  *   far        and no farther than this in a hyperbolic plane's own measure: beyond it the copies of a pebble that
  *              must be drawn multiply as e to the distance
  *   life       seconds a ring is in the water, on the mean of a surface's pebbles. All of a surface's rings go at
@@ -82,7 +82,7 @@ const STEP = {
   E: (d) => [1, 0, d, 0, 1, 0, 0, 0, 1],
   S: (d) => { const c = Math.cos(d), sn = Math.sin(d); return [c, 0, sn, 0, 1, 0, -sn, 0, c]; },
 };
-/** How many steps a place may take to come home to the fluid's ground (geodesics.js, FOLDS). */
+/** How many steps a place may take to come home to the fluid's ground. */
 const FOLDS = 96;
 /** The radius of the disc that has `own` times the area of the disc of radius r0. */
 function radiusOf(K, r0, own) {

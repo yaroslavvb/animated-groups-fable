@@ -153,14 +153,11 @@ const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName ==
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves', 'clocks'];
-/**
- * The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default.
- * It stood in the list of prints from Wed 9 Dec 2026 to Fri 11 Dec, when he said (12:09): "I can get rid of the
- * geodesics. Geodesics looks kind of weird." The page still knows it: an address that names it opens it, and the
- * list names it then, as it does the Rings and the Pinwheels (page-ui-input.js, `listed`).
- */
-const isRaysPrint = (kind) => kind === 'geodesics';
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks'];
+// (The Geodesics print, travellers along straight lines from every feature on the Jets' engine, came on Wed 9 Dec
+// 2026 and left the page on Fri 11 Dec: his note of 12:09, "I can get rid of the geodesics. Geodesics looks kind of
+// weird", then his word that afternoon, "remove geodesics". An address that still names it opens the surface's own
+// print, as any print the page does not know.)
 /**
  * The Ripples print (`waves.js`; his note of Wed 9 Dec 2026, 09:14). The list calls it Ripples and an address `waves`:
  * `ripples` is an older print's (prints.js: rings about every feature, drawn still), which left the list on 2 Dec
@@ -176,8 +173,8 @@ const isWavesPrint = (kind) => kind === 'waves';
 const isClocksPrint = (kind) => kind === 'clocks';
 /** The prints an assignment of "Time + Color" is live for. */
 const takesTc = (kind) => kind === 'jets' || isClocksPrint(kind);
-const jetsLike = (kind) => kind === 'jets' || isRaysPrint(kind) || isWavesPrint(kind);
-const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);
+const jetsLike = (kind) => kind === 'jets' || isWavesPrint(kind);
+const enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind);
 const figured = (kind) => kind === 'commas' || isMotif(kind);
 const styleOf = (kind = print.kind) => (isMotif(kind) ? kind : 'commas');
 const FIGURE_PRINT = MOTIFS[0];
@@ -310,7 +307,7 @@ fluid = createFluidLoop({
   onJetsLook: () => { if (m) address(); pageFidelity.markViewSwitch(); const sl = pageFidelity.getSkipLog(); if (sl) { sl.onViewChange('jets-look'); sl.recordAction('jets-look'); } },
   getModel: () => m,
   getPrintKind: () => enginePrint(print.kind),
-  getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),
+  getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : 'jets'),
   getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
@@ -1384,7 +1381,7 @@ function say(text = null, tone = '') {
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
     const kagomeState = sceneCtrl.getKagomeState();
-    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isWavesPrint(print.kind) ? 'Ripples' : isRaysPrint(print.kind) ? 'Geodesics' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
+    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isWavesPrint(print.kind) ? 'Ripples' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean' ? ' <i>(The weave’s bands crowd one another here.)</i>' : kagomeState.reason === 'no-crossings' ? ' <i>(No two of this weave’s bands cross here.)</i>' : ' <i>(This weave has no band on this surface.)</i>')
       : '';

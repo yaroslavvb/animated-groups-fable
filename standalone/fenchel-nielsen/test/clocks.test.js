@@ -189,7 +189,7 @@ test('the page is wired for the print: its entry in the list, its canvas under t
   assert.ok(html.indexOf('data-print="clocks"') > html.indexOf('data-print="waves"') && html.indexOf('data-print="clocks"') < html.indexOf('id="print-tc"'), 'at the foot of the list, above the key Time + Color, which is its own as it is the Jets\'');
   assert.match(html, /<canvas id="clocks" class="clocks" aria-hidden="true" hidden><\/canvas>/);
   assert.match(css, /\.clocks \{ z-index: 1; pointer-events: none; \}/, 'under the marks (which are at 2), and it takes no touch');
-  assert.ok(page.includes("'geodesics', 'waves', 'clocks'];"), 'a print of the page');
+  assert.ok(page.includes("'jets', 'waves', 'clocks'];"), 'a print of the page');
   assert.ok(page.includes("const takesTc = (kind) => kind === 'jets' || isClocksPrint(kind);") && page.includes('tcSetLiveTest(() => takesTc(print.kind));'), 'an assignment is live for the Jets and for the Clocks');
   assert.ok(page.includes('if (d && d.tc && d.tc.base === base && d.tc.uid === uid) return { tc: d.tc };'), 'where the Jets\' fluid holds this assignment, the Clocks count the copies by it');
   assert.ok(loop.includes("const fluidOn = (fluidy() && fluid.hasDomain()) || print.kind === 'clocks';"), 'the pane lays its marks alone under it');

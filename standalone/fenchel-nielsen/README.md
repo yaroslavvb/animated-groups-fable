@@ -12892,9 +12892,12 @@ To see it: [2223 from its figure](https://yaroslavvb.github.io/animated-groups-f
 
 ## Geodesics: travellers that go straight (Wed 9 Dec 2026)
 
-**Out of the list of prints since Fri 11 Dec 2026**, at his word of 12:09 that day: "I can get rid of the
-geodesics. Geodesics looks kind of weird." The page keeps the print, and an address that says `print=geodesics`
-opens it ("Five more notes on the interface", below). What follows is the print as it was built.
+**Removed from the page on Fri 11 Dec 2026**, at his word. At 12:09 he said "I can get rid of the geodesics.
+Geodesics looks kind of weird", and the entry left the list; that afternoon, asked whether the print should go from
+the page altogether, he typed "remove geodesics". `src/geodesics.js`, the fluid's second programme, the sweep, the
+tests and the checks are gone, here and in Orbiflow ("His answers of Fri 11 Dec 2026", below). An address that says
+`print=geodesics` opens the surface's own print. What follows is the print as it was built; the code is in git
+history (last in `78aa38e8`).
 
 His note of Tue 8 Dec 2026, 22:40, typed in the session:
 
@@ -12985,7 +12988,7 @@ symmetry of whatever is laid, in every chart.
     read on the pre-coded surfaces along their sliders, 7 were read wrong, each more than 4 from the middle. The
     reading made where the corner stood nearest is kept, from one set of rays to the next.
 
-**Nothing leaps under a slider.** `tools/geodesics-sweep.mjs`, made on the model of the Jets' sweep, takes every
+**Nothing leaps under a slider.** `tools/geodesics-sweep.mjs` (removed with the print on 11 Dec), made on the model of the Jets' sweep, took every
 slider of every pre-coded surface end to end and follows the travellers a part of their way along, as a set and
 where the fluid can show them. On the mini, ten minutes: 83 surfaces, 297 sweeps, 103,972 steps. No ray is born or
 gone under any slider, and 78 of the 83 surfaces show no leap on any: every sphere with cone points, every
@@ -15909,10 +15912,9 @@ them. (`REQUESTS.md` has his words.)
   to 12:09:24: on the Ripples, the Clocks and the Geodesics, then on Scrolls and Voronoi.
 - **The list holds eight:** Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Ripples, Clocks. The entry is out of
   the page's template, so it is in no list, on any surface or screen.
-- **The page keeps the print,** as it kept the Pinwheels on 6 Dec ("Get rid of the pinwheels category"): an
-  address that says `print=geodesics` opens it, and the list names it at its foot then. None of its code is
-  removed (`src/geodesics.js`, the fluid's second programme, `tools/geodesics-sweep.mjs`), so one line of the
-  template brings the entry back.
+- **The page kept the print** at first, as it kept the Pinwheels on 6 Dec: an address that said
+  `print=geodesics` opened it. That afternoon he had it removed altogether ("His answers of Fri 11 Dec 2026",
+  below).
 - This takes back, at his word, the entry that his ask of Tue 8 Dec, 22:40 brought ("add it to the list of
   patterns") and that his note of Thu 10 Dec, 14:14 put in every list.
 - I had first left this note as "his to do or to ask". `DESIGN_PRINCIPLES.md`, which landed on main meanwhile,
@@ -15983,11 +15985,9 @@ touches:
 
 ### Choices of mine he has not judged
 
-- **The drawings themselves:** a clock and three circles for Time + Color, a drop for Viscosity.
-- **What a gray count says at a press:** "No offsets in thirds of the period on this surface.", in the card's line,
-  for 2.6 s.
 - **Old addresses of friezes and of the Jets** change what they open: the strip for the ring, 0.75 for 0.5.
-- **The Geodesics are still a print of the page:** only the entry is gone, and an address still opens them.
+- (The drawings and what a gray count says, which stood here, he approved that afternoon; the Geodesics he had
+  removed. "His answers of Fri 11 Dec 2026", below.)
 
 ### Not built
 
@@ -16010,12 +16010,48 @@ touches:
   zoomed by exactly the amount a slide zooms while a zoom key is held, so Option or Z was taken as held. A plain
   two-finger slide turns the globe in Chrome on the mini, before that commit and after it. Not tried on his Mac.
 
+## His answers of Fri 11 Dec 2026, and the move to Orbiflow
+
+Typed in the session that afternoon, answering what the section above left his to judge:
+
+> port these changes into the orbiflow app, another session just moved it to orbiflow on github. For me to decide: 1. I like the icons 2. yes 3. remove geodesics. 4. The rename has been done by another session, so just merge the changes into there.
+
+- **Orbiflow.** Another session moved the page to its own repository that day: https://github.com/yaroslavvb/orbiflow,
+  served at https://yaroslavvb.github.io/orbiflow/ and https://spacesheep.dev/@yaroslavvb/orbiflow, with the API
+  as `window.orbiflow` and the event of a press that changed nothing as `orbiflow:ui-noop`. Its commit of 14:46
+  (`0fd3d57`, "sync full parity with Fenchel-Nielsen") had already carried both shipments of his UI notes over:
+  every line they added is in Orbiflow's matching file, but for two whose event its renames changed, one its dark
+  default changed (`theme=light`), and six of the first version of the catalog's swipe check, which the second
+  shipment replaced. The one thing missing was `tools/pen-width.mjs`, which the session that brought the
+  principles over added at 15:13 (`24d9063`). This page stays in step with Orbiflow.
+- **1, the drawings for Time + Color and Viscosity, and 2, what a gray count says at a press:** approved. Each is
+  pinned as he saw it, in `test/tc-ui.test.js` ("approved on Fri 11 Dec 2026"): the drawings' markup exactly, and
+  the words, the line they go in and the 2.6 s, so that no later change moves either unseen (rule 11 of
+  `DESIGN_PRINCIPLES.md`).
+- **3, the Geodesics: removed,** here and in Orbiflow, and nothing of them is left to sync back. Gone:
+  `src/geodesics.js`; the fluid loop's second programme (`rays`) and its branches; the zoom it read from
+  `disc.js`; its option in the simple page; `tools/geodesics-sweep.mjs`; its four traces, six fleet scenarios and
+  the Android tool's `geodesics` action; `test/geodesics.test.js` and its parts in four other tests; its section
+  of the browser check and its part of the `∗238c` one. The pencil's section of 9 Dec now holds its rule ("the
+  pencil is the Jets' alone") on the Ripples, the print without a pencil that is left, and the section of 12:09
+  checks that the page does not know the print and that an old address opens the surface's own print. Left as
+  they were: the engine's `dyeOnly` way of stepping, which only this print used (an option of the engine, with
+  tests of its own); and the telemetry's reading of `geodesics` in records already sent.
+- **4, the rename:** done as Orbiflow, by the other session.
+- **Live in Orbiflow** as `bd53fdb` (bundles `7de961c`), Fri 11 Dec, 15:58. GitHub Pages served it byte for byte,
+  and the sections it touched passed against it, 49 of 49; the space `@yaroslavvb/orbiflow` holds it as version
+  `6e1c381d8597`, its Jets lit, and its description says ripples where it said geodesics. Checked there before it
+  shipped, on the mini: the unit suite 1455 of 1455 (a frame-scheduling test failed once under the mini's load
+  and passed alone); the browser check 2079 of 2175, against 2128 of 2223 on its main's own tree. The 95 that fail
+  there fail here, and the one that failed here alone, a frieze's ring by day after a slide, passed alone twice.
+- **Checked here,** on the mini: the unit suite 1455 of 1455; the browser check 2104 of 2199, against 2152 of 2247
+  on main's own tree (`1c654a52`): the same 95 fail on both, and none other. The 13 tests and 48 checks fewer are
+  the Geodesics'.
+
 ## Choices of mine he has not judged
 
-- Five more notes on the interface (Fri 11 Dec 2026): the drawings that stand for Time + Color and Viscosity;
-  what a gray count of the card says at a press, and for how long; the Geodesics kept as a print that an
-  address opens, with only their entry gone; older addresses of friezes and of
-  the Jets open the strip and 0.75 where they opened the ring and 0.5. The list is in that section.
+- Five more notes on the interface (Fri 11 Dec 2026): older addresses of friezes and of the Jets open the strip
+  and 0.75 where they opened the ring and 0.5. The list is in that section.
 
 - Notes on the interface (Fri 11 Dec 2026): the rest at the tile is 0.9 s, and with reduced motion Unfold is
   two presses still; "no adjustable parameter" read as nothing to cut and no card, the words stay 2.2 s, and
@@ -16105,11 +16141,6 @@ touches:
   order and a beat of a second and a half; the colour by kind, with `3333` in one colour and `inks=own` in an
   address only; three rings, their spacing, reach and life; the wake; lines that stay fine under a zoom; the
   marks on by default; no pencil. The list is in that section.
-- Geodesics (Wed 9 Dec 2026): the idea (straight lines from the features); the name and its place at the foot of
-  the list; a traveller's length by its feature's share of the pattern; six round a point, five along a line,
-  four across a cusp; a line travelled along as well; where a cusp's travellers begin; the marks on by default;
-  ribbons under a zoom; the speed, the fade and the tones; fans on the bare torus and sphere. The list is in that
-  section.
 - Unfold on a surface with handles (Wed 9 Dec 2026): the ball with handles as the surface that is cut; a handle
   drawn back into the rim; the book over one stretch of the rim; the tile as the cell doubled; the order round the
   rim; the sizes and the times; two commas; the colours of the cuts; the note's words. The list is in that section.
@@ -16574,11 +16605,6 @@ touches:
   print on the 3D figure and in Unfold; and far from the middle on a surface of several funnels or handles a
   pebble's rings can move at a stroke under a slider (`ffff`, `oof`, `off`, seven handles). The list is in that
   section.
-- Of the Geodesics (Wed 9 Dec 2026): a setting of its own in the list; a handle's two combs read from each side's
-  own seam; rays of their own for the bare torus and sphere and a rosette's dot; a frieze's mirror across its
-  band; what goes out beyond the fluid's box on a surface of many features, and the leaps of a waist's comb on a
-  surface of three handles or more; the print on the 3D figure and in Unfold; hairlines under a zoom. The list is
-  in that section.
 - Of Unfold on a surface with handles (Wed 9 Dec 2026): a handle beside a cusp, a mirror, a funnel or a
   cross-cap; a motion from the page's figure to the ball; the cards' shape; more than eight handles; the same
   surfaces on The Folding: hyperbolic's own page. The list is in that section.

@@ -248,7 +248,7 @@ all groups"* (23:44). Each ask got a tool for the print or the fault of that day
 
 | Tool | Its cases |
 |---|---|
-| `tools/jets-sweep.mjs`, `geodesics-sweep.mjs`, `waves-sweep.mjs` | every slider of every pre-coded surface; one script a print |
+| `tools/jets-sweep.mjs`, `waves-sweep.mjs` | every slider of every pre-coded surface; one script a print (the Geodesics had a third, removed with the print on 11 Dec) |
 | `tools/perf/slider-pop-survey.mjs` | six cases written by hand (`chain`, `jets`, `weave`) |
 | `tools/perf/play-all-views-gate.mjs` | Jets on 18 named surfaces (`24∞` and `3333` of his 7 Dec notes among them), Pebbles on 2 |
 | `tools/perf/ghosting-metric.mjs` | nine named cases in `chain`, `jets`, `pebbles`, `commas` |
@@ -624,7 +624,7 @@ Settled by a later note, and kept here because the earlier one is still in the r
 
 - Inertia on a zoom: 5 Dec 16:45 *"maybe no inertia on the zooming"*; 6 Dec 16:09 asks for it.
 - Geodesics: 10 Dec 14:14 wants it in every picker (*"make parity between different places"*); 11 Dec 12:09: *"I
-  can get rid of the geodesics."*
+  can get rid of the geodesics."*; and that afternoon, typed: *"remove geodesics"*. The print left the page.
 
 <a id="counted"></a>
 ## How this was counted
