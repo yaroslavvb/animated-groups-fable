@@ -34,7 +34,7 @@ import {
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Telemetry-Key',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -114,6 +114,24 @@ async function verifyAuthToken(token, expectedPassHash, nowTs) {
 
 function makeAuthCookieHeader(token, isHttps) {
   return `${DASHBOARD_AUTH_COOKIE}=${token}; Path=/; Max-Age=${DASHBOARD_COOKIE_TTL_SEC}; HttpOnly; SameSite=Lax${isHttps ? '; Secure' : ''}`;
+}
+
+/**
+ * Deleting records and renaming a device take a key (Sat 12 Dec 2026; the Orbiflow Hub's first open item). This
+ * address stands in the source of a public page, and until then anyone who read it could erase the record his notes
+ * are checked against. The key is its own: neither the dashboard's password nor its cookie opens these calls. The
+ * Worker holds the key's SHA-256 alone, the Cloudflare secret WRITE_KEY_SHA256 (scripts/new-secret.sh write-key
+ * makes the key and sets it); without that secret nothing can be deleted or renamed. Returns the refusal, or null
+ * where the key is the right one.
+ */
+async function refuseWrite(request, env) {
+  const want = sanitizeStr(env?.WRITE_KEY_SHA256 || '', 128).toLowerCase();
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
+  const key = (request.headers.get('x-telemetry-key') || (bearer ? bearer[1] : '')).trim().slice(0, 256);
+  const refuse = (error) => jsonResponse({ ok: false, needsKey: true, error }, 401, { 'Cache-Control': 'no-store' });
+  if (!/^[0-9a-f]{64}$/.test(want)) return refuse('locked: no key has been set (scripts/new-secret.sh write-key)');
+  if (!key) return refuse('a key is needed to delete records or rename a device');
+  return constantTimeEqual(await sha256Hex(key), want) ? null : refuse('that is not the key');
 }
 
 function isDashboardPath(pathname) {
@@ -2141,6 +2159,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (request.method === 'PATCH' && path.startsWith('/api/devices/')) {
+          const refused = await refuseWrite(request, env);
+          if (refused) return refused;
           const devIdPart = path.slice('/api/devices/'.length);
           const res = await handlePatchDevice(devIdPart, request, db);
           await clearDbCache(db);
@@ -2149,6 +2169,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (request.method === 'DELETE' && path === '/api/episodes') {
+          const refused = await refuseWrite(request, env);
+          if (refused) return refused;
           const res = await handleDeleteEpisodes(url, db);
           await clearDbCache(db);
           await scheduleUsageFlush(true);

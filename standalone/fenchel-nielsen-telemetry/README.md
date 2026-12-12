@@ -34,8 +34,20 @@ decision of the same day (*"The API should keep addresses and locations"*).
 - `GET /api/export` — export filtered telemetry as `?format=json|csv|md`
 - `GET /agent.json`, `GET /api/agent` — self-describing machine-readable report for AI performance agents (`schemaVersion`, `service.endpoints`, `kpis`, `devices`, `breakdowns`, `hotspots`, `worstEpisodes`, `recentSkippedEpisodes` with full traces/culprits/repro URLs; supports `?deviceMatch=Pixel`, `?window=24h`, `?sig=`, `?print=`, `?top=`, `?recent=`)
 - `GET /agent.md`, `GET /llms.txt` — compact Markdown summary pointing to `/agent.json` and exact CLI repro commands
-- `PATCH /api/devices/:deviceId` — set or clear `{ alias }` (preserved across future ingests)
-- `DELETE /api/episodes?confirm=1` — delete all or filtered (`id`, `device`, `deviceName`, `beforeTs`) episodes and prune orphaned devices
+- `PATCH /api/devices/:deviceId` — set or clear `{ alias }` (preserved across future ingests); takes the key (below)
+- `DELETE /api/episodes?confirm=1` — delete all or filtered (`id`, `device`, `deviceName`, `beforeTs`) episodes and prune orphaned devices; takes the key (below)
+
+## Keys
+
+Deleting records and renaming a device take a key, sent as `X-Telemetry-Key: <key>` or `Authorization: Bearer <key>`;
+without it the answer is 401 and nothing changes. The dashboard asks for it the first time it is needed and keeps it in
+that browser. The Worker holds only its SHA-256, the secret `WRITE_KEY_SHA256`; with no such secret these calls are shut.
+Reporting (`POST /api/ingest`) and reading take no key. The dashboard's password is a separate secret,
+`DASHBOARD_PASS_SHA256`.
+
+`bash scripts/new-secret.sh write-key` and `bash scripts/new-secret.sh password` each make a new one, keep it in this
+Mac's login Keychain (`orbiflow-telemetry-write-key`, `orbiflow-telemetry`), print it nowhere, and set the secret;
+`--dry-run` tries every step that stays on the Mac.
 
 ## Local Testing
 

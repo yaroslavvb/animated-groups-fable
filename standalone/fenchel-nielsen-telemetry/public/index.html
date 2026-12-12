@@ -1730,6 +1730,18 @@
     </div>
   </div>
 
+  <div id="key-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="key-modal-title">
+    <form id="key-form" class="modal-card">
+      <h3 id="key-modal-title">Key</h3>
+      <p id="key-modal-desc" style="margin:0; color:var(--ink-2); font-size:13px;">Deleting records and renaming a device take the key. This browser remembers it.</p>
+      <input id="key-input" type="password" autocomplete="off" aria-labelledby="key-modal-title" style="width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg); color:var(--ink); font-size:16px;">
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+        <button id="key-cancel-btn" class="btn" type="button">Cancel</button>
+        <button id="key-ok-btn" class="btn" type="submit">Continue</button>
+      </div>
+    </form>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -2167,6 +2179,35 @@
           ? '(server temporarily unavailable)'
           : txt.replace(/\s+/g, ' ').trim().slice(0, 120);
         throw new Error(`HTTP ${res.status}${cleanTxt ? ' ' + cleanTxt : ''}`);
+      }
+    }
+
+    // A delete or a rename takes the key (worker.js, refuseWrite). It is asked for where it is first needed and
+    // kept in this browser; a key that is refused is forgotten and asked for again.
+    const WRITE_KEY_STORE = 'fn.telemetry.writeKey';
+    const storedKey = () => { try { return localStorage.getItem(WRITE_KEY_STORE) || ''; } catch { return ''; } };
+    const storeKey = (k) => { try { if (k) localStorage.setItem(WRITE_KEY_STORE, k); else localStorage.removeItem(WRITE_KEY_STORE); } catch {} };
+    let keyAsked = null;
+    function askWriteKey(why) {
+      const modal = $('key-modal'), input = $('key-input');
+      $('key-modal-desc').textContent = why;
+      input.value = '';
+      modal.classList.add('open');
+      input.focus();
+      return new Promise((resolve) => {
+        keyAsked = (key) => { keyAsked = null; modal.classList.remove('open'); resolve(key); };
+      });
+    }
+    async function apiWrite(path, opts) {
+      let key = storedKey();
+      for (let tries = 0; ; tries++) {
+        const res = await fetch(`${API_BASE}${path}`, { ...opts, headers: { ...(opts.headers || {}), ...(key ? { 'X-Telemetry-Key': key } : {}) } });
+        const body = await res.json().catch(() => ({}));
+        if (res.ok) { if (key) storeKey(key); return body; }
+        if (res.status !== 401 || !body.needsKey) throw new Error(`HTTP ${res.status}${body.error ? ' ' + body.error : ''}`);
+        if (key) storeKey('');
+        key = tries < 5 ? await askWriteKey(key ? 'That is not the key.' : 'Deleting records and renaming a device take the key. This browser remembers it.') : '';
+        if (!key) throw new Error(body.error || 'a key is needed');
       }
     }
 
@@ -3989,7 +4030,7 @@
 
     async function saveDeviceAlias(deviceId, alias) {
       const clean = String(alias || '').trim();
-      await apiFetch(`/api/devices/${encodeURIComponent(deviceId)}`, {
+      await apiWrite(`/api/devices/${encodeURIComponent(deviceId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ alias: clean }),
@@ -4035,7 +4076,7 @@
       const qs = new URLSearchParams({ confirm: '1' });
       if (selected === 'device' && state.device) qs.set('device', state.device);
       try {
-        await apiFetch(`/api/episodes?${qs.toString()}`, { method: 'DELETE' });
+        await apiWrite(`/api/episodes?${qs.toString()}`, { method: 'DELETE' });
         closeClearModal();
         showToast('Telemetry cleared');
         if (selected === 'device') state.device = '';
@@ -4412,10 +4453,16 @@
       $('inspector-backdrop').addEventListener('click', (e) => {
         if (e.target === $('inspector-backdrop')) closeInspector();
       });
+      $('key-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (keyAsked) keyAsked($('key-input').value.trim());
+      });
+      $('key-cancel-btn').addEventListener('click', () => { if (keyAsked) keyAsked(''); });
       $('clear-modal').addEventListener('click', (e) => {
         if (e.target === $('clear-modal')) closeClearModal();
       });
       document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && keyAsked) { keyAsked(''); return; }
         if (e.key === 'Escape') {
           closeInspector();
           closeClearModal();

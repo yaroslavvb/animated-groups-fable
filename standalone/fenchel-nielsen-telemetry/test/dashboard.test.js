@@ -12,6 +12,8 @@ const PLAYWRIGHT = process.env.PLAYWRIGHT_MJS || `${process.env.HOME}/.cache/cod
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || os.tmpdir();
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+const WRITE_KEY = 'dashboard-test-write-key-7d';
+const keysSeen = [];
 
 function makeMockStore() {
   const now = Date.now();
@@ -1053,6 +1055,16 @@ async function run() {
     }
 
     const devMatch = u.pathname.match(/^\/api\/devices\/([^/]+)$/);
+    // (deleting records and renaming a device take the key, as the Worker has it)
+    if (req.method === 'DELETE' || req.method === 'PATCH') {
+      const key = req.headers['x-telemetry-key'] || '';
+      keysSeen.push(`${req.method} ${key || 'none'}`);
+      if (key !== WRITE_KEY) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, needsKey: true, error: key ? 'that is not the key' : 'a key is needed to delete records or rename a device' }));
+        return;
+      }
+    }
     if (req.method === 'PATCH' && devMatch) {
       let body = '';
       for await (const chunk of req) body += chunk;
@@ -1318,7 +1330,17 @@ async function run() {
     await page.click('[data-rename-device="dev_pixel9"]');
     await page.fill('.rename-input', 'Yaroslav Pixel 9 XL');
     await page.click('[data-rename-form="dev_pixel9"] button[type="submit"]');
+    // the first rename asks for the key; a wrong one is said to be wrong and asked for again
+    await page.waitForSelector('#key-modal.open');
+    await page.fill('#key-input', 'not-the-key');
+    await page.click('#key-ok-btn');
+    await page.waitForFunction(() => /not the key/i.test(document.getElementById('key-modal-desc').textContent) && document.getElementById('key-modal').classList.contains('open'));
+    await page.fill('#key-input', WRITE_KEY);
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.body.innerText.includes('Yaroslav Pixel 9 XL'));
+    assert.equal(await page.locator('#key-modal.open').count(), 0, 'the dialog closes with the right key');
+    assert.deepEqual(keysSeen, ['PATCH none', 'PATCH not-the-key', `PATCH ${WRITE_KEY}`]);
+    consoleErrors.splice(0, consoleErrors.length, ...consoleErrors.filter((t) => !/status of 401/.test(t)));
     assert.ok(requests.some((r) => r.method === 'PATCH' && r.path === '/api/devices/dev_pixel9'));
 
     // Clear device filter via chip
@@ -1403,10 +1425,22 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
     // 12. Verify Clear Data modal & DELETE /api/episodes?confirm=1
+    // (a browser that has no key and gives none deletes nothing; this browser has kept the key of the rename)
+    const key = await page.evaluate(() => localStorage.getItem('fn.telemetry.writeKey'));
+    assert.equal(key, WRITE_KEY, 'the browser keeps the key that was right');
+    await page.evaluate(() => localStorage.removeItem('fn.telemetry.writeKey'));
     await page.click('#clear-data-btn');
     await page.waitForSelector('#clear-modal.open');
     await page.click('#clear-confirm-btn');
+    await page.waitForSelector('#key-modal.open');
+    await page.click('#key-cancel-btn');
+    await page.waitForFunction(() => /Clear failed/.test(document.getElementById('toast')?.textContent || ''));
+    assert.equal(await page.evaluate(() => document.getElementById('kpi-ops')?.textContent?.trim()), '4', 'nothing was deleted without the key');
+    await page.evaluate((k) => localStorage.setItem('fn.telemetry.writeKey', k), key);
+    consoleErrors.splice(0, consoleErrors.length, ...consoleErrors.filter((t) => !/status of 401/.test(t)));
+    await page.click('#clear-confirm-btn');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '0');
+    assert.equal(await page.locator('#key-modal.open').count(), 0, 'a browser that has the key is not asked');
     assert.ok(requests.some((r) => r.method === 'DELETE' && r.path === '/api/episodes'));
 
     assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join('; ')}`);

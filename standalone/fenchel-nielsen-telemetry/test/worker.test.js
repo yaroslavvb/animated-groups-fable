@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
@@ -70,6 +71,10 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
+// (deleting records and renaming a device take a key: a test that does either sends it, unless it says keyed: false)
+const TEST_WRITE_KEY = 'unit-test-write-key-40c1';
+const TEST_WRITE_KEY_SHA256 = createHash('sha256').update(TEST_WRITE_KEY).digest('hex');
+
 function makeTestEnv(fixedNow = 1796600000000, extraEnv = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(SCHEMA_SQL);
@@ -79,8 +84,12 @@ function makeTestEnv(fixedNow = 1796600000000, extraEnv = {}) {
   return { sqlite, DB, worker, env, now: fixedNow };
 }
 
-async function callApi(worker, env, pathAndQuery, init = {}) {
+async function callApi(worker, env, pathAndQuery, { keyed = true, ...init } = {}) {
   const req = new Request(`https://fn-telemetry.test${pathAndQuery}`, init);
+  if (keyed && /^(DELETE|PATCH)$/.test(req.method)) {
+    req.headers.set('X-Telemetry-Key', TEST_WRITE_KEY);
+    return worker.fetch(req, { WRITE_KEY_SHA256: TEST_WRITE_KEY_SHA256, ...env });
+  }
   return worker.fetch(req, env);
 }
 
@@ -93,7 +102,7 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
     optRes.headers.get('access-control-allow-methods'),
     'GET, POST, PATCH, DELETE, OPTIONS'
   );
-  assert.equal(optRes.headers.get('access-control-allow-headers'), 'Content-Type');
+  assert.equal(optRes.headers.get('access-control-allow-headers'), 'Content-Type, X-Telemetry-Key');
 
   const healthRes = await callApi(worker, env, '/api/health');
   assert.equal(healthRes.status, 200);
@@ -3382,6 +3391,76 @@ test('Live dashboard freshness (_live=1) immediately sees new Spacesheep/Orbiflo
   const isolateD = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
   const r4 = await callApi(isolateD, env, '/api/summary?window=7d&host=spacesheep&app=orbiflow');
   assert.equal((await r4.json()).kpis.totalEpisodes, 3, 'changed data_version must not serve stale D1 snapshot within TTL');
+});
+
+test('Deleting records and renaming a device take the key: nothing else opens them, and nothing else asks for it', async () => {
+  const { sqlite, worker, env, now } = makeTestEnv(1_797_100_000_000, {
+    DASHBOARD_PASS_SHA256: createHash('sha256').update('unit-test-gate-token-92').digest('hex'),
+    ASSETS: { async fetch() { return new Response('<html>dashboard</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }); } },
+  });
+  const locked = { ...env, WRITE_KEY_SHA256: TEST_WRITE_KEY_SHA256 };
+  for (const [k, deviceId] of [['a', 'dev_917677e46a194b1f'], ['b', 'dev_other']]) {
+    const r = await callApi(worker, locked, '/api/ingest', {
+      method: 'POST', headers: { 'CF-Connecting-IP': '198.51.100.42' },
+      body: JSON.stringify({ ts: now - 1000, deviceId, host: 'github-pages', app: 'orbiflow', sig: '532', print: 'clocks', frames: 100, skips: 1, sessionId: `s_${k}` }),
+    });
+    assert.equal(r.status, 200, 'a page reports with no key, as it did');
+  }
+  const held = () => ({
+    episodes: sqlite.prepare('SELECT COUNT(*) AS n FROM episodes').get().n,
+    aliases: sqlite.prepare('SELECT COUNT(*) AS n FROM devices WHERE alias IS NOT NULL').get().n,
+  });
+  assert.deepEqual(held(), { episodes: 2, aliases: 0 });
+
+  // none of these is the key: nothing; a wrong one; the hash that is in the Worker's settings; the dashboard's
+  // password; the dashboard's cookie, whether the password or a known device brought it
+  const pass = await callApi(worker, locked, '/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'unit-test-gate-token-92' }) });
+  const byPass = (pass.headers.get('set-cookie') || '').split(';')[0];
+  const front = await callApi(worker, locked, '/', { headers: { 'CF-Connecting-IP': '198.51.100.42' } });
+  const byDevice = (front.headers.get('set-cookie') || '').split(';')[0];
+  assert.match(byPass, /^fn_dash_auth=./);
+  assert.match(byDevice, /^fn_dash_auth=./);
+  const notTheKey = [
+    {}, { 'X-Telemetry-Key': 'wrong' }, { 'X-Telemetry-Key': TEST_WRITE_KEY_SHA256 }, { 'X-Telemetry-Key': `${TEST_WRITE_KEY} x` },
+    { 'X-Telemetry-Key': 'unit-test-gate-token-92' }, { Authorization: 'Bearer wrong' }, { Authorization: `Basic ${TEST_WRITE_KEY}` },
+    { Cookie: byPass }, { Cookie: byDevice, 'CF-Connecting-IP': '198.51.100.42' },
+  ];
+  const writes = [
+    ['DELETE', '/api/episodes?confirm=1'], ['DELETE', '/api/episodes?confirm=1&id=1'], ['DELETE', '/api/episodes'],
+    ['PATCH', '/api/devices/dev_other'], ['PATCH', '/api/devices/dev_missing'],
+  ];
+  const bodyOf = (method) => (method === 'PATCH' ? { body: JSON.stringify({ alias: 'mine' }) } : {});
+  for (const headers of notTheKey) {
+    for (const [method, where] of writes) {
+      const r = await callApi(worker, locked, where, { keyed: false, method, headers: { 'Content-Type': 'application/json', ...headers }, ...bodyOf(method) });
+      const said = await r.json();
+      assert.equal(r.status, 401, `${method} ${where} with ${JSON.stringify(Object.keys(headers))}`);
+      assert.equal(said.needsKey, true);
+      assert.equal(JSON.stringify(said).includes(TEST_WRITE_KEY_SHA256), false, 'the refusal does not say what the key hashes to');
+    }
+  }
+  // with no key set in the Worker's settings (or one that is no SHA-256) nothing opens them, the right key neither
+  for (const unset of [env, { ...env, WRITE_KEY_SHA256: '' }, { ...env, WRITE_KEY_SHA256: 'abc' }]) {
+    for (const [method, where] of writes) {
+      const r = await callApi(worker, unset, where, { keyed: false, method, headers: { 'Content-Type': 'application/json', 'X-Telemetry-Key': TEST_WRITE_KEY }, ...bodyOf(method) });
+      assert.equal(r.status, 401);
+      assert.match((await r.json()).error, /no key has been set/);
+    }
+  }
+  assert.deepEqual(held(), { episodes: 2, aliases: 0 }, 'nothing was deleted and nothing renamed');
+
+  // reading takes no key, as it did (his word, 11 Dec 2026: the API keeps answering)
+  for (const where of ['/api/health', '/api/episodes', '/api/summary?window=all', '/agent.json?window=all', '/agent.md?window=all', '/api/export?format=json']) {
+    assert.equal((await callApi(worker, locked, where)).status, 200, where);
+  }
+
+  // with the key, either way of sending it
+  const renamed = await callApi(worker, locked, '/api/devices/dev_other', { keyed: false, method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telemetry-Key': TEST_WRITE_KEY }, body: JSON.stringify({ alias: 'Other' }) });
+  assert.equal(renamed.status, 200);
+  assert.deepEqual(held(), { episodes: 2, aliases: 1 });
+  const one = await callApi(worker, locked, '/api/episodes?confirm=1&id=1', { keyed: false, method: 'DELETE', headers: { Authorization: `Bearer ${TEST_WRITE_KEY}` } });
+  assert.equal(one.status, 200);
+  assert.deepEqual(held(), { episodes: 1, aliases: 1 });
 });
 
 test('Dashboard gate: recognizes OWNER_DEVICE_IDS by D1 last_ip, unlocks via password cookie, and keeps APIs open', async () => {
