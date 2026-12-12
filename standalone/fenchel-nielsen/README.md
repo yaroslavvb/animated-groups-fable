@@ -16047,6 +16047,9 @@ Typed in the session that afternoon, answering what the section above left his t
 - **Checked here,** on the mini: the unit suite 1455 of 1455; the browser check 2104 of 2199, against 2152 of 2247
   on main's own tree (`1c654a52`): the same 95 fail on both, and none other. The 13 tests and 48 checks fewer are
   the Geodesics'.
+- **Live here** as `7b25d335` (bundles `004cbd0b`), Fri 11 Dec, 16:25. GitHub Pages served it byte for byte, and
+  the sections it touched passed against it, 50 of 50; the space `@yaroslavvb/fenchel-nielsen` holds the same
+  script as version `b933f0c94fd1`, its Jets lit, the list of eight, and the page knows no Geodesics.
 
 ## Choices of mine he has not judged
 
