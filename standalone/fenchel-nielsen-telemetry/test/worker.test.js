@@ -3475,6 +3475,28 @@ test('Dashboard gate: recognizes OWNER_DEVICE_IDS by D1 last_ip, unlocks via pas
   assert.equal(await ownerDash.text(), '<html>dashboard:/</html>');
   assert.match(ownerDash.headers.get('set-cookie') || '', /^fn_dash_auth=/);
 
+  // 4b. Newer owner device ID (e.g. Pixel 10 Pro XL on cellular IP) also auto-unlocks '/'
+  const pixel10Ing = await callApi(worker1, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '198.51.100.77', Origin: 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app' },
+    body: JSON.stringify({
+      ts: now - 800,
+      deviceId: 'dev_7b892b797c7b4252',
+      host: 'spacesheep',
+      app: 'orbiflow',
+      sig: '4*2',
+      print: 'jets',
+      chart: 'plane',
+      frames: 90,
+      skips: 1,
+    }),
+  });
+  assert.equal(pixel10Ing.status, 200);
+  const pixel10Dash = await callApi(worker2, env, '/', {
+    headers: { 'CF-Connecting-IP': '198.51.100.77' },
+  });
+  assert.equal(pixel10Dash.status, 200);
+
   // 5. Non-owner device IP does NOT unlock '/'
   const strangerIng = await callApi(worker1, env, '/api/ingest', {
     method: 'POST',

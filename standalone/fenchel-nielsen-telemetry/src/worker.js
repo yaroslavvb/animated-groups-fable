@@ -48,6 +48,9 @@ export const OWNER_DEVICE_IDS = Object.freeze([
   'dev_237a763591744822',
   'dev_15a5141c7c6a4848',
   'dev_1918daf1024f403c',
+  'dev_7b892b797c7b4252',
+  'dev_b798d284fb4a43ce',
+  'dev_9552f207cb6c4875',
 ]);
 const OWNER_DEVICE_ID_SET = new Set(OWNER_DEVICE_IDS);
 const OWNER_IP_LOOKBACK_MS = 30 * 86400_000;
