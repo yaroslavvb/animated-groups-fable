@@ -27,16 +27,18 @@ import { computeSkipStats, summarizeSamples, getInPageProbeBootstrap, round2, ro
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(HERE, '../..');
 
+// (the ids of his iPads left this public file on Sat 12 Dec 2026: set FN_IPAD_M1_UDID and FN_IPAD_M4_UDID, or name one
+// with --udid. Orbiflow's copy of this tool finds them by their chip in the device list.)
 const KNOWN_IPADS = {
   m4: {
     alias: 'm4',
-    udid: '00008132-0006315A01C3001C',
+    udid: process.env.FN_IPAD_M4_UDID || '00000000-00000000000000A4',
     name: 'Y-Pad (2)',
     model: 'iPad Pro 13-inch (M4)',
   },
   m1: {
     alias: 'm1',
-    udid: '00008103-000938423607001E',
+    udid: process.env.FN_IPAD_M1_UDID || '00000000-00000000000000A1',
     name: 'Y-Pad',
     model: 'iPad Pro (M1, iPad13,11)',
   },

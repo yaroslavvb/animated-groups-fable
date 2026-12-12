@@ -32,9 +32,11 @@ const PKG_ROOT = path.resolve(HERE, '../..');
 const DEFAULT_HTML = path.join(PKG_ROOT, 'site/index.html');
 const PERF_SRC = path.join(PKG_ROOT, 'src/perf.js');
 
+// (the ids of his iPads left this public file on Sat 12 Dec 2026: set FN_IPAD_M1_UDID and FN_IPAD_M4_UDID, or name one
+// with --udid. Orbiflow's copy of this tool finds them by their chip in the device list.)
 export const KNOWN_IOS_UDIDS = {
-  m1: '00008103-000938423607001E',
-  m4: '00008132-0006315A01C3001C',
+  m1: process.env.FN_IPAD_M1_UDID || '00000000-00000000000000A1',
+  m4: process.env.FN_IPAD_M4_UDID || '00000000-00000000000000A4',
 };
 
 function resolveIosUdid(spec) {
