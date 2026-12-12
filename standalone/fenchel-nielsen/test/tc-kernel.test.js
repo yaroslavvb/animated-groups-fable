@@ -3,11 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel } from '../src/model.js';
-import { buildFluidDomain, tcSigOf, domainShapeKey, picToDomMatrix, foldPoint, foldSpherePoint } from '../src/fluid-domain.js';
+import { buildFluidDomain, tcSigOf, domainShapeKey, picToDomMatrix, foldPoint, foldSpherePoint, tcLatticeRemap } from '../src/fluid-domain.js';
 import { tcSet, tcClear, tcInfo, tcParse, tcText, tcImages } from '../src/tc-store.js';
 import { tcGens, tcGenSets, tcRows, tcLocate } from '../src/tc-kernel.js';
 import { buildJets, jetPackets, TC_MAX_JETS } from '../src/jets.js';
-import { apply3, mul3, offsetsFit } from '../src/tc-group.js';
+import { apply3, mul3, offsetsFit, offsetsOpen } from '../src/tc-group.js';
 
 /** The surface `sig` with the assignment `text` on: { m, base, baseJets, d, js, gens, images }. */
 function lay(sig, text) {
@@ -194,5 +194,101 @@ test('the jets under a timing keep one period', () => {
   const sp = (p) => Math.hypot(p.v[0], p.v[1]);
   assert.ok(Math.abs(sp(now[late.index]) - sp(then[home.index])) < 1e-9, 'the late copy pushes as the home one did');
   assert.ok(L.js.jets.length <= TC_MAX_JETS);
+  tcClear();
+});
+
+test('a rosette has its turn and its mirrors for generators, and an assignment runs the fluid on the rosette of the symmetries that cost nothing', () => {
+  // His note of Fri 11 Dec 2026, 10:29: "for the rosette 4-dot. it says this surface has no generators to give
+  // offsets to. ... There is a generator. It's a quarter turn, so it makes sense to give the time offsets".
+  {
+    const m = makeModel('4.'); tcClear();
+    const base = buildFluidDomain(m), gens = tcGens(base, 0), rows = tcRows(base, 0);
+    assert.ok(gens.length === 1 && gens[0].what.type === 'turn' && gens[0].what.order === 4, '4•: one generator, the quarter turn');
+    // offsets in halves and in quarters of the period, none in thirds or fifths
+    assert.deepEqual(offsetsOpen(rows, 1, 2, 0), [0, 1]);
+    assert.deepEqual(offsetsOpen(rows, 1, 4, 0), [0, 1, 2, 3]);
+    assert.deepEqual(offsetsOpen(rows, 1, 3, 0), [0]);
+    assert.deepEqual(offsetsOpen(rows, 1, 5, 0), [0]);
+    assert.deepEqual(offsetsOpen(rows, 1, 12, 0), [0, 3, 6, 9]);
+  }
+  // t4.1: a quarter of the period later at every quarter turn; four kinds of copy, and no symmetry left to the fluid
+  let L = lay('4.', 't4.1');
+  assert.ok(L.d.tc && L.d.tc.N === 4 && L.d.tc.m === 4 && tcInfo().problem === '', `4• t4.1: index 4 (${tcInfo().problem})`);
+  assert.ok(L.d.rosette && L.d.rosette.n === 1 && !L.d.rosette.mirror && L.d.syms.length === 1 && L.d.e1[0] === L.base.e1[0], 'the same square, the identity alone');
+  // t2.1: half a period later; the half turn costs nothing and stays
+  L = lay('4.', 't2.1');
+  assert.ok(L.d.tc.N === 2 && L.d.rosette.n === 2 && !L.d.rosette.mirror && L.d.syms.length === 2);
+  // ∗4•: two mirrors; one a half period late: the other mirror and its turns are left
+  L = lay('*4.', 't2.1.0');
+  assert.ok(L.gens.length === 2 && L.gens.every((g) => g.what.type === 'mirror'), '∗4•: two mirrors');
+  assert.ok(L.d.tc.N === 2 && L.d.syms.length === 4 && L.d.rosette.mirror && L.d.rosette.n === 2, 'four of the eight symmetries cost nothing');
+  // colours: 6•, every color one on at each sixth of a turn, three colours
+  L = lay('6.', 'c3.1');
+  assert.ok(L.d.tc.N === 3 && L.d.tc.n === 3 && L.d.rosette.n === 2);
+  // each copy's value is that of the turn that carries the piece's own point there
+  for (const [sig, text] of [['4.', 't4.1'], ['*4.', 't2.1.0'], ['6.', 'c3.1']]) {
+    L = lay(sig, text);
+    const tc = L.d.tc, im = L.images;
+    L.gens.forEach((g, i) => {
+      const loc = tcLocate(tc, apply3(g.M, tc.p0));
+      assert.equal(tc.vals[loc.vi].t, im[i].t, `${sig} ${text}: generator ${i} is ${im[i].t} parts late`);
+      assert.deepEqual(Array.from(tc.vals[loc.vi].p), Array.from(im[i].p));
+    });
+  }
+  // the rosette with no symmetry has no generator, and takes no assignment
+  {
+    const m = makeModel('1.'); tcClear();
+    assert.deepEqual(tcGens(buildFluidDomain(m), 0), []);
+  }
+  tcClear();
+});
+
+test('the sphere of one cross-cap has its generator: the map to the point opposite', () => {
+  const m = makeModel('x'); tcClear();
+  const base = buildFluidDomain(m), gens = tcGens(base, 0);
+  assert.equal(gens.length, 1, '×: one generator');
+  const p = [0.36, 0.48, 0.8], q = apply3(gens[0].M, p);
+  assert.ok(Math.hypot(q[0] + p[0], q[1] + p[1], q[2] + p[2]) < 1e-9, 'it carries every point to the point opposite');
+  assert.deepEqual(offsetsOpen(tcRows(base, 0), 1, 2, 0), [0, 1]);
+  const L = lay('x', 't2.1');
+  assert.ok(L.d.tc && L.d.tc.N === 2 && tcInfo().problem === '', `× t2.1: index 2 (${tcInfo().problem})`);
+  // and the sphere with no symmetry has none
+  { const m1 = makeModel('1'); tcClear(); assert.deepEqual(tcGens(buildFluidDomain(m1), 0), []); }
+  tcClear();
+});
+
+test('a change of the offsets lays the fluid\'s fields over the new torus as they lie on the surface: nothing is stretched', () => {
+  // His notes of Fri 11 Dec 2026, 10:30 and 10:32, on ∞∞: "When I'm adding time offsets, my scale jumps. ... when I
+  // add plus one, it just stretches things. ... find a way to make it so that visually there is no change."
+  const dom = (sig, text) => { const m = makeModel(sig); tcClear(); if (text) tcSet({ ...tcParse(text), sig: tcSigOf(m) }); return buildFluidDomain(m); };
+  const remap = (sig, a, b) => tcLatticeRemap(dom(sig, a), dom(sig, b));
+  // ∞∞, its one slide half a period late: the torus is two of the surface's own, and the old fields lie over it twice
+  let r = remap('ii', '', 't2.1');
+  assert.ok(r && r.whole && r.det === 2, 'the new torus holds the old one twice');
+  assert.deepEqual(r.U, [2, 0, 0, 1]);
+  // a third of a period: three times
+  assert.deepEqual(remap('ii', '', 't3.1').U, [3, 0, 0, 1]);
+  // taken away again: half of the old fields is kept, at its own size
+  r = remap('ii', 't2.1', '');
+  assert.ok(r && !r.whole && Math.abs(r.det - 0.5) < 1e-12);
+  assert.deepEqual(r.U, [0.5, 0, 0, 1]);
+  // a torus with one of its slides late; the pillow 2222 with a half turn late (the torus of what costs nothing is two of the pillow's)
+  r = remap('o', '', 't2.1.0');
+  assert.ok(r && r.whole && Math.abs(r.det) === 2);
+  r = remap('2222', '', 't2.1.0.0');
+  assert.ok(r && r.whole && Math.abs(r.det) === 2);
+  // what the remap says of a point: the new torus's (u, v) is the old torus's U (u, v), the same point of the plane
+  {
+    const a = dom('o', ''), b = dom('o', 't2.1.0'), R = tcLatticeRemap(a, b);
+    for (const [u, v] of [[0.2, 0.3], [0.7, 0.9], [0.05, 0.55]]) {
+      const x = u * b.e1[0] + v * b.e2[0], y = u * b.e1[1] + v * b.e2[1];
+      const ou = a.inv[0] * x + a.inv[1] * y, ov = a.inv[2] * x + a.inv[3] * y;
+      assert.ok(Math.abs(ou - (R.U[0] * u + R.U[1] * v)) < 1e-9 && Math.abs(ov - (R.U[2] * u + R.U[3] * v)) < 1e-9, 'one point of the plane');
+    }
+  }
+  // offsets that leave the slides alone change no torus (∗632 with a mirror late), and two surfaces are not laid over one another
+  assert.equal(remap('*632', '', 't2.1.0.1'), null);
+  assert.equal(tcLatticeRemap(dom('o', ''), dom('ii', 't2.1')), null);
+  assert.equal(tcLatticeRemap(dom('o', ''), dom('o', '')), null);
   tcClear();
 });

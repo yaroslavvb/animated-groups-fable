@@ -294,12 +294,22 @@ export function createPageMeter(deps) {
     clearProbeTimer('p2d');
     const c2El = deps.getC2El();
     const wavesEl = isWavesNow && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.waves-gl') : null;
-    const baseEl = (wavesEl && wavesEl.width >= 32 && wavesEl.height >= 32) ? wavesEl : c2El;
+    // (the Clocks have a canvas of their own under the marks, clocks-view.js: the probe looks at it as it looks at the Ripples')
+    const clocksEl = !wavesEl && source === 'clocks' && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.clocks:not(.clocks-gl):not([hidden])') : null;
+    const underEl = wavesEl || clocksEl;
+    const baseEl = (underEl && underEl.width >= 32 && underEl.height >= 32) ? underEl : c2El;
     if (baseEl && baseEl.width >= 32 && baseEl.height >= 32 && typeof document !== 'undefined') {
       if (!probe2dCanvas) ({ canvas: probe2dCanvas, ctx: probe2dCtx } = makeProbeCanvas(32, true));
       if (probe2dCtx) {
         try {
           probe2dCtx.clearRect(0, 0, 32, 32);
+          // (the Clocks stand on the stage's own ground, and go through the pane's shutter on it: the probe sees them on it too)
+          if (clocksEl && clocksEl.parentElement && typeof getComputedStyle === 'function') {
+            for (let el = clocksEl.parentElement; el; el = el.parentElement) {
+              const b = getComputedStyle(el).backgroundColor;
+              if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) { probe2dCtx.fillStyle = b; probe2dCtx.fillRect(0, 0, 32, 32); break; }
+            }
+          }
           const drawLayer = (layerEl) => {
             if (!layerEl || !(layerEl.width >= 2) || !(layerEl.height >= 2)) return;
             if (layerEl.width > 256 || layerEl.height > 256) {
@@ -316,6 +326,8 @@ export function createPageMeter(deps) {
             }
           };
           drawLayer(baseEl);
+          // (the Clocks on the sphere's shutter, clocks-shutter-gl.js: its canvas, laid over theirs)
+          if (clocksEl) { const sh = clocksEl.parentElement.querySelector('canvas.clocks-gl:not([hidden])'); if (sh) drawLayer(sh); }
           if (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32) drawLayer(c2El);
           const img = probe2dCtx.getImageData(0, 0, 32, 32);
           lastNonFluidProbeAt = now;

@@ -124,6 +124,8 @@ export function createTcDialog(deps) {
     const grp = tcGroup(base);
     if (!grp) return { sig, base, off: 'This surface has no generators to give offsets to.', sets: [], gens: [], rows: [], a, k: 0, n: 2, m: 2 };
     const sets = tcGenSets(base), set = a.set < sets.length ? a.set : 0, gens = sets[set] || [];
+    // (a surface with no symmetry at all, the sphere 1 or the rosette •, has a group of one element and nothing to set)
+    if (!gens.length) return { sig, base, off: 'This surface has no generators to give offsets to.', sets: [], gens: [], rows: [], a, k: 0, n: 2, m: 2 };
     let off = '';
     if (m.st && m.st.colorSym) off = 'This surface has a coloring of its own.';
     // (the Jets' fluid cannot yet run on several copies of a piece that has a cusp or a funnel; the Clocks need no fluid)

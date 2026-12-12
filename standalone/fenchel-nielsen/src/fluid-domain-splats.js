@@ -1258,6 +1258,53 @@ export function starterSplats(domain, count = 4, opts = {}) {
 }
 
 /**
+ * The fluid's fields carried from one torus of a flat surface to another of the same surface, under "Time + Color"
+ * (tc-kernel.js): the torus of the symmetries that cost nothing is a whole number of the surface's own tori, and a
+ * change of the offsets changes that number.
+ *
+ * His notes of Fri 11 Dec 2026, 10:30 and 10:32, on ∞∞: "When I'm adding time offsets, my scale jumps. ... when I
+ * add plus one, it just stretches things. ... find a way to make it so that visually there is no change"; and with
+ * Play on: "The time stretches." The fields were kept as they lay in their textures, and the textures were laid over
+ * a torus twice as long: every thing in the picture twice as long.
+ *
+ * Both tori are told in the surface's own lattice: [a, b, c, d] with the torus's sides a e1 + c e2 and b e1 + d e2
+ * (whole numbers; a frieze has the one side, a whole number of its steps). `old_uv = fract(U * new_uv)` with
+ * U = (old)^-1 (new). Where the new torus holds the old one a whole number of times, U is of whole numbers: the old
+ * fields lie over the new torus again and again, and the picture is the same to the last pixel. Where it does not
+ * (offsets taken away), a part of the old fields is kept, at its own size, and the rest of the picture changes as it
+ * must; nothing is stretched.
+ *
+ * Null where the two are the same torus, or not two tori of one flat surface of the same shape (a slider's reshaping
+ * is unimodularLatticeRemap's).
+ */
+export function tcLatticeRemap(oldDomain, newDomain) {
+  if (!oldDomain || !newDomain || oldDomain.kind !== 'E' || newDomain.kind !== 'E') return null;
+  if (!oldDomain.tc && !newDomain.tc) return null;
+  if (oldDomain.rosette || newDomain.rosette || !!oldDomain.frieze !== !!newDomain.frieze || oldDomain.euclidKey !== newDomain.euclidKey) return null;
+  const own = (d) => (d.tc && d.tc.base ? d.tc.base : d), bo = own(oldDomain), bn = own(newDomain);
+  if (!bo.e1 || !bo.e2 || !bn.e1 || !bn.e2) return null;
+  // (the surface's own lattice must be the same one, side for side)
+  const size = Math.hypot(bn.e1[0], bn.e1[1]) + Math.hypot(bn.e2[0], bn.e2[1]);
+  if (Math.abs(bo.e1[0] - bn.e1[0]) + Math.abs(bo.e1[1] - bn.e1[1]) + Math.abs(bo.e2[0] - bn.e2[0]) + Math.abs(bo.e2[1] - bn.e2[1]) > 1e-9 * size) return null;
+  const inOwn = (d) => {
+    const L = d.tc && d.tc.lat;
+    if (!L) return [1, 0, 0, 1];
+    if (L.frieze) return [L.pa.length, 0, 0, 1];
+    return L.ij ? [L.ij[0][0], L.ij[1][0], L.ij[0][1], L.ij[1][1]] : null;
+  };
+  const A = inOwn(oldDomain), B = inOwn(newDomain);
+  if (!A || !B) return null;
+  const detA = A[0] * A[3] - A[1] * A[2], detB = B[0] * B[3] - B[1] * B[2];
+  if (!detA || !detB) return null;
+  // U = A^-1 B
+  const snap = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : v);
+  const U = [(A[3] * B[0] - A[1] * B[2]) / detA, (A[3] * B[1] - A[1] * B[3]) / detA, (-A[2] * B[0] + A[0] * B[2]) / detA, (-A[2] * B[1] + A[0] * B[3]) / detA].map(snap);
+  if (U[0] === 1 && U[1] === 0 && U[2] === 0 && U[3] === 1) return null;
+  const det = U[0] * U[3] - U[1] * U[2];
+  return { U, Uinv: [U[3] / det, -U[1] / det, -U[2] / det, U[0] / det].map(snap), det, whole: U.every((v) => Number.isInteger(v)) };
+}
+
+/**
  * Exact discrete integer unimodular basis remap U in GL_2(Z) between two non-frieze
  * Euclidean fluid domains (e.g. when 2222 Gauss lattice reduction snaps across tw = +/-0.25
  * or swaps/flips basis vectors as len changes).

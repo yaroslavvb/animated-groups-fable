@@ -1,55 +1,353 @@
 // clocks-view.js — the Clocks print on its canvas (clocks.js has what is drawn and why).
 //
 // A canvas of its own under the pattern's marks: every copy of the surface's piece that the picture shows gets its
-// comma, laid as a polygon of points of the model and carried to the screen point by point (so a comma far out in the
-// disc is the disc's picture of a comma, and one on the globe the globe's). Drawn at every frame while the print is
-// up: all the empty commas in one stroke, then the full parts, one path for each kind of copy.
+// scroll, laid as an outline of points of the model and carried to the screen point by point (so a scroll far out in
+// the disc is the disc's picture of a scroll, and one on the globe the globe's). Drawn at every frame while the print
+// is up: all the empty scrolls, then the full parts, one path for each kind of copy, then the outlines.
 //
 // The count of copies under an assignment is the Jets' own (tc-kernel.js): the picture is carried into the piece's
 // frame with the copy the middle stands on kept count of (tcViewInto), so that a pan across many tiles, or a switch
 // to the Jets and back, changes no copy's colour or time.
+//
+// A scroll is drawn in one of two ways, by the chart (his notes of Fri 11 Dec 2026: 11:43, "I want to avoid this
+// kind of sharp angles"; 11:54, on the globe of 2∗, "things are appearing and disappearing"):
+//   whole    where the chart shows a scroll in one piece (the disc, the half plane, Klein's disc; the flat plane,
+//            its projective disc and a frieze's ring): the outline as one smooth closed curve through its points,
+//            and the full part as a stretch of that same curve, cut across at the two fronts.
+//   pieces   where a chart hides a part of it or tears it (the globe's far side and the Riemann sphere's; the
+//            stereographic chart's far pole; Peirce's square, which shows the sphere over and over in tiles turned
+//            against one another): the band as the rungs of a ladder, each small four-sided piece drawn where the
+//            chart puts it, cut off at a limb and laid in every tile. No scroll is left out because one of its
+//            points is not shown.
 
 import { apply3, mul3, invIso } from './tc-group.js';
 import { tcGroup, tcLocate, tcViewInto } from './tc-kernel.js';
 import { tcInk } from './jets.js';
-import { buildClocks, clockCopies, clockPhase, clockColour, wipeLine, COMMA, COMMA_COARSE, COMMA_TINY, CLOCK_PERIOD } from './clocks.js';
+import { projectInto } from './chart.js';
+import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
+import { projectEuclidInto } from './euclid-chart.js';
+import { buildClocks, clockCopies, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD } from './clocks.js';
+import { createClocksShutter } from './clocks-shutter-gl.js';
 
-const MOST = 2000;          // copies drawn at most
-const DOT_PX = 2.4;         // a comma smaller than this (its reach, in pixels) is a dot
-const LEAST_PX = 1.1;       // and one smaller than this is not drawn, nor walked beyond
-const MOVING_PX = 3.2;      // while the picture moves: nothing smaller than this (no dots), and at most MOST_MOVING copies
-const MOST_MOVING = 800;
-const REST_MS = 120;        // the picture has stood this long before the small copies are laid out again
+// What is drawn of a copy goes by its size on the screen alone (its reach, in css pixels), the same whether the
+// picture stands or moves: his note of Fri 11 Dec 2026, 11:54, "when I'm scrolling things are appearing and
+// disappearing", was also the copies that the first version left out while the picture moved.
+const MOST = 2400;          // copies drawn at most
+const DOT_PX = 4.2;         // a scroll smaller than this is a round dot
+const DOT_FULL = 1.7;       // a dot is at its full strength from this size on, and fades away below it
+const LEAST_PX = 0.5;       // nothing smaller than this is drawn, nor walked beyond: a dot is gone by here
+const SMALL_PX = 8;         // a scroll smaller than this has a fainter outline
+const TINY_PX = 6;          // ... and one smaller than this, none: its tint and its colour alone
+const FLAT_PX = 14;         // a scroll smaller than this is drawn with straight sides: its points are under a pixel and a half apart
+const FIT_PX = 48;          // a scroll smaller than this may be carried to the screen by six of its places (see `fit`)
+const FIT_TOL = 0.3;        // ... where that puts a seventh place within this many pixels of where the chart does
+const SLID_PX = 9;          // a scroll smaller than this, which that map bends by less than SLID_BEND of its reach, is laid as the
+const SLID_BEND = 0.1;      // scroll's own outline, stretched and slid (under a pixel off at its tips, on a figure 18 pixels across at most)
+const FADES = 6;            // how many strengths a dot can have
+const WALK_PAD = 140;       // the copies are walked this far beyond the picture's edge, and down to WALK_LEAST of the least
+const WALK_LEAST = 0.7;     // size drawn, so that the walk need not be made again until the picture has moved by REWALK_PX
+const REWALK_PX = 70;
+const CUT_ROOM = 1.4;       // where the walk stopped at MOST, dots are gone by this many times the largest size it left out
+const AUDIT_PX = 2.5;       // a copy this large that one walk has and the next has not, in the picture, is counted (state().pops)
+const TAU = 2 * Math.PI;
 const css = (c, a = 1) => `rgba(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])},${a})`;
 const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
+const fix0 = (kind, q) => (kind === 'H' ? onH(q) : q);
 
-/** The colour a copy's comma fills with: the Jets' ink of that number, between its two tones. */
+/** Which of the scroll's outlines a scroll of this reach (css pixels) is drawn with: SCROLLS[1] (72 points along its line) down to SCROLLS[4] (12). */
+const lodOf = (px) => (px > 48 ? 1 : px >= 9 ? 2 : px >= TINY_PX ? 3 : 4);
+
+/**
+ * How a point of the picture's model goes to the screen, with nothing made on the way.
+ *   put(P, x, out)   the place of the point P x (P a copy's matrix, x a point of the home copy): out[0], out[1] css
+ *                    pixels, out[2] how many pixels a unit of length is there, out[3] how far in front of a limb the
+ *                    point stands (negative: behind it). Gives 1 where the chart shows the point; 2 where it is
+ *                    behind a limb, and then the place is the point of the limb it is hidden behind; 0 where the
+ *                    chart has no place for it.
+ *   space(P, x, t)   the point itself, into t
+ *   pieces           the chart hides or tears: scrolls are drawn in pieces (see the head of this file)
+ *   limb             { cx, cy, R }: the circle a globe ends at, or null
+ *   peirce           the chart's geometry where it is Peirce's square, or null
+ *   period           where the chart shows the plane over and over along x (the unrolled rosette), that step in pixels; else 0
+ * The pane's own projections (chart.js, sphere-chart.js, euclid-chart.js), read once for the frame. null where the
+ * pane has none of them.
+ */
+function carrier(disc, kind) {
+  const fine = (out) => Number.isFinite(out[0]) && Number.isFinite(out[1]) && Math.abs(out[0]) < 1e5 && Math.abs(out[1]) < 1e5;
+  const t = [0, 0, 0];
+  const at = (P, x) => { t[0] = P[0] * x[0] + P[1] * x[1] + P[2] * x[2]; t[1] = P[3] * x[0] + P[4] * x[1] + P[5] * x[2]; t[2] = P[6] * x[0] + P[7] * x[1] + P[8] * x[2]; };
+  const space = (P, x, o) => { at(P, x); o[0] = t[0]; o[1] = t[1]; o[2] = t[2]; };
+  const base = { put: null, space, pieces: false, limb: null, peirce: null, period: 0 };
+  // (a point behind a limb: the point of the limb it is hidden behind)
+  const hide = (out, cx, cy, R, x, y) => { const r = Math.hypot(x, y); if (r > 1e-6) { out[0] = cx + (R * x) / r; out[1] = cy - (R * y) / r; } else { out[0] = cx + R; out[1] = cy; } return 2; };
+  if (kind === 'H' && typeof disc.hypGeom === 'function') {
+    const G = disc.hypGeom();
+    return { ...base, put: (P, x, out) => { at(P, x); t[2] = Math.hypot(1, t[0], t[1]); projectInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
+  }
+  if (kind === 'S' && typeof disc.sphereGeom === 'function') {
+    const G = disc.sphereGeom(), chart = disc.sphereChart;
+    if (chart === 'globe') {
+      const R = G.Rpx, cx = G.cx, cy = G.cy;
+      return {
+        ...base, pieces: true, limb: { cx, cy, R },
+        put: (P, x, out) => { at(P, x); out[2] = R; out[3] = t[2]; if (t[2] < 0) return hide(out, cx, cy, R, t[0], t[1]); out[0] = cx + R * t[0]; out[1] = cy - R * t[1]; return 1; },
+      };
+    }
+    if (chart === 'peirce') {
+      return { ...base, pieces: true, peirce: G, put: (P, x, out) => { at(P, x); projectSphereInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
+    }
+    // (stereographic: the point opposite the middle is nowhere, and what lies close to it is far off the picture)
+    return { ...base, pieces: true, put: (P, x, out) => { at(P, x); if (t[2] < -0.9995) return 0; projectSphereInto(G, t, out); out[3] = 1; return Number.isFinite(out[0]) && Number.isFinite(out[1]) ? 1 : 0; } };
+  }
+  if (kind === 'E' && disc.euclidChart !== 'plane' && typeof disc.euclidGeom === 'function') {
+    const G = disc.euclidGeom();
+    if (G.chartId === 2) {
+      // (the plane on Riemann's sphere, seen as a globe: euclid-chart.js, projectEuclidInto, with the far side told apart)
+      const R = G.riemannView, sr = G.stereoR, Rp = G.Rpx, cx = G.cx, cy = G.cy;
+      return {
+        ...base, pieces: true, limb: { cx, cy, R: Rp },
+        put: (P, x, out) => {
+          at(P, x);
+          const ax = t[0] / sr, ay = t[1] / sr, a2 = ax * ax + ay * ay, inv = 1 / (1 + a2), qx = 2 * ax * inv, qy = 2 * ay * inv, qz = (1 - a2) * inv;
+          const s0 = R[0] * qx + R[1] * qy + R[2] * qz, s1 = R[3] * qx + R[4] * qy + R[5] * qz, s2 = R[6] * qx + R[7] * qy + R[8] * qz;
+          out[2] = ((2 * Rp) / sr) * inv * (0.82 + 0.18 * Math.max(0, s2)); out[3] = s2;
+          if (s2 < 0) return hide(out, cx, cy, Rp, s0, s1);
+          out[0] = cx + Rp * s0; out[1] = cy - Rp * s1;
+          return 1;
+        },
+      };
+    }
+    const period = G.chartId === 4 ? TAU * G.lpScale : 0;
+    return { ...base, period, put: (P, x, out) => { at(P, x); projectEuclidInto(G, t, out); out[3] = 1; return fine(out) && out[2] > 0 ? 1 : 0; } };
+  }
+  if (kind === 'E') {
+    // (the plane as it lies: a place and a scale, read off two points)
+    const o = disc.toScreen([0, 0, 1]), e = disc.toScreen([1, 0, 1]);
+    if (!o || !e) return null;
+    const sc = e[0] - o[0];
+    return { ...base, put: (P, x, out) => { at(P, x); out[0] = o[0] + sc * t[0]; out[1] = o[1] - sc * t[1]; out[2] = sc; out[3] = 1; return fine(out) ? 1 : 0; } };
+  }
+  return null;
+}
+
+// Peirce's map of the sphere, from a table. The map itself (sphere-chart.js, s2ToPeirce) is an elliptic integral
+// worked out anew for every point, a fortieth of a millisecond each: an outline of three hundred points is eight
+// milliseconds, and while the sphere is turned every outline is carried again at every frame. A point of the upper
+// eighth of the sphere is a place w in a quarter of the unit disc, and the map is smooth in w away from the two
+// branch points on that quarter's rim. So its values are kept on a grid of w, each cell's corners worked out when a
+// point first falls in it, and a point is carried by the four corners of its cell. Next to a branch point, and next
+// to the equator (where the cell's corners would lie beyond it), the map itself is used.
+const PT_N = 112, PT = new Float32Array(2 * (PT_N + 1) * (PT_N + 1)).fill(NaN), ptq = [0, 0, 0], ptz = [0, 0];
+function peirceCorner(i, j) {
+  const k = 2 * (j * (PT_N + 1) + i);
+  if (PT[k] !== PT[k]) {
+    const wr = i / PT_N, wi = j / PT_N, m = 1 + wr * wr + wi * wi;
+    ptq[0] = (2 * wr) / m; ptq[1] = (2 * wi) / m; ptq[2] = (2 - m) / m;
+    s2ToPeirce(ptq, ptz);
+    PT[k] = ptz[0]; PT[k + 1] = ptz[1];
+  }
+  return k;
+}
+/** s2ToPeirce(p, out), from the table where the table is good. */
+export function peirceOf(p, out) {
+  const x = p[0], y = p[1], z = p[2], a = x < 0 ? -x : x, b = y < 0 ? -y : y, c = z < 0 ? -z : z;
+  const inv = 1 / (1 + c), wr = a * inv, wi = b * inv, fi = wr * PT_N, fj = wi * PT_N, i = Math.floor(fi), j = Math.floor(fj);
+  // (the cell's far corner must lie inside the equator, and the point away from the branch points w = 1 and w = i)
+  const far = ((i + 1) * (i + 1) + (j + 1) * (j + 1)) / (PT_N * PT_N);
+  if (!(far < 0.985) || i < 0 || j < 0 || (1 - wr) * (1 - wr) + wi * wi < 0.004 || wr * wr + (1 - wi) * (1 - wi) < 0.004) return s2ToPeirce(p, out);
+  const k00 = peirceCorner(i, j), k10 = peirceCorner(i + 1, j), k01 = peirceCorner(i, j + 1), k11 = peirceCorner(i + 1, j + 1), tx = fi - i, ty = fj - j;
+  let u = (1 - tx) * (1 - ty) * PT[k00] + tx * (1 - ty) * PT[k10] + (1 - tx) * ty * PT[k01] + tx * ty * PT[k11];
+  let v = (1 - tx) * (1 - ty) * PT[k00 + 1] + tx * (1 - ty) * PT[k10 + 1] + (1 - tx) * ty * PT[k01 + 1] + tx * ty * PT[k11 + 1];
+  // (the lower half of the sphere is the upper one turned over, as in s2ToPeirce)
+  if (z < 0) { const t = u; u = PEIRCE_K - v; v = PEIRCE_K - t; }
+  out[0] = x < 0 ? -u : u; out[1] = y < 0 ? -v : v;
+  return out;
+}
+
+/** The colour a copy's scroll fills with: the Jets' ink of that number, between its two tones. */
 export function clockInk(n, c) {
   const k = tcInk(Math.max(2, n), c);
   return [0.3 * k.a[0] + 0.7 * k.b[0], 0.3 * k.a[1] + 0.7 * k.b[1], 0.3 * k.a[2] + 0.7 * k.b[2]].map((x) => Math.min(1, x));
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The smooth outline. Through the points P_0 … P_{n−1} of an outline on the screen goes one closed curve with no
+// corner: between each point and the next an arc that leaves the one along the line from the point before it to the
+// point after it, and comes into the other likewise (a cubic arc, which a canvas draws exactly; the curve that
+// Catmull and Rom gave their names to). It passes through every point, so a scroll drawn with fewer points is the
+// same scroll, and its round ends and its coil are round at any size. The place s round the outline (a point's
+// number, or a place between two) is on the arc from the point floor(s). A stretch of the curve between two places
+// is drawn by the same arcs, the first and the last cut short.
+
+/** The whole smooth outline of the points pts (x, y pairs; n of them) into the path g. */
+function smoothAll(g, pts, n) {
+  g.moveTo(pts[0], pts[1]);
+  for (let i = 0; i < n; i++) {
+    const h = i ? i - 1 : n - 1, j = i + 1 < n ? i + 1 : 0, k = j + 1 < n ? j + 1 : 0;
+    const x1 = pts[2 * i], y1 = pts[2 * i + 1], x2 = pts[2 * j], y2 = pts[2 * j + 1];
+    g.bezierCurveTo(x1 + (x2 - pts[2 * h]) / 6, y1 + (y2 - pts[2 * h + 1]) / 6, x2 - (pts[2 * k] - x1) / 6, y2 - (pts[2 * k + 1] - y1) / 6, x2, y2);
+  }
+  // (the last arc ends where the first began. No closePath here or anywhere in this file: in Chrome, closing a
+  // figure of a path that already holds thousands of figures takes time by the length of the whole path, and a
+  // frame's paths took a third of a second to build. A fill closes each figure by itself; a stroked outline ends on
+  // its first point, under round caps.)
+}
+
+/**
+ * The stretch of the smooth outline from the place a to the place b (a <= b, counted on round the outline), into the
+ * path g; it begins with a line to its first point (or, with `start`, a move to it). `lo`, `hi`: where the chart
+ * shows a part of the outline only, the first and the last of its points that the curve may lean on (an arc at the
+ * end of that part leaves along its own chord, not toward a point the chart has put elsewhere).
+ */
+function smoothRun(g, pts, n, a, b, start, lo = -Infinity, hi = Infinity) {
+  let first = true;
+  for (let s = Math.floor(a); first || s < b; s++) {
+    const t0 = s < a ? a - s : 0, t1 = s + 1 > b ? Math.max(t0, b - s) : 1;
+    const i = ((s % n) + n) % n, j = i + 1 < n ? i + 1 : 0, h = s - 1 < lo ? i : i ? i - 1 : n - 1, k = s + 2 > hi ? j : j + 1 < n ? j + 1 : 0;
+    // the arc's four points: its ends, and the two it bends toward
+    const x0 = pts[2 * i], y0 = pts[2 * i + 1], x3 = pts[2 * j], y3 = pts[2 * j + 1];
+    const x1 = x0 + (x3 - pts[2 * h]) / 6, y1 = y0 + (y3 - pts[2 * h + 1]) / 6, x2 = x3 - (pts[2 * k] - x0) / 6, y2 = y3 - (pts[2 * k + 1] - y0) / 6;
+    if (first) {
+      first = false;
+      const u = 1 - t0, c0 = u * u * u, c1 = 3 * t0 * u * u, c2 = 3 * t0 * t0 * u, c3 = t0 * t0 * t0, x = c0 * x0 + c1 * x1 + c2 * x2 + c3 * x3, y = c0 * y0 + c1 * y1 + c2 * y2 + c3 * y3;
+      if (start) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    if (!(t1 > t0)) continue;
+    if (t0 === 0 && t1 === 1) { g.bezierCurveTo(x1, y1, x2, y2, x3, y3); continue; }
+    // (the part of the arc between t0 and t1 is an arc of the same kind; its four points are the arc's own "blossom"
+    // at (t0, t0, t1), (t0, t1, t1) and (t1, t1, t1), after the point it starts from)
+    const u0 = 1 - t0, u1 = 1 - t1;
+    const a0 = u0 * u0 * u1, a1 = 2 * t0 * u0 * u1 + u0 * u0 * t1, a2 = t0 * t0 * u1 + 2 * t0 * u0 * t1, a3 = t0 * t0 * t1;
+    const b0 = u0 * u1 * u1, b1 = t0 * u1 * u1 + 2 * u0 * t1 * u1, b2 = 2 * t0 * t1 * u1 + u0 * t1 * t1, b3 = t0 * t1 * t1;
+    const e0 = u1 * u1 * u1, e1 = 3 * t1 * u1 * u1, e2 = 3 * t1 * t1 * u1, e3 = t1 * t1 * t1;
+    g.bezierCurveTo(
+      a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3, a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3,
+      b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3, b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3,
+      e0 * x0 + e1 * x1 + e2 * x2 + e3 * x3, e0 * y0 + e1 * y1 + e2 * y2 + e3 * y3,
+    );
+  }
+}
+
+/** The same stretch with straight sides: for a scroll so small that a curve between two of its points is under a pixel long. */
+function flatRun(g, pts, n, a, b, start) {
+  const s = Math.floor(a), f = a - s, i = ((s % n) + n) % n, j = i + 1 < n ? i + 1 : 0;
+  const x = pts[2 * i] + f * (pts[2 * j] - pts[2 * i]), y = pts[2 * i + 1] + f * (pts[2 * j + 1] - pts[2 * i + 1]);
+  if (start) g.moveTo(x, y); else g.lineTo(x, y);
+  for (let q = s + 1; q < b; q++) { const k = ((q % n) + n) % n; g.lineTo(pts[2 * k], pts[2 * k + 1]); }
+  if (!(b > a)) return;
+  const e = Math.floor(b), fe = b - e, i2 = ((e % n) + n) % n, j2 = i2 + 1 < n ? i2 + 1 : 0;
+  g.lineTo(pts[2 * i2] + fe * (pts[2 * j2] - pts[2 * i2]), pts[2 * i2 + 1] + fe * (pts[2 * j2 + 1] - pts[2 * i2 + 1]));
+}
+
+// A scroll that passes behind a limb (the globe's, Riemann's sphere's). A point of it that is hidden has its place
+// on the limb, on the line from the middle through it. Between two hidden points the outline follows the limb, the
+// short way round: what is drawn is then the part of the scroll that the globe shows, ending at the limb, whether
+// the scroll is cut by it once or many times. `back[i]`: the point i is hidden. `limb`: { cx, cy, R }.
+const turnTo = (a, b) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
+/** Whether the place s of the outline is hidden (both points it lies between are), and then its angle on the limb. */
+function limbPlace(pts, n, s, back, limb, out) {
+  const e = Math.floor(s), t = s - e, i = ((e % n) + n) % n, j = i + 1 < n ? i + 1 : 0;
+  if (!back[i] || (t > 0 && !back[j])) return false;
+  const ai = Math.atan2(pts[2 * i + 1] - limb.cy, pts[2 * i] - limb.cx);
+  out[0] = t > 0 ? ai + t * turnTo(ai, Math.atan2(pts[2 * j + 1] - limb.cy, pts[2 * j] - limb.cx)) : ai;
+  return true;
+}
+/** Along the limb from the angle a to the angle b, the short way. */
+function limbArc(g, limb, a, b) {
+  const d = turnTo(a, b);
+  if (Math.abs(d) > 1e-9) g.arc(limb.cx, limb.cy, limb.R, a, a + d, d < 0);
+}
+/** smoothRun for such a scroll: the smooth outline where it is shown, the limb where it is hidden. */
+function limbRun(g, pts, n, a, b, start, back, limb) {
+  let first = true;
+  for (let s = Math.floor(a); first || s < b; s++) {
+    const t0 = s < a ? a - s : 0, t1 = s + 1 > b ? Math.max(t0, b - s) : 1;
+    const i = ((s % n) + n) % n, j = i + 1 < n ? i + 1 : 0;
+    const x0 = pts[2 * i], y0 = pts[2 * i + 1], x3 = pts[2 * j], y3 = pts[2 * j + 1];
+    if (back[i] && back[j]) {
+      const ai = Math.atan2(y0 - limb.cy, x0 - limb.cx), d = turnTo(ai, Math.atan2(y3 - limb.cy, x3 - limb.cx)), A0 = ai + t0 * d, A1 = ai + t1 * d;
+      if (first) { first = false; const x = limb.cx + limb.R * Math.cos(A0), y = limb.cy + limb.R * Math.sin(A0); if (start) g.moveTo(x, y); else g.lineTo(x, y); }
+      if (t1 > t0 && Math.abs(A1 - A0) > 1e-9) g.arc(limb.cx, limb.cy, limb.R, A0, A1, d < 0);
+      continue;
+    }
+    // (an arc leans on the points before and after it where they are shown; toward a hidden one it leaves along its own chord)
+    const h0 = i ? i - 1 : n - 1, k0 = j + 1 < n ? j + 1 : 0, h = back[h0] || back[i] ? i : h0, k = back[k0] || back[j] ? j : k0;
+    const x1 = x0 + (x3 - pts[2 * h]) / 6, y1 = y0 + (y3 - pts[2 * h + 1]) / 6, x2 = x3 - (pts[2 * k] - x0) / 6, y2 = y3 - (pts[2 * k + 1] - y0) / 6;
+    if (first) {
+      first = false;
+      const u = 1 - t0, c0 = u * u * u, c1 = 3 * t0 * u * u, c2 = 3 * t0 * t0 * u, c3 = t0 * t0 * t0, x = c0 * x0 + c1 * x1 + c2 * x2 + c3 * x3, y = c0 * y0 + c1 * y1 + c2 * y2 + c3 * y3;
+      if (start) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    if (!(t1 > t0)) continue;
+    if (t0 === 0 && t1 === 1) { g.bezierCurveTo(x1, y1, x2, y2, x3, y3); continue; }
+    const u0 = 1 - t0, u1 = 1 - t1;
+    const a0 = u0 * u0 * u1, a1 = 2 * t0 * u0 * u1 + u0 * u0 * t1, a2 = t0 * t0 * u1 + 2 * t0 * u0 * t1, a3 = t0 * t0 * t1;
+    const b0 = u0 * u1 * u1, b1 = t0 * u1 * u1 + 2 * u0 * t1 * u1, b2 = 2 * t0 * t1 * u1 + u0 * t1 * t1, b3 = t0 * t1 * t1;
+    const e0 = u1 * u1 * u1, e1 = 3 * t1 * u1 * u1, e2 = 3 * t1 * t1 * u1, e3 = t1 * t1 * t1;
+    g.bezierCurveTo(
+      a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3, a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3,
+      b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3, b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3,
+      e0 * x0 + e1 * x1 + e2 * x2 + e3 * x3, e0 * y0 + e1 * y1 + e2 * y2 + e3 * y3,
+    );
+  }
+}
+
+/** The scroll's own outline in its own frame, for each fineness: its points as one array (x, y pairs), and as a closed path with straight sides. */
+let canonPts = null, canonP = null;
+function canonPoints() {
+  if (!canonPts) canonPts = SCROLLS.map((M) => { const a = new Float32Array(2 * M.n); for (let i = 0; i < M.n; i++) { a[2 * i] = M.poly[i][0]; a[2 * i + 1] = M.poly[i][1]; } return a; });
+  return canonPts;
+}
+function canonPaths() {
+  if (!canonP && typeof Path2D === 'function') canonP = canonPoints().map((a, lod) => { const q = new Path2D(); flatAll(q, a, SCROLLS[lod].n); return q; });
+  return canonP;
+}
+
+/** The whole outline of a small scroll, with straight sides (ending on its first point: see smoothAll). */
+function flatAll(g, pts, n) {
+  g.moveTo(pts[0], pts[1]);
+  for (let i = 1; i < n; i++) g.lineTo(pts[2 * i], pts[2 * i + 1]);
+  g.lineTo(pts[0], pts[1]);
+}
+
 /**
  * deps: { canvas, getModel(), getBase() (the surface's own piece), getPlan(model, base) → { tc } | null (the
  * assignment's plan on it), getDisc(), rawToPiece(model, base) (hyperbolic: the picture into the piece's frame,
- * unfolded), foldedToPiece(model, base) (the same, folded: where no assignment is on), dark() }.
+ * unfolded), foldedToPiece(model, base) (the same, folded: where no assignment is on), dark(), pop(detail) (a copy
+ * came or went at once: the page's meter of pops), redraw() (ask the pane for a picture) }.
  *   setOn(bool)   the print is up (and its pane shown): the canvas is shown and drawn at every frame
- *   sync()        the picture moved in this frame: draw again now, so that marks and commas are one picture
+ *   sync()        the pane drew in this frame: draw again now, so that marks and scrolls are one picture
+ *   paintInto(g)  the pane asks for the scrolls on a canvas of its own, to pass them through the picture's shutter
+ *                 with everything else that moves (disc.js): the canvas here stays empty until the pane draws again
  *   seek(t|null)  stand at the time t (seconds); null: run again
  *   state()       for the checks
  */
 export function createClocksView(deps) {
   const canvas = deps.canvas;
-  const none = { setOn() {}, sync() {}, seek() {}, isOn: () => false, state: () => ({ on: false }), carryAll: () => null };
+  const none = { setOn() {}, sync() {}, seek() {}, paintInto: () => false, isOn: () => false, shuttered: () => false, ground: () => '', state: () => ({ on: false }) };
   if (!canvas || typeof canvas.getContext !== 'function') return none;
   const ctx = canvas.getContext('2d');
-  let on = false, raf = 0, t0 = 0, held = null, drawnAt = -1;
+  let on = false, raf = 0, t0 = 0, held = null;
   let set = null, setFor = null, copies = [], copiesKey = '', last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [] };
-  let laid = null, laidKey = '', laidSet = null;         // (the commas' places on the screen, for the view that is up)
+  let laid = null, laidKey = '', laidSet = null;         // (the scrolls' places on the screen, for the view that is up)
+  const spare = new Map(), take = (len) => { const b = spare.get(len); return b && b.length ? b.pop() : new Float32Array(len); };
+  let stamps = 0, pops = 0, popLast = null, lost = 0;         // (lost: audits that could not lay two walks over one another)
+  let walked = null;                                     // (the last walk: its picture's size and chart, and where its middle was, as a point of the piece's frame)
+  let lifts = null;                                      // (Peirce's square: each copy's outline in the square's own plane, kept while the sphere is not turned)
+  let baked = 0, bakedNow = false;                       // (the time of the last picture the pane took through its shutter; 0: the canvas here has the picture)
+  // (the sphere's shutter, which is the Clocks' own, and the picture it is given: clocks-shutter-gl.js)
+  const shutter = createClocksShutter(canvas);
+  let own = false, srcCv = null, why = '', ownTaps = 0;  // (own: the picture is on the shutter's canvas; why: why the last frame was not put there)
+  // (what does not change while the picture stands, kept as two pictures: the empty scrolls under the colour, their outlines over it)
+  const layer = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null);
+  let under = null, over = null, keptFor = null;
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-  const time = () => (held !== null ? held : (now() - t0) / 1000);
+  // (the frame's own time, the same for everything drawn in it, so that the colour moves on by one frame's worth at
+  // every frame however long the frame's work took: his note of Fri 11 Dec 2026, 11:48, "visible jerkiness")
+  const clock = () => (typeof document !== 'undefined' && document.timeline && typeof document.timeline.currentTime === 'number' ? document.timeline.currentTime : now());
+  const time = () => (held !== null ? held : (clock() - t0) / 1000);
 
-  /** The picture's frame against the piece's: { toPic (a point of the piece's frame to the picture), toPiece }. */
+  /** The picture's frame against the piece's: { toPicM (a point of the piece's frame to the picture), toPieceM }. */
   function frames(m, base, tc) {
     if (m.kind === 'H') {
       let T;
@@ -63,170 +361,816 @@ export function createClocksView(deps) {
   }
 
   /**
-   * One frame. `moving`: the picture is being moved, and the commas are laid out anew at every frame: then the copies
-   * under MOVING_PX across are left out and the small ones drawn with fewer points, as the pane itself draws coarser
-   * while it moves; they come back with the first frame at rest.
+   * The copies and their places on the screen for the picture as it is now: { W, H, dark, kind } with `laid` set,
+   * or null where there is nothing to draw. The places are worked out once for a view and kept while it stands;
+   * while the picture is moved they are worked out at every frame, the same copies in the same way.
    */
-  function draw(moving = false) {
+  function prepare() {
     const m = deps.getModel(), disc = deps.getDisc(), t1 = now();
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [], kind: m ? m.kind : null, problem: '', pops, baked: baked > 0 };
+    if (!on || !m || !disc || m.kind === 'B' || !(W > 2) || !(H > 2)) return null;
+    const base = deps.getBase();
+    if (!base || base.kind !== m.kind) return null;
+    const grp = tcGroup(base);
+    if (!grp) { last.problem = 'no generators'; return null; }
+    const plan = deps.getPlan(m, base), tc = plan && plan.tc ? plan.tc : null;
+    if (!set || setFor !== base || set.tc !== (tc || set.tc) || (!!tc) !== set.on) {
+      const flat = base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0 } : null;
+      set = buildClocks(grp, tc, flat); setFor = base; copiesKey = '';
+    }
+    if (!set) { last.problem = 'no room'; return null; }
+    const F = frames(m, base, tc);
+    if (!F) return null;
+    const kind = set.kind, dark = deps.dark ? !!deps.dark() : true;
+    const C = carrier(disc, kind);
+    if (!C) { last.problem = 'no chart'; return null; }
+    const peirce = C.peirce, limb = C.limb;
+
+    // -- the copies the picture shows: walked from the copy under the middle. The walk is kept while the picture
+    // moves a little (the copies it found are a margin wider than the picture, and smaller than what is drawn), and
+    // made again when the picture has moved by REWALK_PX, or has another size, zoom or chart.
+    const chartKey = [disc.chart || '', disc.sphereChart || '', disc.euclidChart || ''].join('|');
+    const key = [W, H, disc.zoom || 1, chartKey, F.toPicM.map((x) => x.toFixed(5)).join(','), peirce ? peirce.ox.toFixed(4) + ',' + peirce.oy.toFixed(4) : ''].join('|');
+    const stand = [W, H, disc.zoom || 1, chartKey].join('|');
+    const w3 = [0, 0, 0, 0], PM = new Array(9), T = F.toPicM;
+    // (a copy's matrix in the picture: the picture's matrix times the copy's, with nothing made on the way)
+    const inPic = (M) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) PM[3 * i + j] = T[3 * i] * M[j] + T[3 * i + 1] * M[3 + j] + T[3 * i + 2] * M[6 + j]; return PM; };
+    if (key !== copiesKey) {
+      copiesKey = key;
+      let again = !walked || walked.stand !== stand || walked.set !== set;
+      if (!again && walked.ref) {
+        const s0 = disc.toScreen(fix0(kind, F.toPic(walked.ref)));
+        again = !s0 || Math.hypot(s0[0] - W / 2, s0[1] - H / 2) > REWALK_PX;
+      }
+      if (again) {
+        const taken = new Set();
+        // how large a copy is drawn (its reach, css pixels), or 0 where the picture has no use for it
+        const wanted = (M) => {
+          if (kind === 'S') return 1;
+          const st = C.put(inPic(M), set.q, w3);
+          if (!st) return 0;
+          const sx = w3[0], sy = w3[1], px = set.r * w3[2];
+          if (!(px >= WALK_LEAST * LEAST_PX)) return 0;
+          // (behind a limb: wanted while the scroll may still reach round to the front)
+          if (st === 2 && limb && !(w3[3] > -(1.2 * px) / limb.R - 0.02)) return 0;
+          // (the margin: the scroll's own reach, the room a walk is kept for, and how far the next copy's scroll may
+          // stand, so that the walk goes on through a copy that is outside the picture to the one beyond it that is
+          // inside: on a surface of handles a tile is as wide as the picture, and copies in plain sight were left
+          // out until the picture had moved, and came in at once. Twice the span at the size things have at this
+          // copy, since the chart may show the next one larger; and never more than the picture is wide and half)
+          const pad = px + WALK_PAD + Math.min(1.5 * Math.max(W, H), 2 * (set.span || 0) * w3[2]);
+          if (C.period) { if (!(sy > -pad && sy < H + pad)) return 0; } else if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
+          // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one of them is drawn)
+          const spot = Math.round(sx * 2) * 65536 + Math.round(sy * 2);
+          if (taken.has(spot)) return 0;
+          taken.add(spot);
+          return px;
+        };
+        let seed = null, ref = null;
+        if (kind !== 'S') {
+          const mid = disc.toPoint(W / 2, H / 2);
+          if (mid && mid.p) {
+            ref = F.toPiece(mid.p);
+            const loc = tcLocate(set.tc, ref);
+            seed = { M: invIso(kind, loc.f), vi: loc.vi };
+          }
+        }
+        const was = walked, list = clockCopies(set, wanted, seed, MOST);
+        const cam = kind === 'H' && deps.cameraMark ? deps.cameraMark() : null;
+        walked = { stand, set, ref, list, chartKey, cut: list.cut ? CUT_ROOM * list.least : 0, toPic: Array.from(T), serial: cam ? cam.serial : 0 };
+        // -- the audit: a copy large enough to see, inside the picture, that one walk has and the other has not,
+        // came or went at once. Counted, and told to the page's meter of pops.
+        //
+        // Which copy of the last walk is which of this one: on the plane and the sphere a copy keeps its place in
+        // the piece's frame. On the hyperbolic plane the picture is stood on another tile now and then, and the
+        // frame with it; there the last walk's copies are carried here by the picture's own motion since (the
+        // page's count of it, cameraMark): where a copy stood in the picture then, moved as the picture has moved,
+        // is where it stands now, and that place read in this walk's frame is the copy's place here.
+        if (was && was.set === set && was.chartKey === chartKey && kind !== 'S' && (kind !== 'H' || (cam && cam.serial === was.serial))) {
+          const here = kind === 'H' ? mul3(mul3(invIso('H', T), cam.M), was.toPic) : null, there = here ? invIso('H', here) : null;
+          const carried = (X, p) => (X ? onH(apply3(X, p)) : p);
+          let gone = 0, most = 0, looked = 0;
+          const seenAt = (c) => {
+            const st = C.put(inPic(c.M), set.q, w3);
+            if (st !== 1) return 0;
+            const px = set.r * w3[2];
+            return px >= AUDIT_PX && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H ? px : 0;
+          };
+          const least = Math.max(walked.cut, was.cut || 0);
+          for (const c of list) {
+            const px = seenAt(c);
+            if (!(px > least)) continue;
+            looked++;
+            if (!was.list.has(carried(there, c.p))) { gone++; most = Math.max(most, px); }
+          }
+          // (and those of the last walk that would be seen now: where each stands in this walk's frame)
+          for (const c of was.list) {
+            const p = carried(here, c.p);
+            if (list.has(p)) continue;
+            const st = C.put(T, p, w3), px = set.r * w3[2];
+            if (st === 1 && px >= AUDIT_PX && px > least && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H) { gone++; most = Math.max(most, px); }
+          }
+          // (most of the picture's copies unaccounted for: the two walks could not be laid over one another, and
+          // nothing is said of them. A copy or a few that came or went is what the audit is for.)
+          if (gone && gone <= Math.max(6, 0.3 * looked)) {
+            pops += gone; popLast = { copies: gone, px: +most.toFixed(1), at: now() };
+            if (deps.pop) deps.pop({ kind: 'clocks-copies', copies: gone, px: most });
+          } else if (gone) lost++;
+        }
+      }
+      copies = walked.list.map((c) => ({ vi: c.vi, P: mul3(F.toPicM, c.M) }));
+    }
+    // (dots are gone by the least size drawn; where the walk stopped at MOST, by what it left out and some room)
+    const leastPx = Math.max(LEAST_PX, walked.cut || 0), dotFull = Math.max(DOT_FULL, 2.2 * leastPx);
+
+    const tWalk = now();
+    // -- where the scrolls stand on the screen: worked out once for a view, since they do not move while it stands
+    if (!laid || laidKey !== key || laidSet !== set) {
+      laidKey = key; laidSet = set;
+      // (the last layout's arrays of points are used again: while the picture is dragged a layout is made at every
+      // frame, and hundreds of new arrays a frame are work for the browser's own housekeeping)
+      if (laid) for (const lists of [laid.items, laid.flats]) for (const list of lists) for (const it of list) if (it.pts) { const k = it.pts.length; let b = spare.get(k); if (!b) spare.set(k, (b = [])); if (b.length < 4000) b.push(it.pts); }
+      const N0 = set.N, rim = Math.max(W, H), P2 = typeof Path2D === 'function';
+      const mk = () => (P2 ? new Path2D() : null);
+      laid = {
+        // (both: scrolls drawn whole, filled and stroked; small: the same, smaller than SMALL_PX; fill and edge: the pieces of scrolls drawn in pieces)
+        both: mk(), small: mk(), tiny: mk(), fill: mk(), edge: mk(), pole: mk(), poled: false, items: Array.from({ length: N0 }, () => []),
+        // (the scrolls drawn with straight sides, by kind of copy: their full parts change by a fraction of a pixel
+        // from frame to frame, and are kept as one path for each kind while that fraction is small: see paint)
+        flats: Array.from({ length: N0 }, () => []), flatKept: Array.from({ length: N0 }, () => null),
+        // (and those laid as the scroll's own outline stretched and slid: { lod, mat })
+        slid: Array.from({ length: N0 }, () => []),
+        dots: Array.from({ length: N0 }, () => Array.from({ length: FADES }, () => (P2 ? new Path2D() : null))), drawn: 0, dotted: 0, fitted: 0, parts: 0,
+        frames: 0, stamp: ++stamps, leastPx,
+      };
+      const f = new Float64Array(14), o4 = [0, 0, 0, 0], q3 = [0, 0, 0], zb = [0, 0], canon = canonPaths(), co = new Float64Array(12);
+      const tiles = peirce ? peirceVisibleTiles(peirce, 3.2 * (PEIRCE_TILE / 2)) : null;
+      // (Peirce's square: the outlines in the square's own plane stay while the sphere is not turned; a drag there slides the tiles)
+      const liftKey = peirce ? F.toPicM.map((x) => x.toFixed(6)).join(',') : '';
+      if (peirce && (!lifts || lifts.key !== liftKey || lifts.set !== set)) lifts = { key: liftKey, set, of: new Map() };
+      const dotAt = (vi, sx, sy, px) => {
+        // (a round dot, half the scroll's reach across at least; under dotFull it fades, in FADES steps, and is gone at leastPx)
+        const fade = Math.max(0, Math.min(FADES - 1, Math.floor((FADES * (px - leastPx)) / (dotFull - leastPx))));
+        const path = laid.dots[vi][fade], r = Math.max(0.6, 0.5 * px);
+        if (path) { path.moveTo(sx + r, sy); path.arc(sx, sy, r, 0, TAU); }
+        laid.dotted++;
+      };
+      for (let ci = 0; ci < copies.length; ci++) {
+        const c = copies[ci], st0 = C.put(c.P, set.q, o4);
+        if (!st0) continue;
+        const sx = o4[0], sy = o4[1], px = set.r * o4[2];
+        if (!(px >= leastPx)) continue;
+        if (!C.pieces && !C.period && (sx < -px || sx > W + px || sy < -px || sy > H + px)) continue;
+        if (px < DOT_PX) {
+          if (st0 !== 1) continue;
+          if (peirce) {
+            // (a dot in every tile that shows it: the tiles of one kind are slid copies, those of the other turned half round)
+            peirceOf((C.space(c.P, set.q, q3), q3), zb);
+            for (const tl of tiles) {
+              const x = peirce.cx + peirce.S * ((tl.even ? tl.m * PEIRCE_TILE + zb[0] : tl.m * PEIRCE_TILE - zb[0]) + peirce.ox), y = peirce.cy - peirce.S * ((tl.even ? tl.n * PEIRCE_TILE + zb[1] : tl.n * PEIRCE_TILE - zb[1]) + peirce.oy);
+              if (x > -px && x < W + px && y > -px && y < H + px) dotAt(c.vi, x, y, px);
+            }
+          } else if (C.period) {
+            for (let x = sx - Math.ceil((sx + px) / C.period) * C.period; x < W + px; x += C.period) if (x > -px) dotAt(c.vi, x, sy, px);
+          } else dotAt(c.vi, sx, sy, px);
+          continue;
+        }
+        if (!C.pieces) {
+          // ---- a scroll drawn whole: its outline carried to the screen, then one smooth curve through it
+          const lod = lodOf(px), src = set.bodies[lod], n = src.length, pts = take(2 * n);
+          let ok = true, done = false;
+          if (px <= FIT_PX && !C.period) {
+            // A scroll that is not large: seven places of its frame are carried to the screen (CLOCK_NODES). The map of
+            // the second order through the first six puts the seventh somewhere; where that is within FIT_TOL of where
+            // the chart puts it, the outline goes by that map (a fifth to a twentieth of the points to carry), and
+            // where it is not, point by point. On the flat plane the map is the chart itself.
+            for (let k = 0; k < 7 && ok; k++) {
+              if (C.put(c.P, set.nodes[k], o4) !== 1 || (k && Math.hypot(o4[0] - f[0], o4[1] - f[1]) > 0.25 * rim)) ok = false;
+              else { f[2 * k] = o4[0]; f[2 * k + 1] = o4[1]; }
+            }
+            if (ok) {
+              const a = CLOCK_NODES[5][0], own = canonPoints()[lod], cx = CLOCK_NODES[6][0], cy = CLOCK_NODES[6][1];
+              let miss = 0;
+              for (let d = 0; d < 2; d++) {
+                const c0 = f[d], c1 = (f[2 + d] - f[4 + d]) / 2, c3 = (f[2 + d] + f[4 + d]) / 2 - c0, c2 = (f[6 + d] - f[8 + d]) / 2, c4 = (f[6 + d] + f[8 + d]) / 2 - c0;
+                const c5 = (f[10 + d] - c0 - (c1 + c2) * a) / (a * a) - c3 - c4;
+                co[6 * d] = c0; co[6 * d + 1] = c1; co[6 * d + 2] = c2; co[6 * d + 3] = c3; co[6 * d + 4] = c4; co[6 * d + 5] = c5;
+                miss = Math.max(miss, Math.abs(c0 + c1 * cx + c2 * cy + c3 * cx * cx + c4 * cy * cy + c5 * cx * cy - f[12 + d]));
+              }
+              // A small scroll that the map hardly bends (its second-order part moves no point by SLID_BEND of the
+              // scroll's reach): the scroll's own outline, stretched and slid to its place by the browser in one
+              // step, with no point of it carried here. Most of the scrolls of a fine tiling are such, hundreds in
+              // a frame.
+              if (miss <= FIT_TOL && px < SLID_PX && canon && Math.abs(co[3]) + Math.abs(co[4]) + Math.abs(co[5]) < SLID_BEND * px && Math.abs(co[9]) + Math.abs(co[10]) + Math.abs(co[11]) < SLID_BEND * px) {
+                const mat = { a: co[1], b: co[7], c: co[2], d: co[8], e: co[0], f: co[6] };
+                const path = px < TINY_PX ? laid.tiny : px < SMALL_PX ? laid.small : laid.both;
+                if (path) path.addPath(canon[lod], mat);
+                laid.slid[c.vi].push({ lod, mat });
+                laid.drawn++; laid.fitted++;
+                spare.get(2 * n) ? spare.get(2 * n).push(pts) : spare.set(2 * n, [pts]);
+                continue;
+              }
+              if (miss <= FIT_TOL) {
+                const a0 = co[0], a1 = co[1], a2 = co[2], a3 = co[3], a4 = co[4], a5 = co[5], b0 = co[6], b1 = co[7], b2 = co[8], b3 = co[9], b4 = co[10], b5 = co[11];
+                for (let i = 0, e = 2 * n; i < e; i += 2) {
+                  const x = own[i], y = own[i + 1], xx = x * x, yy = y * y, xy = x * y;
+                  pts[i] = a0 + a1 * x + a2 * y + a3 * xx + a4 * yy + a5 * xy;
+                  pts[i + 1] = b0 + b1 * x + b2 * y + b3 * xx + b4 * yy + b5 * xy;
+                }
+                done = true; laid.fitted++;
+              }
+            }
+            ok = true;
+          }
+          if (!done) {
+            // (a polygon carried to the screen; left out whole if the chart has no place for a point of it, or tears it)
+            for (let i = 0; i < n && ok; i++) {
+              if (C.put(c.P, src[i], o4) !== 1) { ok = false; break; }
+              if (i && C.period) { const d = o4[0] - pts[2 * i - 2]; if (d > 0.5 * C.period) o4[0] -= C.period * Math.round(d / C.period); else if (d < -0.5 * C.period) o4[0] += C.period * Math.round(-d / C.period); }
+              if (i && Math.hypot(o4[0] - pts[2 * i - 2], o4[1] - pts[2 * i - 1]) > 0.5 * rim) ok = false;
+              else { pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1]; }
+            }
+          }
+          if (!ok) { const b = spare.get(2 * n); if (b) b.push(pts); else spare.set(2 * n, [pts]); continue; }
+          const flat = px < FLAT_PX;
+          const lay = (q) => {
+            const path = px < TINY_PX ? laid.tiny : px < SMALL_PX ? laid.small : laid.both;
+            if (path) { if (flat) flatAll(path, q, n); else smoothAll(path, q, n); }
+            (flat ? laid.flats : laid.items)[c.vi].push({ lod, pts: q, runs: [0, SCROLLS[lod].rl.length - 1], flat });
+            laid.drawn++;
+          };
+          if (C.period) {
+            // (the unrolled rosette shows the plane over and over along x: the scroll in every one of its places that the picture holds)
+            let x0 = Infinity, x1 = -Infinity;
+            for (let i = 0; i < n; i++) { x0 = Math.min(x0, pts[2 * i]); x1 = Math.max(x1, pts[2 * i]); }
+            for (let k = Math.ceil((-x1) / C.period); x0 + k * C.period < W; k++) {
+              const q = take(2 * n);
+              for (let i = 0; i < n; i++) { q[2 * i] = pts[2 * i] + k * C.period; q[2 * i + 1] = pts[2 * i + 1]; }
+              lay(q);
+            }
+          } else lay(pts);
+          continue;
+        }
+        // ---- a scroll drawn in pieces: every point where the chart puts it, with what is hidden told apart. One
+        // that fills the picture is drawn with the finest outline: a chart that hides and tears also bends.
+        const lod = px > 240 ? 0 : lodOf(px), M = SCROLLS[lod], src = set.bodies[lod], n = src.length;
+        if (peirce) {
+          // The outline in the square's own plane, point after point along the ladder, each the nearest of its
+          // places to the one before (the left ends from rung to rung, each right end from its left one): what is
+          // near on the sphere stays near in the plane, whichever tiles the scroll lies over.
+          //
+          // Except round the chart's four branch points (on the sphere's equator, where the square's plane shows
+          // a full turn of the sphere as a half turn): a piece of the band that lies over one, or close by, has no
+          // one place in the plane. Those pieces (`near`) are cut into small cells, the smaller the closer to the
+          // point, and each cell is put where the chart puts it, by itself.
+          const keyL = ci + '|' + lod;
+          let LL = lifts.of.get(keyL);
+          if (!LL) {
+            const L = new Float32Array(2 * n), X = new Float32Array(3 * n), rungs = M.rl.length, near = new Uint8Array(rungs), cells = [];
+            for (let i = 0; i < n; i++) { C.space(c.P, src[i], q3); X[3 * i] = q3[0]; X[3 * i + 1] = q3[1]; X[3 * i + 2] = q3[2]; }
+            const at = (i) => ((i % n) + n) % n;
+            // (the nearest of a point's places in the plane to the place (pu, pv), into zb)
+            const place = (q, pu, pv) => {
+              peirceOf(q, zb);
+              const u0 = zb[0], v0 = zb[1], m0 = Math.round(pu / PEIRCE_TILE), n0 = Math.round(pv / PEIRCE_TILE);
+              let bd = Infinity;
+              for (let dm = -1; dm <= 1; dm++) for (let dn = -1; dn <= 1; dn++) {
+                const mm = m0 + dm, nn = n0 + dn, even = ((mm + nn) & 1) === 0;
+                const u = even ? mm * PEIRCE_TILE + u0 : mm * PEIRCE_TILE - u0, v = even ? nn * PEIRCE_TILE + v0 : nn * PEIRCE_TILE - v0;
+                const d = (u - pu) * (u - pu) + (v - pv) * (v - pv);
+                if (d < bd) { bd = d; zb[0] = u; zb[1] = v; }
+              }
+            };
+            const lift = (i, from) => {
+              q3[0] = X[3 * i]; q3[1] = X[3 * i + 1]; q3[2] = X[3 * i + 2];
+              if (from < 0) peirceOf(q3, zb); else place(q3, L[2 * from], L[2 * from + 1]);
+              L[2 * i] = zb[0]; L[2 * i + 1] = zb[1];
+            };
+            lift(M.tip, -1);
+            for (let k = 1; k < rungs; k++) {
+              const li = at(M.tip + k), ri = at(M.tip - k);
+              lift(li, at(M.tip + k - 1));
+              if (ri !== li) lift(ri, li);
+            }
+            // how near a place of the sphere is to a branch point: the least of its distances to the four (as chords)
+            const toBranch = (x, y, z) => Math.sqrt(Math.min((1 - Math.abs(x)) * 2, (1 - Math.abs(y)) * 2));
+            const pa = [0, 0, 0], pb = [0, 0, 0], pc = [0, 0, 0], pd = [0, 0, 0], cz = [0, 0, 0, 0, 0, 0, 0, 0];
+            // (the point of a piece at the part s along it and t across it, into o)
+            const inPiece = (ia, ib, ic, id, sg, tt, o) => {
+              const wa = (1 - sg) * (1 - tt), wb = sg * (1 - tt), wc = sg * tt, wd = (1 - sg) * tt;
+              let x = wa * X[3 * ia] + wb * X[3 * ib] + wc * X[3 * ic] + wd * X[3 * id], y = wa * X[3 * ia + 1] + wb * X[3 * ib + 1] + wc * X[3 * ic + 1] + wd * X[3 * id + 1], z = wa * X[3 * ia + 2] + wb * X[3 * ib + 2] + wc * X[3 * ic + 2] + wd * X[3 * id + 2];
+              const l = Math.hypot(x, y, z) || 1;
+              o[0] = x / l; o[1] = y / l; o[2] = z / l;
+            };
+            const cut = (k, ia, ib, ic, id, s0, s1, t0, t1, depth, edge) => {
+              inPiece(ia, ib, ic, id, s0, t0, pa); inPiece(ia, ib, ic, id, s1, t0, pb); inPiece(ia, ib, ic, id, s1, t1, pc); inPiece(ia, ib, ic, id, s0, t1, pd);
+              const mx = pa[0] + pb[0] + pc[0] + pd[0], my = pa[1] + pb[1] + pc[1] + pd[1], mz = pa[2] + pb[2] + pc[2] + pd[2], ml = Math.hypot(mx, my, mz) || 1;
+              const size = Math.max(Math.hypot(pa[0] - pc[0], pa[1] - pc[1], pa[2] - pc[2]), Math.hypot(pb[0] - pd[0], pb[1] - pd[1], pb[2] - pd[2]));
+              const gap = toBranch(mx / ml, my / ml, mz / ml);
+              if (depth < 22 && gap < 2.2 * size) {
+                // (in two, across its longer way: the pieces of a band are long across it and short along it)
+                const along = Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) + Math.hypot(pd[0] - pc[0], pd[1] - pc[1], pd[2] - pc[2]);
+                const across = Math.hypot(pa[0] - pd[0], pa[1] - pd[1], pa[2] - pd[2]) + Math.hypot(pb[0] - pc[0], pb[1] - pc[1], pb[2] - pc[2]);
+                if (along > across) { const sm = 0.5 * (s0 + s1); cut(k, ia, ib, ic, id, s0, sm, t0, t1, depth + 1, edge); cut(k, ia, ib, ic, id, sm, s1, t0, t1, depth + 1, edge); } else { const tm = 0.5 * (t0 + t1); cut(k, ia, ib, ic, id, s0, s1, t0, tm, depth + 1, edge); cut(k, ia, ib, ic, id, s0, s1, tm, t1, depth + 1, edge); }
+                return;
+              }
+              if (gap < 2.2 * size) {
+                // (the last cell, on the branch point itself: a small square about the point's own place in the
+                // plane, as far out as the cell's corners stand from it. The band covers all round such a point.)
+                const bx = Math.abs(mx) > Math.abs(my), bp = [bx ? Math.sign(mx) : 0, bx ? 0 : Math.sign(my), 0];
+                s2ToPeirce(bp, zb);
+                const zu = zb[0], zv = zb[1];
+                let far2 = 0;
+                for (const q of [pa, pb, pc, pd]) { place(q, zu, zv); far2 = Math.max(far2, Math.abs(zb[0] - zu), Math.abs(zb[1] - zv)); }
+                cells.push(zu - far2, zv - far2, zu + far2, zv - far2, zu + far2, zv + far2, zu - far2, zv + far2, k + s0, k + s1, 0, 0);
+                return;
+              }
+              // (the cell's four corners in the plane: the first where the chart's own square has it, the others near it)
+              inPiece(ia, ib, ic, id, s0, t0, pa); peirceOf(pa, zb); cz[0] = zb[0]; cz[1] = zb[1];
+              inPiece(ia, ib, ic, id, s1, t0, pb); place(pb, cz[0], cz[1]); cz[2] = zb[0]; cz[3] = zb[1];
+              inPiece(ia, ib, ic, id, s1, t1, pc); place(pc, cz[2], cz[3]); cz[4] = zb[0]; cz[5] = zb[1];
+              inPiece(ia, ib, ic, id, s0, t1, pd); place(pd, cz[0], cz[1]); cz[6] = zb[0]; cz[7] = zb[1];
+              cells.push(cz[0], cz[1], cz[2], cz[3], cz[4], cz[5], cz[6], cz[7], k + s0, k + s1, edge && t0 === 0 ? 1 : 0, edge && t1 === 1 ? 1 : 0);
+            };
+            for (let k = 0; k + 1 < rungs; k++) {
+              const ia = at(M.tip + k), ib = at(M.tip + k + 1), ic = at(M.tip - k - 1), id = at(M.tip - k);
+              const mx = X[3 * ia] + X[3 * ib] + X[3 * ic] + X[3 * id], my = X[3 * ia + 1] + X[3 * ib + 1] + X[3 * ic + 1] + X[3 * id + 1], mz = X[3 * ia + 2] + X[3 * ib + 2] + X[3 * ic + 2] + X[3 * id + 2], ml = Math.hypot(mx, my, mz) || 1;
+              const size = Math.max(Math.hypot(X[3 * ia] - X[3 * ic], X[3 * ia + 1] - X[3 * ic + 1], X[3 * ia + 2] - X[3 * ic + 2]), Math.hypot(X[3 * ib] - X[3 * id], X[3 * ib + 1] - X[3 * id + 1], X[3 * ib + 2] - X[3 * id + 2]));
+              if (toBranch(mx / ml, my / ml, mz / ml) < 1.7 * size) near[k] = 1;
+            }
+            // (the pieces next to those are drawn both ways, as stretches of the band and in cells, so that the two
+            // meet with no gap; their sides are the band's)
+            for (let k = 0; k + 1 < rungs; k++) if (!near[k] && ((k > 0 && near[k - 1] === 1) || (k + 2 < rungs && near[k + 1] === 1))) near[k] = 2;
+            for (let k = 0; k + 1 < rungs; k++) if (near[k]) cut(k, at(M.tip + k), at(M.tip + k + 1), at(M.tip - k - 1), at(M.tip - k), 0, 1, 0, 1, 0, near[k] === 1);
+            LL = { L, near, cells: Float32Array.from(cells) };
+            lifts.of.set(keyL, LL);
+          }
+          const L = LL.L, far = 0.3 * peirce.S * PEIRCE_TILE;
+          let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+          for (let i = 0; i < n; i++) { u0 = Math.min(u0, L[2 * i]); u1 = Math.max(u1, L[2 * i]); v0 = Math.min(v0, L[2 * i + 1]); v1 = Math.max(v1, L[2 * i + 1]); }
+          const cellsOn = [];
+          for (const tl of tiles) {
+            const mu = tl.m * PEIRCE_TILE, nv = tl.n * PEIRCE_TILE, sg = tl.even ? 1 : -1;
+            const bx = peirce.cx + peirce.S * (mu + peirce.ox), by = peirce.cy - peirce.S * (nv + peirce.oy), kx = peirce.S * sg, ky = -peirce.S * sg;
+            // (the cells round the branch points, each where this tile shows it)
+            const Cc = LL.cells;
+            for (let q = 0; q < Cc.length; q += 12) {
+              const x0 = bx + kx * Cc[q], y0 = by + ky * Cc[q + 1];
+              if (x0 < -80 || x0 > W + 80 || y0 < -80 || y0 > H + 80) continue;
+              cellsOn.push(x0, y0, bx + kx * Cc[q + 2], by + ky * Cc[q + 3], bx + kx * Cc[q + 4], by + ky * Cc[q + 5], bx + kx * Cc[q + 6], by + ky * Cc[q + 7], Cc[q + 8], Cc[q + 9], Cc[q + 10], Cc[q + 11]);
+            }
+            const xa = bx + kx * u0, xb = bx + kx * u1, ya = by + ky * v0, yb = by + ky * v1;
+            if (Math.max(xa, xb) < 0 || Math.min(xa, xb) > W || Math.max(ya, yb) < 0 || Math.min(ya, yb) > H) continue;
+            const pts = take(2 * n);
+            for (let i = 0; i < n; i++) { pts[2 * i] = bx + kx * L[2 * i]; pts[2 * i + 1] = by + ky * L[2 * i + 1]; }
+            const runs = layPieces(laid, M, pts, null, far, LL.near);
+            if (!runs.length) continue;
+            laid.items[c.vi].push({ lod, pts, runs });
+            laid.drawn++;
+          }
+          if (cellsOn.length) {
+            const cs = Float32Array.from(cellsOn), g = laid.fill, e = laid.edge;
+            for (let q = 0; q < cs.length; q += 12) {
+              if (Math.abs(cs[q] - cs[q + 4]) + Math.abs(cs[q + 1] - cs[q + 5]) > far) { cs[q + 8] = cs[q + 9] = -1; continue; }   // (a cell the chart tears: left out)
+              if (e && cs[q + 10]) { e.moveTo(cs[q], cs[q + 1]); e.lineTo(cs[q + 2], cs[q + 3]); }
+              if (e && cs[q + 11]) { e.moveTo(cs[q + 6], cs[q + 7]); e.lineTo(cs[q + 4], cs[q + 5]); }
+              // (each corner most of a pixel out from the cell's middle: neighbouring cells, which the chart bends a
+              // little differently, then overlap by a hair instead of leaving a hairline between them)
+              const mx = 0.25 * (cs[q] + cs[q + 2] + cs[q + 4] + cs[q + 6]), my = 0.25 * (cs[q + 1] + cs[q + 3] + cs[q + 5] + cs[q + 7]);
+              for (let v = 0; v < 8; v += 2) { const dx = cs[q + v] - mx, dy = cs[q + v + 1] - my, l = Math.hypot(dx, dy) || 1; cs[q + v] += (0.8 * dx) / l; cs[q + v + 1] += (0.8 * dy) / l; }
+              if (g) { g.moveTo(cs[q], cs[q + 1]); g.lineTo(cs[q + 2], cs[q + 3]); g.lineTo(cs[q + 4], cs[q + 5]); g.lineTo(cs[q + 6], cs[q + 7]); }
+            }
+            laid.items[c.vi].push({ lod, cells: cs, kept: null });
+          }
+          continue;
+        }
+        const pts = take(2 * n), back = new Uint8Array(n);
+        let shown = 0;
+        for (let i = 0; i < n; i++) {
+          const st = C.put(c.P, src[i], o4);
+          pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1];
+          back[i] = st === 1 ? 0 : st === 2 ? 1 : 2;
+          if (st === 1) shown++;
+        }
+        if (!shown) continue;
+        if (limb) {
+          // (behind a limb: the whole ladder is one stretch, and what is hidden of it lies along the limb)
+          const it = { lod, pts, runs: [0, M.rl.length - 1], back, limb };
+          layLimb(laid, M, it);
+          laid.items[c.vi].push(it);
+          laid.drawn++;
+          continue;
+        }
+        const runs = layPieces(laid, M, pts, back, 4 * rim);
+        if (!runs.length) continue;
+        laid.items[c.vi].push({ lod, pts, runs });
+        laid.drawn++;
+      }
+    }
+    return { W, H, dark, kind, t1, tWalk, tLay: now(), copies: copies.length };
+  }
+
+  /**
+   * A scroll drawn in pieces: which stretches of its ladder the chart shows, as pairs of rungs [from, to, from, to…]
+   * (`runs`), with the empty band of each stretch laid into L.fill and its two sides into L.edge. `back`: for each
+   * point of the outline, 0 shown, 1 behind a limb (its place is then on the limb), 2 nowhere; null: all shown.
+   * `far`: a piece of the band with a side longer than this is torn by the chart, and left out (0: none is).
+   * `skip`: the pieces that are drawn some other way (Peirce's square: in cells, round a branch point).
+   * A piece of the band, between a rung and the next, is drawn where one of its corners at least is shown and none
+   * is nowhere; a side of it, where one of its two ends is shown.
+   */
+  function layPieces(L, M, pts, back, far, skip = null) {
+    const n = M.n, tip = M.tip, last = M.rl.length - 1, runs = [];
+    const at = (i) => ((i % n) + n) % n;
+    let from = -1;
+    for (let k = 0; k <= last; k++) {
+      let ok = k < last && !(skip && skip[k] === 1);
+      if (ok) {
+        const a = at(tip + k), b = at(tip + k + 1), c = at(tip - k - 1), d = at(tip - k);
+        if (back && ((back[a] && back[b] && back[c] && back[d]) || back[a] === 2 || back[b] === 2 || back[c] === 2 || back[d] === 2)) ok = false;
+        else if (far > 0) {
+          const ax = pts[2 * a], ay = pts[2 * a + 1], bx = pts[2 * b], by = pts[2 * b + 1], cx = pts[2 * c], cy = pts[2 * c + 1], dx = pts[2 * d], dy = pts[2 * d + 1];
+          if (Math.abs(ax - bx) + Math.abs(ay - by) > far || Math.abs(ax - dx) + Math.abs(ay - dy) > far || Math.abs(cx - bx) + Math.abs(cy - by) > far || Math.abs(cx - dx) + Math.abs(cy - dy) > far) ok = false;
+        }
+      }
+      if (ok) { if (from < 0) from = k; } else if (from >= 0) { runs.push(from, k); from = -1; }
+    }
+    const g = L.fill, e = L.edge;
+    for (let r = 0; r < runs.length; r += 2) {
+      const ka = runs[r], kb = runs[r + 1];
+      if (g) band(g, { pts }, M, ka, kb, ka, kb);
+      if (!e) continue;
+      // the two sides: on each, the stretches whose steps have an end shown
+      for (let side = 0; side < 2; side++) {
+        const lo = side ? (kb === last ? -Infinity : tip - kb) : (ka === 0 ? -Infinity : tip + ka), hi = side ? (ka === 0 ? Infinity : tip - ka) : (kb === last ? Infinity : tip + kb);
+        let open = -1;
+        for (let k = ka; k <= kb; k++) {
+          // (the step from the rung k to the next, on this side: from the place p to the place q round the outline)
+          const p = side ? tip - k - 1 : tip + k, q = p + 1;
+          const seen = k < kb && !(back && back[at(p)] && back[at(q)]);
+          if (seen) { if (open < 0) open = k; } else if (open >= 0) {
+            if (side) smoothRun(e, pts, n, tip - k, tip - open, true, lo, hi); else smoothRun(e, pts, n, tip + open, tip + k, true, lo, hi);
+            open = -1;
+          }
+        }
+      }
+    }
+    return runs;
+  }
+
+  /**
+   * The band between the places x0 and x1 of a scroll's ladder, as one closed shape into the path g: along the left
+   * side from the one to the other, across, and back along the right side. [ka, kb]: the stretch of the ladder that
+   * the chart shows, which the shape lies in. `it`: the scroll as laid ({ pts, flat, back, limb }).
+   */
+  function band(g, it, M, x0, x1, ka, kb) {
+    const n = M.n, tip = M.tip, last = M.rl.length - 1, pts = it.pts;
+    if (it.flat) { flatRun(g, pts, n, tip + x0, tip + x1, true); flatRun(g, pts, n, tip - x1, tip - x0, false); return; }
+    if (it.back && it.limb) {
+      // (where a front's two ends are both hidden, the front itself is: the shape goes on along the limb there)
+      const back = it.back, limb = it.limb, la = [0], lb = [0];
+      limbRun(g, pts, n, tip + x0, tip + x1, true, back, limb);
+      if (limbPlace(pts, n, tip + x1, back, limb, la) && limbPlace(pts, n, tip - x1, back, limb, lb)) limbArc(g, limb, la[0], lb[0]);
+      limbRun(g, pts, n, tip - x1, tip - x0, false, back, limb);
+      if (limbPlace(pts, n, tip - x0, back, limb, la) && limbPlace(pts, n, tip + x0, back, limb, lb)) limbArc(g, limb, la[0], lb[0]);
+      return;
+    }
+    smoothRun(g, pts, n, tip + x0, tip + x1, true, ka === 0 ? -Infinity : tip + ka, kb === last ? Infinity : tip + kb);
+    smoothRun(g, pts, n, tip - x1, tip - x0, false, kb === last ? -Infinity : tip - kb, ka === 0 ? Infinity : tip - ka);
+  }
+
+  /**
+   * A scroll that passes behind a limb: its empty band into L.fill (what the globe shows of it), and into L.edge
+   * its two sides where they are shown: each stretch of a side whose steps have an end in front of the limb.
+   */
+  function layLimb(L, M, it) {
+    const n = M.n, tip = M.tip, last = M.rl.length - 1, back = it.back, pts = it.pts, e = L.edge, limb = it.limb;
+    const at = (i) => ((i % n) + n) % n;
+    // The point of the globe that is farthest from the eye, right behind the middle of the limb: does the scroll lie
+    // over it? Where it does, the hidden part of the outline goes all the way round the limb, and what the outline
+    // then encloses on the screen is everything but the scroll. It lies over it where a rung with both ends hidden
+    // passes through the middle of the limb: where its two ends, on the limb, stand opposite one another. `it.pole`:
+    // that place on the ladder. (A front that has passed it has the far point in the full part: `band`'s callers
+    // then turn the shape inside out, by drawing the whole limb with it.)
+    const ang = (i) => Math.atan2(pts[2 * i + 1] - limb.cy, pts[2 * i] - limb.cx);
+    for (let k = 0; k < last && it.pole === undefined; k++) {
+      const a = at(tip + k), b = at(tip + k + 1), c = at(tip - k - 1), d = at(tip - k);
+      if (!(back[a] && back[b] && back[c] && back[d])) continue;
+      // (how far apart the two ends of the rung stand on the limb, from this rung to the next: it passes a half turn?)
+      const la = ang(a), ra = ang(d), d0 = turnTo(ra, la), d1 = d0 + turnTo(la, ang(b)) - turnTo(ra, ang(c));
+      for (const half of [Math.PI, -Math.PI]) {
+        if ((d0 - half) * (d1 - half) <= 0 && d1 !== d0) { it.pole = k + (half - d0) / (d1 - d0); break; }
+      }
+    }
+    if (it.pole !== undefined && L.pole) { band(L.pole, it, M, 0, last, 0, last); L.pole.moveTo(limb.cx + limb.R, limb.cy); L.pole.arc(limb.cx, limb.cy, limb.R, 0, TAU); L.poled = true; } else if (L.fill) band(L.fill, it, M, 0, last, 0, last);
+    if (!e) return;
+    // (round the outline once, from the foot's tip: the steps with an end shown, in stretches)
+    let open = -1;
+    for (let q = 0; q <= n; q++) {
+      const seen = q < n && !(back[at(tip + q)] && back[at(tip + q + 1)]);
+      if (seen) { if (open < 0) open = q; } else if (open >= 0) { limbRun(e, pts, n, tip + open, tip + q, true, back, it.limb); open = -1; }
+    }
+  }
+
+  /** The picture, from what `prepare` laid, onto the canvas g (css pixels). `layers`: the two kept pictures may be used. */
+  function paint(g, pr, layers) {
+    const { W, H, dark, kind } = pr, tLay = now();
+    // -- what each kind of copy shows now: its colour, and between which two places on its ladder it is full
+    const t = time(), N = set.N, cls = [];
+    for (let v = 0; v < N; v++) {
+      const ph = clockPhase(set, v, t);
+      cls.push({ ph, ink: clockInk(set.n, clockColour(set, v)), part: fillShare(ph), colour: clockColour(set, v), span: SCROLLS.map((M) => fillRungs(ph, M)) });
+    }
+    // the empty scrolls, the full parts in each kind's colour, then every scroll's outline over both. While the
+    // picture stands, the empty scrolls and the outlines are the same at every frame: each is drawn once into a
+    // picture of its own and laid down from there (a path of thousands of sides is filled and stroked once, not
+    // sixty times a second: his note of Fri 11 Dec 2026, 11:48, the Clocks jerking on his phone). While it moves
+    // they are drawn straight, since the next frame has other places.
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    const emptyInk = dark ? 'rgba(255,255,255,0.10)' : 'rgba(20,30,45,0.09)';
+    const edges = (h) => {
+      h.lineJoin = 'round'; h.lineCap = 'round'; h.lineWidth = 1;
+      h.strokeStyle = dark ? 'rgba(255,255,255,0.42)' : 'rgba(20,30,45,0.5)';
+      if (laid.both) h.stroke(laid.both);
+      if (laid.edge) h.stroke(laid.edge);
+      if (laid.small) { h.strokeStyle = dark ? 'rgba(255,255,255,0.26)' : 'rgba(20,30,45,0.32)'; h.lineWidth = 0.75; h.stroke(laid.small); }
+    };
+    // (laid.pole: a scroll that lies over a globe's far point, drawn inside out; see layLimb)
+    const empties = (h) => { h.fillStyle = emptyInk; if (laid.both) h.fill(laid.both); if (laid.small) h.fill(laid.small); if (laid.tiny) h.fill(laid.tiny); if (laid.fill) h.fill(laid.fill); if (laid.poled) h.fill(laid.pole, 'evenodd'); };
+    let kept = false;
+    if (layers && laid.frames > 0 && laid.both && (under || (under = layer())) && (over || (over = layer()))) {
+      const dpr = canvas.width / Math.max(1, W), keepKey = laid.stamp + '|' + (dark ? 1 : 0) + '|' + canvas.width + 'x' + canvas.height;
+      if (keptFor !== keepKey) {
+        for (const [cv, lay] of [[under, empties], [over, edges]]) {
+          if (cv.width !== canvas.width || cv.height !== canvas.height) { cv.width = canvas.width; cv.height = canvas.height; }
+          const h = cv.getContext('2d');
+          h.setTransform(1, 0, 0, 1, 0, 0); h.clearRect(0, 0, cv.width, cv.height); h.setTransform(dpr, 0, 0, dpr, 0, 0);
+          lay(h);
+        }
+        keptFor = keepKey;
+      }
+      kept = true;
+    }
+    if (kept) g.drawImage(under, 0, 0, W, H); else empties(g);
+    for (let v = 0; v < N; v++) {
+      const k = cls[v], items = laid.items[v] || [], dotsV = laid.dots[v], flats = laid.flats[v] || [], slid = laid.slid[v] || [];
+      if ((flats.length || slid.length) && typeof Path2D === 'function') {
+        // The small scrolls of this kind, drawn with straight sides. Their fronts move a fraction of a pixel a
+        // frame (the largest of them is FLAT_PX in reach, some fifty pixels of band, which the colour runs along in
+        // three seconds), so their full parts are worked out once for each hundred-and-twentieth of the period
+        // and filled from one kept path until the next: while the picture stands, one frame in three.
+        const stepKey = Math.floor(120 * k.ph);
+        let kp = laid.flatKept[v];
+        if (!kp || kp.step !== stepKey) {
+          const path = new Path2D();
+          for (const it of flats) {
+            const span = k.span[it.lod];
+            if (span && span[1] > span[0] + 1e-9) band(path, it, SCROLLS[it.lod], span[0], span[1], 0, SCROLLS[it.lod].rl.length - 1);
+          }
+          if (slid.length) {
+            // (the full part of the scroll's own outline, once for each fineness, then stretched and slid to every such scroll)
+            const own = SCROLLS.map((M, lod) => { const span = k.span[lod]; if (!span || !(span[1] > span[0] + 1e-9)) return null; const q = new Path2D(); band(q, { pts: canonPoints()[lod], flat: true }, M, span[0], span[1], 0, M.rl.length - 1); return q; });
+            for (const it of slid) if (own[it.lod]) path.addPath(own[it.lod], it.mat);
+          }
+          kp = laid.flatKept[v] = { step: stepKey, path };
+        }
+        g.fillStyle = css(k.ink, 1);
+        g.fill(kp.path);
+      }
+      if (items.length) {
+        let over0 = null, kept0 = null;
+        g.beginPath();
+        for (const it of items) {
+          const span = k.span[it.lod], M = SCROLLS[it.lod], runs = it.runs;
+          if (!span) continue;
+          if (it.cells) {
+            // (cells round a branch point: of each, the part between the two fronts; a cell runs from the place
+            // cs[q + 8] to the place cs[q + 9] along the band, its first two corners on the one side of it)
+            const cs = it.cells;
+            // The cells of the pieces that are full from end to end are the same from frame to frame until a front
+            // comes to the next rung: they are kept as one path (it.kept) and filled from there; the cells of the
+            // two pieces the fronts are in go into the frame's own path.
+            const fullLo = Math.ceil(span[0] - 1e-9), fullHi = Math.floor(span[1] + 1e-9);
+            if (fullHi > fullLo && typeof Path2D === 'function') {
+              if (!it.kept || it.kept.lo !== fullLo || it.kept.hi !== fullHi) {
+                const path = new Path2D();
+                for (let q = 0; q < cs.length; q += 12) {
+                  const s0 = cs[q + 8], s1 = cs[q + 9];
+                  if (!(s1 > s0) || s0 < fullLo - 1e-6 || s1 > fullHi + 1e-6) continue;
+                  path.moveTo(cs[q], cs[q + 1]); path.lineTo(cs[q + 2], cs[q + 3]); path.lineTo(cs[q + 4], cs[q + 5]); path.lineTo(cs[q + 6], cs[q + 7]);
+                }
+                it.kept = { lo: fullLo, hi: fullHi, path };
+              }
+              (kept0 || (kept0 = [])).push(it.kept.path);
+            }
+            for (let q = 0; q < cs.length; q += 12) {
+              const s0 = cs[q + 8], s1 = cs[q + 9], lo = Math.max(span[0], s0), hi = Math.min(span[1], s1);
+              if (!(hi > lo + 1e-9) || !(s1 > s0)) continue;
+              if (fullHi > fullLo && s0 >= fullLo - 1e-6 && s1 <= fullHi + 1e-6) continue;       // (in the kept path)
+              const fa = (lo - s0) / (s1 - s0), fb = (hi - s0) / (s1 - s0);
+              const ax = cs[q], ay = cs[q + 1], bx = cs[q + 2], by = cs[q + 3], cx = cs[q + 4], cy = cs[q + 5], dx = cs[q + 6], dy = cs[q + 7];
+              g.moveTo(ax + fa * (bx - ax), ay + fa * (by - ay)); g.lineTo(ax + fb * (bx - ax), ay + fb * (by - ay));
+              g.lineTo(dx + fb * (cx - dx), dy + fb * (cy - dy)); g.lineTo(dx + fa * (cx - dx), dy + fa * (cy - dy));
+            }
+            continue;
+          }
+          // (of each stretch of the ladder that the chart shows, the part between the two fronts)
+          for (let r = 0; r < runs.length; r += 2) {
+            const lo = Math.max(span[0], runs[r]), hi = Math.min(span[1], runs[r + 1]);
+            if (!(hi > lo + 1e-9)) continue;
+            // (the full part lies over a globe's far point: it is drawn by itself, inside out)
+            if (it.pole !== undefined && it.pole > lo && it.pole < hi) { (over0 || (over0 = [])).push(it, M, lo, hi); continue; }
+            band(g, it, M, lo, hi, runs[r], runs[r + 1]);
+          }
+        }
+        g.fillStyle = css(k.ink, 1);
+        g.fill();
+        if (kept0) for (const path of kept0) g.fill(path);
+        for (let q = 0; over0 && q < over0.length; q += 4) {
+          const it = over0[q], lim = it.limb;
+          g.beginPath();
+          band(g, it, over0[q + 1], over0[q + 2], over0[q + 3], 0, over0[q + 1].rl.length - 1);
+          g.moveTo(lim.cx + lim.R, lim.cy); g.arc(lim.cx, lim.cy, lim.R, 0, TAU);
+          g.fill('evenodd');
+        }
+      }
+      // (a dot is as strong as its scroll is full, and fainter the smaller it is)
+      if (laid.dotted) for (let b = 0; dotsV && b < FADES; b++) {
+        if (!dotsV[b]) continue;
+        g.fillStyle = css(k.ink, (0.25 + 0.75 * k.part) * ((b + 1) / FADES));
+        g.fill(dotsV[b]);
+      }
+    }
+    if (kept) g.drawImage(over, 0, 0, W, H); else edges(g);
+    if (layers) laid.frames++;
+    last = {
+      ...last, copies: pr.copies, drawn: laid.drawn, dots: laid.dotted, fitted: laid.fitted, ms: now() - pr.t1, kind, problem: '', t, period: CLOCK_PERIOD, n: set.n, m: set.m, index: N, reach: set.r,
+      least: laid.leastPx, cut: walked ? walked.cut : 0, pops, popLast, lost, baked: baked > 0, kept,
+      // (how the scrolls were laid: stretched copies of the one outline, straight-sided point by point, curved)
+      laidAs: [laid.slid.reduce((a, l) => a + l.length, 0), laid.flats.reduce((a, l) => a + l.length, 0), laid.items.reduce((a, l) => a + l.length, 0)],
+      // (where a frame's time goes: finding the copies, their places on the screen, the drawing)
+      parts: [pr.tWalk - pr.t1, pr.tLay - pr.tWalk, now() - tLay],
+      classes: cls.map((k, v) => ({ vi: v, colour: k.colour, phase: k.ph, ink: k.ink.map((x) => Math.round(255 * x)) })),
+    };
+  }
+
+  /** The colour that shows behind this canvas (the stage's own ground), found once for each of the two themes. */
+  const grounds = {};
+  function groundBehind(dark) {
+    const k = dark ? 'd' : 'l';
+    if (grounds[k] === undefined) {
+      let c = '';
+      if (typeof getComputedStyle === 'function') {
+        for (let el = canvas.parentElement; el && !c; el = el.parentElement) {
+          const b = getComputedStyle(el).backgroundColor;
+          if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) c = b;
+        }
+      }
+      grounds[k] = c;
+    }
+    return grounds[k];
+  }
+  /** The canvas here, at the picture's size, and empty. */
+  function clear() {
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1), W = canvas.clientWidth, H = canvas.clientHeight;
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [], kind: m ? m.kind : null, problem: '' };
-    if (!on || !m || !disc || m.kind === 'B' || !(W > 2) || !(H > 2)) return;
-    const base = deps.getBase();
-    if (!base || base.kind !== m.kind) return;
-    const grp = tcGroup(base);
-    if (!grp) { last.problem = 'no generators'; return; }
-    const plan = deps.getPlan(m, base), tc = plan && plan.tc ? plan.tc : null;
-    if (!set || setFor !== base || set.tc !== (tc || set.tc) || (!!tc) !== set.on) {
-      const flat = base.kind === 'E' ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0 } : null;
-      set = buildClocks(grp, tc, flat); setFor = base; copiesKey = '';
-    }
-    if (!set) { last.problem = 'no room'; return; }
-    const F = frames(m, base, tc);
-    if (!F) return;
-    const kind = set.kind, dark = deps.dark ? !!deps.dark() : true;
-    // how large a comma is drawn at a place of the picture (its reach, in css pixels)
-    const pxAt = (p) => { const u = disc.unitAt ? disc.unitAt(p) : 0; return u > 0 ? set.r / u : 0; };
-
-    // -- the copies the picture shows: walked from the copy under the middle
-    const key = [moving ? 1 : 0, W, H, disc.zoom || 1, disc.chart || '', disc.sphereChart || '', disc.euclidChart || '', F.toPicM.map((x) => x.toFixed(5)).join(',')].join('|');
-    const leastPx = moving ? MOVING_PX : LEAST_PX;
-    if (key !== copiesKey) {
-      copiesKey = key;
-      const pad = 30, taken = new Set();
-      const wanted = (M) => {
-        const c = F.toPic(apply3(M, set.q));
-        if (kind === 'S') return true;
-        const s = disc.toScreen(c);
-        if (!s) return false;
-        const px = pxAt(c);
-        if (!(px >= leastPx && s[0] > -px - pad && s[0] < W + px + pad && s[1] > -px - pad && s[1] < H + px + pad)) return false;
-        // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one of them is drawn)
-        const spot = `${Math.round(s[0] * 2)},${Math.round(s[1] * 2)}`;
-        if (taken.has(spot)) return false;
-        taken.add(spot);
-        return true;
-      };
-      let seed = null;
-      if (kind !== 'S') {
-        const mid = disc.toPoint(W / 2, H / 2);
-        if (mid && mid.p) {
-          const loc = tcLocate(set.tc, F.toPiece(mid.p));
-          seed = { M: invIso(kind, loc.f), vi: loc.vi };
-        }
-      }
-      copies = clockCopies(set, wanted, seed, moving ? MOST_MOVING : MOST).map((c) => ({ vi: c.vi, P: mul3(F.toPicM, c.M) }));
-    }
-
-    // -- where the commas stand on the screen: worked out once for a view, since they do not move while it stands
-    const body = [set.comma, set.commaCoarse, set.commaTiny];
-    const fix = kind === 'H' ? onH : (x) => x;
-    if (!laid || laidKey !== key || laidSet !== set) {
-      laidKey = key; laidSet = set;
-      const N0 = set.N, rim = Math.max(W, H);
-      laid = { path: typeof Path2D === 'function' ? new Path2D() : null, items: Array.from({ length: N0 }, () => []), dots: Array.from({ length: N0 }, () => []), drawn: 0, dotted: 0 };
-      for (const c of copies) {
-        const centre = fix(apply3(c.P, set.q)), sc = disc.toScreen(centre);
-        if (!sc) continue;
-        const px = pxAt(centre);
-        if (!(px >= leastPx) || sc[0] < -px || sc[0] > W + px || sc[1] < -px || sc[1] > H + px) continue;
-        if (px < DOT_PX) { laid.dots[c.vi].push(sc[0], sc[1], Math.max(0.7, px)); laid.dotted++; continue; }
-        const lod = moving ? (px > 34 ? 0 : px > 13 ? 1 : 2) : (px > 22 ? 0 : px > 8 ? 1 : 2), src = body[lod], n = src.length, pts = new Float32Array(2 * n);
-        // (a polygon carried to the screen; left out whole if a point of it is not shown, or it is torn by the chart)
-        let ok = true;
-        for (let i = 0; i < n && ok; i++) {
-          const q = disc.toScreen(fix(apply3(c.P, src[i])));
-          if (!q || !(Math.abs(q[0]) < 1e5) || !(Math.abs(q[1]) < 1e5) || (i && Math.hypot(q[0] - pts[2 * i - 2], q[1] - pts[2 * i - 1]) > 0.5 * rim)) ok = false;
-          else { pts[2 * i] = q[0]; pts[2 * i + 1] = q[1]; }
-        }
-        if (!ok) continue;
-        if (laid.path) { laid.path.moveTo(pts[0], pts[1]); for (let i = 1; i < n; i++) laid.path.lineTo(pts[2 * i], pts[2 * i + 1]); laid.path.closePath(); }
-        laid.items[c.vi].push({ lod, pts });
-        laid.drawn++;
-      }
-    }
-
-    // -- what each kind of copy shows now: its colour, how far its line has come, and which points bound its full part
-    const t = time(), N = set.N, cls = [], LOCAL = [COMMA, COMMA_COARSE, COMMA_TINY];
-    // (the full part of a comma, as a recipe over the comma's own points: a point of it, or the point a part `t` of
-    // the way from one to the next, where the line crosses that edge. On the screen the crossing is taken that part
-    // of the way between the two points' places: an edge of a comma is short, and straight to within a hair.)
-    const recipe = (poly, ph) => {
-      const wl = wipeLine(ph), out = [], n = poly.length, inside = (q) => (wl.rising ? q[1] >= wl.y : q[1] <= wl.y);
-      for (let i = 0; i < n; i++) {
-        const A = poly[i], B = poly[(i + 1) % n], ia = inside(A), ib = inside(B);
-        if (ia) out.push(i, -1, 0);
-        if (ia !== ib) out.push(i, (i + 1) % n, (wl.y - A[1]) / (B[1] - A[1]));
-      }
-      return out.length >= 9 ? out : null;
-    };
-    for (let v = 0; v < N; v++) {
-      const ph = clockPhase(set, v, t), wl = wipeLine(ph);
-      cls.push({ ph, ink: clockInk(set.n, clockColour(set, v)), part: wl.rising ? (ph * 2) % 1 : 1 - ((ph * 2) % 1), colour: clockColour(set, v), rec: LOCAL.map((poly) => recipe(poly, ph)) });
-    }
-    // the empty commas, the full parts in each kind's colour, then every comma's outline over both
-    ctx.lineJoin = 'round';
-    if (laid.path) { ctx.fillStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(20,30,45,0.09)'; ctx.fill(laid.path); }
-    for (let v = 0; v < N; v++) {
-      const k = cls[v], items = laid.items[v] || [], dotsV = laid.dots[v] || [];
-      if (items.length) {
-        ctx.beginPath();
-        for (const it of items) {
-          const rec = k.rec[it.lod], pts = it.pts;
-          if (!rec) continue;
-          for (let r = 0; r < rec.length; r += 3) {
-            const i = rec[r], j = rec[r + 1];
-            let x = pts[2 * i], y = pts[2 * i + 1];
-            if (j >= 0) { const u = rec[r + 2]; x += u * (pts[2 * j] - x); y += u * (pts[2 * j + 1] - y); }
-            if (r) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-          }
-          ctx.closePath();
-        }
-        ctx.fillStyle = css(k.ink, 1);
-        ctx.fill();
-      }
-      if (dotsV.length) {
-        ctx.fillStyle = css(k.ink, 0.25 + 0.75 * k.part);
-        ctx.beginPath();
-        for (let d = 0; d < dotsV.length; d += 3) { const r = dotsV[d + 2]; ctx.rect(dotsV[d] - r, dotsV[d + 1] - r, 2 * r, 2 * r); }
-        ctx.fill();
-      }
-    }
-    if (laid.path) { ctx.strokeStyle = dark ? 'rgba(255,255,255,0.42)' : 'rgba(20,30,45,0.5)'; ctx.lineWidth = 1; ctx.stroke(laid.path); }
-    last = {
-      copies: copies.length, drawn: laid.drawn, dots: laid.dotted, ms: now() - t1, kind, problem: '', t, period: CLOCK_PERIOD, n: set.n, m: set.m, index: N, reach: set.r,
-      classes: cls.map((k, v) => ({ vi: v, colour: k.colour, phase: k.ph, ink: k.ink.map((x) => Math.round(255 * x)) })),
-    };
-    drawnAt = t;
   }
 
-  // (while the picture moves the pane draws at every frame and the commas are drawn with it, in sync(): the frame's
-  // own turn then draws nothing more. One drawing a frame, whichever of the two comes first in it.)
-  let synced = false, movedAt = -1e9;
-  const tick = () => { raf = 0; if (!on) return; if (synced) synced = false; else draw(now() - movedAt < REST_MS); raf = requestAnimationFrame(tick); };
+  /** One frame on the canvas here. */
+  function draw() {
+    clear();
+    baked = 0; own = false;
+    shutter.hide();
+    const pr = prepare();
+    if (pr) paint(ctx, pr, true);
+  }
+
+  /**
+   * One frame through the sphere's shutter: the picture as the eye has it while the sphere turns (the globe, the
+   * stereographic chart) or Peirce's square slides. `motion`: what the page says of the frame's motion ({ kind: 'S',
+   * omega: the turn a second, as a vector in the picture's frame; peirceVel: the square's slide a second; open: for
+   * how long the shutter stands open, seconds }). true if the frame was drawn that way.
+   */
+  function sphereShutter(motion) {
+    why = !motion ? 'no motion' : motion.kind !== 'S' ? 'not a sphere\'s motion' : !(motion.open > 0) ? 'shutter shut' : '';
+    if (why) return false;
+    const disc = deps.getDisc(), G = disc && disc.sphereGeom ? disc.sphereGeom() : null;
+    if (!G) { why = 'no chart'; return false; }
+    // (the turn a second: sphere-gl.js, sphereDeltaOmega, { wx, wy, wz, radPerSec }. And the time the shutter counts
+    // for, as the pane's own sphere has it: half of a shutter that stands open longer than a frame)
+    const chart = disc.sphereChart, om = motion.omega, w = om && om.radPerSec > 0 ? om.radPerSec : 0;
+    const open = motion.frameT > 0 && motion.open > 1.25 * motion.frameT ? 0.5 * motion.open : motion.open;
+    let mode = 2, travel = 0, axis = null, angle = 0, slide = null;
+    if (chart === 'peirce') {
+      // (the sphere itself turning in Peirce's square: no shutter here for that)
+      if (w * open * G.S > 0.75 || !motion.peirceVel) { why = 'the sphere turns in the square'; return false; }
+      slide = [G.S * motion.peirceVel[0] * open, -G.S * motion.peirceVel[1] * open];
+      travel = Math.hypot(slide[0], slide[1]);
+    } else {
+      if (!(w > 1e-9)) { why = 'no turn'; return false; }
+      mode = chart === 'globe' ? 0 : 1; angle = w * open; axis = [om.wx / w, om.wy / w, om.wz / w];
+      travel = angle * (mode === 0 ? G.Rpx : G.S);
+    }
+    if (!(travel >= 1.5)) { why = 'under a pixel and a half of travel'; return false; }
+    // (the blur comes on by degrees, as the pane's does: none at a pixel and a half of travel, all of it from three on)
+    const ramp = Math.min(1, (travel - 1.5) / 1.5);
+    clear();
+    const pr = prepare();
+    if (!pr || typeof document === 'undefined') return false;
+    if (!srcCv) srcCv = document.createElement('canvas');
+    if (srcCv.width !== canvas.width || srcCv.height !== canvas.height) { srcCv.width = canvas.width; srcCv.height = canvas.height; }
+    const g = srcCv.getContext('2d'), dpr = canvas.width / Math.max(1, pr.W);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = groundBehind(pr.dark);
+    if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); } else g.clearRect(0, 0, pr.W, pr.H);
+    paint(g, pr, false);
+    // (as many moments of the open shutter as leave under a pixel between one and the next where the picture moves
+    // fastest: no row of copies. In the stereographic chart that is at the picture's far corner.)
+    const most = mode === 1 ? travel * 0.5 * (1 + (G.rVis || 1) * (G.rVis || 1)) : travel;
+    const taps = Math.max(6, Math.min(64, Math.ceil((most * ramp) / 0.75)));
+    const done = shutter.blur({
+      src: srcCv, W: pr.W, H: pr.H, mode, geom: [G.cx, G.cy, mode === 0 ? G.Rpx : G.S], axis, angle: angle * ramp,
+      slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps,
+    });
+    if (!done) { why = 'the shutter\'s canvas would not draw'; return false; }
+    baked = now(); own = true; why = ''; ownTaps = taps;
+    return true;
+  }
+
+  // (while the picture moves the pane draws at every frame and the scrolls are drawn with it, in sync(): the frame's
+  // own turn then draws nothing more. One drawing a frame, whichever of the two comes first in it. And while the
+  // pane has the scrolls in its own picture, blurred by the shutter, nothing is drawn here: the pane draws a sharp
+  // picture when the motion ends, and the scrolls come back with it. Should it not, they come back by themselves.)
+  let synced = false;
+  const BAKED_MOST = 220;
+  const tick = () => {
+    raf = 0;
+    if (!on) return;
+    if (synced) synced = false;
+    else if (baked > 0) {
+      // (the pane has not drawn for a while: it is asked for its sharp picture, and the scrolls come back with it, in
+      // sync(). They are not drawn here over the pane's blurred picture of them. Only if it does not come at all.)
+      if (now() - baked > BAKED_MOST) { if (deps.redraw) deps.redraw(); if (now() - baked > 4 * BAKED_MOST) draw(); }
+    } else draw();
+    raf = requestAnimationFrame(tick);
+  };
   function setOn(want) {
     want = !!want;
     if (want === on) return;
     on = want;
     canvas.hidden = !on;
-    if (on) { if (!t0) t0 = now(); copiesKey = ''; if (!raf) raf = requestAnimationFrame(tick); } else {
+    if (on) { if (!t0) t0 = clock(); copiesKey = ''; baked = 0; if (!raf) raf = requestAnimationFrame(tick); } else {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      baked = 0; own = false;
+      shutter.hide();
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
   }
   return {
     setOn, isOn: () => on,
-    sync: () => { if (on) { draw(true); synced = true; movedAt = now(); } },
-    seek: (t) => { if (t === null || t === undefined) { if (held !== null) { t0 = now() - held * 1000; held = null; } } else held = Number(t) || 0; if (on) draw(); return time(); },
+    /** The pane has drawn (`o`: what it was asked to draw): the scrolls for that same frame. */
+    sync: (o) => {
+      if (!on) return;
+      synced = true;
+      if (baked > 0 && bakedNow) { bakedNow = false; return; }              // (they are in the pane's own picture)
+      if (o && o.kind === 'S' && sphereShutter(o.motion)) return;           // (or through the sphere's shutter)
+      draw();
+    },
+    /** Whether the scrolls now stand on the sphere's shutter's canvas (the page tells its meters that a blur is on). */
+    shuttered: () => (on && own && baked > 0 ? ownTaps : 0),
     /**
-     * For the checks: what is drawn, and the commas' places. `at`: up to 400 copies as { x, y (css pixels of the
-     * canvas), px (the comma's reach there), vi }.
+     * The scrolls onto the pane's own canvas g (its transform set for css pixels), for the pane to blur with the
+     * rest of the moving picture. true if they were drawn there: the canvas here is then left empty.
      */
+    paintInto: (g) => {
+      if (!on) return false;
+      const pr = prepare();
+      if (!pr) return false;
+      g.save();
+      // (the pane's shutter is made for a picture with no see-through parts: an empty scroll's faint tint came out
+      // of it a third as strong. So the picture goes in on the ground that shows behind this canvas, and is the
+      // same picture to the last pixel as the one that stands here while nothing moves.)
+      const bg = groundBehind(pr.dark);
+      if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); }
+      paint(g, pr, false);
+      g.restore();
+      clear();
+      shutter.hide();
+      baked = now(); bakedNow = true; own = false;
+      return true;
+    },
+    seek: (t) => { if (t === null || t === undefined) { if (held !== null) { t0 = clock() - held * 1000; held = null; } } else held = Number(t) || 0; if (on && !(baked > 0)) draw(); else if (on && deps.redraw) deps.redraw(); return time(); },
+    /**
+     * For the checks: what is drawn, and the scrolls' places. `at`: up to 400 copies as { x, y (css pixels of the
+     * canvas), px (the scroll's reach there), vi }.
+     */
+    /** The colour behind the canvas, for whoever compares this canvas with the pane's own picture (the page's probe). */
+    ground: () => groundBehind(deps.dark ? !!deps.dark() : true),
     state: () => ({
-      on, held: held !== null, ...last,
+      on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why,
       at: on && set ? copies.slice(0, 400).map((c) => {
         const disc = deps.getDisc(), p = (set.kind === 'H' ? onH : (x) => x)(apply3(c.P, set.q)), s = disc ? disc.toScreen(p) : null;
         return s ? { x: s[0], y: s[1], px: disc.unitAt ? set.r / disc.unitAt(p) : 0, vi: c.vi } : null;

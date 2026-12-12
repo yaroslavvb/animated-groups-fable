@@ -209,6 +209,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const geom = () => chartGeom(hypChart(), W, H, hypAngle(), D.zoom);
   const sphereGeom = () => sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
   D.sphereGeom = () => { ensureSize(); return sphereGeom(); };
+  /** The hyperbolic chart as it stands, for chart.js's projectInto (the Clocks print carries thousands of points a frame by it). */
+  D.hypGeom = () => { ensureSize(); return geom(); };
   D.setPeircePan = (pan) => { D.peircePan = Array.isArray(pan) && pan.length >= 2 ? [pan[0] || 0, pan[1] || 0] : [0, 0]; };
   D.setEuclidSubtype = (sub) => {
     D.euclidSubtype = sub === 'rosette' || sub === 'frieze' ? sub : 'wallpaper';
@@ -562,8 +564,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return;
     }
 
+    // o.underPaint(ctx): a print that has a canvas of its own under this one, and no fluid (the Clocks,
+    // clocks-view.js). While the picture moves it is asked to draw itself onto the pattern's canvas here, so that it
+    // goes through the picture's shutter with the marks, as every other print does (his note of Fri 11 Dec 2026,
+    // 12:04, of the Clocks on 24∞: "I'm seeing a lot of ghosting").
+    const underPaint = isFluid && !o.over && typeof o.underPaint === 'function' ? o.underPaint : null;
     if (isFluid) {
-      if (chainGL) chainGL.setVisible(false);
+      if (chainGL && !underPaint) chainGL.setVisible(false);
       lastRenderPath = '2d';
       if (o.fluidOverlaySkip) return;
     }
@@ -669,14 +676,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         lastRenderPath = '2d';
         c2RimKey = '';
         let patScale = 1.0;
-        const ringCanBlur = !!(D.euclidChart === 'ring' && !isFluid && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
+        // (underPaint: a print on a canvas of its own under this one, the Clocks, goes through the ring's blur with the marks)
+        const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
         if (ringCanBlur && eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5) {
-          patScale = prep2DPool(lod, drsTier);
-          drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: false, overlayOnly: false });
+          patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
+          if (underPaint) underPaint(pat2dCtx);
+          drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
           if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, patScale })) {
             resetBaseCtx();
             if (chainGL.setVisible) chainGL.setVisible(true);
             lastRenderPath = '2d-blur'; lastPatScale = patScale;
+            return;
+          }
+          if (underPaint) {
+            // (no blur after all: the picture that was made for it, the print in it, as it is)
+            if (chainGL) chainGL.setVisible(false);
+            lastPatScale = 1.0;
+            resetBaseCtx();
+            baseCtx.drawImage(pat2d, 0, 0, W, H);
             return;
           }
         }
@@ -899,7 +916,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx = baseCtx;
 
     const chartScale = isUhp ? G.S : Rpx;
-    const wants2DBlur = !isFluid && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
+    const wants2DBlur = (!isFluid || !!underPaint) && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
       o.kind === 'E'
         ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5
         : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 1.5
@@ -913,8 +930,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     let patScale = 1.0;
     if (wants2DBlur) {
-      patScale = prep2DPool(lod, drsTier);
+      // (a print of thin lines on a canvas of its own, the Clocks: at its full size always. Its drawing is cheap,
+      // and a smaller picture stretched back would thin its outlines for as long as the hand moves.)
+      patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
       ctx = pat2dCtx;
+      if (underPaint) underPaint(ctx);
     }
     lastPatScale = patScale;
 

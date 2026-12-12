@@ -134,13 +134,21 @@ const SCROLL_TURNS = 1.15, SCROLL_SHRINK = 0.74, SCROLL_HALF = 0.19;
  * distance c of it. `from`: where, seen from the eye, the stem comes from; `stem`: how long it is.
  */
 function scroll(E, c, from, stem) {
-  const h = SCROLL_HALF * c, r1 = c - h, N = Math.round(30 * SCROLL_TURNS), pts = [];
+  const S = scrollSpine(E, c, from, stem);
+  return band(S.pts, S.half);
+}
+/**
+ * A scroll's middle line and its half width along it (the place 0..1 by length): { pts, half }. `fine`: how many
+ * times as many points round the coil (the Clocks print draws one scroll large: clocks.js).
+ */
+export function scrollSpine(E, c, from, stem, fine = 1) {
+  const h = SCROLL_HALF * c, r1 = c - h, N = Math.round(30 * SCROLL_TURNS) * fine, pts = [];
   const a0 = from - Math.PI / 2;                                           // (where the stem touches the first coil)
   const T = [E[0] + r1 * Math.cos(a0), E[1] + r1 * Math.sin(a0)], d = [-Math.sin(a0), Math.cos(a0)];
   if (stem > 0) { const M = Math.max(2, Math.round(stem / (0.5 * c))); for (let i = M; i >= 1; i--) pts.push([T[0] - (d[0] * stem * i) / M, T[1] - (d[1] * stem * i) / M]); }
   for (let i = 0; i <= N; i++) { const t = i / N, r = r1 * (1 - SCROLL_SHRINK * t), a = a0 + TAU * SCROLL_TURNS * t; pts.push([E[0] + r * Math.cos(a), E[1] + r * Math.sin(a)]); }
   // (the band thins a little as it nears the eye, so the last coil stands clear of the one before it)
-  return band(pts, (u) => h * (1 - 0.3 * Math.max(0, (u - 0.5) / 0.5)));
+  return { pts, half: (u) => h * (1 - 0.3 * Math.max(0, (u - 0.5) / 0.5)) };
 }
 
 /**

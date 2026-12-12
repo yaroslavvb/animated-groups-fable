@@ -10836,11 +10836,11 @@ section('the rosettes', async () => {
     return R.evaluate(() => { const s = window.fn.state(); return { sig: s.sig, kind: s.kind, print: s.print, address: s.address, prints: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print).join(), field: document.getElementById('custom-in').value, sub: (document.getElementById('sub3') || {}).textContent || '' }; });
   };
   {
-    // [typed, the surface, its address, its print, its prints]
+    // [typed, the surface, its address, its print, its prints] (the Clocks stand on a rosette that has the Jets since Fri 11 Dec 2026: a scroll in each wedge)
     const rows = [
-      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops,waves'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops,waves'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops,waves'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops,waves'],
-      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops,waves'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops,waves'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops,waves'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops,waves'],
-      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops,waves'],
+      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops,waves,clocks'],
+      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops,waves,clocks'],
+      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops,waves,clocks'],
     ];
     const wrong = [], fields = [];
     for (const [text, sig, address, print, prints] of rows) {
@@ -10850,7 +10850,7 @@ section('the rosettes', async () => {
       if (!(g.sig === sig && g.kind === 'E' && g.address === address + '&print=' + print + (print === 'scrolls' ? '&marks=0' : '') && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
     }
     ok(wrong.length === 0, 'a signature that ends in a dot is a rosette: 5. *5. . *. (12). 7• s3. *6. open as 5• ∗5• • ∗• (12)• 7• ∗3• ∗6•, each flat and rigid, with the Jets, and a short address names it and its print (k=5.&print=jets, k=.12.&print=jets)', wrong.length ? `(${wrong.join('; ')})` : `(the field reads ${fields.slice(0, 5).join(' ')})`);
-    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens in Scrolls, the first of the two prints of figures its list holds, bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
+    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens in Scrolls, the first of the two prints of figures its list holds (and it has no Clocks either, which stand on the fluid\'s piece), bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
   }
 
   // -- its prints, and no others (the Jets, two prints of figures and the Ripples)
@@ -10866,8 +10866,8 @@ section('the rosettes', async () => {
     const f = await state(R);
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
-    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no waves clocks:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
-      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Ripples, and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for; the Geodesics left the page on Fri 11 Dec), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no waves clocks' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Ripples, and, since Fri 11 Dec 2026, the Clocks, a scroll in each of its wedges; and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for; the Geodesics left the page on Fri 11 Dec), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
   // -- the hand: the point is tied to the middle of the picture by a leash (2.304, the same at every zoom), and a
@@ -18818,7 +18818,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 14);
 
-section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which has an animation component ... much simpler animation ... like the bucket slowly filling up, and then emptying from the other side ... add another layer that\'s there specifically to illustrate animation symmetry"): the Clocks print, a comma in every copy of the surface\'s piece, which has an assignment\'s law exactly', async () => {
+section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which has an animation component ... much simpler animation ... like the bucket slowly filling up, and then emptying from the other side ... add another layer that\'s there specifically to illustrate animation symmetry"): the Clocks print, a scroll in every copy of the surface\'s piece, which has an assignment\'s law exactly', async () => {
   const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
   const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
   const R = (v) => Math.round(100 * v) / 100;
@@ -18836,7 +18836,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     };
   });
   const press = async (pg, sel, n = 6) => { await pg.click(sel); await waitFrames(pg, n); };
-  // THE LAW, read off the screen: the commas' canvas at the time t, carried by the generator whose row the pointer is
+  // THE LAW, read off the screen: the scrolls' canvas at the time t, carried by the generator whose row the pointer is
   // on (the page's own map of the canvas, fn.tcCarry), against the canvas a part τ of the period earlier, its inks
   // moved on as the generator moves the colours. `plain`: the same with no time and no colours, which must differ.
   const lawOnScreen = (pg, gen, reach) => pg.evaluate(({ gen, reach }) => {
@@ -18851,7 +18851,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     const cat1 = (d, x, y) => {
       if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) return null;
       const i = 4 * (y * cv.width + x), a = d[i + 3];
-      // (an empty comma is white at a tenth, which is 26 or 27; anything between is an outline, the soft edge of a
+      // (an empty scroll is white at a tenth, which is 26 or 27; anything between is an outline, the soft edge of a
       // shape, or a dot: not judged)
       if (a === 0) return 'bg';
       if (a >= 22 && a <= 31) return 'body';
@@ -18882,10 +18882,10 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     window.fn.clocks(null);
     return { looked, differ, plain, full, time, m, col, n, what: row.what };
   }, { gen, reach });
-  const lawSaid = (l) => (l ? `${l.what} at ${l.time}/${l.m} of the period, colours +${l.col}: ${l.looked} places on commas, ${l.differ} differ (${l.plain} with no time and no colours), ${l.full} full` : 'no map');
+  const lawSaid = (l) => (l ? `${l.what} at ${l.time}/${l.m} of the period, colours +${l.col}: ${l.looked} places on scrolls, ${l.differ} differ (${l.plain} with no time and no colours), ${l.full} full` : 'no map');
   const lawHolds = (l, costs = true) => !!l && l.looked >= 150 && l.full >= 20 && l.differ <= 0.03 * l.looked && (!costs || l.plain >= 0.2 * l.looked);
 
-  // -- the list: the Clocks under the Jets; chosen, the page draws commas and no fluid
+  // -- the list: the Clocks under the Jets; chosen, the page draws scrolls and no fluid
   const { ctx, page: D } = await open(desk, 'k=*632&print=jets', true, true);
   await settled(D);
   await press(D, '#print-pick', 3);
@@ -18895,7 +18895,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   const a = await clk(D);
   ok(a0.listed[0] === 'jets:Jets' && a0.listed[a0.listed.length - 1] === 'clocks:Clocks' && a0.listed.length === 8 && a.print === 'clocks' && /(^|&)print=clocks(&|$)/.test(a.address) && a.on && a.canvas && !a.fluid
       && a.copies > 50 && a.drawn > 40 && a.index === 1 && a.classes.length === 1 && a.problem === '' && a.body > 200,
-    'the list of prints has "Clocks" at its foot, the ninth, above the key Time + Color; chosen, the page draws a comma in every copy of the surface\'s piece on a canvas of its own (no fluid), all of one kind while no assignment is on, and the address says print=clocks',
+    'the list of prints has "Clocks" at its foot, the last of its eight, above the key Time + Color; chosen, the page draws a scroll in every copy of the surface\'s piece on a canvas of its own (no fluid), all of one kind while no assignment is on, and the address says print=clocks',
     `(${a0.listed.slice(-3).join(', ')}; ${a.copies} copies, ${a.drawn} drawn; ${a.classes.length} kind; ${R(a.ms)} ms a frame; ${a.address})`);
 
   // -- the animation: the bucket fills from nothing in the first half of the period and empties in the second, and it runs
@@ -18905,7 +18905,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   const r1 = await clk(D); await D.waitForTimeout(700); const r2 = await clk(D);
   ok(fills[0] === 0 && fills[6] === 0 && fills[1] > 0 && fills[2] > fills[1] && fills[3] > fills[2] && fills[4] < fills[3] && fills[5] < fills[4] && fills[5] > 0
       && r2.t > r1.t + 0.4 && r2.t < r1.t + 1.4 && a.period === 6,
-    'a comma is empty at the turn of the period, fills through its first half, is full at the half, and empties through the second (the full part of the picture at 0, ⅛, ¼, ½, ¾, ⅞ and 1 of the period); and the print runs by itself, one period in 6 s',
+    'a scroll is empty at the turn of the period, fills through its first half, is full at the half, and empties through the second (the full part of the picture at 0, ⅛, ¼, ½, ¾, ⅞ and 1 of the period); and the print runs by itself, one period in 6 s',
     `(full: ${fills.join(', ')}; the print's time went from ${R(r1.t)} to ${R(r2.t)} s in 0.7 s)`);
 
   // -- an assignment: the key Time + Color is in the list for the Clocks too, and the card sets offsets as for the Jets
@@ -18924,7 +18924,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   await D.hover('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(D, 6);
   const lawFree = await lawOnScreen(D, 1, 9);
   ok(lawHolds(lawT) && lawHolds(lawFree, false) && lawFree.plain <= 0.03 * lawFree.looked,
-    'THE LAW, read off the screen: the commas across the mirror a, half a period earlier, are the commas here (and at the same moment they are not); across b, which costs nothing, they are the same at the same moment',
+    'THE LAW, read off the screen: the scrolls across the mirror a, half a period earlier, are the scrolls here (and at the same moment they are not); across b, which costs nothing, they are the same at the same moment',
     `(a: ${lawSaid(lawT)}; b: ${lawSaid(lawFree)})`);
 
   // -- colours: b moves every colour one on; the law across b is the other ink
@@ -18937,7 +18937,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   await D.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(D, 6);
   const lawCT = await lawOnScreen(D, 0, 9);
   ok(c.text === 'c2.0.1.0_t2.1.0.1' && c.index === 4 && new Set(c.classes.map((k) => k.c)).size === 2 && lawHolds(lawC) && lawC.col === 1 && lawHolds(lawCT) && lawCT.col === 0,
-    'two colours, b moving each one on: four kinds of copy in two inks; across b a comma has the other ink at the same moment, and across a the same ink half a period later',
+    'two colours, b moving each one on: four kinds of copy in two inks; across b a scroll has the other ink at the same moment, and across a the same ink half a period later',
     `(${c.text}; ${c.index} kinds; b: ${lawSaid(lawC)}; a: ${lawSaid(lawCT)})`);
 
   // -- the Jets and the Clocks count the copies alike: there and back, the copy under the middle keeps its kind
@@ -18947,8 +18947,8 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   await D.evaluate(() => window.fn.setPrint('clocks')); await D.waitForFunction(() => window.fn.clocks().on && window.fn.clocks().drawn > 0, null, { timeout: 8000 }).catch(() => null);
   const m2 = (await clk(D)).mid;
   ok(j1.print === 'jets' && j1.index === 4 && !j1.clocks && /the fluid runs on 4 copies/.test(j1.note) && m1 && m2 && m1.vi === m2.vi && Math.hypot(m1.x - m2.x, m1.y - m2.y) < 1,
-    'the same assignment under the Jets (their fluid runs on four copies; the commas are gone) and back under the Clocks: the comma in the middle is of the kind it was',
-    `(under the Jets: index ${j1.index}, "${j1.note}"; the middle comma's kind ${m1 ? m1.vi : '-'} before and ${m2 ? m2.vi : '-'} after)`);
+    'the same assignment under the Jets (their fluid runs on four copies; the scrolls are gone) and back under the Clocks: the scroll in the middle is of the kind it was',
+    `(under the Jets: index ${j1.index}, "${j1.note}"; the middle scroll's kind ${m1 ? m1.vi : '-'} before and ${m2 ? m2.vi : '-'} after)`);
   await ctx.close();
 
   // -- the hyperbolic plane and the sphere
@@ -18963,7 +18963,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     const phs = h.classes.map((k) => k.ph).sort((x, y) => x - y), thirds = phs.length === 3 && Math.abs(phs[1] - phs[0] - 1 / 3) < 1e-6 && Math.abs(phs[2] - phs[1] - 1 / 3) < 1e-6;
     ok(h.on && h.index === 3 && thirds && h.drawn > 30 && h.copies > 100 && h.ms < 25 && lawHolds(lawH),
       'in the disc, 3333 with a third of a turn costing a third of the period: three kinds of copy, a third of the period apart, the far ones as dots; and the law holds on the screen across that turn',
-      `(${h.copies} copies: ${h.drawn} commas and ${h.dots} dots, ${R(h.ms)} ms a frame; ${lawSaid(lawH)})`);
+      `(${h.copies} copies: ${h.drawn} scrolls and ${h.dots} dots, ${R(h.ms)} ms a frame; ${lawSaid(lawH)})`);
     await c2.close();
     const { ctx: c3, page: S } = await open(desk, 'k=*532&print=clocks&tc=c2.1.1.1', true, true);
     await settled(S);
@@ -18973,7 +18973,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     await S.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(S, 6);
     const lawS = await lawOnScreen(S, 0, 0.9);
     ok(sp.on && sp.index === 2 && sp.copies === 120 && sp.drawn > 30 && sp.drawn < 100 && lawHolds(lawS) && lawS.col === 1,
-      'on the globe, ∗532 with every mirror moving the colours on: the 120 copies, those of the near side drawn, in two inks; and across a mirror a comma has the other ink',
+      'on the globe, ∗532 with every mirror moving the colours on: the 120 copies, those of the near side drawn, in two inks; and across a mirror a scroll has the other ink',
       `(${sp.copies} copies, ${sp.drawn} drawn; ${lawSaid(lawS)})`);
     await c3.close();
   }
@@ -18993,17 +18993,17 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     ok(k0.on && k0.drawn > 20 && !/cusp/.test(k0.note) && open1.length > 0 && k1.index === 2 && k1.classes.length === 2 && k1.tcProblem === '' && k1.text !== ''
         && /cusp/.test(k2.note) && k2.index === 1 && k2.jets > 0,
       'on a surface with a cusp (23∞) the Clocks take an offset in time (two kinds of copy), which the Jets cannot yet: under the Jets the card says so, and the Jets run without it',
-      `(the Clocks: ${k0.drawn} commas; offsets open for the generators ${open1.join(' ')}; then ${k1.text}, ${k1.index} kinds; under the Jets: "${k2.note}", ${k2.jets} jets)`);
+      `(the Clocks: ${k0.drawn} scrolls; offsets open for the generators ${open1.join(' ')}; then ${k1.text}, ${k1.index} kinds; under the Jets: "${k2.note}", ${k2.jets} jets)`);
     await c4.close();
   }
 
-  // -- a frieze's ring shows each comma once; a phone; and a slider, under which the kinds stay
+  // -- a frieze's ring shows each scroll once; a phone; and a slider, under which the kinds stay
   {
     const { ctx: c5, page: F } = await open(desk, 'k=22i&print=clocks', true, true);
     await settled(F);
     await F.waitForFunction(() => window.fn.clocks().on && window.fn.clocks().drawn > 0, null, { timeout: 8000 }).catch(() => null);
     const f = await clk(F);
-    ok(f.on && f.drawn > 4 && f.copies < 200 && f.ms < 25, 'a frieze (22∞), whose chart winds the plane round a ring: each comma is drawn once, inside the frieze\'s strip', `(${f.copies} copies, ${f.drawn} drawn, ${R(f.ms)} ms a frame)`);
+    ok(f.on && f.drawn > 4 && f.copies < 200 && f.ms < 25, 'a frieze (22∞), whose chart winds the plane round a ring: each scroll is drawn once, inside the frieze\'s strip', `(${f.copies} copies, ${f.drawn} drawn, ${R(f.ms)} ms a frame)`);
     await c5.close();
     const { ctx: c6, page: P } = await open(phone, 'k=2223&print=clocks&tc=c2.0.1.0_t2.0.0.1', true, true);
     await settled(P);
@@ -19026,9 +19026,164 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     });
     const p2 = await clk(P);
     ok(p1.on && p1.index === 4 && p1.drawn > 10 && !!swept && swept.index.join() === '4' && swept.problems.length === 0 && swept.least > 5 && p2.index === 4,
-      'on a phone, 2223 with two colours and a period cut in two: four kinds of copy; and while a cut\'s Length and Twist are drawn along there are four kinds at every step, with nothing refused and commas on the picture throughout',
-      `(${p1.drawn} commas at first; along the sliders: kinds ${swept ? swept.index.join(',') : '-'}, refused ${swept ? swept.problems.length : '-'}, the fewest commas ${swept ? swept.least : '-'})`);
+      'on a phone, 2223 with two colours and a period cut in two: four kinds of copy; and while a cut\'s Length and Twist are drawn along there are four kinds at every step, with nothing refused and scrolls on the picture throughout',
+      `(${p1.drawn} scrolls at first; along the sliders: kinds ${swept ? swept.index.join(',') : '-'}, refused ${swept ? swept.problems.length : '-'}, the fewest scrolls ${swept ? swept.least : '-'})`);
     await c6.close();
+  }
+});
+
+section('his notes of Fri 11 Dec 2026 on the Clocks (11:43 "I want to avoid this kind of sharp angles"; 11:54, of 2∗ on the globe, "when I\'m scrolling things are appearing and disappearing"; 12:04, of 24∞, "I\'m seeing a lot of ghosting ... This kind of thing should be caught automatically"; 12:04, of 23∞, "The rim is blinking weirdly") and on Time + Color (10:29, of 4•, "There is a generator. It\'s a quarter turn"; 10:30, of ∞∞, "it just stretches things ... visually there is no change")', async () => {
+  const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
+  const R = (v) => Math.round(100 * v) / 100;
+  const frame = (pg) => pg.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(1))));
+  // what a frame says: the Clocks' own state, the pane's blur, the page's meters of ghosts and pops
+  const read = (pg) => pg.evaluate(() => {
+    const c = window.fn.clocks(), b = window.fn.motion.blurInfo() || {}, f = window.fn.fidelity.get();
+    return { on: c.on, drawn: c.drawn || 0, dots: c.dots || 0, copies: c.copies || 0, shutter: c.shutter || '', pops: c.pops || 0, lost: c.lost || 0, blur: !!b.blurActive, ghosts: parseInt((window.fn.fidelity.mark() || {}).ghostText || '', 10) || 0, fpops: f.pops || 0, ms: c.ms || 0, problem: c.problem || '' };
+  });
+  // a drag to and fro along a slanted line, one step of the hand a frame, from a place off the middle
+  const drag = async (pg, step, frames) => {
+    const box = await (await pg.$('#stage2')).boundingBox(), small = Math.min(box.width, box.height), cx = box.x + box.width / 2 - 0.12 * small, cy = box.y + box.height / 2 - 0.1 * small;
+    const per = Math.max(3, Math.min(14, Math.floor((0.33 * small) / step))), seen = [];
+    await pg.mouse.move(cx, cy); await pg.mouse.down();
+    for (let i = 1; i <= frames; i++) { const leg = Math.floor((i - 1) / per), k = (i - 1) % per + 1, off = leg % 2 ? per - k : k; await pg.mouse.move(cx + step * off * 0.86, cy + step * off * 0.5); await frame(pg); seen.push(await read(pg)); }
+    await pg.mouse.up();
+    return seen;
+  };
+  const up = async (pg) => { await pg.waitForFunction(() => window.fn.clocks().on && (window.fn.clocks().drawn || 0) + (window.fn.clocks().dots || 0) > 0, null, { timeout: 8000 }).catch(() => null); await waitFrames(pg, 4); };
+  const rest = async (pg) => { await pg.waitForFunction(() => !window.fn.clocks().baked, null, { timeout: 5000 }).catch(() => null); await pg.waitForTimeout(700); };
+
+  // -- 2∗ on the globe, the view he had: every copy that faces the eye has its scroll, cut off at the limb; none is
+  // left out for a point of it behind the globe. And as the globe turns there are scrolls at every frame.
+  {
+    const { ctx, page: G } = await open(desk, 'k=2*&print=clocks&marks=0&v=0.2493405_-0.5941044_-0.5711376_0.5085971&z=0.918', true, true);
+    await settled(G); await up(G);
+    const g0 = await read(G);
+    const ink0 = await G.evaluate(() => { const cv = document.getElementById('clocks'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 8) n++; return n / (d.length / 16); });
+    await G.evaluate(() => window.fn.fidelity.reset());
+    const slow = await drag(G, 5, 60);
+    await rest(G);
+    await G.evaluate(() => window.fn.fidelity.reset());
+    const fast = await drag(G, 26, 42);
+    await rest(G);
+    const g1 = await read(G), own = fast.filter((x) => x.shutter === 'own').length, least = Math.min(...slow.map((x) => x.drawn), ...fast.map((x) => x.drawn));
+    ok(g0.on && g0.copies === 4 && g0.drawn >= 2 && ink0 > 0.05 && least >= 2 && slow[slow.length - 1].pops === 0,
+      '2∗ on the globe, as he had it when he said that things were appearing and disappearing: of its four scrolls those that reach the side facing the eye are drawn (two of them here, or three), each cut off where the globe ends (none was drawn there before: every one of them had a point behind the globe, and a scroll with such a point was left out whole); and while the globe is turned there are scrolls at every frame',
+      `(${g0.drawn} of ${g0.copies} drawn at rest, ${R(100 * ink0)}% of the picture under them; the fewest in a frame of the turn: ${least})`);
+    // (a good part of the frames, not most: on a machine with ten browsers at work a frame that is late goes without)
+    ok(own >= 0.3 * fast.length && fast.every((x) => x.shutter !== 'own' || x.blur) && fast[fast.length - 1].ghosts <= 2 && g1.shutter === '',
+      'and turned fast it goes through a shutter, which is the Clocks\' own on the sphere (the pane has none there for a picture drawn in two dimensions): the page\'s meter counts no ghosts, and when the hand lets go the sharp picture is back',
+      `(${own} of ${fast.length} frames through it; ${fast[fast.length - 1].ghosts} ghosts counted; ${R(Math.max(...fast.map((x) => x.ms)))} ms the slowest frame's drawing)`);
+    await ctx.close();
+  }
+
+  // -- 24∞, where he saw the ghosting: under a fast drag the scrolls are in the pane's own blurred picture, with the
+  // marks; no ghosts; no copy comes or goes at once; let go, the sharp picture is back on the Clocks' canvas
+  {
+    const { ctx, page: K } = await open(desk, 'k=24i&print=clocks&marks=0', true, true);
+    await settled(K); await up(K);
+    await K.evaluate(() => window.fn.fidelity.reset());
+    const fast = await drag(K, 26, 42);
+    await rest(K);
+    const k1 = await read(K), pane = fast.filter((x) => x.shutter === 'pane' && x.blur).length, end = fast[fast.length - 1];
+    // (a good part of the frames, and no frame that the pane blurred without the scrolls in its picture)
+    ok(pane >= 0.3 * fast.length && fast.filter((x) => x.blur && x.shutter !== 'pane').length <= 2 && end.ghosts <= 2 && end.pops === 0 && k1.shutter === '' && k1.drawn > 20,
+      '24∞ dragged fast, where he saw "a lot of ghosting": the scrolls go through the picture\'s own shutter with everything else that moves (they are drawn onto the pane\'s canvas, and blurred there), the meter counts no ghosts, no copy comes or goes at once, and the sharp picture is back when the hand lets go',
+      `(${pane} of ${fast.length} frames through the shutter; ${end.ghosts} ghosts; ${end.pops} copies came or went; ${R(Math.max(...fast.map((x) => x.ms)))} ms the slowest frame's drawing)`);
+    await ctx.close();
+  }
+
+  // -- 23∞ at the cusp, the view he had: dragged slowly, no copy large enough to see comes or goes at once (the
+  // view's own count, which the page's meter of pops is told of), and the meter counts no pop
+  {
+    const { ctx, page: C } = await open(desk, 'k=23i&p=012&c=&print=clocks&marks=0&v=0_0.5896995161_2.0374437219_-1.2958876722', true, true);
+    await settled(C); await up(C);
+    const c0 = await read(C);
+    await C.waitForTimeout(600);
+    await C.evaluate(() => window.fn.fidelity.reset());
+    const slow = await drag(C, 2.5, 80), end = slow[slow.length - 1];
+    await rest(C);
+    ok(c0.drawn > 50 && c0.dots > 300 && end.pops === c0.pops && end.lost === c0.lost && end.fpops === 0 && Math.min(...slow.map((x) => x.drawn + x.dots)) > 0.6 * (c0.drawn + c0.dots),
+      '23∞ with the cusp in the picture, as he had it when "the rim is blinking": dragged slowly, no copy large enough to see comes or goes at once, and the page\'s meter counts no pop (the copies are walked from the largest down, so that what is left out is the smallest; a scroll too small to draw is a dot that fades out by its size)',
+      `(${c0.drawn} scrolls and ${c0.dots} dots at rest; ${end.pops - c0.pops} copies came or went in ${slow.length} frames; ${end.fpops} pops on the meter; the fewest things drawn in a frame: ${Math.min(...slow.map((x) => x.drawn + x.dots))})`);
+    await ctx.close();
+  }
+
+  // -- every chart has its scrolls: the surfaces with one copy and two, the sphere's three charts, a rosette's three
+  {
+    const got = [];
+    for (const hash of ['k=1&print=clocks&marks=0', 'k=x&print=clocks&marks=0', 'k=2*&print=clocks&marks=0&chart=stereo', 'k=2*&print=clocks&marks=0&chart=peirce', 'k=*532&print=clocks&marks=0&chart=peirce',
+      'k=4.&print=clocks&marks=0', 'k=4.&print=clocks&marks=0&chart=logpolar', 'k=4.&print=clocks&marks=0&chart=riemann', 'k=1.&print=clocks&marks=0', 'k=*442&print=clocks&marks=0&chart=riemann']) {
+      const { ctx, page: P } = await open(desk, hash, true, true);
+      await settled(P); await up(P);
+      const p = await read(P), print = (await P.evaluate(() => window.fn.state().print));
+      got.push({ hash, print, ...p });
+      await ctx.close();
+    }
+    const bad = got.filter((x) => x.print !== 'clocks' || !x.on || x.problem || !(x.drawn + x.dots > 0));
+    ok(bad.length === 0,
+      'the Clocks stand on every one of these: the sphere with no symmetry (one scroll) and the sphere of one cross-cap (two), which had none; 2∗ and ∗532 in the stereographic chart and in Peirce\'s square, where a scroll that the chart tears is drawn in every tile it lies in; a rosette in its three charts, which had no Clocks at all; and a wallpaper on Riemann\'s sphere',
+      `(${got.map((x) => `${x.hash.replace(/^k=|&print=clocks&marks=0/g, '').replace('&chart=', ' ')}: ${x.drawn}`).join('; ')}${bad.length ? '; WRONG: ' + bad.map((x) => x.hash + ' ' + x.print + ' "' + x.problem + '"').join(', ') : ''})`);
+  }
+
+  // -- 4•: its quarter turn is a generator; the card lists it and offers the periods it can take (the others are gray,
+  // as his note of 11:36 asked and another session built); an offset gives kinds of copy to the Clocks and to the Jets
+  {
+    const { ctx, page: Q } = await open(desk, 'k=4.&print=clocks&marks=0', true, true);
+    await settled(Q); await up(Q);
+    await Q.evaluate(() => window.fn.tcCard('time')); await waitFrames(Q, 8);
+    const card = () => Q.evaluate(() => {
+      const pop = document.getElementById('tc-pop');
+      return {
+        open: !!pop && !pop.hidden, gens: [...pop.querySelectorAll('.tc-gen')].map((g) => g.querySelector('.tc-what').textContent.trim()),
+        chips: [...pop.querySelectorAll('.tc-row .tc-chip[data-act="m"]')].map((b) => ({ v: b.dataset.val, gray: b.getAttribute('aria-disabled') === 'true', why: b.dataset.none ? b.title : '' })),
+        note: (document.getElementById('tc-note') || {}).textContent || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print).join(','),
+      };
+    });
+    const c0 = await card(), gray = c0.chips.filter((x) => x.gray).map((x) => x.v).join(','), free = c0.chips.filter((x) => !x.gray).map((x) => x.v).join(',');
+    await Q.click('#tc-pop [data-act="time"][data-gen="0"][data-val="1"]').catch(() => null);
+    await Q.waitForFunction(() => window.fn.clocks().index === 2, null, { timeout: 6000 }).catch(() => null);
+    const q1 = await Q.evaluate(() => ({ index: window.fn.clocks().index, text: window.fn.tc().text, problem: window.fn.tc().info.problem, drawn: window.fn.clocks().drawn }));
+    await Q.evaluate(() => { window.fn.tc('t4.1'); window.fn.setPrint('jets'); });
+    await Q.waitForFunction(() => window.fn.tc().index === 4 && window.fn.jets().jets.length > 0, null, { timeout: 12000 }).catch(() => null);
+    const q2 = await Q.evaluate(() => ({ print: window.fn.state().print, index: window.fn.tc().index, problem: window.fn.tc().info.problem, jets: window.fn.jets().jets.length }));
+    ok(c0.open && c0.gens.length === 1 && /4-fold rotation/.test(c0.gens[0]) && !/no generators/.test(c0.note) && /(^|,)clocks(,|$)/.test(c0.listed) && free === '2,4,6,8,12' && gray === '3,5' && c0.chips.filter((x) => x.gray).every((x) => /^No offsets in \w+ of the period on this surface/.test(x.why))
+        && q1.index === 2 && q1.problem === '' && q1.drawn === 4 && q2.print === 'jets' && q2.index === 4 && q2.problem === '' && q2.jets > 0,
+      '4•: the card lists its generator, the quarter turn (it said "This surface has no generators to give offsets to"), with the periods it can take, ÷2, 4, 6, 8, 12; ÷3 and ÷5, which no offset fits, are gray and say so; half a period for the turn gives the Clocks two kinds of copy, and a quarter gives the Jets four',
+      `(generators: ${c0.gens.join(', ')}; open ${free}, gray ${gray}: "${(c0.chips.find((x) => x.gray) || {}).why}"; then ${q1.text}: ${q1.index} kinds of ${q1.drawn} scrolls; under the Jets t4.1: index ${q2.index}, ${q2.jets} jets)`);
+    await ctx.close();
+  }
+
+  // -- ∞∞ under the Jets: an offset put on changes the picture no more than a few frames of its own motion do. (The
+  // fields were kept as they lay in their textures and laid over a torus twice as long: every eddy twice as long.)
+  {
+    const { ctx, page: F } = await open(desk, 'k=ii&print=jets', true, true);
+    await settled(F);
+    await F.waitForFunction(() => { const fl = window.fn.fluid(); return fl.ready && fl.active && window.fn.jets().jets.length > 0; }, null, { timeout: 20000 }).catch(() => null);
+    await F.waitForTimeout(6000);
+    // (the picture as numbers: the stage's layers put together, small)
+    const grab = () => F.evaluate(() => {
+      const stage = document.querySelector('#stage2'), c = document.createElement('canvas'); c.width = 200; c.height = Math.round(200 * stage.clientHeight / stage.clientWidth);
+      const g = c.getContext('2d'); g.fillStyle = '#131317'; g.fillRect(0, 0, c.width, c.height);
+      const layers = [...stage.querySelectorAll('canvas')].filter((e) => !e.hidden && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none');
+      layers.sort((a, b) => (Number(getComputedStyle(a).zIndex) || 0) - (Number(getComputedStyle(b).zIndex) || 0));
+      for (const e of layers) { try { g.drawImage(e, 0, 0, c.width, c.height); } catch { /* nothing to give */ } }
+      return Array.from(g.getImageData(0, 0, c.width, c.height).data);
+    });
+    const diff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i += 4) t += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return t / (a.length / 4) / 3; };
+    const usual = [];
+    for (let k = 0; k < 3; k++) { const a = await grab(); await waitFrames(F, 3); usual.push(diff(a, await grab())); }
+    const before = await grab();
+    await F.evaluate(() => window.fn.tc('t2.1'));
+    await waitFrames(F, 3);
+    const across = diff(before, await grab());
+    await F.waitForFunction(() => window.fn.tc().index === 2, null, { timeout: 8000 }).catch(() => null);
+    const f1 = await F.evaluate(() => ({ index: window.fn.tc().index, problem: window.fn.tc().info.problem }));
+    const most = Math.max(...usual);
+    ok(f1.index === 2 && f1.problem === '' && most > 0.5 && across < 1.5 * most + 1.5,
+      '∞∞ under the Jets, the offset +1 put on its slide: the picture right after is no farther from the picture right before than two pictures a few frames apart are when nothing is changed (it was twice as far: the fluid\'s fields were laid over a torus twice as long as they had been made for, and every eddy was stretched to twice its length)',
+      `(a few frames apart with nothing changed: ${usual.map(R).join(', ')} of 255 a pixel; across the click: ${R(across)}; then index ${f1.index})`);
+    await ctx.close();
   }
 });
 

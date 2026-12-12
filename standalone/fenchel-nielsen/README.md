@@ -15311,8 +15311,8 @@ whatever an address says. The fluid can still be told otherwise through the page
 - **The film to the floor everywhere**: without mirrors a hyperbolic film is within twice the measure's floor of
   its law, a sphere's within 12 to 24 hundredths of its half-period change, `2222` within 15 (the tables above).
 - **A readout in the card** of how well the film comes round.
-- **Surfaces with a cusp or a funnel** ("Not yet on a surface with a cusp or a funnel"), the rosettes (no
-  generators), `∗238c` (it has a colouring of its own), and any assignment whose piece is too large for the
+- **Surfaces with a cusp or a funnel** ("Not yet on a surface with a cusp or a funnel"), `∗238c` (it has a
+  colouring of its own), and any assignment whose piece is too large for the
   fluid, has more than its walls, or does not close: nine copies of `3333`'s, four of `22222`'s at some shapes,
   a surface of several handles.
 - **More than 24 copies**; a period other than 6 s; the colours chosen by hand.
@@ -15322,9 +15322,54 @@ whatever an address says. The fluid can still be told otherwise through the page
 - **A subgroup selector** (his note of Wed 9 Dec, 17:18): a colouring is given here by its generators' values,
   not picked from a list of subgroups.
 
+### His notes of Fri 11 Dec 2026 on the card and the key
+
+> (10:29) for the rosette 4-dot. it says this surface has no generators to give offsets to. ... There is a
+> generator. It's a quarter turn, so it makes sense to give the time, it makes sense to give the time offsets to
+> that surface as well.
+
+> (10:30) When I'm adding time offsets, my scale jumps. It shouldn't jump. Right now I'm looking at infinite,
+> infinity, and when I add plus one, it just stretches things. maybe make it-- find a way to make it so that
+> visually there is no change. I don't want these jumps when I click plus one on the translation.
+
+> (10:32) Also, something is wrong with the scale. I'm on the infinity, infinity, and I pressed play, so the film
+> tab is just scrolling to the left. When I modify the time signature, it feels like, yeah, things stretch. The
+> time stretches. So find a way to make sure that I can press play and, modifying the time and color controls,
+> there is no apparent change in what is being shown.
+
+(His notes of 11:36, a period with no settings is gray, and 11:42, drawings for the two words, were built by
+another session: "Time + Color: a period with nothing to set is gray" and "Drawings for the words Time + Color and
+Viscosity", below.)
+
+- **A rosette has its generators** (`tcGroup`, `src/tc-kernel.js`): its turn, or its two mirrors; the group is the
+  rosette's few symmetries about its point, with no slides. `4•` has the quarter turn, with offsets in halves and
+  quarters of the period; `∗4•` two mirrors. Under an assignment the fluid runs on the same square with the
+  symmetries that cost nothing alone, a rosette of its own (`planOf`); the engine holds no rosette's fluid to the
+  law yet (the jets alone lay it down). The class: every rosette `n•` and `∗n•` that the fluid can run on (twelve
+  symmetries at most); and the sphere of one cross-cap, `×`, whose one symmetry, the map to the point opposite,
+  was missing for the same kind of reason (its wall is the great circle all round the piece's point, which the
+  chart round that point does not hold). The Clocks stand on all of them. A surface with no symmetry at all (the
+  sphere `1`, the rosette `•`) has a group of one element, and its card says "This surface has no generators to
+  give offsets to", as it said of every rosette.
+- **No stretch** (`tcLatticeRemap`, `src/fluid-domain-splats.js`; `setDomain`, `src/fluid-gl.js`). With an offset on
+  a slide, the torus of the symmetries that cost nothing is a whole number of the surface's own tori. The fluid's
+  fields were kept as they lay in their textures, and the textures were laid over the larger torus: on `∞∞` with
+  +1 of two, every eddy twice as long. Now the old fields are laid over the new torus as they lie on the surface,
+  again and again: old place = (a matrix of whole numbers) × new place, in the tori's own coordinates, by the
+  engine's own remap pass. The picture right after the click is then the picture right before, to the grid's
+  fineness. With offsets taken away a part of the old fields is kept at its own size, and the rest of the picture
+  changes as it must. Measured on `∞∞` (the mean difference of a pixel, of 255, between two looks three frames
+  apart): 7 with nothing changed; across the click 13 before, 7 now. Under Play the same pass runs; my measure
+  there is too coarse to show it (16 either way), and I looked at the two stills: eight eddies round the ring
+  before and after.
+
+Not done of that morning's notes: 10:23 (skips while `632`'s Jets scroll with a time offset: the engine's), and
+11:27, with 15:38 that afternoon (the Paisley of the Unfold as the Commas print's figure: "Clocks", "Not built").
+
 ### Checks
 
-- Unit: `test/tc-group.test.js` (9), `test/tc-kernel.test.js` (7), `test/tc-carry.test.js` (12),
+- Unit: `test/tc-group.test.js` (9), `test/tc-kernel.test.js` (10: with the rosettes, the sphere of one cross-cap
+  and the tori of a change of offsets), `test/tc-carry.test.js` (12),
   `test/tc-ui.test.js` (9), `test/tc-hold.test.js` (6: what the fluid's piece hands the hand is the law the jets
   are laid by, on the plane, the hyperbolic plane and the sphere; the ring of kept pictures; the wiring),
   `test/tc-over.test.js` (4: where the generator that is
@@ -15357,21 +15402,109 @@ whatever an address says. The fluid can still be told otherwise through the page
 animations; and a new print with a simple animation, after the Animated Groups site's own.)
 
 **Now.** The list of prints has **Clocks**, at its foot, above the key Time + Color. In every copy of the surface's
-piece stands one comma,
-and each comma fills and empties once a period (6 s): empty at the turn of the period, full at the half. It takes
-the assignment of Time + Color, whose key stands in the list for it as for the Jets: the comma of the copy
-$g\cdot(\text{piece})$ has the colour $\sigma(g)$ carries the first colour to, and does at the time $t$ what the home
-copy's did at $t - \tau(g)T/m$. Nothing in it is a fluid, so the picture has the law exactly, at every moment.
-Address: `print=clocks`, with `tc=` as under the Jets.
+piece stands one scroll, the Scrolls print's own figure, and each scroll fills and empties once a period (6 s): empty
+at the turn of the period, full at the half. It takes the assignment of Time + Color, whose key stands in the list
+for it as for the Jets: the scroll of the copy $g\cdot(\text{piece})$ has the colour $\sigma(g)$ carries the first
+colour to, and does at the time $t$ what the home copy's did at $t - \tau(g)T/m$. Nothing in it is a fluid, so the
+picture has the law exactly, at every moment. Address: `print=clocks`, with `tc=` as under the Jets.
 
-### The animation is the Animated Groups site's
+### His notes on the first version (Fri 11 Dec 2026), and what became of each
 
-`docs/js/motif.js` has the two that site settled on, and its reasons. The one taken is its **"comma, one-way
-wipe"**, which is the bucket he remembered: a line crosses the comma from base to brim once in each half of the
-period, always the same way; in the first half the colour is behind the line (the bucket fills), in the second
-ahead of it (it empties from the other side). Every moment of the period looks different from every other, and
-the round has no seam. The comma has no symmetry of its own, so a turned copy looks turned and a mirrored copy
-mirrored. `src/clocks.js`: `COMMA`, `wipeLine`, `wipePoly`.
+The first version drew the Animated Groups site's comma. He looked at it on his iPad and his phone that morning:
+
+> (11:01) The commas look kind of ugly. Use the scrolls under clocks, the animated clocks. Use the sprite from the
+> scrolls pattern rather commas
+
+> (11:43) The two-star comma view. The commas are quite blocky. I think I'm removing them, replacing them with
+> swirls. But generally I want to avoid this kind of sharp angles in my visualization.
+
+> (11:48) the animated clocks for the 3333 are actually, you can see on my phone, visible jerkiness. It's 58 frames
+> per second, so I... this shouldn't happen.
+
+> (11:54) I'm looking at the two star in the comma animation and when I'm scrolling things are appearing and
+> disappearing.
+
+> (12:04) I'm doing the 2-4 Infinity with animated commas and I'm seeing a lot of ghosting. ... This kind of thing
+> should be caught automatically.
+
+> (12:04) there is a weird 2-3 infinity in the animated commas when I hit the infinity point. The rim is blinking
+> weirdly, but this is not showing up in [the] Ghosts.
+
+What he had before him at each was read off the page's own record (`fn-telemetry`): `2∗` on the **globe** on his
+iPad, `3333` in the disc on a Pixel 10 Pro XL under a drag (190 skips in 30 s), `24∞` and `23∞` in the disc on the
+iPad, all on the build of that morning.
+
+| his note | what it was | now |
+|---|---|---|
+| ugly commas; sharp angles | a comma of 10 to 40 straight sides | the Scrolls' coil, drawn as a smooth curve through its points; round at every size |
+| `2∗`: things appear and disappear | on the globe a scroll with one point behind the limb was left out whole: of `2∗`'s four, none or one was drawn | every scroll is drawn as far as the chart shows it, cut off at the limb |
+| `3333` on the phone: jerks | a drag laid every scroll out anew at 11 to 17 ms a frame (on the mini) | 1.2 ms a frame under a drag; 0.1 ms at rest |
+| `24∞`: ghosting | the scrolls rode sharp over a moving picture: the print had no shutter | they go through the picture's shutter with the marks |
+| `23∞`: the rim blinks | while the picture moved, copies under 3.2 px were left out and came back at rest; and a walk stopped at its limit left out whichever copies it came to last | the same copies moving or still; the walk takes the largest first; a dot fades out by its size |
+| "should be caught automatically" | nothing drove the Clocks under a drag | `tools/clocks-sweep.mjs`, and a section of the browser check |
+
+### His notes of that afternoon (15:13 to 15:16), spoken at the first version
+
+> (15:13) my clock animations are kind of low quality. The design principle isn't being followed.
+
+> (15:15) I'm right now doing the half plane animation and at 4x speed things are rapidly appearing in the bottom.
+> Yeah, actually I think it's reported as ghosts.
+
+> (15:15) The clocks animation for OOO, it's obviously broken. Yeah, this clocks animation isn't that great.
+
+By the page's own record he was on Orbiflow's copy, on his iPad, at its build of 14:46, which still had the first
+version: the second had not shipped anywhere. His views: `3333` and `∗642` in the disc under drags (the meter there:
+ghosts 0.9 of 1, 56 to 58 pictures a second), `433` in the half plane under Play at ×5.28 with three colours and
+three times, `ooo` in the half plane, `532` on the globe.
+
+| his view | the first version | now |
+|---|---|---|
+| `433`, half plane, Play at ×5.28 | commas with no shutter; copies came in at the foot of the picture as the walk reached them | 150 of 150 frames through the shutter, no ghost, no copy that comes or goes at once, no pop |
+| `ooo` | one comma to a tile as large as the picture's disc, with straight sides; under Play a sheet of colour going by, or specks | one scroll to a tile, of the size a scroll has elsewhere (below) |
+| `3333`, `∗642` under a drag | ghosts 0.9 of 1 | no ghost |
+
+What these notes found that the second version did not have either:
+
+- **A scroll as large as its piece.** A surface of handles has one piece as wide as the picture's disc (`ooo`: room
+  for a scroll that reaches 2.2), and a scroll made to fill it filled the picture. On the hyperbolic plane a scroll
+  now reaches 1 at most (`CLOCK_HYP_MOST`; the Scrolls print's largest figure reaches 0.58, and `3333` as it opens
+  has a scroll of 0.86). Eighteen of the catalogue's sixty-one hyperbolic entries are at that limit: the surfaces of
+  handles, of funnels, of several cusps. They show **one scroll to a tile**, which on `ooo` is one scroll in the
+  middle of the picture and specks round the rim. The Scrolls print has six figures to a tile there; "Not built".
+- **A third of a second at every step of a slider.** The group's standard generators were found whenever its piece
+  was (`tcGroup`), and the Clocks with no assignment on never read them: 350 ms on `ooo`, 830 ms on `oooo`, at
+  every step. They are found when first asked for: 0.4 ms.
+- **Copies in plain sight left out.** The walk over the copies went on only from a copy whose scroll was inside the
+  picture or 140 px outside it. On a tile as wide as the picture the next copy but one may be inside while the
+  next is not: two copies of `ooo` came in at once under a fast drag in the half plane. The margin is now wider by
+  twice the way from one copy's scroll to the next one's (`set.span`), at the size things have there.
+- **A scroll that turned over under a slider.** The scroll was turned about its place to where it grew largest,
+  one of twelve turns; at a step of a slider another turn would win, and every scroll of the picture turned over
+  at once (a Length of `3333`, end to end: sixteen times, by a twelfth of a turn to nearly a half). No sweep had
+  driven a slider with the Clocks up. The scroll now stands one way in its place's own frame and is grown as it
+  stands (`buildClocks`). `tools/clocks-slide.mjs`, with no browser, takes every slider of the pre-coded hyperbolic
+  surfaces end to end as the Ripples' sweep does: 258 sweeps, 257 with no leap; the 258th is a Length of seven
+  handles, where the fluid's ground itself comes and goes (69 of its steps have none).
+- **Pops the meter counted and the eye could not see.** On the globe under Play, twelve in six seconds
+  ("flicker", "rim-intensity"), where the Scrolls and the Commas gave none: "What the meters are told".
+- **Play was driven by nothing.** The sweep now has it: his `433` view at his pace, `ooo`, and one case of each
+  kind of chart at ×4.
+
+### The figure and its animation
+
+The figure is the Scrolls print's lone scroll (`src/motifs.js`, `scrollSpine`): a band that comes in along a
+straight stem and coils round its eye. It has no symmetry of its own, so a turned copy looks turned and a mirrored
+copy mirrored. The animation is the Animated Groups site's **"one-way wipe"** (`docs/js/motif.js`), which is the
+bucket he remembered, run along the band: in the first half of the period the colour runs in from the foot of the
+stem to the eye (the bucket fills), in the second it drains after itself, from the foot again (it empties from the
+other side). Always the same way; every moment of the period looks different from every other, and the round has no
+seam.
+
+`src/clocks.js`: the scroll is a **ladder**. Its outline is a list of points; its rungs run across the band from the
+foot's tip to the eye's, each joining two points of the outline that are equally far along the band (`scrollOf`:
+`tip`, `rl`). The full part is all of the band between two places on the ladder (`fillRungs`), so it grows and
+shrinks through the round ends as evenly as along the band. Five finenesses of one scroll in one frame (`SCROLLS`:
+144, 72, 36, 18 and 12 points along its line), so that a scroll drawn with fewer points keeps its size and place.
 
 **Not a spinning mark**, which he named first. That site's notes say why its first motif, a turning marker, was
 scrapped: "a turning marker inside a pattern with turning symmetry aliases against the pattern and stops being
@@ -15381,26 +15514,107 @@ one): the offset cannot be read off it.
 
 ### How it is drawn
 
-- **Where the comma stands**: at the place of the piece that has the most room (`roomiest`: walked uphill from the
-  piece's own point). There it is turned and grown for as long as it stays clear of the piece's walls (by 0.07 of
-  its reach): at least 0.84 of the room across, and in a long thin piece, where it lies along the piece, up to
-  half as large again. No comma crosses a wall of its piece. A frieze's comma stays inside the frieze's strip.
-- **Which copies**: walked over the walls of the piece from the copy under the middle of the picture
-  (`clockCopies`), as far as the picture shows them and they are not under a pixel across. Each copy's value is
-  its neighbour's times the wall's (the same count the Jets' copies are laid by, `tc.walls`).
-- **On the screen** (`src/clocks-view.js`): a canvas of its own under the pane's marks; every comma is a polygon
-  of points of the model carried to the screen one by one, so a comma far out in the disc is the disc's picture
-  of a comma. One that reaches more than 22 px has 40 points, smaller ones 20 or 10, and under 2.4 px a copy is a
-  dot. The commas' places on the screen are worked out once for a view; a frame then draws all the empty commas as
-  one kept path and the full parts from those places, one path for each kind of copy: 0.5 ms a frame on `∗632`
-  (120 commas), 5 ms on `∗237` (2 000 copies), on the mini.
-- **While the picture is moved** the places are worked out at every frame, so then the copies under 3.2 px are
-  left out and the small ones have fewer points (7 ms a frame on `∗237`, 2 ms on `3333`); they come back 120 ms
-  after it rests. The commas are drawn in the very frame the pane draws its marks in, once.
+- **Where the scroll stands**: at the place of the piece that has the most room (`roomiest`: walked uphill from the
+  piece's own point). There it is grown, as it stands in that place's own frame, for as long as it stays clear of
+  the piece's walls (by 0.07 of its reach): at least 0.84 of the room across. It is not turned to find more room
+  (it was; "His notes of that afternoon"). No scroll crosses a wall of its piece. A frieze's scroll stays inside
+  the frieze's strip. On a sphere a scroll reaches a third of the way round at most (`CLOCK_SPHERE_MOST`), on the
+  hyperbolic plane 1 (`CLOCK_HYP_MOST`).
+- **Which copies** (`clockCopies`): walked over the walls of the piece from the copy under the middle of the
+  picture, **the largest copy it knows of next**, as far as the picture shows them and down to half a pixel. So
+  where the walk is stopped at its limit (2 400 copies), what it left out is smaller than everything it took, and
+  the dots are made to fade out above that size (`walked.cut`). The walk is kept while the picture moves a little
+  and made again after 70 px. It goes on through a copy whose scroll is outside the picture by up to 140 px and
+  twice the way to the next copy's scroll, so that a tile as wide as the picture does not stop it.
+- **What is drawn of a copy** goes by its size on the screen alone, the same moving or still: a scroll from 4.2 px
+  of reach up, a round dot below, which fades out between 1.7 and 0.5 px.
+- **A scroll drawn whole** (the disc, the half plane, Klein's disc; the flat plane, its projective disc, a
+  frieze's ring; the unrolled rosette, where it is drawn again at every turn of the strip): its outline is carried
+  to the screen and one smooth closed curve is drawn through the points (a cubic arc from each point to the next:
+  `smoothAll`, `smoothRun`); the full part is a stretch of that same curve, cut straight across at the two fronts.
+  Under 14 px of reach the sides are straight (the points are then under a pixel and a half apart), and under 6 px
+  a scroll has no outline. A scroll that is not large is carried by seven of its places: the map of the second
+  order through six of them takes the outline along, where it puts the seventh within 0.3 px of where the chart
+  does (always, on the flat plane), and the outline goes point by point where it does not.
+- **A scroll that a chart hides or tears** is drawn in pieces, by the rungs of its ladder:
+  - *the globe* and *Riemann's sphere*: a point behind the limb has its place on the limb, and between two hidden
+    points the outline follows the limb (`limbRun`), so what is drawn is the part the globe shows. A scroll that
+    lies over the point farthest from the eye encloses, on the screen, everything but itself: it is found by the
+    rung that passes through the middle of the limb (`it.pole`) and drawn inside out.
+  - *the stereographic chart*: the stretch of the ladder next to the point opposite the middle is left out; it is
+    far off the picture.
+  - *Peirce's square*: the outline is carried into the square's own plane point after point along the ladder,
+    each the nearest of its places to the one before, and the scroll is drawn in every tile that shows it. Round
+    the chart's four branch points, where the square shows a full turn of the sphere as a half turn, a piece of
+    the band has no one place: it is cut into cells, the smaller the nearer the point, each put where the chart
+    puts it. The chart's map is read from a table (`peirceOf`), a fifth of the time of the elliptic integral.
 - **The copy under the middle keeps its kind** while the picture is panned over many tiles, and from the Jets to
   the Clocks and back: the picture is carried into the piece's frame through `tcViewInto`, and where the Jets'
   fluid holds this assignment the Clocks count by the fluid's own plan.
-- The pane lays nothing under the commas but its marks, as under a fluid (`page-loop.js`).
+- **While the picture stands** the empty scrolls and the outlines are the same at every frame: each is drawn once
+  into a picture of its own and laid down from there. The small scrolls' full parts are worked out once in a
+  hundred-and-twentieth of the period.
+- The pane lays nothing under the scrolls but its marks, as under a fluid (`page-loop.js`).
+
+### The shutter
+
+While the picture moves, the scrolls go through the picture's exposure with everything else on it (principle 3 of
+`DESIGN_PRINCIPLES.md`):
+
+- **The hyperbolic charts, the flat plane, a frieze's ring**: the pane's own blur. The pane asks the Clocks to
+  draw themselves onto its pattern canvas (`o.underPaint`, `disc.js`; `paintInto`), on the ground that shows
+  behind their own canvas, and blurs that picture with the marks (`chainGL.blurCanvas2D`). The Clocks' canvas is
+  empty until the pane draws a sharp picture again. (On the ground, because the pane's blur is made for a picture
+  with no see-through parts: an empty scroll's faint tint came out of it a third as strong.)
+- **The sphere**: a shutter of the Clocks' own (`src/clocks-shutter-gl.js`), since the pane has none there for a
+  picture drawn in two dimensions. On the globe and in the stereographic chart, a place of the picture is a point
+  of the sphere, and the picture is averaged over where that point's pattern stood while the shutter was open, as
+  many moments as leave under a pixel between one and the next (64 at most); in Peirce's square, whose drag slides
+  the tiles, the picture is averaged along the slide. The pane is told that a blur is on, so that the loop draws
+  the sharp picture when the motion ends and the meters know.
+- **No shutter**: the plane's projective disc, Riemann's sphere, the unrolled rosette; Peirce's square while the
+  sphere itself turns. There the Clocks ride sharp, and the page's meter counts the ghosts (some 80 in a fast drag
+  of 42 frames).
+
+### What the meters are told
+
+- **Pops.** At every walk the view compares its copies with the last walk's: a copy of 2.5 px or more, inside the
+  picture, that one has and the other has not, came or went at once. It is counted (`fn.clocks().pops`) and told to
+  the page's meter (`fidelity.noteTransition('clocks-copies', { abrupt })`). Which copy is which: on the hyperbolic
+  plane the picture is stood on another tile now and then, so the last walk's copies are carried here by the
+  picture's own motion since (`cameraMark`, `page.js`). The page's probe of the picture looks at the Clocks' canvas
+  (and at the sphere's shutter's) on the stage's ground.
+- **What the meter is told not to count** (`src/fidelity.js`), each for the Clocks alone:
+  1. a look more than a quarter of a second old (the scrolls fill and empty by themselves, as a fluid moves by
+     itself);
+  2. a step that goes on as the step before it went, and, while the picture moves, a change at the rim under the
+     fluid's own bounds: the rules the meter has for the fluid, for the same reason. On the globe under Play the
+     colour at the rim went by a tenth to a sixth from one look to the next, as scrolls came round the limb and
+     drained, and that was counted as flicker;
+  3. the Clocks passing into the shutter or out of it, and the few looks after, while the page still says a
+     shutter turned (small figures apart from one another cover more of the picture blurred than sharp, and a blur
+     is as long as the picture is fast: it is the page's own shutter at a start, a stop or a turn of the hand);
+  4. a change of thickness from one blurred look to the next (thin outlines under a blur whose length is the
+     picture's speed).
+
+  A copy that comes or goes at once is still told to the meter by the view itself (above), whatever these say.
+- **Ghosts**: counted by the page's model as for every print; none where a shutter is on.
+
+### What it costs
+
+On the mini, headless Chrome, `tools/clocks-drag.mjs` and `tools/clocks-sweep.mjs`:
+
+| | at rest | under a drag, the usual frame | the slowest frames |
+|---|---|---|---|
+| `∗237`, 546 scrolls and 1 150 dots | 0.1 ms | 1.3 ms | 4 ms, a walk |
+| `3333`, 100 scrolls and 800 dots | 0.1 ms | 1.2 ms | 5 ms, a walk |
+| `∗632`, 100 scrolls | 0.5 ms | 0.8 ms | 1.5 ms |
+
+On a surface of handles the group's generators took 350 ms (`ooo`) to 830 ms (`oooo`) at every step of a slider;
+they are found when first asked for (0.4 ms where they are not). The first version took 11 to 17 ms on `∗237` under a drag. Most of what it took, and all of a third of a second a
+frame that Peirce's square took at first, was one call: **`closePath`**. In Chrome, closing a figure of a path that
+already holds thousands of figures takes time by the length of the whole path. No path here is closed: a fill closes
+each figure by itself, and a stroked outline ends on its first point under round caps.
 
 ### More surfaces than the Jets
 
@@ -15418,9 +15632,9 @@ own bookkeeping.
    the hyperbolic plane and the sphere (time, colour, both), every generator, 60 to 120 places and four moments:
    what the print shows at $g\,x$ at $t + \tau(g)T/m$ is what it shows at $x$ at $t$, in the colour $\sigma(g)$
    carries that one to. And a generator that costs time does not have the law with no time.
-2. **The Clocks, on the screen** (`tools/check.mjs`, the Clocks' section): the commas' canvas, carried by the
+2. **The Clocks, on the screen** (`tools/check.mjs`, the Clocks' section): the scrolls' canvas, carried by the
    generator's own map of the canvas (`fn.tcCarry`), against the canvas a part of the period earlier with its
-   inks moved on.
+   inks moved on. (The table is of the first version, which drew commas; the check passes on the scrolls.)
 
    | surface, generator | places on commas | differ | differ with no time and no colours |
    |---|---|---|---|
@@ -15452,31 +15666,76 @@ tables of "Time + Color" above are its answer.
 
 ### Choices of mine he has not judged
 
-- **The name**, "Clocks", and its place in the list: the ninth, at the foot, above the key Time + Color. With
-  nine prints, the key and the Viscosity line, the Jets' list was 482 px high and a phone of 390 by 844 has 469 for
-  it: on a touch screen the list's rows now touch (they stood 2 px apart), which makes it 462; and the list's own
-  cap went from 480 to 524 px.
-- **The comma's wipe** and not a spiral, for the reason above; and not that site's other motif (an R that grows
-  and shrinks).
-- **One comma for each copy of the piece**, at the piece's roomiest place, and nothing at the special points.
+- **The name**, "Clocks", and its place in the list: the last, at the foot, above the key Time + Color. (It was
+  the ninth; the list holds eight since the Geodesics left it that afternoon.) With nine prints, the key and the
+  Viscosity line, the Jets' list was 482 px high and a phone of 390 by 844 has 469 for it: on a touch screen the
+  list's rows now touch (they stood 2 px apart), which makes it 462; and the list's own cap went from 480 to 524 px.
+- **The wipe along the band** and not a spiral, for the reason above; and not that site's other motif (an R that
+  grows and shrinks).
+- **One scroll for each copy of the piece**, at the piece's roomiest place, and nothing at the special points.
 - **The marks are on** under the Clocks (the mirrors' lines, the points' marks), as under every print but the Jets.
-- With **no assignment** every comma is of one kind: they fill and empty together.
+- With **no assignment** every scroll is of one kind: they fill and empty together.
+- **Where a scroll becomes a dot** (4.2 px of reach), where its sides become straight (14 px) and where its
+  outline goes (6 px); the dot's fading by size.
+- **The sphere's shutter averages half before the frame's moment and half after**, where the pane's looks back
+  only: nothing then depends on which way a turn is counted.
+- **What the meter of pops is told not to count** (above): he asked that meters agree with his eye, and has not
+  seen these four.
+- **A scroll reaches 1 at most on the hyperbolic plane**, and so a surface of handles shows one scroll of that size
+  to a tile; **it is not turned** to lie along a long piece, and is smaller there than it could be (`3333`: 0.86
+  where a turned one reached 1.15).
+- **A surface with one copy** (the sphere `1`, the rosette `1•`) has one scroll, a third of the way round the
+  sphere at most.
 
 ### Not built
 
 - The offsets in the Geodesics and the Ripples (above); the Clocks over another print, as a layer.
-- A rosette (its group has no generators here yet), a bad orbifold.
-- More than one motif; a choice of the period.
+- **More than one scroll in a large piece.** A surface of handles has one scroll to a tile, and the picture of
+  `ooo` is mostly empty. The Scrolls print stands a figure at each end of each handle (six to a tile on `ooo`),
+  tied to the surface's features so that a slider carries them; the Clocks would take those places, every scroll
+  of a tile at its tile's time and in its colour.
+- **The Paisley of the Unfold as the Commas print's figure** (his notes of 11:27 and 15:38: "Instead of the commas,
+  can you reuse the Paisley pattern? ... still call it comma"; "I just zoomed in on the commas visualization and it
+  looks a little blocky"). The Commas print, not the Clocks: at 15:38 he was in it on `23∞`, zoomed to ×5.
+- A shutter on the plane's projective disc, on Riemann's sphere, on the unrolled rosette, and in Peirce's square
+  while the sphere turns (above).
+- A bad orbifold. A rosette of more than twelve symmetries (`∗7•`, `(14)•`): the Clocks stand on the fluid's
+  piece, which such a rosette has not, and its list does not offer them. More than one motif; a choice of the
+  period.
+- A WebGL renderer for the scrolls, which a tiling finer than `∗237` on a slow phone may want.
+
+### Not tried
+
+- **On his devices.** Everything above was measured in headless Chrome on the mini. His phone (the jerks of
+  `3333`) and his iPad (`2∗`, `24∞`, `23∞`, and the afternoon's `433`, `ooo`, `∗642`) have not seen this build;
+  Safari has not either.
+- **A slider in a browser** with the Clocks up. `tools/clocks-slide.mjs` places the scroll as the page does, with no
+  browser; the flat surfaces' sliders and the picture's own handling of a step are not in it.
 
 ### Checks
 
-- Unit: `test/clocks.test.js` (8): the comma and its wipe; the three geometries; the comma inside its piece on
-  fourteen surfaces; the copies and their values; the law; no assignment; the wiring.
+- Unit: `test/clocks.test.js` (13): the scroll, its ladder and its fill; the three geometries; the scroll inside
+  its piece on fourteen surfaces, not turned; the copies and their values; the law, for 25 surfaces and assignments
+  (the rosettes and the sphere of one cross-cap among them); no assignment; the wiring; the walk by size; the
+  surfaces of one copy and two; a surface of handles (the scroll's size, the generators not looked for); three
+  sliders through the values where the scroll turned over; Peirce's map from the table.
 - Browser: the section "the Clocks print" (12): the list, the animation's course, the card, the law on the
-  screen, the Jets and back, the disc and the globe, a cusp, a frieze, a phone under a slider.
-- `fn.clocks()` says what is drawn; `fn.clocks(t)` stands the commas at the time t, `fn.clocks(null)` lets them run.
-- `tools/clocks-drag.mjs` times the print while the picture is dragged (the numbers of "How it is drawn"); it
-  needs a GPU and is run by hand.
+  screen, the Jets and back, the disc and the globe, a cusp, a frieze, a phone under a slider. And the section of
+  his notes of Fri 11 Dec (7): `2∗` on the globe at rest and turned, slow and fast; `24∞` through the shutter;
+  `23∞` at the cusp under a slow drag; ten surfaces and charts that had no scrolls or torn ones; `4•` in the card;
+  `∞∞` across a click.
+- **`tools/clocks-sweep.mjs`**, by hand before a change to the Clocks ships (the mini; a GPU): 27 cases, one of
+  each chart and his own views, each at rest, under a fast drag and a slow one, and let go; eight of them then
+  under Play. It fails a case whose shutter is not on where it has one, whose ghosts are counted, where a copy
+  comes or goes at once, where the page's meter counts a pop in the slow drag or under Play (it says of what
+  kind), or whose sharp picture does not come back. `--catalogue`: every entry of the catalogue in every chart of
+  its kind, at rest.
+- **`tools/clocks-slide.mjs`**, by hand, no browser: every slider of the pre-coded hyperbolic surfaces, end to end
+  (258 sweeps): does the scroll leap, turn over or change size at a step.
+- `fn.clocks()` says what is drawn (`drawn`, `dots`, `copies`, `pops`, `shutter`: `pane` or `own`, `laidAs`,
+  `parts`: a frame's time for the walk, the places, the drawing); `fn.clocks(t)` stands the scrolls at the time t,
+  `fn.clocks(null)` lets them run.
+- `tools/clocks-drag.mjs` times the print while the picture is dragged (the numbers of "What it costs").
 
 ## Notes on the interface: one press of Unfold, gray scissors, no dots, the catalog's swipes, a generator drawn alone (Fri 11 Dec 2026)
 

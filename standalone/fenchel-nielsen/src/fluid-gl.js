@@ -34,7 +34,7 @@ import {
   compileProgramBatch as compileProgramBatchGl,
   compileProgram as compileProgramGl,
 } from './gl-utils.js';
-import { unimodularLatticeRemap } from './fluid-domain.js';
+import { unimodularLatticeRemap, tcLatticeRemap } from './fluid-domain.js';
 import {
   MAX_FLUID_WALLS, MAX_SPLAT_COPIES, MAX_BATCH_COPIES, MAX_BATCH_JETS,
   BAKE_FOLD_LUT_FS, REMAP_FS, SPLAT_VEL_FS, SPLAT_DYE_FS, BATCH_SPLAT_VEL_FS, BATCH_SPLAT_DYE_FS,
@@ -1490,7 +1490,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         syncDomainCache(domain);
         setSimWrap(gl.REPEAT, domain.frieze ? gl.CLAMP_TO_EDGE : gl.REPEAT);
         bakeFold(ctx, domain);
-        if (canPreserveE && !domain.frieze && !oldDomain.frieze) {
+        // (another torus of the same surface, under "Time + Color": the fields are laid over it as they lie on the
+        // surface, not stretched to fit it)
+        const remapTc = canPreserveE ? tcLatticeRemap(oldDomain, domain) : null;
+        if (remapTc) runRemapE(ctx, remapTc);
+        else if (canPreserveE && !domain.frieze && !oldDomain.frieze) {
           const remapE = unimodularLatticeRemap(oldDomain, domain);
           if (remapE) runRemapE(ctx, remapE);
         }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // clocks-drag.mjs [page file] [out dir] [spec.json] — the Clocks print while the picture is dragged: how long a frame's
-// drawing takes when the commas must be laid out anew at every frame, and how far apart the frames come. In headless
+// drawing takes when the scrolls must be laid out anew at every frame, and how far apart the frames come. In headless
 // Chrome on a real GPU (the mini); by hand, not part of the checks. README, "Clocks", "How it is drawn".
 //   node tools/clocks-drag.mjs                              the local build, ∗237, 3333 and ∗632
 //   node tools/clocks-drag.mjs site/index.html out my.json  other cases: [{ name, hash, w, h, dsf }]
@@ -34,14 +34,14 @@ for (const s of spec) {
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const still = await page.evaluate(() => window.fn.clocks().ms);
   // (the frames' own times while the drag runs: a watcher inside the page)
-  await page.evaluate(() => { window.__ck = { ms: [], dt: [], last: performance.now() }; const tick = () => { const n = performance.now(); window.__ck.dt.push(n - window.__ck.last); window.__ck.last = n; window.__ck.ms.push(window.fn.clocks().ms); window.__ckRaf = requestAnimationFrame(tick); }; window.__ckRaf = requestAnimationFrame(tick); });
+  await page.evaluate(() => { window.__ck = { ms: [], dt: [], last: performance.now() }; const tick = () => { const n = performance.now(); window.__ck.dt.push(n - window.__ck.last); window.__ck.last = n; const st = window.fn.clocks(); window.__ck.ms.push(st.ms); (window.__ck.parts = window.__ck.parts || []).push(st.parts || [0, 0, 0]); window.__ckRaf = requestAnimationFrame(tick); }; window.__ckRaf = requestAnimationFrame(tick); });
   await page.mouse.move(cx, cy);
   await page.mouse.down();
   for (let i = 1; i <= 90; i++) await page.mouse.move(cx + 110 * Math.sin(i / 14), cy + 70 * Math.sin(i / 9));
   await page.mouse.up();
   await page.waitForTimeout(300);
-  const r = await page.evaluate(() => { cancelAnimationFrame(window.__ckRaf); const c = window.__ck, sort = (a) => a.slice().sort((x, y) => x - y), q = (a, p) => sort(a)[Math.min(a.length - 1, Math.floor(p * a.length))]; return { frames: c.ms.length, msMed: q(c.ms, 0.5), ms95: q(c.ms, 0.95), dtMed: q(c.dt, 0.5), dt95: q(c.dt, 0.95), copies: window.fn.clocks().copies }; });
-  console.log(`${s.name}: still ${still.toFixed(1)} ms a frame; dragged: ${r.frames} frames, the commas' drawing ${r.msMed.toFixed(1)} ms (95th in a hundred: ${r.ms95.toFixed(1)}); from frame to frame ${r.dtMed.toFixed(1)} ms (95th: ${r.dt95.toFixed(1)}); ${r.copies} copies; errors: ${errs.length ? errs.join(' | ') : 'none'}`);
+  const r = await page.evaluate(() => { cancelAnimationFrame(window.__ckRaf); const c = window.__ck, sort = (a) => a.slice().sort((x, y) => x - y), q = (a, p) => sort(a)[Math.min(a.length - 1, Math.floor(p * a.length))]; const worst = (c.parts || []).slice().sort((x, y) => (y[0] + y[1] + y[2]) - (x[0] + x[1] + x[2])).slice(0, Math.max(1, Math.floor(0.1 * c.ms.length))), mean = (k) => worst.reduce((a, x) => a + x[k], 0) / worst.length; return { parts: [mean(0), mean(1), mean(2)], frames: c.ms.length, msMed: q(c.ms, 0.5), ms95: q(c.ms, 0.95), dtMed: q(c.dt, 0.5), dt95: q(c.dt, 0.95), copies: window.fn.clocks().copies }; });
+  console.log(`${s.name}: still ${still.toFixed(1)} ms a frame; dragged: ${r.frames} frames, the scrolls' drawing ${r.msMed.toFixed(1)} ms (95th in a hundred: ${r.ms95.toFixed(1)}); from frame to frame ${r.dtMed.toFixed(1)} ms (95th: ${r.dt95.toFixed(1)}); the slowest tenth of the frames: ${r.parts[0].toFixed(1)} ms finding the copies, ${r.parts[1].toFixed(1)} their places, ${r.parts[2].toFixed(1)} the drawing; ${r.copies} copies; errors: ${errs.length ? errs.join(' | ') : 'none'}`);
   await ctx.close();
 }
 await browser.close(); server.close();

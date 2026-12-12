@@ -30,6 +30,7 @@ export {
   strokeSplats,
   starterSplats,
   unimodularLatticeRemap,
+  tcLatticeRemap,
 } from './fluid-domain-splats.js';
 
 /** Zero-allocation tidy(M) matching hyp.js tidy(M) rounding bit-for-bit. */

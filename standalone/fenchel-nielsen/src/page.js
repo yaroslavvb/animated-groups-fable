@@ -142,6 +142,11 @@ const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl =
 let twisting = null, twistOff = 0;
 let active = null, glide = null, goCaught = false, probe = null, probedSlideId = null, slid = null;
 let home = ORIGIN.slice(), gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+// (the hyperbolic picture's own motion since the Clocks last looked: clocks-view.js tells by it which copy of one
+// frame is which copy of a later one, whatever tile the picture has been stood on in between. `serial` counts the
+// times the picture was stood anew, with no motion to say where it went.)
+const clocksCam = { M: [1, 0, 0, 0, 1, 0, 0, 0, 1], serial: 0 };
+const clocksCamAnew = () => { clocksCam.M = [1, 0, 0, 0, 1, 0, 0, 0, 1]; clocksCam.serial++; };
 let playRide = null, trip = 0, moves = 0;
 const NAME_REST = 180;
 let movedAt = 0;
@@ -166,7 +171,7 @@ const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS,
  */
 const isWavesPrint = (kind) => kind === 'waves';
 /**
- * The Clocks print (`clocks.js`; his note of Fri 11 Dec 2026): a comma in every copy of the surface's piece, filling
+ * The Clocks print (`clocks.js`; his note of Fri 11 Dec 2026): a scroll in every copy of the surface's piece, filling
  * and emptying once a period, drawn on a canvas of its own (`clocks-view.js`). The pane lays nothing under it but
  * its marks. It takes an assignment of "Time + Color", as the Jets do, and has it exactly.
  */
@@ -192,7 +197,9 @@ function handFlat() {
 }
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
-const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || jetsLike(kind)) || !rosetteFlows(model)));
+// (the Clocks stand on a rosette that has the fluid's piece, a scroll in each of its wedges: tc-kernel.js, tcGroup.
+// One of more than twelve symmetries has no such piece, and the Clocks would be a choice that draws nothing.)
+const noPrintOn = (model, kind) => isRosette(model) && (isClocksPrint(kind) ? !rosetteFlows(model) : (!figured(kind) && (!(kind === 'fluid' || jetsLike(kind)) || !rosetteFlows(model))));
 const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
 let printWant = HOME_PRINT;
 const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind) && !isClocksPrint(kind);
@@ -969,11 +976,11 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   const S = step && step.S;
   if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return false;
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
-  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, trip, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneBridge.B, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
-  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; trip = was.trip; paneBridge.B = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, clocksCam: clocksCam.M, trip, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneBridge.B, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; clocksCam.M = was.clocksCam; trip = was.trip; paneBridge.B = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
   ride(S);
   disc.carry(S); movedAt = performance.now();
-  shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip += Math.acosh(Math.max(1, S[8])); moves++;
+  shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); clocksCam.M = mul(S, clocksCam.M); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip += Math.acosh(Math.max(1, S[8])); moves++;
   if (!standing()) { back(); return false; }
   const cuspCap = chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX;
   if (cuspDepth(m) > Math.max(cuspCap, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
@@ -1095,7 +1102,7 @@ function centre() {
   if (disc.setZoom) disc.setZoom(1);
   if (pane && pane.setZoom) pane.setZoom(1, { sync: false });
   disc.stop(); disc.resetNames();
-  home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0;
+  home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; clocksCamAnew();
   recentre(m);
   if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
   if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); }
@@ -1220,7 +1227,7 @@ const playCtrl = createPlayController({
   getWeave: () => wv, getWeaveOpts: () => WEAVE, isFluidy: fluidy, isRosette, isFrieze, isShown2: shown2,
   isDecomposing: () => decomposing, isStill: () => still, isInTick: () => inTick, getDisc: () => disc,
   getPaneState: () => ({ paneOn: paneBridge.on, paneB: paneBridge.B, setPaneB: (v) => { paneBridge.B = v; } }),
-  getSlideUntil: () => slideUntil, getGone: () => gone, resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; }, resetHome: () => { home = ORIGIN.slice(); },
+  getSlideUntil: () => slideUntil, getGone: () => gone, resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; clocksCamAnew(); }, resetHome: () => { home = ORIGIN.slice(); },
   getSkipLog: () => pageFidelity.getSkipLog(), getGoBtn: () => $('go2'),
   orderAt, playable, moveStep, movePattern, turnPattern, fenceFlat, settleAll, panePush, refreshPreview,
   fluidMarkDirty: () => fluid.markDirty(), markDirty2: () => { dirty2 = true; }, request, address,
@@ -1649,7 +1656,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   if (isRosette(m)) fenceFlat();
   syncChartUI();
-  disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0;
+  disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; clocksCamAnew();
   aim.top = aim.bot = aim.loose = false; aim.travel = 0; aim.turns = 0;
   if (aims()) { const off = aimLook(); aim.top = Math.abs(off.top) < AIM.TOL; aim.bot = Math.abs(off.bot) < AIM.TOL; }
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; playCtrl.clearPlay(); probe = null; slid = null;
@@ -1775,11 +1782,30 @@ const clocksView = createClocksView({
   canvas: $('clocks'), getModel: () => m, getBase: tcBase, getPlan: clocksPlan, getDisc: () => disc,
   rawToPiece: picToPieceRaw, foldedToPiece: (model, base) => { const P = picToDomMatrix(model, base); return P && P.M ? P.M : null; },
   dark: isDark,
+  // (a copy that came or went at once is a pop, and the page's meter counts it; the larger the copy, the worse)
+  pop: (d) => { if (fidelity && typeof fidelity.noteTransition === 'function') fidelity.noteTransition('clocks-copies', { abrupt: true, score: Math.min(1, 0.25 + (d.px || 0) / 40), copies: d.copies, source: 'clocks' }); },
+  redraw: () => { dirty2 = true; request('clocks'); },
+  // (the hyperbolic picture's motion since this was last asked, and how often the picture has been stood anew)
+  cameraMark: () => { const out = { M: clocksCam.M, serial: clocksCam.serial }; clocksCam.M = [1, 0, 0, 0, 1, 0, 0, 0, 1]; return out; },
 });
 /** The Clocks' canvas is up while its print is, on a surface that has a pattern. */
 function clocksSync() { clocksView.setOn(isClocksPrint(print.kind) && !!m && m.kind !== 'B'); }
 // (whenever the pane has drawn its marks the commas are drawn again in that very frame: marks and commas are one picture)
-{ const paneDraw = disc.draw; disc.draw = (o) => { const r = paneDraw.call(disc, o); clocksSync(); clocksView.sync(); return r; }; }
+// (and while the picture moves the pane takes the scrolls onto its own canvas, through its shutter: disc.js, underPaint)
+{
+  const paneDraw = disc.draw, under = (g) => clocksView.paintInto(g);
+  disc.draw = (o) => {
+    if (o && isClocksPrint(print.kind) && clocksView.isOn()) o.underPaint = under;
+    const r = paneDraw.call(disc, o);
+    clocksSync(); clocksView.sync(o);
+    return r;
+  };
+  // (on the sphere the Clocks have a shutter of their own, clocks-shutter-gl.js: while it is on, the pane says so for
+  // them, so that the loop draws the sharp picture when the motion ends, and the meters know a blur is on)
+  const info = disc.blurInfo, way = disc.renderPath;
+  disc.blurInfo = () => { const b = info.call(disc), taps = clocksView.shuttered(); return taps ? { ...b, blurActive: true, blurTaps: taps, effectiveTaps: taps, blurPasses: 1 } : b; };
+  disc.renderPath = () => (clocksView.shuttered() ? '2d-blur' : way.call(disc));
+}
 // (a change of the assignment is a new piece of surface for the fluid, which the loop takes up at its next frame, and
 // a new address; the key in the list of prints says what is on)
 tcListen((a, how) => {

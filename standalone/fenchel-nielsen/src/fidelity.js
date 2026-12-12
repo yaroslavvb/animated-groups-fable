@@ -298,6 +298,9 @@ export function createFidelityTracker({
     }
   }
 
+  /** The Clocks' picture passing into the pane's shutter or out of it (see evaluateAppearancePop). */
+  const clocksShutterTurn = (srcName, from, to) => srcName === 'clocks' && from !== to && (from === '2d-blur' || to === '2d-blur');
+
   function evaluateAppearancePop(st, nowT, meta = null, opts = {}) {
     const curRenderPath = String(meta?.renderPath || '');
     const curApp = {
@@ -311,10 +314,17 @@ export function createFidelityTracker({
     if (nowT < suppressUntil || !prevApp) { prevApp = curApp; prevApp2 = null; return; }
 
     const dtMs = nowT - prevApp.t, srcName = String(opts?.source || source || ''), isFluid = srcName.startsWith('fluid');
-    if (!(dtMs > 0) || (isFluid && dtMs > 250)) { prevApp2 = null; prevApp = curApp; return; }
+    // (a print that moves by itself while the picture stands, and is not looked at then: the Clocks' scrolls fill and
+    // empty, so a look taken seconds ago shows other scrolls full. Like a fluid's, such a look is no measure of a pop.)
+    const selfMoving = isFluid || srcName === 'clocks';
+    if (!(dtMs > 0) || (selfMoving && dtMs > 250)) { prevApp2 = null; prevApp = curApp; return; }
 
     const prevRenderPath = String(prevApp.renderPath || '');
     const renderPathChanged = Boolean(curRenderPath && prevRenderPath && curRenderPath !== prevRenderPath);
+    // (the Clocks are small figures apart from one another: when the pane's shutter comes on or goes off, they cover
+    // more of the picture or less, and are softer or sharper, as a blur must make them. That is the page's own
+    // shutter at a start, a stop or a turn of the hand, and no pop: the look is kept and not compared.)
+    if (clocksShutterTurn(srcName, prevRenderPath, curRenderPath)) { prevApp2 = null; prevApp = curApp; return; }
     const hintStr = String(meta?.causeHint || pendingHint || ''), isQualityHint = QUALITY_HINT_RE.test(hintStr);
     const lodOrZoomSnap = Boolean(meta?.lodChanged || meta?.zoomSettled || hintStr === 'lod-switch' || hintStr === 'quality-switch');
     const pathOrSnap = renderPathChanged || lodOrZoomSnap || Boolean(meta?.restSnap || meta?.motionOnset || meta?.blurChanged || meta?.drsChanged || isQualityHint);
@@ -346,9 +356,15 @@ export function createFidelityTracker({
     const dOuterRimSat = hasOuterRim && Number.isFinite(st.outerRimSat) && Number.isFinite(prevApp.outerRimSat) ? st.outerRimSat - prevApp.outerRimSat : 0;
 
     let best = null, bestNear = null;
+    // (a picture that moves by itself: the fluid, and the Clocks, whose scrolls fill and empty and so change the
+    // picture's colour all the while. A step that goes on as the step before it went is that motion and no pop. With
+    // the Clocks on the globe under Play, the colour at the rim went by a tenth to a sixth from one look to the next,
+    // as scrolls came round the limb and drained, and the meter counted twelve pops in six seconds of a picture
+    // that did nothing at once; the Scrolls and the Commas, which do not change, gave none.)
+    const drifts = (isFluid && !hasFluidHint) || srcName === 'clocks';
     const consider = (kind, score, thresh, sign, d1, dPrev) => {
       const ratio = thresh > 0 ? score / thresh : 0;
-      if (isFluid && !hasFluidHint && kind !== 'blank-pop' && kind !== 'partial-blank-pop') {
+      if (drifts && kind !== 'blank-pop' && kind !== 'partial-blank-pop') {
         if (!prevApp2 || !Number.isFinite(dPrev) || Math.abs(d1 - dPrev) < 0.75 * Math.abs(d1)) return;
       }
       const cand = { kind, score, thresh, ratio, sign };
@@ -367,7 +383,10 @@ export function createFidelityTracker({
       const allowScalePop = !meta?.zooming || renderPathChanged || lodOrZoomSnap || Boolean(meta?.drsChanged || isQualityHint);
       const prevDelta = (k) => (prevApp2 && Number.isFinite(prevApp2[k]) ? prevApp[k] - prevApp2[k] : NaN);
 
-      if (!isFluid && allowScalePop && (hasFg || hasInk)) {
+      // (the Clocks under their shutter are thin outlines that a blur makes thinner or thicker with its length, which
+      // is the picture's speed: from one blurred look to the next that is the shutter, and no change of thickness)
+      const blurToBlur = srcName === 'clocks' && prevRenderPath === '2d-blur' && curRenderPath === '2d-blur';
+      if (!isFluid && !blurToBlur && allowScalePop && (hasFg || hasInk)) {
         const denseFullBleed = srcName === 'pebbles' || ((prevApp.fgCov ?? 0) >= 0.85 && (st.fgCov ?? 0) >= 0.85);
         if (!denseFullBleed || (Math.abs(dFg) >= 0.12 && Math.abs(dSat) >= 0.04)) {
           const minRelFg = pathOrSnap ? 0.14 : 0.16, minRelInk = pathOrSnap ? 0.18 : 0.24;
@@ -396,7 +415,7 @@ export function createFidelityTracker({
 
       const rimVisible = !(Array.isArray(meta?.discMask) && (meta.discMask[0] >= 0.49 || meta.discMask[1] >= 0.49));
       if (hasDiscMask && rimVisible && hasRim && !meta?.zooming && (st.rimContrast >= 0.03 || prevApp.rimContrast >= 0.03 || (hasOuterRim && (st.outerRimContrast >= 0.03 || prevApp.outerRimContrast >= 0.03)))) {
-        const flMov = isFluid && !hasFluidHint && meta?.moving;
+        const flMov = drifts && meta?.moving;
         const minRSat = pathOrSnap ? 0.15 : (flMov ? 0.45 : 0.20), minRC = pathOrSnap ? 0.15 : (flMov ? 0.45 : 0.18), minROut = pathOrSnap ? 0.14 : (flMov ? 0.45 : 0.18);
         const rRimSat = Math.min(Math.abs(dRimSat) / (flMov ? 0.050 : 0.022), (Math.abs(dRimSat) / Math.max(0.05, prevApp.rimSat)) / minRSat);
         const rRimC = Math.min(Math.abs(dRimC) / (flMov ? 0.055 : 0.018), (Math.abs(dRimC) / Math.max(0.05, prevApp.rimContrast)) / minRC, Math.max(Math.abs(dRimL) / (flMov ? 0.050 : 0.015), Math.abs(dRimFg) / 0.06));
@@ -480,7 +499,14 @@ export function createFidelityTracker({
     if (fineHistCount >= 3 && !opts.skipZoomPop) {
       const e2 = fineHist[0], e1 = fineHist[1], e0 = fineHist[2], d1 = e0 - e1, d2 = d1 - (e1 - e2);
       const relStep = Math.abs(d1) / Math.max(0.035, e1);
-      const isZoomCtx = Boolean(meta?.zooming || QUALITY_HINT_RE.test(meta?.causeHint || '') || (nowT - lastZoomAt <= 450));
+      // (the Clocks' picture is drawn one way only, and the one switch it knows is its shutter coming on or going
+      // off: for a few looks after it the page still says so, and a step of fine detail in them is the blur finding
+      // its length as the hand finds its speed. 3333 at a phone's size, dragged slowly to and fro: the look after each
+      // turn of the hand was a quarter softer than the look at it, and was counted at every pass.)
+      const fineSrc = String(opts?.source || source || '');
+      const shutterSaid = fineSrc === 'clocks' && meta?.causeHint === 'render-path-switch';
+      const isZoomCtx = Boolean(meta?.zooming || (QUALITY_HINT_RE.test(meta?.causeHint || '') && !shutterSaid) || (nowT - lastZoomAt <= 450))
+        && !clocksShutterTurn(fineSrc, String(prevApp?.renderPath || ''), String(meta?.renderPath || ''));
       const zFields = { dL: Math.abs(spatial.lumaMean - prevLumaMean), dHF: Math.abs(spatial.meanEdge - prevMeanEdge), dFine: Math.abs(d1), d2Fine: d2, speedPx: Math.max(0, meta?.flowPx ?? meta?.speedPx ?? 0), ppt: meta?.ppt ?? ppt };
       if (isZoomCtx && Math.abs(d1) >= 0.016 && relStep >= 0.22 && Math.abs(d2) >= 0.014) {
         const zScore = Math.min(1.5, relStep * 0.85);

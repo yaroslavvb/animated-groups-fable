@@ -4829,3 +4829,141 @@ session that brought the principles over added it at 15:13 (`24d9063`).
 checks. An old address that names them opens the surface's own print.
 
 → **4: the rename** was done by the other session (Orbiflow).
+
+## Fri 11 Dec 2026, by voice, 10:23 to 12:04: the Clocks and Time + Color after he had tried them
+
+(Session `e838d1af`, on the Intel. The notes of 10:29, 10:30, 10:32 and 11:01 were left to this session by the one
+that reads his notes, and those of 11:43, 11:48, 11:54 and 12:04 by the entry above. What he had before him at
+each was read off the page's own record of where he was.)
+
+> (10:29) for the rosette 4-dot. it says this surface has no generators to give offsets to. ... There is a
+> generator. It's a quarter turn, so it makes sense to give the time, it makes sense to give the time offsets to
+> that surface as well.
+
+> (10:30) When I'm adding time offsets, my scale jumps. It shouldn't jump. Right now I'm looking at infinite,
+> infinity, and when I add plus one, it just stretches things. maybe make it-- find a way to make it so that
+> visually there is no change. I don't want these jumps when I click plus one on the translation.
+
+> (10:32) Also, something is wrong with the scale. I'm on the infinity, infinity, and I pressed play, so the film
+> tab is just scrolling to the left. When I modify the time signature, it feels like, yeah, things stretch. The
+> time stretches. So find a way to make sure that I can press play and, modifying the time and color controls,
+> there is no apparent change in what is being shown.
+
+> (11:01) The commas look kind of ugly. Use the scrolls under clocks, the animated clocks. Use the, the use the
+> sprite from the scrolls pattern rather commas
+
+> (11:43) The two-star comma view. The commas are quite blocky. I think I'm removing them, replacing them with
+> swirls. But generally I want to avoid this kind of sharp angles in my visualization.
+
+> (11:48) the animated clocks for the 3333 are actually, you can see on my phone, visible jerkiness. It's 58 frames
+> per second, so I... this shouldn't happen.
+
+> (11:54) I'm looking at the two star in the comma animation and when I'm scrolling things are appearing and
+> disappearing.
+
+> (12:04) I'm doing the 2-4 Infinity with animated commas and I'm seeing a lot of ghosting. ... This kind of thing
+> should be caught automatically.
+
+> (12:04) there is a weird 2-3 infinity in the animated commas when I hit the infinity point. The rim is blinking
+> weirdly, but this is not showing up in [the] Ghosts.
+
+("Animated commas", "the comma view": the Clocks print, which drew commas that morning. "Two star" was `2∗`, on the
+globe, by the page's record.)
+
+→ **The Clocks** (README, "Clocks", from "His notes on the first version"):
+
+- 11:01, 11:43: the figure is the Scrolls' coil, drawn as a smooth curve through its points; the colour runs in
+  along the band. No straight-sided figure is left above 14 px of reach.
+- 11:54: every scroll is drawn as far as its chart shows it. On the globe a scroll with a point behind the limb was
+  left out whole (of `2∗`'s four, none or one was drawn); it is cut off at the limb now. The class: every chart the
+  Clocks have. The stereographic chart, Peirce's square (every tile, and round its branch points), Riemann's
+  sphere, the unrolled rosette; the sphere with no symmetry and the sphere of one cross-cap, which had no scrolls.
+- 11:48: 1.2 ms a frame under a drag of `3333` on the mini, where it was 2 to 8; `∗237` 1.3 where it was 11 to 17.
+  Most of the cost was one call, `closePath`, on a path of thousands of figures.
+- 12:04, the ghosting: the scrolls go through the picture's shutter. The pane's own on the hyperbolic charts, the
+  flat plane and a frieze's ring; one of the Clocks' own on the globe and in the stereographic chart, and for
+  Peirce's sliding square.
+- 12:04, the rim: the same copies are drawn moving and still; the walk takes the largest first; a dot fades out
+  by its size. The view counts every copy that comes or goes at once and tells the page's meter of pops.
+- "caught automatically": `tools/clocks-sweep.mjs` drags one case of each chart, fast and slow, and fails on ghosts,
+  on a shutter that is off, on a copy that comes or goes, on a sharp picture that does not come back; a section
+  of the browser check holds his four cases.
+
+→ **Time + Color** (README, "Time + Color", "His notes of Fri 11 Dec 2026 on the card and the key"):
+
+- 10:29: a rosette has its turn, or its two mirrors, for generators; `4•` takes offsets in halves and quarters of
+  the period. The class: every rosette, and the sphere of one cross-cap.
+- 10:30, 10:32: with an offset put on, the fluid's fields are laid over the new torus as they lie on the surface;
+  nothing is stretched. Measured on `∞∞`; under Play I looked at the stills, and my measure is too coarse there.
+- 11:36, 11:42 (the gray periods, the two drawings): built by the session of the entry above, and kept as it
+  built them.
+
+**Narrowed, and why.** The shutter: not on the plane's projective disc, Riemann's sphere, the unrolled rosette, nor
+in Peirce's square while the sphere itself turns; the pane has no blur there for a picture drawn in two dimensions,
+and the Clocks' own covers the sphere's two charts whose maps have a formula. The meter counts the ghosts there.
+
+**Not tried:** his phone, his iPad, Safari. All figures are from headless Chrome on the mini.
+
+**His to judge:** the scroll's look and the fill along its band; where a scroll becomes a dot; the
+two things the meter of pops is told not to count for the Clocks (README, "What the meters are told").
+
+### Read and left
+
+- To the sessions that have the engine: 10:23 (skips while `632`'s Jets scroll with a time offset: "I should figure
+  out maybe how to cache something"). The entry above has the rest.
+- 11:38 (the dot on the orbifolds with a history is still there): to the session that has the catalog.
+
+## Fri 11 Dec 2026, by voice, 15:13 to 15:38: the Clocks at their first version; the Commas' figure
+
+(Session `e838d1af`. Spoken while the second version of the Clocks was being checked. By the page's own record he
+was on Orbiflow's copy, on his iPad, at its build of 14:46 (`0fd3d57`), which had the first version.)
+
+> (15:13) Yeah, my clock animations are kind of low quality. The design principle isn't being followed.
+
+> (15:15) I'm right now doing the half plane animation and at 4x speed things are rapidly appearing in the bottom.
+> Yeah, actually I think it's reported as ghosts.
+
+> (15:15) The clocks animation for OOO, it's obviously broken. Yeah, this clocks animation isn't that great.
+
+> (15:38, for Orbiflow) I just zoomed in on the commas visualization and it looks a little blocky. So I'm going to
+> make sure I reuse the Paisley one for the commas. Look at the Paisley visualizations [in] the unfolding.
+
+What he had before him: at 15:13 `∗642` in the disc under a drag (and `3333` before it), in the Clocks; at 15:15
+`433` in the half plane under Play at ×5.28, three colours and three times, then `ooo` in the half plane; at 15:38
+`23∞` in the half plane in the **Commas** print, zoomed to ×5.
+
+**The class.** Of 15:15: Play in every kind of chart, and every surface whose piece is as wide as the picture
+(handles, funnels, several cusps: eighteen of the catalogue's hyperbolic entries). Of 15:13: what the principles ask
+of a new print, each for the Clocks: the shutter (3), the sliders (7, and his rule of 30 Nov), the cost (8), the
+meters (10), every chart (1).
+
+→ **The Clocks** (README, "Clocks", "His notes of that afternoon"). The second version is on both pages now. On his
+views: `433` under Play at his pace, 150 of 150 frames through the shutter, no ghost, no copy that comes or goes at
+once; `∗642` and `3333` under a drag, no ghost. And what going through the principles found that the second version
+did not have either:
+
+- `ooo`: a scroll made to fill a piece as wide as the picture filled the picture. A scroll reaches 1 at most on the
+  hyperbolic plane now.
+- A third of a second at every step of a slider on `ooo` (the group's generators, which the Clocks do not read):
+  found when asked for.
+- Two copies of `ooo` came in at once under a fast drag: the walk goes on a tile's width beyond the picture.
+- Under a slider every scroll turned over at once, sixteen times on a Length of `3333`: the scroll is not turned to
+  find more room. `tools/clocks-slide.mjs` takes every slider of the pre-coded hyperbolic surfaces end to end.
+- On the globe under Play the meter counted twelve pops in six seconds that the eye could not see: it is told the
+  Clocks move by themselves, as the fluid does.
+- `tools/clocks-sweep.mjs` has Play: his view, `ooo`, and one of each kind of chart.
+
+**Narrowed, and why.** A surface of handles shows **one scroll to a tile**: `ooo` is one scroll in the middle of the
+picture and specks round its rim. Several to a tile, where the Scrolls print stands its figures, is not built: the
+places have to be tied to the surface's features so that a slider carries them. The slider sweep has the hyperbolic
+surfaces and no browser; a Length of seven handles still has three leaps, where the fluid's ground itself comes and
+goes. A rosette of more than twelve symmetries (`∗7•`) has no Clocks: they stand on the fluid's piece, which it has
+not, and its list does not offer them.
+
+**Not tried:** his iPad, his phone, Safari.
+
+**His to judge:** the scroll's most (1); that it is not turned to lie along a long piece (`3333`: 0.86 where a
+turned one reached 1.15); what the meter is told not to count for the Clocks, four things now.
+
+→ **The Commas' figure** (this note and 11:27, "still call it comma, but use this Paisley pattern instead"): **not
+built** in this shipment.

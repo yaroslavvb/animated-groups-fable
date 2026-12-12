@@ -56,23 +56,43 @@ export function tcGroup(base) {
     p0 = base.p0.slice();
     els = base.group.map((g) => Array.from(g));
     faces = dirichletFaces('S', p0, els).map((i) => els[i]);
+    // (the sphere of a cross-cap alone, ×: its one symmetry carries every point to the point opposite, and the wall
+    // between the two copies is the great circle all round p0, which the chart round p0 does not hold)
+    if (!faces.length) {
+      const far = els.find((g) => { const q = apply3(g, p0); return q[0] * p0[0] + q[1] * p0[1] + q[2] * p0[2] < -1 + 1e-9; });
+      if (far) faces = [far];
+    }
   } else if (kind === 'E') {
-    if (!base.syms || !base.syms.length || base.rosette) return null;
+    if (!base.syms || !base.syms.length) return null;
     p0 = planeOfUv(base, base.uv0 || [0.137, 0.289]);
     scale = Math.hypot(base.e1[0], base.e1[1]) || 1;
     els = [];
-    const R = base.frieze ? 3 : 2;
-    for (const s of base.syms) {
-      const S = symPlane(base, s);
-      for (let i = -R; i <= R; i++) for (let j = base.frieze ? 0 : -R; j <= (base.frieze ? 0 : R); j++) {
-        els.push(mul3(slideE(i * base.e1[0] + j * base.e2[0], i * base.e1[1] + j * base.e2[1]), S));
+    if (base.rosette) {
+      // A rosette (n•, ∗n•): the turns about its one point, and with mirrors each turn followed by a mirror. No
+      // slides: the group is these few. (His note of Fri 11 Dec 2026, 10:29, of 4•: "it says this surface has no
+      // generators to give offsets to. … There is a generator. It's a quarter turn".) Its length is how far its own
+      // point stands from the point that is kept, since its square's side is no step of the group.
+      for (const s of base.syms) els.push(symPlane(base, s));
+      const mid = [0.5 * (base.e1[0] + base.e2[0]), 0.5 * (base.e1[1] + base.e2[1])];
+      scale = Math.hypot(p0[0] - mid[0], p0[1] - mid[1]) || scale;
+    } else {
+      const R = base.frieze ? 3 : 2;
+      for (const s of base.syms) {
+        const S = symPlane(base, s);
+        for (let i = -R; i <= R; i++) for (let j = base.frieze ? 0 : -R; j <= (base.frieze ? 0 : R); j++) {
+          els.push(mul3(slideE(i * base.e1[0] + j * base.e2[0], i * base.e1[1] + j * base.e2[1]), S));
+        }
       }
     }
     faces = dirichletFaces('E', p0, els).map((i) => els[i]);
     reach = 12 * scale;
   } else return null;
-  const std = standardGens(kind, p0, faces, { scale, reach });
-  const grp = { kind, p0, scale, reach, els, faces, std, small: undefined, rows: new Map(), ball: null };
+  // (the standard generators are found when they are first asked for: the Clocks with no assignment on need the
+  // walls alone, and on a surface of handles the generators take a third of a second to find, `ooo`, or most of
+  // one, `oooo`: every step of a slider there waited that long for a print that never read them)
+  const grp = { kind, p0, scale, reach, els, faces, small: undefined, rows: new Map(), ball: null };
+  let std = null;
+  Object.defineProperty(grp, 'std', { enumerable: true, configurable: true, get: () => (std || (std = standardGens(kind, p0, faces, { scale, reach }))) });
   Object.defineProperty(base, '_tcGroup', { value: grp, enumerable: false, writable: true });
   return grp;
 }
@@ -440,6 +460,17 @@ function planOf(base, sig, link) {
     // (what the fluid may be held to, fluid-hold-gl.js: the generators that cost time or move a colour)
     tc.hold = tcHoldCurved(kind, gens, images, tc.period / m, uid);
     return { kind, index: N, tc, domain: { ...base, group, tc } };
+  }
+
+  if (base.rosette) {
+    // A rosette: no slides. The symmetries that cost nothing are a rosette of their own, about the same point, and
+    // the fluid lives on the same square with those alone.
+    const syms = base.syms.filter((s) => valOf(symPlane(base, s)) === 0);
+    if (syms.length * N !== base.syms.length) return fail('The symmetries that cost nothing are not one in ' + N + ' of all.');
+    // (the engine holds no rosette's fluid to the law yet, fluid-gl.js: the jets alone lay it down)
+    tc.hold = null;
+    const turns = syms.filter((s) => s.det > 0).length;
+    return { kind, index: N, tc, domain: { ...base, syms, rosette: { ...base.rosette, n: turns, mirror: syms.length > turns }, tc } };
   }
 
   // E: the slides that cost nothing are a lattice of their own, and the fluid's torus is its cell
