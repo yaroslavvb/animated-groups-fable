@@ -470,6 +470,21 @@ export function formatEpisodeMarkdown(ep) {
   return lines.join('\n') + '\n';
 }
 
+// The longest an episode has been seen to span is 40.5 h (a tab left open); a question about a moment looks this far past
+// it for the end of an episode that was running then.
+export const EPISODE_SPAN_MAX_MS = 72 * 3600_000;
+
+/**
+ * The one lower and the one upper bound on ts that a question comes to. SQLite opens an index range with one term on each
+ * side and reads every row the other terms then refuse: with the window's start and the bucket's start both written out,
+ * a question about nine minutes read the whole week (13,051 rows to find 4, measured on the live store, Sat 12 Dec 2026).
+ */
+export function tightestRange(lowers, uppers) {
+  const lo = lowers.filter((v) => v !== null && v !== undefined && Number.isFinite(v));
+  const hi = uppers.filter((v) => v !== null && v !== undefined && Number.isFinite(v));
+  return { from: lo.length ? Math.max(...lo) : null, to: hi.length ? Math.min(...hi) : null };
+}
+
 export function parseQueryFilters(searchParams, options = {}) {
   const now = Number.isFinite(options.now) ? options.now : Date.now();
   const defaultWindow = options.defaultWindow || '7d';
@@ -591,12 +606,11 @@ export function parseQueryFilters(searchParams, options = {}) {
     noDeviceOrBuildParams.push(...vals);
   };
 
-  if (windowStartTs !== null) pushAll('ts >= ?', windowStartTs);
-  if (aroundFrom !== null && aroundTo !== null) {
-    pushAll('ts >= ? AND COALESCE(NULLIF(episode_start_ts, 0), ts - duration_ms) <= ?', aroundFrom, aroundTo);
-  }
-  if (bucketFrom !== null) pushAll('ts >= ?', bucketFrom);
-  if (bucketTo !== null) pushAll('ts < ?', bucketTo);
+  const range = tightestRange([windowStartTs, aroundFrom, bucketFrom], [bucketTo, aroundTo !== null ? aroundTo + EPISODE_SPAN_MAX_MS : null]);
+  if (range.from !== null) pushAll('ts >= ?', range.from);
+  if (range.to !== null) pushAll('ts < ?', range.to);
+  const rangeClauses = clauses.length, rangeParams = params.length;          // (what follows does not speak of the range)
+  if (aroundTo !== null) pushAll('COALESCE(NULLIF(episode_start_ts, 0), ts - duration_ms) <= ?', aroundTo);
   if (host && host !== 'all') pushAll('host = ?', host);
   if (app && app !== 'all') pushAll('app = ?', app);
   if (sig) pushAll('sig = ?', sig);
@@ -680,6 +694,10 @@ export function parseQueryFilters(searchParams, options = {}) {
     comboLimit,
     whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
     whereParams: params,
+    rangeFrom: range.from,
+    rangeTo: range.to,
+    restSql: clauses.slice(rangeClauses).join(' AND '),
+    restParams: params.slice(rangeParams),
     noDeviceWhereSql: noDeviceClauses.length ? `WHERE ${noDeviceClauses.join(' AND ')}` : '',
     noDeviceWhereParams: noDeviceParams,
     noBuildWhereSql: noBuildClauses.length ? `WHERE ${noBuildClauses.join(' AND ')}` : '',

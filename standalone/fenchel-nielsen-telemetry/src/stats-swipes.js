@@ -12,6 +12,7 @@ import {
   round3,
   sanitizeStr,
 } from './stats-ingest.js';
+import { tightestRange } from './stats-episodes.js';
 
 function quantilesOf(values, digits = 3) {
   const clean = values.filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
@@ -143,9 +144,10 @@ export function parseSwipeFilters(searchParams, options = {}) {
 
   const clauses = [];
   const params = [];
-  if (windowStartTs !== null) { clauses.push('ts >= ?'); params.push(windowStartTs); }
-  if (bucketFrom !== null) { clauses.push('ts >= ?'); params.push(bucketFrom); }
-  if (bucketTo !== null) { clauses.push('ts < ?'); params.push(bucketTo); }
+  const range = tightestRange([windowStartTs, bucketFrom], [bucketTo]);     // (one bound a side: stats-episodes.js)
+  if (range.from !== null) { clauses.push('ts >= ?'); params.push(range.from); }
+  if (range.to !== null) { clauses.push('ts < ?'); params.push(range.to); }
+  const rangeClauses = clauses.length, rangeParams = params.length;          // (what follows does not speak of the range)
   if (device) { clauses.push('device_id = ?'); params.push(device); }
   if (sig) { clauses.push('sig = ?'); params.push(sig); }
   if (print) { clauses.push('print = ?'); params.push(print); }
@@ -179,6 +181,10 @@ export function parseSwipeFilters(searchParams, options = {}) {
     offset,
     whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
     whereParams: params,
+    rangeFrom: range.from,
+    rangeTo: range.to,
+    restSql: clauses.slice(rangeClauses).join(' AND '),
+    restParams: params.slice(rangeParams),
   };
 }
 

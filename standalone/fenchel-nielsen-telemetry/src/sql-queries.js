@@ -22,6 +22,7 @@ import {
 import { buildReproUrls } from './stats-episodes.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import { rowToSwipe } from './stats-swipes.js';
+import { countRows } from './kept-count.js';
 
 const SEP = '\x1f';
 const D1_IN_CHUNK_SIZE = 75;
@@ -1648,7 +1649,9 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   if (isCapped) {
     const needSeparatePage = includePage && (sortParam !== 'ts' || pageOffset + pageLimit > n);
     const [cntRes, sepPageRes] = await Promise.all([
-      db.prepare(`SELECT COUNT(*) AS cnt FROM swipes ${whereSql}`).bind(...whereParams).first(),
+      filters.restSql !== undefined
+        ? countRows(db, 'swipes', filters, filters.windowEndTs ?? Date.now()).then((cnt) => ({ cnt }))
+        : db.prepare(`SELECT COUNT(*) AS cnt FROM swipes ${whereSql}`).bind(...whereParams).first(),
       needSeparatePage
         ? db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ${sortSql} LIMIT ? OFFSET ?`)
             .bind(...whereParams, pageLimit, pageOffset)

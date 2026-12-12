@@ -37,6 +37,27 @@ decision of the same day (*"The API should keep addresses and locations"*).
 - `PATCH /api/devices/:deviceId` — set or clear `{ alias }` (preserved across future ingests); takes the key (below)
 - `DELETE /api/episodes?confirm=1` — delete all or filtered (`id`, `device`, `deviceName`, `beforeTs`) episodes and prune orphaned devices; takes the key (below)
 
+
+## What a read costs
+
+The store counts every row a question looks at, not the rows it answers with, against 5 million a day (the day turns
+over at 00:00 UTC; `/api/health` gives the share spent). On 12 Dec 2026 a day stood at 14 million. What was mended, and
+what to keep to:
+
+- **One bound on each side of `ts`** (`tightestRange` in `src/stats-episodes.js`). With the window's start and the
+  bucket's start both in the `WHERE`, SQLite opened the index at the window's and read the whole week: 13,051 rows to
+  find the 4 of a nine-minute stretch, and 5 with the one bound.
+- **A count only when the page is full**, or past the end (`handleEpisodesList`): a page that is not full says how many
+  there are. And that count is carried forward from the last one (`src/kept-count.js`): the rows added since, less the
+  ones the window has left behind. The latest 50 of the week cost 13,211 rows, and 122 now.
+- **A build's episodes have an index of their own** (`idx_episodes_build_ts`, migration 007).
+- **The agents' reports** (`/agent.json`, `/agent.md`) and `/api/health` keep for five minutes: a report reads 250,000
+  rows, the health page 23,000. `/api/usage` has the day's reads for a few.
+- **The week's summary is still 200,000 rows** each time it is made again (its parts, measured: the details of the top
+  views 81,000, the kinds of anomaly 38,000, the sessions, the timeline and the roll-up 26,000 each). One pass instead
+  of five over the details was tried, and read more (91,000): the items of a JSON list count as rows too.
+- So ask for a narrow stretch (`bucketFrom` and `bucketTo`, or `around` with `padSec`), or for a build.
+
 ## Keys
 
 Deleting records and renaming a device take a key, sent as `X-Telemetry-Key: <key>` or `Authorization: Bearer <key>`;

@@ -3599,3 +3599,125 @@ test('Dashboard gate: recognizes OWNER_DEVICE_IDS by D1 last_ip, unlocks via pas
     assert.equal(r.status, 200, `Endpoint ${ep} must stay open for CLI/agent tools`);
   }
 });
+
+test('A question has one bound on each side of ts, and answers what a reading of every row answers', async () => {
+  const now = 1_797_110_000_000;
+  const H = 3600_000;
+  const { sqlite, worker, env } = makeTestEnv(now);
+  // an episode every 30 minutes for nine days (under the 500 a page may hold), some of them long (one spans 30 h, as a tab left open does)
+  const ins = sqlite.prepare('INSERT INTO episodes (ts, received_at, episode_start_ts, duration_ms, build_id, sig, skips, frames) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const rows = [];
+  for (let i = 0; i < 432; i++) {
+    const ts = now - i * 30 * 60_000 - 1;
+    const dur = i % 97 === 0 ? 30 * H : 45_000;
+    rows.push({ ts, start: i % 3 ? ts - dur : 0, dur, build: i % 50 === 0 ? 'abc1234' : 'def5678' });
+    const r = rows[rows.length - 1];
+    ins.run(r.ts, r.ts, r.start, r.dur, r.build, '3333', 0, 10);
+  }
+  const { parseQueryFilters, tightestRange } = await import('../src/stats-episodes.js');
+  const { parseSwipeFilters } = await import('../src/stats-swipes.js');
+  const bounds = (sql) => [(sql.match(/\bts >= \?/g) || []).length, (sql.match(/\bts < \?/g) || []).length];
+
+  const at = now - 50 * H;
+  let asked = 0;
+  for (const win of ['', 'window=1h', 'window=24h', 'window=7d', 'window=30d', 'window=all', 'days=3']) {
+    for (const bucket of ['', `bucketFrom=${at}`, `bucketTo=${at + H}`, `bucketFrom=${at}&bucketTo=${at + H}`, `bucketFrom=${now - 8.5 * 24 * H}&bucketTo=${at}`]) {
+      for (const around of ['', `around=${at + 20 * 60_000}&padSec=600`]) {
+        const qs = [win, bucket, around].filter(Boolean).join('&');
+        const f = parseQueryFilters(new URLSearchParams(qs), { now });
+        const [lo, hi] = bounds(f.whereSql);
+        assert.ok(lo <= 1 && hi <= 1, `${qs}: ${f.whereSql}`);
+        const s = bounds(parseSwipeFilters(new URLSearchParams(qs), { now }).whereSql);
+        assert.ok(s[0] <= 1 && s[1] <= 1, `swipes ${qs}`);
+        const want = rows.filter((r) => (f.windowStartTs === null || r.ts >= f.windowStartTs)
+          && (f.bucketFrom === null || r.ts >= f.bucketFrom) && (f.bucketTo === null || r.ts < f.bucketTo)
+          && (f.aroundFrom === null || (r.ts >= f.aroundFrom && (r.start || r.ts - r.dur) <= f.aroundTo)));
+        const got = await (await callApi(worker, env, `/api/episodes?limit=500&compact=1&${qs}`)).json();
+        assert.deepEqual(got.episodes.map((e) => e.ts), want.map((r) => r.ts), qs || '(no words)');
+        assert.equal(got.total, want.length, `${qs}: total`);
+        asked++;
+      }
+    }
+  }
+  assert.equal(asked, 70);
+  assert.deepEqual(tightestRange([null, 5, 9, undefined, NaN], [null]), { from: 9, to: null });
+  assert.deepEqual(tightestRange([], [7, 3]), { from: null, to: 3 });
+
+  // a build's episodes come from an index of their own, in the order asked
+  const f = parseQueryFilters(new URLSearchParams('window=30d&buildId=abc1234'), { now });
+  const plan = sqlite.prepare(`EXPLAIN QUERY PLAN SELECT * FROM episodes ${f.whereSql} ORDER BY ${f.sortSql} LIMIT 50`).all(...f.whereParams).map((r) => r.detail);
+  assert.match(plan[0], /idx_episodes_build_ts \(build_id=\? AND ts>\?\)/);
+  assert.equal(plan.length, 1, `no sort of its own: ${plan}`);
+});
+
+test('The list counts the rows of the window only when its page does not say how many there are', async () => {
+  const now = 1_797_110_000_000;
+  const { sqlite, DB } = makeTestEnv(now);
+  const ins = sqlite.prepare('INSERT INTO episodes (ts, received_at, duration_ms, sig, skips, frames) VALUES (?, ?, ?, ?, ?, ?)');
+  for (let i = 0; i < 25; i++) ins.run(now - 1000 * (i + 1), now, 900, i < 10 ? '3333' : '532', 0, 10);
+  let counts = 0;
+  const spy = { ...DB, prepare: (sql) => { if (/SELECT COUNT\(\*\)/.test(sql)) counts++; return DB.prepare(sql); } };
+  const worker = createWorkerHandler({ now: () => now });
+  const ask = async (qs) => { counts = 0; const j = await (await callApi(worker, { DB: spy }, `/api/episodes?${qs}`)).json(); return [j.episodes.length, j.total, counts]; };
+  assert.deepEqual(await ask('limit=50'), [25, 25, 0], 'a short page');
+  assert.deepEqual(await ask('limit=50&sig=3333'), [10, 10, 0], 'a short page of one view');
+  assert.deepEqual(await ask('limit=50&sig=none'), [0, 0, 0], 'nothing found');
+  assert.deepEqual(await ask('limit=10'), [10, 25, 1], 'a full page');
+  assert.deepEqual(await ask('limit=25'), [25, 25, 1], 'a page that is exactly full');
+  assert.deepEqual(await ask('limit=10&offset=20'), [5, 25, 0], 'the last page');
+  assert.deepEqual(await ask('limit=10&offset=40'), [0, 25, 1], 'a page past the end');
+});
+
+test('The kept count is the count: episodes added late and out of order, the window moving on, a deletion', async () => {
+  const { countRows } = await import('../src/kept-count.js');
+  const { parseQueryFilters } = await import('../src/stats-episodes.js');
+  const { parseSwipeFilters } = await import('../src/stats-swipes.js');
+  const H = 3600_000;
+  let now = 1_797_110_000_000, seed = 7;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const { sqlite, DB } = makeTestEnv(now);
+  const ins = sqlite.prepare('INSERT INTO episodes (ts, received_at, duration_ms, sig, app, build_id, skips, frames) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const swipe = sqlite.prepare('INSERT INTO swipes (episode_id, ts, sig, flick) VALUES (?, ?, ?, ?)');
+  // (as an ingest does: most arrive as they end, some up to an hour late, and one in forty a day late)
+  const add = (n) => {
+    for (let i = 0; i < n; i++) {
+      const late = rnd() < 0.025 ? 24 * H * rnd() : rnd() < 0.2 ? H * rnd() : 20_000 * rnd();
+      const r = rnd();
+      const ts = Math.round(now - late);
+      const id = ins.run(ts, now, 900, r < 0.4 ? '3333' : '532', rnd() < 0.7 ? 'orbiflow' : 'cut', r < 0.1 ? 'aaa1111' : 'bbb2222', r < 0.3 ? 2 : 0, 10).lastInsertRowid;
+      if (rnd() < 0.8) swipe.run(id, ts, r < 0.4 ? '3333' : '532', rnd() < 0.5 ? 1 : 0);
+    }
+  };
+  for (let k = 0; k < 200; k++) { add(2); now += H; }
+  let whole = 0, carried = 0;
+  const spy = { ...DB, prepare: (sql) => {
+    if (/AS added/.test(sql)) carried++; else if (/SELECT COUNT\(\*\)/.test(sql)) whole++;
+    return DB.prepare(sql);
+  } };
+  const questions = ['', 'window=24h', 'window=all', 'app=orbiflow', 'app=orbiflow&sig=3333&onlySkips=1', 'window=24h&buildId=aaa1111', 'hz=60&app=cut',
+    'swipes?', 'swipes?window=24h&sig=3333', 'swipes?flick=1'];
+  const check = async (question, what) => {
+    const table = question.startsWith('swipes?') ? 'swipes' : 'episodes', qs = question.replace('swipes?', '');
+    const f = (table === 'swipes' ? parseSwipeFilters : parseQueryFilters)(new URLSearchParams(qs), { now });
+    const want = sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table} ${f.whereSql}`).get(...f.whereParams).n;
+    assert.equal(await countRows(spy, table, f, now), want, `${question || '(the week)'} ${what}`);
+    return want;
+  };
+  let seen = 0;
+  for (let k = 0; k < 300; k++) {
+    now += Math.round(rnd() * 20 * 60_000);
+    if (rnd() < 0.7) add(1 + Math.floor(3 * rnd()));
+    for (const qs of questions) if (rnd() < 0.6) seen += (await check(qs, `step ${k}`)) > 0 ? 1 : 0;
+  }
+  assert.ok(seen > 1000, `${seen} counts above nothing`);
+  // (50 hours went by: each question was counted from the rows about once a day, and carried the rest of the time)
+  assert.ok(whole <= questions.length * 4 && carried > 1000, `${whole} whole, ${carried} carried`);
+
+  // a deletion takes rows out from under a kept count: the route empties the cache, and the next one is whole
+  const worker = createWorkerHandler({ now: () => now });
+  const gone = await callApi(worker, { DB }, '/api/episodes?buildId=aaa1111&window=all&confirm=1', { method: 'DELETE' });
+  assert.equal(gone.status, 200);
+  whole = 0;
+  for (const qs of questions) await check(qs, 'after a deletion');
+  assert.equal(whole, questions.length);
+});

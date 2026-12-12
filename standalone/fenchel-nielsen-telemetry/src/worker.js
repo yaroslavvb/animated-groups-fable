@@ -1,5 +1,6 @@
 // worker.js — Cloudflare Worker + D1 backend for Fenchel-Nielsen operations & skip telemetry.
 
+import { countRows, readD1Snapshot, writeD1Snapshot } from './kept-count.js';
 import {
   COMPACT_EPISODE_SELECT,
   EXPORT_MAX_LIMIT,
@@ -1010,16 +1011,18 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false, resolve
   const selectCols = useCompact ? COMPACT_EPISODE_SELECT : '*';
   const listSql = `SELECT ${selectCols} FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
 
-  const [countRes, listRes, devRes, legacyRes] = await Promise.all([
-    db.prepare(`SELECT COUNT(*) AS cnt FROM episodes ${filters.whereSql}`).bind(...filters.whereParams).first(),
+  const [listRes, devRes, legacyRes] = await Promise.all([
     db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all(),
     db.prepare('SELECT * FROM devices').all(),
     isLegacyReports ? queryLegacyByViewFromDb(db, filters) : Promise.resolve(null),
   ]);
 
-  const total = Number(countRes?.cnt || 0);
   const deviceMap = buildDeviceMap(devRes?.results || []);
   const rows = listRes?.results || [];
+  // A page that is not full is the last one, and says how many there are. A full page, or one past the end, takes a count:
+  // a count reads every row of the window, and was a third of all the rows this store read in a day.
+  const lastPage = rows.length < filters.limit && (rows.length > 0 || filters.offset === 0);
+  const total = lastPage ? filters.offset + rows.length : await countRows(db, 'episodes', filters, now);
   let episodes = rows.map((row) => rowToEpisode(row, deviceMap, { compact: useCompact }));
 
   if (typeof resolveGeoMap === 'function') {
@@ -1392,7 +1395,6 @@ async function handleDeleteEpisodes(url, db) {
   });
 }
 
-const MAX_D1_SNAPSHOT_BYTES = 1536 * 1024;
 
 function canonicalSearch(url) {
   const pairs = [];
@@ -1432,32 +1434,6 @@ async function readD1DataVersion(db) {
   }
 }
 
-async function readD1Snapshot(db, cacheKey) {
-  try {
-    const row = await db.prepare(
-      'SELECT body, content_type, created_at, expires_at, data_version FROM cache_snapshots WHERE cache_key = ?'
-    ).bind(cacheKey).first();
-    if (!row || typeof row.body !== 'string') return null;
-    return row;
-  } catch {
-    return null;
-  }
-}
-
-async function writeD1Snapshot(db, cacheKey, body, contentType, nowTs, expiresAt, dataVersion, staleGraceMs) {
-  if (!body || body.length > MAX_D1_SNAPSHOT_BYTES) return;
-  try {
-    await db.prepare(
-      `INSERT OR REPLACE INTO cache_snapshots (cache_key, body, content_type, created_at, expires_at, data_version)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).bind(cacheKey, body, contentType || 'application/json; charset=utf-8', nowTs, expiresAt, dataVersion || '').run();
-    // Occasional lazy prune of long-expired snapshots so the table stays tiny
-    if (Math.random() < 0.05) {
-      await db.prepare('DELETE FROM cache_snapshots WHERE expires_at < ?').bind(nowTs - staleGraceMs).run();
-    }
-  } catch { /* ignore if cache_snapshots table absent or read-only */ }
-}
-
 export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geoLookupFn = defaultGeoLookup } = {}) {
   // Multi-layer cache (in-isolate memCache -> Cloudflare Edge -> global D1 cache_snapshots)
   // for read-heavy dashboard & agent endpoints (disabled by default when a fixed nowFn is injected in unit tests).
@@ -1466,7 +1442,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
   const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 15000);
   const agentTtlMs = Number.isFinite(cacheTtlMs)
     ? (ttlMs > 0 ? Math.min(ttlMs, Math.max(60000, Math.floor(ttlMs / 2))) : 0)
-    : (ttlMs > 0 ? 90000 : 0);
+    : (ttlMs > 0 ? 300000 : 0);                          // (the agents' reports: 60,000 to 200,000 rows each, read by every session)
   const summaryMinRecomputeMs = ttlMs > 0 ? Math.min(ttlMs, 5000) : 0;
   const staleGraceMs = 7200000; // serve last good snapshot up to 2h if D1 throttles or hits quota
   const dedupeMs = Number.isFinite(burstDedupeMs) ? burstDedupeMs : (typeof nowFn === 'function' ? 0 : 45000);
@@ -2039,7 +2015,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ctx,
             `v6:health:${url.host}`,
             () => handleHealth(db, now, (t) => readCfUsage(rawDb, t)),
-            { minRecomputeMs: ttlMs > 0 ? Math.min(ttlMs, 15000) : 0 }
+            // (it counts both tables whole, 23,000 rows: five minutes; /api/usage has the day's reads for four rows)
+            { effectiveTtlMs: Number.isFinite(cacheTtlMs) ? ttlMs : (ttlMs > 0 ? 300000 : 0), minRecomputeMs: ttlMs > 0 ? 300000 : 0 }
           ));
         }
 

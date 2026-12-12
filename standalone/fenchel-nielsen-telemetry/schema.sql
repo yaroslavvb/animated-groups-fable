@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS episodes (
 CREATE INDEX IF NOT EXISTS idx_episodes_ts ON episodes (ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_device_ts ON episodes (device_id, ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_session_ts ON episodes (session_id, ts);
+CREATE INDEX IF NOT EXISTS idx_episodes_build_ts ON episodes (build_id, ts);
 
 CREATE TABLE IF NOT EXISTS swipes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
