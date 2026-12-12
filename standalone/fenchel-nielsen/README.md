@@ -1,5 +1,10 @@
 # Fenchel–Nielsen
 
+> **Frozen since Fri 11 Dec 2026, at his word. The page goes on as [Orbiflow](https://github.com/yaroslavvb/orbiflow)**
+> ([live](https://yaroslavvb.github.io/orbiflow/)). Change nothing in this folder: every feature and fix goes there.
+> This README and `REQUESTS.md` stay as the record of how the page was built up to the move. Where a section below
+> says what to run or read before a change, use Orbiflow's copy.
+
 Tap two features of a surface with cone points and handles, press **Cut**, and the geodesic that isolates them carves
 them off as a pair of pants: the surface in space comes apart there, and a card with the cut's Length and Twist appears. What was
 carved off is a feature too, so it can be chosen for the next cut. The pattern beside it (commas tied to the cone
