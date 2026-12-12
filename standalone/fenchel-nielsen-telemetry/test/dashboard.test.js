@@ -1104,6 +1104,8 @@ async function run() {
 
     // 1. Verify KPIs, Cloudflare quota strip, Operations Log default view, IP/Location column, and Device dropdown
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '9');
+    assert.ok((await page.textContent('#last-ingested')).includes('Last ingested'), 'Header must display Last ingested freshness indicator');
+    assert.ok(requests.some((r) => r.path === '/api/summary' && /[?&]_live=1(&|$)/.test(r.query)), 'Initial dashboard load must pass _live=1');
     assert.ok((await page.textContent('#cf-quota-strip')).includes('142.5k / 5M'));
     assert.ok((await page.textContent('#cf-quota-strip')).includes('3.4k / 100k'));
     assert.ok((await page.textContent('#cf-quota-strip')).includes('1.28k / 100k'));
@@ -1353,7 +1355,7 @@ async function run() {
     await page.click('[data-tab="operations"]');
     await page.click('#app-pills [data-app="orbiflow"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
-    assert.ok(requests.some((r) => r.path === '/api/episodes' && /[?&]app=orbiflow(&|$)/.test(r.query)), 'expected GET /api/episodes?...app=orbiflow');
+    assert.ok(requests.some((r) => r.path === '/api/episodes' && /[?&]app=orbiflow(&|$)/.test(r.query) && /[?&]_live=1(&|$)/.test(r.query)), 'expected GET /api/episodes?...app=orbiflow&_live=1');
     assert.equal(await page.getAttribute('#app-pills [data-app="orbiflow"]', 'data-active'), 'true');
     assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 1);
     await page.click('[data-inspect-id="105"]');

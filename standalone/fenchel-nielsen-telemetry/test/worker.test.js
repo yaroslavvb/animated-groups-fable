@@ -632,10 +632,14 @@ test('PATCH /api/devices/:id and GET /api/episodes/:id error cases + ASSETS fall
     404
   );
 
-  // Non-API path delegates to env.ASSETS
-  const assetRes = await callApi(worker, env, '/');
-  assert.equal(assetRes.status, 200);
-  assert.equal(await assetRes.text(), 'asset:/');
+  // Non-API static path delegates to env.ASSETS
+  const staticAssetRes = await callApi(worker, env, '/robots.txt');
+  assert.equal(staticAssetRes.status, 200);
+  assert.equal(await staticAssetRes.text(), 'asset:/robots.txt');
+
+  // Dashboard path '/' is gated until unlocked (401 without cookie or known owner IP)
+  const gatedRes = await callApi(worker, env, '/');
+  assert.equal(gatedRes.status, 401);
 
   // Without ASSETS, non-API path returns 404 JSON
   const { worker: noAssetWorker, env: noAssetEnv } = makeTestEnv();
@@ -3223,7 +3227,7 @@ test('Orbiflow is a page of its own: app orbiflow, and links and replay commands
   assert.deepEqual(compact.episodes.map((x) => [x.id, x.page]).sort((a, b) => a[0] - b[0]),
     [[1, 'orbiflow'], [2, 'orbiflow'], [3, 'orbiflow'], [4, 'cut'], [5, 'cut']]);
 
-  // the agent's report: both pages' addresses, each episode's command in its own repository
+  // The agent's report: both pages' addresses, each episode's command in its own repository
   const agent = await (await callApi(worker, env, '/agent.json')).json();
   assert.equal(agent.service.targetUrls.orbiflowGithubPages, 'https://yaroslavvb.github.io/orbiflow/');
   assert.equal(agent.service.targetUrls.orbiflowSpacesheep, 'https://spacesheep.dev/@yaroslavvb/orbiflow');
@@ -3248,4 +3252,249 @@ test('Orbiflow is a page of its own: app orbiflow, and links and replay commands
   assert.match(md, /`node standalone\/fenchel-nielsen\/tools\/repro-episode\.mjs 4`/);
   assert.match(md, /is run in the Orbiflow repository/);
   assert.match(md, /\?app=orbiflow/);
+});
+
+test('Live dashboard freshness (_live=1) immediately sees new Spacesheep/Orbiflow ingests while keeping D1 scans at 0 when unchanged', async () => {
+  let fakeNow = 1_797_050_000_000;
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const baseDb = createD1Adapter(sqlite);
+  let heavyEpisodeScans = 0;
+  const trackedDb = {
+    prepare(sql) {
+      const wrap = (stmt) => ({
+        bind(...args) { return wrap(stmt.bind(...args)); },
+        run: () => stmt.run(),
+        first(col) {
+          if (
+            /FROM\s+episodes\b/i.test(sql)
+            && !/SELECT\s+COALESCE\(\(SELECT\s+MAX\(id\)/i.test(sql)
+            && !/ORDER\s+BY\s+id\s+DESC\s+LIMIT\s+1/i.test(sql)
+          ) {
+            heavyEpisodeScans++;
+          }
+          return stmt.first(col);
+        },
+        all() {
+          if (/FROM\s+episodes\b/i.test(sql)) heavyEpisodeScans++;
+          return stmt.all();
+        },
+      });
+      return wrap(baseDb.prepare(sql));
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+  const env = { DB: trackedDb };
+
+  // Two distinct PoP isolates: isolateA ingests, isolateB serves dashboard
+  const isolateA = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+  const isolateB = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+
+  // 1. Initial dashboard load with 0 episodes
+  const r0 = await callApi(isolateB, env, '/api/summary?window=7d&host=spacesheep&app=orbiflow&_live=1');
+  assert.equal(r0.status, 200);
+  assert.equal(r0.headers.get('cache-control'), 'no-store');
+  const j0 = await r0.json();
+  assert.equal(j0.kpis.totalEpisodes, 0);
+
+  // 2. Repeat _live=1 load with unchanged data_version -> 0 heavy episode scans
+  heavyEpisodeScans = 0;
+  const r1 = await callApi(isolateB, env, '/api/summary?window=7d&host=spacesheep&app=orbiflow&_live=1');
+  assert.equal(r1.status, 200);
+  assert.equal(r1.headers.get('cache-control'), 'no-store');
+  assert.equal(heavyEpisodeScans, 0, 'unchanged data_version must reuse memCache without scanning episodes');
+
+  // 3. Pixel 10 Pro XL + iPad Chrome ingest Orbiflow on Spacesheep into isolateA (different isolate!)
+  fakeNow += 2000;
+  const ing = await callApi(isolateA, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: fakeNow - 500,
+          deviceId: 'dev_pixel10_ss',
+          deviceName: 'Pixel 10 Pro XL',
+          host: 'spacesheep',
+          app: 'orbiflow',
+          sig: '4*2',
+          print: 'jets',
+          chart: 'plane',
+          frames: 120,
+          skips: 4,
+        },
+        {
+          ts: fakeNow - 200,
+          deviceId: 'dev_917677e46a194b1f',
+          deviceName: 'iPad · Chrome 159',
+          host: 'spacesheep',
+          app: 'orbiflow',
+          sig: '532',
+          print: 'clocks',
+          chart: 'globe',
+          frames: 180,
+          skips: 1,
+        },
+      ],
+    }),
+  });
+  assert.equal(ing.status, 200);
+
+  // 4. Immediately (only 2s later!) /api/episodes?_live=1 sees BOTH new Spacesheep/Orbiflow episodes;
+  // after summary's 5s anti-overload cooldown, /api/summary?_live=1 recomputes cleanly too (well inside 5m TTL!).
+  const ep2 = await (await callApi(isolateB, env, '/api/episodes?window=7d&host=spacesheep&app=orbiflow&compact=1&_live=1')).json();
+  assert.equal(ep2.total, 2);
+  assert.deepEqual(ep2.episodes.map((e) => e.deviceId).sort(), ['dev_917677e46a194b1f', 'dev_pixel10_ss']);
+
+  fakeNow += 4000;
+  heavyEpisodeScans = 0;
+  const r2 = await callApi(isolateB, env, '/api/summary?window=7d&host=spacesheep&app=orbiflow&_live=1');
+  assert.equal(r2.status, 200);
+  assert.equal(r2.headers.get('cache-control'), 'no-store');
+  assert.ok(heavyEpisodeScans > 0, 'changed data_version must recompute immediately after short cooldown');
+  const j2 = await r2.json();
+  assert.equal(j2.kpis.totalEpisodes, 2);
+  assert.equal(j2.lastIngestedAt, fakeNow - 4000);
+
+  // 5. Also verify cross-PoP non-_live D1 snapshot invalidates immediately when data_version changes!
+  const isolateC = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+  const r3 = await callApi(isolateC, env, '/api/summary?window=7d&host=spacesheep&app=orbiflow');
+  assert.equal(r3.status, 200);
+  assert.equal(r3.headers.get('x-telemetry-cache'), 'd1-snapshot');
+  assert.equal((await r3.json()).kpis.totalEpisodes, 2);
+
+  fakeNow += 6000;
+  await callApi(isolateA, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: fakeNow - 100,
+      deviceId: 'dev_pixel10_ss',
+      host: 'spacesheep',
+      app: 'orbiflow',
+      sig: '*642',
+      print: 'jets',
+      chart: 'disc',
+      frames: 60,
+      skips: 2,
+    }),
+  });
+  const isolateD = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 300000 });
+  const r4 = await callApi(isolateD, env, '/api/summary?window=7d&host=spacesheep&app=orbiflow');
+  assert.equal((await r4.json()).kpis.totalEpisodes, 3, 'changed data_version must not serve stale D1 snapshot within TTL');
+});
+
+test('Dashboard gate: recognizes OWNER_DEVICE_IDS by D1 last_ip, unlocks via password cookie, and keeps APIs open', async () => {
+  const now = 1_797_050_000_000;
+  const crypto = await import('node:crypto');
+  const testPass = 'unit-test-gate-token-91';
+  const testPassSha = crypto.createHash('sha256').update(testPass).digest('hex');
+
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const DB = createD1Adapter(sqlite);
+  const worker1 = createWorkerHandler({ now: () => now });
+  const worker2 = createWorkerHandler({ now: () => now });
+  const env = {
+    DB,
+    DASHBOARD_PASS_SHA256: testPassSha,
+    ASSETS: {
+      async fetch(req) {
+        return new Response(`<html>dashboard:${new URL(req.url).pathname}</html>`, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      },
+    },
+  };
+
+  // 1. Unrecognized visitor on '/' and '/index.html' gets 401 password gate
+  for (const p of ['/', '/index.html']) {
+    const r = await callApi(worker1, env, p, { headers: { 'CF-Connecting-IP': '203.0.113.10' } });
+    assert.equal(r.status, 401);
+    assert.match(r.headers.get('content-type') || '', /text\/html/);
+    assert.match(r.headers.get('cache-control') || '', /no-store/);
+    const html = await r.text();
+    assert.match(html, /type="password"/);
+    assert.ok(!html.includes(testPass), 'gate HTML must never expose password');
+  }
+
+  // 2. Wrong password returns 401 and sets no cookie
+  const badAuth = await callApi(worker1, env, '/api/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'wrong-password' }),
+  });
+  assert.equal(badAuth.status, 401);
+  assert.equal(badAuth.headers.get('set-cookie'), null);
+
+  // 3. Valid password returns 200 + HttpOnly; Secure; SameSite=Lax cookie that unlocks across isolates
+  const okAuth = await callApi(worker1, env, '/api/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: testPass }),
+  });
+  assert.equal(okAuth.status, 200);
+  const setCookie = okAuth.headers.get('set-cookie') || '';
+  assert.match(setCookie, /^fn_dash_auth=/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /Secure/);
+  assert.match(setCookie, /SameSite=Lax/);
+  const cookiePair = setCookie.split(';')[0];
+
+  const unlockedRes = await callApi(worker2, env, '/', {
+    headers: { Cookie: cookiePair, 'CF-Connecting-IP': '203.0.113.99' },
+  });
+  assert.equal(unlockedRes.status, 200);
+  assert.equal(await unlockedRes.text(), '<html>dashboard:/</html>');
+  assert.match(unlockedRes.headers.get('cache-control') || '', /no-store/);
+
+  // 4. Known OWNER_DEVICE_IDS device ingests from IP -> that IP automatically unlocks '/' across isolates
+  const ownerIng = await callApi(worker1, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '198.51.100.42', Origin: 'https://yaroslavvb.github.io' },
+    body: JSON.stringify({
+      ts: now - 1000,
+      deviceId: 'dev_917677e46a194b1f',
+      host: 'github-pages',
+      app: 'orbiflow',
+      sig: '532',
+      print: 'clocks',
+      chart: 'globe',
+      frames: 120,
+      skips: 0,
+    }),
+  });
+  assert.equal(ownerIng.status, 200);
+
+  // Separate isolate (worker2) recognizes 198.51.100.42 via D1 devices.last_ip lookup
+  const ownerDash = await callApi(worker2, env, '/', {
+    headers: { 'CF-Connecting-IP': '198.51.100.42' },
+  });
+  assert.equal(ownerDash.status, 200);
+  assert.equal(await ownerDash.text(), '<html>dashboard:/</html>');
+  assert.match(ownerDash.headers.get('set-cookie') || '', /^fn_dash_auth=/);
+
+  // 5. Non-owner device IP does NOT unlock '/'
+  const strangerIng = await callApi(worker1, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '203.0.113.55' },
+    body: JSON.stringify({
+      ts: now - 500,
+      deviceId: 'dev_stranger_123',
+      frames: 60,
+      skips: 0,
+    }),
+  });
+  assert.equal(strangerIng.status, 200);
+  const strangerDash = await callApi(worker2, env, '/', {
+    headers: { 'CF-Connecting-IP': '203.0.113.55' },
+  });
+  assert.equal(strangerDash.status, 401);
+
+  // 6. CLI / agent / ingest endpoints remain open without cookies
+  for (const ep of ['/api/health', '/api/summary', '/api/episodes?app=orbiflow', '/agent.json', '/agent.md']) {
+    const r = await callApi(worker2, env, ep, { headers: { 'CF-Connecting-IP': '203.0.113.55' } });
+    assert.equal(r.status, 200, `Endpoint ${ep} must stay open for CLI/agent tools`);
+  }
 });

@@ -38,6 +38,188 @@ export const CORS_HEADERS = {
   'Access-Control-Max-Age': '86400',
 };
 
+export const OWNER_DEVICE_IDS = Object.freeze([
+  'dev_ff916c28cd724398',
+  'dev_7c9b44cc6ffa46e5',
+  'dev_a3c42aea241b4650',
+  'dev_9a4067f647c343ed',
+  'dev_917677e46a194b1f',
+  'dev_4979a2998dd14bc6',
+  'dev_237a763591744822',
+  'dev_15a5141c7c6a4848',
+  'dev_1918daf1024f403c',
+]);
+const OWNER_DEVICE_ID_SET = new Set(OWNER_DEVICE_IDS);
+const OWNER_IP_LOOKBACK_MS = 30 * 86400_000;
+const DASHBOARD_AUTH_COOKIE = 'fn_dash_auth';
+const DASHBOARD_COOKIE_TTL_SEC = 365 * 86400;
+// SHA-256 hex digest of the dashboard gate password (overrideable via env.DASHBOARD_PASS_SHA256).
+const DEFAULT_DASHBOARD_PASS_SHA256 = '603afba73d6ba02dcae9891d97316f0eafc133b14bf54b87f14a77e5a71286b6';
+
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(String(text || ''));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function constantTimeEqual(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  const len = Math.max(sa.length, sb.length);
+  let diff = sa.length ^ sb.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+function parseCookies(cookieHeader) {
+  const out = new Map();
+  if (!cookieHeader || typeof cookieHeader !== 'string') return out;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const k = part.slice(0, eq).trim();
+    const v = part.slice(eq + 1).trim();
+    if (k) out.set(k, v);
+  }
+  return out;
+}
+
+function resolveExpectedPassHash(env) {
+  const custom = sanitizeStr(env?.DASHBOARD_PASS_SHA256 || '', 128).toLowerCase();
+  return /^[0-9a-f]{64}$/.test(custom) ? custom : DEFAULT_DASHBOARD_PASS_SHA256;
+}
+
+async function createAuthToken(expectedPassHash, nowTs) {
+  const expMs = Math.round(nowTs) + DASHBOARD_COOKIE_TTL_SEC * 1000;
+  const sig = await sha256Hex(`fn-dash-cookie-v1:${expectedPassHash}:${expMs}`);
+  return `${expMs}.${sig}`;
+}
+
+async function verifyAuthToken(token, expectedPassHash, nowTs) {
+  if (!token || typeof token !== 'string') return false;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return false;
+  const expStr = token.slice(0, dot);
+  const sigHex = token.slice(dot + 1).toLowerCase();
+  if (!/^\d{10,16}$/.test(expStr) || !/^[0-9a-f]{64}$/.test(sigHex)) return false;
+  if (Number(expStr) <= nowTs) return false;
+  const expectedSig = await sha256Hex(`fn-dash-cookie-v1:${expectedPassHash}:${expStr}`);
+  return constantTimeEqual(sigHex, expectedSig);
+}
+
+function makeAuthCookieHeader(token, isHttps) {
+  return `${DASHBOARD_AUTH_COOKIE}=${token}; Path=/; Max-Age=${DASHBOARD_COOKIE_TTL_SEC}; HttpOnly; SameSite=Lax${isHttps ? '; Secure' : ''}`;
+}
+
+function isDashboardPath(pathname) {
+  return pathname === '/' || pathname === '/index.html' || pathname === '/index';
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[c]);
+}
+
+function renderLoginGateHtml(errorMsg = '') {
+  const errBlock = errorMsg
+    ? `<div class="gate-err" role="alert">${escHtml(errorMsg)}</div>`
+    : '<div class="gate-err" id="gate-err" role="alert" hidden></div>';
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Telemetry Access</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 20px; background: #070c0f; color: #e7f1f3;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+    .gate-card {
+      width: min(380px, 100%); background: #0d1519; border: 1px solid #1e313a;
+      border-radius: 14px; padding: 24px 22px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+    h1 { margin: 0 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    p { margin: 0 0 18px; font-size: 13px; color: #8da6b0; line-height: 1.45; }
+    label { display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #8da6b0; margin-bottom: 6px; }
+    input[type="password"] {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #2b4552;
+      background: #070c0f; color: #e7f1f3; font-size: 15px; outline: none;
+    }
+    input[type="password"]:focus { border-color: #2dd4bf; }
+    button {
+      margin-top: 14px; width: 100%; padding: 10px 14px; border-radius: 8px; border: none;
+      background: #2dd4bf; color: #04221f; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.06); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .gate-err {
+      margin-top: 12px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px;
+      background: rgba(244, 63, 94, 0.15); border: 1px solid rgba(251, 113, 133, 0.38); color: #fb7185;
+    }
+    .gate-err[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main class="gate-card">
+    <h1>Telemetry Dashboard</h1>
+    <p>Unrecognized device. Enter the dashboard password to unlock this browser.</p>
+    <form id="gate-form" method="POST" action="/api/auth">
+      <label for="gate-password">Password</label>
+      <input id="gate-password" name="password" type="password" autocomplete="current-password" required autofocus>
+      <button id="gate-submit" type="submit">Unlock Dashboard</button>
+      ${errBlock}
+    </form>
+  </main>
+  <script>
+  (() => {
+    const form = document.getElementById('gate-form');
+    const inp = document.getElementById('gate-password');
+    const btn = document.getElementById('gate-submit');
+    const err = document.querySelector('.gate-err');
+    if (!form) return;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (err) { err.hidden = true; err.textContent = ''; }
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ password: inp ? inp.value : '' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          location.reload();
+          return;
+        }
+        if (err) {
+          err.textContent = data.error || 'Incorrect password.';
+          err.hidden = false;
+        }
+        if (inp) { inp.select(); inp.focus(); }
+      } catch {
+        form.submit();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  })();
+  </script>
+</body>
+</html>`;
+}
+
 function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -361,7 +543,7 @@ async function handleIngest(
   request,
   db,
   now,
-  { burstDedupeMap = null, burstDedupeMs = 0, resolveCachedLocation = null, onGeoObserved = null } = {}
+  { burstDedupeMap = null, burstDedupeMs = 0, resolveCachedLocation = null, onGeoObserved = null, onIngested = null } = {}
 ) {
   const contentLength = request.headers.get('content-length');
   if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
@@ -694,6 +876,15 @@ async function handleIngest(
     }
   }
 
+  if (typeof onIngested === 'function' && (ids.length > 0 || swipeStmts.length > 0)) {
+    onIngested({
+      ids,
+      swipesInserted: swipeStmts.length,
+      deviceIds: [...devBatches.keys()],
+      clientIp,
+    });
+  }
+
   return jsonResponse({
     ok: true,
     inserted: ids.length,
@@ -776,6 +967,16 @@ async function handleSummary(url, db, now, readCfUsage = null, resolveGeoMap = n
   }
   const cfUsage = typeof readCfUsage === 'function' ? await readCfUsage(now) : null;
   if (cfUsage) summary.cfUsage = cfUsage;
+  try {
+    const latestRow = await db.prepare('SELECT ts, received_at FROM episodes ORDER BY id DESC LIMIT 1').first();
+    if (latestRow) {
+      summary.lastIngestedAt = Number(latestRow.received_at || latestRow.ts || 0);
+      summary.latestEpisodeTs = Number(latestRow.ts || 0);
+    } else {
+      summary.lastIngestedAt = 0;
+      summary.latestEpisodeTs = 0;
+    }
+  } catch { /* ignore if mocked db omits episodes table */ }
   return jsonResponse(summary);
 }
 
@@ -1170,12 +1371,12 @@ async function handleDeleteEpisodes(url, db) {
   });
 }
 
-const MAX_D1_SNAPSHOT_BYTES = 512 * 1024;
+const MAX_D1_SNAPSHOT_BYTES = 1536 * 1024;
 
 function canonicalSearch(url) {
   const pairs = [];
   for (const [k, v] of url.searchParams.entries()) {
-    if (k === '_fresh') continue;
+    if (k === '_fresh' || k === '_live') continue;
     pairs.push([k, v]);
   }
   if (pairs.length === 0) return '';
@@ -1239,14 +1440,22 @@ async function writeD1Snapshot(db, cacheKey, body, contentType, nowTs, expiresAt
 export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geoLookupFn = defaultGeoLookup } = {}) {
   // Multi-layer cache (in-isolate memCache -> Cloudflare Edge -> global D1 cache_snapshots)
   // for read-heavy dashboard & agent endpoints (disabled by default when a fixed nowFn is injected in unit tests).
-  const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 300000);
-  const agentTtlMs = ttlMs > 0 ? Math.min(ttlMs, Math.max(60000, Math.floor(ttlMs / 2))) : 0;
+  // Short edge/isolate TTL (15s) + data_version validation ensures newly ingested episodes appear immediately
+  // while keeping D1 read cost low via unchanged-version snapshot reuse.
+  const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 15000);
+  const agentTtlMs = Number.isFinite(cacheTtlMs)
+    ? (ttlMs > 0 ? Math.min(ttlMs, Math.max(60000, Math.floor(ttlMs / 2))) : 0)
+    : (ttlMs > 0 ? 90000 : 0);
+  const summaryMinRecomputeMs = ttlMs > 0 ? Math.min(ttlMs, 5000) : 0;
   const staleGraceMs = 7200000; // serve last good snapshot up to 2h if D1 throttles or hits quota
   const dedupeMs = Number.isFinite(burstDedupeMs) ? burstDedupeMs : (typeof nowFn === 'function' ? 0 : 45000);
   // Plain-data in-isolate cache (strings + header tuples ONLY — never store I/O objects
   // or Promises across requests, which Cloudflare Workers forbids).
   const memCache = new Map();
   const burstDedupeMap = new Map();
+  // Runtime cache of recent owner IP lookups against `devices.last_ip` for OWNER_DEVICE_IDS.
+  const ownerIpCache = new Map(); // ip -> { allowed, expiresAt }
+  const OWNER_IP_CACHE_TTL_MS = 60_000;
   // Approximate IP-prefix geo cache (/24 IPv4, /48 IPv6) backed by D1 `ip_geo`.
   const geoMemCache = new Map(); // ip_prefix -> { location, updatedAt }
   const geoNegCache = new Map(); // ip_prefix -> failedAtMs
@@ -1464,6 +1673,39 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     }
   };
 
+  const isKnownOwnerIp = async (rawDb, clientIp, nowTs) => {
+    if (!clientIp || !rawDb || typeof rawDb.prepare !== 'function' || OWNER_DEVICE_IDS.length === 0) {
+      return false;
+    }
+    const cached = ownerIpCache.get(clientIp);
+    if (cached && cached.expiresAt > nowTs) {
+      return cached.allowed;
+    }
+    let allowed = false;
+    try {
+      const placeholders = OWNER_DEVICE_IDS.map(() => '?').join(', ');
+      const cutoffTs = Math.max(0, nowTs - OWNER_IP_LOOKBACK_MS);
+      const row = await rawDb.prepare(
+        `SELECT 1 AS ok FROM devices WHERE device_id IN (${placeholders}) AND last_ip = ? AND COALESCE(last_seen, 0) >= ? LIMIT 1`
+      ).bind(...OWNER_DEVICE_IDS, clientIp, cutoffTs).first();
+      allowed = !!(row && row.ok);
+    } catch {
+      allowed = false;
+    }
+    if (ownerIpCache.size >= 128) {
+      const oldest = ownerIpCache.keys().next().value;
+      if (oldest !== undefined) ownerIpCache.delete(oldest);
+    }
+    ownerIpCache.set(clientIp, { allowed, expiresAt: nowTs + OWNER_IP_CACHE_TTL_MS });
+    return allowed;
+  };
+
+  const withLiveNoStore = (headers) => {
+    const out = headers.filter(([k]) => k.toLowerCase() !== 'cache-control');
+    out.push(['Cache-Control', 'no-store']);
+    return out;
+  };
+
   const serveCachedGet = async (
     request,
     url,
@@ -1471,18 +1713,19 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     ctx,
     key,
     fn,
-    { allowEdgeCache = true, allowD1Snapshot = true, effectiveTtlMs = ttlMs } = {}
+    { allowEdgeCache = true, allowD1Snapshot = true, effectiveTtlMs = ttlMs, minRecomputeMs = 0 } = {}
   ) => {
+    const isLive = url.searchParams.has('_live');
     const bypass = url.searchParams.has('_fresh') || effectiveTtlMs <= 0;
     const nowTs = typeof nowFn === 'function' ? nowFn() : Date.now();
     const prevHit = memCache.get(key);
-    const cacheKey = (allowEdgeCache && typeof caches !== 'undefined' && caches?.default)
+    const cacheKey = (!isLive && allowEdgeCache && typeof caches !== 'undefined' && caches?.default)
       ? new Request(url.toString(), { method: 'GET' })
       : null;
     const useD1Snap = effectiveTtlMs > 0 && isPersistableSnapshotKey(url, allowD1Snapshot);
 
-    if (!bypass) {
-      if (prevHit && prevHit.expiresAt > nowTs) {
+    if (!bypass && !isLive) {
+      if (prevHit && !prevHit.invalidated && prevHit.expiresAt > nowTs) {
         return new Response(prevHit.body, { status: prevHit.status, headers: prevHit.headers });
       }
       if (cacheKey) {
@@ -1503,19 +1746,36 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       ]);
       d1Snap = snapRow;
       curVersion = verStr;
+
+      // In live dashboard mode (_live=1), validate memCache against curVersion first (0 heavy SQL scans if unchanged).
+      if (isLive && !bypass && prevHit && !prevHit.invalidated) {
+        const memVerOk = !curVersion || !prevHit.dataVersion || prevHit.dataVersion === curVersion;
+        const memWithinCooldown = minRecomputeMs > 0 && (nowTs - prevHit.storedAt) < minRecomputeMs;
+        const memMaxAge = unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
+        if ((memVerOk && (nowTs - prevHit.storedAt) < memMaxAge) || memWithinCooldown) {
+          return new Response(prevHit.body, {
+            status: prevHit.status,
+            headers: [...withLiveNoStore(prevHit.headers), ['X-Telemetry-Cache', 'mem-live']],
+          });
+        }
+      }
+
       if (!bypass && d1Snap) {
         const snapExpiresAt = Number(d1Snap.expires_at || 0);
         const snapCreatedAt = Number(d1Snap.created_at || 0);
-        const unchangedOk = !!curVersion
+        const versionKnown = !!curVersion && !!d1Snap.data_version;
+        const versionMatches = !versionKnown || d1Snap.data_version === curVersion;
+        const withinCooldown = minRecomputeMs > 0 && (nowTs - snapCreatedAt) < minRecomputeMs;
+        const unchangedOk = versionKnown
           && d1Snap.data_version === curVersion
           && (nowTs - snapCreatedAt) < unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
-        if (snapExpiresAt > nowTs || unchangedOk) {
+        if ((versionMatches && (snapExpiresAt > nowTs || unchangedOk)) || withinCooldown) {
           const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
           const remMs = snapExpiresAt > nowTs ? Math.min(effectiveTtlMs, snapExpiresAt - nowTs) : effectiveTtlMs;
           const headers = [
             ['Content-Type', d1Snap.content_type || 'application/json; charset=utf-8'],
             ...Object.entries(CORS_HEADERS),
-            ['Cache-Control', `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`],
+            ['Cache-Control', isLive ? 'no-store' : `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`],
             ['X-Telemetry-Cache', 'd1-snapshot'],
           ];
           if (memCache.size >= 64) {
@@ -1528,6 +1788,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             headers,
             storedAt: snapCreatedAt || nowTs,
             expiresAt: nowTs + Math.max(5000, remMs),
+            dataVersion: curVersion || d1Snap.data_version || '',
           });
           if (cacheKey) {
             try {
@@ -1538,6 +1799,11 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
           return new Response(d1Snap.body, { status: 200, headers });
         }
       }
+    } else if (isLive && !bypass && prevHit && !prevHit.invalidated && prevHit.expiresAt > nowTs) {
+      return new Response(prevHit.body, {
+        status: prevHit.status,
+        headers: withLiveNoStore(prevHit.headers),
+      });
     }
 
     let entry = null;
@@ -1546,12 +1812,16 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       try {
         const res = await fn();
         const body = await res.text();
-        const headers = [...res.headers.entries()];
-        if (res.status === 200 && allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
-          const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
-          if (!hasCc) {
-            const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
-            headers.push(['Cache-Control', `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`]);
+        let headers = [...res.headers.entries()];
+        if (res.status === 200) {
+          if (isLive) {
+            headers = withLiveNoStore(headers);
+          } else if (allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
+            const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
+            if (!hasCc) {
+              const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
+              headers.push(['Cache-Control', `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`]);
+            }
           }
         }
         entry = { body, status: res.status, headers, staleFallback: false };
@@ -1605,6 +1875,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         headers: entry.headers,
         storedAt: nowTs,
         expiresAt,
+        dataVersion: curVersion,
       });
       if (cacheKey && !bypass) {
         try {
@@ -1636,6 +1907,67 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       const path = url.pathname;
       const now = typeof nowFn === 'function' ? nowFn() : Date.now();
       const rawDb = env?.DB;
+
+      if (request.method === 'POST' && path === '/api/auth') {
+        const expectedPassHash = resolveExpectedPassHash(env);
+        const ct = (request.headers.get('content-type') || '').toLowerCase();
+        let submittedPassword = '';
+        let isJsonBody = ct.includes('application/json');
+        try {
+          const rawText = await request.text();
+          if (isJsonBody) {
+            const parsed = JSON.parse(rawText || '{}');
+            submittedPassword = typeof parsed?.password === 'string' ? parsed.password : '';
+          } else {
+            const params = new URLSearchParams(rawText);
+            submittedPassword = params.get('password') || '';
+          }
+        } catch {
+          submittedPassword = '';
+        }
+        const accept = (request.headers.get('accept') || '').toLowerCase();
+        const wantsJson = isJsonBody || accept.includes('application/json');
+        const submittedHash = submittedPassword ? await sha256Hex(submittedPassword) : '';
+        if (submittedHash && constantTimeEqual(submittedHash, expectedPassHash)) {
+          const token = await createAuthToken(expectedPassHash, now);
+          const isHttps = url.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https';
+          const setCookie = makeAuthCookieHeader(token, isHttps);
+          if (wantsJson) {
+            return new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'no-store',
+                'Set-Cookie': setCookie,
+              },
+            });
+          }
+          return new Response(null, {
+            status: 303,
+            headers: {
+              Location: '/',
+              'Cache-Control': 'no-store',
+              'Set-Cookie': setCookie,
+            },
+          });
+        }
+        if (wantsJson) {
+          return new Response(JSON.stringify({ ok: false, error: 'Invalid password' }), {
+            status: 401,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+        return new Response(renderLoginGateHtml('Incorrect password.'), {
+          status: 401,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'private, no-store',
+          },
+        });
+      }
 
       const isApiRoute =
         path === '/api/health' ||
@@ -1679,7 +2011,15 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         const resolveGeoMap = (ips, t) => resolveGeoMapForIps(rawDb, ips, t);
 
         if (isGetOrHead && path === '/api/health') {
-          return await finalize(await serveCachedGet(request, url, db, ctx, `v6:health:${url.host}`, () => handleHealth(db, now, (t) => readCfUsage(rawDb, t))));
+          return await finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `v6:health:${url.host}`,
+            () => handleHealth(db, now, (t) => readCfUsage(rawDb, t)),
+            { minRecomputeMs: ttlMs > 0 ? Math.min(ttlMs, 15000) : 0 }
+          ));
         }
 
         if (isGetOrHead && path === '/api/usage') {
@@ -1699,6 +2039,16 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
               if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
               else geoPersistPromises.push(p);
             },
+            onIngested: ({ deviceIds, clientIp }) => {
+              // Mark memCache entries invalidated rather than deleting so stale bodies remain available on D1 overload.
+              for (const entry of memCache.values()) {
+                entry.expiresAt = 0;
+                entry.invalidated = true;
+              }
+              if (clientIp && Array.isArray(deviceIds) && deviceIds.some((id) => OWNER_DEVICE_ID_SET.has(id))) {
+                ownerIpCache.set(clientIp, { allowed: true, expiresAt: now + OWNER_IP_CACHE_TTL_MS });
+              }
+            },
           });
           if (geoPersistPromises.length > 0) await Promise.all(geoPersistPromises);
           await scheduleUsageFlush(pendingUsage.rowsWritten > preWriteCount);
@@ -1706,7 +2056,15 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (isGetOrHead && path === '/api/summary') {
-          return await finalize(await serveCachedGet(request, url, db, ctx, `v6:summary:${normQs}`, () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap)));
+          return await finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `v6:summary:${normQs}`,
+            () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
+            { minRecomputeMs: summaryMinRecomputeMs }
+          ));
         }
 
         if (isGetOrHead && (path === '/api/episodes' || path === '/reports')) {
@@ -1721,7 +2079,15 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (isGetOrHead && path === '/api/swipes') {
-          return await finalize(await serveCachedGet(request, url, db, ctx, `swipes:${normQs}`, () => handleSwipes(url, db, now)));
+          return await finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `swipes:${normQs}`,
+            () => handleSwipes(url, db, now),
+            { minRecomputeMs: summaryMinRecomputeMs }
+          ));
         }
 
         if (isGetOrHead && path === '/api/swipes/corpus') {
@@ -1754,7 +2120,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ctx,
             `v6:agentj:${url.host}${normQs}`,
             () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
-            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
+            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
           ));
         }
 
@@ -1767,7 +2133,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ctx,
             `v6:agentm:${url.host}${normQs}`,
             () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
-            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs }
+            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
           ));
         }
 
@@ -1784,6 +2150,42 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
           await clearDbCache(db);
           await scheduleUsageFlush(true);
           return res;
+        }
+
+        if (isGetOrHead && isDashboardPath(path)) {
+          const expectedPassHash = resolveExpectedPassHash(env);
+          const cookies = parseCookies(request.headers.get('cookie') || '');
+          const cookieToken = cookies.get(DASHBOARD_AUTH_COOKIE) || '';
+          let authorized = await verifyAuthToken(cookieToken, expectedPassHash, now);
+          let setCookieHeader = '';
+          if (!authorized) {
+            const clientIp = extractClientIp(request);
+            const ownerMatch = await isKnownOwnerIp(rawDb, clientIp, now);
+            if (ownerMatch) {
+              authorized = true;
+              const token = await createAuthToken(expectedPassHash, now);
+              const isHttps = url.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https';
+              setCookieHeader = makeAuthCookieHeader(token, isHttps);
+            }
+          }
+          if (!authorized) {
+            return await finalize(new Response(renderLoginGateHtml(), {
+              status: 401,
+              headers: {
+                'Content-Type': 'text/html; charset=utf-8',
+                'Cache-Control': 'private, no-store',
+              },
+            }));
+          }
+          if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
+            const assetReq = new Request(url.toString(), { method: request.method === 'HEAD' ? 'HEAD' : 'GET' });
+            const assetRes = await env.ASSETS.fetch(assetReq);
+            const headers = new Headers(assetRes.headers);
+            headers.set('Cache-Control', 'private, no-store');
+            if (setCookieHeader) headers.append('Set-Cookie', setCookieHeader);
+            return await finalize(new Response(assetRes.body, { status: assetRes.status, headers }));
+          }
+          return await finalize(jsonResponse({ ok: false, error: 'not found' }, 404));
         }
 
         if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {

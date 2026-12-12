@@ -1427,11 +1427,13 @@
           <span id="api-label" class="mono"></span>
           <span>·</span>
           <span id="last-updated">Waiting for telemetry</span>
+          <span>·</span>
+          <span id="last-ingested" class="mono">Last ingested: —</span>
         </div>
       </div>
 
       <div class="header-actions">
-        <button id="auto-refresh-btn" class="btn" type="button" data-active="false" title="Toggle 5m auto-refresh">
+        <button id="auto-refresh-btn" class="btn" type="button" data-active="false" title="Toggle 30s auto-refresh">
           ⏸ Paused
         </button>
         <button id="refresh-now-btn" class="btn" type="button" title="Refresh now">↻ Refresh</button>
@@ -2147,9 +2149,10 @@
     async function apiFetch(path, opts = {}) {
       const url = `${API_BASE}${path}`;
       const isGet = !opts.method || String(opts.method).toUpperCase() === 'GET';
+      const fetchOpts = isGet ? { cache: 'no-store', ...opts } : opts;
       const maxAttempts = isGet ? 2 : 1;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const res = await fetch(url, opts);
+        const res = await fetch(url, fetchOpts);
         if (res.ok) {
           const ct = res.headers.get('content-type') || '';
           if (ct.includes('application/json')) return res.json();
@@ -2187,6 +2190,9 @@
       if (fresh) {
         sumParams.set('_fresh', '1');
         epParams.set('_fresh', '1');
+      } else {
+        sumParams.set('_live', '1');
+        epParams.set('_live', '1');
       }
       const sumQs = sumParams.toString();
       const epQs = epParams.toString();
@@ -2207,6 +2213,27 @@
         }
         setConnState('live', `Live · ${fmtNum(summary?.kpis?.totalEpisodes ?? episodesRes?.total ?? 0)} ops`);
         $('last-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+        const viewLatestTs = Math.max(
+          0,
+          ...(episodesRes?.episodes || []).map((e) => num(e.receivedAt || e.ts)),
+          ...(summary?.sessions || []).map((s) => num(s.endTs))
+        );
+        const globalLatestTs = Math.max(num(summary?.lastIngestedAt), num(summary?.latestEpisodeTs), viewLatestTs);
+        const ingEl = $('last-ingested');
+        if (ingEl) {
+          if (viewLatestTs > 0) {
+            const rel = fmtRelTime(viewLatestTs) || 'just now';
+            const globalSuffix = globalLatestTs > viewLatestTs + 5000
+              ? ` · any ${fmtRelTime(globalLatestTs) || 'just now'}`
+              : '';
+            ingEl.textContent = `Last ingested ${fmtTime(viewLatestTs)} (${rel})${globalSuffix}`;
+          } else if (globalLatestTs > 0) {
+            const rel = fmtRelTime(globalLatestTs) || 'just now';
+            ingEl.textContent = `Last ingested (any) ${fmtTime(globalLatestTs)} (${rel})`;
+          } else {
+            ingEl.textContent = 'No episodes ingested';
+          }
+        }
         renderAll();
       } catch (err) {
         if (seq !== loadSeq) return;
@@ -4037,7 +4064,7 @@
       $('auto-refresh-btn').addEventListener('click', () => {
         state.autoRefresh = !state.autoRefresh;
         $('auto-refresh-btn').dataset.active = String(state.autoRefresh);
-        $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 5m' : '⏸ Paused';
+        $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 30s' : '⏸ Paused';
       });
 
       $('refresh-now-btn').addEventListener('click', () => refreshAll({ fresh: true }));
@@ -4431,7 +4458,7 @@
     refreshAll();
     setInterval(() => {
       if (state.autoRefresh && !document.hidden && !refreshInFlight) refreshAll();
-    }, 300000);
+    }, 30000);
   })();
   </script>
 </body>
