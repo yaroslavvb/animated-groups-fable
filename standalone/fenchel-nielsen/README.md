@@ -15490,6 +15490,10 @@ What these notes found that the second version did not have either:
 - **Play was driven by nothing.** The sweep now has it: his `433` view at his pace, `ooo`, and one case of each
   kind of chart at ×4.
 
+**Live** as commits `afc0be9c` and `110b4616` (Fri 11 Dec 2026, 17:41): GitHub Pages serves the build byte for byte, and
+the Spacesheep space holds it as version `7318ea01f180`. The same change is in Orbiflow (`8c36efe`, its space's version
+`63789fdafd98`).
+
 ### The figure and its animation
 
 The figure is the Scrolls print's lone scroll (`src/motifs.js`, `scrollSpine`): a band that comes in along a
@@ -15719,7 +15723,7 @@ tables of "Time + Color" above are its answer.
   (the rosettes and the sphere of one cross-cap among them); no assignment; the wiring; the walk by size; the
   surfaces of one copy and two; a surface of handles (the scroll's size, the generators not looked for); three
   sliders through the values where the scroll turned over; Peirce's map from the table.
-- Browser: the section "the Clocks print" (12): the list, the animation's course, the card, the law on the
+- Browser: the section "the Clocks print" (11): the list, the animation's course, the card, the law on the
   screen, the Jets and back, the disc and the globe, a cusp, a frieze, a phone under a slider. And the section of
   his notes of Fri 11 Dec (7): `2∗` on the globe at rest and turned, slow and fast; `24∞` through the shutter;
   `23∞` at the cusp under a slow drag; ten surfaces and charts that had no scrolls or torn ones; `4•` in the card;
