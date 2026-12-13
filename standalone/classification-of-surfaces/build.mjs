@@ -43,6 +43,7 @@ const ALLOW = [
   'https://doi.org/10.1201/b21368',             // The Symmetries of Things at its publisher (the showcase links the book)
   'https://plume-monochrome.pages.dev/',
   'https://yaroslavvb.github.io/animated-groups-fable/',
+  'https://yaroslavvb.github.io/orbiflow/', // where the frozen Fenchel–Nielsen page sends its readers
   'https://chaimgoodmanstrauss.com/orbipix',
   'https://symmhub.github.io/SymmHub/',
   'https://fn-telemetry.mathornament.workers.dev',

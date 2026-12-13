@@ -50,6 +50,10 @@ html.no-topline .fps-row { display: none; }
 @media (hover: hover) { .book-step:not(:disabled):hover { opacity: 1; color: var(--ink); } }
 .top { position: relative; }
 .top h1 { margin: 0; font-size: clamp(22px, 3.2vw, 28px); line-height: 1.15; font-weight: 680; letter-spacing: -0.015em; }
+/* the page is frozen since Fri 11 Dec 2026: the line that leads to Orbiflow (his word, Sat 12 Dec 2026) */
+.moved { margin: 0 0 6px; font-size: 14px; line-height: 1.35; color: var(--muted); }
+.moved a { color: var(--accent); font-weight: 600; text-underline-offset: 2px; }
+html.toy .moved { display: none; }
 .page-help-btn { position: relative; flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.62; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .page-help-btn::after { content: ""; position: absolute; inset: -9px; }
 .page-help-btn[aria-expanded="true"], .page-help-btn:active { opacity: 1; color: var(--accent); background: var(--accent-soft); }

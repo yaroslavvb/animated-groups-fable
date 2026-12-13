@@ -2,6 +2,7 @@
 
 > **Frozen since Fri 11 Dec 2026, at his word. The page goes on as [Orbiflow](https://github.com/yaroslavvb/orbiflow)**
 > ([live](https://yaroslavvb.github.io/orbiflow/)). Change nothing in this folder: every feature and fix goes there.
+> The one change since is the line at the top of the two pages that leads there (his word, Sat 12 Dec 2026).
 > This README and `REQUESTS.md` stay as the record of how the page was built up to the move. Where a section below
 > says what to run or read before a change, use Orbiflow's copy.
 

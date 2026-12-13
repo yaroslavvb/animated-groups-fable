@@ -1536,6 +1536,13 @@ function joinNow(id) {
   finishTopologyEdit();
 }
 
+// the line at the top leads to Orbiflow at the view he has here (the two pages read one kind of address)
+{
+  const moved = $('moved-link');
+  const aim = () => { moved.href = moved.href.split('#')[0] + (SIMPLE ? '' : location.hash || ''); };
+  if (moved) for (const ev of ['pointerdown', 'focus', 'click']) moved.addEventListener(ev, aim);
+}
+
 const EYE0 = { az: -0.32, el: 0.2, zoom: 1, roll: 0 };
 const decFlag = () => decFlagOf(m, decomposing, sel.length > 0);
 let fresh = { key: '', v: '', g: '' };
